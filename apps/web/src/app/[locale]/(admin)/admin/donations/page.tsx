@@ -90,7 +90,13 @@ export default function AdminDonationPoolPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminDonationPool');
 
-  const { data: pool, isLoading, refetch, isFetching } = useAdminDonationPool();
+  const {
+    data: pool,
+    isLoading,
+    isRefetchError: poolStale,
+    refetch,
+    isFetching,
+  } = useAdminDonationPool();
   const updatePool = useUpdateDonationPool();
   const resetPool = useResetDonationPool();
   const startSeason = useStartDonationSeason();
@@ -253,18 +259,26 @@ export default function AdminDonationPoolPage() {
           label={t('raised')}
           value={pool ? fmt.money(pool.totalDonations) : MISSING_COUNT}
           icon={TrendingUp}
+          stale={poolStale}
         />
         <AdminStatCard
           label={t('target')}
           value={pool ? fmt.money(pool.targetAmount) : MISSING_COUNT}
           icon={Target}
+          stale={poolStale}
           {...(pool ? { hint: `${progressPct.toFixed(1)}% ${t('progress')}` } : {})}
         />
-        <AdminStatCard label={t('meals')} value={fmt.count(pool?.mealCount)} icon={Utensils} />
+        <AdminStatCard
+          label={t('meals')}
+          value={fmt.count(pool?.mealCount)}
+          icon={Utensils}
+          stale={poolStale}
+        />
         <AdminStatCard
           label={t('contributors')}
           value={fmt.count(pool?.contributorCount)}
           icon={Users}
+          stale={poolStale}
         />
       </div>
 

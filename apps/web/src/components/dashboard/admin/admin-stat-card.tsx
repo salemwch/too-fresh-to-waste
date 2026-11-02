@@ -1,4 +1,5 @@
-import { type LucideIcon, ArrowRight, TrendingUp, TrendingDown } from 'lucide-react';
+import { type LucideIcon, ArrowRight, History, TrendingUp, TrendingDown } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Skeleton } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,12 @@ interface AdminStatCardProps {
   /** A calm value: a queue at zero is good news, not a headline. */
   muted?: boolean;
   loading?: boolean;
+  /**
+   * The value is the last one that loaded and the refresh after it failed:
+   * pass the query's `isRefetchError`. TanStack Query keeps `data` when a
+   * refetch fails, so without this the card shows an old figure as current.
+   */
+  stale?: boolean;
 }
 
 const CARD = 'border-border bg-card flex flex-col gap-sm rounded-lg border p-md transition-colors';
@@ -50,6 +57,9 @@ const LINK =
  * the value is a skeleton, the value's own height, so nothing moves when it
  * lands (DESIGN.md §15.3).
  *
+ * With `stale` (and not `loading`) one more line says the figure is not up to
+ * date. Muted text, not `text-warning`: warning text on the card fails AA.
+ *
  * With `href` the card is a link (`@/i18n/routing`, so the locale prefix and
  * the unsaved-changes guard apply) and the hint carries an arrow.
  */
@@ -63,6 +73,7 @@ export function AdminStatCard({
   highlight,
   muted,
   loading,
+  stale,
 }: AdminStatCardProps) {
   const body = (
     <>
@@ -125,6 +136,8 @@ export function AdminStatCard({
           )}
         </span>
       )}
+
+      {stale && !loading && <StaleLine />}
     </>
   );
 
@@ -136,5 +149,19 @@ export function AdminStatCard({
     </Link>
   ) : (
     <div className={className}>{body}</div>
+  );
+}
+
+/**
+ * Its own component so that only a stale card reads translations. The label
+ * is `adminDashboard.stale`, a namespace the admin layout gives every page.
+ */
+function StaleLine() {
+  const t = useTranslations('adminDashboard');
+  return (
+    <span className='text-muted-foreground flex items-center gap-xs text-xs'>
+      <History aria-hidden='true' className='size-3 shrink-0' />
+      {t('stale')}
+    </span>
   );
 }

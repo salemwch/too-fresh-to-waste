@@ -97,7 +97,7 @@ function AnalyticsContent() {
   const currentTab = searchParams.get('tab') ?? 'impact';
   const [period, setPeriod] = useState<AnalyticsPeriod>('month');
 
-  const { data: analytics, isLoading } = usePlatformAnalytics(period);
+  const { data: analytics, isLoading, isRefetchError } = usePlatformAnalytics(period);
 
   const tabs: AdminTab[] = [
     { key: 'impact', label: t('tabs.impact') },
@@ -182,7 +182,7 @@ function AnalyticsContent() {
         exportLabel={t('export')}
       />
 
-      <AdminKpiRow items={kpis} loading={isLoading} />
+      <AdminKpiRow items={kpis} loading={isLoading} stale={isRefetchError} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>
@@ -318,7 +318,7 @@ function AnalyticsContent() {
                     <div className='space-y-lg'>
                       {[
                         {
-                          label: t('growth.totalUsers'),
+                          label: t('growth.newUsers'),
                           value: fmt.count(userAnalytics?.totalUsers),
                         },
                         {

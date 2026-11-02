@@ -66,7 +66,7 @@ export default function GeozonesPage() {
   };
 
   const { data: zones, isLoading } = useGeozones(params);
-  const { data: stats, isLoading: loadingStats } = useGeozoneStats();
+  const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useGeozoneStats();
 
   return (
     <div className='space-y-2xl p-2xl'>
@@ -85,12 +85,14 @@ export default function GeozonesPage() {
           label={t('totalZones')}
           value={stats?.totalZones ?? MISSING_COUNT}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           icon={MapPin}
           label={t('activeZones')}
           value={stats?.activeZones ?? MISSING_COUNT}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           icon={Building2}
@@ -99,6 +101,7 @@ export default function GeozonesPage() {
             stats ? stats.zones.reduce((sum, z) => sum + z.establishmentCount, 0) : MISSING_COUNT
           }
           loading={loadingStats}
+          stale={statsStale}
         />
       </div>
 

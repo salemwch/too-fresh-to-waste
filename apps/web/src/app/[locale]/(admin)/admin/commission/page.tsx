@@ -92,7 +92,7 @@ export default function AdminCommissionPage() {
   }, [page, search, city, minDue, preset, sortBy]);
 
   const { data, isLoading, isError, refetch } = useCommissionMerchants(query);
-  const { data: summary } = useCommissionSummary();
+  const { data: summary, isRefetchError: summaryStale } = useCommissionSummary();
   const { data: cities } = useCommissionCities();
 
   const rows = data?.rows ?? (NO_ROWS as CommissionMerchantRow[]);
@@ -354,7 +354,7 @@ export default function AdminCommissionPage() {
         </p>
       )}
 
-      <AdminKpiRow items={kpis} />
+      <AdminKpiRow items={kpis} stale={summaryStale} />
 
       {isError ? (
         <div className='border-border flex flex-col items-center justify-center gap-sm rounded-lg border py-4xl text-center'>

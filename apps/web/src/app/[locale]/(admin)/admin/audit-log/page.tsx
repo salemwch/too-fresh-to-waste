@@ -213,7 +213,7 @@ function AuditLogContent() {
   };
 
   const { data: auditResponse, isLoading } = useAuditLogs(queryParams);
-  const { data: stats } = useAuditStats(30);
+  const { data: stats, isRefetchError: statsStale } = useAuditStats(30);
 
   const logs = auditResponse?.logs ?? [];
   const total = auditResponse?.total ?? 0;
@@ -375,7 +375,7 @@ function AuditLogContent() {
         exportLabel={t('exportCSV')}
       />
 
-      <AdminKpiRow items={kpis} loading={!stats} />
+      <AdminKpiRow items={kpis} loading={!stats} stale={statsStale} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>

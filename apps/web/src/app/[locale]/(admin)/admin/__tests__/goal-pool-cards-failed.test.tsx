@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import type { ReactElement } from 'react';
 
@@ -73,5 +73,71 @@ describe('stat cards when the request failed', () => {
     for (const label of [t.raised, t.target, t.meals, t.contributors]) {
       expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
     }
+  });
+});
+
+/**
+ * A refresh that fails keeps the last figures (TanStack Query keeps `data`),
+ * so each card says they are not up to date rather than passing them as current.
+ */
+describe('stat cards when a refresh failed', () => {
+  const stale = en.adminDashboard.stale;
+
+  /** `body` for the first request, a failure for every one after it. */
+  function answerOnceThenFail(body: unknown) {
+    mockGet.mockResolvedValueOnce({ data: { status: 200, message: 'ok', data: body } } as never);
+  }
+
+  it('community goal: the last figures stay, each marked not up to date', async () => {
+    const t = en.dashboard.adminCommunityGoal;
+    answerOnceThenFail({
+      currentCount: 41,
+      targetCount: 100,
+      remaining: 59,
+      progressPercentage: 41,
+      cycleNumber: 3,
+      seasonName: 'Autumn',
+      participantCount: 17,
+      endDate: null,
+      status: 'active',
+    });
+    renderPage(<AdminMonthlyBagGoalPage />);
+
+    const current = await card(t.currentBags);
+    await within(current).findByText('41');
+    expect(screen.queryByText(stale)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(screen.getAllByText(stale)).toHaveLength(4));
+    expect(within(current).getByText('41')).toBeInTheDocument();
+    expect(within(current).getByText(stale)).toBeInTheDocument();
+  });
+
+  it('donation pool: the last figures stay, each marked not up to date', async () => {
+    const t = en.dashboard.adminDonationPool;
+    answerOnceThenFail({
+      totalDonations: 120,
+      targetAmount: 500,
+      progressPercentage: 24,
+      mealCount: 33,
+      contributorCount: 9,
+      status: 'active',
+      season: 1,
+      cause: 'Meals',
+      targetDate: null,
+      activeGoalCategory: 'TSHIRTS',
+      categoryProgress: [],
+    });
+    renderPage(<AdminDonationPoolPage />);
+
+    const meals = await card(t.meals);
+    await within(meals).findByText('33');
+    expect(screen.queryByText(stale)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(screen.getAllByText(stale)).toHaveLength(4));
+    expect(within(meals).getByText('33')).toBeInTheDocument();
   });
 });

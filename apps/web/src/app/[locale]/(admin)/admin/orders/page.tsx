@@ -491,7 +491,7 @@ function OrdersContent() {
   };
 
   const { data: ordersResponse, isLoading: ordersLoading } = useAdminOrders(queryParams);
-  const { data: stats } = useAdminOrderStats();
+  const { data: stats, isRefetchError: statsStale } = useAdminOrderStats();
   const cancelMutation = useAdminCancelOrder();
   const refundMutation = useAdminRefundOrder();
   const deleteMutation = useDeleteOrder();
@@ -726,7 +726,7 @@ function OrdersContent() {
         </div>
       </div>
 
-      <AdminKpiRow items={kpis} loading={!stats} />
+      <AdminKpiRow items={kpis} loading={!stats} stale={statsStale} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>

@@ -2384,10 +2384,10 @@
     "adminShared": {
       "period": {
         "day": "Today",
-        "week": "This week",
-        "month": "This month",
-        "quarter": "Quarter",
-        "year": "Year"
+        "week": "Last 7 days",
+        "month": "Last 30 days",
+        "quarter": "Last 90 days",
+        "year": "Last 365 days"
       },
       "export": "Export",
       "confirm": "Confirm",
@@ -3056,7 +3056,7 @@
       "userGrowth": "User Growth",
       "userGrowthDesc": "User registration and activity metrics",
       "merchantOnboarding": "Merchant Onboarding",
-      "totalUsers": "Total Users",
+      "newUsers": "New users",
       "newThisWeek": "New This Week",
       "newThisMonth": "New This Month",
       "retentionRate": "Retention Rate",
@@ -6422,6 +6422,7 @@
   "adminDashboard": {
     "title": "Dashboard",
     "subtitle": "What needs you, and how the platform is doing",
+    "stale": "Not up to date",
     "alerts": {
       "reconcileTitle": "Commission ledger does not balance",
       "reconcileDetail": "The ledger and the merchant balances differ by {delta}. Do not act on commission figures until this is resolved.",
@@ -6471,10 +6472,10 @@
     },
     "period": {
       "day": "Today",
-      "week": "This week",
-      "month": "This month",
-      "quarter": "This quarter",
-      "year": "This year",
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "quarter": "Last 90 days",
+      "year": "Last 365 days",
       "all": "All time"
     },
     "impact": {

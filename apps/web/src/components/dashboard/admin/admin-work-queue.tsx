@@ -18,6 +18,8 @@ export interface WorkQueueItem {
   href: string;
   /** Shown under the count - what the number means, or what to do. */
   hint: string;
+  /** The count's refresh failed and it shows the last one: the query's `isRefetchError`. */
+  stale?: boolean;
 }
 
 interface AdminWorkQueueProps {
@@ -59,6 +61,7 @@ export function AdminWorkQueue({ items }: AdminWorkQueueProps) {
             highlight={pending}
             muted={!pending}
             loading={item.count === undefined}
+            {...(item.stale ? { stale: item.stale } : {})}
           />
         );
       })}

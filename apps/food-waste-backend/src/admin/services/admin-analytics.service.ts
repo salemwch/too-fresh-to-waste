@@ -153,6 +153,22 @@ const REVENUE_STATUSES = [
   OrderStatus.DELIVERED,
 ] as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The selector's week, month, quarter and year: the last 7, 30, 90 and 365
+ * days. They were calendar periods, so on 2 November "This month" held two
+ * days and the analytics page read 0 orders while the week had four; every
+ * month, quarter and year began empty. A rolling window is always full, and its
+ * previous period (the growth rate's) is simply the same length before it.
+ */
+const ROLLING_PERIOD_DAYS = {
+  [AnalyticsPeriodType.WEEK]: 7,
+  [AnalyticsPeriodType.MONTH]: 30,
+  [AnalyticsPeriodType.QUARTER]: 90,
+  [AnalyticsPeriodType.YEAR]: 365,
+} as const;
+
 @Injectable()
 export class AdminAnalyticsService {
   private readonly logger = new Logger(AdminAnalyticsService.name);
@@ -363,7 +379,7 @@ export class AdminAnalyticsService {
     let topPerformingEstablishments: EstablishmentPerformance[] = [];
 
     if (includeDetails) {
-      topPerformingEstablishments = await this.getTopPerformingEstablishments(10);
+      topPerformingEstablishments = await this.getTopPerformingEstablishments(period, 10);
     }
 
     return {
@@ -691,9 +707,9 @@ export class AdminAnalyticsService {
       throw new Error('Query parameter is required');
     }
 
-    // Day, month, quarter and year are Tunis periods. `new Date(y, m, d)`
-    // read the server's zone (UTC in production), which started each of them
-    // an hour late. WEEK is a rolling seven days.
+    // DAY is today in Tunis (`new Date(y, m, d)` read the server's zone, UTC
+    // in production, and started it an hour late). The others are rolling
+    // windows - ROLLING_PERIOD_DAYS says why.
     const now = new Date();
     let startDate: Date;
     let endDate: Date = now;
@@ -703,16 +719,10 @@ export class AdminAnalyticsService {
         startDate = TimezoneUtil.getStartOfDay(now);
         break;
       case AnalyticsPeriodType.WEEK:
-        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
       case AnalyticsPeriodType.MONTH:
-        startDate = TimezoneUtil.getStartOfMonth(now);
-        break;
       case AnalyticsPeriodType.QUARTER:
-        startDate = TimezoneUtil.getStartOfQuarter(now);
-        break;
       case AnalyticsPeriodType.YEAR:
-        startDate = TimezoneUtil.getStartOfYear(now);
+        startDate = new Date(now.getTime() - ROLLING_PERIOD_DAYS[query.period] * DAY_MS);
         break;
       case AnalyticsPeriodType.ALL_TIME:
         // Epoch — every record the platform has ever produced.
@@ -721,12 +731,14 @@ export class AdminAnalyticsService {
       case AnalyticsPeriodType.CUSTOM:
         startDate = query.startDate
           ? new Date(query.startDate)
-          : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+          : new Date(now.getTime() - 30 * DAY_MS);
         endDate = query.endDate ? new Date(query.endDate) : now;
         break;
       case undefined:
       default:
-        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        startDate = new Date(
+          now.getTime() - ROLLING_PERIOD_DAYS[AnalyticsPeriodType.WEEK] * DAY_MS,
+        );
     }
 
     return {
@@ -880,52 +892,63 @@ export class AdminAnalyticsService {
     }
   }
 
-  private async getTopPerformingEstablishments(limit: number): Promise<EstablishmentPerformance[]> {
+  /**
+   * The establishments that earned the most in the period, from its orders.
+   *
+   * It summed `pricing.total` over every order an establishment ever had,
+   * expired and cancelled ones included, whatever the period: production's
+   * only merchant "sold" 54 TND against 39 TND of platform revenue for all
+   * time. Revenue now counts REVENUE_STATUSES in the period, as every other
+   * revenue figure does, so the ranking adds up to `revenue.totalRevenue`.
+   * `totalOrders` is every order placed in the period and `completionRate` the
+   * share of them that earned. An establishment with no order in the period is
+   * not ranked. `$sort` survives the `$lookup` and `$unwind` after it.
+   */
+  private async getTopPerformingEstablishments(
+    period: AnalyticsPeriod,
+    limit: number,
+  ): Promise<EstablishmentPerformance[]> {
+    const earned = { $in: ['$status', [...REVENUE_STATUSES]] };
     const pipeline: PipelineStage[] = [
+      { $match: { createdAt: { $gte: period.startDate, $lte: period.endDate } } },
+      {
+        $group: {
+          _id: '$establishmentId',
+          totalOrders: { $sum: 1 },
+          completedOrders: { $sum: { $cond: [earned, 1, 0] } },
+          totalRevenue: { $sum: { $cond: [earned, '$pricing.total', 0] } },
+        },
+      },
+      { $sort: { totalRevenue: -1, totalOrders: -1 } },
       {
         $lookup: {
-          from: 'orders',
+          from: 'establishments',
           localField: '_id',
-          foreignField: 'establishmentId',
-          as: 'orders',
+          foreignField: '_id',
+          pipeline: [{ $project: { name: 1, type: 1, averageRating: 1 } }],
+          as: 'establishment',
         },
       },
+      // Before the limit: an order whose establishment is gone (or that names
+      // none) must not take a place in the ranking and then be dropped.
+      { $unwind: '$establishment' },
+      { $limit: limit },
       {
         $project: {
-          name: 1,
-          type: 1,
-          averageRating: 1,
-          totalOrders: { $size: '$orders' },
-          totalRevenue: { $sum: '$orders.pricing.total' },
-          completedOrders: {
-            $size: {
-              $filter: {
-                input: '$orders',
-                cond: { $in: ['$$this.status', ['picked_up', 'completed', 'delivered']] },
-              },
-            },
-          },
-        },
-      },
-      {
-        $addFields: {
+          name: '$establishment.name',
+          type: '$establishment.type',
+          averageRating: '$establishment.averageRating',
+          totalOrders: 1,
+          totalRevenue: 1,
           completionRate: {
-            $cond: [
-              { $eq: ['$totalOrders', 0] },
-              0,
-              { $multiply: [{ $divide: ['$completedOrders', '$totalOrders'] }, 100] },
-            ],
+            $multiply: [{ $divide: ['$completedOrders', '$totalOrders'] }, 100],
           },
         },
       },
-      { $sort: { totalRevenue: -1 } },
-      { $limit: limit },
     ];
 
     const results =
-      await this.establishmentModel.aggregate<TopPerformingEstablishmentAggregationResult>(
-        pipeline,
-      );
+      await this.orderModel.aggregate<TopPerformingEstablishmentAggregationResult>(pipeline);
 
     return results.map(result => ({
       id: result._id.toString(),
@@ -1227,151 +1250,66 @@ export class AdminAnalyticsService {
     return result;
   }
 
-  private async calculateRevenueGrowthRate(period: AnalyticsPeriod): Promise<number> {
+  /**
+   * Revenue against the period before, as a percentage, or `null` when there
+   * is no rate to give: nothing earned before (growth from nothing has no
+   * rate; it was Number.MAX_SAFE_INTEGER, 9007199254740991, on the API), all
+   * time (no period before it), or a failed query. A null is shown as missing,
+   * never as 0%, which reads as "flat".
+   */
+  private async calculateRevenueGrowthRate(period: AnalyticsPeriod): Promise<number | null> {
+    // All time has no period before it. The query would say so too (nothing
+    // was earned before the epoch); this only saves the two aggregations.
+    if (period.periodType === AnalyticsPeriodType.ALL_TIME) {
+      return null;
+    }
+
     try {
-      this.logger.log(
-        `Calculating revenue growth rate for period: ${period.periodType} (${period.startDate} - ${period.endDate})`,
-      );
-
-      // Input validation
-      if (
-        period?.startDate === null ||
-        period?.startDate === undefined ||
-        period.endDate === null ||
-        period.endDate === undefined
-      ) {
-        this.logger.warn('Invalid period provided for revenue growth calculation');
-        return 0;
-      }
-
-      if (period.startDate >= period.endDate) {
-        this.logger.warn('Invalid date range: start date must be before end date');
-        return 0;
-      }
-
-      // Calculate period length and validate minimum duration (1 day)
-      const periodLength = period.endDate.getTime() - period.startDate.getTime();
-      const minPeriodLength = 24 * 60 * 60 * 1000; // 1 day in milliseconds
-
-      if (periodLength < minPeriodLength) {
-        this.logger.warn('Period too short for meaningful growth calculation');
-        return 0;
-      }
-
-      // Calculate previous period dates based on period type for more accurate comparison
       const previousPeriod = this.calculatePreviousPeriod(period);
 
-      this.logger.debug(
-        `Previous period calculated: ${previousPeriod.startDate} - ${previousPeriod.endDate}`,
-      );
-
-      // Execute revenue queries in parallel for better performance
       const [currentRevenue, previousRevenue] = await Promise.all([
         this.getRevenueForPeriod(period.startDate, period.endDate),
         this.getRevenueForPeriod(previousPeriod.startDate, previousPeriod.endDate),
       ]);
 
-      this.logger.debug(
-        `Revenue comparison - Current: ${currentRevenue}, Previous: ${previousRevenue}`,
-      );
-
-      // Handle edge cases
-      if (previousRevenue === 0) {
-        if (currentRevenue > 0) {
-          this.logger.log('Infinite growth detected (previous revenue was 0)');
-          return Number.MAX_SAFE_INTEGER; // Represents infinite growth
-        }
-        this.logger.log('No growth calculation possible (both periods have 0 revenue)');
-        return 0;
+      if (previousRevenue <= 0) {
+        return null;
       }
 
-      if (currentRevenue < 0 || previousRevenue < 0) {
-        this.logger.warn('Negative revenue detected in growth calculation');
-        return 0;
-      }
-
-      // Calculate growth rate with high precision
       const growthRate = ((currentRevenue - previousRevenue) / previousRevenue) * 100;
 
-      // Handle extreme values
-      const maxReasonableGrowth = 10000; // 10,000% max growth
+      // Revenue cannot fall below nothing, and past 10,000% the figure says no more.
+      const maxReasonableGrowth = 10000;
       const clampedGrowthRate = Math.max(-100, Math.min(maxReasonableGrowth, growthRate));
 
-      if (Math.abs(clampedGrowthRate) !== Math.abs(growthRate)) {
-        this.logger.warn(
-          `Growth rate clamped from ${growthRate.toFixed(2)}% to ${clampedGrowthRate.toFixed(2)}%`,
-        );
-      }
-
-      const finalGrowthRate = Math.round(clampedGrowthRate * 100) / 100;
-
-      this.logger.log(`Revenue growth rate calculated: ${finalGrowthRate}%`);
-
-      return finalGrowthRate;
+      return Math.round(clampedGrowthRate * 100) / 100;
     } catch (error) {
       this.logger.error('Failed to calculate revenue growth rate:', error);
-
-      // Return 0 as safe fallback rather than throwing
-      return 0;
+      return null;
     }
   }
 
+  /**
+   * The period the growth rate compares with. DAY: the same hours yesterday,
+   * counted in Tunis. Every other period (the rolling windows and CUSTOM): the
+   * same length, ending 1 ms before the current period starts. Both windows
+   * are matched inclusively (`$gte`/`$lte` in getRevenueForPeriod), so ending
+   * at exactly `startDate` counted an order at that instant in both - the
+   * precedent is AnalyticsUtil.getComparisonDateRange.
+   */
   private calculatePreviousPeriod(period: AnalyticsPeriod): { startDate: Date; endDate: Date } {
-    const periodLength = period.endDate.getTime() - period.startDate.getTime();
-
-    /*
-     * The same span one calendar unit earlier, counted in Tunis like the
-     * period itself. `setMonth`/`setFullYear` worked in the server's zone: from
-     * a Tunis month start (23:00 UTC the day before) a month back landed on the
-     * wrong day, and on the 31st it rolled over (31 February is 3 March) into
-     * the current period. `addMonths` clamps to the month's last day instead.
-     */
-    switch (period.periodType) {
-      case AnalyticsPeriodType.DAY:
-        return {
-          startDate: TimezoneUtil.addDays(period.startDate, -1),
-          endDate: TimezoneUtil.addDays(period.endDate, -1),
-        };
-
-      /*
-       * WEEK and CUSTOM: the same length, ending 1 ms before the current
-       * period starts. Both windows are matched inclusively (`$gte`/`$lte` in
-       * getRevenueForPeriod), so ending at exactly `startDate` counted an
-       * order at that instant in both - the precedent is
-       * AnalyticsUtil.getComparisonDateRange.
-       */
-      case AnalyticsPeriodType.WEEK:
-        return {
-          startDate: new Date(period.startDate.getTime() - 7 * 24 * 60 * 60 * 1000),
-          endDate: new Date(period.startDate.getTime() - 1),
-        };
-
-      case AnalyticsPeriodType.MONTH:
-        return {
-          startDate: TimezoneUtil.addMonths(period.startDate, -1),
-          endDate: TimezoneUtil.addMonths(period.endDate, -1),
-        };
-
-      case AnalyticsPeriodType.QUARTER:
-        return {
-          startDate: TimezoneUtil.addMonths(period.startDate, -3),
-          endDate: TimezoneUtil.addMonths(period.endDate, -3),
-        };
-
-      case AnalyticsPeriodType.YEAR:
-        return {
-          startDate: TimezoneUtil.addMonths(period.startDate, -12),
-          endDate: TimezoneUtil.addMonths(period.endDate, -12),
-        };
-
-      case AnalyticsPeriodType.CUSTOM:
-      default:
-        // For custom periods, use the same length as the current period
-        return {
-          startDate: new Date(period.startDate.getTime() - periodLength),
-          endDate: new Date(period.startDate.getTime() - 1),
-        };
+    if (period.periodType === AnalyticsPeriodType.DAY) {
+      return {
+        startDate: TimezoneUtil.addDays(period.startDate, -1),
+        endDate: TimezoneUtil.addDays(period.endDate, -1),
+      };
     }
+
+    const periodLength = period.endDate.getTime() - period.startDate.getTime();
+    return {
+      startDate: new Date(period.startDate.getTime() - periodLength),
+      endDate: new Date(period.startDate.getTime() - 1),
+    };
   }
 
   // ── Anomaly Detection ─────────────────────────────────────────────────────

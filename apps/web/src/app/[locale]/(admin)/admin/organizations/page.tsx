@@ -181,7 +181,7 @@ export default function OrganizationsPage() {
     ...(statusFilter !== 'all' ? { status: statusFilter as OrganizationStatus } : {}),
   };
 
-  const { data: orgData, isLoading } = useOrganizations(params);
+  const { data: orgData, isLoading, isRefetchError } = useOrganizations(params);
   const updateStatus = useUpdateOrganizationStatus();
 
   const orgs = orgData?.data ?? NO_ORGANIZATIONS;
@@ -368,7 +368,7 @@ export default function OrganizationsPage() {
       </div>
 
       {/* KPI Row */}
-      <AdminKpiRow items={kpiItems} loading={isLoading} />
+      <AdminKpiRow items={kpiItems} loading={isLoading} stale={isRefetchError} />
 
       {/*
         Filters, table, empty state, skeleton and pagination were all hand-built

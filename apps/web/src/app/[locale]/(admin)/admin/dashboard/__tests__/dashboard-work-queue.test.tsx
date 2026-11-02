@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
 import { apiClient } from '@/lib/api-client';
@@ -61,12 +61,18 @@ const establishments = (total: number) => ({
 
 /**
  * Bodies by URL, plus `?status=` for the establishment search; `Error` makes
- * that request fail, and anything unlisted fails too.
+ * that request fail, and anything unlisted fails too. A key in `refetchFails`
+ * answers its first request and fails every one after it.
  */
-function serve(bodies: Record<string, unknown>) {
+function serve(bodies: Record<string, unknown>, refetchFails: readonly string[] = []) {
+  const served = new Set<string>();
   mockGet.mockImplementation(async (url, config) => {
     const status = (config?.params as { status?: string } | undefined)?.status;
     const key = status ? `${String(url)}?status=${status}` : String(url);
+    if (refetchFails.includes(key) && served.has(key)) {
+      throw new Error('503');
+    }
+    served.add(key);
     const body = bodies[key];
     if (body === undefined || body instanceof Error) {
       throw body ?? new Error(`unmocked ${key}`);
@@ -110,7 +116,7 @@ afterEach(() => {
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider
         locale='en'
@@ -122,6 +128,7 @@ function renderPage() {
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 /** The tile linking to `path` (locale-prefixed), once it shows `value`. */
@@ -226,5 +233,117 @@ describe('Metrics', () => {
     expect(
       within(heading as HTMLElement).getByText(en.adminDashboard.period.week),
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * TanStack Query keeps `data` when a refetch fails, so without a word the card
+ * goes on showing the last figure as if it were current.
+ */
+describe('A figure whose refresh failed', () => {
+  const stale = en.adminDashboard.stale;
+
+  /** Each queue: the request behind it, a body counting 3, and the tile it feeds. */
+  const QUEUE_CASES = [
+    {
+      name: 'approvals',
+      request: '/admin/establishments/search?status=pending',
+      body: establishments(3),
+      path: '/admin/establishments',
+      hint: q.approvalsHint,
+    },
+    {
+      name: 'reports',
+      request: '/moderation/reports/dashboard/stats',
+      body: { ...MODERATION, total: 3, pending: 3 },
+      path: '/admin/moderation',
+      hint: q.reportsHint,
+    },
+    {
+      name: 'disputes',
+      request: '/admin/orders/stats',
+      body: { ...ORDERS, countByStatus: { ...ORDERS.countByStatus, cancelled: 3 } },
+      path: '/admin/orders?tab=disputes',
+      hint: q.disputesHint,
+    },
+    {
+      name: 'tickets',
+      request: '/admin/support-tickets/stats',
+      body: { ...TICKETS, open: 3 },
+      path: '/admin/support-tickets',
+      hint: q.ticketsHint,
+    },
+  ];
+
+  it.each(QUEUE_CASES)(
+    '$name: keeps the last count and says it is not up to date; the others say nothing',
+    async ({ request, body, path, hint }) => {
+      serve({ ...QUEUES, [request]: body }, [request]);
+      const client = renderPage();
+      await tile(path, '3');
+      expect(screen.queryByText(stale)).toBeNull();
+
+      await act(() => client.refetchQueries());
+
+      const found = await tile(path, '3');
+      await waitFor(() => expect(within(found).getByText(stale)).toBeInTheDocument());
+      expect(within(found).getByText(hint)).toBeInTheDocument();
+      // Only the tile whose refresh failed.
+      expect(screen.getAllByText(stale)).toHaveLength(1);
+    },
+  );
+
+  it('marks the active merchants figure the same way', async () => {
+    serve(
+      {
+        ...QUEUES,
+        '/admin/analytics/platform': ANALYTICS,
+        '/admin/establishments/search?status=active': establishments(4),
+      },
+      ['/admin/establishments/search?status=active'],
+    );
+    const client = renderPage();
+    const label = await screen.findByText(en.adminDashboard.metrics.merchants);
+    const card = label.parentElement?.parentElement as HTMLElement;
+    await within(card).findByText('4');
+    expect(within(card).queryByText(stale)).toBeNull();
+
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(within(card).getByText(stale)).toBeInTheDocument());
+    expect(within(card).getByText('4')).toBeInTheDocument();
+    expect(screen.getAllByText(stale)).toHaveLength(1);
+  });
+
+  it('keeps the metrics, marked stale, when the analytics refresh fails', async () => {
+    serve({ ...QUEUES, '/admin/analytics/platform': ANALYTICS }, ['/admin/analytics/platform']);
+    const client = renderPage();
+    const label = await screen.findByText(en.adminDashboard.metrics.orders);
+    const card = label.parentElement?.parentElement as HTMLElement;
+    await within(card).findByText('4');
+
+    await act(() => client.refetchQueries());
+
+    // GMV, orders and commission: the one query behind them failed. Merchants did not.
+    await waitFor(() => expect(screen.getAllByText(stale)).toHaveLength(3));
+    expect(within(card).getByText('4')).toBeInTheDocument();
+    expect(screen.queryByText(en.adminDashboard.errors.metricsTitle)).toBeNull();
+  });
+
+  it('keeps every queue, marked stale, when all four refreshes fail', async () => {
+    const queues = [
+      '/admin/establishments/search?status=pending',
+      '/moderation/reports/dashboard/stats',
+      '/admin/orders/stats',
+      '/admin/support-tickets/stats',
+    ];
+    serve(QUEUES, queues);
+    const client = renderPage();
+    await tile('/admin/support-tickets', '0');
+
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(screen.getAllByText(stale)).toHaveLength(4));
+    expect(screen.queryByText(en.adminDashboard.errors.queueTitle)).toBeNull();
   });
 });

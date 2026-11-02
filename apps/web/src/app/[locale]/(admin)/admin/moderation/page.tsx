@@ -100,7 +100,7 @@ export default function AdminModerationPage() {
 
   const [assignDialog, setAssignDialog] = useState(false);
 
-  const { data: stats, isLoading: loadingStats } = useModerationStats();
+  const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useModerationStats();
   const { data: reports, isLoading: loadingReports } = useReports(searchParams);
   const { data: reportDetail, isLoading: loadingDetail } = useReportDetail(selectedReportId);
   const updateReport = useUpdateReport();
@@ -272,6 +272,7 @@ export default function AdminModerationPage() {
               iconBg='bg-slate-100'
               iconColor='text-slate-600'
               loading={loadingStats}
+              stale={statsStale}
             />
             <AdminStatCard
               label={t('stats.pending')}
@@ -281,6 +282,7 @@ export default function AdminModerationPage() {
               iconColor='text-amber-600'
               highlight={(stats?.pending ?? 0) > 0}
               loading={loadingStats}
+              stale={statsStale}
             />
             <AdminStatCard
               label={t('stats.inReview')}
@@ -289,6 +291,7 @@ export default function AdminModerationPage() {
               iconBg='bg-blue-50'
               iconColor='text-blue-600'
               loading={loadingStats}
+              stale={statsStale}
             />
             <AdminStatCard
               label={t('stats.resolved')}
@@ -297,6 +300,7 @@ export default function AdminModerationPage() {
               iconBg='bg-emerald-50'
               iconColor='text-emerald-600'
               loading={loadingStats}
+              stale={statsStale}
             />
           </div>
 

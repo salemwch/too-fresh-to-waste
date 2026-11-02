@@ -77,7 +77,11 @@ function PaymentsContent() {
 
   const [payoutPage, setPayoutPage] = useState(1);
 
-  const { data: stats, isLoading: statsLoading } = useAdminPaymentStats();
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    isRefetchError: statsStale,
+  } = useAdminPaymentStats();
   const { data: payoutsResponse, isLoading: payoutsLoading } = useAdminPayouts(payoutPage);
 
   const payouts = payoutsResponse?.data ?? [];
@@ -177,7 +181,7 @@ function PaymentsContent() {
     <div className='space-y-xl'>
       <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} />
 
-      <AdminKpiRow items={kpis} loading={statsLoading} />
+      <AdminKpiRow items={kpis} loading={statsLoading} stale={statsStale} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>

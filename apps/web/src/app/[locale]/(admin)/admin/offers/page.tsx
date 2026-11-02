@@ -74,6 +74,7 @@ import {
   BookmarkMinus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { LOW_PICKUP_THRESHOLD, PRICE_VIOLATION_MIN_DISCOUNT } from '@/lib/admin-thresholds';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import type {
   AdminOfferItem,
@@ -448,7 +449,7 @@ const OFFER_STATUSES = ['active', 'draft', 'expired', 'sold_out', 'cancelled'] a
 
 function LowPickupTab({ t }: { t: ReturnType<typeof useTranslations> }) {
   const [page, setPage] = useState(1);
-  const { data, isLoading } = useLowPickupOffers(0.2, page);
+  const { data, isLoading } = useLowPickupOffers(LOW_PICKUP_THRESHOLD, page);
   const items = data?.data ?? [];
   const total = data?.total ?? 0;
 
@@ -524,7 +525,7 @@ function LowPickupTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 
 function PriceViolationsTab({ t }: { t: ReturnType<typeof useTranslations> }) {
   const [page, setPage] = useState(1);
-  const { data, isLoading } = usePriceViolations(30, page);
+  const { data, isLoading } = usePriceViolations(PRICE_VIOLATION_MIN_DISCOUNT, page);
   const items = data?.data ?? [];
   const total = data?.total ?? 0;
 
@@ -556,7 +557,9 @@ function PriceViolationsTab({ t }: { t: ReturnType<typeof useTranslations> }) {
                 <p className='text-sm font-bold text-warning tabular-nums'>
                   {fmtDiscount(item.pricing.discountPercentage)}
                 </p>
-                <p className='text-[10px] text-muted-foreground'>below 30% min</p>
+                <p className='text-[10px] text-muted-foreground'>
+                  below {PRICE_VIOLATION_MIN_DISCOUNT}% min
+                </p>
               </div>
               <Badge variant='secondary' className='capitalize text-[10px]'>
                 {item.status}
@@ -963,7 +966,11 @@ function ExpiringTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 export default function AdminOffersPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminOffers');
-  const { data: stats, isLoading: loadingStats } = useOfferStats();
+  const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useOfferStats();
+  // Page 1 of each tab's list, the same query as the tab's first page: one
+  // request, and its `total` is the card's count.
+  const lowPickup = useLowPickupOffers(LOW_PICKUP_THRESHOLD, 1);
+  const violations = usePriceViolations(PRICE_VIOLATION_MIN_DISCOUNT, 1);
   const bulkMutation = useBulkOfferAction();
   const autoFeatureMutation = useTriggerAutoFeaturing();
   const updateExpiredMutation = useUpdateExpiredOffers();
@@ -1117,37 +1124,50 @@ export default function AdminOffersPage() {
           value={stats ? fmt.count(stats.countByStatus?.['active'] ?? 0) : MISSING_COUNT}
           icon={Tag}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.totalBagsSold')}
           value={stats ? fmt.count(stats.totalSoldBags) : MISSING_COUNT}
           icon={ShoppingBag}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.avgDiscount')}
           value={stats ? `${stats.avgDiscountPercentage}%` : MISSING_COUNT}
           icon={Percent}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.pickupRate')}
           value={stats ? fmtPct(stats.platformPickupRate) : MISSING_COUNT}
           icon={TrendingUp}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.featured')}
           value={stats ? fmt.count(stats.featuredCount) : MISSING_COUNT}
           icon={Star}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.priceViolations')}
-          value={MISSING_COUNT}
+          value={violations.data ? fmt.count(violations.data.total) : MISSING_COUNT}
           icon={TriangleAlert}
+          loading={violations.isLoading}
+          stale={violations.isRefetchError}
         />
-        <AdminStatCard label={t('stats.lowPickup')} value={MISSING_COUNT} icon={TrendingDown} />
+        <AdminStatCard
+          label={t('stats.lowPickup')}
+          value={lowPickup.data ? fmt.count(lowPickup.data.total) : MISSING_COUNT}
+          icon={TrendingDown}
+          loading={lowPickup.isLoading}
+          stale={lowPickup.isRefetchError}
+        />
       </div>
 
       {/* Main content */}

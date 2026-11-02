@@ -286,7 +286,11 @@ function LeaderboardsContent() {
   const [selectedUser, setSelectedUser] = useState<AdminLeaderboardEntry | null>(null);
   const [addPointsUser, setAddPointsUser] = useState<AdminLeaderboardEntry | null>(null);
 
-  const { data: stats, isLoading: statsLoading } = useAdminLeaderboardStats();
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    isRefetchError: statsStale,
+  } = useAdminLeaderboardStats();
   const { data: topUsersData, isLoading: usersLoading } = useAdminTopUsers(page);
   const { data: topMerchants } = useAdminTopMerchants();
 
@@ -424,7 +428,7 @@ function LeaderboardsContent() {
     <div className='space-y-xl'>
       <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} />
 
-      <AdminKpiRow items={kpis} loading={statsLoading} />
+      <AdminKpiRow items={kpis} loading={statsLoading} stale={statsStale} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>

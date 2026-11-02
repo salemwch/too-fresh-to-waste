@@ -88,7 +88,7 @@ export default function SupportTicketsPage() {
   };
 
   const { data: ticketData, isLoading } = useTickets(params);
-  const { data: stats, isLoading: loadingStats } = useTicketStats();
+  const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useTicketStats();
 
   const tickets = ticketData?.data ?? NO_TICKETS;
   const total = ticketData?.meta?.total ?? 0;
@@ -167,6 +167,7 @@ export default function SupportTicketsPage() {
           label={t('totalTickets')}
           value={stats?.total ?? MISSING_COUNT}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           icon={TriangleAlert}
@@ -174,18 +175,21 @@ export default function SupportTicketsPage() {
           value={stats?.open ?? MISSING_COUNT}
           highlight={(stats?.open ?? 0) > 0}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           icon={Clock}
           label={t('urgentCount')}
           value={stats ? (stats.byPriority['urgent'] ?? 0) : MISSING_COUNT}
           loading={loadingStats}
+          stale={statsStale}
         />
         <AdminStatCard
           icon={CircleCheck}
           label={t('resolvedTickets')}
           value={stats?.resolved ?? MISSING_COUNT}
           loading={loadingStats}
+          stale={statsStale}
         />
       </div>
 

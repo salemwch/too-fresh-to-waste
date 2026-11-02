@@ -163,7 +163,11 @@ export default function SecurityPage() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const periodParams = getPeriodDates(periodDays);
-  const { data: stats, isLoading: statsLoading } = useSecurityStats(periodParams);
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    isRefetchError: statsStale,
+  } = useSecurityStats(periodParams);
   const { data: lockedData, isLoading: lockedLoading } = useLockedAccounts(page, 20);
   const unlockMutation = useUnlockAccount();
   const clearMutation = useClearIpBlocks();
@@ -336,7 +340,7 @@ export default function SecurityPage() {
       </div>
 
       {/* KPI Row */}
-      <AdminKpiRow items={kpiItems} loading={statsLoading} />
+      <AdminKpiRow items={kpiItems} loading={statsLoading} stale={statsStale} />
 
       {/* Locked Accounts */}
       <div className='space-y-md'>

@@ -66,7 +66,13 @@ export default function AdminMonthlyBagGoalPage() {
   const today = useToday();
   const t = useTranslations('dashboard.adminCommunityGoal');
 
-  const { data: goal, isLoading, refetch, isFetching } = useAdminMonthlyBagGoal();
+  const {
+    data: goal,
+    isLoading,
+    isRefetchError: goalStale,
+    refetch,
+    isFetching,
+  } = useAdminMonthlyBagGoal();
   const updateGoal = useUpdateMonthlyBagGoal();
   const resetGoal = useResetMonthlyBagGoal();
 
@@ -163,24 +169,28 @@ export default function AdminMonthlyBagGoalPage() {
           label={t('currentBags')}
           value={fmt.count(goal?.currentCount)}
           icon={Trophy}
+          stale={goalStale}
           {...(goal ? { hint: `${progressPct.toFixed(1)}% ${t('progress')}` } : {})}
         />
         <AdminStatCard
           label={t('targetBags')}
           value={fmt.count(goal?.targetCount)}
           icon={Target}
+          stale={goalStale}
           {...(goal ? { hint: t('remainingBags', { count: goal.remaining }) } : {})}
         />
         <AdminStatCard
           label={t('cycle')}
           value={goal ? `#${goal.cycleNumber}` : MISSING_COUNT}
           icon={Zap}
+          stale={goalStale}
           {...(goal ? { hint: goal.seasonName ?? MISSING_COUNT } : {})}
         />
         <AdminStatCard
           label={t('participants')}
           value={fmt.count(goal?.participantCount)}
           icon={Users}
+          stale={goalStale}
           {...(goal
             ? { hint: daysLeft !== null ? t('daysLeft', { count: daysLeft }) : t('noDeadline') }
             : {})}

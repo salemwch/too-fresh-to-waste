@@ -238,6 +238,7 @@ export default function AdminDashboardPage() {
         icon: Store,
         href: '/admin/establishments',
         hint: hint(approvalCount, t('queue.approvalsHint')),
+        stale: approvals.isRefetchError,
       },
       {
         id: 'reports',
@@ -246,6 +247,7 @@ export default function AdminDashboardPage() {
         icon: Flag,
         href: '/admin/moderation',
         hint: hint(reportCount, t('queue.reportsHint')),
+        stale: moderation.isRefetchError,
       },
       {
         id: 'disputes',
@@ -254,6 +256,7 @@ export default function AdminDashboardPage() {
         icon: ShoppingBag,
         href: '/admin/orders?tab=disputes',
         hint: hint(disputeCount, t('queue.disputesHint')),
+        stale: orderStats.isRefetchError,
       },
       {
         id: 'tickets',
@@ -262,27 +265,38 @@ export default function AdminDashboardPage() {
         icon: LifeBuoy,
         href: '/admin/support-tickets',
         hint: hint(ticketCount, t('queue.ticketsHint')),
+        stale: tickets.isRefetchError,
       },
     ];
   }, [
     approvals.data,
     approvals.isError,
+    approvals.isRefetchError,
     moderation.data,
     moderation.isError,
+    moderation.isRefetchError,
     orderStats.data,
     orderStats.isError,
+    orderStats.isRefetchError,
     tickets.data,
     tickets.isError,
+    tickets.isRefetchError,
     t,
   ]);
 
+  // Only when none ever loaded: a failed refresh keeps the counts, marked stale.
   const queueFailed =
-    approvals.isError && moderation.isError && orderStats.isError && tickets.isError;
+    approvals.isLoadingError &&
+    moderation.isLoadingError &&
+    orderStats.isLoadingError &&
+    tickets.isLoadingError;
 
   // ── Metrics: three, ranked, not five equal ────────────────────────────────
 
   const kpis = useMemo<KpiItem[]>(() => {
     const a = analytics.data;
+    // GMV, orders and commission come from the analytics query; merchants does not.
+    const analyticsStale = analytics.isRefetchError;
 
     return [
       {
@@ -292,6 +306,7 @@ export default function AdminDashboardPage() {
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
         highlight: true,
+        stale: analyticsStale,
       },
       {
         label: t('metrics.orders'),
@@ -299,6 +314,7 @@ export default function AdminDashboardPage() {
         icon: ShoppingBag,
         iconBg: 'bg-secondary/15',
         iconColor: 'text-secondary',
+        stale: analyticsStale,
       },
       {
         // Previously computed by the backend and never rendered anywhere.
@@ -307,6 +323,7 @@ export default function AdminDashboardPage() {
         icon: Receipt,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
+        stale: analyticsStale,
       },
       {
         // Every active merchant, not the period's new ones (see ACTIVE_ESTABLISHMENTS).
@@ -317,9 +334,17 @@ export default function AdminDashboardPage() {
         icon: Building2,
         iconBg: 'bg-muted',
         iconColor: 'text-muted-foreground',
+        stale: activeMerchants.isRefetchError,
       },
     ];
-  }, [analytics.data, activeMerchants.data, locale, t]);
+  }, [
+    analytics.data,
+    analytics.isRefetchError,
+    activeMerchants.data,
+    activeMerchants.isRefetchError,
+    locale,
+    t,
+  ]);
 
   /** `orderTrends` has always been returned and was always discarded. */
   const trend = useMemo<TrendPoint[]>(
@@ -391,7 +416,8 @@ export default function AdminDashboardPage() {
       </section>
 
       {/* 3. How the platform is doing. */}
-      {analytics.isError ? (
+      {/* A failed refresh keeps the figures, marked stale; only a failed first load is an error. */}
+      {analytics.isLoadingError ? (
         <AdminErrorState
           variant='block'
           title={t('errors.metricsTitle')}

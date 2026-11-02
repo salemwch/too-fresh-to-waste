@@ -25,6 +25,21 @@ interface AggregatedCountByKey {
   count: number;
 }
 
+/**
+ * The reports a moderator works on: their own and the unassigned ones. The
+ * report list and the dashboard counts both read it; the counts once held
+ * only the assigned ones, so "Pending" read 0 while unassigned reports waited.
+ */
+function moderatorReports(moderatorId: string): Record<string, unknown> {
+  return {
+    $or: [
+      { assignedToModerator: new Types.ObjectId(moderatorId) },
+      // `null` also matches a report that never had the field.
+      { assignedToModerator: null },
+    ],
+  };
+}
+
 @Injectable()
 export class ReportService {
   constructor(
@@ -127,11 +142,7 @@ export class ReportService {
 
     // Role-based access control
     if (userRole === UserRole.MODERATOR) {
-      matchConditions['$or'] = [
-        { assignedToModerator: new Types.ObjectId(currentUserId) },
-        { assignedToModerator: { $exists: false } },
-        { assignedToModerator: null },
-      ];
+      Object.assign(matchConditions, moderatorReports(currentUserId));
     }
 
     // Date range filter
@@ -412,9 +423,7 @@ export class ReportService {
     assignedToMe?: number;
   }> {
     const baseQuery =
-      userRole === UserRole.MODERATOR && moderatorId
-        ? { assignedToModerator: new Types.ObjectId(moderatorId) }
-        : {};
+      userRole === UserRole.MODERATOR && moderatorId ? moderatorReports(moderatorId) : {};
 
     const [total, pending, inReview, resolved, byPriority, byType, assignedToMe] =
       await Promise.all([
