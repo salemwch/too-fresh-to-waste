@@ -1,3 +1,4 @@
+import { ENGINE_FACTS_REASONS } from '@foodwaste/shared';
 import { EstablishmentStatus } from '@foodwaste/shared';
 import { Types } from 'mongoose';
 
@@ -35,13 +36,7 @@ export interface FavoriteBackFacts {
   ownerIds: readonly string[];
 }
 
-export const FACTS_REASONS = [
-  'offer_gone',
-  'shop_inactive',
-  'invalid_facts',
-  'not_orderable',
-] as const;
-export type FactsReason = (typeof FACTS_REASONS)[number];
+export type FactsReason = (typeof ENGINE_FACTS_REASONS)[number];
 
 /** The two lean reads the loader makes; anything in them may be missing or malformed. */
 export interface FactsSource {

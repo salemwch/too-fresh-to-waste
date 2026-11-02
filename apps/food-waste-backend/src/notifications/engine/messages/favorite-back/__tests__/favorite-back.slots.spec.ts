@@ -1,8 +1,9 @@
+import { COPY_TEXT_MAX } from '@foodwaste/shared';
+
 import { checkTemplate } from '../../../copy/copy-guard';
 import { FAVORITE_BACK_DEFAULT_COPY } from '../favorite-back.copy';
 import {
   COPY_SLOTS,
-  COPY_TEXT_MAX,
   type CopySlot,
   mergeCopy,
   overrideText,

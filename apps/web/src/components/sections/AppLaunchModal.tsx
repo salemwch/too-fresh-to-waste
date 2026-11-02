@@ -15,7 +15,7 @@ export function AppLaunchModal() {
 
   return (
     <Dialog open={isOpen} onOpenChange={v => !v && close()}>
-      <DialogContent className='sm:max-w-[380px] p-0 gap-0 overflow-hidden rounded-3xl border-0 shadow-2xl [&>button]:top-lg [&>button]:right-lg [&>button]:text-white/75 [&>button]:hover:text-white [&>button]:opacity-100'>
+      <DialogContent className='sm:max-w-[380px] p-0 gap-0 overflow-hidden rounded-3xl border-0 shadow-2xl [&>button]:top-lg [&>button]:end-lg [&>button]:text-white/75 [&>button]:hover:text-white [&>button]:opacity-100'>
         <DialogTitle className='sr-only'>{t('title')}</DialogTitle>
 
         <div

@@ -748,10 +748,16 @@ In build order; each lists what it depends on.
       real-MongoDB specs, shared tests. Left: the owner's Android device pass
       (en / fr / ar, largest text) and `check:fresh-install`; the box stays open
       until then.
-- [ ] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
+- [x] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
       error states, bound validation, en / fr / ar keys. Acceptance: an
       out-of-bounds value refused with a translated message; "not enough data
-      yet" below 100; `check:design`, `check:bundle`.
+      yet" below 100; `check:design`, `check:bundle`. Done 2026-11-02 (concept
+      A, B's phone preview in the wording dialog, P1 Performance): web 4,209
+      tests, type-check, lint 0 errors, knip, `check:design`, `check:bundle`
+      (both tabs are lazy chunks, 88 routes within 20 KB). Four lenses run once,
+      one fix wave (lens files in `.superpowers/sdd/2026-11-02-...-web-admin/`).
+      Not done: a browser pass in fr / ar against the live API (open questions
+      42-44 hold what the wave left).
 - [ ] **13. Verification** (all). Everything in "## Gate", in order.
 
 ## Decisions
@@ -1298,6 +1304,47 @@ In build order; each lists what it depends on.
   invisibly, so nothing moves), and the saved-offers row shows a switch skeleton
   instead of a spinner. Profile prefetches the preferences and (consumers) the
   consents on focus, so Settings usually opens with data.
+- 2026-11-02, owner: backend and mobile code confirmed on master (backend
+  `check:ts`, mobile and web `type-check`, 965 notifications and favourites unit
+  tests; the live API runs `22527d21`, which holds the engine).
+  `FEATURE_FAVORITE_BACK` is `true` on Render (owner). The web admin (task 12)
+  is concept A (Rules and Performance as two more tabs on
+  `/admin/notifications`), with concept B's phone preview inside the wording
+  dialog, and P1 (KPI row and daily table) for Performance. Rejected: B as a
+  separate page (two places called notifications), C's draft-review-publish step
+  (an extra step on every save). Plan:
+  `.superpowers/sdd/2026-11-02-notification-engine-3-web-admin/PLAN.md`.
+- 2026-11-02, owner ("fix ... using best practice"): open questions 42-44
+  closed. Unsaved changes became a design-system pattern (DESIGN.md §15.6, §20
+  event) rather than a fix in one dialog: a dirty dialog turns its footer into
+  "Discard your changes to ...?" (no modal on a modal, §13.5); leaving the page
+  asks in a modal; reload and tab close use `beforeunload`. One store
+  (`lib/unsaved-changes.ts`), one prompt (`<UnsavedChangesGuard>`), held at the
+  one router the app uses (`useRouter` from `@/i18n/routing`) and at link clicks
+  on `window` before Next.js sees them. Rejected: `Link onNavigate` per link
+  (every Link in the app would need it), wrapping `Link` (it would turn the
+  marketing server pages' links into a client wrapper), the
+  `next-navigation-guard` package (a new dependency patching the router), and
+  `cacheComponents` (keeps page state across navigation, but is an app-wide
+  rendering change). Browser Back / Forward stays unheld (§19-E52). The render
+  rules and `OFFER_NOT_FOUND` moved to `@foodwaste/shared`
+  (`NOTIFICATION_RENDER_RULES`, `NOTIFICATION_PREVIEW_ERROR_CODES`); the
+  backend's `checkNotification` is typed to return only render rules, and the
+  preview code list is in `shared-error-codes.spec.ts`.
+- 2026-11-02, after the deletion and verification lenses on the unsaved-changes
+  work: sign-out asks inside `useAuth().logout` (the only sign-out the hook
+  offers) instead of at each of the three buttons, and both language switchers
+  share one guarded switch, so no caller can skip the question. A confirmed Back
+  / Forward that lands on the same page holds the dirty form again (`popstate`
+  resets the guard's "leaving" state). Resetting a stored override that holds
+  the default's own text counts as a change (`wordingChanged`), so saving can
+  remove it. Rejected: leaving default-text slots out of the save payload (the
+  backend refuses a slot written in some locales but not all,
+  `NOTIFICATION_COPY_LOCALE_MISSING`, so an admin who types the default into one
+  locale to complete a slot would be refused). The wording dialog stays open
+  over another tab after "Keep editing" or a failed save: it is the admin's open
+  form and closes only on their answer. `AppLaunchModal` moved its close button
+  to the logical `end-lg`, which the dialog's new `end-4` needs in Arabic.
 
 ## Open questions
 
@@ -1444,3 +1491,34 @@ In build order; each lists what it depends on.
     settings" lands on the channel page; on again, the notice goes away. The
     first runs proved nothing: `rightOf: "Allow notifications"` also matched the
     "Set to silent" switch, so the flow never turned the channel off.
+39. Plan 3 (non-blocking): three hand-rolled toggles (admin settings, merchant
+    establishment, merchant profile leaderboard at `profile/page.tsx:479`)
+    predate `components/ui/switch.tsx` and still move their knob with
+    `translate-x`, which points the wrong way in RTL. Move them to the component
+    in their own change (DESIGN.md §13.17).
+40. Plan 3 (non-blocking): the backend's wording violation messages name the
+    slot by its code name ("The stockScarce wording in fr ..."). The web editor
+    shows its own copy per code on the slot, so it never shows them; any other
+    client reading `errors[]` would. Map the slot and locale params to words in
+    the catalog, or keep the codes client-mapped.
+41. Plan 3 (non-blocking): a settings version's `createdBy` is an admin id, so
+    the history sheet shows the date and reason only. Showing who saved needs
+    the API to return a display name.
+42. RESOLVED 2026-11-02 (Decisions, last entry). Plan 3 (blocking for the
+    wording UX, owner call): closing the wording dialog with unsaved changes
+    discards them without asking. DESIGN.md has no unsaved-changes pattern, so
+    adding one is a §20 governance event, not a local decision.
+43. RESOLVED 2026-11-02 (Decisions, last entry). Plan 3 (non-blocking): a dirty
+    Rules draft is guarded against reload and tab close (`beforeunload`) only.
+    In-app navigation and a locale switch drop it silently; the App Router has
+    no route-block API.
+44. RESOLVED 2026-11-02 (Decisions, last entry). Plan 3 (non-blocking): the
+    web's `PREVIEW_FAILURE_RULES` mirrors the backend `checkNotification` rules
+    and the literal `OFFER_NOT_FOUND`; an unknown rule falls back to "other",
+    but nothing catches the drift. Move both to `@foodwaste/shared` with a
+    backend spec, per the error-code chain.
+45. Plan 3 (non-blocking): `@foodwaste/ui`'s `DialogFooter` (used by
+    `drivers/cash`) still spaces its buttons with `sm:space-x-2`, which has no
+    gap in Arabic; the web's own `DialogFooter` now uses `sm:gap-sm`. Two dialog
+    footers exist; one should be the source. A `packages/` change runs the whole
+    CI, so it is left for its own change.

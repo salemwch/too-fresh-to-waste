@@ -1827,6 +1827,25 @@ a path locally.
   The postmark sits in normal flow at the end of its card, so it cannot cover
   the address at 320px.
 
+### 13.17 Switch (web)
+
+An on / off setting that applies when saved or at once, never a choice between
+two named options (use a segmented control or radio group for those). Added
+2026-11-02 with the notification engine admin, as `components/ui/switch.tsx`.
+
+- **Anatomy:** the `bg-input` track (off) or `bg-primary` (on), 36 x 20 px, a
+  16px `bg-background` knob. No new value: `bg-input` is the control boundary
+  §19-E4 already covers.
+- **RTL:** the knob is placed by flex alignment (`justify-start` /
+  `justify-end`), never a `translate-x`, so "on" is at the end in both
+  directions.
+- **ARIA:** `role="switch"` with `aria-checked`, named by its visible label
+  (`aria-labelledby`), described by its hint.
+- **States:** focus ring per §11.3; disabled per §12.
+- Three hand-rolled toggles predate it (admin settings, merchant establishment,
+  merchant profile leaderboard) and still use `translate-x`; they move to the
+  component in their own change (notification engine spec, open questions).
+
 ---
 
 ## 14. UX Standards
@@ -1969,6 +1988,37 @@ code, address and collection window, because that is the screen the user will
 reopen at the shop.
 
 Success states carry the next action, not just a tick.
+
+### 15.6 Unsaved changes (web)
+
+Added 2026-11-02 with the notification engine admin. A form is **dirty** when
+what it would send differs from what is saved (text compared trimmed). A clean
+form never asks anything; a save makes it clean.
+
+Leaving a dirty form asks first, naming what would be lost, with the verb on the
+button (§14.2). The losing choice is the `destructive` button (a red fill, never
+red text: §2.3); the safe one is `outline` and takes focus, so Enter keeps the
+work. There is no "Are you sure?" and no OK / Cancel.
+
+| How the user leaves                                       | What asks                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Closing a dialog (Esc, overlay, X, Cancel)                | The dialog stays open; its footer becomes the confirmation. Never a modal on a modal (§13.5) |
+| A link, a router call, the language switcher, signing out | A modal: "Leave without saving [the object]?", **Keep editing** / **Discard and leave**      |
+| Reload, closing the tab, leaving the site                 | The browser's own `beforeunload` prompt (its text cannot be set)                             |
+| The browser's Back / Forward inside the app               | Nothing: §19-E52                                                                             |
+
+Esc on the dialog's confirmation means "keep editing". While a save is in flight
+nothing closes and the dialog's close button is disabled (§12), so the save's
+answer is never lost with the form. Once the user chooses to leave, the guard
+stands down until the page has gone, so the browser never asks a second time (a
+sign-out ends in a full page load); a Back / Forward that lands on the same page
+with the form still dirty holds it again.
+
+Built once: the store in `apps/web/src/lib/unsaved-changes.ts` and the prompt,
+`<UnsavedChangesGuard when what>`, in `components/unsaved-changes-guard.tsx`.
+`useRouter` from `@/i18n/routing` runs push, replace, back and forward through
+it; `useAuth().logout` (the only sign-out) and both language switchers ask
+through it; a dirty guard holds link clicks before Next.js sees them.
 
 ---
 
@@ -2228,8 +2278,9 @@ decorative dividers, cards and separators.
 | merchant-signup dark on card | `174 30% 20%` | `174 30% 38%` | ~1.23 -> **3.22** |
 
 Scope: every consumer of `border-input` - Input, Select, Textarea, Button
-(outline variant) and the one `bg-input` toggle. Card, Separator, Dialog, Tabs
-and other `border-border` consumers are unaffected.
+(outline variant), the hand-rolled `bg-input` toggles and the Switch (§13.17).
+Card, Separator, Dialog, Tabs and other `border-border` consumers are
+unaffected.
 
 Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11", which
 measures the browser's resolved `borderColor` against both the inside and
@@ -3501,6 +3552,21 @@ thin strip; with no inset it is not drawn. Screens outside the tab bar are not
 covered by it. **Enforced**:
 `navigation/components/__tests__/FloatingTabBar.rtl.test.tsx` (band height =
 inset, opaque background, under the capsule, silent).
+
+**E52. Unsaved changes: Back / Forward is not held.** `ACCEPTED 2026-11-02` Web
+only. §15.6 holds links, router calls, the language switcher, reload and tab
+close. The browser's Back and Forward inside the app change the URL before any
+page code runs, and the App Router offers no way to stop them; history tricks
+that re-push the entry break the back stack. A dirty form there is lost
+silently. Also outside the guard: code calling `next/navigation`'s router
+directly - the auth and role guards (they only redirect a signed-out or
+wrong-role user, whose save could not succeed), login, email verification,
+merchant sign-up and the forgot-password form, none of which holds a guarded
+form. A guarded page must navigate through `@/i18n/routing`. **Enforced** (what
+is held): `lib/__tests__/unsaved-changes.test.ts` (links, reload, the store),
+`i18n/__tests__/routing-unsaved-changes.test.tsx` (router calls),
+`hooks/__tests__/use-auth-broadcast.test.tsx` (sign-out),
+`components/__tests__/language-switcher.test.tsx`; nothing for what is not.
 
 ## 20. Governance Rule
 

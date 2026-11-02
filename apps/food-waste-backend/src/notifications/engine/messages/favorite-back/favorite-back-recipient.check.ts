@@ -1,4 +1,4 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
+import { ENGINE_RECIPIENT_REASONS, UserRole, UserStatus } from '@foodwaste/shared';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -194,14 +194,7 @@ export function targetsOf(
   return { kind: 'ok', send: new Set(targets) };
 }
 
-export const RECIPIENT_REASONS = [
-  'user_ineligible',
-  'not_favourite',
-  'offer_muted',
-  'owner',
-  'open_order',
-] as const;
-type RecipientReason = (typeof RECIPIENT_REASONS)[number];
+type RecipientReason = (typeof ENGINE_RECIPIENT_REASONS)[number];
 type RecipientResult = { ok: true; locale: AppLocale } | { ok: false; reason: RecipientReason };
 
 /**

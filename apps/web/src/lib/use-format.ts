@@ -14,6 +14,7 @@ import {
   formatDateTime,
   formatDecimal,
   formatMoney,
+  formatPercent,
   formatRelative,
   formatTime,
 } from './format';
@@ -79,6 +80,9 @@ export function useFormat() {
       /** A measured quantity with a decimal cap - `1 234,5`. */
       decimal: (value: number, maximumFractionDigits?: number): string =>
         formatDecimal(locale, value, maximumFractionDigits),
+      /** A fraction as a percentage - `0.314` is `31.4%`. */
+      percent: (fraction: number, maximumFractionDigits?: number): string =>
+        formatPercent(locale, fraction, maximumFractionDigits),
       /** Currency, TND by default - 3 decimals, as millimes require. */
       money: (value: number, currency?: string): string => formatMoney(locale, value, currency),
     }),

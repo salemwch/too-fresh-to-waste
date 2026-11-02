@@ -87,6 +87,14 @@
       "good": "Good",
       "strong": "Strong",
       "veryStrong": "Very strong"
+    },
+    "unsavedChanges": {
+      "leaveTitle": "Leave without saving {what}?",
+      "discardTitle": "Discard your changes to {what}?",
+      "description": "Your changes have not been saved and will be lost.",
+      "stay": "Keep editing",
+      "leave": "Discard and leave",
+      "discard": "Discard changes"
     }
   },
   "nav": {
@@ -3063,7 +3071,9 @@
     "sendBroadcast": "Send Broadcast",
     "tabs": {
       "overview": "Overview",
-      "channels": "Channels"
+      "channels": "Channels",
+      "rules": "Rules",
+      "performance": "Performance"
     },
     "kpi": {
       "totalSent": "Total Sent",
@@ -3112,6 +3122,315 @@
       "all": "All Users",
       "consumers": "Consumers",
       "merchants": "Merchants"
+    },
+    "engine": {
+      "rules": {
+        "fields": {
+          "maxPromotionalPerDay": {
+            "label": "Promotional pushes per day",
+            "hint": "Per person, per Tunis day. {min}-{max}."
+          },
+          "scarcityMaxLeft": {
+            "label": "Say \"only N left\" up to",
+            "hint": "At this many bags or fewer. {min}-{max} bags."
+          },
+          "minMinutesBeforePickupEnds": {
+            "label": "Stop before pickup ends",
+            "hint": "No push this close to the end of pickup. {min}-{max} minutes."
+          },
+          "peoplePerBag": {
+            "label": "People told per bag left",
+            "hint": "Each wave tells this many people for every bag still left. {min}-{max}."
+          },
+          "waveIntervalMinutes": {
+            "label": "Minutes between waves",
+            "hint": "{min}-{max} minutes."
+          },
+          "maxWaves": {
+            "label": "Most waves",
+            "hint": "{min}-{max}."
+          },
+          "settleMinutes": {
+            "label": "Wait after it is back",
+            "hint": "Lets a quick back-and-forth settle first. {min}-{max} minutes."
+          }
+        },
+        "errors": {
+          "range": "Enter a whole number from {min} to {max}.",
+          "quietRange": "Start between {startMin} and {startMax}, end between {endMin} and {endMax}.",
+          "quietShort": "Quiet hours must last at least {hours} hours.",
+          "reason": "Say why you are making this change."
+        },
+        "loadError": {
+          "title": "Could not load this",
+          "description": "Something went wrong on our side. Try again in a moment.",
+          "retry": "Try again"
+        },
+        "favoriteBack": {
+          "title": "Saved offer back in stock",
+          "subtitle": "Tells people who saved an offer when it can be ordered again.",
+          "sending": "Sending",
+          "sendingHint": "Off stops at the next send; nothing waiting goes out.",
+          "wording": "Wording",
+          "wordingUnknown": "English, French and Arabic.",
+          "wordingChanged": "{count, plural, =0 {The default wording in every language.} one {# part changed from the default.} other {# parts changed from the default.}}",
+          "editWording": "Edit wording"
+        },
+        "quiet": {
+          "title": "Quiet hours",
+          "subtitle": "Tunis time. No promotional push in this window.",
+          "start": "Starts",
+          "end": "Ends",
+          "hint": "Start {startMin}-{startMax}, end {endMin}-{endMax}, at least {hours} hours."
+        },
+        "limits": {
+          "title": "Limits",
+          "subtitle": "How often and how close to the end of pickup."
+        },
+        "waves": {
+          "title": "Waves",
+          "subtitle": "Who hears first when bags are few."
+        },
+        "save": {
+          "reason": "Why this change?",
+          "reasonPlaceholder": "For example: fewer waves on weekdays",
+          "current": "Version {version} in force, saved {date}.",
+          "currentDefaults": "The code defaults are in force (nothing saved yet).",
+          "history": "History",
+          "discard": "Discard changes",
+          "submit": "Save as version {version}",
+          "currentNoDate": "Version {version} in force."
+        },
+        "saved": "Saved as version {version}.",
+        "staleVersion": "Someone saved a newer version. It is loaded now; make your change again.",
+        "saveFailed": "Could not save. Try again.",
+        "refreshError": {
+          "title": "Could not check for a newer version",
+          "description": "These are the values loaded earlier. Saving still checks that nobody saved in between."
+        },
+        "unsavedWhat": "the notification rules"
+      },
+      "history": {
+        "title": "Version history",
+        "subtitle": "Newest first. Restoring saves a copy of that version as the newest.",
+        "loadError": {
+          "title": "Could not load this",
+          "description": "Something went wrong on our side. Try again in a moment.",
+          "retry": "Try again"
+        },
+        "empty": "Nothing saved yet. The code defaults are in force.",
+        "defaults": "Code defaults",
+        "version": "Version {version}",
+        "current": "In force",
+        "restoredFrom": "Restored from version {version}",
+        "restore": "Restore",
+        "reason": "Why restore it?",
+        "reasonRequired": "Say why you are restoring it.",
+        "cancel": "Cancel",
+        "confirm": "Restore as version {version}",
+        "restored": "Version {from} restored as version {version}.",
+        "staleVersion": "Someone saved a newer version. Check the list again before restoring.",
+        "restoreFailed": "Could not restore. Try again.",
+        "restoredFromDefaults": "Restored from the code defaults",
+        "restoredDefaults": "Code defaults restored as version {version}.",
+        "restoreRefused": "This version cannot be restored as it is:",
+        "refreshError": {
+          "title": "Could not refresh the list",
+          "description": "These are the versions loaded earlier."
+        }
+      },
+      "wording": {
+        "title": "Saved offer back in stock: wording",
+        "subtitle": "Write with the '{token}' parts; the app fills them from the offer when it sends. A part you leave unchanged keeps the default.",
+        "changed": "Changed",
+        "default": "Default",
+        "reset": "Reset to default",
+        "defaultText": "Default: {text}",
+        "tokens": {
+          "allowed": "Can use",
+          "requiredNote": "dark ones are required"
+        },
+        "slots": {
+          "title": {
+            "label": "Title",
+            "hint": "The first line of the push."
+          },
+          "body": {
+            "label": "Body",
+            "hint": "The second line. Must name the shop, the price and the pickup."
+          },
+          "priceDiscount": {
+            "label": "Price with a discount",
+            "hint": "Used when the old price is higher."
+          },
+          "priceOnly": {
+            "label": "Price without a discount",
+            "hint": "Used when there is no real discount."
+          },
+          "stockScarce": {
+            "label": "Few bags left",
+            "hint": "Used at or under the \"only N left\" setting. The only place urgency words are allowed."
+          },
+          "stockPlenty": {
+            "label": "More bags left",
+            "hint": "Used above the \"only N left\" setting."
+          },
+          "pickupToday": {
+            "label": "Pickup today",
+            "hint": "Used when pickup is today (Tunis)."
+          },
+          "pickupTomorrow": {
+            "label": "Pickup tomorrow",
+            "hint": "Used when pickup starts tomorrow."
+          },
+          "pickupDate": {
+            "label": "Pickup on a later date",
+            "hint": "Used when pickup starts after tomorrow, or runs past midnight (then dated with the day it ends)."
+          }
+        },
+        "violations": {
+          "NOTIFICATION_COPY_LOCALE_MISSING": "Changed in another language. Write it here too.",
+          "NOTIFICATION_COPY_EMPTY": "Empty. Write it, or reset to the default.",
+          "NOTIFICATION_COPY_TOO_LONG": "Can reach more than {max} characters with a long shop name. Shorten it.",
+          "NOTIFICATION_COPY_LEAD_POSITION": "The shop and the price must appear within the first {max} characters. Move them earlier.",
+          "NOTIFICATION_COPY_HIDDEN_CHARACTERS": "Contains invisible characters. Type it again.",
+          "NOTIFICATION_COPY_TOKEN_NOT_ALLOWED": "Cannot use {token} here.",
+          "NOTIFICATION_COPY_TOKEN_REQUIRED": "Must include {token}.",
+          "NOTIFICATION_COPY_URGENCY_WORD": "Uses \"{word}\". Urgency words are only allowed in the few-bags-left wording.",
+          "NOTIFICATION_COPY_FREE_WORD": "Uses \"{word}\". The bags are sold, so do not say they cost nothing.",
+          "NOTIFICATION_COPY_CAPITALS": "Writes \"{word}\" in capitals. Write it in normal letters.",
+          "NOTIFICATION_COPY_EMOJI": "Has more than one emoji. Keep one at most.",
+          "NOTIFICATION_COPY_EXCLAMATION": "Has more than one exclamation mark. Keep one at most.",
+          "NOTIFICATION_COPY_LINK": "Contains a link. The push already opens the offer, so remove it."
+        },
+        "problems": "{count, plural, one {# problem} other {# problems}}",
+        "loadError": {
+          "title": "Could not load this",
+          "description": "Something went wrong on our side. Try again in a moment.",
+          "retry": "Try again"
+        },
+        "preview": {
+          "phone": "The push on a phone",
+          "appName": "Too Fresh To Waste",
+          "lengths": "{language} · title {title}/{titleMax} · text {body}/{bodyMax}",
+          "examples": "Examples",
+          "offer": "A real offer",
+          "offerId": "Offer id",
+          "show": "Show",
+          "offerInvalid": "An offer id is 24 letters and digits.",
+          "offerNotFound": "No offer has this id, or it was deleted.",
+          "offerEmpty": "Paste an offer id to see its push in every language.",
+          "error": "Could not render the preview",
+          "errorDescription": "The wording is unchanged. Try again.",
+          "examplesOk": "All {total} examples (long shop names, every language) fit the rules. The longest is shown.",
+          "examplesFailing": "{failing} of {total} examples break a rule. The phone shows one per language, with what it breaks.",
+          "sendableNow": "The offer passes this push's checks now. Quiet hours and each person's daily limit still apply when it is sent.",
+          "notSendable": "Not sent now:",
+          "offerNoForms": "This offer cannot be shown as a push.",
+          "examplesWording": "The wording breaks a rule. Each problem is shown on its part.",
+          "offerFailing": "In {failing} of {total} languages this push breaks a rule. What it breaks is shown under it.",
+          "failures": {
+            "empty": "A line is empty.",
+            "hidden_characters": "Contains invisible characters.",
+            "too_long": "Too long: the phone cuts it.",
+            "token_not_allowed": "A part in braces was left unfilled.",
+            "lead_position": "The shop and the price are not both within the first {lead} characters.",
+            "emoji": "More than one emoji.",
+            "exclamation": "More than one exclamation mark.",
+            "other": "Breaks a wording rule."
+          }
+        },
+        "reason": "Why this change?",
+        "reasonRequired": "Say why you are making this change.",
+        "cancel": "Cancel",
+        "save": "Save as version {version}",
+        "saved": "Wording saved as version {version}.",
+        "staleVersion": "Someone saved a newer version. It is loaded now; check your change and save again.",
+        "refused": "The wording was not saved. Each problem is shown on its part.",
+        "saveFailed": "Could not save the wording. Try again.",
+        "refreshError": {
+          "title": "Could not check for a newer wording",
+          "description": "This is the wording loaded earlier. Saving still checks that nobody saved in between."
+        },
+        "unsavedWhat": "the wording"
+      },
+      "performance": {
+        "range": "Last {days} days",
+        "rangeDates": "{from} - {to} (Tunis)",
+        "loadError": {
+          "title": "Could not load this",
+          "description": "Something went wrong on our side. Try again in a moment.",
+          "retry": "Try again"
+        },
+        "kpi": {
+          "sent": "Sent",
+          "opened": "Opened",
+          "ordered": "Ordered within 3 h",
+          "bought": "Bought, net",
+          "optOut": "Opted out"
+        },
+        "notEnough": "Not enough data yet: {sent} sent. Rates appear from {min}.",
+        "ratesNote": "Every rate is over pushes sent (accepted by the push service, not proven shown). Skipped, failed and unknown pushes are counted apart and never in a rate.",
+        "empty": {
+          "title": "Nothing sent yet",
+          "description": "Pushes appear here once a saved offer comes back in this period."
+        },
+        "table": {
+          "caption": "Outcomes by day, language and wording version",
+          "day": "Day",
+          "language": "Language",
+          "wording": "Wording",
+          "sent": "Sent",
+          "opened": "Opened",
+          "ordered": "Ordered",
+          "bought": "Bought",
+          "refunded": "Refunded",
+          "optOut": "Opted out",
+          "version": "v{version}"
+        },
+        "reasons": {
+          "none": "None",
+          "skipped": "Skipped",
+          "failed": "Failed",
+          "unknown": "May have been shown"
+        },
+        "signals": {
+          "openedAfter": "Orders after opening the push",
+          "osPermissionRevoked": "Phone permission turned off (not an opt-out)",
+          "favoriteRemoved": "Offer unsaved (never an opt-out)"
+        },
+        "refreshError": {
+          "title": "Could not refresh these numbers",
+          "description": "These are the numbers loaded earlier."
+        }
+      },
+      "reasons": {
+        "type_disabled": "Sending is off (the Rules switch, or the server flag)",
+        "offer_gone": "Offer removed",
+        "shop_inactive": "Shop not active",
+        "invalid_facts": "Offer details incomplete",
+        "not_orderable": "Not orderable now",
+        "pickup_ending": "Pickup ending soon",
+        "user_ineligible": "Account not eligible",
+        "not_favourite": "No longer saved",
+        "offer_muted": "Muted for this offer",
+        "owner": "Owns the shop",
+        "open_order": "Already ordered",
+        "no_consent": "Did not agree to these",
+        "push_disabled": "Push turned off",
+        "category_off": "Offers turned off",
+        "os_denied": "Phone blocks notifications",
+        "channel_off": "Offers channel off on the phone",
+        "invalid_copy": "Wording broke a rule",
+        "cap_reached": "Daily limit reached",
+        "no_device": "No phone registered",
+        "rejected": "Refused by the push service",
+        "transient_exhausted": "Push service kept failing",
+        "claims_exhausted": "Gave up after repeated attempts",
+        "ambiguous": "May have been shown",
+        "lease_expired": "Interrupted mid-send",
+        "other": "Other reason"
+      }
     }
   },
   "adminLeaderboards": {

@@ -1,8 +1,10 @@
 import type { EngineSettings } from '../../settings/engine-settings';
 
-import type { FactsReason, FactsResult, FavoriteBackFacts } from './favorite-back.facts';
+import type { EngineOfferCheckReason } from '@foodwaste/shared';
 
-type OfferCheckReason = 'type_disabled' | FactsReason | 'pickup_ending';
+import type { FactsResult, FavoriteBackFacts } from './favorite-back.facts';
+
+type OfferCheckReason = EngineOfferCheckReason;
 
 export type OfferCheck =
   { ok: true; facts: FavoriteBackFacts } | { ok: false; reason: OfferCheckReason };

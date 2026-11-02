@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, Suspense, type SyntheticEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -38,8 +39,49 @@ import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-hea
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  EnginePerformanceSkeleton,
+  EngineRulesSkeleton,
+} from '@/components/dashboard/admin/notification-engine/engine-tab-skeletons';
 import { useAdminNotificationStats, useAdminBroadcast } from '@/hooks/use-admin';
 import { useFormat } from '@/lib/use-format';
+
+// ─── Engine tabs: their own chunks ──────────────────────────────────────────
+
+/*
+ * Rules and Performance carry the engine admin (forms, wording editor, history,
+ * stats table), which most visits to this page never open, so each is a chunk
+ * of its own. Calling a loader again returns the same download, so reaching a
+ * tab link with the pointer or focus starts it and the click finds it there.
+ * `ssr: false`: both read admin-only queries behind the auth guard.
+ */
+const loadRulesTab = () =>
+  import('@/components/dashboard/admin/notification-engine/engine-rules-tab').then(
+    m => m.EngineRulesTab,
+  );
+const loadPerformanceTab = () =>
+  import('@/components/dashboard/admin/notification-engine/engine-performance-tab').then(
+    m => m.EnginePerformanceTab,
+  );
+const EngineRulesTab = dynamic(loadRulesTab, {
+  ssr: false,
+  loading: () => <EngineRulesSkeleton />,
+});
+const EnginePerformanceTab = dynamic(loadPerformanceTab, {
+  ssr: false,
+  loading: () => <EnginePerformanceSkeleton />,
+});
+const TAB_LOADERS: Readonly<Record<string, () => Promise<unknown>>> = Object.freeze({
+  rules: loadRulesTab,
+  performance: loadPerformanceTab,
+});
+
+/** Starts the chunk of the tab whose link the pointer or focus just reached. */
+function preloadTabOf(event: SyntheticEvent) {
+  const href = (event.target as Element).closest('a')?.getAttribute('href');
+  const key = href ? new URLSearchParams(href.split('?')[1] ?? '').get('tab') : null;
+  if (key) void TAB_LOADERS[key]?.();
+}
 
 // ─── Broadcast Builder Drawer ───────────────────────────────────────────────
 
@@ -244,12 +286,17 @@ function NotificationsContent() {
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'overview';
   const [builderOpen, setBuilderOpen] = useState(false);
+  // Rules stays mounted once opened, so a draft survives a visit to another tab (DESIGN.md §13.8).
+  const [rulesVisited, setRulesVisited] = useState(currentTab === 'rules');
+  if (currentTab === 'rules' && !rulesVisited) setRulesVisited(true);
 
   const { data: stats, isLoading } = useAdminNotificationStats();
 
   const tabs: AdminTab[] = [
     { key: 'overview', label: t('tabs.overview') },
     { key: 'channels', label: t('tabs.channels') },
+    { key: 'rules', label: t('tabs.rules') },
+    { key: 'performance', label: t('tabs.performance') },
   ];
 
   const kpis: KpiItem[] = [
@@ -302,7 +349,9 @@ function NotificationsContent() {
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>
-          <AdminTabNav tabs={tabs} />
+          <div onPointerOver={preloadTabOf} onFocus={preloadTabOf}>
+            <AdminTabNav tabs={tabs} />
+          </div>
           <div className='p-lg'>
             {currentTab === 'overview' && (
               <div className='grid grid-cols-1 lg:grid-cols-2 gap-xl'>
@@ -348,6 +397,14 @@ function NotificationsContent() {
             {currentTab === 'channels' && (
               <ChannelBreakdownCard channels={stats?.channelBreakdown ?? []} />
             )}
+
+            {rulesVisited && (
+              <div hidden={currentTab !== 'rules'}>
+                <EngineRulesTab active={currentTab === 'rules'} />
+              </div>
+            )}
+
+            {currentTab === 'performance' && <EnginePerformanceTab />}
           </div>
         </CardContent>
       </Card>

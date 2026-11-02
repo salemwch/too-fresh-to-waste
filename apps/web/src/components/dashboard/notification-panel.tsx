@@ -2,10 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { Bell, ShoppingBag, CheckCheck } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useLocale } from 'next-intl';
 import { formatCurrency } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
+import { useRouter } from '@/i18n/routing';
 import { useNotificationStore, type NewOrderNotification } from '@/lib/notification-store';
 
 function formatRelativeTime(iso: string): string {
@@ -39,7 +39,7 @@ export function NotificationBell() {
   function handleNotificationClick(n: NewOrderNotification) {
     markRead(n.id);
     setOpen(false);
-    router.push(`/${locale}/merchant/orders`);
+    router.push('/merchant/orders');
   }
 
   return (
@@ -135,7 +135,7 @@ export function NotificationBell() {
             <button
               onClick={() => {
                 setOpen(false);
-                router.push(`/${locale}/merchant/notifications`);
+                router.push('/merchant/notifications');
               }}
               className='w-full text-center py-2.5 text-[11px] font-semibold text-primary-600 hover:text-primary-700 hover:bg-slate-50 transition-colors'
             >

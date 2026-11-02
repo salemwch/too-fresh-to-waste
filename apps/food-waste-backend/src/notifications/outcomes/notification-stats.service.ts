@@ -60,9 +60,6 @@ export function statsKeyOf(row: StatsKeyFields, at: Date): StatsKey {
   };
 }
 
-/** The longest range the admin may read at once, both ends included. */
-export const STATS_MAX_RANGE_DAYS = 92;
-
 export type StatCounts = Record<StatCounter, number> & {
   skipped: Record<string, number>;
   failed: Record<string, number>;

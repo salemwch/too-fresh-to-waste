@@ -1,3 +1,11 @@
+import {
+  ENGINE_NUMERIC_SETTING_BOUNDS,
+  ENGINE_NUMERIC_SETTINGS,
+  ENGINE_QUIET_HOURS_BOUNDS,
+  type EngineNumericSetting,
+  engineQuietHoursIssue,
+} from '@foodwaste/shared';
+
 import type { ErrorCode } from '../../../common/errors/catalog/en';
 import { isRecord } from '../../../common/utils/is-record.util';
 
@@ -19,38 +27,12 @@ export interface EngineSettings {
   scarcityMaxLeft: number;
 }
 
-export const NUMERIC_SETTINGS = [
-  'maxPromotionalPerDay',
-  'peoplePerBag',
-  'waveIntervalMinutes',
-  'maxWaves',
-  'settleMinutes',
-  'minMinutesBeforePickupEnds',
-  'scarcityMaxLeft',
-] as const;
-type NumericSetting = (typeof NUMERIC_SETTINGS)[number];
-
+/** The bounds live in '@foodwaste/shared', where the web admin reads them too. */
+export const NUMERIC_SETTINGS = ENGINE_NUMERIC_SETTINGS;
+type NumericSetting = EngineNumericSetting;
 /** One table for the DTO (@Min / @Max) and the read clamp. Whole numbers only. */
-export const NUMERIC_SETTING_BOUNDS: Readonly<
-  Record<NumericSetting, { min: number; max: number; fallback: number }>
-> = {
-  maxPromotionalPerDay: { min: 1, max: 5, fallback: 3 },
-  peoplePerBag: { min: 1, max: 10, fallback: 3 },
-  waveIntervalMinutes: { min: 5, max: 60, fallback: 10 },
-  maxWaves: { min: 1, max: 5, fallback: 3 },
-  settleMinutes: { min: 1, max: 15, fallback: 2 },
-  minMinutesBeforePickupEnds: { min: 15, max: 120, fallback: 30 },
-  scarcityMaxLeft: { min: 1, max: 10, fallback: 5 },
-};
-
-/** Promotional pushes always have quiet hours: the window moves, it never turns off. */
-export const QUIET_HOURS_BOUNDS = {
-  startMin: '20:00',
-  startMax: '23:59',
-  endMin: '06:00',
-  endMax: '10:00',
-  minMinutes: 8 * 60,
-} as const;
+export const NUMERIC_SETTING_BOUNDS = ENGINE_NUMERIC_SETTING_BOUNDS;
+export const QUIET_HOURS_BOUNDS = ENGINE_QUIET_HOURS_BOUNDS;
 
 /**
  * The app books a pickup no sooner than 2 minutes from now
@@ -70,32 +52,25 @@ export const DEFAULT_ENGINE_SETTINGS: EngineSettings = Object.freeze({
   ...fallbacks,
 }) as EngineSettings;
 
-const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const minutesOf = (hhmm: string): number =>
-  Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-
 interface SettingProblem {
   code: ErrorCode;
   params: Readonly<Record<string, string | number>>;
 }
 
 export function quietHoursProblem(quiet: QuietHours): SettingProblem | null {
-  const { startMin, startMax, endMin, endMax, minMinutes } = QUIET_HOURS_BOUNDS;
-  if (
-    !HH_MM.test(quiet.start) ||
-    !HH_MM.test(quiet.end) ||
-    quiet.start < startMin ||
-    quiet.start > startMax ||
-    quiet.end < endMin ||
-    quiet.end > endMax
-  ) {
+  const issue = engineQuietHoursIssue(quiet);
+  if (issue === 'range') {
+    const { startMin, startMax, endMin, endMax } = QUIET_HOURS_BOUNDS;
     return {
       code: 'NOTIFICATION_QUIET_HOURS_INVALID',
       params: { startMin, startMax, endMin, endMax },
     };
   }
-  if (24 * 60 - minutesOf(quiet.start) + minutesOf(quiet.end) < minMinutes) {
-    return { code: 'NOTIFICATION_QUIET_HOURS_TOO_SHORT', params: { hours: minMinutes / 60 } };
+  if (issue === 'too_short') {
+    return {
+      code: 'NOTIFICATION_QUIET_HOURS_TOO_SHORT',
+      params: { hours: QUIET_HOURS_BOUNDS.minMinutes / 60 },
+    };
   }
   return null;
 }

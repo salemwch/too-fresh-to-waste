@@ -14,6 +14,8 @@
 
 import {
   BULK_OFFER_REFUSAL_CODES,
+  NOTIFICATION_COPY_ERROR_CODES,
+  NOTIFICATION_PREVIEW_ERROR_CODES,
   ORDER_CANCEL_ERROR_CODES,
   ORDER_ISSUE_API_ERROR_CODES,
   ORDER_ISSUE_ERROR_CODES,
@@ -32,6 +34,8 @@ const SHARED_LISTS: ReadonlyArray<[string, readonly ErrorCode[]]> = [
   ['ORDER_NOT_CANCELLABLE_CODES', ORDER_NOT_CANCELLABLE_CODES],
   ['REVIEW_CREATE_ERROR_CODES', REVIEW_CREATE_ERROR_CODES],
   ['BULK_OFFER_REFUSAL_CODES', BULK_OFFER_REFUSAL_CODES],
+  ['NOTIFICATION_COPY_ERROR_CODES', NOTIFICATION_COPY_ERROR_CODES],
+  ['NOTIFICATION_PREVIEW_ERROR_CODES', NOTIFICATION_PREVIEW_ERROR_CODES],
 ];
 
 const SHARED_CODES = [...new Set(SHARED_LISTS.flatMap(([, codes]) => codes))];
@@ -61,5 +65,12 @@ describe('error codes shared with the clients vs backend catalogs', () => {
     // shared list would reach the app as an unknown code (generic message).
     const catalogReportCodes = Object.keys(EN).filter(code => code.startsWith('ORDER_ISSUE_'));
     expect([...catalogReportCodes].sort()).toEqual([...ORDER_ISSUE_ERROR_CODES].sort());
+  });
+
+  it('every NOTIFICATION_COPY_* code is in the shared list the web admin maps', () => {
+    // The other direction: a wording rule added to the guard but not to the
+    // shared list would reach the editor as an unknown code (the server's text).
+    const catalogCopyCodes = Object.keys(EN).filter(code => code.startsWith('NOTIFICATION_COPY_'));
+    expect([...catalogCopyCodes].sort()).toEqual([...NOTIFICATION_COPY_ERROR_CODES].sort());
   });
 });

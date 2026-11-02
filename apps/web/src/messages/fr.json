@@ -87,6 +87,14 @@
       "good": "Bon",
       "strong": "Fort",
       "veryStrong": "Très fort"
+    },
+    "unsavedChanges": {
+      "leaveTitle": "Quitter sans enregistrer {what} ?",
+      "discardTitle": "Abandonner vos modifications sur {what} ?",
+      "description": "Vos modifications ne sont pas enregistrées et seront perdues.",
+      "stay": "Continuer la modification",
+      "leave": "Abandonner et quitter",
+      "discard": "Abandonner les modifications"
     }
   },
   "nav": {
@@ -3068,7 +3076,9 @@
     "sendBroadcast": "Envoyer une diffusion",
     "tabs": {
       "overview": "Aperçu",
-      "channels": "Canaux"
+      "channels": "Canaux",
+      "rules": "Règles",
+      "performance": "Performance"
     },
     "kpi": {
       "totalSent": "Total envoyé",
@@ -3117,6 +3127,315 @@
       "all": "Tous les utilisateurs",
       "consumers": "Consommateurs",
       "merchants": "Marchands"
+    },
+    "engine": {
+      "rules": {
+        "fields": {
+          "maxPromotionalPerDay": {
+            "label": "Notifications promotionnelles par jour",
+            "hint": "Par personne, par jour (heure de Tunis). {min}-{max}."
+          },
+          "scarcityMaxLeft": {
+            "label": "Dire « plus que N » jusqu’à",
+            "hint": "À partir de ce nombre de paniers ou moins. {min}-{max} paniers."
+          },
+          "minMinutesBeforePickupEnds": {
+            "label": "Arrêter avant la fin du retrait",
+            "hint": "Aucune notification aussi près de la fin du retrait. {min}-{max} minutes."
+          },
+          "peoplePerBag": {
+            "label": "Personnes prévenues par panier restant",
+            "hint": "Chaque vague prévient ce nombre de personnes pour chaque panier restant. {min}-{max}."
+          },
+          "waveIntervalMinutes": {
+            "label": "Minutes entre deux vagues",
+            "hint": "{min}-{max} minutes."
+          },
+          "maxWaves": {
+            "label": "Nombre maximal de vagues",
+            "hint": "{min}-{max}."
+          },
+          "settleMinutes": {
+            "label": "Attente après le retour",
+            "hint": "Laisse un aller-retour rapide se stabiliser. {min}-{max} minutes."
+          }
+        },
+        "errors": {
+          "range": "Saisissez un nombre entier de {min} à {max}.",
+          "quietRange": "Début entre {startMin} et {startMax}, fin entre {endMin} et {endMax}.",
+          "quietShort": "Les heures calmes doivent durer au moins {hours} heures.",
+          "reason": "Indiquez pourquoi vous faites ce changement."
+        },
+        "loadError": {
+          "title": "Chargement impossible",
+          "description": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+          "retry": "Réessayer"
+        },
+        "favoriteBack": {
+          "title": "Offre enregistrée de retour",
+          "subtitle": "Prévient les personnes qui ont enregistré une offre quand elle peut de nouveau être commandée.",
+          "sending": "Envoi",
+          "sendingHint": "Désactivé, l’envoi s’arrête au prochain ; rien en attente ne part.",
+          "wording": "Texte",
+          "wordingUnknown": "Anglais, français et arabe.",
+          "wordingChanged": "{count, plural, =0 {Le texte par défaut dans chaque langue.} one {# partie modifiée par rapport au texte par défaut.} other {# parties modifiées par rapport au texte par défaut.}}",
+          "editWording": "Modifier le texte"
+        },
+        "quiet": {
+          "title": "Heures calmes",
+          "subtitle": "Heure de Tunis. Aucune notification promotionnelle dans cette plage.",
+          "start": "Début",
+          "end": "Fin",
+          "hint": "Début {startMin}-{startMax}, fin {endMin}-{endMax}, au moins {hours} heures."
+        },
+        "limits": {
+          "title": "Limites",
+          "subtitle": "À quelle fréquence et à quel moment avant la fin du retrait."
+        },
+        "waves": {
+          "title": "Vagues",
+          "subtitle": "Qui est prévenu en premier quand il reste peu de paniers."
+        },
+        "save": {
+          "reason": "Pourquoi ce changement ?",
+          "reasonPlaceholder": "Par exemple : moins de vagues en semaine",
+          "current": "Version {version} en vigueur, enregistrée le {date}.",
+          "currentDefaults": "Les valeurs par défaut sont en vigueur (rien d’enregistré).",
+          "history": "Historique",
+          "discard": "Annuler les modifications",
+          "submit": "Enregistrer en version {version}",
+          "currentNoDate": "Version {version} en vigueur."
+        },
+        "saved": "Enregistré en version {version}.",
+        "staleVersion": "Quelqu’un a enregistré une version plus récente. Elle est chargée ; refaites votre modification.",
+        "saveFailed": "Enregistrement impossible. Réessayez.",
+        "refreshError": {
+          "title": "Impossible de vérifier s’il existe une version plus récente",
+          "description": "Ce sont les valeurs chargées plus tôt. L’enregistrement vérifie quand même que personne n’a enregistré entre-temps."
+        },
+        "unsavedWhat": "les règles de notification"
+      },
+      "history": {
+        "title": "Historique des versions",
+        "subtitle": "La plus récente en premier. Restaurer enregistre une copie de cette version comme la plus récente.",
+        "loadError": {
+          "title": "Chargement impossible",
+          "description": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+          "retry": "Réessayer"
+        },
+        "empty": "Rien d’enregistré. Les valeurs par défaut sont en vigueur.",
+        "defaults": "Valeurs par défaut",
+        "version": "Version {version}",
+        "current": "En vigueur",
+        "restoredFrom": "Restaurée depuis la version {version}",
+        "restore": "Restaurer",
+        "reason": "Pourquoi la restaurer ?",
+        "reasonRequired": "Indiquez pourquoi vous la restaurez.",
+        "cancel": "Annuler",
+        "confirm": "Restaurer en version {version}",
+        "restored": "Version {from} restaurée en version {version}.",
+        "staleVersion": "Quelqu’un a enregistré une version plus récente. Revoyez la liste avant de restaurer.",
+        "restoreFailed": "Restauration impossible. Réessayez.",
+        "restoredFromDefaults": "Restaurée depuis les valeurs par défaut",
+        "restoredDefaults": "Valeurs par défaut restaurées en version {version}.",
+        "restoreRefused": "Cette version ne peut pas être restaurée telle quelle :",
+        "refreshError": {
+          "title": "Impossible d’actualiser la liste",
+          "description": "Ce sont les versions chargées plus tôt."
+        }
+      },
+      "wording": {
+        "title": "Offre enregistrée de retour : texte",
+        "subtitle": "Écrivez avec les parties '{token}' ; l’app les remplit à partir de l’offre à l’envoi. Une partie non modifiée garde le texte par défaut.",
+        "changed": "Modifié",
+        "default": "Par défaut",
+        "reset": "Revenir au texte par défaut",
+        "defaultText": "Par défaut : {text}",
+        "tokens": {
+          "allowed": "Peut utiliser",
+          "requiredNote": "les foncés sont obligatoires"
+        },
+        "slots": {
+          "title": {
+            "label": "Titre",
+            "hint": "La première ligne de la notification."
+          },
+          "body": {
+            "label": "Texte",
+            "hint": "La deuxième ligne. Doit citer la boutique, le prix et le retrait."
+          },
+          "priceDiscount": {
+            "label": "Prix avec réduction",
+            "hint": "Utilisé quand l’ancien prix est plus élevé."
+          },
+          "priceOnly": {
+            "label": "Prix sans réduction",
+            "hint": "Utilisé quand il n’y a pas de vraie réduction."
+          },
+          "stockScarce": {
+            "label": "Peu de paniers",
+            "hint": "Utilisé au niveau du réglage « plus que N » ou en dessous. Seul endroit où les mots d’urgence sont permis."
+          },
+          "stockPlenty": {
+            "label": "Plus de paniers",
+            "hint": "Utilisé au-dessus du réglage « plus que N »."
+          },
+          "pickupToday": {
+            "label": "Retrait aujourd’hui",
+            "hint": "Utilisé quand le retrait a lieu aujourd’hui (heure de Tunis)."
+          },
+          "pickupTomorrow": {
+            "label": "Retrait demain",
+            "hint": "Utilisé quand le retrait commence demain."
+          },
+          "pickupDate": {
+            "label": "Retrait à une date ultérieure",
+            "hint": "Utilisé quand le retrait commence après demain, ou passe minuit (daté alors du jour où il se termine)."
+          }
+        },
+        "violations": {
+          "NOTIFICATION_COPY_LOCALE_MISSING": "Modifié dans une autre langue. Écrivez-le aussi ici.",
+          "NOTIFICATION_COPY_EMPTY": "Vide. Écrivez-le, ou revenez au texte par défaut.",
+          "NOTIFICATION_COPY_TOO_LONG": "Peut dépasser {max} caractères avec un nom de boutique long. Raccourcissez-le.",
+          "NOTIFICATION_COPY_LEAD_POSITION": "La boutique et le prix doivent figurer dans les {max} premiers caractères. Placez-les plus tôt.",
+          "NOTIFICATION_COPY_HIDDEN_CHARACTERS": "Contient des caractères invisibles. Retapez-le.",
+          "NOTIFICATION_COPY_TOKEN_NOT_ALLOWED": "{token} n’est pas permis ici.",
+          "NOTIFICATION_COPY_TOKEN_REQUIRED": "Doit contenir {token}.",
+          "NOTIFICATION_COPY_URGENCY_WORD": "Utilise « {word} ». Les mots d’urgence ne sont permis que pour « peu de paniers ».",
+          "NOTIFICATION_COPY_FREE_WORD": "Utilise « {word} ». Les paniers sont vendus : ne dites pas qu’ils sont gratuits.",
+          "NOTIFICATION_COPY_CAPITALS": "Écrit « {word} » en majuscules. Écrivez-le en lettres normales.",
+          "NOTIFICATION_COPY_EMOJI": "Contient plus d’un emoji. Gardez-en un au plus.",
+          "NOTIFICATION_COPY_EXCLAMATION": "Contient plus d’un point d’exclamation. Gardez-en un au plus.",
+          "NOTIFICATION_COPY_LINK": "Contient un lien. La notification ouvre déjà l’offre : retirez-le."
+        },
+        "problems": "{count, plural, one {# problème} other {# problèmes}}",
+        "loadError": {
+          "title": "Chargement impossible",
+          "description": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+          "retry": "Réessayer"
+        },
+        "preview": {
+          "phone": "La notification sur un téléphone",
+          "appName": "Too Fresh To Waste",
+          "lengths": "{language} · titre {title}/{titleMax} · texte {body}/{bodyMax}",
+          "examples": "Exemples",
+          "offer": "Une vraie offre",
+          "offerId": "Identifiant de l’offre",
+          "show": "Afficher",
+          "offerInvalid": "Un identifiant d’offre fait 24 lettres et chiffres.",
+          "offerNotFound": "Aucune offre n'a cet identifiant, ou elle a été supprimée.",
+          "offerEmpty": "Collez un identifiant d’offre pour voir sa notification dans chaque langue.",
+          "error": "Aperçu impossible",
+          "errorDescription": "Le texte n’a pas changé. Réessayez.",
+          "examplesOk": "Les {total} exemples (noms de boutique longs, chaque langue) respectent les règles. Le plus long est affiché.",
+          "examplesFailing": "{failing} exemples sur {total} enfreignent une règle. Le téléphone en montre un par langue, avec ce qu’il enfreint.",
+          "sendableNow": "L’offre passe maintenant les vérifications de cette notification. Les heures calmes et la limite par jour de chaque personne s’appliquent encore à l’envoi.",
+          "notSendable": "Pas envoyée maintenant :",
+          "offerNoForms": "Cette offre ne peut pas être affichée en notification.",
+          "examplesWording": "Le texte enfreint une règle. Chaque problème est indiqué sur sa partie.",
+          "offerFailing": "Dans {failing} langues sur {total}, cette notification enfreint une règle. Ce qu’elle enfreint est indiqué dessous.",
+          "failures": {
+            "empty": "Une ligne est vide.",
+            "hidden_characters": "Contient des caractères invisibles.",
+            "too_long": "Trop long : le téléphone le coupe.",
+            "token_not_allowed": "Une partie entre accolades n’a pas été remplie.",
+            "lead_position": "La boutique et le prix ne sont pas tous deux dans les {lead} premiers caractères.",
+            "emoji": "Plus d’un emoji.",
+            "exclamation": "Plus d’un point d’exclamation.",
+            "other": "Enfreint une règle de rédaction."
+          }
+        },
+        "reason": "Pourquoi ce changement ?",
+        "reasonRequired": "Indiquez pourquoi vous faites ce changement.",
+        "cancel": "Annuler",
+        "save": "Enregistrer en version {version}",
+        "saved": "Texte enregistré en version {version}.",
+        "staleVersion": "Quelqu’un a enregistré une version plus récente. Elle est chargée ; vérifiez votre modification et réenregistrez.",
+        "refused": "Le texte n’a pas été enregistré. Chaque problème est indiqué sur sa partie.",
+        "saveFailed": "Enregistrement du texte impossible. Réessayez.",
+        "refreshError": {
+          "title": "Impossible de vérifier s’il existe un texte plus récent",
+          "description": "Voici le texte chargé plus tôt. L’enregistrement vérifie toujours que personne n’a enregistré entre-temps."
+        },
+        "unsavedWhat": "le texte des notifications"
+      },
+      "performance": {
+        "range": "{days} derniers jours",
+        "rangeDates": "{from} - {to} (Tunis)",
+        "loadError": {
+          "title": "Chargement impossible",
+          "description": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+          "retry": "Réessayer"
+        },
+        "kpi": {
+          "sent": "Envoyées",
+          "opened": "Ouvertes",
+          "ordered": "Commande sous 3 h",
+          "bought": "Achats nets",
+          "optOut": "Désinscriptions"
+        },
+        "notEnough": "Pas encore assez de données : {sent} envoyées. Les taux s’affichent à partir de {min}.",
+        "ratesNote": "Chaque taux est calculé sur les notifications envoyées (acceptées par le service, sans preuve d’affichage). Les notifications ignorées, échouées ou incertaines sont comptées à part, jamais dans un taux.",
+        "empty": {
+          "title": "Rien d’envoyé",
+          "description": "Les notifications apparaissent ici dès qu’une offre enregistrée revient sur cette période."
+        },
+        "table": {
+          "caption": "Résultats par jour, langue et version du texte",
+          "day": "Jour",
+          "language": "Langue",
+          "wording": "Texte",
+          "sent": "Envoyées",
+          "opened": "Ouvertes",
+          "ordered": "Commandes",
+          "bought": "Achats",
+          "refunded": "Remboursés",
+          "optOut": "Désinscriptions",
+          "version": "v{version}"
+        },
+        "reasons": {
+          "none": "Aucune",
+          "skipped": "Ignorées",
+          "failed": "Échouées",
+          "unknown": "Peut-être affichées"
+        },
+        "signals": {
+          "openedAfter": "Commandes après ouverture",
+          "osPermissionRevoked": "Autorisation du téléphone retirée (pas une désinscription)",
+          "favoriteRemoved": "Offre retirée des favoris (jamais une désinscription)"
+        },
+        "refreshError": {
+          "title": "Impossible d’actualiser ces chiffres",
+          "description": "Voici les chiffres chargés plus tôt."
+        }
+      },
+      "reasons": {
+        "type_disabled": "Envoi désactivé (interrupteur des règles, ou option du serveur)",
+        "offer_gone": "Offre supprimée",
+        "shop_inactive": "Boutique inactive",
+        "invalid_facts": "Détails de l’offre incomplets",
+        "not_orderable": "Pas commandable maintenant",
+        "pickup_ending": "Fin du retrait proche",
+        "user_ineligible": "Compte non éligible",
+        "not_favourite": "Plus enregistrée",
+        "offer_muted": "Notifications coupées pour cette offre",
+        "owner": "Propriétaire de la boutique",
+        "open_order": "Déjà commandée",
+        "no_consent": "N’a pas accepté ces notifications",
+        "push_disabled": "Notifications désactivées",
+        "category_off": "Offres désactivées",
+        "os_denied": "Le téléphone bloque les notifications",
+        "channel_off": "Canal Offres coupé sur le téléphone",
+        "invalid_copy": "Le texte enfreignait une règle",
+        "cap_reached": "Limite quotidienne atteinte",
+        "no_device": "Aucun téléphone enregistré",
+        "rejected": "Refusée par le service de notifications",
+        "transient_exhausted": "Le service de notifications a échoué à répétition",
+        "claims_exhausted": "Abandon après plusieurs tentatives",
+        "ambiguous": "A peut-être été affichée",
+        "lease_expired": "Interrompue pendant l’envoi",
+        "other": "Autre raison"
+      }
     }
   },
   "adminLeaderboards": {
