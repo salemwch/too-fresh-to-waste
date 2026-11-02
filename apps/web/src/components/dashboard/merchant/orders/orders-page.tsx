@@ -31,6 +31,8 @@ import {
   useCancelOrder,
   HISTORY_STATUSES,
 } from '@/hooks/use-merchant-dashboard';
+import { useSalesSummary } from '@/hooks/use-merchant-sales';
+import { MISSING_COUNT } from '@/lib/format';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { useNotificationStore } from '@/lib/notification-store';
 import { cn } from '@/lib/utils';
@@ -67,16 +69,6 @@ const isHistoryOrder = (status: OrderStatus) => HISTORY_STATUSES.includes(status
 
 function isOnlinePayment(order: MerchantOrder): boolean {
   return order.paymentDetails?.method === 'online' || order.status === 'pending_payment';
-}
-
-function isTodayOrder(isoDate: string): boolean {
-  const d = new Date(isoDate);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
 }
 
 type StatusTranslationKey =
@@ -868,11 +860,20 @@ export function OrdersPage() {
     const awaitingPickup = allOrders.filter(
       o => o.status === 'confirmed' || o.status === 'ready_for_pickup',
     ).length;
-    const completedToday = allOrders.filter(
-      o => o.status === 'completed' && isTodayOrder(o.updatedAt),
-    ).length;
-    return { active, awaitingPickup, completedToday };
+    return { active, awaitingPickup };
   }, [allOrders]);
+
+  /*
+   * Handed over today: the earnings summary for 'today', not the loaded list.
+   * The list is one page of 50 and carries no handover time, so counting it
+   * read 0 for a merchant who had handed bags over. The summary counts every
+   * order of the active establishment by its handover moment on the Tunis day
+   * (the single earnings definition), and the order socket invalidates it on
+   * every status change. Kept on the last figure if a refetch fails; with no
+   * figure at all (loading, failed) it shows the missing-count mark, never 0.
+   */
+  const salesToday = useSalesSummary('today');
+  const completedToday = salesToday.data?.total.orders ?? MISSING_COUNT;
 
   const handleSelectOrder = useCallback(
     (order: MerchantOrder) => {
@@ -926,7 +927,7 @@ export function OrdersPage() {
         <div className='inline-flex items-center gap-1.5 rounded-lg bg-green-50 border border-green-200 px-md py-1.5'>
           <CircleCheck className='h-3.5 w-3.5 text-green-600' />
           <span className='text-xs font-semibold text-green-700'>
-            {t('statsCompletedToday', { count: stats.completedToday })}
+            {t('statsCompletedToday', { count: completedToday })}
           </span>
         </div>
       </div>
