@@ -73,28 +73,34 @@ describe('getStatusBadge', () => {
 });
 
 describe('canConfirmPickup', () => {
-  it.each([OrderStatus.RESERVED, OrderStatus.CONFIRMED, OrderStatus.READY_FOR_PICKUP])(
-    'allows confirming a %s order',
-    status => {
-      expect(canConfirmPickup(status)).toBe(true);
-    },
-  );
+  /*
+   * Written out by hand, not derived from the code under test. A delivery
+   * order is handed over by the driver at the door, never at the counter: a
+   * customer who confirmed one with the shop's code closed it as PICKED_UP
+   * and skipped the driver's delivery (cash, ledger). An order with no
+   * deliveryMode predates delivery and is a pickup (the schema default).
+   */
+  const PICKUP_CONFIRMABLE: readonly OrderStatus[] = [
+    OrderStatus.RESERVED,
+    OrderStatus.CONFIRMED,
+    OrderStatus.READY_FOR_PICKUP,
+  ];
+  const MODES = [
+    ['pickup', 'pickup', PICKUP_CONFIRMABLE],
+    ['no deliveryMode (legacy pickup)', undefined, PICKUP_CONFIRMABLE],
+    ['delivery', 'delivery', []],
+  ] as const;
 
-  // Every other status, including all terminal ones — confirming a cancelled or
-  // refunded order must never be offered.
-  it.each(
-    ALL_STATUSES.filter(
-      s =>
-        s !== OrderStatus.RESERVED &&
-        s !== OrderStatus.CONFIRMED &&
-        s !== OrderStatus.READY_FOR_PICKUP,
-    ),
-  )('does not allow confirming a %s order', status => {
-    expect(canConfirmPickup(status)).toBe(false);
-  });
+  describe.each(MODES)('a %s order', (_label, deliveryMode, confirmable) => {
+    it.each(ALL_STATUSES)('%s', status => {
+      expect(canConfirmPickup(status, deliveryMode)).toBe(
+        (confirmable as readonly OrderStatus[]).includes(status),
+      );
+    });
 
-  it('rejects an unrecognised status', () => {
-    expect(canConfirmPickup('some_future_status')).toBe(false);
+    it('rejects an unrecognised status', () => {
+      expect(canConfirmPickup('some_future_status', deliveryMode)).toBe(false);
+    });
   });
 });
 

@@ -272,7 +272,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   const orderClosedUnpaid = isUnpaidClosedOrder(order);
   const orderIsExpired = order != null && !orderClosedUnpaid && isOrderExpired(order);
 
-  const canConfirm = order != null && canConfirmPickup(order.status);
+  const canConfirm = order != null && canConfirmPickup(order.status, order.deliveryMode);
 
   const donationAmount = order?.donationAmount ?? 0;
   const currency = order?.pricing?.currency ?? 'TND';

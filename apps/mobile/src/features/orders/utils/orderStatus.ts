@@ -57,15 +57,26 @@ export function getStatusBadge(status: string): StatusBadge {
   return STATUS_BADGES[status as OrderStatus] ?? UNKNOWN_STATUS_BADGE;
 }
 
-/** Statuses where the confirm-pickup UI is offered. */
+/** Statuses where a pickup order offers the confirm-pickup UI. */
 const CONFIRMABLE_STATUSES: ReadonlySet<string> = new Set<string>([
   OrderStatus.RESERVED,
   OrderStatus.CONFIRMED,
   OrderStatus.READY_FOR_PICKUP,
 ]);
 
-export function canConfirmPickup(status: string): boolean {
-  return CONFIRMABLE_STATUSES.has(status);
+/**
+ * Whether the customer is offered the shop's pickup code. Never on a delivery
+ * order: the driver hands it over at the door, and confirming it at the
+ * counter closed it as picked up, skipping the driver's delivery. No
+ * deliveryMode means an order from before delivery existed, a pickup (the
+ * schema default). `deliveryMode` is positional and required so no caller can
+ * leave it out.
+ */
+export function canConfirmPickup(
+  status: string,
+  deliveryMode: 'pickup' | 'delivery' | undefined,
+): boolean {
+  return deliveryMode !== 'delivery' && CONFIRMABLE_STATUSES.has(status);
 }
 
 /** The order has been handed over; nothing further is expected of the user. */

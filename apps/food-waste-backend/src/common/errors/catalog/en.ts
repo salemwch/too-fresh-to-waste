@@ -257,6 +257,7 @@ export const EN = {
   ORDER_OFFERS_UNAVAILABLE: 'Some items in your order are no longer available.',
   PICKUP_MERCHANT_ONLY: 'Only the establishment can confirm this pickup.',
   PICKUP_OWNER_ONLY: 'Only the customer who placed this order can confirm the pickup.',
+  PICKUP_DELIVERY_ORDER: 'This order is for delivery, so it cannot be collected at the counter.',
   ORDER_NOT_CANCELLABLE: 'This order can no longer be cancelled.',
   ORDER_OUT_FOR_DELIVERY:
     'This order is already out for delivery and can no longer be cancelled. If the delivery cannot be completed, the driver will report it.',
