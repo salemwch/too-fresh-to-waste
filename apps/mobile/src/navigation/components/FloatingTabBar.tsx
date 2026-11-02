@@ -7,7 +7,9 @@
  * react-navigation's own bar is an edge-to-edge strip that reserves layout
  * space. This one floats over the content with nothing behind it - no strip,
  * no fade (the cream veil was removed on 2026-10-29, owner's request) - which
- * `tabBarStyle` cannot express. Hence a custom `tabBar`.
+ * `tabBarStyle` cannot express. Hence a custom `tabBar`. The one thing drawn
+ * under it is the band over the system navigation bar's inset (§19-E51), so
+ * the Android buttons never sit on scrolling content.
  *
  * WHY THE BAR IS ABSOLUTELY POSITIONED
  * ------------------------------------
@@ -284,6 +286,23 @@ const FloatingTabBarComponent = ({
       testID='floating-tab-bar'
     >
       {/*
+       * The band over the system navigation bar's inset (DESIGN.md §19-E51):
+       * under edge-to-edge the 3-button bar is see-through, and the screen
+       * scrolled behind its buttons. Painted with the app background, so the
+       * buttons sit on a solid ground; the capsule floats above it. Drawn
+       * first, so the capsule's shadow falls on it.
+       */}
+      <View
+        style={[
+          styles.navigationBarBand,
+          { height: insets.bottom, backgroundColor: theme.colors.background },
+        ]}
+        pointerEvents='none'
+        accessibilityElementsHidden
+        importantForAccessibility='no-hide-descendants'
+        testID='floating-tab-bar-navigation-band'
+      />
+      {/*
        * Rounded view with a shadow and NO `overflow: 'hidden'` - rule 11 in
        * `.claude/rules/mobile.md`: the two together render a rectangular shadow
        * on Android. Nothing here needs clipping.
@@ -364,6 +383,13 @@ const styles = StyleSheet.create({
     paddingTop: TAB_BAR_TOP_PAD,
     justifyContent: 'flex-start',
     overflow: 'visible',
+  },
+  /** Symmetric (left 0, right 0), so RTL draws it identically. */
+  navigationBarBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   /**
    * `marginHorizontal`, symmetric, so it needs no mirroring. `flexDirection:

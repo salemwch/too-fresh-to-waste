@@ -100,6 +100,16 @@ once (optimistic) and saves in the background.
   circle, drawn at 288 dp like `Theme.SplashScreen`. Rejected: a native image
   reference (Android only; RN does not resolve mipmaps), and resizing the SVG to
   fit (close, never equal). DESIGN.md §19-E49.
+- 2026-11-02: reversed the entry above. The launch screen shows nothing but the
+  app background (owner, DESIGN.md §19-E50): no launcher icon on the Android
+  launch frame and nothing in LaunchView, so nothing copies the icon any more.
+  Why: on Android 11 the splash drew the icon about 1.45 times larger than
+  Android 12, the leaf ran off its circle, and the bundled 216 px picture was
+  stretched about 4 times (owner's OPPO screenshot). `launch-mark*.png` and its
+  parity test are gone. Rejected on the device the same day: a "Teal field"
+  intro (the leaf drawing itself, then the name) on every start, and the intro
+  films. The owner wants a standard start: straight to onboarding on a first
+  launch, otherwise Home.
 - 2026-11-01: `leaf-logo.svg` is `green-logo.svg` in white: its centre leaf
   moved up one unit to match. `logoParity.test.ts` fails if they differ in
   anything but the paint colour. The round launcher icon (`ic_launcher_round`,

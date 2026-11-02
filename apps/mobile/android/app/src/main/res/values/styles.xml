@@ -30,15 +30,17 @@
     </style>
 
     <!--
-      The launch screen (androidx core-splashscreen): the app icon on the app
-      background from the first frame, kept up by MainActivity until JS says
-      its first screen is drawn (LaunchScreenModule.hide), then AppTheme. No
-      spinner between the system splash and the app.
+      The launch screen (androidx core-splashscreen): the app background and
+      no icon, kept up by MainActivity until JS says its first screen is drawn
+      (LaunchScreenModule.hide), then AppTheme. The user goes from the app icon
+      to the app: no logo, no intro, no spinner (owner, 2026-11-02, DESIGN.md
+      §19-E50). The launcher icon used to show here; Android 11 drew it about
+      1.45 times larger than Android 12 and cropped the leaf.
       https://developer.android.com/develop/ui/views/launch/splash-screen
     -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/app_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/AppTheme</item>
     </style>
 

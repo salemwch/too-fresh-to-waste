@@ -24,10 +24,6 @@
       "size": "48x48",
       "sha256": "756410861afb7cdf85d9bee124712e6815e393fb5def95d0e28686c6e45c4a2f"
     },
-    "apps/mobile/src/assets/images/launch-mark.png": {
-      "size": "108x108",
-      "sha256": "8c64637e42cd28fe8062799d729e3498d6eeed1b567a3b7e6f0cb0fb3992f0c8"
-    },
     "apps/mobile/android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png": {
       "size": "162x162",
       "sha256": "7d5033e9a61525f6d40b95f512b75949852543b7960c35777e2fb81c71002ec0"
@@ -47,10 +43,6 @@
     "apps/mobile/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png": {
       "size": "72x72",
       "sha256": "95c1f404188cff6f4067cb522a87dd4d4bdf836479005a413e10e1e621d24208"
-    },
-    "apps/mobile/src/assets/images/launch-mark@1.5x.png": {
-      "size": "162x162",
-      "sha256": "7d5033e9a61525f6d40b95f512b75949852543b7960c35777e2fb81c71002ec0"
     },
     "apps/mobile/android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png": {
       "size": "216x216",
@@ -72,10 +64,6 @@
       "size": "96x96",
       "sha256": "998a400208a3cac01eb8e0ccd2054bd31c807067f53f600263df2e6e6fab5538"
     },
-    "apps/mobile/src/assets/images/launch-mark@2x.png": {
-      "size": "216x216",
-      "sha256": "0ac5f8cb591dcf8541369d77e31420606b9a4b9f493dc25efbcee89d02008c7e"
-    },
     "apps/mobile/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
       "size": "324x324",
       "sha256": "37b891beac63f743b704a06de5a2be27ef1f663b3c05f4fadc28cc4c30c1d2f8"
@@ -96,10 +84,6 @@
       "size": "144x144",
       "sha256": "0756645a9cc246c220e58c1072a8727b527edf61e7fab5e38339284e7daf619e"
     },
-    "apps/mobile/src/assets/images/launch-mark@3x.png": {
-      "size": "324x324",
-      "sha256": "37b891beac63f743b704a06de5a2be27ef1f663b3c05f4fadc28cc4c30c1d2f8"
-    },
     "apps/mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
       "size": "432x432",
       "sha256": "6d70d8063b735573c28b2e194c15280544124a6a654b5c8f09f9b130b2bf4d50"
@@ -119,10 +103,6 @@
     "apps/mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": {
       "size": "192x192",
       "sha256": "8d01eadb5734bfd64ff3488d6802ad5b505b8f82d086c877d815f1e555230a7b"
-    },
-    "apps/mobile/src/assets/images/launch-mark@4x.png": {
-      "size": "432x432",
-      "sha256": "6d70d8063b735573c28b2e194c15280544124a6a654b5c8f09f9b130b2bf4d50"
     },
     "apps/mobile/ios/FoodWasteApp/Images.xcassets/AppIcon.appiconset/AppIcon-1024.png": {
       "size": "1024x1024",

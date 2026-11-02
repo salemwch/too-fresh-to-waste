@@ -10,8 +10,8 @@ import com.facebook.react.bridge.ReactMethod
  * drawn its first screen, so the user goes from the app icon straight to the
  * app: no blank frame, no spinner. `hide()` is called once by RootNavigator.
  *
- * A cap keeps a JS failure from leaving the icon up forever: past it the
- * launch screen goes and JS shows its own launch view (same icon, same
+ * A cap keeps a JS failure from leaving the launch screen up forever: past it
+ * the launch screen goes and JS shows its own launch view (the same plain
  * background) until it is ready.
  */
 class LaunchScreenModule(reactContext: ReactApplicationContext) :

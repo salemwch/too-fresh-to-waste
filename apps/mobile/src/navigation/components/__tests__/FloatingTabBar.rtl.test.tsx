@@ -52,6 +52,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const ROUTES = ['Home', 'Search', 'Favorites', 'Orders', 'Profile'] as const;
 const PILL = 'floating-tab-bar-active-pill';
+const BAND = 'floating-tab-bar-navigation-band';
 
 const makeProps = (focusedIndex: number): BottomTabBarProps =>
   ({
@@ -149,18 +150,63 @@ describe.each([
 describe('FloatingTabBar - nothing behind the capsule (owner request, 2026-10-29)', () => {
   // The cream veil that faded content out under the bar is gone. What shows
   // around the capsule is the screen, so it must take its own taps.
-  it('draws only the capsule: no veil, no strip', () => {
+  it('draws the capsule and the navigation-bar band only: no veil, no strip', () => {
     const bar = renderBar(0).getByTestId('floating-tab-bar');
 
-    expect(bar.children).toHaveLength(1);
-    expect((bar.children[0] as { props: { testID?: string } }).props.testID).toBe(
-      'floating-tab-bar-capsule',
-    );
+    expect(
+      bar.children.map(child => (child as { props: { testID?: string } }).props.testID),
+    ).toEqual([BAND, 'floating-tab-bar-capsule']);
     expect(StyleSheet.flatten(bar.props['style'])?.backgroundColor).toBeUndefined();
   });
 
   it('lets touches around the capsule through to the screen', () => {
     expect(renderBar(0).getByTestId('floating-tab-bar').props['pointerEvents']).toBe('box-none');
+  });
+});
+
+describe('FloatingTabBar - the system navigation bar sits on a solid ground (DESIGN.md §19-E51)', () => {
+  // Owner finding 2026-11-02, 3-button navigation on the OPPO: under
+  // edge-to-edge the bar is see-through and Profile scrolled behind its buttons.
+  const renderWithInset = (bottom: number) =>
+    render(
+      <ThemeProvider defaultTheme='light'>
+        <FloatingTabBar {...makeProps(0)} insets={{ top: 44, bottom, left: 0, right: 0 }} />
+      </ThemeProvider>,
+    );
+  const bandOf = (bottom: number) =>
+    renderWithInset(bottom).getByTestId(BAND, { includeHiddenElements: true });
+
+  it.each([48, 24, 0])('covers exactly the %ipx bottom inset, from the screen edge', bottom => {
+    const style = StyleSheet.flatten(bandOf(bottom).props['style']);
+
+    expect(style).toMatchObject({
+      position: 'absolute',
+      bottom: 0,
+      left: 0,
+      right: 0,
+      height: bottom,
+    });
+  });
+
+  it('is opaque, in the app background', () => {
+    const style = StyleSheet.flatten(bandOf(48).props['style']);
+
+    expect(style?.backgroundColor).toBe(colorTokens.light.background);
+    expect(style?.opacity).toBeUndefined();
+  });
+
+  it('sits under the capsule, which floats clear of it', () => {
+    const { barBottom } = getFloatingTabBarLayout({ bottomInset: 48 });
+
+    expect(barBottom).toBeGreaterThan(48);
+  });
+
+  it('takes no touches and is silent to a screen reader', () => {
+    const band = bandOf(48);
+
+    expect(band.props['pointerEvents']).toBe('none');
+    expect(band.props['accessibilityElementsHidden']).toBe(true);
+    expect(band.props['importantForAccessibility']).toBe('no-hide-descendants');
   });
 });
 

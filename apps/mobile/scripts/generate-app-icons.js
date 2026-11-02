@@ -183,9 +183,6 @@ async function main() {
     add(path.join(dir, 'ic_launcher_background.png'), background);
     add(path.join(dir, 'ic_launcher.png'), legacy);
     add(path.join(dir, 'ic_launcher_round.png'), legacy);
-    // LaunchView's copy of the splash leaf (LaunchView.splashParity.test.tsx).
-    const suffix = scale === 1 ? '' : `@${scale}x`;
-    add(path.join(IMAGES, `launch-mark${suffix}.png`), foreground);
   }
 
   // App Store icons may not have an alpha channel.

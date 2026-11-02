@@ -3469,6 +3469,39 @@ byte as `launch-mark*.png`. **Enforced**:
 `navigation/__tests__/LaunchView.splashParity.test.tsx` (bytes per density,
 circle colour, sizes, ground).
 
+> **Superseded 2026-11-02** by E50: the launch screen no longer shows the
+> launcher icon. On Android 11 core-splashscreen drew it about 1.45 times larger
+> than Android 12, so the leaf ran off the 192 dp circle, and the 216 px
+> foreground layer was stretched about 4 times (measured on the OPPO rig).
+> `launch-mark*.png` and `LaunchView.splashParity.test.tsx` are removed.
+
+**E50. Mobile launch screen: nothing on it.** `ACCEPTED 2026-11-02` Mobile only,
+owner decision. No logo, no intro, no spinner: the app opens straight on its
+first screen (onboarding on a first launch; Home when signed in; Login when
+signed out). Android's launch frame is the app background (`app_background`,
+`light.background`) with an empty icon, held until the first screen is drawn;
+`LaunchView` is the same background with nothing on it. Tried and rejected the
+same day on the device: a "Teal field" intro (the leaf drawing itself, then the
+name) on every start, and the intro films; the owner wants a standard app start.
+The frame stays up as long as the app takes to load (longer on a development
+build, which loads from Metro). **Enforced**:
+`navigation/__tests__/LaunchView.test.tsx` (no icon, one background for frame
+and view, nothing drawn), `native/__tests__/androidLaunchScreen.test.ts`.
+
+**E51. Navigation-bar protection under the floating tab bar.**
+`ACCEPTED 2026-11-02` Mobile only, owner finding on the OPPO (3-button
+navigation). Under edge-to-edge the system navigation bar is see-through, and on
+the tab screens content scrolled behind its buttons (Profile's "Follow us"). The
+floating tab bar (E38) now draws one band over the bottom inset, exactly
+`insets.bottom` high, in `background`, opaque, untouchable and hidden from
+screen readers; the capsule floats above it. The bottom counterpart of E48's
+status-bar band. The native `navigationBarColor` stays banned (edge-to-edge
+compliance test). With gesture navigation the inset is small and the band is a
+thin strip; with no inset it is not drawn. Screens outside the tab bar are not
+covered by it. **Enforced**:
+`navigation/components/__tests__/FloatingTabBar.rtl.test.tsx` (band height =
+inset, opaque background, under the capsule, silent).
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -3654,3 +3687,5 @@ deliberate decision from a drift.
 | 2026-10-28 | §3.1, §3.4, §3.5: mobile type system (owner decision). Inter, Comfortaa (titles 20px and up) and Noto Sans Arabic bundled, one file per weight; every text by role through the `Text` atom (new roles screenTitle, sectionTitle, cardTitle, button, price, priceLarge, priceOriginal, number, stat), numbers tabular. Fraunces and Bebas Neue retired (§19-E40, E43, E44 typography superseded).                                                                                                                                                                                                                                                                                                           |
 | 2026-10-31 | §19-E46 opened: the "saved offer is back" consent sheet, the "It went fast" notice and the per-offer alerts row (mobile), recorded under §20 against existing tokens: promise circle 40 = `sizing.avatar.md`, check circle 48 = `sizing.avatar.lg`, row height 56 = `touchTarget.large`. The sheet's 32 x 4 drag handle (Material 3) is the one exception; six older sheets keep 40 x 4.                                                                                                                                                                                                                                                                                                                   |
 | 2026-10-31 | §19-E47 opened: `NotificationAccessCard`, the notification permission asked from a tap only (order success modal, driver's jobs), never at sign-in. Existing tokens only: `primaryContainer`, `radius.lg`, `md` padding, `sizing.icon.md`, `lg` outline Button.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-11-02 | §19-E50 accepted and §19-E49 superseded: the mobile launch screen shows nothing but the app background (owner decision). No launcher icon on the Android launch frame, no logo or intro in LaunchView; the app opens on its first screen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 2026-11-02 | §19-E51 accepted: the floating tab bar draws an opaque band in `background` over the bottom inset, so the Android navigation buttons no longer sit on scrolling content (owner finding, 3-button navigation).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
