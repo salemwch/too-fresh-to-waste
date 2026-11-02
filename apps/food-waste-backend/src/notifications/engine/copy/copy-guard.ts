@@ -1,3 +1,5 @@
+import type { NotificationCopyRule, NotificationRenderRule } from '@foodwaste/shared';
+
 import type { ErrorCode } from '../../../common/errors/catalog/en';
 
 import { graphemesOf, visibleLength } from './graphemes';
@@ -13,19 +15,7 @@ export const BODY_MAX = 120;
 /** `{shop}` and the new price end inside the body's first 60 graphemes (a collapsed push shows about that). */
 export const LEAD_MAX = 60;
 
-type GuardRule =
-  | 'empty'
-  | 'too_long'
-  | 'lead_position'
-  | 'hidden_characters'
-  | 'token_not_allowed'
-  | 'token_required'
-  | 'urgency_word'
-  | 'free_word'
-  | 'capitals'
-  | 'emoji'
-  | 'exclamation'
-  | 'link';
+type GuardRule = NotificationCopyRule;
 
 export interface GuardFailure {
   rule: GuardRule;
@@ -239,9 +229,14 @@ export function checkTemplate(text: string, rule: SlotRule): GuardFailure[] {
   return failures;
 }
 
+/** A failure of a rendered push: only the shared render rules (the preview labels each). */
+export interface RenderFailure extends GuardFailure {
+  rule: NotificationRenderRule;
+}
+
 /** A rendered push: what the phone will show. */
-export function checkNotification(rendered: RenderedText): GuardFailure[] {
-  const failures: GuardFailure[] = [];
+export function checkNotification(rendered: RenderedText): RenderFailure[] {
+  const failures: RenderFailure[] = [];
   for (const part of ['title', 'body'] as const) {
     const text = rendered[part];
     if (text.trim() === '') {

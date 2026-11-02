@@ -79,6 +79,52 @@ export const NOTIFICATION_COPY_ERROR_CODES = Object.freeze([
 ] as const);
 export type NotificationCopyErrorCode = (typeof NOTIFICATION_COPY_ERROR_CODES)[number];
 
+/**
+ * Every rule the push-wording guard (backend `copy/copy-guard.ts`) names. The
+ * guard's rule type is this list, and its `GUARD_ERROR_CODES` maps each one to
+ * a `NOTIFICATION_COPY_*` code, so a rule added here does not compile there
+ * until it has its code.
+ */
+export const NOTIFICATION_COPY_RULES = Object.freeze([
+  'empty',
+  'too_long',
+  'lead_position',
+  'hidden_characters',
+  'token_not_allowed',
+  'token_required',
+  'urgency_word',
+  'free_word',
+  'capitals',
+  'emoji',
+  'exclamation',
+  'link',
+] as const);
+export type NotificationCopyRule = (typeof NOTIFICATION_COPY_RULES)[number];
+
+/**
+ * The rules a rendered push can break: the backend's `checkNotification`
+ * returns only these (its result type), and the preview sends them as a
+ * form's `failures`. The web labels each one.
+ */
+export const NOTIFICATION_RENDER_RULES = Object.freeze([
+  'empty',
+  'hidden_characters',
+  'too_long',
+  'token_not_allowed',
+  'lead_position',
+  'emoji',
+  'exclamation',
+] as const satisfies readonly NotificationCopyRule[]);
+export type NotificationRenderRule = (typeof NOTIFICATION_RENDER_RULES)[number];
+
+/**
+ * Refusals of a wording preview the web words itself: `OFFER_NOT_FOUND` (no
+ * offer has this id, or it was deleted) is said next to the id field, not as a
+ * generic failure.
+ */
+export const NOTIFICATION_PREVIEW_ERROR_CODES = Object.freeze(['OFFER_NOT_FOUND'] as const);
+export type NotificationPreviewErrorCode = (typeof NOTIFICATION_PREVIEW_ERROR_CODES)[number];
+
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const minutesOf = (hhmm: string): number =>
   Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
