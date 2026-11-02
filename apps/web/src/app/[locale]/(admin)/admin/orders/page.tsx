@@ -61,6 +61,7 @@ import {
 } from '@/hooks/use-admin';
 import type { KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import type { AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
+import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import type {
   AdminOrderItem,
@@ -538,7 +539,7 @@ function OrdersContent() {
       icon: TriangleAlert,
       iconBg: 'bg-orange-50',
       iconColor: 'text-orange-600',
-      highlight: (stats?.disputeRate ?? 0) > 0.05,
+      highlight: (stats?.disputeRate ?? 0) > DISPUTE_RATE_ALERT,
     },
     {
       label: t('kpi.totalRevenue'),

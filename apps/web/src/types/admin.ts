@@ -407,14 +407,22 @@ export interface ModerationReport {
   };
 }
 
+/**
+ * `GET /moderation/reports/dashboard/stats`, as `ReportService.getDashboardStats`
+ * returns it. The keys were once `totalReports` / `pendingReports` / ..., which
+ * the backend never sent: every moderation card and the dashboard's open-reports
+ * tile read `undefined`. `byPriority` / `byType` hold only the keys some report
+ * has. For a moderator every count is scoped to the reports assigned to them;
+ * `assignedToMe` is sent for any signed-in caller.
+ */
 export interface ModerationDashboardStats {
-  totalReports: number;
-  pendingReports: number;
-  inReviewReports: number;
-  resolvedReports: number;
-  escalatedReports: number;
-  reportsByType: Record<ReportType, number>;
-  reportsByPriority: Record<ReportPriority, number>;
+  total: number;
+  pending: number;
+  inReview: number;
+  resolved: number;
+  byType: Partial<Record<ReportType, number>>;
+  byPriority: Partial<Record<ReportPriority, number>>;
+  assignedToMe?: number;
 }
 
 export interface UpdateReportPayload {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
 import { apiClient } from '@/lib/api-client';
@@ -74,6 +74,29 @@ describe('AdminModerationPage views', () => {
       'true',
     );
     expect(socialCalls()).toHaveLength(0);
+  });
+
+  it("fills the cards from the backend's own field names", async () => {
+    // `ReportService.getDashboardStats`: the page used to read `totalReports`,
+    // `pendingReports`, ... and showed a dash on all four cards.
+    const stats = { total: 9, pending: 4, inReview: 3, resolved: 2, byPriority: {}, byType: {} };
+    mockGet.mockImplementation(async url =>
+      url === '/moderation/reports/dashboard/stats' ? envelope(stats) : envelope([]),
+    );
+    renderPage();
+
+    // "Pending" is also a tab; the card's label is the `span` one.
+    const card = async (label: string) =>
+      (await screen.findByText(label, { selector: 'span' })).parentElement
+        ?.parentElement as HTMLElement;
+    for (const [label, value] of [
+      [t.stats.totalReports, '9'],
+      [t.stats.pending, '4'],
+      [t.stats.inReview, '3'],
+      [t.stats.resolved, '2'],
+    ] as const) {
+      expect(await within(await card(label)).findByText(value)).toBeInTheDocument();
+    }
   });
 
   it('switches to the social posts queue', async () => {

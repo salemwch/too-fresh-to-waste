@@ -1916,6 +1916,7 @@
       "rewardPts": "Points de Récompense",
       "participants": "Participants",
       "progress": "Progression",
+      "remainingBags": "{count, plural, =0 {Objectif atteint} one {Encore # sac} other {Encore # sacs}}",
       "statusLabel": "Statut du Défi",
       "status": {
         "active": "Actif",
@@ -6456,7 +6457,8 @@
       "disputesHint": "Résoudre",
       "tickets": "Tickets ouverts",
       "ticketsHint": "Répondre",
-      "nothing": "Rien en attente"
+      "nothing": "Rien en attente",
+      "unavailable": "Chargement impossible"
     },
     "metrics": {
       "gmv": "Ventes",
@@ -6486,7 +6488,6 @@
     },
     "impact": {
       "title": "Impact environnemental",
-      "subtitle": "Nourriture sauvée du gaspillage depuis le lancement",
       "kg": "kg sauvés",
       "meals": "repas sauvés",
       "co2": "kg CO2 évités",

@@ -1916,6 +1916,7 @@
       "rewardPts": "Reward Points",
       "participants": "Participants",
       "progress": "Progress",
+      "remainingBags": "{count, plural, =0 {Target reached} one {# bag to go} other {# bags to go}}",
       "statusLabel": "Challenge Status",
       "status": {
         "active": "Active",
@@ -6447,7 +6448,8 @@
       "disputesHint": "Resolve",
       "tickets": "Open tickets",
       "ticketsHint": "Respond",
-      "nothing": "Nothing waiting"
+      "nothing": "Nothing waiting",
+      "unavailable": "Couldn't load"
     },
     "metrics": {
       "gmv": "Sales",
@@ -6477,7 +6479,6 @@
     },
     "impact": {
       "title": "Environmental impact",
-      "subtitle": "Food saved from waste since launch",
       "kg": "kg food saved",
       "meals": "meals rescued",
       "co2": "kg CO2 avoided",

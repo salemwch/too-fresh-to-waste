@@ -1,5 +1,6 @@
-import { type LucideIcon, TrendingUp, TrendingDown } from 'lucide-react';
+import { type LucideIcon, ArrowRight, TrendingUp, TrendingDown } from 'lucide-react';
 import { Skeleton } from '@foodwaste/ui';
+import { Link } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
 
 interface AdminStatCardProps {
@@ -14,72 +15,61 @@ interface AdminStatCardProps {
     direction: 'up' | 'down';
     label?: string;
   };
+  /** The line under the value: what the number means, or what to do about it. */
+  hint?: string;
+  /** Makes the whole card the way into the page where the work is done. */
+  href?: string;
   /** Draws the eye to the one figure that needs action. Use sparingly. */
   highlight?: boolean;
+  /** A calm value: a queue at zero is good news, not a headline. */
+  muted?: boolean;
   loading?: boolean;
 }
 
+const CARD = 'border-border bg-card flex flex-col gap-sm rounded-lg border p-md transition-colors';
+const HIGHLIGHT = 'border-primary-500/30 bg-primary-500/[0.04]';
+const LINK =
+  'group outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+
 /**
- * A single statistic.
- *
- * ## Anatomy, shared with the work-queue tile
+ * The one statistic card of the admin area: the dashboard's "Needs your
+ * attention" tiles, every `AdminKpiRow`, and each page's own figures.
  *
  * ```
  *   [ label ................ icon ]
  *   [ value                       ]
- *   [ change (optional)           ]
+ *   [ hint or change           -> ]
  * ```
  *
- * This used to be a different shape - icon in a filled colour chip beside the
- * value - which meant the dashboard's two card rows read as two unrelated
- * components sitting on top of each other. `AdminWorkQueue` is the newer and
- * better-behaved of the two, so this one moved to match rather than the other
- * way round, and the ten other admin pages using `AdminStatCard` come along.
+ * The icon is a muted glyph, not a tinted chip: five tinted squares in a row is
+ * five emphasis colours and DESIGN.md §17 allows two. Colour is kept for
+ * `highlight`. `iconBg` / `iconColor` stay optional and unused so the call
+ * sites that still pass them compile.
  *
- * ## Why the icon lost its coloured chip
+ * While `loading`, the label, icon and hint are already known and stay; only
+ * the value is a skeleton, the value's own height, so nothing moves when it
+ * lands (DESIGN.md §15.3).
  *
- * Every tile carried a differently-tinted square - indigo, violet, sky,
- * emerald, amber - which is five emphasis colours in one row. DESIGN.md §17
- * allows two, and a colour that is on every card signals nothing. The icon is
- * now a muted glyph, and colour is reserved for `highlight`, which marks the
- * one figure that actually needs attention.
- *
- * `iconBg` / `iconColor` remain in the props so the ten existing call sites
- * keep compiling; they are deliberately unused. Removing them would be a
- * mechanical edit across ten files for no behavioural gain, and leaving them
- * typed as optional documents that passing one is now a no-op.
+ * With `href` the card is a link (`@/i18n/routing`, so the locale prefix and
+ * the unsaved-changes guard apply) and the hint carries an arrow.
  */
 export function AdminStatCard({
   label,
   value,
   icon: Icon,
   change,
+  hint,
+  href,
   highlight,
+  muted,
   loading,
 }: AdminStatCardProps) {
-  if (loading) {
-    return (
-      <div className='border-border bg-card flex flex-col gap-sm rounded-lg border p-md'>
-        <div className='flex items-center justify-between gap-sm'>
-          <Skeleton className='h-4 w-24' />
-          <Skeleton className='size-4 shrink-0 rounded' />
-        </div>
-        {/* Matches the real value's height exactly, so data landing does not
-            shift the page - DESIGN.md §15.3. */}
-        <Skeleton className='h-8 w-20' />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className={cn(
-        'border-border bg-card flex flex-col gap-sm rounded-lg border p-md transition-colors',
-        highlight && 'border-primary-500/30 bg-primary-500/[0.04]',
-      )}
-    >
+  const body = (
+    <>
       <div className='flex items-center justify-between gap-sm'>
-        <span className='text-muted-foreground truncate text-sm font-medium'>{label}</span>
+        {/* Wraps rather than truncating: fr and ar labels run longer, and an
+            ellipsis left no way to read them. */}
+        <span className='text-muted-foreground min-w-0 text-sm font-medium'>{label}</span>
         <Icon
           aria-hidden='true'
           className={cn(
@@ -89,9 +79,20 @@ export function AdminStatCard({
         />
       </div>
 
-      <span className='font-mono text-3xl font-bold tabular-nums'>{value}</span>
+      {loading ? (
+        <Skeleton className='h-8 w-16' />
+      ) : (
+        <span
+          className={cn(
+            'font-mono text-3xl font-bold tabular-nums',
+            muted ? 'text-muted-foreground' : 'text-foreground',
+          )}
+        >
+          {value}
+        </span>
+      )}
 
-      {change && (
+      {change && !loading && (
         <span
           className={cn(
             'flex items-center gap-xs text-xs font-medium',
@@ -111,6 +112,29 @@ export function AdminStatCard({
           )}
         </span>
       )}
-    </div>
+
+      {hint && (
+        <span className='text-muted-foreground flex items-center gap-xs text-xs'>
+          {hint}
+          {href && (
+            // Self-mirrors under RTL rather than needing a flipped icon.
+            <ArrowRight
+              aria-hidden='true'
+              className='size-3 shrink-0 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5'
+            />
+          )}
+        </span>
+      )}
+    </>
+  );
+
+  const className = cn(CARD, href && LINK, highlight && HIGHLIGHT);
+
+  return href ? (
+    <Link href={href} className={className}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }

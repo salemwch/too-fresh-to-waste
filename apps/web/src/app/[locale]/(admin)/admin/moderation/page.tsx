@@ -267,7 +267,7 @@ export default function AdminModerationPage() {
           <div className='grid grid-cols-2 gap-md sm:grid-cols-4'>
             <AdminStatCard
               label={t('stats.totalReports')}
-              value={stats?.totalReports ?? '—'}
+              value={stats?.total ?? MISSING_COUNT}
               icon={Flag}
               iconBg='bg-slate-100'
               iconColor='text-slate-600'
@@ -275,16 +275,16 @@ export default function AdminModerationPage() {
             />
             <AdminStatCard
               label={t('stats.pending')}
-              value={stats?.pendingReports ?? '—'}
+              value={stats?.pending ?? MISSING_COUNT}
               icon={TriangleAlert}
               iconBg='bg-amber-50'
               iconColor='text-amber-600'
-              highlight={(stats?.pendingReports ?? 0) > 0}
+              highlight={(stats?.pending ?? 0) > 0}
               loading={loadingStats}
             />
             <AdminStatCard
               label={t('stats.inReview')}
-              value={stats?.inReviewReports ?? '—'}
+              value={stats?.inReview ?? MISSING_COUNT}
               icon={Eye}
               iconBg='bg-blue-50'
               iconColor='text-blue-600'
@@ -292,7 +292,7 @@ export default function AdminModerationPage() {
             />
             <AdminStatCard
               label={t('stats.resolved')}
-              value={stats?.resolvedReports ?? '—'}
+              value={stats?.resolved ?? MISSING_COUNT}
               icon={Flag}
               iconBg='bg-emerald-50'
               iconColor='text-emerald-600'
