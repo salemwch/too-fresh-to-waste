@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type, Transform } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsString,
   IsBoolean,
@@ -18,6 +18,7 @@ import {
 import { Types } from 'mongoose';
 
 import { OptOutReason, OptOutScope, OptOutStatus } from '../schemas/opt-out-record.schema';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export interface IOptOutMetadata {
   campaign?: string;
@@ -245,8 +246,7 @@ export class OptOutQueryDto {
     default: true,
   })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === true)
+  @QueryBoolean()
   isOptedOut?: boolean;
 
   @ApiPropertyOptional({
@@ -322,8 +322,7 @@ export class OptOutQueryDto {
     default: false,
   })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === true)
+  @QueryBoolean()
   includeAuditLog?: boolean;
 
   @ApiPropertyOptional({
@@ -331,8 +330,7 @@ export class OptOutQueryDto {
     default: false,
   })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === true)
+  @QueryBoolean()
   includeStats?: boolean;
 }
 

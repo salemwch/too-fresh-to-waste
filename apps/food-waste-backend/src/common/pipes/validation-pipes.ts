@@ -3,12 +3,16 @@ import { ValidationPipe } from '@nestjs/common';
 /**
  * Shared parameter-level ValidationPipe factories.
  *
- * @rationale A pipe passed to `@Body()` / `@Query()` / `@Param()` **replaces**
- * the global pipe configured in `main.ts` for that parameter — it does not
- * merge with it. So `@Body(new ValidationPipe({ transform: true }))` silently
- * drops the global `whitelist` / `forbidNonWhitelisted` settings and reopens
- * the mass-assignment surface on that one route, while still reading as if
- * validation were in place.
+ * @rationale A pipe passed to `@Body()` / `@Query()` / `@Param()` runs **after**
+ * the global pipe configured in `main.ts`, on the global pipe's output; the
+ * two do not merge. So every `@Transform` on such a parameter runs twice and
+ * must give the same answer on its own output
+ * (`test/security/transform-idempotence.spec.ts`; booleans use
+ * `@QueryBoolean()`), and a route-level pipe with looser options than the
+ * global one loosens nothing (`lenientValidation()`: open question 46 in
+ * `.claude/work/notification-engine-favourite-back.md`). An inline
+ * `new ValidationPipe(...)` still reads as if it set that route's rules, which
+ * is why every one comes from here.
  *
  * Every parameter-level pipe in this codebase must come from this file, so the
  * configuration cannot drift route by route. Enforced by the Semgrep rule
