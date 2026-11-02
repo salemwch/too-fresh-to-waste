@@ -748,10 +748,16 @@ In build order; each lists what it depends on.
       real-MongoDB specs, shared tests. Left: the owner's Android device pass
       (en / fr / ar, largest text) and `check:fresh-install`; the box stays open
       until then.
-- [ ] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
+- [x] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
       error states, bound validation, en / fr / ar keys. Acceptance: an
       out-of-bounds value refused with a translated message; "not enough data
-      yet" below 100; `check:design`, `check:bundle`.
+      yet" below 100; `check:design`, `check:bundle`. Done 2026-11-02 (concept
+      A, B's phone preview in the wording dialog, P1 Performance): web 4,209
+      tests, type-check, lint 0 errors, knip, `check:design`, `check:bundle`
+      (both tabs are lazy chunks, 88 routes within 20 KB). Four lenses run once,
+      one fix wave (lens files in `.superpowers/sdd/2026-11-02-...-web-admin/`).
+      Not done: a browser pass in fr / ar against the live API (open questions
+      42-44 hold what the wave left).
 - [ ] **13. Verification** (all). Everything in "## Gate", in order.
 
 ## Decisions
@@ -1454,3 +1460,27 @@ In build order; each lists what it depends on.
     settings" lands on the channel page; on again, the notice goes away. The
     first runs proved nothing: `rightOf: "Allow notifications"` also matched the
     "Set to silent" switch, so the flow never turned the channel off.
+39. Plan 3 (non-blocking): three hand-rolled toggles (admin settings, merchant
+    establishment, merchant profile leaderboard at `profile/page.tsx:479`)
+    predate `components/ui/switch.tsx` and still move their knob with
+    `translate-x`, which points the wrong way in RTL. Move them to the component
+    in their own change (DESIGN.md §13.17).
+40. Plan 3 (non-blocking): the backend's wording violation messages name the
+    slot by its code name ("The stockScarce wording in fr ..."). The web editor
+    shows its own copy per code on the slot, so it never shows them; any other
+    client reading `errors[]` would. Map the slot and locale params to words in
+    the catalog, or keep the codes client-mapped.
+41. Plan 3 (non-blocking): a settings version's `createdBy` is an admin id, so
+    the history sheet shows the date and reason only. Showing who saved needs
+    the API to return a display name.
+42. Plan 3 (blocking for the wording UX, owner call): closing the wording dialog
+    with unsaved changes discards them without asking. DESIGN.md has no
+    unsaved-changes pattern, so adding one is a §20 governance event, not a
+    local decision.
+43. Plan 3 (non-blocking): a dirty Rules draft is guarded against reload and tab
+    close (`beforeunload`) only. In-app navigation and a locale switch drop it
+    silently; the App Router has no route-block API.
+44. Plan 3 (non-blocking): the web's `PREVIEW_FAILURE_RULES` mirrors the backend
+    `checkNotification` rules and the literal `OFFER_NOT_FOUND`; an unknown rule
+    falls back to "other", but nothing catches the drift. Move both to
+    `@foodwaste/shared` with a backend spec, per the error-code chain.
