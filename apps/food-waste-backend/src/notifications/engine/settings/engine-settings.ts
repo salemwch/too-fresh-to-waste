@@ -1,3 +1,10 @@
+import {
+  ENGINE_NUMERIC_SETTING_BOUNDS,
+  ENGINE_NUMERIC_SETTINGS,
+  ENGINE_QUIET_HOURS_BOUNDS,
+  type EngineNumericSetting,
+} from '@foodwaste/shared';
+
 import type { ErrorCode } from '../../../common/errors/catalog/en';
 import { isRecord } from '../../../common/utils/is-record.util';
 
@@ -19,38 +26,12 @@ export interface EngineSettings {
   scarcityMaxLeft: number;
 }
 
-export const NUMERIC_SETTINGS = [
-  'maxPromotionalPerDay',
-  'peoplePerBag',
-  'waveIntervalMinutes',
-  'maxWaves',
-  'settleMinutes',
-  'minMinutesBeforePickupEnds',
-  'scarcityMaxLeft',
-] as const;
-type NumericSetting = (typeof NUMERIC_SETTINGS)[number];
-
+/** The bounds live in '@foodwaste/shared', where the web admin reads them too. */
+export const NUMERIC_SETTINGS = ENGINE_NUMERIC_SETTINGS;
+type NumericSetting = EngineNumericSetting;
 /** One table for the DTO (@Min / @Max) and the read clamp. Whole numbers only. */
-export const NUMERIC_SETTING_BOUNDS: Readonly<
-  Record<NumericSetting, { min: number; max: number; fallback: number }>
-> = {
-  maxPromotionalPerDay: { min: 1, max: 5, fallback: 3 },
-  peoplePerBag: { min: 1, max: 10, fallback: 3 },
-  waveIntervalMinutes: { min: 5, max: 60, fallback: 10 },
-  maxWaves: { min: 1, max: 5, fallback: 3 },
-  settleMinutes: { min: 1, max: 15, fallback: 2 },
-  minMinutesBeforePickupEnds: { min: 15, max: 120, fallback: 30 },
-  scarcityMaxLeft: { min: 1, max: 10, fallback: 5 },
-};
-
-/** Promotional pushes always have quiet hours: the window moves, it never turns off. */
-export const QUIET_HOURS_BOUNDS = {
-  startMin: '20:00',
-  startMax: '23:59',
-  endMin: '06:00',
-  endMax: '10:00',
-  minMinutes: 8 * 60,
-} as const;
+export const NUMERIC_SETTING_BOUNDS = ENGINE_NUMERIC_SETTING_BOUNDS;
+export const QUIET_HOURS_BOUNDS = ENGINE_QUIET_HOURS_BOUNDS;
 
 /**
  * The app books a pickup no sooner than 2 minutes from now

@@ -1,24 +1,24 @@
+import {
+  COPY_TEXT_MAX,
+  FAVORITE_BACK_COPY_SLOTS,
+  FAVORITE_BACK_FRAME_SLOTS,
+  FAVORITE_BACK_PHRASE_SLOTS,
+  type FavoriteBackCopySlot,
+  type FavoriteBackFrameSlot,
+  type FavoriteBackPhraseSlot,
+} from '@foodwaste/shared';
+
 import { APP_LOCALES, type AppLocale } from '../../../../common/i18n/request-locale';
 import { isRecord } from '../../../../common/utils/is-record.util';
 import type { SlotRule } from '../../copy/copy-guard';
 
-/** One wording per locale (owner, 2026-10-29); the A/B PR adds variants and reads these as A. */
-export const FRAME_SLOTS = ['title', 'body'] as const;
-type FrameSlot = (typeof FRAME_SLOTS)[number];
-
-const PHRASE_SLOTS = [
-  'priceDiscount',
-  'priceOnly',
-  'stockScarce',
-  'stockPlenty',
-  'pickupToday',
-  'pickupTomorrow',
-  'pickupDate',
-] as const;
-export type PhraseSlot = (typeof PHRASE_SLOTS)[number];
-
-export type CopySlot = FrameSlot | PhraseSlot;
-export const COPY_SLOTS: readonly CopySlot[] = [...FRAME_SLOTS, ...PHRASE_SLOTS];
+/** One wording per locale (owner, 2026-10-29); the A/B PR adds variants and reads these as A. Slot names live in '@foodwaste/shared'. */
+export const FRAME_SLOTS = FAVORITE_BACK_FRAME_SLOTS;
+type FrameSlot = FavoriteBackFrameSlot;
+export type PhraseSlot = FavoriteBackPhraseSlot;
+export type CopySlot = FavoriteBackCopySlot;
+export const COPY_SLOTS: readonly CopySlot[] = FAVORITE_BACK_COPY_SLOTS;
+const PHRASE_SLOTS = FAVORITE_BACK_PHRASE_SLOTS;
 
 const FRAME_TOKENS = ['shop', 'price', 'stock', 'pickup', 'emoji'] as const;
 
@@ -57,9 +57,6 @@ export type CopyOverride = Partial<Record<AppLocale, LocaleCopyOverride>>;
 export interface CopyOverrides {
   favorite_back?: CopyOverride;
 }
-
-/** Longest text one slot may be sent as (raw characters), before any rendering. */
-export const COPY_TEXT_MAX = 300;
 
 const isFrameSlot = (slot: CopySlot): slot is FrameSlot => slot === 'title' || slot === 'body';
 

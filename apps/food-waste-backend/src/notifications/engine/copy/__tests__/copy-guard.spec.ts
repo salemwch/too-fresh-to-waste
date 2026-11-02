@@ -1,4 +1,12 @@
-import { checkNotification, checkTemplate, type RenderedText, type SlotRule } from '../copy-guard';
+import { NOTIFICATION_COPY_ERROR_CODES } from '@foodwaste/shared';
+
+import {
+  checkNotification,
+  checkTemplate,
+  GUARD_ERROR_CODES,
+  type RenderedText,
+  type SlotRule,
+} from '../copy-guard';
 import { FSI, PDI } from '../graphemes';
 
 const BODY: SlotRule = {
@@ -294,4 +302,13 @@ describe('checkNotification: parts and hidden characters', () => {
     expect(checkNotification(rendered('Back', 'body!'))).toEqual([]);
     expect(checkNotification(rendered('Back \u{1F950}', 'body'))).toEqual([]);
   });
+});
+
+describe('GUARD_ERROR_CODES', () => {
+  it.each(Object.entries(GUARD_ERROR_CODES))(
+    '%s answers a code the web admin maps (%s)',
+    (_rule, code) => {
+      expect(NOTIFICATION_COPY_ERROR_CODES).toContain(code);
+    },
+  );
 });

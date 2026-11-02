@@ -1298,6 +1298,16 @@ In build order; each lists what it depends on.
   invisibly, so nothing moves), and the saved-offers row shows a switch skeleton
   instead of a spinner. Profile prefetches the preferences and (consumers) the
   consents on focus, so Settings usually opens with data.
+- 2026-11-02, owner: backend and mobile code confirmed on master (backend
+  `check:ts`, mobile and web `type-check`, 965 notifications and favourites unit
+  tests; the live API runs `22527d21`, which holds the engine).
+  `FEATURE_FAVORITE_BACK` is `true` on Render (owner). The web admin (task 12)
+  is concept A (Rules and Performance as two more tabs on
+  `/admin/notifications`), with concept B's phone preview inside the wording
+  dialog, and P1 (KPI row and daily table) for Performance. Rejected: B as a
+  separate page (two places called notifications), C's draft-review-publish step
+  (an extra step on every save). Plan:
+  `.superpowers/sdd/2026-11-02-notification-engine-3-web-admin/PLAN.md`.
 
 ## Open questions
 

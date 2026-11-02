@@ -15,6 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENGINE_STATS_MAX_RANGE_DAYS } from '@foodwaste/shared';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AdminOnlyGuard } from '../../admin/guards/admin-only.guard';
@@ -60,11 +61,7 @@ import {
   EngineSettingsService,
   type EngineSettingsView,
 } from '../engine/settings/engine-settings.service';
-import {
-  dayLabelOf,
-  NotificationStatsService,
-  STATS_MAX_RANGE_DAYS,
-} from '../outcomes/notification-stats.service';
+import { dayLabelOf, NotificationStatsService } from '../outcomes/notification-stats.service';
 
 const settingsOf = (view: EngineSettingsView): EngineSettingsResponseDto => {
   const { copy: _ignoredCopy, ...rest } = view;
@@ -151,9 +148,9 @@ export class NotificationEngineAdminController {
     const to = dayLabelOf(query.to);
     const days =
       from === null || to === null ? NaN : (to.getTime() - from.getTime()) / 86_400_000 + 1;
-    if (!(days >= 1 && days <= STATS_MAX_RANGE_DAYS)) {
+    if (!(days >= 1 && days <= ENGINE_STATS_MAX_RANGE_DAYS)) {
       throw new BadRequestException(
-        appError('NOTIFICATION_STATS_RANGE_INVALID', { maxDays: STATS_MAX_RANGE_DAYS }),
+        appError('NOTIFICATION_STATS_RANGE_INVALID', { maxDays: ENGINE_STATS_MAX_RANGE_DAYS }),
       );
     }
     const read = await this.outcomeStats.read(query.from, query.to);
