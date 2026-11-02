@@ -96,6 +96,29 @@ describe.each(Object.entries(MESSAGES))('UnsavedChangesGuard (%s)', (locale, mes
     expect(after).toHaveBeenCalledTimes(1);
   });
 
+  it('a form saved while the question is open lets the navigation go ahead', () => {
+    const { rerender, unmount } = renderGuard(<UnsavedChangesGuard when what='the rules' />);
+    const go = jest.fn();
+    leaveTo(go);
+    rerender(
+      <NextIntlClientProvider locale={locale} messages={messages} timeZone='Africa/Tunis'>
+        <UnsavedChangesGuard when={false} what='the rules' />
+      </NextIntlClientProvider>,
+    );
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    unmount();
+  });
+
+  it('a dirty form that leaves the page while the question is open takes the navigation with it', () => {
+    const { unmount } = renderGuard(<UnsavedChangesGuard when what='the rules' />);
+    const go = jest.fn();
+    leaveTo(go);
+    unmount();
+    expect(go).not.toHaveBeenCalled();
+    expect(unsavedChanges.getSnapshot()).toEqual({ top: null, pending: false });
+  });
+
   it('two dirty forms on a page show one prompt, the latest one', () => {
     const { unmount } = renderGuard(
       <>

@@ -10,18 +10,42 @@
  *   the capture phase, before Next.js's router sees it (React listens on the
  *   document, below the window);
  * - `useRouter` from `@/i18n/routing` sends push, replace, back and forward
- *   here, and sign-out and the language switcher ask through `leave()`.
+ *   here, and sign-out and the language switcher ask through `leave()`;
+ * - the browser's Back / Forward to another page is cancelled through the
+ *   Navigation API's `navigate` event, where the browser lets a traversal be
+ *   cancelled (Chromium; elsewhere it is not held, DESIGN.md §19-E52).
  *
  * A stopped navigation waits in `pending` until the user answers the prompt
- * (`<UnsavedChangesGuard>`): `confirm()` runs it, `cancel()` drops it. Once
+ * (`<UnsavedChangesGuard>`): `confirm()` runs it, `cancel()` drops it, and a
+ * form saved or undone meanwhile lets it go ahead (nothing is lost now). Once
  * confirmed, the guard stands down until the forms that held it are gone (or
  * a Back / Forward lands on this page with them still dirty), so
  * the navigation (even one that ends in a full page load, like sign-out) is
- * never asked about twice. Not held: the browser's Back / Forward and
- * `next/navigation` called directly (DESIGN.md §19-E52).
+ * never asked about twice. Not held: `next/navigation` called directly
+ * (DESIGN.md §19-E52).
  */
 
 type Leave = () => void;
+
+/** Why a form let go: saved or undone (`clean`), or it left the page (`gone`). */
+export type ReleaseReason = 'clean' | 'gone';
+
+/**
+ * The part of the Navigation API used here. TypeScript's DOM lib does not
+ * type it yet (5.9), and not every browser has it.
+ */
+interface NavigateEventLike extends Event {
+  readonly navigationType: 'push' | 'replace' | 'reload' | 'traverse';
+  readonly destination: { readonly key: string; readonly url: string };
+}
+interface NavigationLike extends EventTarget {
+  traverseTo(key: string): { committed: Promise<unknown>; finished: Promise<unknown> };
+}
+
+const navigationApi = (): NavigationLike | null =>
+  typeof window !== 'undefined' && 'navigation' in window
+    ? (window as Window & { navigation: NavigationLike }).navigation
+    : null;
 
 export interface UnsavedChangesSnapshot {
   /** The guard that shows the prompt: the latest form to hold. */
@@ -36,6 +60,8 @@ let holders: readonly string[] = [];
 let waiting: Leave | null = null;
 /** The user chose to leave: nothing is held until the forms that held the page let go. */
 let leaving = false;
+/** The page the user chose to leave (`location.pathname`), while `leaving`. */
+let leftFrom: string | null = null;
 let snapshot: UnsavedChangesSnapshot = IDLE;
 const listeners = new Set<() => void>();
 
@@ -84,13 +110,40 @@ function holdLinkClick(event: MouseEvent): void {
 }
 
 /**
- * A history step landed in this document while the forms are still mounted:
- * a confirmed Back / Forward that stayed on this page (another tab of it). The
- * forms are still dirty, so the guard holds again. A step to another page
- * unmounts them right after, which releases the guard anyway.
+ * The browser's Back / Forward (or `history.go`) to another page, stopped
+ * before the URL changes, and taken again with `traverseTo` once confirmed: a
+ * jump of several entries from the history menu lands where it was aimed.
+ * Chromium refuses to cancel a second Back with no user action in between
+ * (`cancelable` is false); that one goes ahead and the form goes with it.
+ */
+function holdTraverse(event: Event): void {
+  const navigation = event as NavigateEventLike;
+  if (!isHeld() || navigation.navigationType !== 'traverse' || !event.cancelable) return;
+  const target = new URL(navigation.destination.url, window.location.href);
+  // Another tab of this page (a query or hash) keeps its forms mounted.
+  if (target.pathname === window.location.pathname) return;
+  event.preventDefault();
+  const { key } = navigation.destination;
+  waiting = () => {
+    const step = navigationApi()?.traverseTo(key);
+    // Interrupted (another navigation started, the entry is gone): the page stayed, so it holds again.
+    step?.committed.catch(() => {
+      leaving = false;
+    });
+    step?.finished.catch(() => undefined);
+  };
+  emit();
+}
+
+/**
+ * A history step landed back on the page the user chose to leave, with its
+ * forms still mounted: a confirmed Back / Forward that stayed on this page
+ * (another tab of it). The forms are still dirty, so the guard holds again. A
+ * step to another page leaves the guard down until Next.js has rendered it
+ * and the forms unmount, so nothing asks over a URL that already changed.
  */
 function stillHere(): void {
-  leaving = false;
+  if (window.location.pathname === leftFrom) leaving = false;
 }
 
 function listen(on: boolean): void {
@@ -99,10 +152,12 @@ function listen(on: boolean): void {
     window.addEventListener('beforeunload', warnBeforeUnload);
     window.addEventListener('click', holdLinkClick, true);
     window.addEventListener('popstate', stillHere);
+    navigationApi()?.addEventListener('navigate', holdTraverse);
   } else {
     window.removeEventListener('beforeunload', warnBeforeUnload);
     window.removeEventListener('click', holdLinkClick, true);
     window.removeEventListener('popstate', stillHere);
+    navigationApi()?.removeEventListener('navigate', holdTraverse);
   }
 }
 
@@ -114,16 +169,26 @@ export const unsavedChanges = {
     emit();
   },
 
-  release(id: string): void {
+  /**
+   * The form no longer holds the page. When it was the last one and a
+   * navigation waits for an answer: a form saved or undone (`clean`) has
+   * nothing left to lose, so the navigation the user asked for goes ahead; a
+   * form that left the page (`gone`) takes the question with it, and the page
+   * never moves without an answer.
+   */
+  release(id: string, reason: ReleaseReason = 'gone'): void {
     if (!holders.includes(id)) return;
     holders = holders.filter(holder => holder !== id);
-    if (holders.length === 0) {
-      listen(false);
-      leaving = false;
-      // The prompt goes with the last form; the page never moves without an answer.
-      waiting = null;
+    if (holders.length > 0) {
+      emit();
+      return;
     }
+    listen(false);
+    leaving = false;
+    const go = waiting;
+    waiting = null;
     emit();
+    if (go && reason === 'clean') go();
   },
 
   /**
@@ -152,6 +217,7 @@ export const unsavedChanges = {
     emit();
     if (!go) return;
     leaving = true;
+    leftFrom = window.location.pathname;
     go();
   },
 

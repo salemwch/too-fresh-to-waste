@@ -360,6 +360,43 @@ describe.each(ENGINE_LOCALES)('EngineWordingDialog (%s)', locale => {
       expect(go).toHaveBeenCalledTimes(1);
     });
 
+    it('a navigation asked while the save is in flight goes ahead once it is saved', async () => {
+      const pending = deferred<never>();
+      service.saveCopy.mockReturnValue(pending.promise);
+      const onClose = jest.fn();
+      open(onClose);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      fireEvent.change(reasonField(), { target: { value: 'r' } });
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(service.saveCopy).toHaveBeenCalled());
+      const go = jest.fn();
+      act(() => unsavedChanges.leave(go, '/en/admin/users'));
+      expect(go).not.toHaveBeenCalled();
+
+      await act(async () => pending.resolve(ok({ ...COPY, version: 5 })));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it('a navigation asked while the save is in flight still waits when the save is refused', async () => {
+      const pending = deferred<never>();
+      service.saveCopy.mockReturnValue(pending.promise);
+      const onClose = jest.fn();
+      open(onClose);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      fireEvent.change(reasonField(), { target: { value: 'r' } });
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(service.saveCopy).toHaveBeenCalled());
+      const go = jest.fn();
+      act(() => unsavedChanges.leave(go, '/en/admin/users'));
+
+      await act(async () => pending.reject(refusal(500, { code: 'INTERNAL', message: 'x' })));
+      await settle();
+      expect(go).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => unsavedChanges.cancel());
+    });
+
     it('resetting a stored override that holds the default text is a change: saving removes it', async () => {
       service.getCopy.mockResolvedValue(
         ok({
