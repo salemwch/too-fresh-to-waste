@@ -25,6 +25,7 @@ import {
   Label,
   Separator,
 } from '@foodwaste/ui';
+import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import {
   useAdminMonthlyBagGoal,
@@ -54,37 +55,6 @@ function StatusBadge({
     >
       {t(`status.${status}`)}
     </span>
-  );
-}
-
-// ─── KPI Card ─────────────────────────────────────────────────────────────────
-
-function KpiCard({
-  label,
-  value,
-  icon: Icon,
-  sub,
-}: {
-  label: string;
-  value: string;
-  icon: React.ElementType;
-  sub?: string;
-}) {
-  return (
-    <Card className='border-border/60'>
-      <CardContent className='p-xl'>
-        <div className='flex items-start justify-between'>
-          <div>
-            <p className='text-xs font-medium text-muted-foreground'>{label}</p>
-            <p className='mt-xs text-2xl font-bold tracking-tight'>{value}</p>
-            {sub && <p className='mt-xxs text-xs text-muted-foreground'>{sub}</p>}
-          </div>
-          <div className='rounded-lg bg-primary-500/10 p-sm'>
-            <Icon className='size-4 text-primary-500' />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -187,31 +157,33 @@ export default function AdminMonthlyBagGoalPage() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className='grid gap-lg sm:grid-cols-2 lg:grid-cols-4'>
-        <KpiCard
+      {/* KPI Cards: with no goal (its request failed) every figure is missing, never 0. */}
+      <div className='grid gap-md sm:grid-cols-2 lg:grid-cols-4'>
+        <AdminStatCard
           label={t('currentBags')}
-          value={String(goal?.currentCount ?? 0)}
+          value={fmt.count(goal?.currentCount)}
           icon={Trophy}
-          sub={`${progressPct.toFixed(1)}% ${t('progress')}`}
+          {...(goal ? { hint: `${progressPct.toFixed(1)}% ${t('progress')}` } : {})}
         />
-        <KpiCard
+        <AdminStatCard
           label={t('targetBags')}
-          value={String(goal?.targetCount ?? 0)}
+          value={fmt.count(goal?.targetCount)}
           icon={Target}
-          sub={`${goal?.remaining ?? 0} remaining`}
+          {...(goal ? { hint: t('remainingBags', { count: goal.remaining }) } : {})}
         />
-        <KpiCard
+        <AdminStatCard
           label={t('cycle')}
-          value={`#${goal?.cycleNumber ?? 1}`}
+          value={goal ? `#${goal.cycleNumber}` : MISSING_COUNT}
           icon={Zap}
-          sub={goal?.seasonName ?? '—'}
+          {...(goal ? { hint: goal.seasonName ?? MISSING_COUNT } : {})}
         />
-        <KpiCard
+        <AdminStatCard
           label={t('participants')}
-          value={String(goal?.participantCount ?? 0)}
+          value={fmt.count(goal?.participantCount)}
           icon={Users}
-          sub={daysLeft !== null ? t('daysLeft', { count: daysLeft }) : t('noDeadline')}
+          {...(goal
+            ? { hint: daysLeft !== null ? t('daysLeft', { count: daysLeft }) : t('noDeadline') }
+            : {})}
         />
       </div>
 

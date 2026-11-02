@@ -13,8 +13,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Card, CardContent } from '@/components/ui/card';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
+import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
+import { MISSING_COUNT } from '@/lib/format';
 import {
   useTickets,
   useTicketStats,
@@ -87,7 +88,7 @@ export default function SupportTicketsPage() {
   };
 
   const { data: ticketData, isLoading } = useTickets(params);
-  const { data: stats } = useTicketStats();
+  const { data: stats, isLoading: loadingStats } = useTicketStats();
 
   const tickets = ticketData?.data ?? NO_TICKETS;
   const total = ticketData?.meta?.total ?? 0;
@@ -160,14 +161,33 @@ export default function SupportTicketsPage() {
       </div>
 
       {/* Stats cards */}
-      {stats && (
-        <div className='grid grid-cols-2 md:grid-cols-4 gap-lg'>
-          <StatCard icon={Ticket} label={t('totalTickets')} value={stats.total} />
-          <StatCard icon={TriangleAlert} label={t('openTickets')} value={stats.open} />
-          <StatCard icon={Clock} label={t('urgentCount')} value={stats.byPriority['urgent'] ?? 0} />
-          <StatCard icon={CircleCheck} label={t('resolvedTickets')} value={stats.resolved} />
-        </div>
-      )}
+      <div className='grid grid-cols-2 gap-md md:grid-cols-4'>
+        <AdminStatCard
+          icon={Ticket}
+          label={t('totalTickets')}
+          value={stats?.total ?? MISSING_COUNT}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          icon={TriangleAlert}
+          label={t('openTickets')}
+          value={stats?.open ?? MISSING_COUNT}
+          highlight={(stats?.open ?? 0) > 0}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          icon={Clock}
+          label={t('urgentCount')}
+          value={stats ? (stats.byPriority['urgent'] ?? 0) : MISSING_COUNT}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          icon={CircleCheck}
+          label={t('resolvedTickets')}
+          value={stats?.resolved ?? MISSING_COUNT}
+          loading={loadingStats}
+        />
+      </div>
 
       {/*
         Was a CSS-grid pseudo-table with its own header row, skeleton, empty
@@ -244,32 +264,6 @@ export default function SupportTicketsPage() {
         onOpenChange={v => !v && setSelectedId(null)}
       />
     </div>
-  );
-}
-
-// ─── Stat Card ───────────────────────────────────────────────────────────────
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Ticket;
-  label: string;
-  value: number;
-}) {
-  return (
-    <Card>
-      <CardContent className='flex items-center gap-md p-lg'>
-        <div className='rounded-md bg-primary/10 p-sm'>
-          <Icon className='size-5 text-primary' />
-        </div>
-        <div>
-          <p className='text-2xl font-semibold'>{value}</p>
-          <p className='text-xs text-muted-foreground'>{label}</p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 

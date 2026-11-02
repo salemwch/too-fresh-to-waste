@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
+import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@foodwaste/ui';
 import {
@@ -149,36 +150,6 @@ function statusVariant(status: string): React.ComponentProps<typeof Badge>['vari
   if (status === 'active') return 'default';
   if (status === 'expired' || status === 'cancelled') return 'destructive';
   return 'secondary';
-}
-
-// ─── Stat card ────────────────────────────────────────────────────────────────
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  iconColor,
-  sub,
-}: {
-  label: string;
-  value: React.ReactNode;
-  icon: React.ElementType;
-  iconBg: string;
-  iconColor: string;
-  sub?: string;
-}) {
-  return (
-    <Card className='border-border/60'>
-      <CardContent className='px-md py-md'>
-        <div className='flex items-center gap-2.5'>
-          <Icon className={cn('size-4 shrink-0', iconColor)} />
-          <p className='truncate text-[11px] text-muted-foreground'>{label}</p>
-        </div>
-        <p className='mt-1.5 text-xl font-bold tabular-nums leading-none'>{value}</p>
-        {sub && <p className='mt-xs text-[10px] text-muted-foreground'>{sub}</p>}
-      </CardContent>
-    </Card>
-  );
 }
 
 // ─── Bulk action bar ──────────────────────────────────────────────────────────
@@ -1140,65 +1111,44 @@ export default function AdminOffersPage() {
       </div>
 
       {/* Stats row */}
-      {loadingStats ? (
-        <div className='grid grid-cols-2 gap-md sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7'>
-          {[...Array(7)].map((_, i) => (
-            <Skeleton key={i} className='h-[76px] rounded-xl' />
-          ))}
-        </div>
-      ) : (
-        <div className='grid grid-cols-2 gap-md sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7'>
-          <StatCard
-            label={t('stats.totalActive')}
-            value={fmt.count(stats?.countByStatus?.['active'] ?? 0)}
-            icon={Tag}
-            iconBg='bg-emerald-50'
-            iconColor='text-emerald-600'
-          />
-          <StatCard
-            label={t('stats.totalBagsSold')}
-            value={fmt.count(stats?.totalSoldBags ?? 0)}
-            icon={ShoppingBag}
-            iconBg='bg-sky-50'
-            iconColor='text-sky-600'
-          />
-          <StatCard
-            label={t('stats.avgDiscount')}
-            value={`${stats?.avgDiscountPercentage ?? 0}%`}
-            icon={Percent}
-            iconBg='bg-violet-50'
-            iconColor='text-violet-600'
-          />
-          <StatCard
-            label={t('stats.pickupRate')}
-            value={fmtPct(stats?.platformPickupRate ?? 0)}
-            icon={TrendingUp}
-            iconBg='bg-amber-50'
-            iconColor='text-amber-600'
-          />
-          <StatCard
-            label={t('stats.featured')}
-            value={stats?.featuredCount ?? 0}
-            icon={Star}
-            iconBg='bg-yellow-50'
-            iconColor='text-yellow-600'
-          />
-          <StatCard
-            label={t('stats.priceViolations')}
-            value='—'
-            icon={TriangleAlert}
-            iconBg='bg-orange-50'
-            iconColor='text-orange-600'
-          />
-          <StatCard
-            label={t('stats.lowPickup')}
-            value='—'
-            icon={TrendingDown}
-            iconBg='bg-red-50'
-            iconColor='text-red-500'
-          />
-        </div>
-      )}
+      <div className='grid grid-cols-2 gap-md sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7'>
+        <AdminStatCard
+          label={t('stats.totalActive')}
+          value={stats ? fmt.count(stats.countByStatus?.['active'] ?? 0) : MISSING_COUNT}
+          icon={Tag}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          label={t('stats.totalBagsSold')}
+          value={stats ? fmt.count(stats.totalSoldBags) : MISSING_COUNT}
+          icon={ShoppingBag}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          label={t('stats.avgDiscount')}
+          value={stats ? `${stats.avgDiscountPercentage}%` : MISSING_COUNT}
+          icon={Percent}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          label={t('stats.pickupRate')}
+          value={stats ? fmtPct(stats.platformPickupRate) : MISSING_COUNT}
+          icon={TrendingUp}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          label={t('stats.featured')}
+          value={stats ? fmt.count(stats.featuredCount) : MISSING_COUNT}
+          icon={Star}
+          loading={loadingStats}
+        />
+        <AdminStatCard
+          label={t('stats.priceViolations')}
+          value={MISSING_COUNT}
+          icon={TriangleAlert}
+        />
+        <AdminStatCard label={t('stats.lowPickup')} value={MISSING_COUNT} icon={TrendingDown} />
+      </div>
 
       {/* Main content */}
       <Card className='border-border/60'>
