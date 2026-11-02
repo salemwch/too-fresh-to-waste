@@ -25,17 +25,32 @@ import { WasteImpactBanner } from '@/components/dashboard/admin/waste-impact-ban
 import {
   useAdminOrderStats,
   useAnomalies,
+  useEstablishmentSearch,
   useHealth,
   useModerationStats,
-  usePendingApprovals,
   usePlatformAnalytics,
   useRealTimeMetrics,
   useRecentActivity,
   useTicketStats,
 } from '@/hooks/use-admin';
+import { EstablishmentStatus } from '@foodwaste/shared';
+
 import { useCommissionSummary } from '@/hooks/use-commission';
+import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { formatMoney } from '@/lib/format';
-import type { AnalyticsPeriod } from '@/types/admin';
+import type { AnalyticsPeriod, EstablishmentSearchParams } from '@/types/admin';
+
+/** A queue's count: the number, `undefined` while it loads, `null` once its request failed. */
+function queueCount<T>(
+  data: T | undefined,
+  isError: boolean,
+  pick: (data: T) => number,
+): number | null | undefined {
+  if (data !== undefined) {
+    return pick(data);
+  }
+  return isError ? null : undefined;
+}
 
 /**
  * Admin dashboard - a triage screen, not a summary.
@@ -68,6 +83,21 @@ import type { AnalyticsPeriod } from '@/types/admin';
  * failed request rendered identically to an empty platform. Each block now
  * distinguishes the two.
  */
+/*
+ * Counts read from the search's `total`, one row fetched. The pending list
+ * (`usePendingApprovals(6)`) capped the approvals tile at 6, and the analytics
+ * figure once behind "Active merchants" counts establishments created in the
+ * selected period, so it read 0 most weeks with a merchant live.
+ */
+const PENDING_ESTABLISHMENTS: EstablishmentSearchParams = {
+  status: EstablishmentStatus.PENDING,
+  limit: 1,
+};
+const ACTIVE_ESTABLISHMENTS: EstablishmentSearchParams = {
+  status: EstablishmentStatus.ACTIVE,
+  limit: 1,
+};
+
 export default function AdminDashboardPage() {
   const t = useTranslations('adminDashboard');
   const locale = useLocale();
@@ -81,7 +111,8 @@ export default function AdminDashboardPage() {
   const anomalies = useAnomalies();
   const orderStats = useAdminOrderStats();
   const moderation = useModerationStats();
-  const approvals = usePendingApprovals(6);
+  const approvals = useEstablishmentSearch(PENDING_ESTABLISHMENTS);
+  const activeMerchants = useEstablishmentSearch(ACTIVE_ESTABLISHMENTS);
   const tickets = useTicketStats();
   const activity = useRecentActivity(24 * 7, 10);
   const liveUsers = useRealTimeMetrics().data?.activeUsers;
@@ -159,16 +190,15 @@ export default function AdminDashboardPage() {
       });
     }
 
-    // 2% is the threshold the orders page already treats as normal; above it,
-    // something systemic is usually wrong rather than a run of bad luck.
+    // A fraction (0.05 = 5%), the same threshold as the orders page's highlight.
     const disputeRate = orderStats.data?.disputeRate ?? 0;
-    if (disputeRate > 2) {
+    if (disputeRate > DISPUTE_RATE_ALERT) {
       list.push({
         id: 'disputes',
         severity: 'warning',
         icon: ALERT_ICONS.disputes,
         title: t('alerts.disputesTitle'),
-        detail: t('alerts.disputesDetail', { rate: disputeRate.toFixed(1) }),
+        detail: t('alerts.disputesDetail', { rate: (disputeRate * 100).toFixed(1) }),
         href: '/admin/orders?tab=disputes',
         actionLabel: t('alerts.disputesAction'),
       });
@@ -181,12 +211,24 @@ export default function AdminDashboardPage() {
 
   const queueItems = useMemo<WorkQueueItem[]>(() => {
     const nothing = t('queue.nothing');
-    const hint = (count: number | undefined, label: string) => (count === 0 ? nothing : label);
+    const unavailable = t('queue.unavailable');
+    const hint = (count: number | null | undefined, label: string) =>
+      count === 0 ? nothing : count === null ? unavailable : label;
 
-    const approvalCount = approvals.data?.length;
-    const reportCount = moderation.data?.pendingReports;
-    const disputeCount = orderStats.data?.countByStatus?.['disputed'];
-    const ticketCount = tickets.data?.open;
+    const approvalCount = queueCount(approvals.data, approvals.isError, result => result.total);
+    const reportCount = queueCount(moderation.data, moderation.isError, stats => stats.pending);
+    /*
+     * What the tile opens: the orders page's Disputes tab lists cancelled
+     * orders, and `disputeRate` is cancelled / total. No order is ever
+     * `disputed`, so the key this once read never existed. The backend counts
+     * only the statuses some order is in: no key is zero.
+     */
+    const disputeCount = queueCount(
+      orderStats.data,
+      orderStats.isError,
+      stats => stats.countByStatus?.['cancelled'] ?? 0,
+    );
+    const ticketCount = queueCount(tickets.data, tickets.isError, stats => stats.open);
 
     return [
       {
@@ -196,6 +238,7 @@ export default function AdminDashboardPage() {
         icon: Store,
         href: '/admin/establishments',
         hint: hint(approvalCount, t('queue.approvalsHint')),
+        stale: approvals.isRefetchError,
       },
       {
         id: 'reports',
@@ -204,6 +247,7 @@ export default function AdminDashboardPage() {
         icon: Flag,
         href: '/admin/moderation',
         hint: hint(reportCount, t('queue.reportsHint')),
+        stale: moderation.isRefetchError,
       },
       {
         id: 'disputes',
@@ -212,6 +256,7 @@ export default function AdminDashboardPage() {
         icon: ShoppingBag,
         href: '/admin/orders?tab=disputes',
         hint: hint(disputeCount, t('queue.disputesHint')),
+        stale: orderStats.isRefetchError,
       },
       {
         id: 'tickets',
@@ -220,17 +265,38 @@ export default function AdminDashboardPage() {
         icon: LifeBuoy,
         href: '/admin/support-tickets',
         hint: hint(ticketCount, t('queue.ticketsHint')),
+        stale: tickets.isRefetchError,
       },
     ];
-  }, [approvals.data, moderation.data, orderStats.data, tickets.data, t]);
+  }, [
+    approvals.data,
+    approvals.isError,
+    approvals.isRefetchError,
+    moderation.data,
+    moderation.isError,
+    moderation.isRefetchError,
+    orderStats.data,
+    orderStats.isError,
+    orderStats.isRefetchError,
+    tickets.data,
+    tickets.isError,
+    tickets.isRefetchError,
+    t,
+  ]);
 
+  // Only when none ever loaded: a failed refresh keeps the counts, marked stale.
   const queueFailed =
-    approvals.isError && moderation.isError && orderStats.isError && tickets.isError;
+    approvals.isLoadingError &&
+    moderation.isLoadingError &&
+    orderStats.isLoadingError &&
+    tickets.isLoadingError;
 
   // ── Metrics: three, ranked, not five equal ────────────────────────────────
 
   const kpis = useMemo<KpiItem[]>(() => {
     const a = analytics.data;
+    // GMV, orders and commission come from the analytics query; merchants does not.
+    const analyticsStale = analytics.isRefetchError;
 
     return [
       {
@@ -240,6 +306,7 @@ export default function AdminDashboardPage() {
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
         highlight: true,
+        stale: analyticsStale,
       },
       {
         label: t('metrics.orders'),
@@ -247,6 +314,7 @@ export default function AdminDashboardPage() {
         icon: ShoppingBag,
         iconBg: 'bg-secondary/15',
         iconColor: 'text-secondary',
+        stale: analyticsStale,
       },
       {
         // Previously computed by the backend and never rendered anywhere.
@@ -255,18 +323,28 @@ export default function AdminDashboardPage() {
         icon: Receipt,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
+        stale: analyticsStale,
       },
       {
+        // Every active merchant, not the period's new ones (see ACTIVE_ESTABLISHMENTS).
         label: t('metrics.merchants'),
-        value: a
-          ? new Intl.NumberFormat(locale).format(a.establishments.activeEstablishments)
+        value: activeMerchants.data
+          ? new Intl.NumberFormat(locale).format(activeMerchants.data.total)
           : '-',
         icon: Building2,
         iconBg: 'bg-muted',
         iconColor: 'text-muted-foreground',
+        stale: activeMerchants.isRefetchError,
       },
     ];
-  }, [analytics.data, locale, t]);
+  }, [
+    analytics.data,
+    analytics.isRefetchError,
+    activeMerchants.data,
+    activeMerchants.isRefetchError,
+    locale,
+    t,
+  ]);
 
   /** `orderTrends` has always been returned and was always discarded. */
   const trend = useMemo<TrendPoint[]>(
@@ -338,7 +416,8 @@ export default function AdminDashboardPage() {
       </section>
 
       {/* 3. How the platform is doing. */}
-      {analytics.isError ? (
+      {/* A failed refresh keeps the figures, marked stale; only a failed first load is an error. */}
+      {analytics.isLoadingError ? (
         <AdminErrorState
           variant='block'
           title={t('errors.metricsTitle')}
@@ -380,7 +459,8 @@ export default function AdminDashboardPage() {
         co2ReducedLabel={t('impact.co2')}
         waterSavedLabel={t('impact.water')}
         title={t('impact.title')}
-        subtitle={t('impact.subtitle')}
+        // The figures are the selected period's; this once said "since launch".
+        subtitle={t(`period.${period}`)}
         loading={analytics.isLoading}
       />
 

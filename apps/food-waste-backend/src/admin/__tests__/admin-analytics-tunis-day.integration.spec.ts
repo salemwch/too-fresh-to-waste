@@ -9,6 +9,11 @@
  * back with `setMonth` in the server's zone, which also overflowed: on 31 March
  * "a month earlier" was 3 March, so the two periods overlapped.
  *
+ * Since 2026-11-02 only DAY is a calendar period. Week, month, quarter and year
+ * are the last 7, 30, 90 and 365 days: "This month" on the 2nd held two days,
+ * so the analytics page read 0 orders while the week had four. The previous
+ * period is the same length, just before.
+ *
  * Jest pins the process to UTC (global-setup-tz.js), the zone production runs
  * in. Only `Date` is frozen: the MongoDB driver's own timers stay real.
  *
@@ -23,12 +28,15 @@ import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schem
 import { ReviewSchema } from '../../reviews/schemas/review.schema';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { AnalyticsPeriodType } from '../dto/admin-analytics.dto';
+import type { AnalyticsPeriod } from '../interfaces/admin-analytics.interface';
 import { AdminAnalyticsService } from '../services/admin-analytics.service';
 
 const MONGO_URI = requireMongoTestUri();
 
 /** What every seeded order earns (`pricing.total`). */
 const TOTAL = 24;
+
+const DAY = 24 * 60 * 60 * 1000;
 
 function freezeDate(now: string): void {
   jest.useFakeTimers({
@@ -141,47 +149,39 @@ describe('AdminAnalyticsService - Tunis periods (real MongoDB)', () => {
       expect(revenue.totalRevenue).toBe(TOTAL);
     });
 
-    it('MONTH starts on the 1st at midnight in Tunis', async () => {
-      await activityAt('2026-02-15T12:00:00.000Z', '2026-02-28T23:10:00.000Z');
-
-      freezeDate('2026-02-28T23:30:00.000Z'); // 1 March 00:30 in Tunis, still February in UTC
-      const { period, orders } = await analyticsFor(AnalyticsPeriodType.MONTH);
-
-      expect(period.startDate.toISOString()).toBe('2026-02-28T23:00:00.000Z');
-      expect(orders.totalOrders).toBe(1);
-    });
-
-    it('MONTH keeps the first hour of the Tunis month until its last day', async () => {
+    /*
+     * Frozen at 1 January 2027 00:30 in Tunis, the first half hour of a month,
+     * a quarter and a year: a calendar period held one order-free half hour.
+     */
+    it.each([
+      [AnalyticsPeriodType.WEEK, 7],
+      [AnalyticsPeriodType.MONTH, 30],
+      [AnalyticsPeriodType.QUARTER, 90],
+      [AnalyticsPeriodType.YEAR, 365],
+    ])('%s is the last %i days, so it does not empty on the 1st', async (type, days) => {
+      const now = Date.parse('2026-12-31T23:30:00.000Z');
       await activityAt(
-        '2026-01-31T22:50:00.000Z', // 31 January 23:50 in Tunis
-        '2026-01-31T23:10:00.000Z', // 1 February 00:10 in Tunis
+        new Date(now - (days + 1) * DAY).toISOString(), // a day before the window
+        new Date(now - (days - 1) * DAY).toISOString(), // a day inside it
       );
 
-      freezeDate('2026-02-28T22:30:00.000Z'); // 28 February 23:30 in Tunis
-      const { orders } = await analyticsFor(AnalyticsPeriodType.MONTH);
+      freezeDate('2026-12-31T23:30:00.000Z');
+      const { period, orders, revenue } = await analyticsFor(type);
 
+      expect(period.startDate.getTime()).toBe(now - days * DAY);
       expect(orders.totalOrders).toBe(1);
+      expect(revenue.totalRevenue).toBe(TOTAL);
     });
+  });
 
-    it('QUARTER starts on 1 April at midnight in Tunis', async () => {
-      await activityAt('2026-03-15T12:00:00.000Z', '2026-03-31T23:10:00.000Z');
+  it.each([
+    ['no period', undefined, 7],
+    ['a custom range with no start', AnalyticsPeriodType.CUSTOM, 30],
+  ])('%s starts %i days back', async (_case, type, days) => {
+    freezeDate('2026-03-10T12:00:00.000Z');
+    const { period } = await service.getPlatformAnalytics(type ? { period: type } : {});
 
-      freezeDate('2026-03-31T23:30:00.000Z'); // 1 April 00:30 in Tunis, still Q1 in UTC
-      const { period, orders } = await analyticsFor(AnalyticsPeriodType.QUARTER);
-
-      expect(period.startDate.toISOString()).toBe('2026-03-31T23:00:00.000Z');
-      expect(orders.totalOrders).toBe(1);
-    });
-
-    it('YEAR starts on 1 January at midnight in Tunis', async () => {
-      await activityAt('2026-12-15T12:00:00.000Z', '2026-12-31T23:10:00.000Z');
-
-      freezeDate('2026-12-31T23:30:00.000Z'); // 1 January 2027 00:30 in Tunis
-      const { period, orders } = await analyticsFor(AnalyticsPeriodType.YEAR);
-
-      expect(period.startDate.toISOString()).toBe('2026-12-31T23:00:00.000Z');
-      expect(orders.totalOrders).toBe(1);
-    });
+    expect(period.startDate.getTime()).toBe(Date.parse('2026-03-10T12:00:00.000Z') - days * DAY);
   });
 
   describe('the fixed windows, whatever the selection', () => {
@@ -216,46 +216,126 @@ describe('AdminAnalyticsService - Tunis periods (real MongoDB)', () => {
   });
 
   describe('the previous period behind the growth rate', () => {
-    it('is the previous Tunis month, so equal months grow by 0%', async () => {
+    const NOW = '2026-03-10T12:00:00.000Z';
+    /** `days` before NOW, as an ISO instant. */
+    const ago = (days: number) => new Date(Date.parse(NOW) - days * DAY).toISOString();
+
+    it('MONTH: the 30 days before the last 30, so two orders against one is +100%', async () => {
       await activityAt(
-        '2026-01-30T12:00:00.000Z', // January: in neither period
-        '2026-01-31T23:30:00.000Z', // 1 February 00:30 in Tunis: previous period
-        '2026-03-05T12:00:00.000Z', // current period
+        ago(5), // current
+        ago(20), // current: February, which "this month" left out
+        ago(45), // previous
+        ago(61), // in neither
       );
 
-      freezeDate('2026-03-10T12:00:00.000Z');
+      freezeDate(NOW);
       const { revenue } = await analyticsFor(AnalyticsPeriodType.MONTH);
 
+      expect(revenue.revenueGrowthRate).toBe(100);
+    });
+
+    it('MONTH: an order at the instant the window starts is in the current one only', async () => {
+      await activityAt(
+        ago(30), // the first instant of the current window
+        new Date(Date.parse(ago(30)) - 1).toISOString(), // the last of the previous
+      );
+
+      freezeDate(NOW);
+      const { revenue } = await analyticsFor(AnalyticsPeriodType.MONTH);
+
+      expect(revenue.totalRevenue).toBe(TOTAL);
       expect(revenue.revenueGrowthRate).toBe(0);
     });
 
-    it('does not overflow into the current month on the 31st', async () => {
+    it('DAY: today so far against the same hours yesterday', async () => {
+      // 10 March 13:00 in Tunis. Under a day long, so the rate was always 0.
+      // Not the 13 hours just before today either (9 March 10:00 to 23:00 UTC).
       await activityAt(
-        '2026-02-10T12:00:00.000Z', // previous period
-        '2026-03-02T12:00:00.000Z', // current period only
+        '2026-03-10T07:00:00.000Z', // today
+        '2026-03-10T08:00:00.000Z', // today
+        '2026-03-10T09:00:00.000Z', // today
+        '2026-03-09T07:00:00.000Z', // yesterday, before 13:00
+        '2026-03-09T08:00:00.000Z', // yesterday, before 13:00
+        '2026-03-09T13:00:00.000Z', // yesterday, after the same hour: in neither
       );
 
-      // 31 March: "a month earlier" in the server's zone was 31 February, which
-      // JavaScript rolls over to 3 March, so 2 March counted in both periods.
-      freezeDate('2026-03-31T12:00:00.000Z');
-      const { revenue } = await analyticsFor(AnalyticsPeriodType.MONTH);
+      freezeDate(NOW);
+      const { revenue } = await analyticsFor(AnalyticsPeriodType.DAY);
 
-      expect(revenue.revenueGrowthRate).toBe(0);
+      expect(revenue.revenueGrowthRate).toBe(50);
     });
 
-    it('compares the Tunis year so far with the same span a year earlier', async () => {
-      await activityAt(
-        '2025-12-31T22:30:00.000Z', // 31 December 2025 23:30 in Tunis: in neither period
-        '2026-01-01T12:00:00.000Z', // previous period
-        '2026-01-01T12:30:00.000Z', // previous period
-        '2026-12-31T23:10:00.000Z', // 1 January 2027 00:10 in Tunis: current period
-        '2027-01-01T12:00:00.000Z', // current period
-      );
+    /*
+     * Growth from nothing has no rate. It was Number.MAX_SAFE_INTEGER
+     * (9007199254740991) for "infinite", and 0 for nothing against nothing,
+     * which reads as "flat".
+     */
+    it('is null when the previous period earned nothing', async () => {
+      await activityAt(ago(1));
 
-      freezeDate('2027-01-02T12:00:00.000Z');
-      const { revenue } = await analyticsFor(AnalyticsPeriodType.YEAR);
+      freezeDate(NOW);
+      const { revenue } = await analyticsFor(AnalyticsPeriodType.MONTH);
 
-      expect(revenue.revenueGrowthRate).toBe(0);
+      expect(revenue.totalRevenue).toBe(TOTAL);
+      expect(revenue.revenueGrowthRate).toBeNull();
+    });
+
+    it('is null when neither period earned anything', async () => {
+      freezeDate(NOW);
+      const { revenue } = await analyticsFor(AnalyticsPeriodType.MONTH);
+
+      expect(revenue.revenueGrowthRate).toBeNull();
+    });
+
+    it('is null for all time, which has no period before it', async () => {
+      await activityAt(ago(1), ago(400));
+
+      freezeDate(NOW);
+      const { revenue } = await analyticsFor(AnalyticsPeriodType.ALL_TIME);
+
+      expect(revenue.revenueGrowthRate).toBeNull();
+    });
+
+    it('stops at 10,000%, past which the figure says no more', async () => {
+      await activityAt(ago(45)); // previous: TOTAL
+      const _id = new Types.ObjectId();
+      await orderModel.collection.insertOne({
+        _id,
+        orderNumber: `ORD-${_id.toHexString()}`,
+        customerId: new Types.ObjectId(),
+        merchantId: new Types.ObjectId(),
+        establishmentId: new Types.ObjectId(),
+        status: OrderStatus.PICKED_UP,
+        // 200 times the previous period: +19,900%.
+        pricing: { subtotal: 200 * TOTAL, deliveryFee: 0, total: 200 * TOTAL, currency: 'TND' },
+        pickupDetails: { qrCode: `QR-${_id.toHexString()}` },
+        createdAt: new Date(ago(1)),
+      });
+
+      freezeDate(NOW);
+      const { revenue } = await analyticsFor(AnalyticsPeriodType.MONTH);
+
+      expect(revenue.revenueGrowthRate).toBe(10000);
+    });
+
+    it('is null, not 0, when the revenue query fails', async () => {
+      freezeDate(NOW);
+      const failing = jest
+        .spyOn(orderModel, 'aggregate')
+        .mockImplementation(() => Promise.reject(new Error('connection lost')) as never);
+      const growth = (
+        service as unknown as {
+          calculateRevenueGrowthRate(period: AnalyticsPeriod): Promise<number | null>;
+        }
+      ).calculateRevenueGrowthRate({
+        startDate: new Date(ago(30)),
+        endDate: new Date(NOW),
+        periodType: AnalyticsPeriodType.MONTH,
+      });
+
+      const result = await growth.finally(() => failing.mockRestore());
+
+      expect(result).toBeNull();
     });
   });
 

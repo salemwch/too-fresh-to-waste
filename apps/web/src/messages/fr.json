@@ -1916,6 +1916,7 @@
       "rewardPts": "Points de Récompense",
       "participants": "Participants",
       "progress": "Progression",
+      "remainingBags": "{count, plural, =0 {Objectif atteint} one {Encore # sac} other {Encore # sacs}}",
       "statusLabel": "Statut du Défi",
       "status": {
         "active": "Actif",
@@ -2383,10 +2384,10 @@
     "adminShared": {
       "period": {
         "day": "Aujourd’hui",
-        "week": "Cette semaine",
-        "month": "Ce mois-ci",
-        "quarter": "Trimestre",
-        "year": "Année"
+        "week": "7 derniers jours",
+        "month": "30 derniers jours",
+        "quarter": "90 derniers jours",
+        "year": "365 derniers jours"
       },
       "export": "Exporter",
       "confirm": "Confirmer",
@@ -3060,7 +3061,7 @@
       "userGrowth": "Croissance des utilisateurs",
       "userGrowthDesc": "Métriques d'inscription et d'activité",
       "merchantOnboarding": "Intégration des marchands",
-      "totalUsers": "Total utilisateurs",
+      "newUsers": "Nouveaux utilisateurs",
       "newThisWeek": "Nouveaux cette semaine",
       "newThisMonth": "Nouveaux ce mois",
       "retentionRate": "Taux de rétention",
@@ -6430,6 +6431,7 @@
   "adminDashboard": {
     "title": "Tableau de bord",
     "subtitle": "Ce qui vous attend, et comment se porte la plateforme",
+    "stale": "Pas à jour",
     "alerts": {
       "reconcileTitle": "Le registre des commissions ne s’équilibre pas",
       "reconcileDetail": "Le registre et les soldes des commerçants diffèrent de {delta}. N’agissez pas sur les chiffres de commission avant résolution.",
@@ -6456,7 +6458,8 @@
       "disputesHint": "Résoudre",
       "tickets": "Tickets ouverts",
       "ticketsHint": "Répondre",
-      "nothing": "Rien en attente"
+      "nothing": "Rien en attente",
+      "unavailable": "Chargement impossible"
     },
     "metrics": {
       "gmv": "Ventes",
@@ -6478,15 +6481,14 @@
     },
     "period": {
       "day": "Aujourd'hui",
-      "week": "Cette semaine",
-      "month": "Ce mois-ci",
-      "quarter": "Ce trimestre",
-      "year": "Cette année",
+      "week": "7 derniers jours",
+      "month": "30 derniers jours",
+      "quarter": "90 derniers jours",
+      "year": "365 derniers jours",
       "all": "Tout"
     },
     "impact": {
       "title": "Impact environnemental",
-      "subtitle": "Nourriture sauvée du gaspillage depuis le lancement",
       "kg": "kg sauvés",
       "meals": "repas sauvés",
       "co2": "kg CO2 évités",

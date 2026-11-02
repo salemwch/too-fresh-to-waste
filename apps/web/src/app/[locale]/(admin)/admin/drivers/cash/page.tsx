@@ -83,7 +83,7 @@ export default function DriverCashPage() {
   const locale = useLocale();
   const money = useCallback((value: number) => formatMoney(locale, value), [locale]);
 
-  const { data, isLoading, isError } = useDriverCashReconciliation();
+  const { data, isLoading, isError, isRefetchError } = useDriverCashReconciliation();
   const { data: drivers } = useDrivers();
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -243,8 +243,8 @@ export default function DriverCashPage() {
         </div>
       ) : null}
 
-      <AdminKpiRow items={kpis} loading={isLoading} columns={4} />
-      <AdminKpiRow items={revenueKpis} loading={isLoading} columns={4} />
+      <AdminKpiRow items={kpis} loading={isLoading} columns={4} stale={isRefetchError} />
+      <AdminKpiRow items={revenueKpis} loading={isLoading} columns={4} stale={isRefetchError} />
 
       <AdminDataTable<CashTableRow>
         columns={columns}

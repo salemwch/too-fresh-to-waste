@@ -236,6 +236,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   ORDER_OFFERS_UNAVAILABLE: 'بعض عناصر طلبك لم تعد متاحة.',
   PICKUP_MERCHANT_ONLY: 'لا يمكن تأكيد هذا الاستلام إلا من المحل.',
   PICKUP_OWNER_ONLY: 'لا يمكن تأكيد الاستلام إلا من العميل صاحب الطلب.',
+  PICKUP_DELIVERY_ORDER: 'هذا الطلب مخصص للتوصيل، لذا لا يمكن استلامه من الشباك.',
   ORDER_NOT_CANCELLABLE: 'لم يعد بالإمكان إلغاء هذا الطلب.',
   ORDER_OUT_FOR_DELIVERY:
     'هذا الطلب قيد التوصيل بالفعل ولم يعد بالإمكان إلغاؤه. إذا تعذّر إتمام التوصيل، فسيبلّغ السائق عن ذلك.',

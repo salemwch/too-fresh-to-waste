@@ -10494,12 +10494,12 @@ export interface components {
     BulkModerationActionDto: Record<string, never>;
     UserAnalyticsResponseDto: {
       /**
-       * @description Total number of registered users
+       * @description Users who registered in the selected period (usersByRole and usersByStatus break them down)
        * @example 15420
        */
       totalUsers: number;
       /**
-       * @description Number of active users
+       * @description Users who signed in during the selected period, whenever they registered: it can exceed totalUsers
        * @example 8750
        */
       activeUsers: number;
@@ -10782,10 +10782,10 @@ export interface components {
       /** @description Revenue breakdown by establishment */
       revenueByEstablishment: Record<string, never>[][];
       /**
-       * @description Revenue growth rate as percentage
+       * @description Revenue against the period before, as a percentage (at most 10,000). Null when the period before earned nothing, for all time, or when it could not be computed.
        * @example 15.7
        */
-      revenueGrowthRate: number;
+      revenueGrowthRate: number | null;
     };
     AnalyticsPeriodResponseDto: {
       /**

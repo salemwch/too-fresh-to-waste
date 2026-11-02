@@ -120,7 +120,8 @@ export interface RevenueAnalytics {
   platformCommission: number;
   averageTransactionValue: number;
   revenueByEstablishment: EstablishmentRevenue[];
-  revenueGrowthRate: number;
+  /** Percent against the period before; null when there is nothing to compare with. */
+  revenueGrowthRate: number | null;
 }
 
 export interface EstablishmentRevenue {

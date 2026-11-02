@@ -290,7 +290,7 @@ function NotificationsContent() {
   const [rulesVisited, setRulesVisited] = useState(currentTab === 'rules');
   if (currentTab === 'rules' && !rulesVisited) setRulesVisited(true);
 
-  const { data: stats, isLoading } = useAdminNotificationStats();
+  const { data: stats, isLoading, isRefetchError: statsStale } = useAdminNotificationStats();
 
   const tabs: AdminTab[] = [
     { key: 'overview', label: t('tabs.overview') },
@@ -345,7 +345,7 @@ function NotificationsContent() {
         }
       />
 
-      <AdminKpiRow items={kpis} loading={isLoading} />
+      <AdminKpiRow items={kpis} loading={isLoading} stale={statsStale} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>

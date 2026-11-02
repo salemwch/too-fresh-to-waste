@@ -138,6 +138,47 @@ describe('confirming the pickup from the success modal', () => {
   });
 });
 
+/*
+ * The modal opens on a cash order straight from checkout (pickup RESERVED,
+ * delivery CONFIRMED) and on an online one once it is paid. A delivery order
+ * is handed over by the driver, never with the shop's pickup code: offering
+ * the code here let a customer close a delivery order at the counter.
+ * Written out by hand, not with `canConfirmPickup`.
+ */
+describe('the pickup code, across every status and delivery mode', () => {
+  const PICKUP_CONFIRMABLE: readonly OrderStatus[] = [
+    OrderStatus.RESERVED,
+    OrderStatus.CONFIRMED,
+    OrderStatus.READY_FOR_PICKUP,
+  ];
+
+  describe.each([
+    ['pickup', 'pickup', PICKUP_CONFIRMABLE],
+    ['no deliveryMode (legacy pickup)', undefined, PICKUP_CONFIRMABLE],
+    ['delivery', 'delivery', []],
+  ] as const)('a %s order', (_label, deliveryMode, confirmable) => {
+    it.each(Object.values(OrderStatus).filter(s => s !== OrderStatus.EXPIRED))('%s', status => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <OrderSuccessModal
+              visible
+              order={{ ...ORDER, status, deliveryMode } as Order}
+              onDismiss={jest.fn()}
+            />
+          </ThemeProvider>
+        </QueryClientProvider>,
+      );
+
+      const offered = (confirmable as readonly OrderStatus[]).includes(status);
+      expect(screen.queryByPlaceholderText(en.orders.codePlaceholderDashes) !== null).toBe(offered);
+      expect(screen.queryByRole('button', { name: en.orders.confirmPickupButton }) !== null).toBe(
+        offered,
+      );
+    });
+  });
+});
+
 describe("the pickup window, by the server's clock", () => {
   const SERVER = Date.parse('2026-10-22T10:00:00.000Z');
 

@@ -1420,6 +1420,18 @@ export class OrdersService {
       }
     }
 
+    /*
+     * A delivery order leaves with its driver (DriverCashService.onMerchantPickup),
+     * never across the counter. Closing one here set PICKED_UP without
+     * driverPickedUpAt, so the merchant's earnings never counted it (order
+     * 6ae8f214..., 2026-11-02). Refused before the code is checked, so a
+     * delivery order never counts a failed attempt or locks; after the
+     * ownership checks, so a stranger does not learn how the order is fulfilled.
+     */
+    if (order.deliveryMode === 'delivery') {
+      throw new BadRequestException(appError('PICKUP_DELIVERY_ORDER'));
+    }
+
     // Validate pickup code or QR code
     const isValidCode =
       order.pickupDetails.pickupCode === confirmDto.pickupCode ||
@@ -1482,6 +1494,8 @@ export class OrdersService {
             $or: codeMatch,
             // The lockout holds even if it lands between the check above and here.
             pickupLocked: { $ne: true },
+            // So does the delivery refusal: the write, not only the read, decides.
+            deliveryMode: { $ne: 'delivery' },
           },
           {
             $set: {

@@ -50,7 +50,8 @@ class AnalyticsPeriodResponseDto {
 // User Analytics Response DTO
 class UserAnalyticsResponseDto {
   @ApiProperty({
-    description: 'Total number of registered users',
+    description:
+      'Users who registered in the selected period (usersByRole and usersByStatus break them down)',
     example: 15420,
     minimum: 0,
   })
@@ -59,7 +60,8 @@ class UserAnalyticsResponseDto {
   totalUsers!: number;
 
   @ApiProperty({
-    description: 'Number of active users',
+    description:
+      'Users who signed in during the selected period, whenever they registered: it can exceed totalUsers',
     example: 8750,
     minimum: 0,
   })
@@ -747,13 +749,17 @@ class RevenueAnalyticsResponseDto {
   revenueByEstablishment!: EstablishmentRevenueResponseDto[];
 
   @ApiProperty({
-    description: 'Revenue growth rate as percentage',
+    type: Number,
+    nullable: true,
+    description:
+      'Revenue against the period before, as a percentage (at most 10,000). Null when the period before earned nothing, for all time, or when it could not be computed.',
     example: 15.7,
     minimum: -100,
   })
+  @ValidateIf((dto: { revenueGrowthRate: number | null }) => dto.revenueGrowthRate !== null)
   @IsNumber()
   @Min(-100)
-  revenueGrowthRate!: number;
+  revenueGrowthRate!: number | null;
 }
 
 // Main Platform Analytics Response DTO

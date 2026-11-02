@@ -542,15 +542,14 @@ export const adminService = {
 
   /** GET /admin/offers/low-pickup-rate?threshold=&page=&limit= */
   getLowPickupOffers(threshold = 0.2, page = 1, limit = 20) {
-    return apiClient.get<BackendEnvelope<{ data: AdminLowPickupItem[]; total: number }>>(
-      `${ADMIN}/offers/low-pickup-rate`,
-      { params: { threshold, page, limit } },
-    );
+    return apiClient.get<BackendEnvelope<AdminLowPickupItem[]>>(`${ADMIN}/offers/low-pickup-rate`, {
+      params: { threshold, page, limit },
+    });
   },
 
   /** GET /admin/offers/price-violations?minDiscount=&page=&limit= */
   getPriceViolations(minDiscount = 30, page = 1, limit = 20) {
-    return apiClient.get<BackendEnvelope<{ data: AdminPriceViolationItem[]; total: number }>>(
+    return apiClient.get<BackendEnvelope<AdminPriceViolationItem[]>>(
       `${ADMIN}/offers/price-violations`,
       { params: { minDiscount, page, limit } },
     );
@@ -558,10 +557,9 @@ export const adminService = {
 
   /** GET /admin/offers/deleted?page=&limit= */
   getDeletedOffers(page = 1, limit = 20) {
-    return apiClient.get<BackendEnvelope<{ data: AdminDeletedOfferItem[]; total: number }>>(
-      `${ADMIN}/offers/deleted`,
-      { params: { page, limit } },
-    );
+    return apiClient.get<BackendEnvelope<AdminDeletedOfferItem[]>>(`${ADMIN}/offers/deleted`, {
+      params: { page, limit },
+    });
   },
 
   /** POST /admin/offers/bulk-action */

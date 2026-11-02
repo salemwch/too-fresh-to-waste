@@ -98,7 +98,7 @@ export default function DriversPage() {
   const t = useTranslations('adminDrivers');
   const locale = useLocale();
 
-  const { data, isLoading, isError } = useDrivers();
+  const { data, isLoading, isError, isRefetchError } = useDrivers();
   const { mutateAsync: createDriver, isPending } = useCreateDriver();
 
   const drivers = data ?? NO_DRIVERS;
@@ -386,7 +386,7 @@ export default function DriversPage() {
         }
       />
 
-      <AdminKpiRow items={kpis} loading={isLoading} columns={4} />
+      <AdminKpiRow items={kpis} loading={isLoading} columns={4} stale={isRefetchError} />
 
       {/* Create form */}
       <section className='rounded-lg border border-border/60 bg-card p-lg'>

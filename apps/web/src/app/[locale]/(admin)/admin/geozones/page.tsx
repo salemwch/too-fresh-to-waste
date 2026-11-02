@@ -30,7 +30,9 @@ import {
 } from '@/components/ui/dialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
+import { MISSING_COUNT } from '@/lib/format';
 import {
   useGeozones,
   useGeozoneStats,
@@ -64,7 +66,7 @@ export default function GeozonesPage() {
   };
 
   const { data: zones, isLoading } = useGeozones(params);
-  const { data: stats } = useGeozoneStats();
+  const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useGeozoneStats();
 
   return (
     <div className='space-y-2xl p-2xl'>
@@ -77,45 +79,31 @@ export default function GeozonesPage() {
       </div>
 
       {/* Stats */}
-      {stats && (
-        <div className='grid grid-cols-2 md:grid-cols-3 gap-lg'>
-          <Card>
-            <CardContent className='flex items-center gap-md p-lg'>
-              <div className='rounded-md bg-primary/10 p-sm'>
-                <MapPin className='size-5 text-primary' />
-              </div>
-              <div>
-                <p className='text-2xl font-semibold'>{stats.totalZones}</p>
-                <p className='text-xs text-muted-foreground'>{t('totalZones')}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className='flex items-center gap-md p-lg'>
-              <div className='rounded-md bg-green-500/10 p-sm'>
-                <MapPin className='size-5 text-green-600' />
-              </div>
-              <div>
-                <p className='text-2xl font-semibold'>{stats.activeZones}</p>
-                <p className='text-xs text-muted-foreground'>{t('activeZones')}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className='flex items-center gap-md p-lg'>
-              <div className='rounded-md bg-blue-500/10 p-sm'>
-                <Building2 className='size-5 text-blue-600' />
-              </div>
-              <div>
-                <p className='text-2xl font-semibold'>
-                  {stats.zones.reduce((s, z) => s + z.establishmentCount, 0)}
-                </p>
-                <p className='text-xs text-muted-foreground'>{t('totalEstablishments')}</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <div className='grid grid-cols-2 gap-md md:grid-cols-3'>
+        <AdminStatCard
+          icon={MapPin}
+          label={t('totalZones')}
+          value={stats?.totalZones ?? MISSING_COUNT}
+          loading={loadingStats}
+          stale={statsStale}
+        />
+        <AdminStatCard
+          icon={MapPin}
+          label={t('activeZones')}
+          value={stats?.activeZones ?? MISSING_COUNT}
+          loading={loadingStats}
+          stale={statsStale}
+        />
+        <AdminStatCard
+          icon={Building2}
+          label={t('totalEstablishments')}
+          value={
+            stats ? stats.zones.reduce((sum, z) => sum + z.establishmentCount, 0) : MISSING_COUNT
+          }
+          loading={loadingStats}
+          stale={statsStale}
+        />
+      </div>
 
       {/* Filters */}
       <div className='flex items-center gap-sm'>

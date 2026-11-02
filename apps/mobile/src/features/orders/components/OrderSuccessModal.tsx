@@ -29,7 +29,7 @@ import { isPickupError } from '../types/order.types';
 
 import { getEstablishmentName } from '../types/order.types';
 import { orderDetailQueryKey } from '../utils/orderQueryKeys';
-import { getPickupErrorKey, type InlinePickupError } from '../utils/orderStatus';
+import { canConfirmPickup, getPickupErrorKey, type InlinePickupError } from '../utils/orderStatus';
 
 import type { Order } from '../types/order.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -158,6 +158,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
     },
     [updatePickupState],
   );
+
+  // Never on a delivery order: the driver hands it over (orderStatus).
+  const offersPickupCode = order != null && canConfirmPickup(order.status, order.deliveryMode);
 
   const showLoading = loading || !order;
   const currency = order?.pricing?.currency ?? 'TND';
@@ -326,7 +329,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         </Text>
                       </View>
                     </View>
-                  ) : (
+                  ) : offersPickupCode ? (
                     <View style={styles.section}>
                       <Text variant='body.small' style={styles.pickupCodeHint}>
                         <Trans
@@ -393,7 +396,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         </Text>
                       </Pressable>
                     </View>
-                  )}
+                  ) : null}
 
                   {/* Notification permission, asked only from this tap (pickup and delivery alike) */}
                   <NotificationAccessCard

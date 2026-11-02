@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import {
   useAdminDonationPool,
@@ -83,44 +84,19 @@ function StatusBadge({
   );
 }
 
-// ─── KPI Card ─────────────────────────────────────────────────────────────────
-
-function KpiCard({
-  label,
-  value,
-  icon: Icon,
-  sub,
-}: {
-  label: string;
-  value: string;
-  icon: React.ElementType;
-  sub?: string;
-}) {
-  return (
-    <Card className='border-border/60'>
-      <CardContent className='p-xl'>
-        <div className='flex items-start justify-between'>
-          <div>
-            <p className='text-xs font-medium text-muted-foreground'>{label}</p>
-            <p className='mt-xs text-2xl font-bold tracking-tight'>{value}</p>
-            {sub && <p className='mt-xxs text-xs text-muted-foreground'>{sub}</p>}
-          </div>
-          <div className='rounded-lg bg-primary-500/10 p-sm'>
-            <Icon className='size-4 text-primary-500' />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdminDonationPoolPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminDonationPool');
 
-  const { data: pool, isLoading, refetch, isFetching } = useAdminDonationPool();
+  const {
+    data: pool,
+    isLoading,
+    isRefetchError: poolStale,
+    refetch,
+    isFetching,
+  } = useAdminDonationPool();
   const updatePool = useUpdateDonationPool();
   const resetPool = useResetDonationPool();
   const startSeason = useStartDonationSeason();
@@ -277,24 +253,32 @@ export default function AdminDonationPoolPage() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className='grid gap-lg sm:grid-cols-2 lg:grid-cols-4'>
-        <KpiCard
+      {/* KPI Cards: with no pool (its request failed) every figure is missing, never 0. */}
+      <div className='grid gap-md sm:grid-cols-2 lg:grid-cols-4'>
+        <AdminStatCard
           label={t('raised')}
-          value={`${(pool?.totalDonations ?? 0).toFixed(2)} TND`}
+          value={pool ? fmt.money(pool.totalDonations) : MISSING_COUNT}
           icon={TrendingUp}
+          stale={poolStale}
         />
-        <KpiCard
+        <AdminStatCard
           label={t('target')}
-          value={`${(pool?.targetAmount ?? 0).toFixed(0)} TND`}
+          value={pool ? fmt.money(pool.targetAmount) : MISSING_COUNT}
           icon={Target}
-          sub={`${progressPct.toFixed(1)}% ${t('progress')}`}
+          stale={poolStale}
+          {...(pool ? { hint: `${progressPct.toFixed(1)}% ${t('progress')}` } : {})}
         />
-        <KpiCard label={t('meals')} value={String(pool?.mealCount ?? 0)} icon={Utensils} />
-        <KpiCard
+        <AdminStatCard
+          label={t('meals')}
+          value={fmt.count(pool?.mealCount)}
+          icon={Utensils}
+          stale={poolStale}
+        />
+        <AdminStatCard
           label={t('contributors')}
-          value={String(pool?.contributorCount ?? 0)}
+          value={fmt.count(pool?.contributorCount)}
           icon={Users}
+          stale={poolStale}
         />
       </div>
 

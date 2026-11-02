@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '@/services/admin.service';
 import { dashboardService } from '@/services/dashboard.service';
-import type { DonationStats, MonthlyBagGoalStats } from '@/types/dashboard';
+import type { BackendEnvelope, DonationStats, MonthlyBagGoalStats } from '@/types/dashboard';
 import type {
   DriverCashQuery,
   AnalyticsPeriod,
@@ -528,10 +528,21 @@ export function useAdminOffers(params: AdminOfferQuery) {
   });
 }
 
+/**
+ * A page of an admin offer list as the tabs and cards read it. The backend sends
+ * the rows as `data` and the count in `meta`; these hooks read `data` as if it
+ * were `{ data, total }`, so the Low pickup, Price violations and Deleted tabs
+ * were always empty and their counts 0.
+ */
+function listPage<T>(response: { data: BackendEnvelope<T[]> }): { data: T[]; total: number } {
+  const { data, meta } = response.data;
+  return { data, total: meta?.total ?? data.length };
+}
+
 export function useLowPickupOffers(threshold = 0.2, page = 1) {
   return useQuery({
     queryKey: adminKeys.lowPickupOffers(threshold, page),
-    queryFn: () => adminService.getLowPickupOffers(threshold, page).then(r => r.data.data),
+    queryFn: () => adminService.getLowPickupOffers(threshold, page).then(listPage),
     staleTime: 2 * 60 * 1000,
     placeholderData: prev => prev,
   });
@@ -540,7 +551,7 @@ export function useLowPickupOffers(threshold = 0.2, page = 1) {
 export function usePriceViolations(minDiscount = 30, page = 1) {
   return useQuery({
     queryKey: adminKeys.priceViolations(minDiscount, page),
-    queryFn: () => adminService.getPriceViolations(minDiscount, page).then(r => r.data.data),
+    queryFn: () => adminService.getPriceViolations(minDiscount, page).then(listPage),
     staleTime: 2 * 60 * 1000,
     placeholderData: prev => prev,
   });
@@ -549,10 +560,22 @@ export function usePriceViolations(minDiscount = 30, page = 1) {
 export function useDeletedOffers(page = 1) {
   return useQuery({
     queryKey: adminKeys.deletedOffers(page),
-    queryFn: () => adminService.getDeletedOffers(page).then(r => r.data.data),
+    queryFn: () => adminService.getDeletedOffers(page).then(listPage),
     staleTime: 60 * 1000,
     placeholderData: prev => prev,
   });
+}
+
+/**
+ * Everything an offer action can move: the list, the stats cards, and the
+ * Low pickup, Price violations and Deleted tabs with their cards. Restoring and
+ * expiring once left the tab counts as they were until their staleTime ran out.
+ */
+function invalidateOfferViews(qc: ReturnType<typeof useQueryClient>): void {
+  for (const view of ['offer-list', 'low-pickup', 'price-violations', 'deleted-offers']) {
+    void qc.invalidateQueries({ queryKey: [...adminKeys.all, view] });
+  }
+  void qc.invalidateQueries({ queryKey: adminKeys.offerStats() });
 }
 
 export function useBulkOfferAction() {
@@ -560,12 +583,7 @@ export function useBulkOfferAction() {
   return useMutation({
     mutationFn: (payload: BulkOfferActionPayload) =>
       adminService.bulkOfferAction(payload).then(r => r.data.data),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'offer-list'] });
-      void qc.invalidateQueries({ queryKey: adminKeys.offerStats() });
-      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'low-pickup'] });
-      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'deleted-offers'] });
-    },
+    onSuccess: () => invalidateOfferViews(qc),
   });
 }
 
@@ -573,10 +591,7 @@ export function useRestoreOffer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => adminService.restoreOffer(id).then(r => r.data.data),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'deleted-offers'] });
-      void qc.invalidateQueries({ queryKey: adminKeys.offerStats() });
-    },
+    onSuccess: () => invalidateOfferViews(qc),
   });
 }
 
@@ -1278,8 +1293,10 @@ export function useCancelOfferReservation() {
 }
 
 export function useUpdateExpiredOffers() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: () => adminService.updateExpiredOffers().then(r => r.data),
+    onSuccess: () => invalidateOfferViews(qc),
   });
 }
 
