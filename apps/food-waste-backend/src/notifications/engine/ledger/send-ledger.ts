@@ -1,7 +1,11 @@
+import {
+  ENGINE_FAIL_REASONS,
+  ENGINE_SEND_REASONS,
+  ENGINE_SKIP_REASONS,
+  ENGINE_UNKNOWN_REASONS,
+} from '@foodwaste/shared';
 import { TimezoneUtil } from '../../../common/utils/timezone.util';
 import { DEVICE_PLATFORMS, type DeviceDispatchResult } from '../../utils/push-device-result.util';
-import { FACTS_REASONS } from '../messages/favorite-back/favorite-back.facts';
-import { RECIPIENT_REASONS } from '../messages/favorite-back/favorite-back-recipient.check';
 
 /** The send state machine (spec "Send state machine (`notification_sends`)"). */
 export const SEND_STATUSES = [
@@ -33,29 +37,13 @@ export const TERMINAL_SEND_STATUSES: readonly SendStatus[] = [
 /** These give the send key back: a later comeback or wave may tell that person the same day. */
 export const KEY_RELEASING_STATUSES: readonly SendStatus[] = ['skipped', 'failed'];
 
-const SKIP_REASONS = [
-  'type_disabled',
-  ...FACTS_REASONS,
-  'pickup_ending',
-  ...RECIPIENT_REASONS,
-  'no_consent',
-  'push_disabled',
-  'category_off',
-  'os_denied',
-  'channel_off',
-  'invalid_copy',
-  'cap_reached',
-] as const;
-export type SkipReason = (typeof SKIP_REASONS)[number];
-
-const FAIL_REASONS = ['no_device', 'rejected', 'transient_exhausted', 'claims_exhausted'] as const;
-export type FailReason = (typeof FAIL_REASONS)[number];
-
+export type SkipReason = (typeof ENGINE_SKIP_REASONS)[number];
+export type FailReason = (typeof ENGINE_FAIL_REASONS)[number];
 /** FCM may have shown it: never sent again. */
-const UNKNOWN_REASONS = ['ambiguous', 'lease_expired'] as const;
-export type UnknownReason = (typeof UNKNOWN_REASONS)[number];
+export type UnknownReason = (typeof ENGINE_UNKNOWN_REASONS)[number];
 
-export const SEND_REASONS = [...SKIP_REASONS, ...FAIL_REASONS, ...UNKNOWN_REASONS] as const;
+/** The lists live in '@foodwaste/shared', where the web admin labels them. */
+export const SEND_REASONS = ENGINE_SEND_REASONS;
 export type SendReason = (typeof SEND_REASONS)[number];
 
 /** A claim's lease: the checks are a handful of reads. */

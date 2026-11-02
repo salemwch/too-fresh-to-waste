@@ -59,8 +59,8 @@ export const COPY_TEXT_MAX = 300;
 /**
  * The refusals of an admin wording, one per slot, locale and rule. The web
  * shows each on its slot in its own words (the server's message names the slot
- * by its code name), so `shared-error-codes.spec.ts` holds every one to the
- * catalogs and to the guard's own table.
+ * by its code name). The backend `shared-error-codes.spec.ts` holds every one to
+ * the catalogs, and `copy-guard.spec.ts` to the guard's own table.
  */
 export const NOTIFICATION_COPY_ERROR_CODES = Object.freeze([
   'NOTIFICATION_COPY_LOCALE_MISSING',
@@ -78,3 +78,84 @@ export const NOTIFICATION_COPY_ERROR_CODES = Object.freeze([
   'NOTIFICATION_COPY_LINK',
 ] as const);
 export type NotificationCopyErrorCode = (typeof NOTIFICATION_COPY_ERROR_CODES)[number];
+
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const minutesOf = (hhmm: string): number =>
+  Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/**
+ * Why a quiet-hours window cannot be saved, or null: `range` when either end
+ * is malformed or outside its bounds, `too_short` when it lasts under
+ * `minMinutes`. The backend maps each to its error code; the web admin checks
+ * a draft with it before saving.
+ */
+export function engineQuietHoursIssue(quiet: {
+  start: string;
+  end: string;
+}): 'range' | 'too_short' | null {
+  const { startMin, startMax, endMin, endMax, minMinutes } = ENGINE_QUIET_HOURS_BOUNDS;
+  if (
+    !HH_MM.test(quiet.start) ||
+    !HH_MM.test(quiet.end) ||
+    quiet.start < startMin ||
+    quiet.start > startMax ||
+    quiet.end < endMin ||
+    quiet.end > endMax
+  ) {
+    return 'range';
+  }
+  return 24 * 60 - minutesOf(quiet.start) + minutesOf(quiet.end) < minMinutes ? 'too_short' : null;
+}
+
+/** Why an offer's facts stop a send (re-read at dispatch). */
+export const ENGINE_FACTS_REASONS = Object.freeze([
+  'offer_gone',
+  'shop_inactive',
+  'invalid_facts',
+  'not_orderable',
+] as const);
+
+/** Why the offer itself cannot be announced now: the admin offer preview's `reason`. */
+export const ENGINE_OFFER_CHECK_REASONS = Object.freeze([
+  'type_disabled',
+  ...ENGINE_FACTS_REASONS,
+  'pickup_ending',
+] as const);
+export type EngineOfferCheckReason = (typeof ENGINE_OFFER_CHECK_REASONS)[number];
+
+/** Why one person is not told. */
+export const ENGINE_RECIPIENT_REASONS = Object.freeze([
+  'user_ineligible',
+  'not_favourite',
+  'offer_muted',
+  'owner',
+  'open_order',
+] as const);
+
+export const ENGINE_SKIP_REASONS = Object.freeze([
+  ...ENGINE_OFFER_CHECK_REASONS,
+  ...ENGINE_RECIPIENT_REASONS,
+  'no_consent',
+  'push_disabled',
+  'category_off',
+  'os_denied',
+  'channel_off',
+  'invalid_copy',
+  'cap_reached',
+] as const);
+export const ENGINE_FAIL_REASONS = Object.freeze([
+  'no_device',
+  'rejected',
+  'transient_exhausted',
+  'claims_exhausted',
+] as const);
+/** FCM may have shown it: never sent again. */
+export const ENGINE_UNKNOWN_REASONS = Object.freeze(['ambiguous', 'lease_expired'] as const);
+
+/** Every reason a send row can end on; the stats split skipped / failed / unknown by these. */
+export const ENGINE_SEND_REASONS = Object.freeze([
+  ...ENGINE_SKIP_REASONS,
+  ...ENGINE_FAIL_REASONS,
+  ...ENGINE_UNKNOWN_REASONS,
+] as const);
+export type EngineSendReason = (typeof ENGINE_SEND_REASONS)[number];

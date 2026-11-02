@@ -3,6 +3,7 @@ import {
   ENGINE_NUMERIC_SETTINGS,
   ENGINE_QUIET_HOURS_BOUNDS,
   type EngineNumericSetting,
+  engineQuietHoursIssue,
 } from '@foodwaste/shared';
 
 import type { ErrorCode } from '../../../common/errors/catalog/en';
@@ -51,32 +52,25 @@ export const DEFAULT_ENGINE_SETTINGS: EngineSettings = Object.freeze({
   ...fallbacks,
 }) as EngineSettings;
 
-const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const minutesOf = (hhmm: string): number =>
-  Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-
 interface SettingProblem {
   code: ErrorCode;
   params: Readonly<Record<string, string | number>>;
 }
 
 export function quietHoursProblem(quiet: QuietHours): SettingProblem | null {
-  const { startMin, startMax, endMin, endMax, minMinutes } = QUIET_HOURS_BOUNDS;
-  if (
-    !HH_MM.test(quiet.start) ||
-    !HH_MM.test(quiet.end) ||
-    quiet.start < startMin ||
-    quiet.start > startMax ||
-    quiet.end < endMin ||
-    quiet.end > endMax
-  ) {
+  const issue = engineQuietHoursIssue(quiet);
+  if (issue === 'range') {
+    const { startMin, startMax, endMin, endMax } = QUIET_HOURS_BOUNDS;
     return {
       code: 'NOTIFICATION_QUIET_HOURS_INVALID',
       params: { startMin, startMax, endMin, endMax },
     };
   }
-  if (24 * 60 - minutesOf(quiet.start) + minutesOf(quiet.end) < minMinutes) {
-    return { code: 'NOTIFICATION_QUIET_HOURS_TOO_SHORT', params: { hours: minMinutes / 60 } };
+  if (issue === 'too_short') {
+    return {
+      code: 'NOTIFICATION_QUIET_HOURS_TOO_SHORT',
+      params: { hours: QUIET_HOURS_BOUNDS.minMinutes / 60 },
+    };
   }
   return null;
 }
