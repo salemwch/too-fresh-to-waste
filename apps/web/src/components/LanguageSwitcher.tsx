@@ -6,8 +6,24 @@ import { locales, type Locale, localeConfig } from '@/i18n/config';
 import { useState, useRef, useEffect } from 'react';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { writeLocaleCookie } from '@/lib/locale-cookie';
+import { unsavedChanges } from '@/lib/unsaved-changes';
 import { createPortal } from 'react-dom';
 import { cn } from '@foodwaste/ui';
+
+/**
+ * Switches the page language. It reloads the page in the new locale, so a form
+ * with unsaved changes asks first (DESIGN.md §15.6): "Keep editing" keeps the
+ * language too, and the preference cookie is written only once the user leaves.
+ */
+function useSwitchLocale(): (next: Locale) => void {
+  const router = useRouter();
+  const pathname = usePathname();
+  return (next: Locale) =>
+    unsavedChanges.leave(() => {
+      writeLocaleCookie(next);
+      router.replace(pathname, { locale: next });
+    });
+}
 
 interface LanguageSwitcherProps {
   variant?: 'dropdown' | 'inline';
@@ -23,8 +39,7 @@ export function LanguageSwitcher({
   showIcon = true,
 }: LanguageSwitcherProps) {
   const locale = useLocale() as Locale;
-  const router = useRouter();
-  const pathname = usePathname();
+  const switchLocale = useSwitchLocale();
   // Gates the portal: there is no document to portal into on the server.
   const mounted = useHasMounted();
   const [isOpen, setIsOpen] = useState(false);
@@ -71,9 +86,8 @@ export function LanguageSwitcher({
   }, [isOpen]);
 
   const handleLocaleChange = (newLocale: Locale) => {
-    writeLocaleCookie(newLocale);
-    router.replace(pathname, { locale: newLocale });
     setIsOpen(false);
+    switchLocale(newLocale);
   };
 
   if (variant === 'inline') {
@@ -188,16 +202,14 @@ export function LanguageSwitcher({
 // Compact version for mobile
 export function LanguageSwitcherCompact({ className = '' }: { className?: string }) {
   const locale = useLocale() as Locale;
-  const router = useRouter();
-  const pathname = usePathname();
+  const switchLocale = useSwitchLocale();
 
   const cycleLocale = () => {
     const currentIndex = locales.indexOf(locale);
     const nextIndex = (currentIndex + 1) % locales.length;
     const nextLocale = locales[nextIndex] ?? locales[0];
 
-    writeLocaleCookie(nextLocale);
-    router.replace(pathname, { locale: nextLocale });
+    switchLocale(nextLocale);
   };
 
   return (

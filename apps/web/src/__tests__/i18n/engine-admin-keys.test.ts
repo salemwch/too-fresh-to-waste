@@ -3,6 +3,7 @@ import {
   ENGINE_SEND_REASONS,
   FAVORITE_BACK_COPY_SLOTS,
   NOTIFICATION_COPY_ERROR_CODES,
+  NOTIFICATION_RENDER_RULES,
 } from '@foodwaste/shared';
 
 import ar from '@/messages/ar.json';
@@ -33,6 +34,8 @@ const KEYS: readonly string[] = [
   ...ENGINE_SEND_REASONS.map(r => `adminNotifications.engine.reasons.${r}`),
   'adminNotifications.engine.reasons.other',
   ...NOTIFICATION_COPY_ERROR_CODES.map(c => `adminNotifications.engine.wording.violations.${c}`),
+  ...NOTIFICATION_RENDER_RULES.map(r => `adminNotifications.engine.wording.preview.failures.${r}`),
+  'adminNotifications.engine.wording.preview.failures.other',
   ...FAVORITE_BACK_COPY_SLOTS.flatMap(s => [
     `adminNotifications.engine.wording.slots.${s}.label`,
     `adminNotifications.engine.wording.slots.${s}.hint`,

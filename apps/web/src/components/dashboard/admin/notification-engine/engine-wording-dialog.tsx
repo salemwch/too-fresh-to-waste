@@ -1,6 +1,15 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { CircleAlert, Loader2, RotateCcw } from 'lucide-react';
@@ -14,6 +23,7 @@ import {
 import { Button, Input, Label } from '@foodwaste/ui';
 
 import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state';
+import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
 import {
   Dialog,
   DialogContent,
@@ -37,6 +47,7 @@ import {
   responseViolations,
   toCopyPayload,
   violationsBySlot,
+  wordingChanged,
   type CopyByLocale,
 } from '@/lib/notification-engine';
 import { serverMessage } from '@/lib/server-message';
@@ -196,6 +207,10 @@ function WordingEditor({
   save,
   onSaved,
   onCancel,
+  dirtyRef,
+  confirmingDiscard,
+  onKeepEditing,
+  onDiscard,
 }: {
   copy: EngineCopy;
   refreshFailed: boolean;
@@ -203,9 +218,17 @@ function WordingEditor({
   save: SaveCopy;
   onSaved: (saved: WordingSaved) => void;
   onCancel: () => void;
+  /** Read by the dialog when it is asked to close. */
+  dirtyRef: MutableRefObject<boolean>;
+  /** A close was asked with unsaved changes: the footer asks to discard them (DESIGN.md §15.6). */
+  confirmingDiscard: boolean;
+  onKeepEditing: () => void;
+  onDiscard: () => void;
 }) {
   const t = useTranslations('adminNotifications.engine.wording');
-  const ids = { reason: useId(), offer: useId() };
+  const tLeave = useTranslations('common.unsavedChanges');
+  const ids = { reason: useId(), offer: useId(), discard: useId() };
+  const keepRef = useRef<HTMLButtonElement>(null);
 
   const [draftState, setDraftState] = useState<Draft | null>(null);
   const [locale, setLocale] = useState<Locale>('en');
@@ -223,10 +246,18 @@ function WordingEditor({
   // A colleague's version arriving mid-edit must meet the 409, not be overwritten.
   const baseVersion = draftState?.baseVersion ?? copy.version;
   const payload = useMemo(() => toCopyPayload(draft), [draft]);
-  const payloadKey = JSON.stringify(payload);
-  const storedKey = useMemo(() => JSON.stringify(toCopyPayload(stored)), [stored]);
-  const dirty = payloadKey !== storedKey;
+  const dirty = useMemo(() => wordingChanged(draft, stored, defaults), [draft, stored, defaults]);
   const saving = save.isPending;
+
+  useEffect(() => {
+    dirtyRef.current = dirty;
+    // Reset back to what is saved while asked: nothing is left to discard.
+    if (confirmingDiscard && !dirty) onKeepEditing();
+  }, [dirty, dirtyRef, confirmingDiscard, onKeepEditing]);
+  // The safe answer takes focus, so Enter keeps the work.
+  useEffect(() => {
+    if (confirmingDiscard) keepRef.current?.focus();
+  }, [confirmingDiscard]);
 
   const previewCopy = useDebouncedValue(payload, PREVIEW_DEBOUNCE_MS);
   const previewKey = useMemo(() => JSON.stringify(previewCopy), [previewCopy]);
@@ -325,6 +356,7 @@ function WordingEditor({
 
   return (
     <>
+      <UnsavedChangesGuard when={dirty} what={t('unsavedWhat')} />
       {refreshFailed && (
         <AdminErrorState
           title={t('refreshError.title')}
@@ -471,32 +503,48 @@ function WordingEditor({
         </aside>
       </div>
 
-      <DialogFooter className='gap-sm border-t border-border/60 pt-md sm:items-start'>
-        <div className='flex-1 space-y-xs'>
-          <Label htmlFor={ids.reason} className='text-xs font-medium'>
-            {t('reason')}
-          </Label>
-          <Input
-            id={ids.reason}
-            value={reason}
-            maxLength={500}
-            readOnly={saving}
-            onChange={e => setReason(e.target.value)}
-            aria-describedby={`${ids.reason}-error`}
-            aria-invalid={reasonMissing}
-          />
-          <p id={`${ids.reason}-error`} className='min-h-4 text-xs text-error' role='alert'>
-            {reasonMissing ? t('reasonRequired') : ''}
+      {confirmingDiscard ? (
+        <DialogFooter className='gap-sm border-t border-border/60 pt-md sm:items-center'>
+          <p id={ids.discard} className='flex-1 text-sm font-medium'>
+            {tLeave('discardTitle', { what: t('unsavedWhat') })}
           </p>
-        </div>
-        <Button variant='outline' size='sm' onClick={onCancel} disabled={saving}>
-          {t('cancel')}
-        </Button>
-        <Button size='sm' onClick={onSave} disabled={!dirty || saving}>
-          {saving && <Loader2 className='me-1.5 size-3.5 animate-spin' aria-hidden='true' />}
-          {t('save', { version: baseVersion + 1 })}
-        </Button>
-      </DialogFooter>
+          <div role='group' aria-labelledby={ids.discard} className='flex gap-sm'>
+            <Button ref={keepRef} variant='outline' size='sm' onClick={onKeepEditing}>
+              {tLeave('stay')}
+            </Button>
+            <Button variant='destructive' size='sm' onClick={onDiscard}>
+              {tLeave('discard')}
+            </Button>
+          </div>
+        </DialogFooter>
+      ) : (
+        <DialogFooter className='gap-sm border-t border-border/60 pt-md sm:items-start'>
+          <div className='flex-1 space-y-xs'>
+            <Label htmlFor={ids.reason} className='text-xs font-medium'>
+              {t('reason')}
+            </Label>
+            <Input
+              id={ids.reason}
+              value={reason}
+              maxLength={500}
+              readOnly={saving}
+              onChange={e => setReason(e.target.value)}
+              aria-describedby={`${ids.reason}-error`}
+              aria-invalid={reasonMissing}
+            />
+            <p id={`${ids.reason}-error`} className='min-h-4 text-xs text-error' role='alert'>
+              {reasonMissing ? t('reasonRequired') : ''}
+            </p>
+          </div>
+          <Button variant='outline' size='sm' onClick={onCancel} disabled={saving}>
+            {t('cancel')}
+          </Button>
+          <Button size='sm' onClick={onSave} disabled={!dirty || saving}>
+            {saving && <Loader2 className='me-1.5 size-3.5 animate-spin' aria-hidden='true' />}
+            {t('save', { version: baseVersion + 1 })}
+          </Button>
+        </DialogFooter>
+      )}
     </>
   );
 }
@@ -509,23 +557,53 @@ function WordingEditor({
 export function EngineWordingDialog({
   onClose,
   onSaved,
+  active = true,
 }: {
   onClose: () => void;
   onSaved?: (saved: WordingSaved) => void;
+  /** False once the page shows another tab (Back / Forward): the dialog asks to close. */
+  active?: boolean;
 }) {
   const t = useTranslations('adminNotifications.engine.wording');
+  const tCommon = useTranslations('common');
   const copy = useEngineCopy(true);
   const save = useSaveEngineCopy();
+  const dirtyRef = useRef(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   // A save in flight keeps the dialog open: closing it would drop the save's answer
-  // (its toast, a refusal on the slots, the 409) with the unmounted editor.
+  // (its toast, a refusal on the slots, the 409) with the unmounted editor. Unsaved
+  // changes are not dropped without asking (DESIGN.md §15.6).
   const close = () => {
-    if (!save.isPending) onClose();
+    if (save.isPending) return;
+    if (dirtyRef.current) {
+      setConfirmingDiscard(true);
+      return;
+    }
+    onClose();
   };
+  const keepEditing = useCallback(() => setConfirmingDiscard(false), []);
+
+  // Another tab came up under the dialog (Back / Forward between ?tab= entries):
+  // a clean dialog closes, a dirty one asks, never a silent loss.
+  const closeAsTabLeft = useEffectEvent(close);
+  useEffect(() => {
+    if (!active) closeAsTabLeft();
+  }, [active]);
 
   return (
     <Dialog open onOpenChange={open => !open && close()}>
-      <DialogContent className='max-h-[90vh] w-full max-w-5xl overflow-y-auto'>
-        <DialogHeader>
+      <DialogContent
+        className='max-h-[90vh] w-full max-w-5xl overflow-y-auto'
+        closeDisabled={save.isPending}
+        closeLabel={tCommon('close')}
+        onEscapeKeyDown={event => {
+          // Esc on the question answers it: keep editing.
+          if (!confirmingDiscard) return;
+          event.preventDefault();
+          setConfirmingDiscard(false);
+        }}
+      >
+        <DialogHeader className='pe-lg'>
           <DialogTitle className='text-base'>{t('title')}</DialogTitle>
           <DialogDescription className='text-xs'>{t('subtitle')}</DialogDescription>
         </DialogHeader>
@@ -551,6 +629,10 @@ export function EngineWordingDialog({
               onClose();
             }}
             onCancel={close}
+            dirtyRef={dirtyRef}
+            confirmingDiscard={confirmingDiscard}
+            onKeepEditing={keepEditing}
+            onDiscard={onClose}
           />
         )}
       </DialogContent>

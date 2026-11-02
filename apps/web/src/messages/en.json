@@ -87,6 +87,14 @@
       "good": "Good",
       "strong": "Strong",
       "veryStrong": "Very strong"
+    },
+    "unsavedChanges": {
+      "leaveTitle": "Leave without saving {what}?",
+      "discardTitle": "Discard your changes to {what}?",
+      "description": "Your changes have not been saved and will be lost.",
+      "stay": "Keep editing",
+      "leave": "Discard and leave",
+      "discard": "Discard changes"
     }
   },
   "nav": {
@@ -3199,7 +3207,8 @@
         "refreshError": {
           "title": "Could not check for a newer version",
           "description": "These are the values loaded earlier. Saving still checks that nobody saved in between."
-        }
+        },
+        "unsavedWhat": "the notification rules"
       },
       "history": {
         "title": "Version history",
@@ -3309,7 +3318,7 @@
           "offerId": "Offer id",
           "show": "Show",
           "offerInvalid": "An offer id is 24 letters and digits.",
-          "offerNotFound": "No offer has this id.",
+          "offerNotFound": "No offer has this id, or it was deleted.",
           "offerEmpty": "Paste an offer id to see its push in every language.",
           "error": "Could not render the preview",
           "errorDescription": "The wording is unchanged. Try again.",
@@ -3342,7 +3351,8 @@
         "refreshError": {
           "title": "Could not check for a newer wording",
           "description": "This is the wording loaded earlier. Saving still checks that nobody saved in between."
-        }
+        },
+        "unsavedWhat": "the wording"
       },
       "performance": {
         "range": "Last {days} days",

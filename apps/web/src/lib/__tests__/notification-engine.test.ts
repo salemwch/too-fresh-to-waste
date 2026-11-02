@@ -16,6 +16,7 @@ import {
   tunisDay,
   tunisDayRange,
   violationsBySlot,
+  wordingChanged,
 } from '../notification-engine';
 
 import type { EngineSettings } from '@/types/notification-engine';
@@ -170,7 +171,84 @@ describe('readCopy / toCopyPayload', () => {
   });
 
   it('keeps an emptied slot as an override (the server refuses it, the editor shows why)', () => {
-    expect(toCopyPayload({ en: { title: '' }, fr: {}, ar: {} })).toEqual({ en: { title: '' } });
+    expect(toCopyPayload({ en: { title: '' }, fr: {}, ar: {} })).toEqual({
+      en: { title: '' },
+    });
+  });
+});
+
+describe('wordingChanged (what counts as an unsaved change)', () => {
+  const defaults = readCopy({
+    en: { title: 'Back {emoji}', phrases: { stockScarce: 'Only {left} left' } },
+    fr: { title: 'Retour {emoji}' },
+    ar: { title: 'رجع {emoji}' },
+  });
+  const none = readCopy({});
+
+  it.each([
+    ['nothing typed', none, none, true],
+    [
+      'a slot typed back to its default text',
+      readCopy({ en: { title: 'Back {emoji}' } }),
+      none,
+      true,
+    ],
+    [
+      'the same text with spaces around it',
+      readCopy({ fr: { title: '  Retour {emoji} ' } }),
+      none,
+      true,
+    ],
+    [
+      'a phrase typed back to its default',
+      readCopy({ en: { phrases: { stockScarce: 'Only {left} left' } } }),
+      none,
+      true,
+    ],
+    ['another title', readCopy({ en: { title: 'Hi {emoji}' } }), none, false],
+    [
+      'another phrase in one language',
+      readCopy({ ar: { phrases: { stockScarce: 'x {left}' } } }),
+      none,
+      false,
+    ],
+    [
+      'a stored override reset to the default',
+      none,
+      readCopy({ en: { title: 'Hi {emoji}' } }),
+      false,
+    ],
+    [
+      'a slot emptied (the server refuses it, but it is a change)',
+      readCopy({ en: { title: '' } }),
+      none,
+      false,
+    ],
+  ])('%s: same = %p (draft, then saved)', (_, a, b, same) => {
+    expect(wordingChanged(a, b, defaults)).toBe(!same);
+  });
+
+  it.each([
+    [
+      'a stored override with the default text, reset',
+      none,
+      readCopy({ en: { title: 'Back {emoji}' } }),
+      true,
+    ],
+    [
+      'the same override kept',
+      readCopy({ en: { title: 'Back {emoji}' } }),
+      readCopy({ en: { title: 'Back {emoji}' } }),
+      false,
+    ],
+    [
+      'the default typed into a slot with no override',
+      readCopy({ en: { title: 'Back {emoji}' } }),
+      none,
+      false,
+    ],
+  ])('%s: changed = %p (draft, then saved)', (_, draft, saved, changed) => {
+    expect(wordingChanged(draft, saved, defaults)).toBe(changed);
   });
 });
 

@@ -9,6 +9,9 @@ import {
   FAVORITE_BACK_FRAME_SLOTS,
   type EngineNumericSetting,
   type FavoriteBackCopySlot,
+  NOTIFICATION_RENDER_RULES,
+  type NotificationPreviewErrorCode,
+  type NotificationRenderRule,
 } from '@foodwaste/shared';
 
 import { locales, type Locale } from '@/i18n/config';
@@ -168,23 +171,36 @@ export function changedSlotCount(copy: CopyByLocale, defaults: CopyByLocale): nu
 }
 
 /**
- * The rules a rendered push can break (the backend's `checkNotification`,
- * sent as `PreviewFormDto.failures`). Each has a label under
- * `wording.preview.failures`; a rule outside this list reads as `other`.
+ * Saving `draft` would change the stored wording (DESIGN.md §15.6): a slot
+ * would send another push (its text, or its default when it has none, differs
+ * once trimmed), or a stored override is reset. An override typed back to its
+ * default text, or changed by spaces only, is no change. Resetting one that
+ * holds the default's own text is: saving removes it, so the slot follows the
+ * default again.
  */
-export const PREVIEW_FAILURE_RULES = Object.freeze([
-  'empty',
-  'hidden_characters',
-  'too_long',
-  'token_not_allowed',
-  'lead_position',
-  'emoji',
-  'exclamation',
-] as const);
-type PreviewFailureRule = (typeof PREVIEW_FAILURE_RULES)[number];
+export function wordingChanged(
+  draft: CopyByLocale,
+  saved: CopyByLocale,
+  defaults: CopyByLocale,
+): boolean {
+  return locales.some(locale =>
+    FAVORITE_BACK_COPY_SLOTS.some(slot => {
+      const typed = draft[locale][slot];
+      const stored = saved[locale][slot];
+      if (typed === undefined && stored !== undefined) return true;
+      const fallback = defaults[locale][slot] ?? '';
+      return (typed ?? fallback).trim() !== (stored ?? fallback).trim();
+    }),
+  );
+}
 
-export const isPreviewFailureRule = (value: string): value is PreviewFailureRule =>
-  (PREVIEW_FAILURE_RULES as readonly string[]).includes(value);
+/**
+ * A failure the preview labels (`wording.preview.failures.<rule>`): the shared
+ * render rules, the only ones `checkNotification` returns. Anything else reads
+ * as `other`.
+ */
+export const isPreviewFailureRule = (value: string): value is NotificationRenderRule =>
+  (NOTIFICATION_RENDER_RULES as readonly string[]).includes(value);
 
 /** `${locale}.${slot}`: where a violation is shown. */
 export type SlotKey = `${Locale}.${FavoriteBackCopySlot}`;
@@ -247,13 +263,16 @@ export function apiFieldErrors(error: unknown): Record<string, string> {
   return readApiError(isRecord(response) ? response['data'] : undefined).fieldErrors;
 }
 
+/** Typed to the shared list, so a renamed code fails type-check here. */
+const OFFER_NOT_FOUND: NotificationPreviewErrorCode = 'OFFER_NOT_FOUND';
+
 /**
  * The offer preview's "no such offer": `POST copy/favorite-back/preview/:offerId`
- * answers 404 `OFFER_NOT_FOUND`. Any other 404, such as an API that does not
+ * answers 404 `OFFER_NOT_FOUND` for an unknown or a deleted offer. Any other 404, such as an API that does not
  * have the route yet, is a failed preview, not a missing offer.
  */
 export function isOfferNotFound(error: unknown): boolean {
-  return apiErrorCode(error) === 'OFFER_NOT_FOUND';
+  return apiErrorCode(error) === OFFER_NOT_FOUND;
 }
 
 /** Another admin saved since this draft was loaded (the API's 409 on a stale `baseVersion`). */

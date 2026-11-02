@@ -4,6 +4,7 @@ import { ENGINE_NUMERIC_SETTINGS } from '@foodwaste/shared';
 import { adminKeys } from '@/hooks/use-admin';
 import { notificationEngineService } from '@/services/notification-engine.service';
 import {
+  commonMessages,
   deferred,
   ENGINE_COPY,
   ENGINE_LOCALES,
@@ -257,6 +258,25 @@ describe.each(ENGINE_LOCALES)('EngineRulesTab (%s)', locale => {
     rerender(<EngineRulesTab active />);
     await settle();
     expect(screen.queryByRole('dialog', { name: title })).not.toBeInTheDocument();
+  });
+
+  it('tells an open wording when Rules stops being the visible tab: a changed one asks', async () => {
+    service.previewExamples.mockResolvedValue(ok({ forms: [], violations: [] }));
+    const { rerender } = renderEngine(locale, <EngineRulesTab active />);
+    await waves();
+    const w = engineMessages(locale).wording;
+    fireEvent.click(screen.getByRole('button', { name: rules().favoriteBack.editWording }));
+    const dialog = await screen.findByRole('dialog', { name: w.title });
+    fireEvent.change(await within(dialog).findByLabelText(new RegExp(w.slots.title.label)), {
+      target: { value: 'Hi {emoji}' },
+    });
+
+    rerender(<EngineRulesTab active={false} />);
+    const discardTitle = commonMessages(locale).unsavedChanges.discardTitle.replace(
+      '{what}',
+      w.unsavedWhat,
+    );
+    expect(await within(dialog).findByText(discardTitle)).toBeInTheDocument();
   });
 
   describe('the version counter the wording shares', () => {

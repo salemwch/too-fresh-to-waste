@@ -1,5 +1,9 @@
+import { useMemo } from 'react';
+import { useLocale } from 'next-intl';
 import { defineRouting } from 'next-intl/routing';
 import { createNavigation } from 'next-intl/navigation';
+
+import { unsavedChanges } from '@/lib/unsaved-changes';
 import { locales, defaultLocale } from './config';
 
 export const routing = defineRouting({
@@ -29,4 +33,49 @@ export const routing = defineRouting({
  * reader to the English home page. Every redirect in a locale-prefixed route
  * has to come from here.
  */
-export const { Link, redirect, usePathname, useRouter } = createNavigation(routing);
+const navigation = createNavigation(routing);
+
+export const { Link, redirect, usePathname } = navigation;
+const { getPathname } = navigation;
+
+type Router = ReturnType<typeof navigation.useRouter>;
+type RouterHref = Parameters<Router['push']>[0];
+
+/** The localized pathname a navigation lands on, as `location.pathname` reads it. */
+function landingPathname(href: RouterHref, locale: string): string | null {
+  try {
+    return new URL(getPathname({ href, locale }), 'http://localhost').pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * next-intl's router, with every navigation that leaves the page sent through
+ * the unsaved-changes guard (DESIGN.md §15.6): a dirty form asks first. With
+ * nothing dirty, or a push / replace to the same page (another query or hash),
+ * it runs at once as before. `back` and `forward` have no known target, so a
+ * dirty form always asks. `prefetch` and `refresh` never leave the page.
+ */
+export function useRouter(): Router {
+  const router = navigation.useRouter();
+  const current = useLocale();
+  return useMemo(
+    () => ({
+      ...router,
+      push: (href, options) =>
+        unsavedChanges.leave(
+          () => router.push(href, options),
+          landingPathname(href, options?.locale ?? current),
+        ),
+      replace: (href, options) =>
+        unsavedChanges.leave(
+          () => router.replace(href, options),
+          landingPathname(href, options?.locale ?? current),
+        ),
+      back: () => unsavedChanges.leave(() => router.back()),
+      forward: () => unsavedChanges.leave(() => router.forward()),
+    }),
+    [router, current],
+  );
+}

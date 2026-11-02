@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { History, Loader2, PenLine } from 'lucide-react';
@@ -13,6 +13,7 @@ import {
 import { Button, Card, CardContent, Input, Label } from '@foodwaste/ui';
 
 import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state';
+import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
 import { Switch } from '@/components/ui/switch';
 import {
   useEngineCopy,
@@ -145,10 +146,9 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
   const [quietServerError, setQuietServerError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [wordingOpen, setWordingOpen] = useState(false);
-  if (!active && (historyOpen || wordingOpen)) {
-    setHistoryOpen(false);
-    setWordingOpen(false);
-  }
+  // The history sheet portals out of the hidden tab, so it closes with it. The
+  // wording dialog is told instead: a dirty one asks before it goes (§15.6).
+  if (!active && historyOpen) setHistoryOpen(false);
 
   const saved = settings.data;
   const current = draft?.settings ?? saved?.settings ?? null;
@@ -163,14 +163,6 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
         : null,
     [copy.data],
   );
-
-  // The browser asks before a reload or a closed tab drops an unsaved change.
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
 
   if (settings.isPending) return <EngineRulesSkeleton />;
   // The block only when there is nothing to show; a failed refresh keeps the form (below).
@@ -262,6 +254,7 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
 
   return (
     <div className='space-y-xl'>
+      <UnsavedChangesGuard when={dirty} what={t('unsavedWhat')} />
       {settings.isError && (
         <AdminErrorState
           title={t('refreshError.title')}
@@ -432,7 +425,11 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
         onRestored={reset}
       />
       {wordingOpen && (
-        <EngineWordingDialog onClose={() => setWordingOpen(false)} onSaved={onWordingSaved} />
+        <EngineWordingDialog
+          onClose={() => setWordingOpen(false)}
+          onSaved={onWordingSaved}
+          active={active}
+        />
       )}
     </div>
   );

@@ -87,6 +87,14 @@
       "good": "Bon",
       "strong": "Fort",
       "veryStrong": "Très fort"
+    },
+    "unsavedChanges": {
+      "leaveTitle": "Quitter sans enregistrer {what} ?",
+      "discardTitle": "Abandonner vos modifications sur {what} ?",
+      "description": "Vos modifications ne sont pas enregistrées et seront perdues.",
+      "stay": "Continuer la modification",
+      "leave": "Abandonner et quitter",
+      "discard": "Abandonner les modifications"
     }
   },
   "nav": {
@@ -3204,7 +3212,8 @@
         "refreshError": {
           "title": "Impossible de vérifier s’il existe une version plus récente",
           "description": "Ce sont les valeurs chargées plus tôt. L’enregistrement vérifie quand même que personne n’a enregistré entre-temps."
-        }
+        },
+        "unsavedWhat": "les règles de notification"
       },
       "history": {
         "title": "Historique des versions",
@@ -3314,7 +3323,7 @@
           "offerId": "Identifiant de l’offre",
           "show": "Afficher",
           "offerInvalid": "Un identifiant d’offre fait 24 lettres et chiffres.",
-          "offerNotFound": "Aucune offre n’a cet identifiant.",
+          "offerNotFound": "Aucune offre n'a cet identifiant, ou elle a été supprimée.",
           "offerEmpty": "Collez un identifiant d’offre pour voir sa notification dans chaque langue.",
           "error": "Aperçu impossible",
           "errorDescription": "Le texte n’a pas changé. Réessayez.",
@@ -3347,7 +3356,8 @@
         "refreshError": {
           "title": "Impossible de vérifier s’il existe un texte plus récent",
           "description": "Voici le texte chargé plus tôt. L’enregistrement vérifie toujours que personne n’a enregistré entre-temps."
-        }
+        },
+        "unsavedWhat": "le texte des notifications"
       },
       "performance": {
         "range": "{days} derniers jours",

@@ -12,6 +12,7 @@ import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
 
 import { useAuthStore } from '@/lib/auth';
 import { resetSessionChannelForTests } from '@/lib/session-channel';
+import { unsavedChanges } from '@/lib/unsaved-changes';
 import { authService } from '@/services/auth.service';
 
 import { useAuth } from '../use-auth';
@@ -64,7 +65,7 @@ it('signing out tells the other tabs they are signed out too', async () => {
   const { result } = renderHook(() => useAuth(), { wrapper });
 
   await act(async () => {
-    await result.current.logout();
+    result.current.logout();
   });
   await flush();
 
@@ -77,7 +78,7 @@ it('still tells them when the sign-out request itself fails', async () => {
   const { result } = renderHook(() => useAuth(), { wrapper });
 
   await act(async () => {
-    await result.current.logout();
+    result.current.logout();
   });
   await flush();
 
@@ -123,7 +124,7 @@ it('a request refused during the sign-out is that sign-out, not an expired sessi
   const { result } = renderHook(() => useAuth(), { wrapper });
 
   await act(async () => {
-    await result.current.logout();
+    result.current.logout();
   });
   await flush();
 
@@ -132,4 +133,40 @@ it('a request refused during the sign-out is that sign-out, not an expired sessi
   // Nothing here reads it as expired either: the sign-out navigates itself.
   expect(useAuthStore.getState().sessionEndReason).toBeNull();
   expect(useAuthStore.getState().isLoggingOut).toBe(true);
+});
+
+describe('signing out with unsaved changes (DESIGN.md §15.6)', () => {
+  beforeEach(() => jest.clearAllMocks());
+  afterEach(() => {
+    unsavedChanges.cancel();
+    unsavedChanges.release('form');
+  });
+
+  it('asks first: "Keep editing" keeps the session, "Discard and leave" ends it', async () => {
+    (authService.logout as jest.Mock).mockResolvedValue({});
+    unsavedChanges.hold('form');
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await act(async () => {
+      result.current.logout();
+    });
+    await flush();
+    expect(unsavedChanges.getSnapshot().pending).toBe(true);
+    expect(authService.logout).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+
+    unsavedChanges.cancel();
+    await flush();
+    expect(authService.logout).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.logout();
+    });
+    await act(async () => {
+      unsavedChanges.confirm();
+    });
+    await flush();
+    expect(authService.logout).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith('/fr/login');
+  });
 });

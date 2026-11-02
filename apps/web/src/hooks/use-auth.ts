@@ -5,6 +5,7 @@ import { useLocale } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/lib/auth';
 import { announceSession } from '@/lib/session-channel';
+import { unsavedChanges } from '@/lib/unsaved-changes';
 import { authService } from '@/services/auth.service';
 import type { LoginRequest, RegisterRequest } from '@foodwaste/shared';
 
@@ -48,7 +49,7 @@ export function useAuth() {
     [store],
   );
 
-  const logout = useCallback(async () => {
+  const endSession = useCallback(async () => {
     // Marked before the request, not after: one refused while POST /auth/logout
     // clears the cookies (the back-in-view check, a poll) is this sign-out, and
     // endSession then neither reports it as expired nor tells the other tabs so.
@@ -67,6 +68,13 @@ export function useAuth() {
       window.location.replace(`/${locale}/login`);
     }
   }, [store, locale, queryClient]);
+
+  /**
+   * Signs out. That leaves the page, so a form with unsaved changes asks first
+   * (DESIGN.md §15.6) and "Keep editing" keeps the session. The only sign-out
+   * this hook offers, so no button can skip the question.
+   */
+  const logout = useCallback(() => unsavedChanges.leave(() => void endSession()), [endSession]);
 
   return {
     user: store.user,

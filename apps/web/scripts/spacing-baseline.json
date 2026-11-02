@@ -3645,7 +3645,7 @@
       "mt:2": 1,
       "space-y:4": 3,
       "p:16": 2,
-      "gap:8": 3,
+      "gap:8": 5,
       "ms:8": 1,
       "me:6": 2,
       "mx:2": 2,
@@ -3655,7 +3655,8 @@
       "ms:4": 1,
       "mt:16": 1,
       "space-y:16": 2,
-      "pt:16": 1
+      "pt:16": 2,
+      "pe:24": 1
     },
     "B": {
       "size:12": 2,
@@ -5251,7 +5252,7 @@
     },
     "D": {
       "top:24": 1,
-      "right:24": 1,
+      "end:24": 1,
       "top:4": 1,
       "translate-y:4": 1
     }
@@ -5583,7 +5584,7 @@
       "gap:16": 1,
       "p:24": 1,
       "space-y:6": 1,
-      "space-x:8": 1
+      "gap:8": 1
     },
     "B": {
       "square:16": 1
@@ -5594,7 +5595,7 @@
     },
     "D": {
       "inset:0": 1,
-      "right:16": 1,
+      "end:16": 1,
       "top:16": 1
     }
   },
@@ -5702,6 +5703,12 @@
     "A": {
       "px:12": 1,
       "py:8": 1
+    }
+  },
+  "apps/web/src/components/unsaved-changes-guard.tsx": {
+    "A": {
+      "pe:24": 1,
+      "gap:8": 1
     }
   },
   "packages/ui/src/components/avatar.tsx": {

@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { adminKeys } from '@/hooks/use-admin';
-import { PREVIEW_FAILURE_RULES } from '@/lib/notification-engine';
+import { NOTIFICATION_RENDER_RULES } from '@foodwaste/shared';
 import { notificationEngineService } from '@/services/notification-engine.service';
 import {
+  commonMessages,
   deferred,
   ENGINE_LOCALES,
   engineMessages,
@@ -14,6 +15,8 @@ import {
   type EngineTestLocale,
 } from '@/test-support/notification-engine-fixtures';
 import type { CopyPreviewForm, EngineCopy } from '@/types/notification-engine';
+
+import { unsavedChanges } from '@/lib/unsaved-changes';
 
 import { EngineWordingDialog } from '../engine-wording-dialog';
 
@@ -77,7 +80,7 @@ const offer = (extra: Record<string, unknown> = {}) => ({
 
 // The phone preview builds `failures.${rule}` at runtime from this list: each needs its label.
 describe.each(ENGINE_LOCALES)('preview failure labels (%s)', locale => {
-  it.each([...PREVIEW_FAILURE_RULES, 'other'])('%s has a label', rule => {
+  it.each([...NOTIFICATION_RENDER_RULES, 'other'])('%s has a label', rule => {
     const labels: Record<string, unknown> = engineMessages(locale).wording.preview.failures;
     expect(typeof labels[rule]).toBe('string');
     expect(String(labels[rule]).trim()).not.toBe('');
@@ -179,6 +182,19 @@ describe.each(ENGINE_LOCALES)('EngineWordingDialog (%s)', locale => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it('shows its close button disabled while the save is in flight', async () => {
+      const pending = deferred<never>();
+      service.saveCopy.mockReturnValue(pending.promise);
+      open();
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      fireEvent.change(reasonField(), { target: { value: 'r' } });
+      const close = screen.getByRole('button', { name: commonMessages(locale).close });
+      expect(close).toBeEnabled();
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(close).toBeDisabled());
+      await act(async () => pending.resolve(ok({ ...COPY, version: 5 })));
+    });
+
     it('drops the draft and loads the newer wording when someone saved first (409)', async () => {
       service.saveCopy.mockRejectedValue(refusal(409, { code: 'CONFLICT', message: 'x' }));
       service.getCopy
@@ -204,6 +220,162 @@ describe.each(ENGINE_LOCALES)('EngineWordingDialog (%s)', locale => {
       fireEvent.click(screen.getByRole('button', { name: w().reset }));
       expect(title).toHaveValue('Back {emoji}');
       expect(saveButton()).toBeDisabled();
+    });
+  });
+
+  describe('unsaved changes (DESIGN.md §15.6)', () => {
+    const leave = () => commonMessages(locale).unsavedChanges;
+    const question = () =>
+      screen.queryByText(leave().discardTitle.replace('{what}', w().unsavedWhat));
+    const keep = () => screen.getByRole('button', { name: leave().stay });
+    const escape = () =>
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    it.each([
+      ['Escape', escape],
+      ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: w().cancel }))],
+      [
+        'the close button',
+        () => fireEvent.click(screen.getByRole('button', { name: commonMessages(locale).close })),
+      ],
+    ])(
+      '%s with a changed text asks before discarding, and the safe answer has focus',
+      async (_, how) => {
+        const onClose = jest.fn();
+        open(onClose);
+        fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+        how();
+        expect(question()).toBeInTheDocument();
+        expect(keep()).toHaveFocus();
+        expect(onClose).not.toHaveBeenCalled();
+      },
+    );
+
+    it('"Keep editing" goes back to the draft as it was', async () => {
+      const onClose = jest.fn();
+      open(onClose);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      escape();
+      fireEvent.click(keep());
+      expect(question()).not.toBeInTheDocument();
+      expect(screen.getByLabelText(new RegExp(w().slots.title.label))).toHaveValue('Mine {emoji}');
+      expect(reasonField()).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('Escape on the question answers it: keep editing, not close', async () => {
+      const onClose = jest.fn();
+      open(onClose);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      escape();
+      expect(question()).toBeInTheDocument();
+      escape();
+      expect(question()).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('"Discard changes" closes without saving', async () => {
+      const onClose = jest.fn();
+      open(onClose);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      escape();
+      fireEvent.click(screen.getByRole('button', { name: leave().discard }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(service.saveCopy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['typed back to the text it shows', 'Back {emoji}'],
+      ['changed by spaces only', '  Back {emoji} '],
+    ])(
+      'a slot %s is not an unsaved change: it closes at once, with nothing to save',
+      async (_, text) => {
+        const onClose = jest.fn();
+        open(onClose);
+        const title = await titleField();
+        fireEvent.change(title, { target: { value: 'Mine {emoji}' } });
+        fireEvent.change(title, { target: { value: text } });
+        expect(saveButton()).toBeDisabled();
+        escape();
+        expect(question()).not.toBeInTheDocument();
+        expect(onClose).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('the question goes away when the change is undone while it is asked', async () => {
+      const onClose = jest.fn();
+      open(onClose);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      escape();
+      expect(question()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: w().reset }));
+      await waitFor(() => expect(question()).not.toBeInTheDocument());
+      expect(reasonField()).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('when another tab comes up under it (Back / Forward), a changed wording asks; an unchanged one closes', async () => {
+      const onClose = jest.fn();
+      const { rerender } = renderEngine(locale, <EngineWordingDialog onClose={onClose} active />);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      rerender(<EngineWordingDialog onClose={onClose} active={false} />);
+      expect(
+        await screen.findByText(leave().discardTitle.replace('{what}', w().unsavedWhat)),
+      ).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+
+      const clean = jest.fn();
+      const second = renderEngine(locale, <EngineWordingDialog onClose={clean} active />);
+      await waitFor(() =>
+        expect(screen.getAllByLabelText(new RegExp(w().slots.title.label))).toHaveLength(2),
+      );
+      second.rerender(<EngineWordingDialog onClose={clean} active={false} />);
+      await waitFor(() => expect(clean).toHaveBeenCalledTimes(1));
+    });
+
+    it('"Keep editing" under another tab keeps the dialog and its draft until the admin closes it', async () => {
+      const onClose = jest.fn();
+      const { rerender } = renderEngine(locale, <EngineWordingDialog onClose={onClose} active />);
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      rerender(<EngineWordingDialog onClose={onClose} active={false} />);
+      fireEvent.click(await screen.findByRole('button', { name: leave().stay }));
+      expect(question()).not.toBeInTheDocument();
+      expect(screen.getByLabelText(new RegExp(w().slots.title.label))).toHaveValue('Mine {emoji}');
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('while changed, it holds the page: a link, sign-out or language switch elsewhere asks first', async () => {
+      open();
+      fireEvent.change(await titleField(), { target: { value: 'Mine {emoji}' } });
+      const go = jest.fn();
+      act(() => unsavedChanges.leave(go, '/en/admin/users'));
+      expect(
+        await screen.findByText(leave().leaveTitle.replace('{what}', w().unsavedWhat)),
+      ).toBeInTheDocument();
+      expect(go).not.toHaveBeenCalled();
+      act(() => unsavedChanges.cancel());
+
+      fireEvent.click(screen.getByRole('button', { name: w().reset }));
+      act(() => unsavedChanges.leave(go, '/en/admin/users'));
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it('resetting a stored override that holds the default text is a change: saving removes it', async () => {
+      service.getCopy.mockResolvedValue(
+        ok({
+          ...COPY,
+          override: {
+            en: { title: 'Back {emoji}' },
+            fr: { title: 'Retour {emoji}' },
+            ar: { title: 'رجع {emoji}' },
+          },
+        }),
+      );
+      open();
+      await titleField();
+      expect(saveButton()).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: w().reset }));
+      expect(saveButton()).toBeEnabled();
     });
   });
 

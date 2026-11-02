@@ -4,7 +4,9 @@ import { NextIntlClientProvider } from 'next-intl';
 import { NotificationBell } from '../notification-panel';
 import { useNotificationStore } from '@/lib/notification-store';
 
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const push = jest.fn();
+// The locale-aware router adds the locale itself: the bell names the page only.
+jest.mock('@/i18n/routing', () => ({ useRouter: () => ({ push }) }));
 
 /**
  * The bell used to render `formatCurrency(n.foodPrice, 'TND')` with no locale
@@ -16,7 +18,28 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
  */
 describe('NotificationBell', () => {
   beforeEach(() => {
+    push.mockClear();
     useNotificationStore.setState({ notifications: [], unreadCount: 0 });
+  });
+
+  it('opens the orders page from an order, and the notifications page from "View all"', () => {
+    useNotificationStore.getState().addNewOrder({
+      id: 'o0',
+      orderNumber: 'ORD-0',
+      customerName: 'Hela',
+      foodPrice: null,
+      createdAt: new Date().toISOString(),
+    });
+    renderBell();
+
+    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByText('Hela'));
+    expect(push).toHaveBeenLastCalledWith('/merchant/orders');
+
+    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByText('View All Notifications'));
+    expect(push).toHaveBeenLastCalledWith('/merchant/notifications');
+    expect(push).toHaveBeenCalledTimes(2);
   });
 
   function renderBell(locale: 'en' | 'fr' = 'en') {

@@ -1989,6 +1989,37 @@ reopen at the shop.
 
 Success states carry the next action, not just a tick.
 
+### 15.6 Unsaved changes (web)
+
+Added 2026-11-02 with the notification engine admin. A form is **dirty** when
+what it would send differs from what is saved (text compared trimmed). A clean
+form never asks anything; a save makes it clean.
+
+Leaving a dirty form asks first, naming what would be lost, with the verb on the
+button (§14.2). The losing choice is the `destructive` button (a red fill, never
+red text: §2.3); the safe one is `outline` and takes focus, so Enter keeps the
+work. There is no "Are you sure?" and no OK / Cancel.
+
+| How the user leaves                                       | What asks                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Closing a dialog (Esc, overlay, X, Cancel)                | The dialog stays open; its footer becomes the confirmation. Never a modal on a modal (§13.5) |
+| A link, a router call, the language switcher, signing out | A modal: "Leave without saving [the object]?", **Keep editing** / **Discard and leave**      |
+| Reload, closing the tab, leaving the site                 | The browser's own `beforeunload` prompt (its text cannot be set)                             |
+| The browser's Back / Forward inside the app               | Nothing: §19-E52                                                                             |
+
+Esc on the dialog's confirmation means "keep editing". While a save is in flight
+nothing closes and the dialog's close button is disabled (§12), so the save's
+answer is never lost with the form. Once the user chooses to leave, the guard
+stands down until the page has gone, so the browser never asks a second time (a
+sign-out ends in a full page load); a Back / Forward that lands on the same page
+with the form still dirty holds it again.
+
+Built once: the store in `apps/web/src/lib/unsaved-changes.ts` and the prompt,
+`<UnsavedChangesGuard when what>`, in `components/unsaved-changes-guard.tsx`.
+`useRouter` from `@/i18n/routing` runs push, replace, back and forward through
+it; `useAuth().logout` (the only sign-out) and both language switchers ask
+through it; a dirty guard holds link clicks before Next.js sees them.
+
 ---
 
 ## 16. Marketplace UX Rules
@@ -3521,6 +3552,21 @@ thin strip; with no inset it is not drawn. Screens outside the tab bar are not
 covered by it. **Enforced**:
 `navigation/components/__tests__/FloatingTabBar.rtl.test.tsx` (band height =
 inset, opaque background, under the capsule, silent).
+
+**E52. Unsaved changes: Back / Forward is not held.** `ACCEPTED 2026-11-02` Web
+only. §15.6 holds links, router calls, the language switcher, reload and tab
+close. The browser's Back and Forward inside the app change the URL before any
+page code runs, and the App Router offers no way to stop them; history tricks
+that re-push the entry break the back stack. A dirty form there is lost
+silently. Also outside the guard: code calling `next/navigation`'s router
+directly - the auth and role guards (they only redirect a signed-out or
+wrong-role user, whose save could not succeed), login, email verification,
+merchant sign-up and the forgot-password form, none of which holds a guarded
+form. A guarded page must navigate through `@/i18n/routing`. **Enforced** (what
+is held): `lib/__tests__/unsaved-changes.test.ts` (links, reload, the store),
+`i18n/__tests__/routing-unsaved-changes.test.tsx` (router calls),
+`hooks/__tests__/use-auth-broadcast.test.tsx` (sign-out),
+`components/__tests__/language-switcher.test.tsx`; nothing for what is not.
 
 ## 20. Governance Rule
 

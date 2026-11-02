@@ -27,6 +27,9 @@ export const ENGINE_LOCALES = ['en', 'fr', 'ar'] as const;
 export const engineMessages = (locale: EngineTestLocale) =>
   ENGINE_MESSAGES[locale].adminNotifications.engine;
 
+/** The app-wide strings the engine admin also shows: the close button, the unsaved-changes question. */
+export const commonMessages = (locale: EngineTestLocale) => ENGINE_MESSAGES[locale].common;
+
 /** A 2xx answer in the backend envelope, as the service returns it. */
 export const ok = <T,>(data: T) => ({ data: { status: 200, data, timestamp: '' } }) as never;
 
