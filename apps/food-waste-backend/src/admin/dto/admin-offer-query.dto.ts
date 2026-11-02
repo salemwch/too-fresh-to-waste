@@ -1,6 +1,6 @@
 import { OfferStatus, OfferType } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
@@ -13,8 +13,8 @@ import {
   Min,
   ArrayMaxSize,
   IsMongoId,
-  IsBoolean,
 } from 'class-validator';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export class AdminOfferQueryDto {
   @ApiPropertyOptional({ enum: OfferStatus })
@@ -44,8 +44,7 @@ export class AdminOfferQueryDto {
 
   @ApiPropertyOptional({ description: 'Filter by featured status (manual or auto)' })
   @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
+  @QueryBoolean()
   featured?: boolean;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 100 })

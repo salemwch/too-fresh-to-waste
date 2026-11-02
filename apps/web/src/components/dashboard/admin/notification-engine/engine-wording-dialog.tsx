@@ -239,6 +239,10 @@ function WordingEditor({
   const [offerId, setOfferId] = useState<string | null>(null);
   const [offerInvalid, setOfferInvalid] = useState(false);
   const [saveViolations, setSaveViolations] = useState<CopyViolation[] | null>(null);
+  // Saved: the page is let go as clean first (a navigation asked during the save
+  // then goes ahead), and the dialog is told, and closes, on the next commit.
+  const [saved, setSaved] = useState<WordingSaved | null>(null);
+  const reported = useRef(false);
 
   const stored = useMemo(() => readCopy(copy.override), [copy.override]);
   const defaults = useMemo(() => readCopy(copy.defaults), [copy.defaults]);
@@ -248,6 +252,12 @@ function WordingEditor({
   const payload = useMemo(() => toCopyPayload(draft), [draft]);
   const dirty = useMemo(() => wordingChanged(draft, stored, defaults), [draft, stored, defaults]);
   const saving = save.isPending;
+
+  useEffect(() => {
+    if (saved === null || reported.current) return;
+    reported.current = true;
+    onSaved(saved);
+  }, [saved, onSaved]);
 
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -319,7 +329,7 @@ function WordingEditor({
         onSuccess: result => {
           saveError.clear();
           toast.success(t('saved', { version: result.version }));
-          onSaved({ version: result.version, baseVersion });
+          setSaved({ version: result.version, baseVersion });
         },
         onError: error => {
           if (isStaleVersion(error)) {
@@ -356,7 +366,7 @@ function WordingEditor({
 
   return (
     <>
-      <UnsavedChangesGuard when={dirty} what={t('unsavedWhat')} />
+      <UnsavedChangesGuard when={dirty && saved === null} what={t('unsavedWhat')} />
       {refreshFailed && (
         <AdminErrorState
           title={t('refreshError.title')}

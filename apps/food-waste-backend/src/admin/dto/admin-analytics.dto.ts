@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type, Transform } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { IsOptional, IsEnum, IsDateString, IsNumber, Min, Max } from 'class-validator';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export enum AnalyticsPeriodType {
   DAY = 'day',
@@ -43,7 +44,7 @@ export class GetAnalyticsQueryDto {
     example: true,
   })
   @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
+  @QueryBoolean()
   includeDetails?: boolean = false;
 }
 

@@ -5,6 +5,7 @@ import { Type, Transform } from 'class-transformer';
 import { IsOptional, IsEnum, IsString, IsNumber, IsArray, IsInt, Min, Max } from 'class-validator';
 
 import { OfferType, OfferStatus } from '../schemas/offer.schema';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export { OfferSortField };
 
@@ -86,7 +87,7 @@ export class SearchOffersDto implements SearchOffersInput {
   minDiscount?: number | undefined;
 
   @IsOptional()
-  @Transform(({ value }) => (value === undefined ? undefined : value === 'true'))
+  @QueryBoolean()
   isFeatured?: boolean | undefined;
 
   // ✅ SECURITY: availableNow removed - backend always enforces time-based filtering

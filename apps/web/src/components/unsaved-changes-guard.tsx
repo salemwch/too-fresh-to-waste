@@ -17,10 +17,20 @@ import { unsavedChanges } from '@/lib/unsaved-changes';
 /** Holds the page's guard while `dirty` (DESIGN.md §15.6); returns this holder's id. */
 function useUnsavedChanges(dirty: boolean): string {
   const id = useId();
+  // Declared before the hold, so on unmount its cleanup runs first (React runs
+  // them in order) and the hold's cleanup knows the form left the page rather
+  // than turned clean.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   useEffect(() => {
     if (!dirty) return undefined;
     unsavedChanges.hold(id);
-    return () => unsavedChanges.release(id);
+    return () => unsavedChanges.release(id, gone.current ? 'gone' : 'clean');
   }, [dirty, id]);
   return id;
 }

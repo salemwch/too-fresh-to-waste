@@ -2005,20 +2005,25 @@ work. There is no "Are you sure?" and no OK / Cancel.
 | Closing a dialog (Esc, overlay, X, Cancel)                | The dialog stays open; its footer becomes the confirmation. Never a modal on a modal (§13.5) |
 | A link, a router call, the language switcher, signing out | A modal: "Leave without saving [the object]?", **Keep editing** / **Discard and leave**      |
 | Reload, closing the tab, leaving the site                 | The browser's own `beforeunload` prompt (its text cannot be set)                             |
-| The browser's Back / Forward inside the app               | Nothing: §19-E52                                                                             |
+| The browser's Back / Forward inside the app               | The same modal where the browser can cancel the step (Chromium); elsewhere nothing: §19-E52  |
 
 Esc on the dialog's confirmation means "keep editing". While a save is in flight
 nothing closes and the dialog's close button is disabled (§12), so the save's
 answer is never lost with the form. Once the user chooses to leave, the guard
 stands down until the page has gone, so the browser never asks a second time (a
 sign-out ends in a full page load); a Back / Forward that lands on the same page
-with the form still dirty holds it again.
+with the form still dirty holds it again. A form saved or undone while the
+question is open lets the navigation go ahead (nothing is lost any more); a form
+that leaves the page takes the question with it, so the page never moves without
+an answer.
 
 Built once: the store in `apps/web/src/lib/unsaved-changes.ts` and the prompt,
 `<UnsavedChangesGuard when what>`, in `components/unsaved-changes-guard.tsx`.
 `useRouter` from `@/i18n/routing` runs push, replace, back and forward through
 it; `useAuth().logout` (the only sign-out) and both language switchers ask
-through it; a dirty guard holds link clicks before Next.js sees them.
+through it; a dirty guard holds link clicks before Next.js sees them, and the
+browser's Back / Forward to another page through the Navigation API's `navigate`
+event.
 
 ---
 
@@ -3553,20 +3558,31 @@ covered by it. **Enforced**:
 `navigation/components/__tests__/FloatingTabBar.rtl.test.tsx` (band height =
 inset, opaque background, under the capsule, silent).
 
-**E52. Unsaved changes: Back / Forward is not held.** `ACCEPTED 2026-11-02` Web
-only. §15.6 holds links, router calls, the language switcher, reload and tab
-close. The browser's Back and Forward inside the app change the URL before any
-page code runs, and the App Router offers no way to stop them; history tricks
-that re-push the entry break the back stack. A dirty form there is lost
-silently. Also outside the guard: code calling `next/navigation`'s router
-directly - the auth and role guards (they only redirect a signed-out or
-wrong-role user, whose save could not succeed), login, email verification,
-merchant sign-up and the forgot-password form, none of which holds a guarded
-form. A guarded page must navigate through `@/i18n/routing`. **Enforced** (what
-is held): `lib/__tests__/unsaved-changes.test.ts` (links, reload, the store),
+**E52. Unsaved changes: Back / Forward is held only where the browser can cancel
+it.** `ACCEPTED 2026-11-02, narrowed the same day` Web only. §15.6 holds links,
+router calls, the language switcher, reload and tab close. The browser's Back
+and Forward inside the app are held through the Navigation API: its `navigate`
+event fires before the URL changes, and cancelling it leaves the App Router on
+the page it shows. Chromium (Chrome, Edge) cancels a traversal, both
+`history.back()` and the toolbar button after the user has typed (Playwright's
+Chromium, 2026-11-02); MDN still calls cancelling a traversal unimplemented, and
+Firefox and Safari were not tried, so there Back and Forward are not held and a
+dirty form is lost silently. Chromium also refuses a second cancel with no user
+action in between: that step goes ahead. Rejected: re-pushing a sentinel history
+entry, which works everywhere but leaves a duplicate entry that makes a later
+Back do nothing, and clears Forward history as soon as a form turns dirty. Also
+outside the guard: code calling `next/navigation`'s router directly - the auth
+and role guards (they only redirect a signed-out or wrong-role user, whose save
+could not succeed), login, email verification, accepting an invitation, merchant
+sign-up, the subscription success page, the forgot-password form and
+`use-sales-period`, none of which holds a guarded form. A guarded page must
+navigate through `@/i18n/routing`. **Enforced** (what is held):
+`lib/__tests__/unsaved-changes.test.ts` (links, reload, the store),
 `i18n/__tests__/routing-unsaved-changes.test.tsx` (router calls),
 `hooks/__tests__/use-auth-broadcast.test.tsx` (sign-out),
-`components/__tests__/language-switcher.test.tsx`; nothing for what is not.
+`components/__tests__/language-switcher.test.tsx`,
+`apps/web/tests/visual/unsaved-changes.spec.ts` (Back / Forward in Chromium,
+production build); nothing for what is not.
 
 ## 20. Governance Rule
 

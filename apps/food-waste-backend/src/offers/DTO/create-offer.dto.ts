@@ -60,8 +60,16 @@ function getRawObjectValue(params: TransformFnParams): unknown {
   return source[key];
 }
 
-function parseBooleanValue(params: TransformFnParams): boolean {
+/**
+ * Absent stays absent: the transform can run on its own output (`QueryBoolean`).
+ * An explicit `null` still means `false`, so a PATCH sending it clears the flag.
+ */
+function parseBooleanValue(params: TransformFnParams): boolean | undefined {
   const rawValue = getRawObjectValue(params) ?? getTransformValue(params);
+
+  if (rawValue === undefined) {
+    return undefined;
+  }
 
   if (typeof rawValue === 'boolean') {
     return rawValue;

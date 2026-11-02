@@ -1,8 +1,9 @@
 import type { SearchEstablishmentsInput } from '@foodwaste/shared';
-import { Type, Transform } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { IsOptional, IsEnum, IsString, IsNumber, Min, Max } from 'class-validator';
 
 import { EstablishmentType, EstablishmentStatus } from '../schemas/establishment.schema';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export class SearchEstablishmentsDto implements SearchEstablishmentsInput {
   @IsOptional()
@@ -58,10 +59,10 @@ export class SearchEstablishmentsDto implements SearchEstablishmentsInput {
   minRating?: number | undefined;
 
   @IsOptional()
-  @Transform(({ value }) => (value === undefined || value === null ? undefined : value === 'true'))
+  @QueryBoolean()
   isVerified?: boolean | undefined;
 
   @IsOptional()
-  @Transform(({ value }) => (value === undefined || value === null ? undefined : value === 'true'))
+  @QueryBoolean()
   acceptsReservations?: boolean | undefined;
 }

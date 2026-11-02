@@ -1345,6 +1345,54 @@ In build order; each lists what it depends on.
   over another tab after "Keep editing" or a failed save: it is the admin's open
   form and closes only on their answer. `AppLaunchModal` moved its close button
   to the logical `end-lg`, which the dialog's new `end-4` needs in Arabic.
+- 2026-11-02, follow-ups to the unsaved-changes work. Back / Forward is now held
+  where the browser can cancel a traversal: the Navigation API's `navigate`
+  event (Chromium cancels one, checked in Playwright's Chromium for both
+  `history.back()` and a toolbar Back after typing; MDN calls it unimplemented,
+  Firefox and Safari untried, so they stay unheld, §19-E52 narrowed). Rejected:
+  a sentinel history entry (works everywhere, but a confirmed link leaves a
+  duplicate entry that makes a later Back do nothing, and it clears Forward
+  history the moment a form turns dirty). A form saved or undone while the
+  question is open now lets the waiting navigation go ahead
+  (`release(id, 'clean')`); a form that unmounts still drops it (`'gone'`): the
+  hook tells them apart by an unmount marker whose cleanup React runs before the
+  hold's. The two Dialogs became one: `@foodwaste/ui` carries the logical
+  placement (`end-4`, `sm:gap-sm`, `sm:text-start`, `closeDisabled`,
+  `closeLabel`) and `apps/web/src/components/ui/dialog.tsx` re-exports it, so
+  the 21 web imports stay as they are (open question 45).
+- 2026-11-02, outside this plan, found from an owner report: the admin offer
+  list hid every featured offer ("Active offers: 1" in the stats, no row under
+  Active or All statuses). Both ValidationPipes run on a route with
+  `@Query(strictValidation())` (the global one first; the comment saying the
+  route's pipe replaces it is wrong), so every `@Transform` sees its own output.
+  `featured`'s `value === 'true' || value === true` turned the `undefined` the
+  first pass left into `false` ("featured excluded"); the public searches'
+  `value === 'true'` turned a real `true` into `false` (`isFeatured`,
+  `isVerified`, `acceptsReservations`, inverted filters). Every query boolean
+  now goes through one `@QueryBoolean()` (`common/decorators`), and
+  `test/security/transform-idempotence.spec.ts` runs every `@Transform` in `src`
+  on its own output. Rejected: dropping the per-route pipe (it carries the
+  stricter options those routes chose; removing it is its own change, open
+  question 46).
+- 2026-11-02, after the edge-case and verification lenses on those two entries:
+  `@QueryBoolean()` now applies `@IsBoolean()` itself. Four fields had none
+  (`includeDetails`, `isVerified`, `acceptsReservations`, `isFeatured`), so
+  `?isFeatured=maybe`, once read as `false`, reached the services as a truthy
+  string; it is now a 400. The spec finds every query boolean by its transform,
+  holds the list (dropping the decorator from a field fails it) and drives each
+  through both pipes. `parseBooleanValue` (offer body) keeps an explicit `null`
+  as `false`, so a PATCH sending it still clears the flag; only an absent value
+  stays absent. The wording dialog lets the page go as clean before it closes on
+  a successful save, so a navigation asked during the save goes ahead instead of
+  being dropped with the unmounted form. A confirmed step resets the guard's
+  "leaving" only when it lands back on the page it left, not while Next.js
+  renders another page. Kept as they are: a Back pressed while the question is
+  open replaces the navigation it was asking about (the latest request wins, as
+  a link click already does), and a draft dropped by the stale-version refusal
+  lets a waiting navigation go ahead (the user asked to leave, and the draft is
+  gone either way). Not covered by any automated run: the Playwright specs
+  (`test:visual`, local only), which are the only check on the dialog's logical
+  placement and on Back / Forward in a real browser.
 
 ## Open questions
 
@@ -1517,8 +1565,15 @@ In build order; each lists what it depends on.
     and the literal `OFFER_NOT_FOUND`; an unknown rule falls back to "other",
     but nothing catches the drift. Move both to `@foodwaste/shared` with a
     backend spec, per the error-code chain.
-45. Plan 3 (non-blocking): `@foodwaste/ui`'s `DialogFooter` (used by
-    `drivers/cash`) still spaces its buttons with `sm:space-x-2`, which has no
-    gap in Arabic; the web's own `DialogFooter` now uses `sm:gap-sm`. Two dialog
-    footers exist; one should be the source. A `packages/` change runs the whole
-    CI, so it is left for its own change.
+45. RESOLVED 2026-11-02 (Decisions, follow-ups entry). Plan 3 (non-blocking):
+    `@foodwaste/ui`'s `DialogFooter` (used by `drivers/cash`) still spaces its
+    buttons with `sm:space-x-2`, which has no gap in Arabic; the web's own
+    `DialogFooter` now uses `sm:gap-sm`. Two dialog footers exist; one should be
+    the source. A `packages/` change runs the whole CI, so it is left for its
+    own change.
+46. Non-blocking, backend: every route with `@Query(strictValidation())` (or
+    `lenientValidation()`) validates twice, because the global pipe runs first.
+    `lenientValidation()` is probably ineffective: the global pipe already
+    refused unknown params with `forbidNonWhitelisted`. Decide whether the
+    per-route pipes stay (the comment in `common/pipes/validation-pipes.ts` now
+    says what happens).

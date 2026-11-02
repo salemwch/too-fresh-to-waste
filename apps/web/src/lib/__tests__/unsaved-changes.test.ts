@@ -110,6 +110,21 @@ describe('a navigation through the guard', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it('a confirmed Back that reaches another page asks nothing more while that page renders', () => {
+    hold('rules');
+    unsavedChanges.leave(jest.fn());
+    unsavedChanges.confirm();
+    window.history.pushState({}, '', '/en/admin/users');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+    const next = jest.fn();
+    unsavedChanges.leave(next, '/en/admin/orders');
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
   it('when the last form lets go, a waiting navigation is dropped, never run without an answer', () => {
     hold('rules');
     const go = jest.fn();
@@ -216,5 +231,117 @@ describe('a link click', () => {
     const { anchor, reached } = link('/en/admin/users');
     click(anchor);
     expect(reached).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a form saved or undone while the question is open', () => {
+  it('lets the waiting navigation go ahead: nothing is lost now', () => {
+    hold('rules');
+    const go = jest.fn();
+    unsavedChanges.leave(go, '/en/admin/users');
+    held.splice(0);
+    unsavedChanges.release('rules', 'clean');
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(unsavedChanges.getSnapshot()).toEqual({ top: null, pending: false });
+  });
+
+  it('while another form is still dirty, the question stays, on that form', () => {
+    hold('rules');
+    hold('wording');
+    const go = jest.fn();
+    unsavedChanges.leave(go, '/en/admin/users');
+    held.splice(held.indexOf('wording'), 1);
+    unsavedChanges.release('wording', 'clean');
+    expect(go).not.toHaveBeenCalled();
+    expect(unsavedChanges.getSnapshot()).toEqual({ top: 'rules', pending: true });
+  });
+
+  it('with nothing waiting, runs nothing', () => {
+    hold('rules');
+    held.splice(0);
+    unsavedChanges.release('rules', 'clean');
+    expect(unsavedChanges.getSnapshot()).toEqual({ top: null, pending: false });
+  });
+});
+
+describe("the browser's Back / Forward (Navigation API)", () => {
+  type Step = { committed: Promise<unknown>; finished: Promise<unknown> };
+  const navigation = Object.assign(new EventTarget(), {
+    traverseTo: jest.fn((): Step => ({
+      committed: Promise.resolve(),
+      finished: Promise.resolve(),
+    })),
+  });
+
+  beforeAll(() => {
+    Object.defineProperty(window, 'navigation', { value: navigation, configurable: true });
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(window, 'navigation');
+  });
+  beforeEach(() => navigation.traverseTo.mockClear());
+
+  /** What the browser fires before a Back / Forward moves the page; true when it went ahead. */
+  const step = (
+    url: string,
+    { type = 'traverse', cancelable = true }: { type?: string; cancelable?: boolean } = {},
+  ) => {
+    const event = Object.assign(new Event('navigate', { cancelable }), {
+      navigationType: type,
+      destination: { key: 'entry-before', url: new URL(url, window.location.href).href },
+    });
+    navigation.dispatchEvent(event);
+    return !event.defaultPrevented;
+  };
+
+  it('to another page is stopped, and taken to the same entry on "Discard and leave"', () => {
+    hold('rules');
+    expect(step('/en/admin/users')).toBe(false);
+    expect(unsavedChanges.getSnapshot().pending).toBe(true);
+    expect(navigation.traverseTo).not.toHaveBeenCalled();
+
+    unsavedChanges.confirm();
+    expect(navigation.traverseTo).toHaveBeenCalledWith('entry-before');
+    // The traversal it starts is not asked about again.
+    expect(step('/en/admin/users')).toBe(true);
+  });
+
+  it('is dropped on "Keep editing": the page stays where it is', () => {
+    hold('rules');
+    step('/en/admin/users');
+    unsavedChanges.cancel();
+    unsavedChanges.confirm();
+    expect(navigation.traverseTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing holds the page', false, '/en/admin/users', {}],
+    ['it stays on this page (another tab of it)', true, '/en/admin/notifications?tab=x', {}],
+    ['the browser will not let it be cancelled', true, '/en/admin/users', { cancelable: false }],
+    ['it is a push, not a step through history', true, '/en/admin/users', { type: 'push' }],
+    ['it is a reload (beforeunload asks)', true, '/en/admin/notifications', { type: 'reload' }],
+  ])('goes ahead when %s', (_, held_, url, init) => {
+    if (held_) hold('rules');
+    expect(step(url, init)).toBe(true);
+    expect(unsavedChanges.getSnapshot().pending).toBe(false);
+  });
+
+  it('an interrupted traversal leaves the dirty form held again', async () => {
+    navigation.traverseTo.mockReturnValueOnce({
+      committed: Promise.reject(new Error('AbortError')),
+      finished: Promise.reject(new Error('AbortError')),
+    });
+    hold('rules');
+    step('/en/admin/users');
+    unsavedChanges.confirm();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(step('/en/admin/users')).toBe(false);
+  });
+
+  it('stops listening once the last form lets go', () => {
+    hold('rules');
+    held.splice(0).forEach(id => unsavedChanges.release(id));
+    expect(step('/en/admin/users')).toBe(true);
   });
 });

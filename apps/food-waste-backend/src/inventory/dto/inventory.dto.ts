@@ -9,7 +9,7 @@ import type {
   AcknowledgeAlertInput,
 } from '@foodwaste/shared';
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsOptional,
   IsString,
@@ -24,6 +24,7 @@ import {
 } from 'class-validator';
 
 import { InventoryStatus, StockUpdateReason } from '../schemas/inventory-item.schema';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export class CreateInventoryItemDto implements CreateInventoryItemInput {
   @ApiProperty()
@@ -274,14 +275,12 @@ export class InventoryFiltersDto implements InventoryFiltersInput {
 
   @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true')
+  @QueryBoolean()
   lowStock?: boolean | undefined;
 
   @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true')
+  @QueryBoolean()
   expiringSoon?: boolean | undefined;
 
   @ApiProperty({ type: Number, required: false })

@@ -10,7 +10,7 @@ import type {
   TrendsFiltersInput,
 } from '@foodwaste/shared';
 import { ApiProperty, PickType } from '@nestjs/swagger';
-import { Type, Transform } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsOptional,
@@ -29,18 +29,7 @@ import {
 import { EstablishmentType } from '../../common/enums';
 import { ListVisibility } from '../schemas/favorite-list.schema';
 import { FavoriteType } from '../schemas/favorite.schema';
-
-function parseBooleanQueryValue(value: unknown): unknown {
-  // Handle string boolean conversion from query params
-  if (value === 'true' || value === '1') {
-    return true;
-  }
-  if (value === 'false' || value === '0') {
-    return false;
-  }
-
-  return value;
-}
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 /**
  * Optional, but never null. `@IsOptional()` skips the checks for `null` as
@@ -203,8 +192,7 @@ export class FavoritesFilterDto implements FavoritesFilterInput {
 
   @ApiProperty({ type: Boolean, required: false, default: true })
   @IsOptional()
-  @Transform(({ value }) => parseBooleanQueryValue(value))
-  @IsBoolean()
+  @QueryBoolean()
   isActive?: boolean | undefined;
 
   @ApiProperty({ required: false, default: 1 })

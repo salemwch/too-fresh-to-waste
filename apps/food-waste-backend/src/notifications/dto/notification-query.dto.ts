@@ -1,15 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
-import {
-  IsOptional,
-  IsString,
-  IsEnum,
-  IsBoolean,
-  IsNumber,
-  Min,
-  Max,
-  IsDateString,
-} from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsOptional, IsString, IsEnum, IsNumber, Min, Max, IsDateString } from 'class-validator';
 
 import {
   NotificationType,
@@ -17,6 +8,7 @@ import {
   NotificationChannel,
   NotificationPriority,
 } from '../types/notification.types';
+import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
 
 export class GetNotificationsQueryDto {
   @ApiPropertyOptional({
@@ -41,8 +33,7 @@ export class GetNotificationsQueryDto {
 
   @ApiPropertyOptional({ description: 'Only return unread notifications', default: false })
   @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
+  @QueryBoolean()
   unreadOnly?: boolean = false;
 
   @ApiPropertyOptional({ enum: NotificationType, description: 'Filter by notification type' })
