@@ -44,6 +44,18 @@ const projectRoot = __dirname;
  */
 const cacheDirectory = path.resolve(projectRoot, '.metro-cache');
 
+/** Where this app's native builds write, relative to projectRoot. Never resolved from. */
+const APP_BUILD_DIRS = ['build', 'android/build', 'android/app/build', 'ios/build'];
+
+/** Everything under an absolute folder, whichever separator the path uses. */
+function folderPattern(absoluteDir) {
+  const source = absoluteDir
+    .split(/[/\\]/)
+    .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[/\\\\]');
+  return new RegExp(`^${source}[/\\\\]`);
+}
+
 // ============================================================================
 // PERFORMANCE CONFIGURATION
 // ============================================================================
@@ -382,22 +394,27 @@ const config = {
      *
      * Performance Impact: ~5-10% faster module resolution
      */
+    // Every separator is [/\\]: a pattern written with `\/` only matches on
+    // macOS and Linux, so it behaves differently there than on Windows.
     blockList: [
       // Ignore git worktrees — they duplicate root package.json causing Haste collisions
       /[/\\]\.worktrees[/\\]/,
-      // Ignore build artifacts (scoped to project — not node_modules which use dist/)
-      /\/build\//,
-      /\.expo\//,
+      // This app's own build output only. A bare /build/ also matched every
+      // node_modules/<pkg>/build/ (@sentry/react, @tanstack/*, socket.io-client
+      // ship their code there): on Linux the release bundle could not resolve
+      // them, while Windows paths never matched (2026-11-03).
+      ...APP_BUILD_DIRS.map(dir => folderPattern(path.resolve(projectRoot, dir))),
+      /[/\\]\.expo[/\\]/,
       // Ignore test files (not needed in bundle)
-      /\/__tests__\//,
-      /\/__mocks__\//,
+      /[/\\]__tests__[/\\]/,
+      /[/\\]__mocks__[/\\]/,
       /\.test\.(js|jsx|ts|tsx)$/,
       /\.spec\.(js|jsx|ts|tsx)$/,
       // Ignore editor configs
-      /\.vscode\//,
-      /\.idea\//,
+      /[/\\]\.vscode[/\\]/,
+      /[/\\]\.idea[/\\]/,
       // Ignore documentation
-      /\/docs\//,
+      /[/\\]docs[/\\]/,
       /\.md$/,
     ],
   },
