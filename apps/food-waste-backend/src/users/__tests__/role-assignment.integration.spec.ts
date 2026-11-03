@@ -289,7 +289,16 @@ describe('Role assignment - public registration and self-service cannot grant pr
         { provide: PasswordHistoryService, useValue: sideChannel() },
         { provide: SmsNotificationService, useValue: sideChannel() },
         { provide: EventBusService, useValue: sideChannel() },
-        { provide: AuthSecurityService, useValue: sideChannel() },
+        {
+          provide: AuthSecurityService,
+          // Login reads the attempt-limit verdict; the limit is not under test here.
+          useValue: sideChannel({
+            checkLoginAttempts: async () => {
+              const verdict = await Promise.resolve({ allowed: true });
+              return verdict;
+            },
+          }),
+        },
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
         { provide: MfaService, useValue: sideChannel() },
@@ -429,6 +438,118 @@ describe('Role assignment - public registration and self-service cannot grant pr
       );
       expect(attempt.status).toBe(403);
       expect((await stored(victim.email))?.status).toBe(UserStatus.ACTIVE);
+    });
+
+    // `{ emailVerificationToken: undefined }` was a Mongoose no-op, so the used
+    // token's hash and expiry stayed on the account after verification.
+    it('verifying removes the link token from the account, and the link cannot be used again', async () => {
+      const { status, email } = await register({});
+      expect(status).toBe(201);
+      const token = await mailFor(email);
+      expect(token).toBeDefined();
+
+      const first = await call('POST', '/auth/verify-email', { token });
+      expect(first.status).toBe(200);
+
+      const raw = await userModel.collection.findOne({ email });
+      expect(raw).not.toBeNull();
+      expect(raw).not.toHaveProperty('emailVerificationToken');
+      expect(raw).not.toHaveProperty('emailVerificationExpires');
+      expect(raw?.['isEmailVerified']).toBe(true);
+
+      const second = await call('POST', '/auth/verify-email', { token });
+      expect(second.status).toBe(400);
+      expect(second.body['tokens']).toBeUndefined();
+    });
+
+    // The link was read, then written unconditionally: every request that read
+    // it before the first write landed verified again and got its own sessions.
+    it('two simultaneous verifications of one link issue at most one token pair', async () => {
+      const { status, email } = await register({});
+      expect(status).toBe(201);
+      const token = await mailFor(email);
+      expect(token).toBeDefined();
+      const id = String((await stored(email))?._id);
+
+      const replies = await Promise.all([
+        call('POST', '/auth/verify-email', { token }),
+        call('POST', '/auth/verify-email', { token }),
+      ]);
+
+      const won = replies.filter(r => r.status === 200);
+      const lost = replies.filter(r => r.status !== 200);
+      expect(won).toHaveLength(1);
+      expect(won[0]?.body['tokens']).toEqual(
+        expect.objectContaining({ accessToken: expect.any(String) }),
+      );
+      // The status the verification wrote, not the PENDING read before it.
+      expect((won[0]?.body['user'] as Json | undefined)?.['status']).toBe(UserStatus.ACTIVE);
+      // The loser reads exactly as a link that was already used.
+      expect(lost).toHaveLength(1);
+      expect(lost[0]?.status).toBe(400);
+      expect(lost[0]?.body['code']).toBe('VERIFICATION_TOKEN_INVALID');
+      expect(lost[0]?.body['tokens']).toBeUndefined();
+      expect(await refreshTokenModel.countDocuments({ userId: id })).toBe(1);
+      const doc = await stored(email);
+      expect(doc?.status).toBe(UserStatus.ACTIVE);
+      expect(doc?.isEmailVerified).toBe(true);
+    });
+
+    // Verifying used to write `status: ACTIVE` whatever the account held, so an
+    // unverified account an admin had suspended or blocked was revived by its
+    // outstanding link and signed in.
+    it.each([
+      [UserStatus.SUSPENDED, 'ACCOUNT_SUSPENDED'],
+      [UserStatus.BLOCKED, 'ACCOUNT_INACTIVE'],
+    ])(
+      'an unverified %s account is verified but keeps its status, and gets no session',
+      async (accountStatus, code) => {
+        const { status, email } = await register({});
+        expect(status).toBe(201);
+        const token = await mailFor(email);
+        expect(token).toBeDefined();
+        await userModel.updateOne({ email }, { $set: { status: accountStatus } }).exec();
+        const id = String((await stored(email))?._id);
+
+        const reply = await call('POST', '/auth/verify-email', { token });
+
+        // The same answer login gives a proven owner of an account in that state.
+        expect(reply.status).toBe(401);
+        expect(reply.body['code']).toBe(code);
+        expect(reply.body['details']).toEqual({ type: code });
+        expect(reply.body['tokens']).toBeUndefined();
+        expect(await refreshTokenModel.countDocuments({ userId: id })).toBe(0);
+        const raw = await userModel.collection.findOne({ email });
+        expect(raw?.['status']).toBe(accountStatus);
+        expect(raw?.['isEmailVerified']).toBe(true);
+        expect(raw).not.toHaveProperty('emailVerificationToken');
+        expect(raw).not.toHaveProperty('emailVerificationExpires');
+
+        const login = await call('POST', '/auth/login', { email, password: PASSWORD });
+        expect(login.status).toBe(401);
+        expect(login.body).toEqual(reply.body);
+      },
+    );
+
+    // The write is conditional on the token, not only on the account being
+    // unverified: a link replaced since it was read (a newer one was asked
+    // for) verifies nothing. The window between read and write cannot be hit
+    // over HTTP on demand, so this drives the write itself.
+    it('the verification write matches only the link token the account still holds', async () => {
+      const { status, email } = await register({});
+      expect(status).toBe(201);
+      const token = await mailFor(email);
+      expect(token).toBeDefined();
+      const id = String((await stored(email))?._id);
+
+      expect(await usersService.verifyEmail(id, `${String(token)}-replaced`)).toBeNull();
+      const untouched = await stored(email);
+      expect(untouched?.isEmailVerified).toBe(false);
+      expect(untouched?.status).toBe(UserStatus.PENDING);
+      expect(untouched?.emailVerificationToken).toEqual(expect.any(String));
+
+      expect(await usersService.verifyEmail(id, String(token))).toBe(UserStatus.ACTIVE);
+      expect(await usersService.verifyEmail(id, String(token))).toBeNull();
     });
   });
 

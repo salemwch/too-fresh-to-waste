@@ -2,6 +2,9 @@ import { HighlighterMark } from '@/components/handdrawn';
 
 import type { ReactNode } from 'react';
 
+/** The size of the app screenshots the posts show (public/images/buy-screen-onoarding). */
+const BLOG_SCREENSHOT = { width: 560, height: 1100 } as const;
+
 /**
  * How the blog renders MDX: one element map for every post. Its own module so
  * a test can compile real posts with exactly what the page uses; a page file
@@ -56,27 +59,45 @@ export const mdxComponents = {
   em: (props: React.HTMLAttributes<HTMLElement>) => (
     <em className='italic text-brand-deep/70' {...props} />
   ),
+  // The rule takes the light-ground accent, brand green (§2.2): coral is never
+  // decoration. The words are 75% ink, 4.86 on the cream page; 65% was 3.75.
   blockquote: (props: React.HTMLAttributes<HTMLQuoteElement>) => (
     <blockquote
-      className='border-s-2 border-brand-coral ps-xl my-2xl text-brand-deep/65 italic text-[15px] leading-relaxed'
+      className='border-s-2 border-brand-green ps-xl my-2xl text-brand-deep/75 italic text-[15px] leading-relaxed'
       {...props}
     />
   ),
   hr: () => <hr className='border-brand-deep/10 my-6xl' />,
-  img: (props: React.ImgHTMLAttributes<HTMLImageElement>) => (
-    <span className='block my-4xl text-center'>
-      <img
-        {...props}
-        alt={props.alt ?? ''}
-        className='inline-block max-h-[520px] w-auto rounded-2xl shadow-xl'
-      />
-      {props.alt && (
-        <span className='block mt-sm text-[11px] uppercase tracking-wider text-brand-deep/35'>
-          {props.alt}
-        </span>
-      )}
-    </span>
-  ),
+  /**
+   * The width/height attributes give the browser the image's ratio before the
+   * file arrives, so the text under it does not jump: the post's own size
+   * when it gives both, otherwise the app screenshots' 560 x 1100 (most post
+   * images), as a pair so the ratio is never half guessed. `h-auto` lets that
+   * ratio, then the file's own, set the height: a landscape image is as tall
+   * as it is, not a mostly empty fixed box. `max-h-[520px]` keeps a tall
+   * screenshot to a screen's worth, its width following.
+   * A plain <img>, not next/image: MDX gives a bare src with no dimensions,
+   * and a post may point at a host next.config does not allow.
+   */
+  img: ({ width, height, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => {
+    const size = width !== undefined && height !== undefined ? { width, height } : BLOG_SCREENSHOT;
+    return (
+      <span className='block my-4xl text-center'>
+        {/* eslint-disable-next-line @next/next/no-img-element -- see the comment above */}
+        <img
+          {...props}
+          width={size.width}
+          height={size.height}
+          loading='lazy'
+          decoding='async'
+          alt={props.alt ?? ''}
+          className='inline-block h-auto w-auto max-w-full max-h-[520px] object-contain rounded-2xl shadow-xl'
+        />
+        {/* The Caption role (§3.4), in 75% ink: 4.86 on the cream page. */}
+        {props.alt && <span className='block mt-sm text-sm text-brand-deep/75'>{props.alt}</span>}
+      </span>
+    );
+  },
   table: (props: React.HTMLAttributes<HTMLTableElement>) => (
     <div className='overflow-x-auto my-2xl'>
       <table className='w-full text-sm border-collapse' {...props} />

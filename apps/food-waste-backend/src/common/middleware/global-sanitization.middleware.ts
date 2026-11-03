@@ -12,7 +12,7 @@ import { SanitizationUtil } from '../utils/sanitization.util';
  * one must escape it on output, and the field must never be rendered as HTML.
  * Today:
  * - careers `letter`: escaped in the team notification email
- *   (CareersService.escapeHtml), plain in its text part, not shown in any UI.
+ *   (common/utils/escape-html.util), plain in its text part, not shown in any UI.
  *
  * Top-level string fields only. Keys are still checked, and every other field
  * of the request is sanitized as usual.

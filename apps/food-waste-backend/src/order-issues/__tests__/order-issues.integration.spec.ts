@@ -63,12 +63,8 @@ import {
   SupportCaseMailerService,
   supportEmailRetryDelayMs,
 } from '../support-case-mailer.service';
-import {
-  CONSUMER_EMAIL_UNAVAILABLE,
-  escapeHtml,
-  NO_REPLY_NOTE,
-  REPLY_NOTE,
-} from '../support-email.template';
+import { escapeHtml } from '../../common/utils/escape-html.util';
+import { CONSUMER_EMAIL_UNAVAILABLE, NO_REPLY_NOTE, REPLY_NOTE } from '../support-email.template';
 
 const MONGO_URI = requireMongoTestUri();
 const HOUR = 60 * 60 * 1000;

@@ -199,12 +199,12 @@ export default function Footer() {
               <h3 className='text-white font-semibold text-sm sm:text-base mb-sm sm:mb-md'>
                 {section.title}
               </h3>
-              <ul className='space-y-xs'>
+              <ul className='space-y-sm'>
                 {section.links.map(link => (
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className='hover:text-white text-white/70 text-xs sm:text-sm font-normal transition-colors inline-flex items-center py-xxs'
+                      className='hover:text-white text-white/70 text-sm font-normal transition-colors inline-flex min-h-6 items-center py-xs'
                     >
                       {link.label}
                     </Link>
@@ -215,7 +215,7 @@ export default function Footer() {
                     <button
                       type='button'
                       onClick={openConsentPreferences}
-                      className='hover:text-white text-white/70 text-xs sm:text-sm font-normal transition-colors inline-flex items-center py-xxs text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-500 rounded-sm'
+                      className='hover:text-white text-white/70 text-sm font-normal transition-colors inline-flex min-h-6 items-center py-xs text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-500 rounded-sm'
                     >
                       {t('sections.legal.cookieSettings')}
                     </button>
@@ -294,12 +294,12 @@ export default function Footer() {
         >
           {t('sections.cities.title')}
         </h3>
-        <ul className='flex flex-wrap gap-x-lg gap-y-xs'>
+        <ul className='flex flex-wrap gap-x-lg gap-y-sm'>
           {cityNav.map(city => (
             <li key={city.slug}>
               <Link
                 href={`/locations/${city.slug}`}
-                className='hover:text-white text-white/70 text-xs sm:text-sm font-normal transition-colors'
+                className='hover:text-white text-white/70 text-sm font-normal transition-colors inline-flex min-h-6 items-center py-xs'
               >
                 {city.label[locale] ?? city.label.en}
               </Link>
@@ -308,7 +308,7 @@ export default function Footer() {
           <li>
             <Link
               href='/locations'
-              className='hover:text-white text-white/70 text-xs sm:text-sm font-medium underline transition-colors'
+              className='hover:text-white text-white/70 text-sm font-medium underline transition-colors inline-flex min-h-6 items-center py-xs'
             >
               {t('sections.cities.all')}
             </Link>

@@ -79,9 +79,10 @@ export interface IUsersService {
   findOneWithTokens(id: string): Promise<User>;
 
   /**
-   * Verify user email address
+   * Verify user email address. Returns the status afterwards, or null when the
+   * link was already used or replaced (nothing written).
    */
-  verifyEmail(userId: string): Promise<void>;
+  verifyEmail(userId: string, token?: string): Promise<UserStatus | null>;
 
   /**
    * Update email verification token

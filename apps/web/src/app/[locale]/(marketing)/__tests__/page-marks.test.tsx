@@ -139,6 +139,29 @@ describe.each(['en', 'fr', 'ar'] as const)('page marks (%s)', locale => {
     expect(note?.closest('a, button')).toBeNull();
   });
 
+  it('/ names each hero phone in the reader’s language, and fetches only the lead one first', async () => {
+    const { container } = renderPage(locale, await HomePage(params(locale)));
+    const phones = Array.from(container.querySelectorAll('#hero img'));
+    const alts = m.hero.phoneAlt;
+
+    expect(phones.map(img => img.getAttribute('alt'))).toEqual([
+      alts.community,
+      alts.onboarding,
+      alts.home,
+    ]);
+    // The centre phone is the LCP image; the side ones must not compete with it.
+    expect(phones.map(img => img.getAttribute('fetchpriority'))).toEqual([null, 'high', null]);
+  });
+
+  it('/ leaves direction and the Arabic face to the document, not the hero', async () => {
+    const { container } = renderPage(locale, await HomePage(params(locale)));
+    const hero = container.querySelector('#hero');
+
+    // <html dir> comes from the locale layout; font-heading carries Noto Sans Arabic.
+    expect(hero).not.toHaveAttribute('dir');
+    expect(container.querySelector('#hero-heading')).toHaveClass('font-heading');
+  });
+
   it('/ shows the "yes, all of it" note at every width: beside the label from sm, under it on phones', async () => {
     const { container } = renderPage(locale, await HomePage(params(locale)));
     const notes = within(container)

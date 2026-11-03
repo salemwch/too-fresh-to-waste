@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
+import { escapeHtml, escapeHtmlWithBreaks } from '../common/utils/escape-html.util';
 import { EmailService } from '../email/email.service';
 
 import { CreateEnterpriseInquiryDto } from './dto/create-enterprise-inquiry.dto';
@@ -20,15 +21,25 @@ export class EnterpriseService {
   ) {}
 
   async createInquiry(dto: CreateEnterpriseInquiryDto): Promise<void> {
-    await this.inquiryModel.create(dto);
+    // IsOptional lets `null` through, and the schema default applies only to a
+    // missing path: store the coalesced phone, never the raw body's null.
+    const phone = dto.phone?.trim() ?? '';
+    await this.inquiryModel.create({ ...dto, phone });
     this.logger.log(`Enterprise inquiry from ${dto.email} (${dto.companyName})`);
 
-    this.sendNotification(dto).catch(err =>
+    this.sendNotification(dto, phone).catch(err =>
       this.logger.error(`Enterprise notification email failed for ${dto.email}:`, err),
     );
   }
 
-  private async sendNotification(dto: CreateEnterpriseInquiryDto): Promise<void> {
+  private async sendNotification(dto: CreateEnterpriseInquiryDto, phone: string): Promise<void> {
+    const safe = {
+      companyName: escapeHtml(dto.companyName),
+      name: escapeHtml(`${dto.firstName} ${dto.lastName}`),
+      email: escapeHtml(dto.email),
+      phone: escapeHtml(phone),
+      message: dto.message ? escapeHtmlWithBreaks(dto.message) : '',
+    };
     const html = `
       <!DOCTYPE html>
       <html>
@@ -40,18 +51,22 @@ export class EnterpriseService {
           </div>
           <div style="padding:32px;">
             <table style="width:100%;border-collapse:collapse;font-size:14px;">
-              <tr><td style="padding:8px 0;color:#666;width:140px;">Company</td><td style="padding:8px 0;font-weight:600;color:#1E4448;">${dto.companyName}</td></tr>
-              <tr><td style="padding:8px 0;color:#666;">Name</td><td style="padding:8px 0;font-weight:600;color:#1E4448;">${dto.firstName} ${dto.lastName}</td></tr>
-              <tr><td style="padding:8px 0;color:#666;">Email</td><td style="padding:8px 0;"><a href="mailto:${dto.email}" style="color:#F55449;">${dto.email}</a></td></tr>
-              <tr><td style="padding:8px 0;color:#666;">Phone</td><td style="padding:8px 0;font-weight:600;color:#1E4448;">${dto.phone}</td></tr>
+              <tr><td style="padding:8px 0;color:#666;width:140px;">Company</td><td style="padding:8px 0;font-weight:600;color:#1E4448;">${safe.companyName}</td></tr>
+              <tr><td style="padding:8px 0;color:#666;">Name</td><td style="padding:8px 0;font-weight:600;color:#1E4448;">${safe.name}</td></tr>
+              <tr><td style="padding:8px 0;color:#666;">Email</td><td style="padding:8px 0;"><a href="mailto:${safe.email}" style="color:#F55449;">${safe.email}</a></td></tr>
               ${
-                dto.message
-                  ? `<tr><td style="padding:8px 0;color:#666;vertical-align:top;">Message</td><td style="padding:8px 0;color:#444;">${dto.message}</td></tr>`
+                phone
+                  ? `<tr><td style="padding:8px 0;color:#666;">Phone</td><td style="padding:8px 0;font-weight:600;color:#1E4448;">${safe.phone}</td></tr>`
+                  : ''
+              }
+              ${
+                safe.message
+                  ? `<tr><td style="padding:8px 0;color:#666;vertical-align:top;">Message</td><td style="padding:8px 0;color:#444;">${safe.message}</td></tr>`
                   : ''
               }
             </table>
             <div style="margin-top:24px;padding:16px;background:#f9f3f0;border-radius:8px;">
-              <p style="margin:0;font-size:13px;color:#888;">Reply directly to <a href="mailto:${dto.email}" style="color:#F55449;">${dto.email}</a> or call <strong>${dto.phone}</strong> to follow up within 24 hours.</p>
+              <p style="margin:0;font-size:13px;color:#888;">Reply directly to <a href="mailto:${safe.email}" style="color:#F55449;">${safe.email}</a>${phone ? ` or call <strong>${safe.phone}</strong>` : ''} to follow up within 24 hours.</p>
             </div>
           </div>
         </div>
@@ -65,7 +80,7 @@ export class EnterpriseService {
       `Company: ${dto.companyName}`,
       `Name: ${dto.firstName} ${dto.lastName}`,
       `Email: ${dto.email}`,
-      `Phone: ${dto.phone}`,
+      phone ? `Phone: ${phone}` : '',
       dto.message ? `Message: ${dto.message}` : '',
       '',
       'Reply within 24 hours.',
@@ -75,7 +90,7 @@ export class EnterpriseService {
 
     await this.emailService.sendEmail({
       to: this.notifyEmail,
-      subject: `New enterprise inquiry — ${dto.companyName}`,
+      subject: `New enterprise inquiry - ${dto.companyName}`,
       html,
       text,
     });

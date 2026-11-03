@@ -147,6 +147,58 @@ rules:
       exclude:
         - "**/*.spec.ts"
 
+  # -------------------------------------- "cleared" secrets that stay -------
+  - id: wfa-mongoose-update-undefined-is-noop
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Mongoose deletes keys whose value is `undefined` from an update before it
+      reaches MongoDB, so this field is not cleared: it keeps its stored value.
+      That is how the email verification token, the phone code after the
+      five-attempt lockout and the pending TOTP secret all stayed valid
+      (2026-11-03). Remove the field with `$unset: { field: 1 }`, or set an
+      explicit `null` when the schema means "no value". This sees a literal
+      `undefined` written in the update, or in an update object built earlier
+      in the same function; a value that is only undefined at runtime
+      (`x ? v : undefined`, an optional variable) is not seen, and the
+      real-MongoDB specs are the guard there. `replaceOne` /
+      `findOneAndReplace` are not checked on purpose: a key dropped from a
+      replacement is absent from the stored document, so it is cleared.
+    patterns:
+      - pattern-either:
+          - pattern: "$M.$UPD($F, {..., $K: undefined, ...}, ...)"
+          - pattern: "$M.$UPD($F, {..., $OP: {..., $K: undefined, ...}, ...}, ...)"
+          # The update object built in a variable first, then passed whole or
+          # under an operator (`{ $set: update }`, the old activateMfa shape).
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $U = {..., $K: undefined, ...};
+                      ...
+                  - pattern-inside: |
+                      $U = {..., $OP2: {..., $K: undefined, ...}, ...};
+                      ...
+                  - pattern-inside: |
+                      $U[$KEY] = undefined;
+                      ...
+                  - pattern-inside: |
+                      $U.$KEY = undefined;
+                      ...
+              - pattern-either:
+                  - pattern: $M.$UPD($F, $U, ...)
+                  - pattern: "$M.$UPD($F, {..., $OP: $U, ...}, ...)"
+      # bulkWrite is not listed: its single array argument never matched the
+      # two-argument shapes above.
+      - metavariable-regex:
+          metavariable: $UPD
+          regex: ^(findByIdAndUpdate|findOneAndUpdate|updateOne|updateMany)$
+    paths:
+      include:
+        - "apps/food-waste-backend/src/**/*.ts"
+        - "apps/food-waste-backend/scripts/**/*.ts"
+      exclude:
+        - "**/*.spec.ts"
+
   # ------------------------------------------------- malformed ids -> 500 ------
   - id: wfa-route-id-must-be-validated
     languages: [typescript]

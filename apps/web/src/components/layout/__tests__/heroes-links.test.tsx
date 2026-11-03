@@ -34,11 +34,6 @@ jest.mock('next/navigation', () => ({ usePathname: () => '/fr' }));
 
 const MESSAGES = { en, fr, ar } as const;
 
-// The header scrolls to the top on mount, which jsdom does not implement.
-beforeAll(() => {
-  Object.defineProperty(window, 'scrollTo', { configurable: true, value: jest.fn() });
-});
-
 const renderIn = (locale: keyof typeof MESSAGES, ui: ReactElement) =>
   render(
     <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
@@ -63,14 +58,14 @@ describe.each(['en', 'fr', 'ar'] as const)('the heroes wall link (%s)', locale =
     renderIn(locale, <Header />);
 
     // The mobile menu renders every menu's links; the desktop one only on hover.
-    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    fireEvent.click(screen.getByRole('button', { name: m.header.a11y.openMenu }));
     fireEvent.click(screen.getByRole('button', { name: m.header.nav.whyChooseUs }));
 
     const link = screen.getByRole('link', {
       name: m.header.dropdown.about.sections.aboutUs.links.heroes,
     });
     expect(link).toHaveAttribute('href', '/heroes');
-    const section = link.parentElement as HTMLElement;
+    const section = link.closest('ul')?.parentElement as HTMLElement;
     expect(within(section).getByText(m.header.dropdown.about.sections.aboutUs.title)).toBeTruthy();
   });
 });

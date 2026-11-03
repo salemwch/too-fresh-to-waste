@@ -223,6 +223,17 @@ const config: Config = {
           from: { transform: 'translateX(0)' },
           to: { transform: 'translateX(-50%)' },
         },
+        // Right to left the ticker's row hangs from the right edge, so it
+        // slides right by one copy instead (MarqueeTicker.tsx).
+        'marquee-fw-rtl': {
+          from: { transform: 'translateX(0)' },
+          to: { transform: 'translateX(50%)' },
+        },
+        // /parcless-bag's floating badge: a lift with a slight tilt.
+        'float-tilt': {
+          '0%, 100%': { transform: 'translateY(0) rotate(0deg)' },
+          '50%': { transform: 'translateY(-11px) rotate(4deg)' },
+        },
         rise: {
           from: { opacity: '0', transform: 'translateY(20px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
@@ -249,7 +260,10 @@ const config: Config = {
         },
       },
       animation: {
-        'marquee-fw': 'marquee-fw 40s linear infinite',
+        // A ticker may set its own pace with `--marquee-duration` (/parcless-bag: 22s).
+        'marquee-fw': 'marquee-fw var(--marquee-duration,40s) linear infinite',
+        'marquee-fw-rtl': 'marquee-fw-rtl var(--marquee-duration,40s) linear infinite',
+        'float-tilt': 'float-tilt 3s ease-in-out infinite',
         rise: 'rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both',
         // The reduced-motion stand-in for an entrance (DESIGN.md §8.3 rule 3:
         // opacity fades only), timed like the scroll reveal's (`slow`, 350ms).

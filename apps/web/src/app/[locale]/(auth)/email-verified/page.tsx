@@ -111,11 +111,12 @@ function EmailVerifiedInner() {
   }, [status, router, locale, setUser, setAuthenticated]);
 
   if (errored) {
+    // A <main> of its own, like the skeleton's: the (auth) layout draws none.
     return (
-      <div className='fixed inset-0 z-50 flex items-center justify-center bg-background px-lg'>
+      <main className='fixed inset-0 z-50 flex items-center justify-center bg-background px-lg'>
         <div className='w-full max-w-md rounded-2xl border border-border bg-card p-4xl text-center shadow-lg'>
           <div className='mx-auto mb-lg flex h-16 w-16 items-center justify-center rounded-full bg-red-100'>
-            <CircleX className='h-8 w-8 text-red-600' />
+            <CircleX className='h-8 w-8 text-red-600' aria-hidden='true' />
           </div>
           <h1 className='mb-sm text-2xl font-semibold text-foreground'>{t('verifyFailedTitle')}</h1>
           <p className='mb-2xl text-sm text-muted-foreground'>{t('verifyError')}</p>
@@ -126,7 +127,7 @@ function EmailVerifiedInner() {
             {t('backToLogin')}
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 

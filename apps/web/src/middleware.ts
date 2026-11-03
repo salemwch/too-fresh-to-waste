@@ -39,10 +39,8 @@ import { routing } from './i18n/routing';
 import { defaultLocale, type Locale, isValidLocale } from './i18n/config';
 import { apiProxyRequestHeaders } from './lib/api-proxy-headers';
 import { sendsBrotliBody } from './lib/content-encoding-guard';
+import { LOCALE_COOKIE } from './lib/locale-cookie';
 import { PROTECTED_PATH_PATTERNS, SESSION_HINT_COOKIE } from './lib/session-hint';
-
-// Cookie name for storing user's locale preference
-const LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
 
 // Must match COOKIE_NAMES in cookie-security.util.ts.
 // __Host- prefix is enforced by the browser in production (requires HTTPS + path=/).
@@ -219,7 +217,7 @@ export default async function middleware(request: NextRequest) {
 
   // If no locale in pathname, check cookie for user preference
   if (!pathnameHasLocale) {
-    const cookieLocale = request.cookies.get(LOCALE_COOKIE_NAME)?.value;
+    const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
 
     // If cookie exists and is valid, redirect to that locale (preserving query params)
     if (cookieLocale && isValidLocale(cookieLocale)) {
@@ -329,7 +327,7 @@ export default async function middleware(request: NextRequest) {
 
   // Ensure cookie is set to current locale
   if (response) {
-    response.cookies.set(LOCALE_COOKIE_NAME, currentLocale, {
+    response.cookies.set(LOCALE_COOKIE, currentLocale, {
       path: '/',
       maxAge: 365 * 24 * 60 * 60, // 1 year
       sameSite: 'lax',

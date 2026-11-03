@@ -988,6 +988,9 @@ importers:
       prettier:
         specifier: ^3.9.6
         version: 3.9.7
+      subset-font:
+        specifier: 2.7.0
+        version: 2.7.0
       tailwindcss:
         specifier: ^3.4.0
         version: 3.4.19(yaml@2.8.3)

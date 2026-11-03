@@ -4,7 +4,7 @@
  * inside the notice only, so the rest of the page prerenders
  * (`page.ssr.test.tsx`).
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { UserRole } from '@foodwaste/shared';
 
@@ -20,6 +20,9 @@ jest.mock('@/i18n/routing', () => ({
       {children}
     </a>
   ),
+  // The page's language switcher.
+  useRouter: () => ({ replace: jest.fn() }),
+  usePathname: () => '/login',
 }));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
@@ -93,6 +96,27 @@ describe('after a successful sign-in', () => {
     await waitFor(() => expect(navigatedTo).toBe(destination));
   });
 
+  it('stays busy until the page is replaced, so the form cannot be sent twice', async () => {
+    openAt('');
+    login.mockResolvedValue({ user: { role: UserRole.CONSUMER } });
+    renderPage();
+
+    await signIn();
+
+    await waitFor(() => expect(navigatedTo).toBe('/en'));
+    // The hard navigation takes a moment to unload the page: still submitting.
+    expect(screen.getByRole('button', { name: en.auth.loginButton })).toBeDisabled();
+    expect(screen.getByLabelText(/email/i)).toBeDisabled();
+
+    // Back restores this page from the back/forward cache: usable again.
+    const restored = new Event('pageshow');
+    Object.defineProperty(restored, 'persisted', { value: true });
+    act(() => {
+      window.dispatchEvent(restored);
+    });
+    expect(screen.getByRole('button', { name: en.auth.loginButton })).toBeEnabled();
+  });
+
   it('goes back to the page that sent them, query and all', async () => {
     openAt(`?callbackUrl=${encodeURIComponent('/en/merchant/orders?status=pending')}`);
     login.mockResolvedValue({ user: { role: UserRole.MERCHANT } });
@@ -155,5 +179,70 @@ describe('the notice from the URL', () => {
 
     expect(await screen.findByText(en.auth.networkError)).toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('a failed sign-in, for keyboard and screen-reader users', () => {
+  const rejected = (status: number, data: unknown) =>
+    Object.assign(new Error('rejected'), { response: { status, data } });
+
+  it('announces the message, focuses it, and marks both fields when the credentials are refused', async () => {
+    openAt('');
+    login.mockRejectedValue(
+      rejected(401, { code: 'INVALID_CREDENTIALS', message: 'Email ou mot de passe incorrect.' }),
+    );
+    renderPage();
+
+    await signIn();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Email ou mot de passe incorrect.');
+    await waitFor(() => expect(alert).toHaveFocus());
+    for (const input of [
+      screen.getByLabelText(/email/i),
+      screen.getByLabelText(/password/i, { selector: 'input' }),
+    ]) {
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAttribute('aria-describedby', alert.id);
+    }
+  });
+
+  it('a network failure is not the fields’ fault: announced and focused, fields left valid', async () => {
+    openAt('');
+    login.mockRejectedValue(new Error('offline'));
+    renderPage();
+
+    await signIn();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(en.auth.networkError);
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(screen.getByLabelText(/email/i)).not.toHaveAttribute('aria-invalid');
+  });
+});
+
+describe('the page controls', () => {
+  it('the password toggle is reachable, pressed when shown, and named in the page language', () => {
+    openAt('');
+    renderPage();
+    const toggle = screen.getByRole('button', { name: en.common.showPassword });
+    const input = screen.getByLabelText(/password/i, { selector: 'input' });
+
+    expect(toggle).not.toHaveAttribute('tabindex');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(input).toHaveAttribute('type', 'text');
+  });
+
+  it('carries its own language switcher and a translated way home', () => {
+    openAt('');
+    renderPage();
+    expect(
+      screen.getByRole('button', {
+        name: en.languageSwitcher.trigger.replace('{language}', 'English'),
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: en.auth.goHome })).toHaveAttribute('href', '/');
   });
 });

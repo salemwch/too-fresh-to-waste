@@ -132,6 +132,18 @@ export type LogoutTarget =
  */
 const MAILABLE_STATUSES: ReadonlySet<UserStatus> = new Set([UserStatus.ACTIVE, UserStatus.PENDING]);
 
+/**
+ * What the proven owner of an account that is not ACTIVE is told, with a 401:
+ * after the right password (login) or a valid link (email verification).
+ */
+function inactiveAccountError(status: UserStatus): UnauthorizedException {
+  return new UnauthorizedException(
+    status === UserStatus.SUSPENDED
+      ? appError('ACCOUNT_SUSPENDED', undefined, { type: 'ACCOUNT_SUSPENDED' })
+      : appError('ACCOUNT_INACTIVE', undefined, { type: 'ACCOUNT_INACTIVE' }),
+  );
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -288,9 +300,24 @@ export class AuthService {
       throw new BadRequestException(appError('VERIFICATION_TOKEN_INVALID'));
     }
 
-    // Mark email as verified
-    await this.usersService.verifyEmail(user._id.toString());
+    // Conditional on the link still being unused: a request that lost the race
+    // to a simultaneous one, or holds a link replaced since it was read, gets
+    // the used-link answer and no session.
+    const status = await this.usersService.verifyEmail(user._id.toString(), token);
+    if (status === null) {
+      throw new BadRequestException(appError('VERIFICATION_TOKEN_INVALID'));
+    }
     this.logger.log('Email verification successful', { userId: user._id });
+
+    // Verified, but a suspended or blocked account keeps its status and is
+    // answered as login answers it: no tokens.
+    if (status !== UserStatus.ACTIVE) {
+      this.logger.warn('Email verified on an inactive account; no session issued', {
+        userId: user._id.toString(),
+        status,
+      });
+      throw inactiveAccountError(status);
+    }
 
     // AUTO-LOGIN: Generate tokens so user goes directly to home
     // This is the same pattern used in login() for seamless UX
@@ -330,7 +357,8 @@ export class AuthService {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
-        status: user.status,
+        // The status the verification wrote, not the PENDING read before it.
+        status,
         isEmailVerified: true,
         isPhoneVerified: user.isPhoneVerified,
         profileImage: user.profileImage,
@@ -498,11 +526,7 @@ export class AuthService {
         userId: user._id,
         status: user.status,
       });
-      throw new UnauthorizedException(
-        user.status === UserStatus.SUSPENDED
-          ? appError('ACCOUNT_SUSPENDED', undefined, { type: 'ACCOUNT_SUSPENDED' })
-          : appError('ACCOUNT_INACTIVE', undefined, { type: 'ACCOUNT_INACTIVE' }),
-      );
+      throw inactiveAccountError(user.status);
     }
 
     this.logger.log('User login successful', { userId: user._id });

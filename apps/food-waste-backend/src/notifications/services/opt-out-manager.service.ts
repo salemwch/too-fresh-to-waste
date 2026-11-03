@@ -327,7 +327,6 @@ export class OptOutManagerService {
         scope: optOutRequest.scope ?? OptOutScope.ALL_SMS,
         reason: optOutRequest.reason ?? OptOutReason.USER_REQUESTED,
         optedOutAt: new Date(),
-        optedInAt: undefined,
         expiresAt,
         userId: optOutRequest.userId ? new Types.ObjectId(optOutRequest.userId) : undefined,
         ipAddress: optOutRequest.ipAddress,
@@ -339,12 +338,14 @@ export class OptOutManagerService {
         retryCount: 0,
       };
 
+      // `$unset`, not `optedInAt: undefined`: Mongoose drops undefined keys, so
+      // a number opted out again kept the date of its earlier opt-in.
       const result = await this.optOutModel
-        .findOneAndUpdate({ phoneNumber: sanitized }, updateData, {
-          upsert: true,
-          new: true,
-          runValidators: true,
-        })
+        .findOneAndUpdate(
+          { phoneNumber: sanitized },
+          { $set: updateData, $unset: { optedInAt: 1 } },
+          { upsert: true, new: true, runValidators: true },
+        )
         .exec();
 
       await this.writeAuditEntries([
@@ -474,19 +475,23 @@ export class OptOutManagerService {
         .findOneAndUpdate(
           { phoneNumber: sanitized },
           {
-            isOptedOut: false,
-            status: OptOutRecordStatus.ACTIVE,
-            optedInAt: new Date(),
-            expiresAt: undefined, // Clear expiration when opting back in
-            userId: optInRequest.userId
-              ? new Types.ObjectId(optInRequest.userId)
-              : existingRecord.userId,
-            ipAddress: optInRequest.ipAddress,
-            userAgent: optInRequest.userAgent,
-            source: optInRequest.source,
-            metadata,
-            lastVerifiedAt: new Date(),
-            isVerified: true,
+            $set: {
+              isOptedOut: false,
+              status: OptOutRecordStatus.ACTIVE,
+              optedInAt: new Date(),
+              userId: optInRequest.userId
+                ? new Types.ObjectId(optInRequest.userId)
+                : existingRecord.userId,
+              ipAddress: optInRequest.ipAddress,
+              userAgent: optInRequest.userAgent,
+              source: optInRequest.source,
+              metadata,
+              lastVerifiedAt: new Date(),
+              isVerified: true,
+            },
+            // Clear the opt-out expiry. `expiresAt: undefined` was dropped by
+            // Mongoose: the record read as expired and the TTL index deleted it.
+            $unset: { expiresAt: 1 },
           },
           { new: true, runValidators: true },
         )

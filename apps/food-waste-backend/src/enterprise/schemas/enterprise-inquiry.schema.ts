@@ -17,7 +17,7 @@ export class EnterpriseInquiry {
   @Prop({ required: true, trim: true })
   lastName!: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ trim: true, default: '' })
   phone!: string;
 
   @Prop({ trim: true, default: '' })

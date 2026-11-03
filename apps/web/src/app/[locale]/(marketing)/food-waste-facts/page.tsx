@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { MarqueeTicker } from '@/components/sections/MarqueeTicker';
 import { FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
@@ -152,20 +153,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
           </div>
 
           {/* Marquee ticker */}
-          <div className='border-y border-brand-deep/15 bg-brand-deep py-sm text-brand-cream overflow-hidden'>
-            <div className='flex w-max animate-marquee-fw gap-3xl whitespace-nowrap'>
-              {Array.from({ length: 2 }).map((_, i) => (
-                <div key={i} className='flex items-center gap-3xl font-heading text-2xl italic'>
-                  {ticker.map(line => (
-                    <span key={line} className='flex items-center gap-3xl'>
-                      {line}
-                      <span className='text-secondary-light'>●</span>
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
+          <MarqueeTicker lines={ticker} tone='deep' />
         </section>
 
         {/* ── THE SCALE ─────────────────────────────────────────────── */}
@@ -245,7 +233,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
                       src={CHAPTER_IMAGES[i] ?? CHAPTER_IMAGES[0] ?? ''}
                       alt={c.title}
                       fill
-                      className='object-cover transition-transform duration-700 group-hover:scale-105'
+                      className='object-cover transition-transform duration-300 group-hover:scale-105'
                       sizes='(max-width: 768px) 100vw, 42vw'
                     />
                   </div>

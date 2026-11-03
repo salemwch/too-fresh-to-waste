@@ -31,6 +31,8 @@ const ADMIN_NAMESPACES = [
   'adminDashboard',
   'adminReviews',
   'adminSocialPosts',
+  // LanguageSwitcherCompact, in the admin header.
+  'languageSwitcher',
 ] as const;
 
 const SIDEBAR_COOKIE = 'admin_sidebar_collapsed';

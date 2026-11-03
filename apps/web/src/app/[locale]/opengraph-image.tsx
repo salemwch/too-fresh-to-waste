@@ -1,4 +1,9 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { ImageResponse } from 'next/og';
+
+import { RtlLine } from '@/lib/og-rtl-line';
 
 /*
  * No `runtime = 'edge'` here any more.
@@ -15,6 +20,26 @@ import { ImageResponse } from 'next/og';
 export const alt = 'Too Fresh To Waste';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+
+/*
+ * The Arabic face, read from disk as the Next 16 docs do on the Node runtime
+ * (output file tracing follows `join(process.cwd(), …)` into the deployment).
+ * It used to be `fetch(new URL('./….ttf', import.meta.url))`, an edge-runtime
+ * idiom: on Node that fetch throws, so every /ar preview failed. It covers the
+ * Latin brand name and the digits on the Arabic card too. Read on the first
+ * Arabic render, not at import: an eager read that failed would be a rejection
+ * nobody awaits on en and fr, which Node turns into a crash.
+ */
+let notoSansArabicBold: Promise<Buffer> | undefined;
+function loadNotoSansArabicBold(): Promise<Buffer> {
+  notoSansArabicBold ??= readFile(
+    join(process.cwd(), 'assets/fonts/noto-sans-arabic-700.ttf'),
+  ).catch((error: unknown) => {
+    notoSansArabicBold = undefined; // the next render tries again
+    throw error;
+  });
+  return notoSansArabicBold;
+}
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -39,16 +64,21 @@ export default async function OGImage({ params }: Props) {
   const title = titles[locale] ?? titles['en'];
   const subtitle = subtitles[locale] ?? subtitles['en'];
 
-  // Load Arabic font only when needed — satori has no Arabic font by default
-  // NonNullable: Next 15.5 made ImageResponse's options parameter optional, so
-  // the tuple element is `Options | undefined` and cannot be indexed directly.
-  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>['fonts'] = [];
-  if (isRtl) {
-    const fontData = await fetch(new URL('./noto-sans-arabic-700.ttf', import.meta.url)).then(r =>
-      r.arrayBuffer(),
-    );
-    fonts.push({ name: 'NotoSansArabic', data: fontData, style: 'normal', weight: 700 });
-  }
+  // `fonts` only for Arabic: next/og falls back to its default face when the
+  // option is absent (`options.fonts || defaultFonts`), and an empty array is
+  // not absent - passing `[]` left en and fr with no font at all.
+  const arabicFonts = isRtl
+    ? {
+        fonts: [
+          {
+            name: 'NotoSansArabic',
+            data: await loadNotoSansArabicBold(),
+            style: 'normal' as const,
+            weight: 700 as const,
+          },
+        ],
+      }
+    : {};
 
   const fontFamily = isRtl ? 'NotoSansArabic' : 'sans-serif';
   const direction = isRtl ? 'rtl' : 'ltr';
@@ -103,9 +133,11 @@ export default async function OGImage({ params }: Props) {
           maxWidth: 800,
           fontFamily,
           textAlign: isRtl ? 'right' : 'left',
+          // RtlLine is several boxes, which satori lays out only inside flex.
+          ...(isRtl ? { display: 'flex' } : {}),
         }}
       >
-        {title}
+        {isRtl ? <RtlLine text={title} /> : title}
       </div>
       <div
         style={{
@@ -114,11 +146,13 @@ export default async function OGImage({ params }: Props) {
           maxWidth: 700,
           fontFamily,
           textAlign: isRtl ? 'right' : 'left',
+          // RtlLine is several boxes, which satori lays out only inside flex.
+          ...(isRtl ? { display: 'flex' } : {}),
         }}
       >
-        {subtitle}
+        {isRtl ? <RtlLine text={subtitle} /> : subtitle}
       </div>
     </div>,
-    { ...size, fonts },
+    { ...size, ...arabicFonts },
   );
 }

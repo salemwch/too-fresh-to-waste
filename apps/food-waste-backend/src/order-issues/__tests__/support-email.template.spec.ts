@@ -1,9 +1,9 @@
 import { OrderIssueReason } from '@foodwaste/shared';
 
+import { escapeHtml } from '../../common/utils/escape-html.util';
 import {
   buildSupportEmail,
   CONSUMER_EMAIL_UNAVAILABLE,
-  escapeHtml,
   NO_REPLY_NOTE,
   REPLY_NOTE,
   type SupportEmailCase,

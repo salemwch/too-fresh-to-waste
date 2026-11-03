@@ -28,7 +28,8 @@
     "analyze": "next experimental-analyze",
     "bundle:report": "node scripts/bundle-report.mjs",
     "check:bundle": "next analyze --output --snapshot check && node scripts/bundle-report.mjs --snapshot check --check scripts/bundle-baseline.json",
-    "snapshot:bundle": "next analyze --output --snapshot check && node scripts/bundle-report.mjs --snapshot check --write-baseline scripts/bundle-baseline.json"
+    "snapshot:bundle": "next analyze --output --snapshot check && node scripts/bundle-report.mjs --snapshot check --write-baseline scripts/bundle-baseline.json",
+    "fonts:og": "node scripts/subset-og-font.mjs"
   },
   "dependencies": {
     "@foodwaste/shared": "workspace:*",
@@ -90,6 +91,7 @@
     "jest-environment-jsdom": "^29.7.0",
     "postcss": "^8.5.28",
     "prettier": "^3.9.6",
+    "subset-font": "2.7.0",
     "tailwindcss": "^3.4.0",
     "tailwindcss-animate": "1.0.7",
     "typescript": "^5.9.3"

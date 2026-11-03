@@ -15,6 +15,7 @@ import {
   type InkIconName,
 } from '@/components/handdrawn';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MarqueeTicker } from '@/components/sections/MarqueeTicker';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PartnersPageProps {
@@ -216,20 +217,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
           </div>
 
           {/* Ticker */}
-          <div className='border-y border-brand-deep/15 bg-brand-deep py-sm text-brand-cream overflow-hidden'>
-            <div className='flex w-max animate-marquee-fw gap-3xl whitespace-nowrap'>
-              {Array.from({ length: 2 }).map((_, i) => (
-                <div key={i} className='flex items-center gap-3xl font-heading text-2xl italic'>
-                  {ticker.map(line => (
-                    <span key={line} className='flex items-center gap-3xl'>
-                      {line}
-                      <span className='text-secondary-light'>●</span>
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
+          <MarqueeTicker lines={ticker} tone='deep' />
         </section>
 
         {/* ── THE PROBLEM ───────────────────────────────────────────── */}

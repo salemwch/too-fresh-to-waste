@@ -1,18 +1,15 @@
 import { useTranslations } from 'next-intl';
 
-import styles from './InfiniteMarquee.module.css';
-
 /**
- * Infinite Marquee Component
+ * The homepage features strip: the app's key benefits, each an icon and a
+ * word, on the brand teal under the FAQ.
  *
- * Features:
- * - Smooth infinite scroll animation from right to left
- * - Features key benefits with icons
- * - Primary brand color background (#1E4448)
- * - Accessibility support (respects prefers-reduced-motion)
- * - Seamless loop with duplicated content
- *
- * Implementation based on modern Tailwind CSS best practices
+ * Static, despite the name (kept so the import sites stay put): there is no
+ * animation, so nothing to stop under reduced motion. The items wrap onto as
+ * many centred rows as the width needs. It was a single row in a horizontal
+ * scroller with its scrollbar hidden and `justify-center`, which on a phone left
+ * the items overflowing on the start side unreachable and gave a keyboard no
+ * way in; wrapped, every item is on screen at every width.
  */
 
 interface MarqueeItem {
@@ -29,6 +26,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -50,6 +48,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -66,6 +65,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -82,6 +82,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -101,6 +102,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -122,6 +124,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -150,6 +153,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -169,6 +173,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -186,6 +191,7 @@ export default function InfiniteMarquee() {
       icon: (
         <svg
           className='w-full h-full'
+          aria-hidden='true'
           viewBox='0 0 24 24'
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
@@ -201,27 +207,18 @@ export default function InfiniteMarquee() {
   ];
 
   return (
-    <div className='w-full bg-primary-500 py-sm md:py-2.5 relative overflow-hidden'>
-      {/* Gradient fade on edges */}
-      <div className='absolute left-0 top-0 bottom-0 w-16 md:w-24 bg-gradient-to-r from-primary-500 to-transparent z-10 pointer-events-none' />
-      <div className='absolute right-0 top-0 bottom-0 w-16 md:w-24 bg-gradient-to-l from-primary-500 to-transparent z-10 pointer-events-none' />
-
-      {/* Static container - single line */}
-      <div className={`flex justify-center overflow-x-auto ${styles.track}`}>
-        <div className='flex items-center gap-lg md:gap-4xl lg:gap-3xl px-lg whitespace-nowrap'>
-          {items.map((item, index) => (
-            <div
-              key={`item-${index}`}
-              className='flex items-center gap-1.5 md:gap-2.5 flex-shrink-0'
-            >
-              <div className='flex-shrink-0 w-5 h-5 md:w-6 md:h-6 lg:w-7 lg:h-7'>{item.icon}</div>
-              <span className='text-white text-xs md:text-sm lg:text-base font-semibold tracking-tight'>
-                {t(item.key)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className='w-full bg-primary-500 py-sm md:py-2.5'>
+      <ul className='flex flex-wrap items-center justify-center gap-x-lg gap-y-sm md:gap-x-4xl lg:gap-x-3xl px-lg'>
+        {items.map(item => (
+          <li key={item.key} className='flex items-center gap-1.5 md:gap-2.5 whitespace-nowrap'>
+            <span className='flex-shrink-0 w-5 h-5 md:w-6 md:h-6 lg:w-7 lg:h-7'>{item.icon}</span>
+            {/* `text-sm` on phones: `text-xs` (10px) is for legal lines only (§3.2). */}
+            <span className='text-white text-sm lg:text-base font-semibold tracking-tight'>
+              {t(item.key)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
