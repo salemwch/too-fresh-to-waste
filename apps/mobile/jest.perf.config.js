@@ -21,7 +21,9 @@ module.exports = {
     '@shopify/flash-list/jestSetup',
     './jest.perf.setup.js',
   ],
-  // The unit suite's minimum-tests ratchet would fail a run of a few perf tests.
-  reporters: ['default'],
+  // Its own floor, not the unit suite's: a run that finds fewer perf tests
+  // than this (a moved __perf__ folder, a skipped suite) fails instead of
+  // comparing nothing. Measured 2026-11-03: 5.
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 5 }]],
   coverageThreshold: undefined,
 };

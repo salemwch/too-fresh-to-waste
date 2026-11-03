@@ -13,7 +13,10 @@ import { after, afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
-/** Forward slashes: the paths are spliced into bash source. */
+/**
+ * Forward slashes: the paths are spliced into bash source.
+ * @param {string} path
+ */
 const posix = path => path.replaceAll('\\', '/');
 const LIB = posix(join(SCRIPTS, 'local-db-env.sh'));
 const LISTING = posix(join(SCRIPTS, 'changed-backend-files.sh'));
@@ -110,27 +113,34 @@ function bash(source, env = {}) {
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
-/** A Windows path as Git Bash reads it in PATH, where `C:` would split on the colon. */
+/**
+ * A Windows path as Git Bash reads it in PATH, where `C:` would split on the colon.
+ * @param {string} path
+ */
 const bashPath = path =>
   posix(path).replace(/^([A-Za-z]):\//, (_, drive) => `/${drive.toLowerCase()}/`);
 
 /**
  * Puts the stand-ins first on PATH, and stops unless each name now resolves
  * to its stand-in: the real pnpm or npx must never run from here.
+ * @param {string} dir
+ * @param {string[]} names
  */
-const withPath = (dir, names) =>
-  `export PATH="${bashPath(dir)}:$PATH"; ` +
-  names
+const withPath = (dir, names) => {
+  const checks = names
     .map(
       name =>
         `[ "$(command -v ${name})" = "${bashPath(dir)}/${name}" ] || { echo "no stand-in for ${name}"; exit 99; }; `,
     )
     .join('');
+  return `export PATH="${bashPath(dir)}:$PATH"; ${checks}`;
+};
 
 /** What a stand-in prints: every form of both credentials, the way a driver error could. */
 const LEAKS = 'echo "uri=$MONGO_TEST_URI"; echo "raw $FIXTURE_USER: $FIXTURE_PASSWORD"';
 const FIXTURE = { FIXTURE_USER: USER, FIXTURE_PASSWORD: PASSWORD };
 
+/** @param {string} output */
 function assertMasked(output) {
   for (const secret of [PASSWORD, PASSWORD_ENCODED, `${USER}:`, `${USER_ENCODED}:`]) {
     assert.ok(!output.includes(secret), `"${secret}" reached the output:\n${output}`);
