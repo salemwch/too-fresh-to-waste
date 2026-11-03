@@ -20,6 +20,17 @@ import type { ComponentType, ReactElement } from 'react';
 // that require fails and it reports the library as missing.
 configure({ testingLibrary: 'react-native' });
 
+/**
+ * Longer than FlatList's cell-update batch: after a re-render, VirtualizedList
+ * schedules its next cell window with `setTimeout(…, updateCellsBatchingPeriod
+ * ?? 50)`, and that update is one more commit. A scenario that ended before the
+ * 50 ms counted it on a slow run and missed it on a fast one, so
+ * "keeps its cards when a background refetch fails" measured 4 or 5 renders in
+ * the same run (2026-11-03). Waiting past it inside `act` makes the count the
+ * same on every machine: timers fire in due order, and the list's was set first.
+ */
+const LIST_SETTLE_MS = 100;
+
 /** Outside the Profiler: the theme's own render is not part of the count. */
 function PerfProviders({ children }: { children: ReactElement }): ReactElement {
   return <ThemeProvider>{children}</ThemeProvider>;
@@ -77,6 +88,10 @@ export function createRerenderHarness<P extends object>(
       const apply = update;
       await act(async () => {
         apply(changes);
+      });
+      // Let a list's batched cell update land inside the measurement.
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, LIST_SETTLE_MS));
       });
     },
   };

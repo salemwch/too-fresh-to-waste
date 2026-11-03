@@ -34,13 +34,21 @@ module.exports = {
    * Raise as suites are added; 70% in the shared base stays the destination.
    * Measured 2026-10-13: 25.77 / 19.27 / 25.38 / 18.18 (stmts / branches /
    * lines / funcs), 2,871 tests passed.
+   *
+   * Functions lowered 18 -> 15 on 2026-11-03 (owner decision). CI's sharded
+   * gate (`unit (backend)`, merge-test-shards.mjs) runs only when every unit job
+   * passes, and the mobile and shared jobs failed for unrelated reasons, so the
+   * gate was skipped while functions fell to 15.84% (2026-11-02, 5,292 tests)
+   * and 15.78% (2026-11-03, 5,309). The code added in that time, the
+   * notification engine first, is tested by the real-MongoDB integration
+   * suite, which this unit floor does not count. Raise it again from here.
    */
   coverageThreshold: {
     global: {
       statements: 25,
       branches: 19,
       lines: 25,
-      functions: 18,
+      functions: 15,
     },
   },
 

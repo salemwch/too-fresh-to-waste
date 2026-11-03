@@ -167,11 +167,12 @@ export class PaymentService {
     return { payments, nextCursor };
   }
 
-  async findById(
-    paymentId: string,
-    userId?: string,
-    userRole?: UserRole,
-  ): Promise<PaymentDocument> {
+  /**
+   * A payment, for its customer, its merchant or an admin. The requester is
+   * required: an optional one skipped the check whenever it was left out
+   * (Semgrep wfa-authz-guard-skipped-when-identity-absent).
+   */
+  async findById(paymentId: string, userId: string, userRole: UserRole): Promise<PaymentDocument> {
     // ✅ PERFORMANCE: Single aggregation replaces findById + 4 populates (5 → 1 round-trip)
     const pipeline: PipelineStage[] = [
       { $match: { _id: new Types.ObjectId(paymentId) } },
@@ -189,7 +190,7 @@ export class PaymentService {
     }
 
     // Access control
-    if (userId && userRole !== UserRole.ADMIN) {
+    if (userRole !== UserRole.ADMIN) {
       const isCustomer = payment.customerId._id.toString() === userId;
       const isMerchant = payment.merchantId._id.toString() === userId;
 

@@ -47,7 +47,7 @@ function projectedFields(aggregate: jest.Mock): Record<string, 1> {
 describe('OrdersService.findById - commission projection opt-in', () => {
   it('does not project commission with no options at all', async () => {
     const { service, aggregate } = buildService([fakeOrder()]);
-    await service.findById(ORDER_ID);
+    await service.findById(ORDER_ID, CUSTOMER_ID, UserRole.CONSUMER);
     expect(projectedFields(aggregate)).not.toHaveProperty('commission');
   });
 
