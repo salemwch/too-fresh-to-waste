@@ -80,8 +80,16 @@ Proven on 2026-11-01, each change restored byte-identical afterwards:
   the machine that recorded it. No CI job (CI minutes, CLAUDE.md); about 15 s a
   run locally.
 - `pnpm test` never runs them: the unit config ignores `__perf__/` and
-  `*.perf-test.*`, and the perf config has its own `testMatch`, setup and no
-  minimum-tests ratchet.
+  `*.perf-test.*`, and the perf config has its own `testMatch`, setup and
+  minimum-tests floor (5, the perf tests it runs; added 2026-11-03 because
+  `check:jest-floors` requires one in every config).
+- A count must not depend on how long a run takes. FlatList batches its cell
+  update on a 50 ms timer after a re-render, and that commit fell inside or
+  outside the measurement depending on machine speed: the same test measured 4
+  and 5 renders in one run (2026-11-03). `createRerenderHarness` now waits past
+  it inside `act` after every re-render. A new scenario that re-renders a list
+  some other way waits the same; `test:perf` fails a test whose counts differ
+  between its runs.
 - What it cannot see: frame timing on a device; FlashList 1.x re-rendering
   visible cells, which it does only when an item or `extraData` changes (an
   unstable `renderItem` on the Search list is not observable there); a component
