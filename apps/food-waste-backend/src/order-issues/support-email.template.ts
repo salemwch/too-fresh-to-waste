@@ -1,5 +1,7 @@
 import { OrderIssueReason } from '@foodwaste/shared';
 
+import { escapeHtml } from '../common/utils/escape-html.util';
+
 /**
  * The emails support receives about an order: a consumer's issue report, or a
  * refund case to process by hand in the Konnect dashboard
@@ -13,18 +15,6 @@ import { OrderIssueReason } from '@foodwaste/shared';
  */
 
 const TIME_ZONE = 'Africa/Tunis';
-
-const HTML_ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, char => HTML_ESCAPES[char] ?? char);
-}
 
 const REASON_LABEL: Readonly<Record<OrderIssueReason, string>> = {
   [OrderIssueReason.SHOP_CLOSED]: 'Shop closed or bag not handed over',

@@ -9,6 +9,7 @@ import { INotificationProvider, NotificationResult } from '../interfaces/notific
 import { NotificationFailure } from '../notifications.constants';
 import { noticeLocale, noticeWrapperCopy } from '../i18n/notification-copy';
 import type { AppLocale } from '../../common/i18n/request-locale';
+import { escapeHtml } from '../../common/utils/escape-html.util';
 import { isObjectIdHex } from '../../common/utils/mongo.utils';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
@@ -37,19 +38,6 @@ interface Recipient {
 export interface EmailSendOptions {
   /** Sent as Resend's Idempotency-Key header: a repeat within 24 h is not resent. */
   idempotencyKey?: string | undefined;
-}
-
-const HTML_ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-
-/** Text placed into the HTML body. Titles and bodies carry names and reasons people typed. */
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, char => HTML_ESCAPES[char] ?? char);
 }
 
 /** Only http(s) links and images reach the HTML; anything else is dropped. */

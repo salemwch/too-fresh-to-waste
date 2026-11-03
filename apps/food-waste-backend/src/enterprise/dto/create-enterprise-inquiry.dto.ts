@@ -21,10 +21,12 @@ export class CreateEnterpriseInquiryDto {
   @MaxLength(100)
   lastName!: string;
 
+  // Optional: the /companies form does not require a number, and company, name
+  // and work email are enough for the team to reply.
   @IsString()
-  @IsNotEmpty()
+  @IsOptional()
   @MaxLength(30)
-  phone!: string;
+  phone?: string;
 
   @IsString()
   @IsOptional()

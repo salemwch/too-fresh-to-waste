@@ -2,6 +2,7 @@ import { BeforeApplicationShutdown, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
+import { escapeHtml, escapeHtmlWithBreaks } from '../common/utils/escape-html.util';
 import { EmailService } from '../email/email.service';
 
 import {
@@ -19,25 +20,12 @@ const POSITION_LABEL: Record<CareerPosition, string> = {
   open: 'Open application',
 };
 
-const HTML_ESCAPES: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-
 /** A honeypot counts as filled when it holds anything but blank text. */
 function isFilled(value: unknown): boolean {
   if (value === undefined || value === null) {
     return false;
   }
   return typeof value !== 'string' || value.trim() !== '';
-}
-
-/** Everything an applicant typed is text in the email, never markup. */
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, char => HTML_ESCAPES[char] ?? char);
 }
 
 @Injectable()
@@ -115,7 +103,7 @@ export class CareersService implements BeforeApplicationShutdown {
     const email = escapeHtml(dto.email);
     const phone = dto.phone ? escapeHtml(dto.phone) : '';
     const profile = dto.profileUrl ? escapeHtml(dto.profileUrl) : '';
-    const letter = escapeHtml(dto.letter).replace(/\n/g, '<br />');
+    const letter = escapeHtmlWithBreaks(dto.letter);
 
     const row = (label: string, value: string) =>
       `<tr><td style="padding:8px 0;color:#666;width:140px;vertical-align:top;">${label}</td><td style="padding:8px 0;color:#1E4448;">${value}</td></tr>`;

@@ -180,6 +180,21 @@ describe('CareersService.apply', () => {
     expect(subject).toContain('Frontend Developer');
   });
 
+  it('shows the line breaks of the letter in the email, whichever kind was typed', async () => {
+    const { service, sendEmail } = setup();
+
+    await service.apply(
+      application({
+        letter: 'I have built apps for years.\nI care about waste.\r\nI live in Sfax <3.\rThanks',
+      }),
+    );
+
+    const { html } = sendEmail.mock.calls[0]?.[0] as { html: string };
+    expect(html).toContain(
+      'I have built apps for years.<br />I care about waste.<br />I live in Sfax &lt;3.<br />Thanks',
+    );
+  });
+
   it('labels an open application as such for the team', async () => {
     const { service, sendEmail } = setup();
 
