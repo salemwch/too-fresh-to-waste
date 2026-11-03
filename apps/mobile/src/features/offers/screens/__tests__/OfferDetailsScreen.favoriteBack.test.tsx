@@ -88,7 +88,11 @@ const renderWith = (params: Params) =>
     <ThemeProvider>
       <OfferDetailsScreen
         navigation={navigation}
-        route={{ key: 'OfferDetails-1', name: 'OfferDetails', params }}
+        route={{
+          key: 'OfferDetails-1', // gitleaks:allow - a React Navigation route key, not a credential
+          name: 'OfferDetails',
+          params,
+        }}
       />
     </ThemeProvider>,
   );

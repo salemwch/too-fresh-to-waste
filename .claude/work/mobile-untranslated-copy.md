@@ -104,8 +104,8 @@ Review findings (four lenses on 45ad79ee + c4c68521, 2026-10-23)
 - [x] L3-2/3/4/5 claims: apiClient rejects the categorized object only for
       network + 5xx; every 4xx is the raw AxiosError. 15 test cases drive shapes
       that never arrive. Fix the comments, drive the real shapes
-- [x] L1-5 / L3-7 count keys with one form: `offers.a11yItemsLeft`,
-      `offers.bagsLeft` (and 22 more predating this), and a ternary on 1 in
+- [x] L1-5 / L3-7 count keys with one form (`offers.a11yItemsLeft`,
+      `offers.bagsLeft` and 22 more predating this), and a ternary on 1 in
       OfferDetailsScreen (`slotLimit` / `slotLimitPlural`). Add the check: every
       `t(key, { count })` resolves to plural forms
 - [x] L1-9 fr has no `_many`; CLDR has it for fr, so 1000000 falls back to

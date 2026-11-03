@@ -19,8 +19,8 @@ import type { ConfigService } from '@nestjs/config';
 const ENV_BASE = {
   NODE_ENV: 'development',
   DATABASE_URL: 'mongodb://localhost:27017/test',
-  JWT_SECRET: '0123456789abcdef'.repeat(4),
-  JWT_REFRESH_SECRET: 'fedcba9876543210'.repeat(4),
+  JWT_SECRET: '0123456789abcdef'.repeat(4), // gitleaks:allow - test-only env-validation value
+  JWT_REFRESH_SECRET: 'fedcba9876543210'.repeat(4), // gitleaks:allow - test-only env-validation value
   RESEND_API_KEY: 're_test_key',
   EMAIL_FROM_ADDRESS: 'noreply@toofreshtowaste.com',
   BACKEND_URL: 'http://localhost:3000',

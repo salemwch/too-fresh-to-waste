@@ -84,7 +84,7 @@ const navigation = { navigate, goBack, dispatch, setOptions } as unknown as Reac
   typeof OfferDetailsScreen
 >['navigation'];
 const route = {
-  key: 'OfferDetails-1',
+  key: 'OfferDetails-1', // gitleaks:allow - a React Navigation route key, not a credential
   name: 'OfferDetails',
   params: { offerId: 'offer-1' },
 } as React.ComponentProps<typeof OfferDetailsScreen>['route'];
