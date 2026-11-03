@@ -88,6 +88,7 @@
       "strong": "Strong",
       "veryStrong": "Very strong"
     },
+    "showPassword": "Show password",
     "unsavedChanges": {
       "leaveTitle": "Leave without saving {what}?",
       "discardTitle": "Discard your changes to {what}?",
@@ -107,6 +108,15 @@
     "faq": "FAQ"
   },
   "header": {
+    "a11y": {
+      "skipToContent": "Skip to main content",
+      "mainNav": "Main",
+      "mobileNav": "Menu",
+      "home": "Too Fresh To Waste, home page",
+      "openMenu": "Open menu",
+      "closeMenu": "Close menu",
+      "submenu": "{label} submenu"
+    },
     "nav": {
       "theApp": "Consumer",
       "ourPath": "Our Path",
@@ -348,7 +358,12 @@
       "marketing": "Free marketing",
       "supplies": "Lower supply costs (soon)"
     },
-    "downloadNote": "The app is free!"
+    "downloadNote": "The app is free!",
+    "phoneAlt": {
+      "community": "The app's community impact screen",
+      "onboarding": "The app's get started screen",
+      "home": "The app's home screen with offers nearby"
+    }
   },
   "features": {
     "title": "Why Choose Too Fresh To Waste?",
@@ -661,6 +676,41 @@
     "payOnReceipt": "Pay at pickup or on delivery"
   },
   "auth": {
+    "goHome": "Go to the home page",
+    "verifiedBadge": "Verified",
+    "resetLinkInvalidTitle": "This reset link does not work",
+    "resetLinkInvalidMessage": "The link is incomplete or has expired. Ask for a new one and use the most recent email we send you.",
+    "requestNewResetLink": "Request a new link",
+    "verifyResend": {
+      "prompt": "Need a new link? Enter the email address you signed up with.",
+      "button": "Send a new link",
+      "sent": "If this address has an account waiting to be verified, we have sent it a new link. Check your inbox and your spam folder.",
+      "tooMany": "Too many requests. Wait a few minutes, then try again.",
+      "failed": "We could not send a new link. Please try again."
+    },
+    "errorPage": {
+      "title": "Something went wrong",
+      "body": "This page could not be displayed. Try again, or go back to sign in.",
+      "retry": "Try again",
+      "login": "Go to sign in",
+      "home": "Go to the home page"
+    },
+    "acceptInvitation": {
+      "missingToken": "This invitation link is incomplete. Open it again from your invitation email.",
+      "invalid": "This invitation is invalid or has expired. Ask the person who invited you to send a new one.",
+      "failed": "We could not accept the invitation. Please try again.",
+      "errorTitle": "Invitation error",
+      "goToLogin": "Go to login",
+      "successTitle": "Welcome aboard!",
+      "successBody": "Your account has been created. You can now log in to manage your location.",
+      "joinTitle": "Join {organization}",
+      "invitedTo": "You have been invited to manage <b>{establishment}</b>",
+      "optional": "(optional)",
+      "submit": "Create account and accept",
+      "unavailableTitle": "We could not check your invitation",
+      "unavailable": "This is on our side or your connection, not your invitation. Try again in a moment.",
+      "unsavedWhat": "your account details"
+    },
     "login": "Sign In",
     "loginDescription": "Enter your credentials to access your account",
     "loginButton": "Sign In",
@@ -2498,6 +2548,17 @@
     "typeOther": "Other",
     "emailAlreadyInUse": "This email is already registered. Please use a different one."
   },
+  "enterpriseInquiry": {
+    "unsavedWhat": "your request",
+    "errors": {
+      "companyName": "Enter your company name, up to 200 characters.",
+      "email": "Enter a valid email address, like name@company.tn.",
+      "firstName": "Enter your first name, up to 100 characters.",
+      "lastName": "Enter your last name, up to 100 characters.",
+      "phone": "Enter a phone number, up to 30 characters.",
+      "message": "Keep your message to 1,000 characters or fewer."
+    }
+  },
   "companies": {
     "meta": {
       "title": "Enterprise Solutions | Too Fresh To Waste",
@@ -2822,10 +2883,19 @@
       "label": "Join the programme",
       "headline": "Your first",
       "headlineEm": "anti-waste step.",
-      "body": "Leave your professional email. Our team will contact you within 24 hours for a no-obligation discovery call. We will assess the potential of your surplus together.",
+      "body": "Leave your professional details. Our team will contact you within 24 hours for a no-obligation discovery call. We will assess the potential of your surplus together.",
+      "fields": {
+        "companyName": "Company",
+        "email": "Professional email",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "phone": "Phone"
+      },
       "placeholder": "your@company.tn",
       "submit": "Get started",
+      "submitting": "Sending...",
       "submitted": "✓ Received - talk soon!",
+      "error": "We could not send your details. Check your connection and try again, or write to support@toofreshtowaste.com.",
       "note": "No commitment. Reply within 24 h."
     }
   },
@@ -3752,7 +3822,7 @@
       },
       "unlock": "Unlock",
       "unlockTitle": "Unlock Account",
-      "unlockDesc": "Unlock this account and reset the failed login counter. The user will be able to log in again.",
+      "unlockDesc": "Unlock this account and reset the failed login counter.",
       "unlockReason": "Reason (optional)",
       "unlockReasonPlaceholder": "e.g., User verified via phone",
       "unlockConfirm": "Unlock Account",
@@ -4894,6 +4964,7 @@
       "hint": "Interactive - tap a side",
       "navigationLabel": "How we navigate it",
       "leanLabel": "We lean",
+      "holdTension": "- but we hold the tension",
       "items": [
         {
           "left": "Growth",
@@ -6768,5 +6839,24 @@
       "litres": "L",
       "percent": "%"
     }
+  },
+  "languageSwitcher": {
+    "trigger": "Language: {language}. Change language"
+  },
+  "referral": {
+    "metaTitle": "Join Too Fresh To Waste",
+    "metaDescription": "Help reduce food waste and earn rewards. Sign up today!",
+    "invited": "You've been invited to join the food waste reduction movement!",
+    "codeLabel": "Your referral code",
+    "howToJoin": "How do you want to join?",
+    "consumerTitle": "Sign up as Consumer",
+    "consumerSubtitle": "Open in the mobile app",
+    "noApp": "Don't have the app yet? Install it, then use your referral code when you sign up.",
+    "getOnGooglePlay": "Get it on Google Play",
+    "getOnAppStore": "Download on the App Store",
+    "iosComingSoon": "The iPhone app is coming soon. Until then, you can join as a business on the web.",
+    "businessTitle": "Sign up as Business",
+    "businessSubtitle": "Continue on web",
+    "tagline": "Save food. Save money. Earn rewards."
   }
 }

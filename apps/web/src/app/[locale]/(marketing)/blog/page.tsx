@@ -118,7 +118,7 @@ function PostCard({ post, loc, index }: { post: PostMeta; loc: Locale; index: nu
               src={post.coverImage}
               alt={post.title}
               fill
-              className='object-cover transition-transform duration-500 group-hover:scale-105'
+              className='object-cover transition-transform duration-300 group-hover:scale-105'
               sizes='(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'
             />
             <div className='absolute inset-0 bg-gradient-to-t from-brand-deep/40 to-transparent' />
@@ -208,7 +208,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
                         src={featured.coverImage}
                         alt={featured.title}
                         fill
-                        className='object-cover transition-transform duration-700 group-hover:scale-105'
+                        className='object-cover transition-transform duration-300 group-hover:scale-105'
                         sizes='(max-width: 768px) 100vw, 50vw'
                         priority
                       />
@@ -244,7 +244,12 @@ export default async function BlogPage({ params }: BlogPageProps) {
                   </div>
                   <span className='mt-2xl inline-flex items-center gap-sm text-sm text-brand-deep group-hover:text-brand-green transition-colors'>
                     {ui.readArticle}{' '}
-                    <span className='transition-transform group-hover:translate-x-xs'>→</span>
+                    <span
+                      aria-hidden='true'
+                      className='inline-block transition-transform rtl:rotate-180 motion-safe:group-hover:translate-x-xs motion-safe:rtl:group-hover:-translate-x-xs'
+                    >
+                      →
+                    </span>
                   </span>
                 </div>
               </div>

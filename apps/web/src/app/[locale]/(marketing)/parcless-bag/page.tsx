@@ -32,13 +32,12 @@ export default async function ParclessBagPage({ params }: PageProps) {
 
   return (
     <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/parcless-bag']}>
-      {/* Scoped keyframes + scroll-reveal helpers for this page only */}
+      {/* The hero's one-off entrances, for this page only. Its loops (the
+          ticker, the floating badge) are Tailwind animations with a
+          reduced-motion guard, not keyframes here. */}
       <style>{`
         @keyframes fadeUp    { from{opacity:0;transform:translateY(28px)} to{opacity:1;transform:none} }
         @keyframes fadeIn    { from{opacity:0} to{opacity:1} }
-        @keyframes floatItem { 0%,100%{transform:translateY(0) rotate(0deg)} 50%{transform:translateY(-11px) rotate(4deg)} }
-        @keyframes marqueeScroll { from{transform:translateX(0)} to{transform:translateX(-50%)} }
-        @keyframes slideLight    { from{transform:translateX(-100%)} to{transform:translateX(200%)} }
       `}</style>
       <Header />
       <ParclessBagClient />

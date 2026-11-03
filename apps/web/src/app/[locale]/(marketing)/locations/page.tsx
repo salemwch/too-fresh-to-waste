@@ -165,7 +165,10 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
                       {t(city.intro, loc)}
                     </p>
                     <span className='mt-lg inline-block text-sm font-medium text-primary-500'>
-                      {copy.cta} →
+                      {copy.cta}{' '}
+                      <span aria-hidden='true' className='inline-block rtl:rotate-180'>
+                        →
+                      </span>
                     </span>
                   </Link>
                 </li>

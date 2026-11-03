@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { BedDouble, Bike, Dumbbell, Gift, Smartphone, Ticket } from 'lucide-react';
 import Image from 'next/image';
@@ -32,6 +32,31 @@ export default function Section5() {
   const toggleFAQ = (index: number) => {
     setOpenIndex(openIndex === index ? null : index);
   };
+
+  /*
+   * A closed answer is `hidden="until-found"`: out of view and out of the
+   * accessibility tree, but find-in-page still searches it, and the browser
+   * fires `beforematch` on it before showing a match, which opens it here.
+   * React 19.2 writes `hidden` as a boolean (`hidden=""`, also on the
+   * server, which keeps the answers closed before hydration), so the value is
+   * set on the element after each render, and the event, which has no React
+   * prop, is listened to directly. A browser without until-found treats any
+   * `hidden` as plain hidden, which is where it was before.
+   */
+  const panels = useRef<(HTMLDivElement | null)[]>([]);
+  useLayoutEffect(() => {
+    panels.current.forEach((panel, index) => {
+      if (panel && index !== openIndex) panel.setAttribute('hidden', 'until-found');
+    });
+  }, [openIndex]);
+  useEffect(() => {
+    const listeners = panels.current.map((panel, index) => {
+      const open = () => setOpenIndex(index);
+      panel?.addEventListener('beforematch', open);
+      return () => panel?.removeEventListener('beforematch', open);
+    });
+    return () => listeners.forEach(remove => remove());
+  }, []);
 
   return (
     <section
@@ -94,9 +119,8 @@ export default function Section5() {
                 return (
                   /*
                     sr-up on the row, never on the answer panel: the panel
-                    already animates its own opacity and max-height for the
-                    expand, and a second opacity transition on the same element
-                    would fight it.
+                    fades itself in when it opens, and a second opacity
+                    animation on the same element would fight it.
                   */
                   <div
                     key={faq.id}
@@ -122,7 +146,7 @@ export default function Section5() {
                           viewBox='0 0 18 18'
                           fill='none'
                           xmlns='http://www.w3.org/2000/svg'
-                          className={`flex-shrink-0 transition-transform duration-500 ease-in-out text-primary-500 ${
+                          className={`flex-shrink-0 transition-transform duration-150 ease-in-out text-primary-500 ${
                             isExpanded ? 'rotate-180' : ''
                           }`}
                           aria-hidden='true'
@@ -138,55 +162,65 @@ export default function Section5() {
                       </button>
                     </h3>
 
-                    {/* Answer panel - sibling of button, not nested inside it */}
+                    {/*
+                      Answer panel - sibling of button, not nested inside it.
+                      Closed, it is `hidden="until-found"` (see above): out of
+                      the accessibility tree, so a screen reader no longer reads
+                      every answer, but still in the DOM for the FAQPage schema
+                      that describes it and for find-in-page. Opening it fades
+                      it in (`animate-fade`: opacity only, 350ms, the `slow`
+                      reveal token); nothing animates its height, so no cap can
+                      clip a long answer (DESIGN.md §8.3 rule 1). Its padding is
+                      on the child: until-found keeps the panel's own box, so
+                      padding there would show under every closed question.
+                    */}
                     <div
+                      ref={element => {
+                        panels.current[index] = element;
+                      }}
                       id={`faq-answer-${faq.id}`}
                       role='region'
                       aria-labelledby={`faq-trigger-${faq.id}`}
-                      className='overflow-hidden'
-                      style={{
-                        maxHeight: isExpanded ? '250px' : '0px',
-                        paddingBottom: isExpanded ? '16px' : '0px',
-                        opacity: isExpanded ? 1 : 0,
-                        transition:
-                          'max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1), padding-bottom 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease-in-out',
-                      }}
+                      hidden={!isExpanded}
+                      className='animate-fade'
                     >
-                      {faq.id === 4 ? (
-                        <div className='text-slate-700 text-sm md:text-base leading-relaxed space-y-md'>
-                          {/* Sits above the list rather than inside the answer:
+                      <div className='pb-md'>
+                        {faq.id === 4 ? (
+                          <div className='text-slate-700 text-sm md:text-base leading-relaxed space-y-md'>
+                            {/* Sits above the list rather than inside the answer:
                               the answer is split on newlines and paired with
                               icons by position, so a sentence added to it would
                               take an icon and shift every prize after it. */}
-                          <p className='mb-lg'>{t('faqs.faq4.intro')}</p>
-                          {(() => {
-                            const items = faq.answer.split('\n').filter(item => item.trim());
-                            // One icon per prize, in the order the answer
-                            // lists them. Falling back to Gift means a prize
-                            // added to the copy without an icon still renders.
-                            const icons = [BedDouble, Bike, Dumbbell, Smartphone, Ticket];
-                            return items.map((item, idx) => {
-                              const Icon = icons[idx] ?? Gift;
-                              return (
-                                <div key={idx} className='flex items-center gap-md'>
-                                  <Icon
-                                    className='text-primary-500 mt-xxs h-5 w-5 flex-shrink-0'
-                                    strokeWidth={1.75}
-                                    aria-hidden='true'
-                                  />
-                                  <span className='flex-1'>{item}</span>
-                                </div>
-                              );
-                            });
-                          })()}
-                        </div>
-                      ) : (
-                        <p
-                          className={`${styles.answer} text-slate-700 text-sm md:text-base leading-relaxed whitespace-pre-line`}
-                        >
-                          {faq.answer}
-                        </p>
-                      )}
+                            <p className='mb-lg'>{t('faqs.faq4.intro')}</p>
+                            {(() => {
+                              const items = faq.answer.split('\n').filter(item => item.trim());
+                              // One icon per prize, in the order the answer
+                              // lists them. Falling back to Gift means a prize
+                              // added to the copy without an icon still renders.
+                              const icons = [BedDouble, Bike, Dumbbell, Smartphone, Ticket];
+                              return items.map((item, idx) => {
+                                const Icon = icons[idx] ?? Gift;
+                                return (
+                                  <div key={idx} className='flex items-center gap-md'>
+                                    <Icon
+                                      className='text-primary-500 mt-xxs h-5 w-5 flex-shrink-0'
+                                      strokeWidth={1.75}
+                                      aria-hidden='true'
+                                    />
+                                    <span className='flex-1'>{item}</span>
+                                  </div>
+                                );
+                              });
+                            })()}
+                          </div>
+                        ) : (
+                          <p
+                            className={`${styles.answer} text-slate-700 text-sm md:text-base leading-relaxed whitespace-pre-line`}
+                          >
+                            {faq.answer}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

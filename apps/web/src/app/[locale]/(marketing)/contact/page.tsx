@@ -63,7 +63,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
         <section className='max-w-5xl mx-auto px-lg py-4xl grid grid-cols-1 md:grid-cols-2 gap-4xl'>
           {/* Provider card */}
           <div className='bg-white rounded-2xl shadow-sm border border-gray-100 p-4xl'>
-            <p className='text-xs font-bold uppercase tracking-widest text-primary-500/60 mb-lg'>
+            <p className='text-sm font-bold uppercase tracking-widest text-primary-500/75 mb-lg'>
               {t('provider.title')}
             </p>
             <h2 className='text-2xl font-bold text-gray-900 mb-2xl'>{t('provider.name')}</h2>
@@ -112,7 +112,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
                   >
                     {t(`cards.${i}.email`)}
                   </a>
-                  <p className='text-gray-500 text-xs mt-xs'>{t(`cards.${i}.desc`)}</p>
+                  <p className='text-primary-500/75 text-sm mt-xs'>{t(`cards.${i}.desc`)}</p>
                 </div>
               </div>
             ))}

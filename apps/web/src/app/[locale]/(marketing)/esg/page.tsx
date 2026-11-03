@@ -135,6 +135,7 @@ function CheckIcon({ className }: { className?: string }) {
   );
 }
 
+/** Points toward the inline end: mirrored in Arabic, wherever it is used. */
 function ArrowRightIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -144,7 +145,7 @@ function ArrowRightIcon({ className }: { className?: string }) {
       strokeWidth={2}
       strokeLinecap='round'
       strokeLinejoin='round'
-      className={className}
+      className={`rtl:rotate-180 ${className ?? ''}`}
       aria-hidden='true'
     >
       <path d='M5 12h14M12 5l7 7-7 7' />

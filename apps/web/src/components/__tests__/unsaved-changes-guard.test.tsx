@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 import { unsavedChanges } from '@/lib/unsaved-changes';
@@ -22,12 +22,13 @@ describe.each(Object.entries(MESSAGES))('UnsavedChangesGuard (%s)', (locale, mes
     );
   const leaveTo = (go: () => void) => act(() => unsavedChanges.leave(go, '/en/admin/users'));
 
-  it('asks nothing until a navigation waits, then names what would be lost', () => {
+  it('asks nothing until a navigation waits, then names what would be lost', async () => {
     const { unmount } = renderGuard(<UnsavedChangesGuard when what='the rules' />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     leaveTo(jest.fn());
-    expect(screen.getByRole('dialog')).toHaveTextContent(
+    // The dialog is a chunk of its own; the first one to open waits for it.
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
       copy.leaveTitle.replace('{what}', 'the rules'),
     );
     // The safe answer has focus, so Enter keeps the work.
@@ -107,6 +108,77 @@ describe.each(Object.entries(MESSAGES))('UnsavedChangesGuard (%s)', (locale, mes
     );
     expect(go).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    unmount();
+  });
+
+  it('a form saved while the question is open closes the dialog, and focus goes back where it was', async () => {
+    const page = (when: boolean) => (
+      <NextIntlClientProvider locale={locale} messages={messages} timeZone='Africa/Tunis'>
+        <button type='button'>Save</button>
+        <UnsavedChangesGuard when={when} what='the rules' />
+      </NextIntlClientProvider>
+    );
+    // The dialog's closing animation, as a browser reports it: Radix keeps a
+    // closed dialog on the page until its animation ends. jsdom runs no CSS.
+    const realStyle = window.getComputedStyle.bind(window);
+    const styleSpy = jest.spyOn(window, 'getComputedStyle').mockImplementation((node, pseudo) => {
+      const style = realStyle(node, pseudo);
+      if (node.getAttribute('role') !== 'dialog') return style;
+      // Live, as a browser's computed style is: Radix keeps the object.
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === 'animationName') {
+            return node.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+          }
+          const value: unknown = Reflect.get(target, key, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    const globals = globalThis as { CSS?: { escape?: (value: string) => string } | undefined };
+    const realCss = globals.CSS;
+    if (!realCss?.escape) globals.CSS = { ...realCss, escape: (value: string) => value };
+    try {
+      const { rerender, unmount } = render(page(true));
+      const save = screen.getByRole('button', { name: 'Save' });
+      save.focus();
+      leaveTo(jest.fn());
+      const dialog = await screen.findByRole('dialog');
+      await waitFor(() => expect(screen.getByRole('button', { name: copy.stay })).toHaveFocus());
+
+      rerender(page(false));
+      // Closed, not torn out of the page: it plays its closing animation.
+      expect(dialog).toBeInTheDocument();
+      expect(dialog).toHaveAttribute('data-state', 'closed');
+      // jsdom has neither AnimationEvent's `animationName` nor `CSS.escape`,
+      // both of which Radix reads when the animation ends.
+      const animationEnd = new Event('animationend', { bubbles: true });
+      Object.defineProperty(animationEnd, 'animationName', { value: 'exit' });
+      act(() => {
+        dialog.dispatchEvent(animationEnd);
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(save).toHaveFocus());
+      unmount();
+    } finally {
+      styleSpy.mockRestore();
+      globals.CSS = realCss;
+    }
+  });
+
+  it('"Keep editing" gives focus back to what had it: the dialog has no trigger for Radix to use', async () => {
+    const { unmount } = renderGuard(
+      <>
+        <button type='button'>Save</button>
+        <UnsavedChangesGuard when what='the rules' />
+      </>,
+    );
+    const save = screen.getByRole('button', { name: 'Save' });
+    save.focus();
+    leaveTo(jest.fn());
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: copy.stay }));
+    await waitFor(() => expect(save).toHaveFocus());
     unmount();
   });
 

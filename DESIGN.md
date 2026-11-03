@@ -1451,9 +1451,9 @@ zone. **Never nest a modal inside a modal.**
 
 ### 13.7 Navigation
 
-**Marketing header:** fixed, 64px, `z-10`, teal at rest, cream once scrolled.
-Logo links to `/`. Language switcher and primary CTA always visible; the rest
-collapses to a sheet below `lg`.
+**Marketing header:** fixed, 64px, `z-30` (§19-E53), teal at rest, cream once
+scrolled. Logo links to `/`. Language switcher and primary CTA always visible;
+the rest collapses to a sheet below `lg`.
 
 **Dashboard sidebar:** 256px expanded / 64px collapsed, teal ground. Active item
 marked by background fill **and** `aria-current="page"`.
@@ -3015,7 +3015,10 @@ keeps it safe:
 - **A third gesture in the homepage hero** (§13.14 Placement allows two): the
   note "L'appli est gratuite !" under the download button, on a new `up` arrow.
   It names the app, not the merchant offer beside it, which is a paid
-  subscription. Hidden below `sm`, where the stacked buttons sit on the phones.
+  subscription. Shown at every width: on phones, where the buttons stack full
+  width, it takes its own line under the download button, in flow; from `sm` it
+  is pinned under the button, outside the flow (owner decision 2026-10-18,
+  §3.4).
 - **A fourth mark on `/consumer`**: a green circle round the "-70%" saving on
   the first quick win, a list the Placement rule would leave bare.
 - **Notes on a list and a panel**: "Bientôt chez vous ?" under the city opening
@@ -3583,6 +3586,30 @@ navigate through `@/i18n/routing`. **Enforced** (what is held):
 `components/__tests__/language-switcher.test.tsx`,
 `apps/web/tests/visual/unsaved-changes.spec.ts` (Back / Forward in Chromium,
 production build); nothing for what is not.
+
+**E53. The marketing header sits at `z-30`, not the `z-10` of §7.6.**
+`OPEN 2026-11-03` Web only. Six marketing pages and sections layer their own
+content at `z-10` in the same stacking context as the fixed header, so a `z-10`
+header is painted over by them while scrolling. Before 2026-11-03 it was an
+off-scale `z-50`, level with modals. `z-30` keeps it above page content and
+below drawers, modals and toasts; its dropdown panel stays `z-20` inside the
+header's own context. The cleaner fix is moving that page content to `z-0`,
+which is a pass over every marketing page. Needs a design call: accept `z-30`
+for the marketing header in §7.6, or schedule that pass. **Enforced**: nothing.
+
+**E54. Desktop nav labels are 10px between 1024 and 1279px.** `OPEN 2026-11-03`
+Web only. §3.2 keeps `text-xs` (10px) off UI copy, but six top-level labels in
+French do not fit one row at `lg` at 12px. From `xl` they are `text-sm`.
+Options: fewer top-level items, the sheet menu up to `xl`, or accept 10px here.
+Needs a design call. **Enforced**: nothing.
+
+**E55. The desktop nav disclosure chevron is a 24px target.** `OPEN 2026-11-03`
+Web only. Each dropdown parent is a link with its own chevron button that opens
+the panel by keyboard and click (WAI disclosure-navigation pattern). The button
+meets WCAG 2.2's 24px minimum but not §5.6's 44px: the row has no room at `lg`.
+Hover still opens the panel and the parent link stays a full-size target.
+**Enforced**: `components/layout/__tests__/header-a11y.test.tsx` (keyboard open,
+Esc, focus return); nothing for the size.
 
 ## 20. Governance Rule
 

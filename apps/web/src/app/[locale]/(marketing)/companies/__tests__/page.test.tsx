@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import en from '../../../../../messages/en.json';
 import fr from '../../../../../messages/fr.json';
 import CompaniesPage from '../page';
+import { unsavedChanges } from '@/lib/unsaved-changes';
 
 jest.mock('@/components/layout', () => ({ Header: () => null }));
 
@@ -127,7 +128,7 @@ describe('/companies enterprise form', () => {
     fetchMock.mockResolvedValue({ ok: true });
     const { container } = render(page());
 
-    fireEvent.submit(container.querySelector('form')!);
+    sendHeroForm(container);
 
     expect(await screen.findAllByText(en.companies.form.success)).not.toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -142,10 +143,47 @@ describe('/companies enterprise form', () => {
     fetchMock.mockResolvedValue({ ok: false });
     const { container } = render(page());
 
-    fireEvent.submit(container.querySelector('form')!);
+    sendHeroForm(container);
 
     await waitFor(() => expect(screen.getByText(en.companies.form.error)).toBeInTheDocument());
     expect(container.querySelectorAll('form')).toHaveLength(2);
+  });
+
+  it('announces a refusal as an alert, in the error red rather than coral (§2.3)', async () => {
+    fetchMock.mockResolvedValue({ ok: false });
+    const { container } = render(page());
+
+    sendHeroForm(container);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(en.companies.form.error);
+    expect(alert).toHaveClass('text-error');
+    expect(alert).not.toHaveClass('text-accent-500');
+  });
+
+  it('moves focus to the thank-you and announces it, so the reader is not left on a vanished button', async () => {
+    fetchMock.mockResolvedValue({ ok: true });
+    const { container } = render(page());
+
+    sendHeroForm(container);
+
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent(en.companies.form.success);
+    await waitFor(() =>
+      expect(document.activeElement).toHaveTextContent(en.companies.form.success),
+    );
+    expect(status).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('lets the browser fill each field, and offers the phone keypad for the number', () => {
+    render(page());
+
+    expect(field(FIELDS.businessName)).toHaveAttribute('autocomplete', 'organization');
+    expect(field(FIELDS.email)).toHaveAttribute('autocomplete', 'email');
+    expect(field(FIELDS.firstName)).toHaveAttribute('autocomplete', 'given-name');
+    expect(field(FIELDS.lastName)).toHaveAttribute('autocomplete', 'family-name');
+    expect(field(FIELDS.phone)).toHaveAttribute('autocomplete', 'tel');
+    expect(field(FIELDS.phone)).toHaveAttribute('type', 'tel');
   });
 
   const FIELDS = en.companies.form.fields;
@@ -159,6 +197,18 @@ describe('/companies enterprise form', () => {
       string,
       unknown
     >;
+  /**
+   * Sends the hero form with an address the API accepts, the rest left as is:
+   * the address is checked before sending, and the browser's `required`
+   * (which fireEvent.submit skips) is not what these tests are about.
+   */
+  const sendHeroForm = (container: HTMLElement) => {
+    const form = container.querySelector('form')!;
+    fireEvent.change(form.querySelector('input[name="email"]')!, {
+      target: { value: 'csr@monoprix.tn' },
+    });
+    fireEvent.submit(form);
+  };
 
   it('sends what was typed into each field, under the API names', async () => {
     fetchMock.mockResolvedValue({ ok: true });
@@ -185,12 +235,97 @@ describe('/companies enterprise form', () => {
 
   it('leaves the optional message out rather than sending it empty', async () => {
     fetchMock.mockResolvedValue({ ok: true });
-    render(page());
+    const { container } = render(page());
 
-    fireEvent.submit(field(FIELDS.email).closest('form')!);
+    sendHeroForm(container);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(sentBody()).not.toHaveProperty('message');
+  });
+
+  it('stops each field at the API’s own length limit', () => {
+    render(page());
+    const limits = [
+      [FIELDS.businessName, 200],
+      [FIELDS.email, 255],
+      [FIELDS.firstName, 100],
+      [FIELDS.lastName, 100],
+      [FIELDS.phone, 30],
+      [FIELDS.message, 1000],
+    ] as const;
+
+    limits.forEach(([label, max]) =>
+      screen
+        .getAllByLabelText(labelled(label))
+        .forEach(input => expect(input).toHaveAttribute('maxlength', String(max))),
+    );
+  });
+
+  it('does not send an address the API refuses: it marks it, says what to do and focuses it', async () => {
+    render(page());
+    const email = field(FIELDS.email);
+
+    fireEvent.change(email, { target: { value: 'csr@monoprix' } });
+    fireEvent.submit(email.closest('form')!);
+
+    await waitFor(() => expect(email).toHaveFocus());
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveAccessibleDescription(en.enterpriseInquiry.errors.email);
+    expect(email).toHaveClass('border-error');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('marks the field a 400 names, with its own message instead of the general alert', async () => {
+    // The phone is optional here and required by the API: the 400 says so, under the field.
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        code: 'VALIDATION_FAILED',
+        errors: [{ field: 'phone', code: 'VALIDATION_REQUIRED', message: 'required' }],
+      }),
+    });
+    const { container } = render(page());
+
+    sendHeroForm(container);
+
+    const phone = field(FIELDS.phone);
+    await waitFor(() => expect(phone).toHaveFocus());
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(phone).toHaveAccessibleDescription(en.enterpriseInquiry.errors.phone);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field(FIELDS.email)).toHaveValue('csr@monoprix.tn');
+  });
+
+  describe('unsent work and the unsaved-changes guard', () => {
+    afterEach(() => act(() => unsavedChanges.cancel()));
+
+    it('holds the page while either form has something typed, so a language switch asks first', async () => {
+      render(page());
+      const leave = jest.fn();
+
+      fireEvent.change(screen.getAllByLabelText(labelled(FIELDS.message))[1]!, {
+        target: { value: '40 stores' },
+      });
+      act(() => unsavedChanges.leave(leave));
+
+      expect(leave).not.toHaveBeenCalled();
+      expect(await screen.findByRole('dialog')).toHaveTextContent(
+        en.common.unsavedChanges.leaveTitle.replace('{what}', en.enterpriseInquiry.unsavedWhat),
+      );
+    });
+
+    it('lets go once sent', async () => {
+      fetchMock.mockResolvedValue({ ok: true });
+      const { container } = render(page());
+      sendHeroForm(container);
+      await screen.findByRole('status');
+      const leave = jest.fn();
+
+      act(() => unsavedChanges.leave(leave));
+
+      expect(leave).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('names every field for assistive tech, in both forms, with ids that never collide', () => {

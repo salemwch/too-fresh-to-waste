@@ -1,8 +1,5 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
-import Image from 'next/image';
-import { Link } from '@/i18n/routing';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { pickMessages } from '@/lib/pick-messages';
 import { NOINDEX_METADATA } from '@/lib/seo-metadata';
 
@@ -10,48 +7,28 @@ import { NOINDEX_METADATA } from '@/lib/seo-metadata';
 export const metadata = NOINDEX_METADATA;
 
 // Only the namespaces used by auth client components (login, register,
-// forgot-password, reset-password, verify-email).
+// forgot-password, reset-password, verify-email, accept-invitation, the
+// language switcher they all carry).
 // Saves ~83 % of the serialised translation payload vs. sending all messages.
-const AUTH_NAMESPACES = ['auth', 'merchantSignup', 'common'] as const;
+const AUTH_NAMESPACES = ['auth', 'merchantSignup', 'common', 'languageSwitcher'] as const;
 
 interface AuthLayoutProps {
   children: React.ReactNode;
   params: Promise<{ locale: string }>;
 }
 
+/**
+ * Messages only, no chrome. Login, forgot-password, reset-password and
+ * verify-email draw their own full-screen layout (`AuthSplitLayout`) with
+ * the logo and the language switcher in it. The logo-and-switcher header this
+ * layout used to draw sat underneath them, hidden but still in the Tab order;
+ * it now belongs to the `(card)` group, the pages that show it.
+ */
 export default async function AuthLayout({ children, params }: AuthLayoutProps) {
   const { locale } = await params;
   setRequestLocale(locale);
   const allMessages = await getMessages();
   const messages = pickMessages(allMessages, AUTH_NAMESPACES);
 
-  return (
-    <NextIntlClientProvider messages={messages}>
-      <div className='min-h-screen flex flex-col bg-muted/30'>
-        {/* Minimal header with logo and locale switcher */}
-        <header className='flex items-center justify-between px-2xl py-lg'>
-          <Link href='/' className='flex items-center gap-sm'>
-            <Image
-              src='/images/green-header-center.png'
-              alt='Too Fresh To Waste'
-              width={160}
-              height={40}
-              className='h-10 w-auto'
-            />
-          </Link>
-          <LanguageSwitcher />
-        </header>
-
-        {/* Centered content area */}
-        <main className='flex-1 flex items-center justify-center px-lg py-4xl'>
-          <div className='w-full max-w-md'>{children}</div>
-        </main>
-
-        {/* Minimal footer */}
-        <footer className='py-lg text-center text-sm text-muted-foreground'>
-          &copy; {new Date().getFullYear()} Too Fresh To Waste
-        </footer>
-      </div>
-    </NextIntlClientProvider>
-  );
+  return <NextIntlClientProvider messages={messages}>{children}</NextIntlClientProvider>;
 }

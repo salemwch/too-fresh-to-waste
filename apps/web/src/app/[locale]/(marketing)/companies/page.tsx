@@ -146,7 +146,7 @@ export default function CompaniesPage() {
       <Header />
 
       {/* ── HERO ──────────────────────────────────────────────────── */}
-      <section className='relative min-h-[calc(100vh-72px)] flex items-center pt-5xl pb-6xl overflow-hidden bg-companies-hero'>
+      <section className='relative min-h-[calc(100svh-72px)] flex items-center pt-5xl pb-6xl overflow-hidden bg-companies-hero'>
         {/* Decorative circles */}
         <div
           className='absolute -top-6xl -right-6xl w-[480px] h-[480px] rounded-full opacity-[.07] pointer-events-none bg-brand-teal'

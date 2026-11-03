@@ -5,8 +5,9 @@ import { useTranslations } from 'next-intl';
 import { userService } from '@/services/user.service';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 import { Input, Button, Label } from '@foodwaste/ui';
-import { Lock, Eye, EyeOff, LoaderCircle, CircleAlert, CircleCheck } from 'lucide-react';
+import { Lock, LoaderCircle, CircleAlert, CircleCheck } from 'lucide-react';
 import { PasswordStrengthIndicator } from '@/components/auth/password-strength-indicator';
+import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 
 export default function MerchantSecurityPage() {
   const t = useTranslations('dashboard.merchantSecurity');
@@ -74,15 +75,11 @@ export default function MerchantSecurityPage() {
               autoComplete='current-password'
               className='h-[36px] ps-4xl pe-5xl text-sm'
             />
-            <button
-              type='button'
-              onClick={() => setShowCurrent(v => !v)}
-              className='absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600'
-              tabIndex={-1}
-              aria-label={showCurrent ? 'Hide password' : 'Show password'}
-            >
-              {showCurrent ? <EyeOff className='h-3.5 w-3.5' /> : <Eye className='h-3.5 w-3.5' />}
-            </button>
+            <PasswordVisibilityToggle
+              shown={showCurrent}
+              onToggle={() => setShowCurrent(v => !v)}
+              controls='currentPassword'
+            />
           </div>
         </div>
 
@@ -103,15 +100,11 @@ export default function MerchantSecurityPage() {
               autoComplete='new-password'
               className='h-[36px] ps-4xl pe-5xl text-sm'
             />
-            <button
-              type='button'
-              onClick={() => setShowNew(v => !v)}
-              className='absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600'
-              tabIndex={-1}
-              aria-label={showNew ? 'Hide password' : 'Show password'}
-            >
-              {showNew ? <EyeOff className='h-3.5 w-3.5' /> : <Eye className='h-3.5 w-3.5' />}
-            </button>
+            <PasswordVisibilityToggle
+              shown={showNew}
+              onToggle={() => setShowNew(v => !v)}
+              controls='newPassword'
+            />
           </div>
           <PasswordStrengthIndicator password={newPassword} />
         </div>
@@ -133,15 +126,11 @@ export default function MerchantSecurityPage() {
               autoComplete='new-password'
               className='h-[36px] ps-4xl pe-5xl text-sm'
             />
-            <button
-              type='button'
-              onClick={() => setShowConfirm(v => !v)}
-              className='absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600'
-              tabIndex={-1}
-              aria-label={showConfirm ? 'Hide password' : 'Show password'}
-            >
-              {showConfirm ? <EyeOff className='h-3.5 w-3.5' /> : <Eye className='h-3.5 w-3.5' />}
-            </button>
+            <PasswordVisibilityToggle
+              shown={showConfirm}
+              onToggle={() => setShowConfirm(v => !v)}
+              controls='confirmPassword'
+            />
           </div>
         </div>
 

@@ -3,32 +3,116 @@
 import { useEffect, useState, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
-import Image from 'next/image';
-import { LoaderCircle, CircleCheck, CircleX, ChevronLeft } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { LoaderCircle, CircleCheck, CircleX } from 'lucide-react';
+import { Button, Input } from '@foodwaste/ui';
+import { Link, usePathname, useRouter } from '@/i18n/routing';
+import { isRateLimited } from '@/lib/http-failure';
 import { mobileAppLink } from '@/lib/mobile-app-link';
 import { authService } from '@/services/auth.service';
 import { UserRole } from '@foodwaste/shared';
-import '../../(merchant-onboarding)/merchant-signup/merchant-signup.css';
+import { AuthSplitFallback, AuthSplitLayout } from '@/components/auth/auth-split-layout';
+import { AuthFormError } from '@/components/auth/auth-form-error';
+import { useFocusRequest } from '@/components/auth/use-focus-request';
 
 type VerifyState = 'loading' | 'success-merchant' | 'success-consumer' | 'error';
+type ResendState = 'idle' | 'sending' | 'sent' | 'throttled' | 'failed';
+
+const RESEND_RESULT_ID = 'resend-verification-result';
+
+/**
+ * A failed or expired link is not a dead end: ask for the address and send a
+ * new one. The page never knows the email (the link carries only a token), so
+ * it always asks.
+ *
+ * `POST /auth/resend-verification` answers the same whether or not an account
+ * is waiting, so the confirmation is neutral and says nothing about the
+ * address. The route is throttled; a 429 gets its own translated message.
+ */
+function ResendVerification() {
+  const t = useTranslations('auth');
+  const focusRequest = useFocusRequest();
+  const [email, setEmail] = useState('');
+  const [resend, setResend] = useState<ResendState>('idle');
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setResend('sending');
+    try {
+      await authService.resendVerification(email);
+      setResend('sent');
+    } catch (err) {
+      setResend(isRateLimited(err) ? 'throttled' : 'failed');
+    }
+    focusRequest(RESEND_RESULT_ID);
+  }
+
+  if (resend === 'sent') {
+    return (
+      <p
+        id={RESEND_RESULT_ID}
+        role='status'
+        tabIndex={-1}
+        className='w-full rounded-lg border border-border bg-muted/40 px-md py-sm text-start text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring'
+      >
+        {t('verifyResend.sent')}
+      </p>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className='w-full space-y-md text-start'>
+      <div className='space-y-sm'>
+        <label htmlFor='resend-email' className='text-sm font-medium text-muted-foreground'>
+          {t('verifyResend.prompt')}
+        </label>
+        <Input
+          id='resend-email'
+          type='email'
+          required
+          autoComplete='email'
+          placeholder={t('emailPlaceholder')}
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+          disabled={resend === 'sending'}
+          className='h-11 rounded-xl border-input bg-secondary/50 text-md md:text-base'
+        />
+      </div>
+      {(resend === 'throttled' || resend === 'failed') && (
+        <AuthFormError
+          id={RESEND_RESULT_ID}
+          message={resend === 'throttled' ? t('verifyResend.tooMany') : t('verifyResend.failed')}
+        />
+      )}
+      <Button
+        type='submit'
+        className='h-11 w-full rounded-xl text-sm font-semibold'
+        disabled={resend === 'sending'}
+      >
+        {resend === 'sending' && <LoaderCircle className='me-sm h-4 w-4 animate-spin' />}
+        {t('verifyResend.button')}
+      </Button>
+    </form>
+  );
+}
 
 function VerifyEmailInner() {
   const t = useTranslations('auth');
-  const tHero = useTranslations('merchantSignup');
   const locale = useLocale();
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
 
   const token = searchParams.get('token') ?? '';
   const statusParam = searchParams.get('status');
 
   /*
-   * Three of the four outcomes are decided by the URL alone: the backend GET
-   * redirect reports success or failure in `status`, and a link with no token
-   * cannot be verified at all. Only the fourth - a direct link carrying a token
-   * - needs a request.
+   * Most outcomes are decided by the URL alone: the backend GET redirect
+   * reports success or failure in `status`, and a link with no token cannot
+   * be verified at all - nor can one whose `status` is neither of the two
+   * (`?status=expired`), which used to leave the spinner up for good. Only a
+   * direct link carrying a token needs a request.
    *
-   * Those three are resolved in the initialiser rather than by an effect that
+   * Those are resolved in the initialiser rather than by an effect that
    * corrected the state one commit later. That correction is what react-hooks
    * reports, and it was visible: the page flashed its loading spinner before
    * showing an outcome it already knew.
@@ -36,9 +120,11 @@ function VerifyEmailInner() {
   const initialErrorMessage =
     statusParam === 'error'
       ? t('verifyEmailFailedMessage')
-      : !statusParam && !token
-        ? t('verifyEmailMissingToken')
-        : '';
+      : statusParam === 'success' || token
+        ? ''
+        : statusParam
+          ? t('verifyEmailFailedMessage')
+          : t('verifyEmailMissingToken');
   const initialState: VerifyState =
     statusParam === 'success' ? 'success-consumer' : initialErrorMessage ? 'error' : 'loading';
 
@@ -90,142 +176,92 @@ function VerifyEmailInner() {
     window.location.href = mobileAppLink('verify-email?status=success');
   }, [state]);
 
+  /*
+   * A success spends the link: the token is consumed, and `status=success`
+   * would open the app again. Both leave the URL, replacing the history
+   * entry so Back does not bring them back either, and a reload or a
+   * language switch (which keeps the query string) no longer posts a spent
+   * token or re-opens the app. The outcome stays on screen: the page stays
+   * mounted, and `calledRef` / `appRedirectAttempted` hold. A failure keeps
+   * its URL. A reload after this shows the "link incomplete" state with the
+   * resend form, not a false failure of a link that worked.
+   */
+  const succeeded = state === 'success-consumer' || state === 'success-merchant';
+  const urlCarriesLink = Boolean(token || statusParam);
+  useEffect(() => {
+    if (succeeded && urlCarriesLink) router.replace(pathname);
+  }, [succeeded, urlCarriesLink, router, pathname]);
+
   return (
-    <div className='merchant-signup-theme fixed inset-0 z-50 flex flex-col overflow-hidden lg:flex-row'>
-      {/* LEFT HERO SECTION */}
-      <div className='relative flex flex-[1.1] flex-col justify-between px-xl py-md sm:py-2xl sm:px-4xl lg:flex-1 lg:p-3xl bg-[hsl(174,72%,17%)]'>
-        <Image
-          src='/images/hero-bg.jpg'
-          alt=''
-          fill
-          sizes='(max-width: 1024px) 100vw, 55vw'
-          className='object-cover'
-          priority
-          // Under an 85% overlay, as on login: 50 looks the same as 85.
-          quality={50}
-        />
-        <div className='absolute inset-0 bg-[hsl(174,72%,17%)] opacity-85' />
+    <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
+      {state === 'loading' && (
+        <div className='flex flex-col items-center gap-lg text-center' aria-busy='true'>
+          <LoaderCircle className='h-12 w-12 animate-spin text-primary' aria-hidden='true' />
+          <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailTitle')}</h2>
+        </div>
+      )}
 
-        <div className='relative z-10 flex h-full flex-col justify-between gap-sm sm:gap-xl lg:gap-4xl'>
-          <Link href='/' className='flex items-center gap-sm transition-opacity hover:opacity-80'>
-            <Image
-              src='/images/image.svg'
-              alt='Too Fresh To Waste'
-              width={32}
-              height={32}
-              className='brightness-0 invert sm:w-6'
-            />
-            <span className='text-sm font-semibold tracking-wide text-white sm:text-base lg:text-lg'>
-              Too Fresh To Waste
-            </span>
-          </Link>
-
-          <div className='flex max-w-xl flex-1 flex-col justify-center'>
-            <span className='mb-xs inline-block w-fit rounded-full bg-white/15 px-md py-xs text-xs font-semibold uppercase tracking-[0.2em] text-white/80 sm:mb-lg sm:px-xl sm:py-1.5 sm:text-[10px] sm:tracking-[0.25em]'>
-              {tHero('heroBadge')}
-            </span>
-            <h1
-              className='mb-xs text-xl font-bold leading-[1.2] text-white sm:mb-sm sm:text-2xl lg:mb-md lg:text-4xl'
-              style={{ fontFamily: 'var(--font-serif)' }}
-            >
-              {tHero('heroTitle')}
-            </h1>
-            <p className='mb-xs text-xs leading-snug text-white/75 sm:mb-lg sm:text-sm sm:leading-relaxed lg:mb-2xl lg:text-lg'>
-              {tHero('heroTitleAccent')}
-            </p>
-            <p className='hidden text-white/75 sm:block sm:text-xs lg:text-base'>
-              {tHero('heroDescription')}
-            </p>
+      {state === 'success-consumer' && (
+        <div className='flex flex-col items-center gap-lg text-center'>
+          <div className='flex h-20 w-20 items-center justify-center rounded-full bg-green-100'>
+            <CircleCheck className='h-10 w-10 text-green-600' aria-hidden='true' />
           </div>
-        </div>
-      </div>
-
-      {/* RIGHT CONTENT */}
-      <div className='flex flex-1 flex-col items-center justify-center bg-background px-xl py-2xl sm:p-4xl lg:p-4xl'>
-        <div className='w-full max-w-md space-y-2xl'>
-          {/* Back to home */}
-          <Link
-            href='/'
-            className='flex items-center gap-xs text-muted-foreground transition-colors hover:text-foreground'
-            aria-label='Go to home page'
+          <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailSuccessTitle')}</h2>
+          <p className='text-base leading-relaxed text-muted-foreground'>
+            {t('verifyEmailConsumerMessage')}
+          </p>
+          <a
+            href={`/${locale}`}
+            className='mt-lg inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4xl text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90'
           >
-            <ChevronLeft className='h-5 w-5' />
-          </Link>
-          {state === 'loading' && (
-            <div className='flex flex-col items-center gap-lg text-center'>
-              <LoaderCircle className='h-12 w-12 animate-spin text-primary' />
-              <h2 className='text-2xl font-semibold'>{t('verifyEmailTitle')}</h2>
-            </div>
-          )}
-
-          {state === 'success-consumer' && (
-            <div className='flex flex-col items-center gap-lg text-center'>
-              <div className='flex h-20 w-20 items-center justify-center rounded-full bg-green-100'>
-                <CircleCheck className='h-10 w-10 text-green-600' />
-              </div>
-              <h2 className='text-2xl font-semibold'>{t('verifyEmailSuccessTitle')}</h2>
-              <p className='text-base leading-relaxed text-muted-foreground'>
-                {t('verifyEmailConsumerMessage')}
-              </p>
-              <a
-                href={`/${locale}`}
-                className='mt-lg inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4xl text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90'
-              >
-                {t('verifyEmailGoToHome')}
-              </a>
-            </div>
-          )}
-
-          {state === 'success-merchant' && (
-            <div className='flex flex-col items-center gap-lg text-center'>
-              <div className='flex h-20 w-20 items-center justify-center rounded-full bg-green-100'>
-                <CircleCheck className='h-10 w-10 text-green-600' />
-              </div>
-              <h2 className='text-2xl font-semibold'>{t('verifyEmailSuccessTitle')}</h2>
-              <p className='text-base leading-relaxed text-muted-foreground'>
-                {t('verifyEmailMerchantMessage')}
-              </p>
-              <a
-                href={`/${locale}/merchant/dashboard`}
-                className='mt-lg inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4xl text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90'
-              >
-                {t('verifyEmailGoToDashboard')}
-              </a>
-            </div>
-          )}
-
-          {state === 'error' && (
-            <div className='flex flex-col items-center gap-lg text-center'>
-              <div className='flex h-20 w-20 items-center justify-center rounded-full bg-red-100'>
-                <CircleX className='h-10 w-10 text-red-600' />
-              </div>
-              <h2 className='text-2xl font-semibold'>{t('verifyEmailFailedTitle')}</h2>
-              <p className='text-base leading-relaxed text-muted-foreground'>
-                {errorMessage || t('verifyEmailFailedMessage')}
-              </p>
-              <Link
-                href='/login'
-                className='mt-lg inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4xl text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90'
-              >
-                {t('verifyEmailFailedBackToLogin')}
-              </Link>
-            </div>
-          )}
+            {t('verifyEmailGoToHome')}
+          </a>
         </div>
-      </div>
-    </div>
+      )}
+
+      {state === 'success-merchant' && (
+        <div className='flex flex-col items-center gap-lg text-center'>
+          <div className='flex h-20 w-20 items-center justify-center rounded-full bg-green-100'>
+            <CircleCheck className='h-10 w-10 text-green-600' aria-hidden='true' />
+          </div>
+          <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailSuccessTitle')}</h2>
+          <p className='text-base leading-relaxed text-muted-foreground'>
+            {t('verifyEmailMerchantMessage')}
+          </p>
+          <a
+            href={`/${locale}/merchant/dashboard`}
+            className='mt-lg inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4xl text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90'
+          >
+            {t('verifyEmailGoToDashboard')}
+          </a>
+        </div>
+      )}
+
+      {state === 'error' && (
+        <div className='flex flex-col items-center gap-lg text-center'>
+          <div className='flex h-20 w-20 items-center justify-center rounded-full bg-red-100'>
+            <CircleX className='h-10 w-10 text-red-600' aria-hidden='true' />
+          </div>
+          <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailFailedTitle')}</h2>
+          <p className='text-base leading-relaxed text-muted-foreground'>
+            {errorMessage || t('verifyEmailFailedMessage')}
+          </p>
+          <ResendVerification />
+          <Link
+            href='/login'
+            className='inline-flex min-h-11 items-center justify-center text-sm font-medium text-primary hover:text-primary/80'
+          >
+            {t('verifyEmailFailedBackToLogin')}
+          </Link>
+        </div>
+      )}
+    </AuthSplitLayout>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-background'>
-          <LoaderCircle className='h-10 w-10 animate-spin text-primary' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AuthSplitFallback />}>
       <VerifyEmailInner />
     </Suspense>
   );

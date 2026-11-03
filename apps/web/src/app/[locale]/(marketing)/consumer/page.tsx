@@ -11,6 +11,7 @@ import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { MarqueeTicker } from '@/components/sections/MarqueeTicker';
 import { SectionWave } from '@/components/sections/SectionWave';
 
 interface PageProps {
@@ -232,23 +233,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── MARQUEE TICKER ───────────────────────────────────────────────── */}
-        <div className='bg-brand-green py-md overflow-hidden' aria-hidden='true'>
-          <div className='flex w-max animate-marquee-fw gap-4xl whitespace-nowrap'>
-            {Array.from({ length: 2 }).map((_, i) => (
-              <div
-                key={i}
-                className='flex items-center gap-4xl font-bold text-white text-xs uppercase tracking-[0.2em]'
-              >
-                {ticker.map(line => (
-                  <span key={line} className='flex items-center gap-4xl'>
-                    {line}
-                    <span className='text-white/75'>✦</span>
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
+        <MarqueeTicker lines={ticker} tone='green' decorative />
 
         {/* ── QUICK WINS ───────────────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-5xl'>
@@ -391,7 +376,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 >
                   {t('wallet.cta')}
                   <svg
-                    className='w-4 h-4'
+                    className='w-4 h-4 rtl:rotate-180'
                     fill='none'
                     stroke='currentColor'
                     viewBox='0 0 24 24'
@@ -549,7 +534,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 >
                   {t('planet.link')}
                   <svg
-                    className='w-4 h-4'
+                    className='w-4 h-4 rtl:rotate-180'
                     fill='none'
                     stroke='currentColor'
                     viewBox='0 0 24 24'

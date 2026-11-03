@@ -73,7 +73,7 @@ describe.each(['en', 'fr', 'ar'] as const)('round two (%s)', locale => {
     expect(signature.closest('[aria-hidden="true"]')).toBeNull();
   });
 
-  it('Section 5 and the marquee keep their module classes', () => {
+  it('Section 5 keeps its module classes, and the strip beside it renders hydration-safe', () => {
     const { container } = renderIn(
       locale,
       <>
@@ -84,8 +84,9 @@ describe.each(['en', 'fr', 'ar'] as const)('round two (%s)', locale => {
 
     expect(container.querySelector('section#faq')).toHaveClass('faq');
     expect(container.querySelectorAll('#faq .answer').length).toBeGreaterThan(0);
-    expect(container.querySelector('.track')).not.toBeNull();
-    // No styled-jsx class left anywhere: those broke hydration.
+    // The strip's scroll-row module (`.track`) went with the scroller: it wraps
+    // now (infinite-marquee.test.tsx). No styled-jsx class left anywhere
+    // either: those broke hydration.
     expect(container.querySelector('[class*="jsx-"]')).toBeNull();
   });
 });

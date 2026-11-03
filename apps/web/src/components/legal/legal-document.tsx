@@ -58,7 +58,7 @@ export async function LegalDocument({
     link: (chunks: ReactNode) => (
       <a
         href={`mailto:${contactEmail}`}
-        className='text-primary-500 underline underline-offset-2 hover:opacity-75'
+        className='text-primary underline underline-offset-2 hover:opacity-75'
       >
         {chunks}
       </a>
@@ -120,7 +120,7 @@ export async function LegalDocument({
               {intro.map((paragraph, i) => (
                 <p
                   key={paragraph}
-                  className={`text-sm leading-relaxed text-muted-foreground${i > 0 ? ' mt-lg' : ''}`}
+                  className={`text-md leading-relaxed text-muted-foreground${i > 0 ? ' mt-lg' : ''}`}
                 >
                   {rich(`intro.${i}`)}
                 </p>
@@ -133,7 +133,7 @@ export async function LegalDocument({
               <hr className='border-border' />
               <section className='pt-2xl'>
                 {section.heading !== undefined && (
-                  <h2 className='text-2xl md:text-3xl font-bold text-primary-500 mb-md'>
+                  <h2 className='text-2xl md:text-3xl font-bold text-primary mb-md'>
                     {section.heading}
                   </h2>
                 )}
@@ -141,14 +141,14 @@ export async function LegalDocument({
                 {section.paragraphs?.map((paragraph, pi) => (
                   <p
                     key={paragraph}
-                    className={`text-sm leading-relaxed text-muted-foreground${pi > 0 ? ' mt-lg' : ''}`}
+                    className={`text-md leading-relaxed text-muted-foreground${pi > 0 ? ' mt-lg' : ''}`}
                   >
                     {rich(`sections.${si}.paragraphs.${pi}`)}
                   </p>
                 ))}
 
                 {section.items !== undefined && section.items.length > 0 && (
-                  <ul className='list-disc list-outside ms-xl space-y-xs text-sm text-muted-foreground mt-md'>
+                  <ul className='list-disc list-outside ms-xl space-y-xs text-md leading-relaxed text-muted-foreground mt-md'>
                     {section.items.map((item, ii) => (
                       <li key={item}>{rich(`sections.${si}.items.${ii}`)}</li>
                     ))}
@@ -163,13 +163,13 @@ export async function LegalDocument({
                     {sub.paragraphs?.map((paragraph, pi) => (
                       <p
                         key={paragraph}
-                        className={`text-sm leading-relaxed text-muted-foreground${pi > 0 ? ' mt-md' : ''}`}
+                        className={`text-md leading-relaxed text-muted-foreground${pi > 0 ? ' mt-md' : ''}`}
                       >
                         {rich(`sections.${si}.subsections.${ui}.paragraphs.${pi}`)}
                       </p>
                     ))}
                     {sub.items !== undefined && sub.items.length > 0 && (
-                      <ul className='list-disc list-outside ms-xl space-y-xs text-sm text-muted-foreground mt-sm'>
+                      <ul className='list-disc list-outside ms-xl space-y-xs text-md leading-relaxed text-muted-foreground mt-sm'>
                         {sub.items.map((item, ii) => (
                           <li key={item}>{rich(`sections.${si}.subsections.${ui}.items.${ii}`)}</li>
                         ))}

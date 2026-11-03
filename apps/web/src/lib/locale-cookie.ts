@@ -1,13 +1,12 @@
 import type { Locale } from '@/i18n/config';
 
 /**
- * Name of the locale preference cookie.
- *
- * Must stay in step with `LOCALE_COOKIE_NAME` in src/middleware.ts, which reads
- * this cookie on the Edge to pick the locale for a request. next-intl also uses
- * this exact name by convention.
+ * Name of the locale preference cookie: the one source for every reader and
+ * writer of it - the switcher (below), the middleware that picks the locale
+ * for a request on the Edge, and the root 404. next-intl also uses this exact
+ * name by convention.
  */
-const LOCALE_COOKIE = 'NEXT_LOCALE';
+export const LOCALE_COOKIE = 'NEXT_LOCALE';
 
 /** One year, in seconds. */
 const ONE_YEAR = 60 * 60 * 24 * 365;

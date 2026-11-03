@@ -14,6 +14,9 @@ jest.mock('@/i18n/routing', () => ({
       {children}
     </a>
   ),
+  // The page's language switcher.
+  useRouter: () => ({ replace: jest.fn() }),
+  usePathname: () => '/login',
 }));
 // What Next does while prerendering: `useSearchParams` throws, and React
 // renders the closest Suspense fallback in its place, leaving that subtree to

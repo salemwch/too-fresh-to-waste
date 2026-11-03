@@ -10,7 +10,14 @@ export const revalidate = 2592000;
 // Only the namespaces needed by the client components below. The footer's App
 // Store button opens the launch modal, so the modal and its messages live here
 // too; without them that button did nothing on a legal page.
-const LEGAL_NAMESPACES = ['header', 'footer', 'nav', 'common', 'appLaunchModal'] as const;
+const LEGAL_NAMESPACES = [
+  'header',
+  'footer',
+  'nav',
+  'common',
+  'appLaunchModal',
+  'languageSwitcher',
+] as const;
 
 interface LegalLayoutProps {
   children: React.ReactNode;

@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import { HandNote, InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
+import { MarqueeTicker } from '@/components/sections/MarqueeTicker';
 import RevenueCalculator from '@/components/sections/RevenueCalculator';
 import { SoftwareAppSchema, FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
@@ -214,7 +215,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                   >
                     {t('hero.ctaPrimary')}
                     <svg
-                      className='w-4 h-4'
+                      className='w-4 h-4 rtl:rotate-180'
                       fill='none'
                       stroke='currentColor'
                       viewBox='0 0 24 24'
@@ -396,21 +397,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
         </section>
 
         {/* ── MARQUEE TICKER ────────────────────────────────────────── */}
-        <div className='bg-brand-green py-md overflow-hidden' aria-hidden='true'>
-          <div className='flex w-max animate-marquee-fw gap-4xl whitespace-nowrap'>
-            {Array.from({ length: 2 }).map((_, i) => (
-              <div
-                key={i}
-                className='flex items-center gap-4xl font-bold text-white text-xs uppercase tracking-[0.2em]'
-              >
-                {ticker.map(line => (
-                  <span key={line}>{line}</span>
-                ))}
-                <span className='text-white/75'>✦</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <MarqueeTicker lines={ticker} tone='green' separators='end' decorative />
 
         {/* ── WHAT IS THE SURPRISE BAG ──────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-5xl'>
@@ -618,7 +605,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
             >
               {t('closing.cta')}
               <svg
-                className='w-5 h-5'
+                className='w-5 h-5 rtl:rotate-180'
                 fill='none'
                 stroke='currentColor'
                 viewBox='0 0 24 24'

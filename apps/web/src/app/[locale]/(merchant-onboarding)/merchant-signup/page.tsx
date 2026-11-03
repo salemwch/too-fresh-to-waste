@@ -9,8 +9,6 @@ import {
   ChevronDown,
   Mail,
   Lock,
-  Eye,
-  EyeOff,
   MailCheck,
   LoaderCircle,
   CircleAlert,
@@ -39,6 +37,7 @@ import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
 import { BusinessSearchAutocomplete } from '@/components/merchant-signup/business-search-autocomplete';
 import { PasswordStrengthIndicator } from '@/components/auth/password-strength-indicator';
+import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { meetsPasswordPolicy } from '@/lib/password-policy';
 import type { PlaceDetails } from '@/types/geolocation';
 import type { RegisterRequest } from '@foodwaste/shared';
@@ -672,13 +671,11 @@ function MerchantSignupInner() {
                   maxLength={PASSWORD_MAX_LENGTH}
                   autoComplete='new-password'
                 />
-                <button
-                  type='button'
-                  onClick={() => setShowPassword(v => !v)}
-                  className='absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground'
-                >
-                  {showPassword ? <EyeOff className='h-4 w-4' /> : <Eye className='h-4 w-4' />}
-                </button>
+                <PasswordVisibilityToggle
+                  shown={showPassword}
+                  onToggle={() => setShowPassword(v => !v)}
+                  controls='password'
+                />
               </div>
               <PasswordStrengthIndicator password={formData.password} />
             </div>

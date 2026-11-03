@@ -81,7 +81,7 @@ export default async function HomePage({ params }: HomePageProps) {
 
       <main role='main'>
         {/* Hero Section with 3D Phone Mockups */}
-        <HeroSection locale={locale as Locale} />
+        <HeroSection />
 
         {/* Two doorways, before the page starts addressing one audience only */}
         <AudienceSplit />
@@ -108,15 +108,16 @@ export default async function HomePage({ params }: HomePageProps) {
   );
 }
 
-// Client component for translations
 /**
  * Phone screens in the 3D fan, back to front. The centre one is the LCP
- * candidate on most viewports, so only it gets `fetchPriority`.
+ * candidate on most viewports, so only it is fetched at high priority; the
+ * side ones load eagerly (they are on the first screen) without competing.
+ * `altKey` names each screen under `hero.phoneAlt`.
  */
 const HERO_PHONES = [
   {
     src: '/images/community-impact.webp',
-    alt: 'Community Impact Screen',
+    altKey: 'community',
     className: 'w-28 md:w-36 lg:w-44 h-auto opacity-90',
     sizes: '(max-width: 768px) 112px, (max-width: 1024px) 144px, 176px',
     transform:
@@ -127,7 +128,7 @@ const HERO_PHONES = [
   },
   {
     src: '/images/onboarding-ready.webp',
-    alt: 'Get Started Screen',
+    altKey: 'onboarding',
     className: 'w-36 md:w-44 lg:w-52 h-auto',
     sizes: '(max-width: 768px) 144px, (max-width: 1024px) 176px, 208px',
     transform: 'perspective(1500px) rotateY(0deg) translateZ(80px) scale(1)',
@@ -137,7 +138,7 @@ const HERO_PHONES = [
   },
   {
     src: '/images/home-feed.webp',
-    alt: 'Home Screen',
+    altKey: 'home',
     className: 'w-28 md:w-36 lg:w-44 h-auto opacity-90',
     sizes: '(max-width: 768px) 112px, (max-width: 1024px) 144px, 176px',
     transform: 'perspective(1500px) rotateY(20deg) translateX(40px) translateZ(-100px) scale(0.85)',
@@ -147,13 +148,12 @@ const HERO_PHONES = [
   },
 ] as const;
 
-function HeroSection({ locale }: { locale: Locale }) {
+/*
+ * No `dir` and no per-locale font here: the locale layout sets `<html dir>`,
+ * and `font-heading`'s stack carries Noto Sans Arabic (web.md rule 9).
+ */
+function HeroSection() {
   const t = useTranslations('hero');
-  const isRTL = locale === 'ar';
-
-  // Korolev carries no Arabic glyphs, so Arabic stays on the Noto Sans Arabic
-  // stack the root layout selects rather than falling back mid-headline.
-  const headingFont = isRTL ? 'font-sans' : 'font-heading';
 
   return (
     /*
@@ -166,14 +166,13 @@ function HeroSection({ locale }: { locale: Locale }) {
       id='hero'
       className='bg-primary-500 relative flex min-h-[100svh] items-center overflow-hidden px-lg py-3xl md:py-4xl lg:py-6xl'
       aria-labelledby='hero-heading'
-      dir={isRTL ? 'rtl' : 'ltr'}
     >
       <div className='mx-auto grid w-full max-w-6xl items-center gap-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14'>
         {/* ── Copy column ── */}
         <div className='text-center font-sans lg:text-start'>
           <h1
             id='hero-heading'
-            className={`${headingFont} text-white drop-shadow-md`}
+            className='font-heading text-white drop-shadow-md'
             style={{
               fontSize: 'clamp(2rem, 5.2vw, 3.5rem)',
               lineHeight: 1.08,
@@ -194,7 +193,8 @@ function HeroSection({ locale }: { locale: Locale }) {
             })}
           </h1>
 
-          <p className='mt-lg max-w-xl text-white/80 text-sm leading-relaxed md:text-base lg:mx-0 mx-auto'>
+          {/* Body size (§3.4) at every width: 12px is the caption role. */}
+          <p className='mt-lg max-w-xl text-white/80 text-base leading-relaxed lg:mx-0 mx-auto'>
             {t('subheadline')}
           </p>
 
@@ -261,7 +261,7 @@ function HeroSection({ locale }: { locale: Locale }) {
 
             <ul className='flex flex-wrap justify-center gap-x-xl gap-y-sm lg:justify-start'>
               {(['marketing', 'supplies'] as const).map(key => (
-                <li key={key} className='flex items-center gap-sm text-white/75 text-xs md:text-sm'>
+                <li key={key} className='flex items-center gap-sm text-white/75 text-sm'>
                   <span
                     aria-hidden='true'
                     className='bg-secondary size-1.5 shrink-0 rounded-full'
@@ -322,7 +322,7 @@ function HeroSection({ locale }: { locale: Locale }) {
           {HERO_PHONES.map(phone => (
             <div
               key={phone.src}
-              className='relative transition-all duration-700 ease-out hover:scale-105'
+              className='relative transition-all duration-150 ease-out hover:scale-105'
               style={{
                 transform: phone.transform,
                 transformStyle: 'preserve-3d',
@@ -332,12 +332,12 @@ function HeroSection({ locale }: { locale: Locale }) {
               <div className='relative'>
                 <Image
                   src={phone.src}
-                  alt={phone.alt}
+                  alt={t(`phoneAlt.${phone.altKey}`)}
                   width={390}
                   height={844}
                   sizes={phone.sizes}
                   className={phone.className}
-                  priority
+                  loading='eager'
                   {...(phone.lead ? { fetchPriority: 'high' as const } : {})}
                 />
                 <div

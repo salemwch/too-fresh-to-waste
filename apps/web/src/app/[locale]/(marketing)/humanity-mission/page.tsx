@@ -131,25 +131,25 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
         >
           {/* Decorative floating hearts */}
           <span
-            className='absolute top-4xl left-[8%] text-primary-500 text-5xl animate-float select-none pointer-events-none'
+            className='absolute top-4xl left-[8%] text-primary-500 text-5xl animate-float motion-reduce:animate-none select-none pointer-events-none'
             aria-hidden='true'
           >
             ♥
           </span>
           <span
-            className='absolute top-6xl right-[10%] text-primary-500 text-3xl animate-float-slow select-none pointer-events-none'
+            className='absolute top-6xl right-[10%] text-primary-500 text-3xl animate-float-slow motion-reduce:animate-none select-none pointer-events-none'
             aria-hidden='true'
           >
             ♥
           </span>
           <span
-            className='absolute bottom-5xl left-[20%] text-primary-500 text-2xl animate-float-slower select-none pointer-events-none'
+            className='absolute bottom-5xl left-[20%] text-primary-500 text-2xl animate-float-slower motion-reduce:animate-none select-none pointer-events-none'
             aria-hidden='true'
           >
             ♥
           </span>
           <span
-            className='absolute bottom-4xl right-[18%] text-primary-500 text-4xl animate-float select-none pointer-events-none'
+            className='absolute bottom-4xl right-[18%] text-primary-500 text-4xl animate-float motion-reduce:animate-none select-none pointer-events-none'
             aria-hidden='true'
           >
             ♥
@@ -269,13 +269,13 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
         <section className='bg-primary-500 px-lg py-5xl relative overflow-x-clip'>
           {/* Decorative hearts */}
           <span
-            className='absolute top-6xl right-[6%] text-primary-500 opacity-15 text-6xl animate-float-slow select-none pointer-events-none'
+            className='absolute top-6xl right-[6%] text-primary-500 opacity-15 text-6xl animate-float-slow motion-reduce:animate-none select-none pointer-events-none'
             aria-hidden='true'
           >
             ♥
           </span>
           <span
-            className='absolute bottom-6xl left-[4%] text-primary-500 opacity-10 text-4xl animate-float select-none pointer-events-none'
+            className='absolute bottom-6xl left-[4%] text-primary-500 opacity-10 text-4xl animate-float motion-reduce:animate-none select-none pointer-events-none'
             aria-hidden='true'
           >
             ♥
@@ -301,7 +301,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
             >
               {t('partner.cta')}
               <svg
-                className='w-4 h-4'
+                className='w-4 h-4 rtl:rotate-180'
                 fill='none'
                 stroke='currentColor'
                 viewBox='0 0 24 24'

@@ -88,6 +88,7 @@
       "strong": "Fort",
       "veryStrong": "Très fort"
     },
+    "showPassword": "Afficher le mot de passe",
     "unsavedChanges": {
       "leaveTitle": "Quitter sans enregistrer {what} ?",
       "discardTitle": "Abandonner vos modifications sur {what} ?",
@@ -107,6 +108,15 @@
     "faq": "FAQ"
   },
   "header": {
+    "a11y": {
+      "skipToContent": "Aller au contenu principal",
+      "mainNav": "Principale",
+      "mobileNav": "Menu",
+      "home": "Too Fresh To Waste, page d'accueil",
+      "openMenu": "Ouvrir le menu",
+      "closeMenu": "Fermer le menu",
+      "submenu": "Sous-menu {label}"
+    },
     "nav": {
       "theApp": "Consommateur",
       "ourPath": "Notre chemin",
@@ -348,7 +358,12 @@
       "marketing": "Marketing gratuit",
       "supplies": "Achats moins chers (bientôt)"
     },
-    "downloadNote": "L’appli est gratuite !"
+    "downloadNote": "L’appli est gratuite !",
+    "phoneAlt": {
+      "community": "L’écran d’impact de la communauté dans l’appli",
+      "onboarding": "L’écran de démarrage de l’appli",
+      "home": "L’écran d’accueil de l’appli, avec les offres à proximité"
+    }
   },
   "features": {
     "title": "Pourquoi choisir Too Fresh To Waste ?",
@@ -661,6 +676,41 @@
     "payOnReceipt": "Paiement au retrait ou à la livraison"
   },
   "auth": {
+    "goHome": "Aller à la page d'accueil",
+    "verifiedBadge": "Vérifié",
+    "resetLinkInvalidTitle": "Ce lien de réinitialisation ne fonctionne pas",
+    "resetLinkInvalidMessage": "Le lien est incomplet ou a expiré. Demandez-en un nouveau et utilisez le dernier e-mail que nous vous envoyons.",
+    "requestNewResetLink": "Demander un nouveau lien",
+    "verifyResend": {
+      "prompt": "Besoin d'un nouveau lien ? Saisissez l'adresse e-mail utilisée à l'inscription.",
+      "button": "Envoyer un nouveau lien",
+      "sent": "Si cette adresse correspond à un compte en attente de vérification, nous lui avons envoyé un nouveau lien. Vérifiez votre boîte de réception et vos courriers indésirables.",
+      "tooMany": "Trop de demandes. Patientez quelques minutes, puis réessayez.",
+      "failed": "Nous n'avons pas pu envoyer de nouveau lien. Veuillez réessayer."
+    },
+    "errorPage": {
+      "title": "Un problème est survenu",
+      "body": "Cette page n'a pas pu s'afficher. Réessayez, ou revenez à la connexion.",
+      "retry": "Réessayer",
+      "login": "Aller à la connexion",
+      "home": "Aller à l'accueil"
+    },
+    "acceptInvitation": {
+      "missingToken": "Ce lien d'invitation est incomplet. Ouvrez-le à nouveau depuis votre e-mail d'invitation.",
+      "invalid": "Cette invitation est invalide ou a expiré. Demandez à la personne qui vous a invité de vous en envoyer une nouvelle.",
+      "failed": "Nous n'avons pas pu accepter l'invitation. Veuillez réessayer.",
+      "errorTitle": "Erreur d'invitation",
+      "goToLogin": "Aller à la connexion",
+      "successTitle": "Bienvenue à bord !",
+      "successBody": "Votre compte a été créé. Vous pouvez maintenant vous connecter pour gérer votre établissement.",
+      "joinTitle": "Rejoindre {organization}",
+      "invitedTo": "Vous avez été invité à gérer <b>{establishment}</b>",
+      "optional": "(facultatif)",
+      "submit": "Créer le compte et accepter",
+      "unavailableTitle": "Nous n'avons pas pu vérifier votre invitation",
+      "unavailable": "Le problème vient de notre côté ou de votre connexion, pas de votre invitation. Réessayez dans un instant.",
+      "unsavedWhat": "les informations de votre compte"
+    },
     "login": "Se connecter",
     "loginDescription": "Entrez vos identifiants pour accéder à votre compte",
     "loginButton": "Se connecter",
@@ -2498,6 +2548,17 @@
     "typeOther": "Autre",
     "emailAlreadyInUse": "Cette adresse e-mail est déjà enregistrée. Veuillez en utiliser une autre."
   },
+  "enterpriseInquiry": {
+    "unsavedWhat": "votre demande",
+    "errors": {
+      "companyName": "Indiquez le nom de votre entreprise, 200 caractères au plus.",
+      "email": "Indiquez une adresse e-mail valide, par exemple nom@entreprise.tn.",
+      "firstName": "Indiquez votre prénom, 100 caractères au plus.",
+      "lastName": "Indiquez votre nom, 100 caractères au plus.",
+      "phone": "Indiquez un numéro de téléphone, 30 caractères au plus.",
+      "message": "Votre message ne doit pas dépasser 1 000 caractères."
+    }
+  },
   "companies": {
     "meta": {
       "title": "Solutions Entreprise | Too Fresh To Waste",
@@ -2827,10 +2888,19 @@
       "label": "Rejoindre le programme",
       "headline": "Votre première",
       "headlineEm": "démarche anti-gaspi.",
-      "body": "Laissez votre email professionnel. Notre équipe vous contacte sous 24 h pour un appel de découverte, sans engagement. Nous évaluerons ensemble le potentiel de vos surplus.",
+      "body": "Laissez vos coordonnées professionnelles. Notre équipe vous contacte sous 24 h pour un appel de découverte, sans engagement. Nous évaluerons ensemble le potentiel de vos surplus.",
+      "fields": {
+        "companyName": "Entreprise",
+        "email": "Email professionnel",
+        "firstName": "Prénom",
+        "lastName": "Nom",
+        "phone": "Téléphone"
+      },
       "placeholder": "votre@entreprise.tn",
       "submit": "Démarrer",
+      "submitting": "Envoi en cours...",
       "submitted": "✓ Reçu - à bientôt !",
+      "error": "Vos coordonnées n'ont pas pu être envoyées. Vérifiez votre connexion et réessayez, ou écrivez à support@toofreshtowaste.com.",
       "note": "Aucun engagement. Réponse sous 24 h."
     }
   },
@@ -4899,6 +4969,7 @@
       "hint": "Interactif - touchez un côté",
       "navigationLabel": "Comment nous arbitrons",
       "leanLabel": "Nous penchons vers",
+      "holdTension": "- mais nous assumons la tension",
       "items": [
         {
           "left": "Croissance",
@@ -6777,5 +6848,24 @@
       "litres": "L",
       "percent": " %"
     }
+  },
+  "languageSwitcher": {
+    "trigger": "Langue : {language}. Changer de langue"
+  },
+  "referral": {
+    "metaTitle": "Rejoignez Too Fresh To Waste",
+    "metaDescription": "Aidez à réduire le gaspillage alimentaire et gagnez des récompenses. Inscrivez-vous dès aujourd'hui !",
+    "invited": "Vous êtes invité à rejoindre le mouvement contre le gaspillage alimentaire !",
+    "codeLabel": "Votre code de parrainage",
+    "howToJoin": "Comment voulez-vous nous rejoindre ?",
+    "consumerTitle": "S'inscrire comme consommateur",
+    "consumerSubtitle": "Ouvrir dans l'application mobile",
+    "noApp": "Vous n'avez pas encore l'application ? Installez-la, puis utilisez votre code de parrainage à l'inscription.",
+    "getOnGooglePlay": "Disponible sur Google Play",
+    "getOnAppStore": "Télécharger dans l'App Store",
+    "iosComingSoon": "L'application iPhone arrive bientôt. En attendant, vous pouvez rejoindre en tant qu'entreprise sur le web.",
+    "businessTitle": "S'inscrire comme commerce",
+    "businessSubtitle": "Continuer sur le web",
+    "tagline": "Sauvez de la nourriture. Économisez. Gagnez des récompenses."
   }
 }

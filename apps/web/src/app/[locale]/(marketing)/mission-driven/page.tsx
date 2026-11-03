@@ -28,10 +28,12 @@ function TensionCard({
   data,
   navigationLabel,
   leanLabel,
+  holdLabel,
 }: {
   data: TensionData;
   navigationLabel: string;
   leanLabel: string;
+  holdLabel: string;
 }) {
   const [active, setActive] = useState<'left' | 'right'>(TENSION_LEAN);
 
@@ -39,29 +41,42 @@ function TensionCard({
     <div className='bg-white rounded-3xl overflow-hidden border-2 border-primary-500/10 hover:border-primary-500/15 transition-colors'>
       {/* Toggle row */}
       <div className='grid grid-cols-2 relative'>
-        {/* Sliding indicator */}
+        {/*
+          Sliding indicator. Pinned to the inline start and moved one width
+          toward the inline end for the second button; `translate-x` is
+          physical, so Arabic (where the second button sits on the left) moves
+          it the other way.
+        */}
         <div
-          className='absolute inset-y-0 w-1/2 bg-primary-500 transition-transform duration-300 ease-out'
-          style={{ transform: active === 'right' ? 'translateX(100%)' : 'translateX(0)' }}
+          data-tension-indicator
+          className={`absolute inset-y-0 start-0 w-1/2 bg-primary-500 transition-transform duration-300 ease-out ${
+            active === 'right' ? 'translate-x-full rtl:-translate-x-full' : 'translate-x-0'
+          }`}
           aria-hidden='true'
         />
 
-        <button
-          onClick={() => setActive('left')}
-          className={`relative z-10 py-lg text-sm font-black uppercase tracking-widest transition-colors duration-300 ${
-            active === 'left' ? 'text-white' : 'text-primary-500/40 hover:text-primary-500/70'
-          }`}
-        >
-          {data.left}
-        </button>
-        <button
-          onClick={() => setActive('right')}
-          className={`relative z-10 py-lg text-sm font-black uppercase tracking-widest transition-colors duration-300 ${
-            active === 'right' ? 'text-white' : 'text-primary-500/40 hover:text-primary-500/70'
-          }`}
-        >
-          {data.right}
-        </button>
+        {(['left', 'right'] as const).map(side => (
+          <button
+            key={side}
+            type='button'
+            aria-pressed={active === side}
+            onClick={() => setActive(side)}
+            /*
+              The §11.3 ring, inset: the card clips its children to its rounded
+              corners, which would cut an outside ring off. Inset, the 2px
+              offset paints white at the edge and the teal ring inside it, so
+              one of the two stands out on either fill (white on the chosen
+              teal, teal on the unchosen white).
+
+              Unchosen text is 75% teal (5.12:1 on white); it was 40% (2.14).
+            */
+            className={`relative z-10 py-lg text-sm font-black uppercase tracking-widest transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 ${
+              active === side ? 'text-white' : 'text-primary-500/75 hover:text-primary-500'
+            }`}
+          >
+            {side === 'left' ? data.left : data.right}
+          </button>
+        ))}
       </div>
 
       {/* Description */}
@@ -87,7 +102,7 @@ function TensionCard({
         <span className='text-[10px] font-black uppercase tracking-widest bg-primary-500/10 text-primary-500 px-2.5 py-xs rounded-full'>
           {data.right}
         </span>
-        <span className='text-[10px] text-primary-500/30 italic'>- but we hold the tension</span>
+        <span className='text-[10px] text-primary-500/30 italic'>{holdLabel}</span>
       </div>
     </div>
   );
@@ -106,34 +121,29 @@ function Door({
   tagline: string;
   index: number;
 }) {
-  const [hovered, setHovered] = useState(false);
   const num = String(index + 1).padStart(2, '0');
 
+  /*
+   * Hover and keyboard focus are CSS (`group-hover`, `group-focus-visible`),
+   * and only colour, opacity and transform change: the row keeps its size, so
+   * nothing under the pointer moves (it used to grow its padding and open the
+   * tagline's height). The tagline's line is always held; it fades in on hover
+   * or focus, and on a touch screen, which has no hover, it is always shown.
+   * The arrow points and slides toward the inline end, so it mirrors in
+   * Arabic, and only slides when the reader allows motion.
+   */
   return (
-    <Link
-      href={href}
-      className='group block border-b border-primary-500/10 last:border-b-0'
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <div
-        className={`flex items-center justify-between px-4xl lg:px-4xl transition-all duration-500 ease-out ${hovered ? 'py-4xl bg-primary-500' : 'py-2xl bg-white'}`}
-      >
+    <Link href={href} className='group block border-b border-primary-500/10 last:border-b-0'>
+      <div className='flex items-center justify-between px-4xl lg:px-4xl py-2xl bg-white transition-colors duration-300 ease-out group-hover:bg-primary-500 group-focus-visible:bg-primary-500'>
         <div className='flex items-center gap-2xl lg:gap-6xl min-w-0'>
-          <span
-            className={`font-heading text-sm font-bold tabular-nums transition-colors duration-500 shrink-0 ${hovered ? 'text-white/75' : 'text-primary-500/20'}`}
-          >
+          <span className='font-heading text-sm font-bold tabular-nums transition-colors duration-300 shrink-0 text-primary-500/20 group-hover:text-white/75 group-focus-visible:text-white/75'>
             {num}
           </span>
           <div className='min-w-0'>
-            <p
-              className={`font-heading text-2xl lg:text-4xl font-bold leading-none transition-colors duration-500 ${hovered ? 'text-white' : 'text-primary-500'}`}
-            >
+            <p className='font-heading text-2xl lg:text-4xl font-bold leading-none transition-colors duration-300 text-primary-500 group-hover:text-white group-focus-visible:text-white'>
               {label}
             </p>
-            <p
-              className={`text-sm mt-1.5 transition-all duration-500 leading-snug ${hovered ? 'text-white/75 max-h-10 opacity-100' : 'text-primary-500/0 max-h-0 opacity-0'}`}
-            >
+            <p className='text-sm mt-1.5 leading-snug transition-[opacity,color] duration-300 text-primary-500/75 opacity-0 group-hover:opacity-100 group-hover:text-white/75 group-focus-visible:opacity-100 group-focus-visible:text-white/75 [@media(hover:none)]:opacity-100'>
               {tagline}
             </p>
           </div>
@@ -145,7 +155,7 @@ function Door({
           strokeWidth={1.5}
           strokeLinecap='round'
           strokeLinejoin='round'
-          className={`w-6 h-6 shrink-0 transition-all duration-500 ${hovered ? 'text-brand-green translate-x-sm' : 'text-primary-500/40 translate-x-0'}`}
+          className='w-6 h-6 shrink-0 transition-[color,transform] duration-300 text-primary-500/40 rtl:rotate-180 group-hover:text-brand-green group-focus-visible:text-brand-green motion-safe:group-hover:translate-x-sm motion-safe:rtl:group-hover:-translate-x-sm motion-safe:group-focus-visible:translate-x-sm motion-safe:rtl:group-focus-visible:-translate-x-sm'
           aria-hidden='true'
         >
           <path d='M5 12h14M12 5l7 7-7 7' />
@@ -263,7 +273,7 @@ export default function MissionDrivenPage() {
             </div>
 
             {/* Pull quote */}
-            <div className='mt-3xl border-l-4 border-brand-green ps-3xl'>
+            <div className='mt-3xl border-s-4 border-brand-green ps-3xl'>
               <p className='font-heading text-xl lg:text-2xl font-bold text-primary-500 italic leading-snug'>
                 &ldquo;{t('origin.quote')}&rdquo;
               </p>
@@ -360,6 +370,7 @@ export default function MissionDrivenPage() {
                   data={item}
                   navigationLabel={t('tensions.navigationLabel')}
                   leanLabel={t('tensions.leanLabel')}
+                  holdLabel={t('tensions.holdTension')}
                 />
               ))}
             </div>

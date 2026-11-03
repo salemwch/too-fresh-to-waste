@@ -8,8 +8,7 @@ interface ScrollPosition {
 
 /**
  * Custom hook to track scroll position and determine if user has scrolled past threshold
- * BEST PRACTICE (2025): Route-aware scroll tracking that resets on navigation
- * Based on patterns from Stripe, Airbnb, and modern web design standards
+ * Route-aware: the position is read again after every navigation.
  *
  * @param threshold - Pixel value to determine when isScrolled becomes true (default: 50)
  * @returns Object with scrollY position and isScrolled boolean
@@ -32,23 +31,15 @@ export function useScrollPosition(threshold: number = 50): ScrollPosition {
   });
 
   /*
-   * Reset scroll state when the route changes, so a header does not stay in its
-   * scrolled colour on a freshly navigated page.
-   *
-   * Adjusted during render rather than in an effect. This is React's documented
-   * "adjusting state when a prop changes" pattern: React discards the render
-   * and re-runs the component immediately, before committing or painting, so
-   * the reset value is what lands on screen. The previous effect version
-   * committed the stale position first and corrected it on a second pass -
-   * a cascading render, which is exactly what react-hooks flags here.
-   * https://react.dev/learn/you-might-not-need-an-effect
+   * Re-read the real position after every route change. It used to be reset
+   * to "top of the page" on a pathname change, which was only true while the
+   * header also scrolled every navigation to the top. It no longer does, so
+   * Back can land at a scrolled position - often the same `scrollY`, which
+   * fires no scroll event to correct it - and the header showed its
+   * top-of-page colour over the middle of the page. The effect runs after
+   * Next.js has applied its own scroll for the navigation (a forward one goes
+   * to the top), so the value it reads is the one on screen.
    */
-  const [lastPathname, setLastPathname] = useState(pathname);
-  if (lastPathname !== pathname) {
-    setLastPathname(pathname);
-    setScrollPosition({ scrollY: 0, isScrolled: false });
-  }
-
   useEffect(() => {
     // Only run on client side
     if (typeof window === 'undefined') return;
@@ -61,7 +52,7 @@ export function useScrollPosition(threshold: number = 50): ScrollPosition {
       });
     };
 
-    // Initialize with current scroll position
+    // The position now: on mount, and after each navigation (see above).
     handleScroll();
 
     // Add scroll listener with passive flag for better performance
@@ -69,7 +60,7 @@ export function useScrollPosition(threshold: number = 50): ScrollPosition {
 
     // Cleanup
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [threshold]);
+  }, [threshold, pathname]);
 
   return scrollPosition;
 }
