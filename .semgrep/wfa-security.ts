@@ -160,3 +160,107 @@ class IdParamsController {
     @Param('placeId') placeId: string,
   ) {}
 }
+
+// ------------------------------------- "cleared" secrets that stay ------
+// Mongoose drops `undefined` keys from an update, so each of these left the
+// field stored (verification token, phone code, pending TOTP secret).
+
+async function clearSecrets(userModel, id) {
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.findByIdAndUpdate(id, {
+    isEmailVerified: true,
+    emailVerificationToken: undefined,
+  });
+
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.findByIdAndUpdate(id, {
+    $set: { phoneVerificationCode: undefined, phoneVerificationAttempts: 0 },
+  });
+
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne({ _id: id }, { 'mfaSettings.pendingTotpSecret': undefined });
+
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.findOneAndUpdate(
+    { _id: id },
+    { $set: { passwordResetToken: undefined } },
+    { new: true },
+  );
+
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.findByIdAndUpdate(id, {
+    $set: { isEmailVerified: true },
+    $unset: { emailVerificationToken: 1, emailVerificationExpires: 1 },
+  });
+
+  // An explicit null is stored, so it does clear the value.
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateMany({ role: 'consumer' }, { $set: { deletedAt: null } });
+
+  // `undefined` in the filter, not the update, is a different question.
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne({ deletedAt: undefined }, { $set: { status: 'active' } });
+
+  // A replacement is stored whole: a dropped key is absent afterwards, so it
+  // is cleared (proved on MongoDB 2026-11-03). Not this rule's bug.
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.replaceOne({ _id: id }, { email: 'a@b.c', emailVerificationToken: undefined });
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.findOneAndReplace({ _id: id }, { email: 'a@b.c', passwordResetToken: undefined });
+}
+
+// The update object built in a variable before the call.
+async function clearSecretsBuiltFirst(userModel, id, secret) {
+  const literal = { isEmailVerified: true, emailVerificationToken: undefined };
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.findByIdAndUpdate(id, literal);
+
+  const typed: Record<string, unknown> = { 'mfaSettings.pendingTotpSecret': undefined };
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne({ _id: id }, { $set: typed });
+
+  const nested = { $set: { phoneVerificationCode: undefined } };
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateMany({ _id: id }, nested);
+
+  let reassigned;
+  reassigned = { passwordResetToken: undefined };
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.findOneAndUpdate({ _id: id }, reassigned, { new: true });
+}
+
+// The old activateMfa shape: a key set to undefined after the object exists.
+async function activateMfaOld(userModel, id, secret) {
+  const update: Record<string, unknown> = { 'mfaSettings.isEnabled': true };
+  update['mfaSettings.pendingTotpSecret'] = undefined;
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.findByIdAndUpdate(id, { $set: update });
+}
+
+async function memberAssignedUndefined(userModel, id) {
+  const set = { status: 'active' } as Record<string, unknown>;
+  set.emailVerificationToken = undefined;
+  // ruleid: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne({ _id: id }, set);
+}
+
+async function builtFirstButCleared(userModel, id, maybe) {
+  const update = { isEmailVerified: true };
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.findByIdAndUpdate(id, { $set: update, $unset: { emailVerificationToken: 1 } });
+
+  const withNull: Record<string, unknown> = { 'mfaSettings.pendingTotpSecret': null };
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne({ _id: id }, { $set: withNull });
+
+  // Only undefined at runtime: not seen by the rule (the real-MongoDB specs
+  // are the guard).
+  const runtime = { passwordResetToken: maybe ? 'x' : undefined };
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne({ _id: id }, runtime);
+
+  // undefined built into an object that is used as the filter, not the update.
+  const filter = { deletedAt: undefined };
+  // ok: wfa-mongoose-update-undefined-is-noop
+  await userModel.updateOne(filter, { $set: { status: 'active' } });
+}

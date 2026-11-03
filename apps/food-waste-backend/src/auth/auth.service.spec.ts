@@ -432,7 +432,7 @@ describe('AuthService', () => {
         jest
           .spyOn(usersService, 'findByEmailVerificationToken')
           .mockResolvedValue(mockUser as unknown as UserDocument);
-        jest.spyOn(usersService, 'verifyEmail').mockResolvedValue(undefined);
+        jest.spyOn(usersService, 'verifyEmail').mockResolvedValue(UserStatus.ACTIVE);
         jest.spyOn(usersService, 'updateLastLogin').mockResolvedValue(undefined);
 
         // Act
@@ -444,7 +444,7 @@ describe('AuthService', () => {
           mockVerificationToken,
           mockUserEmail,
         );
-        expect(usersService.verifyEmail).toHaveBeenCalledWith(mockUserId);
+        expect(usersService.verifyEmail).toHaveBeenCalledWith(mockUserId, mockVerificationToken);
         expect(result.tokens).toBeDefined();
       });
 
@@ -453,7 +453,7 @@ describe('AuthService', () => {
         jest
           .spyOn(usersService, 'findByEmailVerificationToken')
           .mockResolvedValue(mockUser as unknown as UserDocument);
-        jest.spyOn(usersService, 'verifyEmail').mockResolvedValue(undefined);
+        jest.spyOn(usersService, 'verifyEmail').mockResolvedValue(UserStatus.ACTIVE);
         jest.spyOn(usersService, 'updateLastLogin').mockResolvedValue(undefined);
 
         // Act

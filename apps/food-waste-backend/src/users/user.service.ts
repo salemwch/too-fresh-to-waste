@@ -560,13 +560,46 @@ export class UsersService implements IUsersService {
     return user;
   }
 
-  async verifyEmail(userId: string): Promise<void> {
-    await this.userModel.findByIdAndUpdate(userId, {
-      isEmailVerified: true,
-      status: UserStatus.ACTIVE,
-      emailVerificationToken: undefined,
-      emailVerificationExpires: undefined,
-    });
+  /**
+   * Marks the email verified and returns the account status afterwards, or
+   * `null` when nothing was written: the email was already verified, or the
+   * link `token` was used or replaced since it was read.
+   *
+   * One conditional write, so a link is single use under concurrency: of two
+   * requests that both read it, only the first write matches. `token` is the
+   * raw link token; omitted only for an account created by server-side code
+   * that never mailed one (tests, bootstrap), where the unverified filter is
+   * the guard.
+   *
+   * Only PENDING becomes ACTIVE: a suspended or blocked account that had not
+   * verified yet is verified but keeps its status. `$unset` (pipeline stage),
+   * not `field: undefined`: Mongoose drops undefined keys, which left the used
+   * token stored.
+   */
+  async verifyEmail(userId: string, token?: string): Promise<UserStatus | null> {
+    const updated = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(userId),
+          isEmailVerified: false,
+          ...(token !== undefined ? { emailVerificationToken: CryptoUtil.hashToken(token) } : {}),
+        },
+        [
+          {
+            $set: {
+              isEmailVerified: true,
+              status: {
+                $cond: [{ $eq: ['$status', UserStatus.PENDING] }, UserStatus.ACTIVE, '$status'],
+              },
+            },
+          },
+          { $unset: ['emailVerificationToken', 'emailVerificationExpires'] },
+        ],
+        { new: true, projection: { status: 1 } },
+      )
+      .lean<{ status: UserStatus }>()
+      .exec();
+    return updated?.status ?? null;
   }
 
   async updateEmailVerificationToken(userId: string, token: string, expires: Date): Promise<void> {
@@ -786,9 +819,8 @@ export class UsersService implements IUsersService {
       const phoneVerificationExpires = user.phoneVerificationExpires;
       if (!phoneVerificationExpires || phoneVerificationExpires < new Date()) {
         await this.userModel.findByIdAndUpdate(userId, {
-          phoneVerificationCode: undefined,
-          phoneVerificationExpires: undefined,
-          phoneVerificationAttempts: 0,
+          $set: { phoneVerificationAttempts: 0 },
+          $unset: { phoneVerificationCode: 1, phoneVerificationExpires: 1 },
         });
 
         throw new BadRequestException(appError('VERIFICATION_CODE_EXPIRED'));
@@ -797,10 +829,11 @@ export class UsersService implements IUsersService {
       // 6. Check verification attempts
       const attempts = user.phoneVerificationAttempts ?? 0;
       if (attempts >= this.MAX_VERIFICATION_ATTEMPTS) {
+        // The code is removed, not only the counter reset: leaving it stored
+        // gave another five guesses at the same code after every lockout.
         await this.userModel.findByIdAndUpdate(userId, {
-          phoneVerificationCode: undefined,
-          phoneVerificationExpires: undefined,
-          phoneVerificationAttempts: 0,
+          $set: { phoneVerificationAttempts: 0 },
+          $unset: { phoneVerificationCode: 1, phoneVerificationExpires: 1 },
           ...(auditData
             ? {
                 $push: {
@@ -858,10 +891,8 @@ export class UsersService implements IUsersService {
 
       // 9. Code is valid - mark phone as verified
       await this.userModel.findByIdAndUpdate(userId, {
-        isPhoneVerified: true,
-        phoneVerificationCode: undefined,
-        phoneVerificationExpires: undefined,
-        phoneVerificationAttempts: 0,
+        $set: { isPhoneVerified: true, phoneVerificationAttempts: 0 },
+        $unset: { phoneVerificationCode: 1, phoneVerificationExpires: 1 },
         ...(auditData
           ? {
               $push: {
@@ -1663,11 +1694,15 @@ export class UsersService implements IUsersService {
     });
   }
 
+  /**
+   * Clears the lockout only. Status is not touched: login calls this after it
+   * has checked `status === ACTIVE`, and an unlock must never reactivate a
+   * suspended, closed or anonymised account (that has its own paths).
+   */
   async resetFailedLoginAttempts(userId: string): Promise<void> {
     await this.userModel.findByIdAndUpdate(userId, {
-      failedLoginAttempts: 0,
-      accountLockedUntil: undefined,
-      status: UserStatus.ACTIVE,
+      $set: { failedLoginAttempts: 0 },
+      $unset: { accountLockedUntil: 1 },
     });
   }
 
@@ -1695,10 +1730,16 @@ export class UsersService implements IUsersService {
     adminUserId: string,
     auditData: { ipAddress: string; userAgent: string },
   ): Promise<void> {
+    // `$unset`, not `accountLockedUntil: undefined`: Mongoose drops undefined
+    // keys, so a document that already held a lock date kept it and login kept
+    // refusing it after an unlock. Nothing in src writes a lock date today: the
+    // live lock is the Redis attempt counter, which the admin controller clears
+    // before calling this. Status is left as it is: `status: ACTIVE` here
+    // revived suspended, closed and anonymised accounts, which only the status
+    // and restore paths may change.
     await this.userModel.findByIdAndUpdate(userId, {
-      failedLoginAttempts: 0,
-      accountLockedUntil: undefined,
-      status: UserStatus.ACTIVE,
+      $set: { failedLoginAttempts: 0 },
+      $unset: { accountLockedUntil: 1 },
       $push: {
         auditLog: {
           $each: [
@@ -2057,10 +2098,10 @@ export class UsersService implements IUsersService {
         ];
       }
 
-      // Clear pending secret
-      updateData['mfaSettings.pendingTotpSecret'] = undefined;
-
-      await this.userModel.findByIdAndUpdate(userId, updateData);
+      await this.userModel.findByIdAndUpdate(userId, {
+        $set: updateData,
+        $unset: { 'mfaSettings.pendingTotpSecret': 1 },
+      });
       this.logger.log(`MFA activated for user ${userId}`);
     } catch (error) {
       this.logger.error(`Error activating MFA for user ${userId}:`, error);
