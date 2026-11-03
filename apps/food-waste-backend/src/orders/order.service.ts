@@ -936,10 +936,37 @@ export class OrdersService {
     );
   }
 
+  /**
+   * The order detail, for its customer, its merchant or an admin. The
+   * requester is required: an optional one skipped the check whenever it was
+   * left out (Semgrep wfa-authz-guard-skipped-when-identity-absent).
+   */
   async findById(
     orderId: string,
-    userId?: string,
-    userRole?: UserRole,
+    userId: string,
+    userRole: UserRole,
+    options?: FindByIdOptions,
+  ): Promise<OrderDocument> {
+    const order = await this.readOrderDetail(orderId, options);
+
+    if (userRole !== UserRole.ADMIN) {
+      const isCustomer = order.customerId._id.toString() === userId;
+      const isMerchant = order.merchantId._id.toString() === userId;
+
+      if (!isCustomer && !isMerchant) {
+        throw new ForbiddenException(appError('ACCESS_DENIED'));
+      }
+    }
+
+    return order;
+  }
+
+  /**
+   * The order detail with no access check. Only for reading an order back
+   * after the same request already passed findById for it.
+   */
+  private async readOrderDetail(
+    orderId: string,
     options?: FindByIdOptions,
   ): Promise<OrderDocument> {
     // ✅ PERFORMANCE: Single aggregation replaces findById + 4 populates (5 → 1 round-trip)
@@ -968,16 +995,6 @@ export class OrdersService {
 
     if (!order) {
       throw new NotFoundException(appError('ORDER_NOT_FOUND'));
-    }
-
-    // Check access permissions
-    if (userId && userRole !== UserRole.ADMIN) {
-      const isCustomer = order.customerId._id.toString() === userId;
-      const isMerchant = order.merchantId._id.toString() === userId;
-
-      if (!isCustomer && !isMerchant) {
-        throw new ForbiddenException(appError('ACCESS_DENIED'));
-      }
     }
 
     return order;
@@ -1133,8 +1150,8 @@ export class OrdersService {
       'OrderService',
     );
 
-    // 3. Return populated result
-    return this.findById(orderId);
+    // 3. Return populated result (access checked in step 1)
+    return this.readOrderDetail(orderId);
   }
 
   async findByCustomer(
@@ -1287,7 +1304,8 @@ export class OrdersService {
       order.customerId._id.toString(),
     );
 
-    return this.findById(updatedOrder._id.toString(), undefined, undefined, {
+    // Access was checked by the findById at the top of this method.
+    return this.readOrderDetail(updatedOrder._id.toString(), {
       includeCommission: canSeeCommission(userRole),
     });
   }
@@ -1350,7 +1368,8 @@ export class OrdersService {
     userId: string,
     userRole: UserRole,
   ): Promise<OrderDocument> {
-    const order = await this.findById(orderId);
+    // No generic check here: the role rules below decide who may confirm.
+    const order = await this.readOrderDetail(orderId);
 
     // Security: Check if order is locked due to too many failed attempts
     if (order.pickupLocked) {
@@ -1659,7 +1678,7 @@ export class OrdersService {
         );
       }
 
-      return this.findById(orderId, undefined, undefined, {
+      return this.readOrderDetail(orderId, {
         includeCommission: canSeeCommission(userRole),
       });
     } catch (error) {
@@ -1755,7 +1774,7 @@ export class OrdersService {
         });
         this.logSoldOutTransitions(transitions);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
-        return this.findById(orderId, undefined, undefined, {
+        return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
       } finally {
@@ -1799,7 +1818,7 @@ export class OrdersService {
         this.logSoldOutTransitions(transitions);
         this.announceRefundCase(orderId);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
-        return this.findById(orderId, undefined, undefined, {
+        return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
       } finally {
@@ -1872,7 +1891,7 @@ export class OrdersService {
 
         this.logSoldOutTransitions(transitions);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
-        return this.findById(orderId, undefined, undefined, {
+        return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
       } finally {
@@ -1908,7 +1927,7 @@ export class OrdersService {
     }
 
     void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
-    return this.findById(orderId, undefined, undefined, {
+    return this.readOrderDetail(orderId, {
       includeCommission: canSeeCommission(userRole),
     });
   }
@@ -2624,7 +2643,7 @@ export class OrdersService {
       'OrderService.PickupSecurity',
     );
 
-    return this.findById(orderId, undefined, undefined, {
+    return this.readOrderDetail(orderId, {
       includeCommission: canSeeCommission(unlockerRole),
     });
   }

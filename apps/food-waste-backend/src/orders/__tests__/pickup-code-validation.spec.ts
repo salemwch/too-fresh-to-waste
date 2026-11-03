@@ -163,7 +163,9 @@ describe('pickup code validation', () => {
       Object.assign(s, {
         appLogger: { log: capture, warn: capture, error: capture, debug: capture },
         logger: { log: capture, warn: capture, error: capture, debug: capture },
-        findById: jest.fn().mockResolvedValue({
+        // confirmPickup reads the order without the generic access check:
+        // its own role rules decide who may confirm.
+        readOrderDetail: jest.fn().mockResolvedValue({
           _id: new Types.ObjectId(),
           status: OrderStatus.RESERVED,
           expiresAt: new Date(Date.now() + 60 * 60 * 1000),
