@@ -258,6 +258,31 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
     });
 
     it.each([
+      ['GET /inventory/alerts/active', '/inventory/alerts/active?'],
+      ['GET /inventory/reports/low-stock', '/inventory/reports/low-stock?'],
+      ['GET /inventory/reports/expiring', '/inventory/reports/expiring?days=3&'],
+    ])('%s naming Sousse lists Sousse only, or is refused', async (_route, path) => {
+      const res = await httpCall(base, 'GET', `${path}establishmentId=${f.sousse}`, row.user);
+
+      expect(res.status).toBe(row.onSousse ? 200 : 403);
+      expect(listed(res.text)).toEqual(row.onSousse ? [items.sousse.toString()] : []);
+    });
+
+    it('GET /inventory/analytics/overview naming Sousse counts Sousse only, or is refused', async () => {
+      const res = await httpCall(
+        base,
+        'GET',
+        `/inventory/analytics/overview?establishmentId=${f.sousse}`,
+        row.user,
+      );
+
+      expect(res.status).toBe(row.onSousse ? 200 : 403);
+      if (row.onSousse) {
+        expect((res.body['data'] as Json)['totalItems']).toBe(1);
+      }
+    });
+
+    it.each([
       ['GET /inventory/:id', `/inventory/${items.sousse}`],
       ['GET /inventory/:id/history', `/inventory/${items.sousse}/history`],
     ])('%s on a Sousse item', async (_route, path) => {
