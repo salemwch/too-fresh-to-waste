@@ -691,10 +691,14 @@ describe('order handover code - HTTP, real MongoDB', () => {
       // The attempt that reaches the lock says so itself.
       const fifth = await confirm(s, owner, { pickupCode: WRONG });
       expect([fifth.status, fifth.body['code']]).toEqual([403, 'PICKUP_LOCKED']);
+      // The app shows when it locked and offers support from these.
+      const lockDetails = { lockedAt: expect.any(String), contactSupport: true };
+      expect(fifth.body['details']).toEqual(lockDetails);
 
       const res = await confirm(s, owner, { pickupCode: CODE });
 
       expect([res.status, res.body['code']]).toEqual([403, 'PICKUP_LOCKED']);
+      expect(res.body['details']).toEqual(lockDetails);
       expect(await raw(s.orderId)).toMatchObject({
         status: OrderStatus.READY_FOR_PICKUP,
         attempts: 5,
