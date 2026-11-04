@@ -95,6 +95,15 @@ const WRONG = '1111';
 const SUBTOTAL = 10;
 const DELIVERY_FEE = 4;
 const HOUR = 60 * 60 * 1000;
+const MIN_APP_VERSION = '2.0.0';
+/** A lock as the attempt counter leaves it, with everything that must stay private. */
+const LOCK = {
+  pickupLocked: true,
+  pickupLockedAt: new Date(),
+  pickupLockedReason: 'Locked after 5 failed code attempts',
+  failedPickupAttempts: 5,
+  lastFailedPickupAt: new Date(),
+};
 /** Where every seeded shop stands, and where the drivers ask from. */
 const SHOP = { lat: 36.8065, lng: 10.1815 };
 
@@ -128,6 +137,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
   let orders: OrdersService;
   let eventBus: { emit: jest.Mock };
   let deliveryQueue: { add: jest.Mock; getJob: jest.Mock };
+  let statsCache: { delByPrefix: jest.Mock };
   let driverNotifications: Record<string, jest.Mock>;
   let app: INestApplication;
   let base: string;
@@ -162,10 +172,11 @@ describe('order handover code - HTTP, real MongoDB', () => {
     path: string,
     user: string,
     body?: unknown,
+    headers: Record<string, string> = {},
   ): Promise<Reply> => {
     const res = await fetch(`${base}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', 'x-test-user': user },
+      headers: { 'content-type': 'application/json', 'x-test-user': user, ...headers },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const text = await res.text();
@@ -408,6 +419,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       commission,
       offerModel,
     );
+    statsCache = { delByPrefix: jest.fn().mockResolvedValue(0) };
     deliveryQueue = {
       add: jest.fn().mockResolvedValue(undefined),
       getJob: jest.fn().mockResolvedValue(null),
@@ -425,6 +437,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       driverNotifications as never,
       driverCash,
       eventBus as never,
+      statsCache as never,
     );
 
     const moduleRef = await Test.createTestingModule({
@@ -435,7 +448,10 @@ describe('order handover code - HTTP, real MongoDB', () => {
         { provide: AppLoggerService, useValue: noopLogger() },
         { provide: KonnectOrderService, useValue: {} },
         { provide: MerchantSalesService, useValue: { cutoff: () => new Date('2026-01-01') } },
-        { provide: UnpaidOrderService, useValue: {} },
+        {
+          provide: UnpaidOrderService,
+          useValue: { checkOrderPayment: jest.fn().mockResolvedValue(undefined) },
+        },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -446,8 +462,10 @@ describe('order handover code - HTTP, real MongoDB', () => {
       .useValue(allow)
       .overrideGuard(QueryComplexityGuard)
       .useValue(allow)
+      // The real guard, so the routes that carry it are proved to carry it. It
+      // only reads mobile requests, and only the version tests below send one.
       .overrideGuard(AppVersionGuard)
-      .useValue(allow)
+      .useValue(new AppVersionGuard({ get: () => MIN_APP_VERSION } as never))
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -903,12 +921,6 @@ describe('order handover code - HTTP, real MongoDB', () => {
   // ─── unlock-pickup ────────────────────────────────────────────────────────
 
   describe('PATCH /orders/:id/unlock-pickup', () => {
-    const LOCK = {
-      pickupLocked: true,
-      pickupLockedAt: new Date(),
-      pickupLockedReason: 'Locked after 5 failed code attempts',
-      failedPickupAttempts: 5,
-    };
     const unlock = async (s: Seeded, user: string): Promise<Reply> => {
       const reply = await call('PATCH', `/orders/${s.orderId.toString()}/unlock-pickup`, user);
       return reply;
@@ -1154,6 +1166,333 @@ describe('order handover code - HTTP, real MongoDB', () => {
       expect(list.status).toBe(200);
       expect((list.body['data'] as unknown[]).length).toBeGreaterThan(0);
       expect(list.text).not.toContain('"deliveryCode"');
+    });
+  });
+
+  // ─── pickupLocked and the list fields ─────────────────────────────────────
+
+  describe('what an order view says about its lock, fulfilment and payment way', () => {
+    const PRIVATE_LOCK_FIELDS = [
+      'failedPickupAttempts',
+      'pickupLockedReason',
+      'lastFailedPickupAt',
+    ];
+
+    const rowOf = (reply: Reply, id: Types.ObjectId): Record<string, unknown> => {
+      const row = (reply.body['data'] as Array<Record<string, unknown>>).find(
+        o => o['_id'] === id.toString(),
+      );
+      if (!row) {
+        throw new Error(`no row for ${id.toString()}: ${reply.text.slice(0, 200)}`);
+      }
+      return row;
+    };
+
+    const expectLockOnly = (view: Record<string, unknown>, locked: boolean): void => {
+      expect(view['pickupLocked']).toBe(locked);
+      for (const field of PRIVATE_LOCK_FIELDS) {
+        expect(view).not.toHaveProperty(field);
+      }
+    };
+
+    describe.each([
+      ['locked', LOCK, true],
+      ['not locked', { pickupLocked: false }, false],
+    ] as const)('an order %s', (_label, extra, locked) => {
+      const seedIt = async (): Promise<Seeded> => {
+        const s = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED, extra });
+        return s;
+      };
+
+      it("the consumer's detail and lists carry pickupLocked and nothing else of the lock", async () => {
+        const s = await seedIt();
+        const me = as(s.customerId, UserRole.CONSUMER);
+        const id = s.orderId;
+
+        const detail = await call('GET', `/orders/${id.toString()}`, me);
+        expectLockOnly(detail.body['data'] as Record<string, unknown>, locked);
+        expect(detail.body['data']).not.toHaveProperty('pickupLockedAt');
+
+        const cursor = `cursor=${new Date(Date.now() + HOUR).toISOString()}`;
+        for (const path of ['/orders/my-orders', `/orders/my-orders?${cursor}`, '/orders']) {
+          const row = rowOf(await call('GET', path, me), id);
+          expectLockOnly(row, locked);
+          expect(row).not.toHaveProperty('pickupLockedAt');
+          expect(row['deliveryMode']).toBe('delivery');
+          expect(row['paymentDetails']).toMatchObject({ method: 'pay_on_delivery' });
+        }
+      });
+
+      it("the merchant's detail and lists carry it too", async () => {
+        const s = await seedIt();
+        const me = as(s.merchantId, UserRole.MERCHANT);
+
+        const detail = await call('GET', `/orders/${s.orderId.toString()}`, me);
+        expectLockOnly(detail.body['data'] as Record<string, unknown>, locked);
+        expect(detail.body['data']).not.toHaveProperty('pickupLockedAt');
+
+        for (const path of ['/orders/merchant-orders', '/orders']) {
+          const row = rowOf(await call('GET', path, me), s.orderId);
+          expectLockOnly(row, locked);
+          expect(row['deliveryMode']).toBe('delivery');
+          expect(row['paymentDetails']).toEqual({ method: 'pay_on_delivery' });
+        }
+      });
+
+      it("an admin's detail and list carry it too", async () => {
+        const s = await seedIt();
+        const me = as(new Types.ObjectId(), UserRole.ADMIN);
+
+        const detail = await call('GET', `/orders/${s.orderId.toString()}`, me);
+        expectLockOnly(detail.body['data'] as Record<string, unknown>, locked);
+
+        const row = rowOf(await call('GET', '/orders', me), s.orderId);
+        expectLockOnly(row, locked);
+        expect(row['deliveryMode']).toBe('delivery');
+        expect(row['paymentDetails']).toEqual({ method: 'pay_on_delivery' });
+      });
+    });
+
+    it('a real GET /orders/merchant-orders row: what it says, and that it holds no code', async () => {
+      const pickup = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+      const online = await seed({
+        mode: 'delivery',
+        status: OrderStatus.CONFIRMED,
+        method: 'online',
+      });
+      await orderModel.updateOne({ _id: online.orderId }, { merchantId: pickup.merchantId });
+
+      const page = await call(
+        'GET',
+        '/orders/merchant-orders?limit=50',
+        as(pickup.merchantId, UserRole.MERCHANT),
+      );
+
+      expect(page.status).toBe(200);
+      const pickupRow = rowOf(page, pickup.orderId);
+      const onlineRow = rowOf(page, online.orderId);
+      expect(pickupRow).toMatchObject({
+        deliveryMode: 'pickup',
+        paymentDetails: { method: 'cash_on_pickup' },
+        status: OrderStatus.READY_FOR_PICKUP,
+      });
+      expect(onlineRow).toMatchObject({
+        deliveryMode: 'delivery',
+        paymentDetails: { method: 'online' },
+      });
+      // The list projection never loads the code: the merchant reads it from the
+      // order detail, GET /orders/:id.
+      expect(page.text).not.toContain('"pickupCode"');
+      expect(page.text).not.toContain(CODE);
+      expect(pickupRow['pickupDetails']).toHaveProperty('timeSlot');
+      // No money the merchant may not see came in with the new field.
+      expect(onlineRow['paymentDetails']).not.toHaveProperty('amount');
+      const detail = await call(
+        'GET',
+        `/orders/${pickup.orderId.toString()}`,
+        as(pickup.merchantId, UserRole.MERCHANT),
+      );
+      expect(
+        (detail.body['data'] as { pickupDetails: Record<string, unknown> }).pickupDetails,
+      ).toHaveProperty('pickupCode', CODE);
+    });
+
+    it('the consumer order view drops pickupLockedAt on the routes with no response DTO', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP, extra: LOCK });
+
+      const res = await call(
+        'PATCH',
+        `/orders/${s.orderId.toString()}/cancel`,
+        as(s.customerId, UserRole.CONSUMER),
+        {
+          reason: 'Plans changed',
+        },
+      );
+
+      expect(res.status).toBe(200);
+      expectLockOnly(res.body['data'] as Record<string, unknown>, true);
+      expect(res.body['data']).not.toHaveProperty('pickupLockedAt');
+    });
+  });
+
+  // ─── A consumer's own rows, and the routes that hand an order back ────────
+
+  describe('a consumer sees their own orders only', () => {
+    const MINE = '4821';
+    const THEIRS = '9173';
+    const CURSOR = () => `cursor=${new Date(Date.now() + HOUR).toISOString()}`;
+
+    it.each([
+      ['paged', () => '/orders/my-orders'],
+      ['by cursor', () => `/orders/my-orders?${CURSOR()}`],
+      ['the generic list', () => '/orders'],
+    ])("%s: never another customer's row or delivery code", async (_label, path) => {
+      const mine = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED, code: MINE });
+      const theirs = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED, code: THEIRS });
+
+      const res = await call('GET', path(), as(mine.customerId, UserRole.CONSUMER));
+
+      expect(res.status).toBe(200);
+      const ids = (res.body['data'] as Array<{ _id: string }>).map(o => o._id);
+      expect(ids).toEqual([mine.orderId.toString()]);
+      expect(res.text).toContain(MINE);
+      expect(res.text).not.toContain(theirs.orderId.toString());
+      expect(res.text).not.toContain(THEIRS);
+    });
+  });
+
+  describe('routes that hand an order back to its consumer', () => {
+    it('POST /orders/:id/payment/check keeps deliveryCode on their delivery order', async () => {
+      const s = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED, method: 'online' });
+
+      const res = await call(
+        'POST',
+        `/orders/${s.orderId.toString()}/payment/check`,
+        as(s.customerId, UserRole.CONSUMER),
+        {},
+      );
+
+      expect(res.status).toBe(200);
+      expect((res.body['data'] as Record<string, unknown>)['deliveryCode']).toBe(CODE);
+      expect(res.text).not.toContain('"pickupCode"');
+    });
+
+    it('POST /orders/:id/payment/check gives no code on their pickup order', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.RESERVED, method: 'online' });
+
+      const res = await call(
+        'POST',
+        `/orders/${s.orderId.toString()}/payment/check`,
+        as(s.customerId, UserRole.CONSUMER),
+        {},
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).not.toHaveProperty('deliveryCode');
+      expect(res.text).not.toContain('"pickupCode"');
+      expect(res.text).not.toContain(CODE);
+    });
+
+    it.each(['pickup', 'delivery'] as const)(
+      'PATCH /orders/:id/cancel returns no pickupCode to the consumer of a %s order',
+      async mode => {
+        const s = await seed({ mode, status: OrderStatus.CONFIRMED });
+
+        const res = await call(
+          'PATCH',
+          `/orders/${s.orderId.toString()}/cancel`,
+          as(s.customerId, UserRole.CONSUMER),
+          { reason: 'Plans changed' },
+        );
+
+        expect(res.status).toBe(200);
+        expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.CANCELLED });
+        expect(res.text).not.toContain('"pickupCode"');
+        expect(res.text).not.toContain('"commission"');
+      },
+    );
+  });
+
+  // ─── PATCH /orders/:id/status ─────────────────────────────────────────────
+
+  describe('PATCH /orders/:id/status: READY_FOR_PICKUP', () => {
+    const setReady = async (s: Seeded, user: string): Promise<Reply> => {
+      const reply = await call('PATCH', `/orders/${s.orderId.toString()}/status`, user, {
+        status: OrderStatus.READY_FOR_PICKUP,
+      });
+      return reply;
+    };
+
+    it.each<[string, (s: Seeded) => string]>([
+      ['its merchant', s => as(s.merchantId, UserRole.MERCHANT)],
+      ['an admin', () => as(new Types.ObjectId(), UserRole.ADMIN)],
+    ])('%s cannot take a delivery order out of the driver pool', async (_label, user) => {
+      const s = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED });
+
+      const res = await setReady(s, user(s));
+
+      expect([res.status, res.body['code']]).toEqual([400, 'PICKUP_DELIVERY_ORDER']);
+      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.CONFIRMED });
+    });
+
+    it('a pickup order still moves to READY_FOR_PICKUP', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.CONFIRMED });
+
+      const res = await setReady(s, as(s.merchantId, UserRole.MERCHANT));
+
+      expect(res.status).toBe(200);
+      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.READY_FOR_PICKUP });
+    });
+
+    it('a delivery order still confirms: only READY_FOR_PICKUP is refused', async () => {
+      const s = await seed({ mode: 'delivery', status: OrderStatus.PENDING });
+
+      const res = await call(
+        'PATCH',
+        `/orders/${s.orderId.toString()}/status`,
+        as(s.merchantId, UserRole.MERCHANT),
+        { status: OrderStatus.CONFIRMED },
+      );
+
+      expect(res.status).toBe(200);
+      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.CONFIRMED });
+    });
+
+    it('another merchant learns nothing about how the order is fulfilled', async () => {
+      const s = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED });
+
+      const res = await setReady(s, as(new Types.ObjectId(), UserRole.MERCHANT));
+
+      expect([res.status, res.body['code']]).toEqual([403, 'ACCESS_DENIED']);
+    });
+  });
+
+  // ─── An app too old for the handover code ─────────────────────────────────
+
+  describe('AppVersionGuard on the two handover routes', () => {
+    const OLD = { 'x-platform': 'mobile', 'x-app-version': '1.9.9' };
+    const CURRENT = { 'x-platform': 'mobile', 'x-app-version': MIN_APP_VERSION };
+    const NO_VERSION = { 'x-platform': 'mobile' };
+
+    it('PATCH confirm-pickup: an old app is told to update, nothing moved or counted', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+      const path = `/orders/${s.orderId.toString()}/confirm-pickup`;
+      const me = as(s.customerId, UserRole.CONSUMER);
+
+      const old = await call('PATCH', path, me, { pickupCode: WRONG }, OLD);
+      const noVersion = await call('PATCH', path, me, { pickupCode: WRONG }, NO_VERSION);
+
+      expect([old.status, old.body['code']]).toEqual([426, 'APP_UPDATE_REQUIRED']);
+      expect([noVersion.status, noVersion.body['code']]).toEqual([400, 'APP_UPDATE_REQUIRED']);
+      expect(await raw(s.orderId)).toMatchObject({
+        status: OrderStatus.READY_FOR_PICKUP,
+        attempts: 0,
+      });
+
+      const current = await call('PATCH', path, me, { pickupCode: CODE }, CURRENT);
+      expect(current.status).toBe(200);
+    });
+
+    it('POST deliver: an old app is told to update, nothing moved or counted', async () => {
+      const driverId = await onlineDriver();
+      const me = as(driverId, UserRole.DRIVER);
+      const s = await seed({ mode: 'delivery', status: OrderStatus.DRIVER_ASSIGNED, driverId });
+      const id = s.orderId.toString();
+      await call('POST', `/drivers/orders/${id}/pickup`, me);
+      const path = `/drivers/orders/${id}/deliver`;
+
+      const old = await call('POST', path, me, { deliveryCode: WRONG }, OLD);
+      const noVersion = await call('POST', path, me, { deliveryCode: WRONG }, NO_VERSION);
+
+      expect([old.status, old.body['code']]).toEqual([426, 'APP_UPDATE_REQUIRED']);
+      expect([noVersion.status, noVersion.body['code']]).toEqual([400, 'APP_UPDATE_REQUIRED']);
+      expect(await raw(s.orderId)).toMatchObject({
+        status: OrderStatus.OUT_FOR_DELIVERY,
+        attempts: 0,
+      });
+
+      const current = await call('POST', path, me, { deliveryCode: CODE }, CURRENT);
+      expect(current.status).toBe(200);
     });
   });
 
@@ -1501,6 +1840,95 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
       expect([res.status, res.body['code']]).toEqual([404, 'DRIVER_ORDER_NOT_YOURS']);
       expect(await saleOf(s)).toEqual(before);
+    });
+
+    it('clears the orders:stats caches of its merchant and customer, on the first call only', async () => {
+      const s = await outForDelivery();
+
+      await deliver(s.orderId, s.me, { deliveryCode: CODE });
+
+      expect(statsCache.delByPrefix.mock.calls.map(([prefix]) => prefix as string).sort()).toEqual(
+        [
+          `orders:stats:${s.merchantId.toString()}`,
+          `orders:stats:${s.customerId.toString()}`,
+        ].sort(),
+      );
+
+      statsCache.delByPrefix.mockClear();
+      await deliver(s.orderId, s.me, { deliveryCode: CODE });
+      expect(statsCache.delByPrefix).not.toHaveBeenCalled();
+    });
+
+    describe('an order stored before paymentControl existed', () => {
+      /** Collected through the real pickup step, with the field removed first. */
+      const legacyOutForDelivery = async (paid: {
+        paymentProvider?: string;
+        method: string;
+        paymentStatus: string;
+      }) => {
+        const driverId = await onlineDriver();
+        const s = await seed({
+          mode: 'delivery',
+          status: OrderStatus.DRIVER_ASSIGNED,
+          driverId,
+        });
+        await orderModel.collection.updateOne(
+          { _id: s.orderId },
+          {
+            $unset: { paymentControl: '' },
+            $set: {
+              ...(paid.paymentProvider ? { paymentProvider: paid.paymentProvider } : {}),
+              'paymentDetails.method': paid.method,
+              paymentStatus: paid.paymentStatus,
+            },
+          },
+        );
+        const me = as(driverId, UserRole.DRIVER);
+        await call('POST', `/drivers/orders/${s.orderId.toString()}/pickup`, me);
+        return { ...s, me };
+      };
+
+      it.each([
+        ['Konnect', { paymentProvider: 'konnect', method: 'online', paymentStatus: 'pending' }],
+        [
+          'Konnect, legacy method',
+          { paymentProvider: 'konnect', method: 'card', paymentStatus: 'pending' },
+        ],
+        ['online with no provider stored', { method: 'online', paymentStatus: 'pending' }],
+      ])('%s: not written PAID at the door, and nothing to collect', async (_label, paid) => {
+        const s = await legacyOutForDelivery(paid);
+
+        const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+
+        expect(res.status).toBe(200);
+        expect(await raw(s.orderId)).toMatchObject({
+          status: OrderStatus.DELIVERED,
+          paymentStatus: 'pending',
+        });
+        expect(await cashModel.findOne({ orderId: s.orderId }).lean()).toMatchObject({
+          paymentMethod: 'online',
+          expectedCash: 0,
+        });
+      });
+
+      it('cash at the door: PAID, the full amount collected', async () => {
+        const s = await legacyOutForDelivery({
+          method: 'pay_on_delivery',
+          paymentStatus: 'pending',
+        });
+
+        const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+
+        expect(res.status).toBe(200);
+        expect(await raw(s.orderId)).toMatchObject({
+          status: OrderStatus.DELIVERED,
+          paymentStatus: 'paid',
+        });
+        expect(await cashModel.findOne({ orderId: s.orderId }).lean()).toMatchObject({
+          paymentMethod: 'pay_on_delivery',
+          collectedCash: SUBTOTAL + DELIVERY_FEE,
+        });
+      });
     });
 
     it('two concurrent right codes: both 200, one sale', async () => {

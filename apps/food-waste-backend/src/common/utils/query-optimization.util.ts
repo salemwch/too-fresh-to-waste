@@ -153,6 +153,11 @@ export const ORDER_LIST_FIELDS = [
   'establishmentId',
   'status',
   'paymentStatus',
+  // How the order is handed over and paid, and whether wrong codes locked it:
+  // a list row decides its chip, its payment label and its unlock button from these.
+  'deliveryMode',
+  'paymentDetails.method',
+  'pickupLocked',
   'pricing',
   'items.offerId',
   'items.offerTitle',

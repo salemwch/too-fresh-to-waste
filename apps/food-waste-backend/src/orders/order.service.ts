@@ -30,6 +30,7 @@ import {
   isLockedAfterAttempt,
   recordFailedCodeAttempt,
 } from './utils/failed-code-attempt.util';
+import { invalidateOrderStatsCaches } from './utils/order-stats-cache.util';
 import { DELIVERY_CODE_PROJECTION } from './utils/consumer-order-view';
 import { announceOrderCreated } from './utils/order-created-event.util';
 import { pickupReminderAt } from './services/pickup-reminder.service';
@@ -256,11 +257,9 @@ export class OrdersService {
   }
 
   private async invalidateOrderCaches(merchantId: string, customerId: string): Promise<void> {
-    await Promise.all([
-      this.cacheService.delByPrefix(`orders:stats:${merchantId}`),
-      this.cacheService.delByPrefix(`orders:stats:${customerId}`),
-    ]);
+    await invalidateOrderStatsCaches(this.cacheService, merchantId, customerId);
   }
+
   /**
    * Creates an order once per Idempotency-Key.
    *
@@ -1267,6 +1266,11 @@ export class OrdersService {
     }
 
     const order = await this.findById(orderId, userId, userRole);
+    // A delivery order waits in CONFIRMED for a driver, and the driver pool reads
+    // only that status: this write left it out of the pool for good.
+    if (target === OrderStatus.READY_FOR_PICKUP && order.deliveryMode === 'delivery') {
+      throw new BadRequestException(appError('PICKUP_DELIVERY_ORDER'));
+    }
     if (!this.isValidStatusTransition(order.status, updateDto.status as OrderStatus)) {
       throw new BadRequestException(
         appError('ORDER_INVALID_TRANSITION', { from: order.status, to: updateDto.status }),

@@ -42,12 +42,14 @@ export function deliveryCodeFor(order: CodedOrder, viewer: Viewer): string | und
 
 /**
  * An order as a consumer-side caller receives it: `pickupDetails.pickupCode`
- * removed, `deliveryCode` added when `deliveryCodeFor` gives one. A copy; the
- * order passed in is not changed.
+ * and `pickupLockedAt` removed (`pickupLocked` is all the lock they see),
+ * `deliveryCode` added when `deliveryCodeFor` gives one. A copy; the order
+ * passed in is not changed.
  */
 export function toConsumerOrderView<T extends object>(order: T, viewer: Viewer): T {
   const view = { ...(order as Record<string, unknown>) };
   delete view['deliveryCode'];
+  delete view['pickupLockedAt'];
   const deliveryCode = deliveryCodeFor(view, viewer);
   const pickupDetails = view['pickupDetails'];
   if (pickupDetails !== null && typeof pickupDetails === 'object') {

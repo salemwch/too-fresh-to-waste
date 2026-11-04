@@ -542,6 +542,67 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
     });
   });
 
+  describe('reconciliation still flags what older rows recorded', () => {
+    /**
+     * A delivery now always records the full amount, confirmed, so these two
+     * states are written by nothing any more. Rows stored before the handover
+     * code keep them, and the report must keep showing them.
+     */
+    const storedRow = async (row: Record<string, unknown>): Promise<Types.ObjectId> => {
+      const driverId = new Types.ObjectId();
+      await cashModel.collection.insertOne({
+        orderId: new Types.ObjectId(),
+        driverId,
+        establishmentId: new Types.ObjectId(),
+        paymentMethod: 'pay_on_delivery',
+        paidToMerchant: 8.1,
+        expectedCash: 14,
+        collectedCash: 14,
+        collectionConfirmedByDriver: true,
+        driverKeeps: 3.2,
+        tftwDeliveryRevenue: 0.8,
+        tftwSettlement: 0,
+        dueToTftw: 2.7,
+        outstandingCash: 2.7,
+        shortfall: 0,
+        handedOverCash: 0,
+        lossAmount: 0,
+        status: 'COLLECTED',
+        paidToMerchantAt: new Date(),
+        collectedAt: new Date(),
+        ...row,
+      } as never);
+      return driverId;
+    };
+
+    const flagsOf = async (driverId: Types.ObjectId): Promise<string[]> => {
+      const report = await service.reconciliation({ driverId: driverId.toString() });
+      return report.drivers[0]?.flags ?? [];
+    };
+
+    it('a stored short collection: SHORT_COLLECTION, and its amount in the row', async () => {
+      const driverId = await storedRow({ status: 'SHORT', collectedCash: 10, shortfall: 4 });
+
+      expect(await flagsOf(driverId)).toContain('SHORT_COLLECTION');
+      const report = await service.reconciliation({ driverId: driverId.toString() });
+      expect(report.drivers[0]).toMatchObject({ shortfall: 4, collectedCash: 10 });
+    });
+
+    it('a stored assumed collection: UNCONFIRMED_COLLECTION', async () => {
+      const driverId = await storedRow({ collectionConfirmedByDriver: false });
+
+      expect(await flagsOf(driverId)).toContain('UNCONFIRMED_COLLECTION');
+    });
+
+    it('a row confirmed in full raises neither', async () => {
+      const driverId = await storedRow({});
+
+      const flags = await flagsOf(driverId);
+      expect(flags).not.toContain('SHORT_COLLECTION');
+      expect(flags).not.toContain('UNCONFIRMED_COLLECTION');
+    });
+  });
+
   describe('float, handovers and reconciliation', () => {
     it('reconciles a day: expected vs collected vs handed over vs outstanding', async () => {
       const driverId = new Types.ObjectId();

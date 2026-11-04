@@ -14,9 +14,11 @@ import { Model, Types, isValidObjectId } from 'mongoose';
 import { OrderStatus } from '@foodwaste/shared';
 
 import { DEFAULT_DRIVER_MAX_RADIUS_METERS } from '../common/constants/dispatch.constant';
+import { CacheService } from '../common/services/cache.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { TimezoneUtil } from '../common/utils/timezone.util';
-import { buildOrderCompletedEvent } from '../orders/utils/order-completed-event.util';
+import { buildOrderCompletedEvent, idOf } from '../orders/utils/order-completed-event.util';
+import { invalidateOrderStatsCaches } from '../orders/utils/order-stats-cache.util';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
@@ -74,6 +76,7 @@ export class DriversService {
     private readonly driverNotifications: DriverNotificationsService,
     private readonly driverCash: DriverCashService,
     private readonly eventBus: EventBusService,
+    private readonly cacheService: CacheService,
   ) {}
 
   private static readonly CUSTOMER_POPULATE = {
@@ -311,6 +314,11 @@ export class DriversService {
     }
 
     await this.cancelDeliveryTimeout(orderId);
+    void invalidateOrderStatsCaches(
+      this.cacheService,
+      idOf(order.merchantId),
+      idOf(order.customerId),
+    );
     void this.driverNotifications.notifyCustomerOrderDelivered(order);
     await this.emitCompleted(order);
 

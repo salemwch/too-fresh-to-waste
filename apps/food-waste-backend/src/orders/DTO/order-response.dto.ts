@@ -153,6 +153,11 @@ class BaseOrderResponseDto {
   @Expose() orderNumber!: string;
   @Expose() status!: string;
   @Expose() paymentStatus!: string;
+  /**
+   * True once wrong codes locked the order. The only part of the lock any view
+   * shows: never the attempts, the reason or the time.
+   */
+  @Expose() pickupLocked?: boolean;
 
   @Expose()
   @Type(() => PopulatedUserResponseDto)

@@ -54,6 +54,7 @@ describe('DriversService.releaseOverdueAssignments (real MongoDB)', () => {
       {} as never,
       {} as never,
       { emit: jest.fn() } as never,
+      {} as never,
     );
   });
 

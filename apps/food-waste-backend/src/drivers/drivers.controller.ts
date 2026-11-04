@@ -25,6 +25,7 @@ import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { UnassignOrderDto } from './dto/unassign-order.dto';
 import { UpdateDriverLocationDto } from './dto/update-driver-location.dto';
 import { UpdateOnlineStatusDto } from './dto/update-online-status.dto';
+import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 @Controller('drivers')
@@ -107,8 +108,13 @@ export class DriversController {
     return result;
   }
 
-  /** 200, not 201: nothing is created, and a repeat by this driver answers the same. */
+  /**
+   * 200, not 201: nothing is created, and a repeat by this driver answers the
+   * same. AppVersionGuard: a driver app from before the door code sends only a
+   * cash amount, so it gets the update prompt, not a validation error.
+   */
   @Post('orders/:id/deliver')
+  @UseGuards(AppVersionGuard)
   @HttpCode(HttpStatus.OK)
   async markDelivered(
     @ObjectIdParam('id') orderId: string,

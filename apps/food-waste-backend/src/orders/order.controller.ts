@@ -810,8 +810,9 @@ export class OrdersController {
   @Patch(':id/confirm-pickup')
   // Had no role guard: a driver or moderator reached the code check and could
   // lock someone else's order. The service then checks the caller's tie to
-  // this order before it answers anything about it.
-  @UseGuards(RolesGuard, PickupThrottlerGuard)
+  // this order before it answers anything about it. AppVersionGuard: an app from
+  // before the 4-digit code gets the update prompt, not a refusal it cannot read.
+  @UseGuards(AppVersionGuard, RolesGuard, PickupThrottlerGuard)
   @Roles(UserRole.CONSUMER, UserRole.MERCHANT, UserRole.LOCATION_MANAGER, UserRole.ADMIN)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 attempts per 60 seconds
   async confirmPickup(

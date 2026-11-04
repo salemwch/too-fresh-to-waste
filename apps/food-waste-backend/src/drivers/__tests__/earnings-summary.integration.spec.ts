@@ -65,6 +65,7 @@ describe('DriversService.getEarningsSummary - Tunis days (real MongoDB)', () => 
       {} as never,
       {} as never,
       { emit: jest.fn() } as never,
+      {} as never,
     );
   });
 

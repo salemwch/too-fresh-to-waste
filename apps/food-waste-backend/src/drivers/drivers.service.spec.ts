@@ -11,6 +11,7 @@ import { DriversService } from './drivers.service';
 import { DELIVERY_TIMEOUT_QUEUE } from './processors/delivery-timeout.constants';
 import { DriverProfile } from './schemas/driver-profile.schema';
 import { DriverCashService } from './services/driver-cash.service';
+import { CacheService } from '../common/services/cache.service';
 import { DriverNotificationsService } from './services/driver-notifications.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 
@@ -124,6 +125,7 @@ describe('DriversService', () => {
         { provide: DriverNotificationsService, useValue: mockNotifications },
         { provide: DriverCashService, useValue: mockDriverCash },
         { provide: EventBusService, useValue: mockEventBus },
+        { provide: CacheService, useValue: { delByPrefix: jest.fn().mockResolvedValue(0) } },
         {
           provide: ConfigService,
           useValue: {

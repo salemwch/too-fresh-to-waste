@@ -240,6 +240,7 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       deliveryTimeoutQueue: { getJob: jest.fn().mockResolvedValue(null) },
       driverNotifications: { notifyCustomerOrderDelivered: jest.fn() },
       eventBus: bus,
+      cacheService: { delByPrefix: jest.fn().mockResolvedValue(0) },
       logger: noop(),
     });
   }, 60_000);
