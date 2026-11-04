@@ -2923,6 +2923,7 @@
     "trialEndsIn": "Your free trial ends in {days} {days, plural, one {day} other {days}}",
     "trialEndsOn": "Trial ends on {date}. Subscribe to continue using the platform without interruption.",
     "choosePlan": "Choose Your Plan",
+    "ownerChoosesPlan": "The business owner chooses and renews the plan for this location.",
     "monthly": "Monthly",
     "yearly": "Yearly",
     "month": "month",

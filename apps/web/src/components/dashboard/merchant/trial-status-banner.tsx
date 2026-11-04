@@ -5,6 +5,8 @@ import { CircleAlert, Clock, CreditCard } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
 import { useToday } from '@/hooks/useClock';
+import { useAuthStore } from '@/lib/auth';
+import { UserRole } from '@foodwaste/shared';
 import { SubscriptionModal } from './subscription-modal';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
@@ -19,10 +21,16 @@ export function TrialStatusBanner() {
   const t = useTranslations('subscription');
   const { data: establishment } = useMyEstablishment();
   const [modalOpen, setModalOpen] = useState(false);
+  // Only the owner pays for a plan (POST /subscription/initiate is MERCHANT
+  // only): a location manager is told who renews it instead of being offered
+  // a button that the server would refuse.
+  const isLocationManager = useAuthStore(s => s.user?.role === UserRole.LOCATION_MANAGER);
 
   if (!establishment) return null;
 
-  const subscribeButton = (
+  const planAction = isLocationManager ? (
+    <p className='mt-sm text-xs font-medium'>{t('ownerChoosesPlan')}</p>
+  ) : (
     <button
       type='button'
       onClick={() => setModalOpen(true)}
@@ -33,7 +41,7 @@ export function TrialStatusBanner() {
     </button>
   );
 
-  const modal = (
+  const modal = isLocationManager ? null : (
     <SubscriptionModal
       open={modalOpen}
       onOpenChange={setModalOpen}
@@ -52,7 +60,7 @@ export function TrialStatusBanner() {
           <div className='flex-1'>
             <p className='font-semibold text-destructive'>{t('expired')}</p>
             <p className='mt-xxs text-destructive/80'>{t('expiredDescription')}</p>
-            {subscribeButton}
+            {planAction}
           </div>
         </div>
         {modal}
@@ -80,7 +88,7 @@ export function TrialStatusBanner() {
           <div className='flex-1'>
             <p className='font-semibold text-warning'>{t('expiresIn', { days: daysRemaining })}</p>
             <p className='mt-xxs text-warning/80'>{t('expiresOn', { date: formattedDate })}</p>
-            {subscribeButton}
+            {planAction}
           </div>
         </div>
         {modal}
@@ -111,7 +119,7 @@ export function TrialStatusBanner() {
         <div className='flex-1'>
           <p className='font-semibold text-warning'>{t('trialEndsIn', { days: daysRemaining })}</p>
           <p className='mt-xxs text-warning/80'>{t('trialEndsOn', { date: formattedDate })}</p>
-          {subscribeButton}
+          {planAction}
         </div>
       </div>
       {modal}

@@ -4706,7 +4706,7 @@
   },
   "apps/web/src/components/dashboard/merchant/trial-status-banner.tsx": {
     "A": {
-      "mt:8": 1,
+      "mt:8": 2,
       "gap:6": 1,
       "px:24": 4,
       "py:8": 1,
