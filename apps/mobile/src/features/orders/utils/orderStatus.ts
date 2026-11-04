@@ -79,9 +79,52 @@ export function canConfirmPickup(
   return deliveryMode !== 'delivery' && CONFIRMABLE_STATUSES.has(status);
 }
 
-/** The order has been handed over; nothing further is expected of the user. */
-export function isPickedUp(status: string): boolean {
-  return status === OrderStatus.PICKED_UP || status === OrderStatus.COMPLETED;
+/**
+ * The order has been handed over; nothing further is expected of the user. The
+ * success card says how: collected at the counter (picked up, or completed
+ * once settled) or handed over at the door (delivered). Null for every other
+ * status, the card is not shown.
+ */
+const RECEIVED_CONFIRMATION_KEYS: Readonly<Partial<Record<string, string>>> = Object.freeze({
+  [OrderStatus.PICKED_UP]: 'orders.pickupConfirmed',
+  [OrderStatus.COMPLETED]: 'orders.pickupConfirmed',
+  [OrderStatus.DELIVERED]: 'orders.orderDelivered',
+});
+
+export function receivedConfirmationKey(status: string): string | null {
+  return RECEIVED_CONFIRMATION_KEYS[status] ?? null;
+}
+
+/**
+ * Statuses where a delivery order's consumer is shown their code: from creation
+ * until the driver takes it at the door. Not while an online order waits for
+ * its payment (no driver comes for an unpaid order, and PaymentStatusCard is
+ * what to act on), and never once the order is delivered or closed.
+ */
+const DELIVERY_CODE_STATUSES: ReadonlySet<string> = new Set<string>([
+  OrderStatus.PENDING,
+  OrderStatus.CONFIRMED,
+  OrderStatus.DRIVER_ASSIGNED,
+  OrderStatus.OUT_FOR_DELIVERY,
+]);
+
+/**
+ * The code a delivery order's consumer gives the driver at the door, or null
+ * when there is none to show. The server sends `deliveryCode` to the order's
+ * own customer on a delivery order only; a pickup order never carries it, and
+ * an older API response does not have the field, so a missing or empty code
+ * shows no card rather than a blank one. No deliveryMode is an order from
+ * before delivery existed, a pickup.
+ */
+export function visibleDeliveryCode(order: {
+  status: string;
+  deliveryMode?: 'pickup' | 'delivery' | undefined;
+  deliveryCode?: string | undefined;
+}): string | null {
+  if (order.deliveryMode !== 'delivery') return null;
+  if (!DELIVERY_CODE_STATUSES.has(order.status)) return null;
+  const code = order.deliveryCode;
+  return code !== undefined && code !== '' ? code : null;
 }
 
 /**
@@ -107,11 +150,26 @@ export function canReviewOrder(status: string): boolean {
  * refetch. "Passed" is by the server's clock: a phone set an hour ahead must
  * not lock a valid pickup out of its own code.
  */
+/**
+ * Statuses the clock never expires: the order was handed over (picked up,
+ * completed, delivered) or closed (cancelled, refunded), or it is out with the
+ * driver, which the server never expires either (`OrdersService.NOT_EXPIRABLE`).
+ */
+const NOT_EXPIRED_BY_TIME: ReadonlySet<string> = new Set<string>([
+  OrderStatus.OUT_FOR_DELIVERY,
+  OrderStatus.PICKED_UP,
+  OrderStatus.COMPLETED,
+  OrderStatus.DELIVERED,
+  OrderStatus.CANCELLED,
+  OrderStatus.REFUNDED,
+]);
+
 export function isOrderExpired(order: {
   status: string;
   expiresAt?: string | Date | null | undefined;
 }): boolean {
   if (order.status === OrderStatus.EXPIRED) return true;
+  if (NOT_EXPIRED_BY_TIME.has(order.status)) return false;
   if (order.expiresAt == null) return false;
 
   const expiresAt = new Date(order.expiresAt).getTime();

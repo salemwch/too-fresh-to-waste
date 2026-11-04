@@ -1,6 +1,7 @@
 /**
  * OrderSuccessModal Component
- * Order confirmation modal with pickup code entry.
+ * Order confirmation modal: the pickup code entry for a pickup order, the
+ * code to give the driver for a delivery order.
  *
  * - No green header / success icon / celebratory text
  * - Compact layout that fits without scrolling
@@ -23,13 +24,25 @@ import { typographyTokens } from '@/design-system/tokens/typography';
 import { NotificationAccessCard } from '@/features/notifications/components/NotificationAccessCard';
 import { serverNowMs } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
+import {
+  HANDOVER_CODE_MAX_LENGTH,
+  isCompleteHandoverCode,
+  toHandoverCodeInput,
+} from '@/utils/handoverCode';
+
+import { DeliveryCodeFigure } from './DeliveryCodeCard';
 
 import { ordersService } from '../services/ordersService';
 import { isPickupError } from '../types/order.types';
 
 import { getEstablishmentName } from '../types/order.types';
 import { orderDetailQueryKey } from '../utils/orderQueryKeys';
-import { canConfirmPickup, getPickupErrorKey, type InlinePickupError } from '../utils/orderStatus';
+import {
+  canConfirmPickup,
+  getPickupErrorKey,
+  visibleDeliveryCode,
+  type InlinePickupError,
+} from '../utils/orderStatus';
 
 import type { Order } from '../types/order.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -152,7 +165,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
     (text: string) => {
       updatePickupState(state => ({
         ...state,
-        code: text,
+        // ASCII digits only: an Arabic keyboard's digits count as the same code.
+        code: toHandoverCodeInput(text),
         pickupError: null,
       }));
     },
@@ -161,6 +175,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
 
   // Never on a delivery order: the driver hands it over (orderStatus).
   const offersPickupCode = order != null && canConfirmPickup(order.status, order.deliveryMode);
+  // A delivery order instead shows the code the customer gives the driver.
+  const deliveryCode = order != null ? visibleDeliveryCode(order) : null;
+  // Four digits, or six for an order placed before the change.
+  const canSubmitCode = isCompleteHandoverCode(code) && !confirmMutation.isPending;
 
   const showLoading = loading || !order;
   const currency = order?.pricing?.currency ?? 'TND';
@@ -351,7 +369,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         value={code}
                         onChangeText={handleCodeChange}
                         keyboardType='numeric'
-                        maxLength={6}
+                        maxLength={HANDOVER_CODE_MAX_LENGTH}
                         placeholder={t('orders.codePlaceholderDashes')}
                         placeholderTextColor={TEXT_TERTIARY}
                         autoFocus={false}
@@ -382,11 +400,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                       <Pressable
                         accessibilityRole='button'
                         onPress={handleConfirmPickup}
-                        disabled={code.length !== 6 || confirmMutation.isPending}
+                        disabled={!canSubmitCode}
                         style={[
                           styles.confirmPickupButton,
-                          (code.length !== 6 || confirmMutation.isPending) &&
-                            styles.confirmPickupButtonDisabled,
+                          !canSubmitCode && styles.confirmPickupButtonDisabled,
                         ]}
                       >
                         <Text variant='button' style={styles.confirmPickupButtonText}>
@@ -395,6 +412,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                             : t('orders.confirmPickupButton')}
                         </Text>
                       </Pressable>
+                    </View>
+                  ) : deliveryCode !== null ? (
+                    <View style={styles.section}>
+                      <DeliveryCodeFigure code={deliveryCode} />
                     </View>
                   ) : null}
 

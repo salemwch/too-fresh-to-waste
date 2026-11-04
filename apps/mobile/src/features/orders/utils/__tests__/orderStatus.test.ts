@@ -19,7 +19,8 @@ import {
   getPickupErrorKey,
   getStatusBadge,
   isOrderExpired,
-  isPickedUp,
+  receivedConfirmationKey,
+  visibleDeliveryCode,
 } from '../orderStatus';
 
 import { recordServerTime, resetServerClock } from '@/services/serverClock';
@@ -104,17 +105,106 @@ describe('canConfirmPickup', () => {
   });
 });
 
-describe('isPickedUp', () => {
-  it.each([OrderStatus.PICKED_UP, OrderStatus.COMPLETED])('is true for %s', status => {
-    expect(isPickedUp(status)).toBe(true);
+/**
+ * The "received" card: the order reached the customer, at the counter or at
+ * the door, and each says so in its own words. Written per status by hand and
+ * keyed by the whole enum, so a status added later fails here until decided.
+ */
+describe('receivedConfirmationKey', () => {
+  const EXPECTED: Record<OrderStatus, string | null> = {
+    [OrderStatus.PENDING]: null,
+    [OrderStatus.PENDING_PAYMENT]: null,
+    [OrderStatus.RESERVED]: null,
+    [OrderStatus.CONFIRMED]: null,
+    [OrderStatus.READY_FOR_PICKUP]: null,
+    [OrderStatus.PICKED_UP]: 'orders.pickupConfirmed',
+    [OrderStatus.COMPLETED]: 'orders.pickupConfirmed',
+    [OrderStatus.DRIVER_ASSIGNED]: null,
+    [OrderStatus.OUT_FOR_DELIVERY]: null,
+    [OrderStatus.DELIVERED]: 'orders.orderDelivered',
+    [OrderStatus.CANCELLED]: null,
+    [OrderStatus.EXPIRED]: null,
+    [OrderStatus.REFUNDED]: null,
+  };
+
+  it.each(ALL_STATUSES)('%s', status => {
+    expect(receivedConfirmationKey(status)).toBe(EXPECTED[status]);
   });
 
-  it.each(ALL_STATUSES.filter(s => s !== OrderStatus.PICKED_UP && s !== OrderStatus.COMPLETED))(
-    'is false for %s',
-    status => {
-      expect(isPickedUp(status)).toBe(false);
-    },
-  );
+  it('shows nothing for a status this build does not know', () => {
+    expect(receivedConfirmationKey('some_future_status')).toBeNull();
+  });
+});
+
+/**
+ * The consumer's delivery code: shown from creation until the food reaches
+ * them, on a delivery order only, and only when the server sent one. A pickup
+ * order never carries it (the merchant holds the pickup code), and an older API
+ * response without the field shows no card rather than a blank one.
+ */
+describe('visibleDeliveryCode', () => {
+  const SHOWN: readonly OrderStatus[] = [
+    OrderStatus.PENDING,
+    OrderStatus.CONFIRMED,
+    OrderStatus.DRIVER_ASSIGNED,
+    OrderStatus.OUT_FOR_DELIVERY,
+  ];
+
+  describe('a delivery order with its code', () => {
+    it.each(ALL_STATUSES)('%s', status => {
+      expect(visibleDeliveryCode({ status, deliveryMode: 'delivery', deliveryCode: '0427' })).toBe(
+        SHOWN.includes(status) ? '0427' : null,
+      );
+    });
+  });
+
+  describe.each([
+    ['a pickup order', 'pickup'],
+    ['an order with no deliveryMode (legacy pickup)', undefined],
+  ] as const)('%s, even carrying a code', (_label, deliveryMode) => {
+    it.each(ALL_STATUSES)('%s', status => {
+      expect(visibleDeliveryCode({ status, deliveryMode, deliveryCode: '0427' })).toBeNull();
+    });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+  ])('shows nothing when the code is %s', (_label, deliveryCode) => {
+    expect(
+      visibleDeliveryCode({
+        status: OrderStatus.OUT_FOR_DELIVERY,
+        deliveryMode: 'delivery',
+        ...(deliveryCode !== undefined ? { deliveryCode } : {}),
+      }),
+    ).toBeNull();
+  });
+
+  it('keeps an old order six-digit code', () => {
+    expect(
+      visibleDeliveryCode({
+        status: OrderStatus.CONFIRMED,
+        deliveryMode: 'delivery',
+        deliveryCode: '123456',
+      }),
+    ).toBe('123456');
+  });
+
+  it('shows nothing for a status this build does not know', () => {
+    expect(
+      visibleDeliveryCode({
+        status: 'some_future_status',
+        deliveryMode: 'delivery',
+        deliveryCode: '0427',
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('every received copy exists in English', () => {
+  it.each(['pickupConfirmed', 'orderDelivered'])('%s', key => {
+    expect((en.orders as Record<string, string>)[key]).toEqual(expect.any(String));
+  });
 });
 
 /**
@@ -172,6 +262,36 @@ describe('isOrderExpired', () => {
     // This is what disables the code input without waiting for a refetch.
     it('is expired once expiresAt has passed', () => {
       expect(isOrderExpired({ status: OrderStatus.RESERVED, expiresAt: past })).toBe(true);
+    });
+
+    /*
+     * Past `expiresAt`, by status. An order already handed over or closed was
+     * never "missed", and one out with the driver is never expired by the
+     * server (`OrdersService.NOT_EXPIRABLE`): reading the clock there put
+     * "Order expired" under a delivered order's success card and under the
+     * delivery code the customer still has to give. Written out by hand over
+     * the whole enum.
+     */
+    const EXPIRED_ONCE_PAST: Record<OrderStatus, boolean> = {
+      [OrderStatus.PENDING]: true,
+      // Closed by the payment check, not the clock; the screen hands this case
+      // to PaymentStatusCard (`isUnpaidClosedOrder`).
+      [OrderStatus.PENDING_PAYMENT]: true,
+      [OrderStatus.RESERVED]: true,
+      [OrderStatus.CONFIRMED]: true,
+      [OrderStatus.READY_FOR_PICKUP]: true,
+      [OrderStatus.DRIVER_ASSIGNED]: true,
+      [OrderStatus.EXPIRED]: true,
+      [OrderStatus.OUT_FOR_DELIVERY]: false,
+      [OrderStatus.PICKED_UP]: false,
+      [OrderStatus.COMPLETED]: false,
+      [OrderStatus.DELIVERED]: false,
+      [OrderStatus.CANCELLED]: false,
+      [OrderStatus.REFUNDED]: false,
+    };
+
+    it.each(Object.values(OrderStatus))('past expiresAt, %s', status => {
+      expect(isOrderExpired({ status, expiresAt: past })).toBe(EXPIRED_ONCE_PAST[status]);
     });
 
     it('accepts a Date as well as a string', () => {

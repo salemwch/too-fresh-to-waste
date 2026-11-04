@@ -42,7 +42,9 @@ jest.mock('@/design-system/components/atoms', () => {
   };
 });
 
+import ar from '@/i18n/locales/ar.json';
 import en from '@/i18n/locales/en.json';
+import fr from '@/i18n/locales/fr.json';
 
 import { ConfirmPickupSection } from '../ConfirmPickupSection';
 
@@ -62,7 +64,10 @@ const defaults = {
 const setup = (over: Partial<React.ComponentProps<typeof ConfirmPickupSection>> = {}) =>
   render(<ConfirmPickupSection {...defaults} {...over} />);
 
-const VALID_CODE = '123456';
+/** A new order's code: four digits. */
+const VALID_CODE = '0427';
+/** An order placed before the change keeps its six-digit code. */
+const OLD_ORDER_CODE = '123456';
 
 /** The input, found by its accessibility label. */
 const inputOf = (r: ReturnType<typeof setup>) =>
@@ -108,18 +113,34 @@ describe('ConfirmPickupSection', () => {
       expect(isDisabled(setup())).toBe(true);
     });
 
-    it.each(['1', '12345'])('is disabled for the short code %p', code => {
+    // Five digits is neither a new code nor an old one.
+    it.each(['1', '123', '12345'])('is disabled for the incomplete code %p', code => {
       const r = setup();
       fireEvent.changeText(inputOf(r), code);
 
       expect(isDisabled(r)).toBe(true);
     });
 
-    it('is enabled at exactly six digits', () => {
+    it.each([
+      ['four digits (a new order)', VALID_CODE],
+      ['six digits (an order placed before the change)', OLD_ORDER_CODE],
+    ])('is enabled at %s', (_label, code) => {
       const r = setup();
-      fireEvent.changeText(inputOf(r), VALID_CODE);
+      fireEvent.changeText(inputOf(r), code);
 
       expect(isDisabled(r)).toBe(false);
+    });
+
+    // An Arabic keyboard types its own digits; the server reads ASCII.
+    it('submits a code typed in Arabic-Indic digits as ASCII', () => {
+      const onConfirm = jest.fn();
+      const r = setup({ onConfirm });
+
+      fireEvent.changeText(inputOf(r), '٠٤٢٧');
+      expect(inputOf(r).props['value']).toBe('0427');
+      fireEvent.press(r.getByTestId('confirm-button'));
+
+      expect(onConfirm).toHaveBeenCalledWith('0427');
     });
 
     // Otherwise a double tap sends the same code twice.
@@ -152,7 +173,7 @@ describe('ConfirmPickupSection', () => {
   });
 
   describe('the input itself', () => {
-    it('caps entry at six characters', () => {
+    it('caps entry at six characters, the longest code still in use', () => {
       expect(inputOf(setup()).props['maxLength']).toBe(6);
     });
 
@@ -224,5 +245,29 @@ describe('ConfirmPickupSection', () => {
 
   it('shows the whole code: no Android padding clips it, and the box grows with the font', () => {
     expectUnclippedCodeField(inputOf(setup()), { growsWithFont: true });
+  });
+});
+
+/*
+ * New codes are four digits. Copy that still asked for six would send a
+ * customer looking for two digits the merchant does not have.
+ */
+describe.each([
+  ['en', en],
+  ['fr', fr],
+  ['ar', ar],
+] as const)('the code copy says four digits (%s)', (_locale, bundle) => {
+  const orders = bundle.orders as Record<string, string>;
+
+  it.each(['confirmPickupHint', 'pickupCodeHintModal', 'a11yPickupCodeHint'])('%s', key => {
+    expect(orders[key]).toMatch(/4/u);
+    expect(orders[key]).not.toMatch(/6/u);
+  });
+
+  it.each([
+    ['pickupCodePlaceholder', '•'],
+    ['codePlaceholderDashes', '-'],
+  ])('%s holds four places', (key, mark) => {
+    expect((orders[key] ?? '').split(mark).length - 1).toBe(4);
   });
 });

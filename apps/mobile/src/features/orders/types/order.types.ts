@@ -10,7 +10,6 @@ export { OrderStatus } from '@foodwaste/shared';
 
 export type {
   CreateOrderDto,
-  Order,
   ConfirmPickupDto,
   PickupErrorCode,
   PaginatedOrdersResponse,
@@ -25,11 +24,20 @@ export {
   isHistoryOrder,
 } from '@foodwaste/shared';
 
-import type { PickupErrorCode } from '@foodwaste/shared';
+import type { Order as SharedOrder, PickupErrorCode } from '@foodwaste/shared';
 
 // ============================================================================
 // Mobile-only types and helpers
 // ============================================================================
+
+/**
+ * An order as the consumer's own order routes send it (`GET /orders/:id`, the
+ * order lists). `deliveryCode` is the code the consumer gives the driver at
+ * the door: present only on the caller's own delivery order, never on a pickup
+ * (the merchant holds that code), and absent from an API older than the
+ * handover-code change (`ConsumerOrderResponseDto.deliveryCode`).
+ */
+export type Order = SharedOrder & { deliveryCode?: string };
 
 const PICKUP_ERROR_CODES: ReadonlySet<string> = new Set([
   'CODE_EXPIRED',

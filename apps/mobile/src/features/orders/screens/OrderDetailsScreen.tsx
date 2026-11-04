@@ -11,6 +11,7 @@
  *
  *   components/OrderDetailCards    header, items, pricing, pickup details
  *   components/ConfirmPickupSection  code entry + confirmed/expired states
+ *   components/DeliveryCodeCard      delivery: the code the customer gives the driver
  *   components/OrderSupportSection   cancel (30-min online window) + report a problem
  *   components/PaymentStatusCard     online payment: waiting, confirming, not finished, not completed
  *   hooks/usePaymentConfirmation     checks the payment with the server (Konnect) until it settles
@@ -40,6 +41,7 @@ import { useQueryWithFocus } from '@/lib/react-query';
 import { analytics } from '@/utils/analytics';
 
 import { ConfirmPickupSection } from '../components/ConfirmPickupSection';
+import { DeliveryCodeCard } from '../components/DeliveryCodeCard';
 import {
   OrderHeader,
   OrderItemsCard,
@@ -64,7 +66,8 @@ import {
   canReviewOrder,
   getEstablishmentId,
   isOrderExpired,
-  isPickedUp,
+  receivedConfirmationKey,
+  visibleDeliveryCode,
 } from '../utils/orderStatus';
 
 import type { Order, PickupErrorCode } from '../types/order.types';
@@ -262,7 +265,8 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   // Derived state
   // ---------------------------------------------------------------------------
 
-  const orderIsPickedUp = order != null && isPickedUp(order.status);
+  // Handed over: at the counter ("Pickup confirmed!") or at the door ("Delivered!").
+  const receivedKey = order != null ? receivedConfirmationKey(order.status) : null;
   // Picked up or delivered: the order reached the customer (orderStatus).
   const orderCanBeReviewed = order != null && canReviewOrder(order.status);
 
@@ -273,6 +277,10 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   const orderIsExpired = order != null && !orderClosedUnpaid && isOrderExpired(order);
 
   const canConfirm = order != null && canConfirmPickup(order.status, order.deliveryMode);
+
+  // A delivery order: the code the customer gives the driver at the door, in
+  // place of the code entry a pickup shows. Never beside "order expired".
+  const deliveryCode = order != null && !orderIsExpired ? visibleDeliveryCode(order) : null;
 
   const donationAmount = order?.donationAmount ?? 0;
   const currency = order?.pricing?.currency ?? 'TND';
@@ -429,8 +437,11 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           />
         )}
 
-        {/* Already picked up – show static success when arriving at screen after pickup */}
-        {orderIsPickedUp && !confirmMutation.isSuccess && (
+        {/* Delivery: the customer gives this code to the driver at the door */}
+        {deliveryCode !== null && <DeliveryCodeCard code={deliveryCode} />}
+
+        {/* Already handed over - static success when arriving at the screen afterwards */}
+        {receivedKey !== null && !confirmMutation.isSuccess && (
           <Card style={styles.card}>
             <View style={styles.successRow}>
               <Icon
@@ -440,7 +451,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
                 color={theme.colors.base?.success?.[500] ?? colorTokens.base.success[500]}
               />
               <Text variant='cardTitle' style={styles.successText}>
-                {t('orders.pickupConfirmed')}
+                {t(receivedKey)}
               </Text>
             </View>
           </Card>

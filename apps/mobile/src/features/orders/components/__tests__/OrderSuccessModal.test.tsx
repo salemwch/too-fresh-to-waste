@@ -179,6 +179,86 @@ describe('the pickup code, across every status and delivery mode', () => {
   });
 });
 
+describe('the code gate: four digits, or six for an order placed before the change', () => {
+  const confirmButton = () => screen.getByRole('button', { name: en.orders.confirmPickupButton });
+  const typeCode = (code: string) =>
+    fireEvent.changeText(screen.getByPlaceholderText(en.orders.codePlaceholderDashes), code);
+
+  it.each([
+    ['', false],
+    ['123', false],
+    ['0427', true],
+    ['12345', false],
+    ['123456', true],
+  ])('%p -> enabled %p', (code, enabled) => {
+    renderModal();
+    typeCode(code);
+    expect(confirmButton().props['accessibilityState']?.disabled ?? false).toBe(!enabled);
+  });
+
+  it('caps the field at six, the longest code still in use', () => {
+    renderModal();
+    expect(screen.getByPlaceholderText(en.orders.codePlaceholderDashes).props['maxLength']).toBe(6);
+  });
+
+  it('sends a code typed in Arabic-Indic digits as ASCII', async () => {
+    mockConfirmPickup.mockResolvedValue({ ...ORDER, status: OrderStatus.PICKED_UP });
+    renderModal();
+
+    await confirmWithCode('٠٤٢٧');
+
+    expect(mockConfirmPickup).toHaveBeenCalledWith('order-7', { pickupCode: '0427' });
+  });
+});
+
+/*
+ * A delivery order shows, where a pickup shows the code entry, the code the
+ * customer gives the driver at the door. Written out by hand over the enum.
+ */
+describe('the delivery code, across every status', () => {
+  const SHOWN: readonly OrderStatus[] = [
+    OrderStatus.PENDING,
+    OrderStatus.CONFIRMED,
+    OrderStatus.DRIVER_ASSIGNED,
+    OrderStatus.OUT_FOR_DELIVERY,
+  ];
+
+  const renderOrder = (order: Order) =>
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <OrderSuccessModal visible order={order} onDismiss={jest.fn()} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+  it.each(Object.values(OrderStatus).filter(s => s !== OrderStatus.EXPIRED))(
+    'a delivery order carrying its code, %s',
+    status => {
+      renderOrder({ ...ORDER, status, deliveryMode: 'delivery', deliveryCode: '0427' } as Order);
+
+      const shown = SHOWN.includes(status);
+      expect(screen.queryByText('0427') !== null).toBe(shown);
+      expect(screen.queryByText(en.orders.deliveryCodeHint) !== null).toBe(shown);
+      expect(screen.queryByPlaceholderText(en.orders.codePlaceholderDashes)).toBeNull();
+    },
+  );
+
+  it('a pickup order never shows a delivery code, even if one arrived', () => {
+    renderOrder({ ...ORDER, deliveryCode: '0427' } as Order);
+
+    expect(screen.queryByText('0427')).toBeNull();
+    expect(screen.getByPlaceholderText(en.orders.codePlaceholderDashes)).toBeTruthy();
+  });
+
+  it('an older API response without the code shows nothing, not a blank figure', () => {
+    renderOrder({ ...ORDER, deliveryMode: 'delivery' } as Order);
+
+    expect(screen.queryByTestId('delivery-code')).toBeNull();
+    expect(screen.queryByText(en.orders.deliveryCodeHint)).toBeNull();
+  });
+});
+
 describe("the pickup window, by the server's clock", () => {
   const SERVER = Date.parse('2026-10-22T10:00:00.000Z');
 
