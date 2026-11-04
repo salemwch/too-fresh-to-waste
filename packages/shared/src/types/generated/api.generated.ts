@@ -2439,7 +2439,7 @@ export interface paths {
     head?: never;
     /**
      * Confirm order pickup
-     * @description The customer confirms a pickup with the order code (4 digits, 6 for an older order), or the merchant with the QR code; a location manager of the shop or an admin may also confirm. Five wrong codes lock the order. Rate limited to 5 attempts per minute.
+     * @description The customer confirms a pickup with the order code (4 digits, 6 for an older order), a location manager of the shop or an admin with the same code, and the merchant with the QR code. pickupCode is always required; only the credential of the role of the caller is checked. Five wrong answers lock the order, and the answer that locks it is the 403. Rate limited to 5 attempts per minute.
      */
     patch: operations['OrdersController_confirmPickup_api/v1'];
     trace?: never;
@@ -16065,7 +16065,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description Pickup confirmation details (QR code or pickup code) */
+    /** @description pickupCode is always required; a merchant also sends qrCode, their credential */
     requestBody: {
       content: {
         'application/json': components['schemas']['ConfirmPickupDto'];
@@ -16093,7 +16093,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Not a party to this order, or the order is locked after five wrong codes */
+      /** @description Not a party to this order, or the order is locked after five wrong answers */
       403: {
         headers: {
           [name: string]: unknown;
@@ -24039,7 +24039,7 @@ export interface operations {
       };
     };
     responses: {
-      201: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
