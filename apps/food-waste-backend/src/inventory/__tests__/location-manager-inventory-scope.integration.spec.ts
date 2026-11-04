@@ -25,11 +25,13 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/inventory/__tests__/location-manager-inventory-scope
  */
+import { UserRole } from '@foodwaste/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import {
+  asUser,
   createPointsFixture,
   headerAuthGuard,
   httpCall,
@@ -351,5 +353,30 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
       expect((await stock(items.sousse))['currentStock']).toBe(9);
       expect((await stock(items.monastir))['currentStock']).toBe(9);
     });
+
+    it('an unknown id in the list refuses it all (404), even for an admin: Sousse is not written', async () => {
+      const before = await stock(items.sousse);
+      const res = await httpCall(
+        base,
+        'POST',
+        '/inventory/bulk-update',
+        actors.admin,
+        bulk([items.sousse, new Types.ObjectId()]),
+      );
+
+      expect(res.status).toBe(404);
+      expect(await stock(items.sousse)).toEqual(before);
+    });
+  });
+
+  it('a consumer still reserves stock at any point (unchanged: not scoped to an establishment)', async () => {
+    const consumer = asUser(new Types.ObjectId(), UserRole.CONSUMER);
+    const res = await httpCall(base, 'POST', `/inventory/${items.nabeul}/reserve`, consumer, {
+      quantity: 1,
+      orderId: new Types.ObjectId().toString(),
+    });
+
+    expect(res.status).toBeLessThan(300);
+    expect((await stock(items.nabeul))['reservedStock']).toBe(3);
   });
 });

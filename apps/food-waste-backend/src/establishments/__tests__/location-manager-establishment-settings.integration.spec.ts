@@ -16,11 +16,13 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/establishments/__tests__/location-manager-establishment-settings
  */
+import { UserRole } from '@foodwaste/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Collection, Connection, Types } from 'mongoose';
 
 import {
+  asUser,
   createPointsFixture,
   headerAuthGuard,
   httpCall,
@@ -212,5 +214,23 @@ describe("a location manager runs their own point's settings - HTTP, real MongoD
 
     expect(res.status).toBe(403);
     expect((await stored(f.nabeul))['description']).toBe(DESCRIPTION);
+  });
+
+  // A user whose role changed from location manager keeps the stored
+  // assignment, and the token carries it for any role: only the role grants.
+  it.each([
+    ['a merchant', UserRole.MERCHANT],
+    ['a consumer', UserRole.CONSUMER],
+  ])('%s whose account still names Sousse is not its manager: refused', async (_who, role) => {
+    const res = await httpCall(
+      base,
+      'PATCH',
+      `/establishments/${f.sousse}`,
+      asUser(f.otherMerchant, role, f.sousse),
+      { description: 'Ouvert le dimanche.' },
+    );
+
+    expect(res.status).toBe(403);
+    expect((await stored(f.sousse))['description']).toBe(DESCRIPTION);
   });
 });
