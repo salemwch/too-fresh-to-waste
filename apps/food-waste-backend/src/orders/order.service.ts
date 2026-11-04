@@ -129,6 +129,12 @@ interface FindByIdOptions {
    * `ORDER_COMMISSION_FIELD` and `canSeeCommission` below.
    */
   includeCommission?: boolean;
+  /**
+   * The requester's point when they are a LOCATION_MANAGER
+   * (`req.user.assignedEstablishmentId`). Without it a location manager
+   * handles no order (`OrdersService.handlesOrder`).
+   */
+  assignedEstablishmentId?: string | undefined;
 }
 
 /**
@@ -961,9 +967,10 @@ export class OrdersService {
   }
 
   /**
-   * The order detail, for its customer, its merchant or an admin. The
-   * requester is required: an optional one skipped the check whenever it was
-   * left out (Semgrep wfa-authz-guard-skipped-when-identity-absent).
+   * The order detail, for its customer or whoever handles it on the shop side
+   * (`handlesOrder`: an admin, its merchant, a location manager of its point).
+   * The requester is required: an optional one skipped the check whenever it
+   * was left out (Semgrep wfa-authz-guard-skipped-when-identity-absent).
    */
   async findById(
     orderId: string,
@@ -973,13 +980,12 @@ export class OrdersService {
   ): Promise<OrderDocument> {
     const order = await this.readOrderDetail(orderId, options);
 
-    if (userRole !== UserRole.ADMIN) {
-      const isCustomer = order.customerId._id.toString() === userId;
-      const isMerchant = order.merchantId._id.toString() === userId;
-
-      if (!isCustomer && !isMerchant) {
-        throw new ForbiddenException(appError('ACCESS_DENIED'));
-      }
+    const isCustomer = idOf(order.customerId) === userId;
+    if (
+      !isCustomer &&
+      !OrdersService.handlesOrder(order, userId, userRole, options?.assignedEstablishmentId)
+    ) {
+      throw new ForbiddenException(appError('ACCESS_DENIED'));
     }
 
     return order;
@@ -1757,8 +1763,9 @@ export class OrdersService {
     cancelDto: CancelOrderDto,
     userId: string,
     userRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
-    const order = await this.findById(orderId, userId, userRole);
+    const order = await this.findById(orderId, userId, userRole, { assignedEstablishmentId });
     const cancelMerchantId = order.merchantId._id.toString();
     const cancelCustomerId = order.customerId._id.toString();
     const cancelEstablishmentId = idOf(order.establishmentId);
@@ -2588,24 +2595,52 @@ export class OrdersService {
 
     return { orderItems, subtotal, totalDiscountAmount, updates, earliestOfferExpiry };
   }
-  async approveOrdersForExpiration(orderIds: string[], merchantId: string) {
+  /**
+   * Marks the named orders the caller handles (`handlesOrder`) as approved for
+   * expiry. One the caller does not handle is left out, exactly like one that
+   * does not exist, so the answer tells nothing about other shops' orders. A
+   * location manager with no point handles no order at all and is refused
+   * before anything is read.
+   */
+  async approveOrdersForExpiration(
+    orderIds: string[],
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ) {
+    if (userRole === UserRole.LOCATION_MANAGER && assignedEstablishmentId === undefined) {
+      throw new ForbiddenException(appError('ORDER_NOT_YOURS'));
+    }
+
+    const named = await this.orderModel
+      .find({ _id: { $in: orderIds.map(id => new Types.ObjectId(id)) } })
+      .select('merchantId establishmentId')
+      .lean<Array<Pick<OrderDocument, '_id' | 'merchantId' | 'establishmentId'>>>();
+    const handled = named
+      .filter(order => OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId))
+      .map(order => order._id);
+
     const result = await this.orderModel.updateMany(
-      {
-        _id: { $in: orderIds.map(id => new Types.ObjectId(id)) },
-        merchantId: new Types.ObjectId(merchantId),
-        status: { $ne: OrderStatus.EXPIRED },
-      },
+      { _id: { $in: handled }, status: { $ne: OrderStatus.EXPIRED } },
       { merchantApprovedExpiration: true },
     );
 
     return result;
   }
-  async handlePickupExtensionApproval(orderId: string, approved: boolean, merchantId: string) {
+
+  /** Whoever handles the order (`handlesOrder`) answers its customer's request for more time. */
+  async handlePickupExtensionApproval(
+    orderId: string,
+    approved: boolean,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ) {
     const order = await this.orderModel.findById(orderId);
     if (!order) {
       throw new NotFoundException(appError('ORDER_NOT_FOUND'));
     }
-    if (order.merchantId.toString() !== merchantId) {
+    if (!OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId)) {
       throw new ForbiddenException(appError('ORDER_NOT_YOURS'));
     }
     if (order.pickupExtensionRequest === null || order.pickupExtensionRequest === undefined) {
@@ -2641,10 +2676,11 @@ export class OrdersService {
   /**
    * Whether this caller works on the shop side of this order: an admin on any
    * order, a merchant on their own, a location manager on their assigned
-   * establishment's. No other role does. Confirming a pickup and unlocking an
-   * order share this rule, each with its own refusal.
+   * establishment's. No other role does. Every shop-side read and action on
+   * one order asks this (detail, receipt, QR code, cancel, pickup extension,
+   * expiry approval, confirm-pickup, unlock), each with its own refusal.
    */
-  private static handlesOrder(
+  static handlesOrder(
     order: Pick<OrderDocument, 'merchantId' | 'establishmentId'>,
     userId: string,
     userRole: UserRole,

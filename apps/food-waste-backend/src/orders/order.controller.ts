@@ -131,6 +131,22 @@ export class OrdersController {
     return toConsumerOrderView(view, user) as T;
   }
 
+  /**
+   * Whether a receipt or QR answer carries the pickup code: for whoever
+   * handles the order on the shop side (`OrdersService.handlesOrder`, which
+   * puts a location manager at their own point only), and for any merchant as
+   * before this rule was shared.
+   */
+  private seesPickupCode(
+    user: AuthUser,
+    order: Parameters<typeof OrdersService.handlesOrder>[0],
+  ): boolean {
+    return (
+      user.role === UserRole.MERCHANT ||
+      OrdersService.handlesOrder(order, user.userId, user.role, user.assignedEstablishmentId)
+    );
+  }
+
   @ApiOperation({
     summary: 'Create a new order',
     description: 'Consumer endpoint to create an order for a surplus food offer',
@@ -699,6 +715,7 @@ export class OrdersController {
     // never as part of the default projection every role's read shares.
     const order = await this.ordersService.findById(id, req.user.userId, req.user.role, {
       includeCommission: isMerchantSide,
+      assignedEstablishmentId: req.user.assignedEstablishmentId,
     });
 
     // Shared route: MERCHANT/LOCATION_MANAGER get the money-stripped view;
@@ -857,6 +874,7 @@ export class OrdersController {
       cancelOrderDto,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {
@@ -906,7 +924,9 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id/receipt')
   async getOrderReceipt(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
+    const order = await this.ordersService.findById(id, req.user.userId, req.user.role, {
+      assignedEstablishmentId: req.user.assignedEstablishmentId,
+    });
 
     // These fields are populated at runtime; define minimal shapes for type safety
     const establishment = order.establishmentId as { name?: string };
@@ -932,8 +952,8 @@ export class OrdersController {
       paymentStatus: order.paymentStatus,
     };
 
-    // Merchant/admin sees pickup code on receipt; consumer does not
-    if (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.ADMIN) {
+    // The shop side sees the pickup code on the receipt; the consumer does not
+    if (this.seesPickupCode(req.user, order)) {
       receipt['pickupCode'] = order.pickupDetails.pickupCode;
     }
 
@@ -954,7 +974,9 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id/qr-code')
   async getOrderQRCode(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
+    const order = await this.ordersService.findById(id, req.user.userId, req.user.role, {
+      assignedEstablishmentId: req.user.assignedEstablishmentId,
+    });
 
     const qrImage = await QRCode.toDataURL(order.pickupDetails.qrCode);
 
@@ -965,8 +987,8 @@ export class OrdersController {
       qrCodeImage: qrImage,
     };
 
-    // Only merchant/admin receives the pickup code
-    if (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.ADMIN) {
+    // Only the shop side receives the pickup code
+    if (this.seesPickupCode(req.user, order)) {
       responseData['pickupCode'] = order.pickupDetails.pickupCode;
     }
 
@@ -1008,7 +1030,12 @@ export class OrdersController {
     @Body('orderIds') orderIds: string[],
     @Request() req: AuthenticatedRequest,
   ) {
-    const result = await this.ordersService.approveOrdersForExpiration(orderIds, req.user.userId);
+    const result = await this.ordersService.approveOrdersForExpiration(
+      orderIds,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
     return {
       statusCode: 200,
       message: 'Orders approved for expiration successfully',
@@ -1027,6 +1054,8 @@ export class OrdersController {
       orderId,
       approved,
       req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
     );
     return result;
   }

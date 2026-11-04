@@ -438,6 +438,8 @@ describe('GET /orders/:id - commission opt-in wiring', () => {
 
     expect(findById).toHaveBeenCalledWith('order-1', MERCHANT_ID, role, {
       includeCommission: expected,
+      // The caller's point, which `handlesOrder` reads for a location manager.
+      assignedEstablishmentId: ESTABLISHMENT_ID,
     });
   });
 

@@ -16,6 +16,10 @@
  * - `GET /orders/stats` counted an unassigned manager's own orders as a
  *   customer, and a manager's figures were cached under their own id, which
  *   nothing cleared when an order of their point moved.
+ * - One order of their own point: its detail, receipt and QR code answered
+ *   403, cancelling it and approving its pickup extension answered 403, and
+ *   approving it for expiry answered 200 and wrote nothing. Each route now
+ *   asks `OrdersService.handlesOrder`, the rule confirm-pickup and unlock use.
  *
  * Real: OrdersController with RolesGuard, the app's validation pipe, filter
  * and envelope; OrdersService on the database; an in-memory cache with the
@@ -69,6 +73,7 @@ type Row = Record<string, unknown> & { _id: string };
 describe('a location manager sees and acts on their own point only - HTTP, real MongoDB', () => {
   let connection: Connection;
   let orderModel: Model<OrderDocument>;
+  let offerModel: Model<OfferDocument>;
   let app: INestApplication;
   let base: string;
   /** The cache `getOrderStats` reads through: get-or-set and prefix delete, in memory. */
@@ -82,10 +87,21 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
   const nabeul = new Types.ObjectId();
   const unassignedManager = new Types.ObjectId();
 
+  /** The one stocked offer: the Sousse delivery order's bag, reserved until it is cancelled. */
+  const sousseOffer = new Types.ObjectId();
+
   /** Each order's own code, so a leaked row is visible in the raw text. */
   const ORDERS = {
     sousse: { id: new Types.ObjectId(), at: sousse, merchant: owner, code: '1111' },
-    sousse2: { id: new Types.ObjectId(), at: sousse, merchant: owner, code: '2222' },
+    /** A delivery: its customer's view carries the code as `deliveryCode`, and it has delivery money. */
+    sousse2: {
+      id: new Types.ObjectId(),
+      at: sousse,
+      merchant: owner,
+      code: '2222',
+      delivery: true,
+      offer: sousseOffer,
+    },
     monastir: { id: new Types.ObjectId(), at: monastir, merchant: owner, code: '3333' },
     nabeul: { id: new Types.ObjectId(), at: nabeul, merchant: otherOwner, code: '4444' },
     /** Placed at Monastir by the unassigned manager, as a customer. */
@@ -151,6 +167,13 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
 
   const seedOrders = async (): Promise<void> => {
     await orderModel.collection.deleteMany({});
+    await offerModel.collection.deleteMany({});
+    await offerModel.collection.insertOne({
+      _id: sousseOffer,
+      title: 'Panier surprise',
+      reservedQuantity: 1,
+      soldQuantity: 0,
+    } as never);
     await orderModel.collection.insertMany(
       Object.values(ORDERS).map(o => ({
         _id: o.id,
@@ -159,20 +182,27 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         merchantId: o.merchant,
         establishmentId: o.at,
         status: OrderStatus.CONFIRMED,
-        deliveryMode: 'pickup',
+        deliveryMode: 'delivery' in o ? 'delivery' : 'pickup',
         paymentStatus: 'pending',
-        paymentDetails: { method: 'cash_on_pickup', amount: 10, currency: 'TND' },
+        ...('delivery' in o
+          ? { deliveryFee: 4, driverEarnings: 3.2, platformDeliveryCommission: 0.8 }
+          : {}),
+        paymentDetails: {
+          method: 'delivery' in o ? 'pay_on_delivery' : 'cash_on_pickup',
+          amount: 'delivery' in o ? 14 : 10,
+          currency: 'TND',
+        },
         pricing: {
           subtotal: 10,
           discountAmount: 0,
           taxAmount: 0,
-          deliveryFee: 0,
-          total: 10,
+          deliveryFee: 'delivery' in o ? 4 : 0,
+          total: 'delivery' in o ? 14 : 10,
           currency: 'TND',
         },
         items: [
           {
-            offerId: new Types.ObjectId(),
+            offerId: 'offer' in o ? o.offer : new Types.ObjectId(),
             offerTitle: 'Panier surprise',
             quantity: 1,
             unitPrice: 10,
@@ -202,7 +232,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
     await connection.asPromise();
 
     orderModel = connection.model('Order', OrderSchema) as unknown as Model<OrderDocument>;
-    const offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;
+    offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;
     const establishmentModel = connection.model(
       'Establishment',
       EstablishmentSchema,
@@ -437,5 +467,197 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       expect(res.status).toBe(200);
       expect(await stored()).toEqual(before);
     });
+  });
+
+  // ─── One order, every shop-side route, every actor ────────────────────────
+
+  describe('one Sousse delivery order, opened and acted on by each actor', () => {
+    const target = ORDERS.sousse2;
+    const id = target.id.toString();
+
+    const stored = async () => {
+      const doc = await orderModel.collection.findOne({ _id: target.id });
+      const { updatedAt: _u, ...rest } = doc as Record<string, unknown>;
+      return rest;
+    };
+    const reservedStock = async (): Promise<unknown> => {
+      const offer = await offerModel.collection.findOne({ _id: sousseOffer });
+      return offer?.['reservedQuantity'];
+    };
+
+    /** Who asks; `view` is the order shape they must get back. */
+    const ACTORS = {
+      'the manager of Sousse': { user: SOUSSE_MANAGER, view: 'shop' },
+      'the manager of Monastir (same owner)': {
+        user: as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, monastir),
+        view: 'shop',
+      },
+      'a manager with no assignment': { user: UNASSIGNED_MANAGER, view: 'shop' },
+      'the owner': { user: OWNER, view: 'shop' },
+      'another owner': { user: as(otherOwner, UserRole.MERCHANT), view: 'shop' },
+      'an admin': { user: as(new Types.ObjectId(), UserRole.ADMIN), view: 'full' },
+    } as const;
+    type ActorName = keyof typeof ACTORS;
+
+    /** `ok`: allowed and done; `403`: refused; `200-nothing`: answered, nothing written. */
+    type Outcome = 'ok' | 403 | '200-nothing';
+    interface Route {
+      method: 'GET' | 'PATCH';
+      path: string;
+      body?: unknown;
+      outcomes: Record<ActorName, Outcome>;
+      /** What an allowed call must have done, read back from the database or the reply. */
+      tookEffect: (reply: Reply) => Promise<void>;
+    }
+
+    const READ_OUTCOMES: Record<ActorName, Outcome> = {
+      'the manager of Sousse': 'ok',
+      'the manager of Monastir (same owner)': 403,
+      'a manager with no assignment': 403,
+      'the owner': 'ok',
+      'another owner': 403,
+      'an admin': 'ok',
+    };
+
+    const ROUTES: Record<string, Route> = {
+      'GET /orders/:id': {
+        method: 'GET',
+        path: `/orders/${id}`,
+        outcomes: READ_OUTCOMES,
+        tookEffect: async reply => {
+          const data = reply.body['data'] as Record<string, unknown>;
+          expect(data['_id']).toBe(id);
+          expect((data['pickupDetails'] as Record<string, unknown>)['pickupCode']).toBe(
+            target.code,
+          );
+          await Promise.resolve();
+        },
+      },
+      'GET /orders/:id/receipt': {
+        method: 'GET',
+        path: `/orders/${id}/receipt`,
+        outcomes: READ_OUTCOMES,
+        tookEffect: async reply => {
+          const data = reply.body['data'] as Record<string, unknown>;
+          expect(data['orderNumber']).toBe(`ORD-${id.slice(-8)}`);
+          expect(data['pickupCode']).toBe(target.code);
+          await Promise.resolve();
+        },
+      },
+      'GET /orders/:id/qr-code': {
+        method: 'GET',
+        path: `/orders/${id}/qr-code`,
+        outcomes: READ_OUTCOMES,
+        tookEffect: async reply => {
+          const data = reply.body['data'] as Record<string, unknown>;
+          expect(data['qrCode']).toBe(`QR-${id}`);
+          expect(data['pickupCode']).toBe(target.code);
+          await Promise.resolve();
+        },
+      },
+      'PATCH /orders/:id/cancel': {
+        method: 'PATCH',
+        path: `/orders/${id}/cancel`,
+        body: { reason: 'Plus de stock' },
+        outcomes: READ_OUTCOMES,
+        tookEffect: async reply => {
+          expect((reply.body['data'] as Record<string, unknown>)['status']).toBe(
+            OrderStatus.CANCELLED,
+          );
+          expect((await stored())['status']).toBe(OrderStatus.CANCELLED);
+          expect(await reservedStock()).toBe(0);
+        },
+      },
+      'PATCH /orders/:id/approve-pickup-extension': {
+        method: 'PATCH',
+        path: `/orders/${id}/approve-pickup-extension`,
+        body: { approved: true },
+        // The route admits merchants and managers only (RolesGuard): an admin is refused there.
+        outcomes: { ...READ_OUTCOMES, 'an admin': 403 },
+        tookEffect: async () => {
+          const doc = await stored();
+          const request = doc['pickupExtensionRequest'] as { approved: unknown; newDate: Date };
+          expect(request.approved).toBe(true);
+          expect((doc['pickupDetails'] as { scheduledDate: Date }).scheduledDate).toEqual(
+            request.newDate,
+          );
+        },
+      },
+      'PATCH /orders/approve-expiration': {
+        method: 'PATCH',
+        path: '/orders/approve-expiration',
+        body: { orderIds: [id] },
+        // Bulk: an order the caller does not handle is left out, as a merchant's
+        // was before; a manager with no point handles none and is refused.
+        outcomes: {
+          ...READ_OUTCOMES,
+          'the manager of Monastir (same owner)': '200-nothing',
+          'another owner': '200-nothing',
+          'an admin': 403,
+        },
+        tookEffect: async reply => {
+          expect(reply.body['data']).toMatchObject({ modifiedCount: 1 });
+          expect((await stored())['merchantApprovedExpiration']).toBe(true);
+        },
+      },
+    };
+
+    const CASES = Object.entries(ROUTES).flatMap(([routeName, route]) =>
+      (Object.keys(ACTORS) as ActorName[]).map(
+        actor => [routeName, actor, route.outcomes[actor]] as const,
+      ),
+    );
+
+    it.each(CASES)('%s by %s: %s', async (routeName, actor, outcome) => {
+      const route = ROUTES[routeName] as Route;
+      const { user, view } = ACTORS[actor];
+      const before = await stored();
+      const stockBefore = await reservedStock();
+
+      const res = await call(route.method, route.path, user, route.body);
+
+      if (outcome !== 'ok') {
+        expect(res.status).toBe(outcome === 403 ? 403 : 200);
+        expect(await stored()).toEqual(before);
+        expect(await reservedStock()).toBe(stockBefore);
+        expect(res.text).not.toContain(`"${target.code}"`);
+        return;
+      }
+
+      expect(res.status).toBe(200);
+      await route.tookEffect(res);
+      // Never the customer's view: no deliveryCode, whoever asks from the shop side.
+      expect(res.text).not.toContain('deliveryCode');
+      // approve-pickup-extension answers a bare message: no order in `data`.
+      const data = (res.body['data'] ?? {}) as Record<string, unknown>;
+      const pricing = data['pricing'] as Record<string, unknown> | undefined;
+      if (view === 'shop') {
+        // The merchant view: no delivery money.
+        expect(data).not.toHaveProperty('deliveryFee');
+        expect(data).not.toHaveProperty('driverEarnings');
+        if (pricing) {
+          expect(pricing).not.toHaveProperty('total');
+          expect(pricing).not.toHaveProperty('deliveryFee');
+        }
+      } else if (pricing) {
+        expect(pricing['total']).toBe(14);
+      }
+    });
+
+    it.each([`/orders/${id}`, `/orders/${id}/receipt`, `/orders/${id}/qr-code`])(
+      'the manager of Sousse reads %s exactly as the owner does',
+      async path => {
+        const manager = await call('GET', path, SOUSSE_MANAGER);
+        const ownerReply = await call('GET', path, OWNER);
+
+        expect(manager.status).toBe(200);
+        const { qrCodeImage: _m, ...managerData } = manager.body['data'] as Record<string, unknown>;
+        const { qrCodeImage: _o, ...ownerData } = ownerReply.body['data'] as Record<
+          string,
+          unknown
+        >;
+        expect(managerData).toEqual(ownerData);
+      },
+    );
   });
 });
