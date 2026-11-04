@@ -102,9 +102,9 @@ describe.each(LOCALES)('Section 4 tickets (%s)', locale => {
 
     expect(boxes(tickets[0] as HTMLElement)).toHaveLength(0);
     expect(boxes(tickets[1] as HTMLElement)).toHaveLength(0);
-    // Six digits, the shape the backend issues (generatePickupCode).
+    // Four digits, the shape the backend issues (generatePickupCode).
     const digits = Array.from(boxes(tickets[2] as HTMLElement), el => el.textContent);
-    expect(digits).toHaveLength(6);
+    expect(digits).toHaveLength(4);
     digits.forEach(digit => expect(digit).toMatch(/^[0-9]$/));
     expect(tickets[2]).toHaveTextContent(s4.slides.step3.codeNote);
   });

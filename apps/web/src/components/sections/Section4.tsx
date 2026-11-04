@@ -14,10 +14,10 @@ const STEPS = [1, 2, 3] as const;
  * A sample of what the third ticket stands for: the pickup code being typed
  * into the app. The shop holds the code (the consumer's order never carries it:
  * `ConsumerPickupDetailsDto`), says it at the counter, and the customer enters
- * it to confirm (`ConfirmPickupSection`). Six digits, the shape the backend
+ * it to confirm (`ConfirmPickupSection`). Four digits, the shape the backend
  * issues (`generatePickupCode`). Decorative.
  */
-const SAMPLE_CODE = '482715';
+const SAMPLE_CODE = '4827';
 
 /**
  * "Three steps to your first bag", as three paper tickets taped to the teal
@@ -97,7 +97,7 @@ export default function Section4() {
                   <p className={styles['s4-desc']}>{t(`slides.step${step}.description`)}</p>
                   {step === 3 ? (
                     <div className={styles['s4-code']} aria-hidden='true'>
-                      {/* Six boxes, as the app's code field draws them. */}
+                      {/* One box per digit, as the app's code field draws them. */}
                       <span className={styles['s4-code-boxes']}>
                         {SAMPLE_CODE.split('').map((digit, at) => (
                           <span key={at} data-code-digit='' className={styles['s4-code-box']}>
