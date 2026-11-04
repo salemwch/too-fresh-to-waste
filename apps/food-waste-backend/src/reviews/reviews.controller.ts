@@ -429,7 +429,7 @@ export class ReviewsController {
 
   @Post(':id/interact')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.CONSUMER, UserRole.MERCHANT)
+  @Roles(UserRole.CONSUMER, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @UseGuards(RateLimitGuard)
   @ApiOperation({ summary: 'Interact with a review (helpful/not helpful)' })
   @ApiResponse({ status: 200, description: 'Interaction recorded successfully' })
@@ -467,7 +467,7 @@ export class ReviewsController {
 
   @Post(':id/report')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.CONSUMER, UserRole.MERCHANT)
+  @Roles(UserRole.CONSUMER, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @UseGuards(RateLimitGuard)
   @ApiOperation({ summary: 'Report a review for violations' })
   @ApiResponse({ status: 200, description: 'Review reported successfully' })
@@ -649,7 +649,7 @@ export class ReviewsController {
 
   @Post(':id/share')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.CONSUMER, UserRole.MERCHANT)
+  @Roles(UserRole.CONSUMER, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({
     summary: 'Share a review (increments share count)',
     description:
