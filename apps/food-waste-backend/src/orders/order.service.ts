@@ -1302,6 +1302,7 @@ export class OrdersService {
     updateDto: UpdateOrderStatusDto,
     userId: string,
     userRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
     /*
      * A plain status write moves no money, so it may only make the two moves
@@ -1323,7 +1324,12 @@ export class OrdersService {
       throw new BadRequestException(appError('ORDER_STATUS_NOT_SETTABLE', { status: target }));
     }
 
-    const order = await this.findById(orderId, userId, userRole);
+    const order = await this.findById(orderId, userId, userRole, { assignedEstablishmentId });
+    // Only the shop side sets a status: findById also lets the order's own
+    // customer read it, and a merchant or manager may be one.
+    if (!OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId)) {
+      throw new ForbiddenException(appError('ACCESS_DENIED'));
+    }
     // A delivery order waits in CONFIRMED for a driver, and the driver pool reads
     // only that status: this write left it out of the pool for good.
     if (target === OrderStatus.READY_FOR_PICKUP && order.deliveryMode === 'delivery') {
@@ -1333,13 +1339,6 @@ export class OrdersService {
       throw new BadRequestException(
         appError('ORDER_INVALID_TRANSITION', { from: order.status, to: updateDto.status }),
       );
-    }
-
-    // Role-based permissions
-    if (userRole === UserRole.MERCHANT) {
-      if (order.merchantId._id.toString() !== userId) {
-        throw new ForbiddenException(appError('ACCESS_DENIED'));
-      }
     }
 
     /*

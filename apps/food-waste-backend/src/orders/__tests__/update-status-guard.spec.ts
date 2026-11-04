@@ -6,7 +6,8 @@
  * PICKED_UP without a pickup code, or REFUNDED after pickup, skipping the
  * commission, the wallet, the ledgers, loyalty and the charity contribution.
  *
- * Now: merchant or admin only, and only the two moves that carry no money.
+ * Now: the shop side only (merchant, location manager, admin), and only the
+ * two moves that carry no money.
  */
 
 import { BadRequestException } from '@nestjs/common';
@@ -17,13 +18,15 @@ import { OrdersController } from '../order.controller';
 import { OrdersService } from '../order.service';
 
 describe('PATCH /orders/:id/status', () => {
-  it('is restricted to merchants and admins', () => {
+  it('is restricted to the shop side: merchants, location managers and admins', () => {
     const roles = Reflect.getMetadata(
       ROLES_KEY,
       OrdersController.prototype.updateStatus,
     ) as UserRole[];
 
-    expect(roles).toEqual(expect.arrayContaining([UserRole.MERCHANT, UserRole.ADMIN]));
+    expect(roles).toEqual(
+      expect.arrayContaining([UserRole.MERCHANT, UserRole.LOCATION_MANAGER, UserRole.ADMIN]),
+    );
     expect(roles).not.toContain(UserRole.CONSUMER);
     expect(roles).not.toContain(UserRole.DRIVER);
   });

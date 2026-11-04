@@ -776,9 +776,10 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Not a merchant or admin' })
   // Had no role guard: any signed-in user - a consumer on their own order -
-  // could set a status. The service now also limits which statuses.
+  // could set a status. The service now also limits which statuses, and
+  // who handles the order (`OrdersService.handlesOrder`).
   @UseGuards(RolesGuard)
-  @Roles(UserRole.MERCHANT, UserRole.ADMIN)
+  @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
   @Patch(':id/status')
   async updateStatus(
     @ObjectIdParam('id') id: string,
@@ -790,6 +791,7 @@ export class OrdersController {
       updateStatusDto,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {

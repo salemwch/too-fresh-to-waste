@@ -31,10 +31,16 @@
  */
 
 import { UserRole } from '@foodwaste/shared';
-import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import type { CanActivate, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import {
+  asUser as as,
+  createPointsFixture,
+  headerAuthGuard,
+  seedPoints,
+} from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -79,13 +85,10 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
   /** The cache `getOrderStats` reads through: get-or-set and prefix delete, in memory. */
   const cacheStore = new Map<string, unknown>();
 
-  const owner = new Types.ObjectId();
-  const otherOwner = new Types.ObjectId();
+  /** One owner with Sousse and Monastir, another with Nabeul (shared fixture). */
+  const points = createPointsFixture();
+  const { owner, otherOwner, sousse, monastir, nabeul, unassignedManager } = points;
   const customer = new Types.ObjectId();
-  const sousse = new Types.ObjectId();
-  const monastir = new Types.ObjectId();
-  const nabeul = new Types.ObjectId();
-  const unassignedManager = new Types.ObjectId();
 
   /** The one stocked offer: the Sousse delivery order's bag, reserved until it is cancelled. */
   const sousseOffer = new Types.ObjectId();
@@ -115,31 +118,9 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
   };
   const NOT_SOUSSE = [ORDERS.monastir, ORDERS.nabeul, ORDERS.managersOwn];
 
-  const testAuth: CanActivate = {
-    canActivate: (context: ExecutionContext) => {
-      const req = context.switchToHttp().getRequest<{
-        headers: Record<string, string | undefined>;
-        user?: unknown;
-      }>();
-      const [userId, role, assignedEstablishmentId] = (req.headers['x-test-user'] ?? '').split(':');
-      if (!userId) {
-        return false;
-      }
-      req.user = {
-        userId,
-        role,
-        email: 'x@test.local',
-        ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-      };
-      return true;
-    },
-  };
   const allow: CanActivate = { canActivate: () => true };
 
-  const as = (id: Types.ObjectId, role: UserRole, estId?: Types.ObjectId): string =>
-    `${id.toString()}:${role}${estId ? `:${estId.toString()}` : ''}`;
-
-  const SOUSSE_MANAGER = as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, sousse);
+  const SOUSSE_MANAGER = as(points.sousseManager, UserRole.LOCATION_MANAGER, sousse);
   const UNASSIGNED_MANAGER = as(unassignedManager, UserRole.LOCATION_MANAGER);
   const OWNER = as(owner, UserRole.MERCHANT);
 
@@ -238,23 +219,10 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       EstablishmentSchema,
     ) as unknown as Model<EstablishmentDocument>;
 
-    await connection.collection('users').insertMany([
-      { _id: owner, firstName: 'Karim', email: 'owner@test.tn' },
-      { _id: otherOwner, firstName: 'Bilel', email: 'other@test.tn' },
-      { _id: customer, firstName: 'Amel', email: 'customer@test.tn' },
-      { _id: unassignedManager, firstName: 'Mehdi', email: 'manager@test.tn' },
-    ]);
-    const point = (_id: Types.ObjectId, ownerId: Types.ObjectId, city: string) => ({
-      _id,
-      ownerId,
-      name: `Boulangerie ${city}`,
-      address: { street: '1 rue Test', city },
-    });
-    await establishmentModel.collection.insertMany([
-      point(sousse, owner, 'Sousse'),
-      point(monastir, owner, 'Monastir'),
-      point(nabeul, otherOwner, 'Nabeul'),
-    ] as never[]);
+    await seedPoints(connection, points);
+    await connection
+      .collection('users')
+      .insertOne({ _id: customer, firstName: 'Amel', email: 'customer@test.tn' });
 
     const orders = Object.create(OrdersService.prototype) as OrdersService;
     Object.assign(orders, {
@@ -291,7 +259,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue(testAuth)
+      .useValue(headerAuthGuard)
       .overrideGuard(PickupThrottlerGuard)
       .useValue(allow)
       .overrideGuard(UserThrottlerGuard)
@@ -687,5 +655,75 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         expect(managerData).toEqual(ownerData);
       },
     );
+  });
+
+  // ─── PATCH /orders/:id/status ─────────────────────────────────────────────
+
+  /**
+   * Marking an order ready for pickup (or confirming it) was MERCHANT and
+   * ADMIN only: the manager of the point could accept and progress none of
+   * its orders. Who may is `OrdersService.handlesOrder`, as on every other
+   * shop-side route, so a manager who placed an order as a customer cannot
+   * set its status either.
+   */
+  describe('PATCH /orders/:id/status to READY_FOR_PICKUP on a Sousse pickup order', () => {
+    const target = ORDERS.sousse;
+    const path = `/orders/${target.id.toString()}/status`;
+    const body = { status: OrderStatus.READY_FOR_PICKUP };
+    const statusOf = async (id: Types.ObjectId): Promise<unknown> => {
+      const doc = await orderModel.collection.findOne({ _id: id });
+      return doc?.['status'];
+    };
+
+    it.each([
+      ['the manager of Sousse', SOUSSE_MANAGER, 'shop'],
+      ['the owner', OWNER, 'shop'],
+      ['an admin', as(points.admin, UserRole.ADMIN), 'full'],
+    ] as const)('%s marks it ready', async (_who, user, view) => {
+      const res = await call('PATCH', path, user, body);
+
+      expect(res.status).toBe(200);
+      expect(await statusOf(target.id)).toBe(OrderStatus.READY_FOR_PICKUP);
+      const data = res.body['data'] as Record<string, unknown>;
+      expect(data['status']).toBe(OrderStatus.READY_FOR_PICKUP);
+      expect(res.text).not.toContain('deliveryCode');
+      if (view === 'shop') {
+        // The merchant view: no customer total.
+        expect(data['pricing']).not.toHaveProperty('total');
+      }
+    });
+
+    it.each([
+      [
+        'the manager of Monastir (same owner)',
+        as(points.monastirManager, UserRole.LOCATION_MANAGER, monastir),
+        'ACCESS_DENIED',
+      ],
+      ['a manager with no assignment', UNASSIGNED_MANAGER, 'ACCESS_DENIED'],
+      ['another owner', as(otherOwner, UserRole.MERCHANT), 'ACCESS_DENIED'],
+      ['the customer', as(customer, UserRole.CONSUMER), undefined],
+    ])('%s is refused and nothing is written', async (_who, user, code) => {
+      const res = await call('PATCH', path, user, body);
+
+      expect(res.status).toBe(403);
+      if (code !== undefined) {
+        expect(res.body['code']).toBe(code);
+      }
+      expect(await statusOf(target.id)).toBe(OrderStatus.CONFIRMED);
+    });
+
+    it('a manager cannot set the status of an order they placed as a customer', async () => {
+      const own = ORDERS.managersOwn;
+
+      const res = await call(
+        'PATCH',
+        `/orders/${own.id.toString()}/status`,
+        UNASSIGNED_MANAGER,
+        body,
+      );
+
+      expect([res.status, res.body['code']]).toEqual([403, 'ACCESS_DENIED']);
+      expect(await statusOf(own.id)).toBe(OrderStatus.CONFIRMED);
+    });
   });
 });
