@@ -215,6 +215,13 @@ export class ConsumerOrderResponseDto extends BaseOrderResponseDto {
     payUrl: string;
     expiresAt: string;
   };
+
+  /**
+   * The code the customer gives the driver at the door. Present only on the
+   * caller's own delivery order, never on a pickup (`deliveryCodeFor`,
+   * orders/utils/consumer-order-view.ts, sets it before this DTO is built).
+   */
+  @Expose() deliveryCode?: string;
 }
 
 export class MerchantOrderResponseDto extends BaseOrderResponseDto {

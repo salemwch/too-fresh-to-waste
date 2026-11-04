@@ -146,7 +146,7 @@ export class Order {
       pickupCode: {
         type: String,
         required: true,
-        match: [PICKUP_CODE_PATTERN, 'Pickup code must be exactly 6 digits.'],
+        match: [PICKUP_CODE_PATTERN, 'Pickup code must be 4 or 6 digits.'],
       },
       instructions: String,
     },

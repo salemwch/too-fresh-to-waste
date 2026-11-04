@@ -24,7 +24,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { Model, Types, ClientSession, FlattenMaps, PipelineStage } from 'mongoose';
 
-import { buildOrderCompletedEvent } from './utils/order-completed-event.util';
+import { buildOrderCompletedEvent, idOf } from './utils/order-completed-event.util';
+import {
+  MAX_FAILED_CODE_ATTEMPTS,
+  recordFailedCodeAttempt,
+} from './utils/failed-code-attempt.util';
+import { DELIVERY_CODE_PROJECTION } from './utils/consumer-order-view';
 import { announceOrderCreated } from './utils/order-created-event.util';
 import { pickupReminderAt } from './services/pickup-reminder.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
@@ -786,8 +791,12 @@ export class OrdersService {
     return crypto.randomBytes(20).toString('hex');
   }
 
+  /**
+   * The order's handover code: 4 digits, leading zeros included (0000-9999).
+   * Five wrong codes lock the order, so a guess has at most 5 in 10,000.
+   */
   private generatePickupCode(): string {
-    return crypto.randomInt(100000, 1000000).toString();
+    return crypto.randomInt(0, 10000).toString().padStart(4, '0');
   }
 
   /**
@@ -1014,11 +1023,8 @@ export class OrdersService {
 
     // ✅ PERFORMANCE: Single aggregation replaces find + 3 populates (4 → 1 round-trip)
     // Note: findAll does NOT populate merchantId — preserving this behavior
-    const listFields = ORDER_LIST_FIELDS.split(' ');
-    const projectStage: Record<string, 1> = {};
-    for (const field of listFields) {
-      projectStage[field] = 1;
-    }
+    // buildQuery scopes a CONSUMER to their own orders.
+    const projectStage = this.listProjection(userRole === UserRole.CONSUMER);
 
     // $sort/$skip/$limit BEFORE $lookup — lookups only run on the page slice,
     // not on every matching document (25x fewer lookups on large result sets).
@@ -1039,6 +1045,22 @@ export class OrdersService {
     ]);
 
     return { orders: orders as OrderLean[], total };
+  }
+
+  /**
+   * The list views' projection. A list of a customer's OWN orders also carries
+   * each delivery order's code as `deliveryCode` (orders/utils/consumer-order-view.ts);
+   * `pickupDetails.pickupCode` is never projected.
+   */
+  private listProjection(ownCustomerOrders: boolean): PipelineStage.Project['$project'] {
+    const projectStage: PipelineStage.Project['$project'] = {};
+    for (const field of ORDER_LIST_FIELDS.split(' ')) {
+      projectStage[field] = 1;
+    }
+    if (ownCustomerOrders) {
+      projectStage['deliveryCode'] = DELIVERY_CODE_PROJECTION;
+    }
+    return projectStage;
   }
 
   private buildQuery(
@@ -1176,11 +1198,8 @@ export class OrdersService {
       query['createdAt'] = { $lt: new Date(cursor) };
     }
 
-    const listFields = ORDER_LIST_FIELDS.split(' ');
-    const projectStage: Record<string, 1> = {};
-    for (const field of listFields) {
-      projectStage[field] = 1;
-    }
+    // Scoped to the customer above: every row is their own order.
+    const projectStage = this.listProjection(true);
 
     const pipeline: PipelineStage[] = [
       { $match: query },
@@ -1340,25 +1359,21 @@ export class OrdersService {
   ];
 
   /**
-   * Maximum failed pickup attempts before lockout
-   */
-  private readonly MAX_FAILED_PICKUP_ATTEMPTS = 5;
-
-  /**
    * Confirms pickup of an order
    *
    * TGTG Model Flow:
    * 1. Validates pickup code/QR
-   * 2. Only merchant can confirm pickup
-   * 3. Updates order status to PICKED_UP
-   * 4. Updates payment status from HELD to EARNED
-   * 5. Creates MerchantPayoutLedger entry (75% merchant / 25% platform)
-   * 6. Updates inventory (reservedQuantity -> soldQuantity)
+   * 2. Updates order status to PICKED_UP
+   * 3. Updates payment status from HELD to EARNED
+   * 4. Creates MerchantPayoutLedger entry (75% merchant / 25% platform)
+   * 5. Updates inventory (reservedQuantity -> soldQuantity)
    *
    * Security:
    * - Rate limited at controller level (5 req/min)
-   * - Failed attempts tracked and order locked after 5 failures
-   * - Only merchant can confirm pickup
+   * - Only the people who may hand the order over get past the first check
+   *   (`assertMayConfirmPickup`); everyone else is refused before the lock,
+   *   status, expiry or delivery mode is revealed, and never counts an attempt
+   * - Failed attempts counted atomically; the order locks after 5
    *
    * Uses MongoDB transaction for atomicity
    */
@@ -1367,9 +1382,14 @@ export class OrdersService {
     confirmDto: ConfirmPickupDto,
     userId: string,
     userRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
-    // No generic check here: the role rules below decide who may confirm.
+    // No generic check here: assertMayConfirmPickup decides who may confirm.
     const order = await this.readOrderDetail(orderId);
+
+    // Ownership first: a stranger learns nothing about the order and never
+    // counts a failed attempt (so can never lock someone else's order).
+    this.assertMayConfirmPickup(order, confirmDto, userId, userRole, assignedEstablishmentId);
 
     // Security: Check if order is locked due to too many failed attempts
     if (order.pickupLocked) {
@@ -1413,29 +1433,6 @@ export class OrdersService {
 
       if (new Date() > codeExpiresAt) {
         throw new BadRequestException(appError('CODE_EXPIRED'));
-      }
-    }
-
-    // --- Change E: Role-based enforcement on the pickup-code path ---
-    // ConfirmPickupDto.pickupCode is @IsNotEmpty — it is always present on
-    // every request.  The semantic split is:
-    //   Consumer path  → pickupCode is the real credential (qrCode absent)
-    //   Merchant path  → qrCode is the real credential (pickupCode is forced
-    //                     by the DTO but is not used for merchant auth)
-    if (userRole === UserRole.CONSUMER) {
-      // Only the consumer who owns this order may confirm via pickup code
-      if (order.customerId._id.toString() !== userId) {
-        throw new ForbiddenException(appError('PICKUP_OWNER_ONLY'));
-      }
-    }
-    if (userRole === UserRole.MERCHANT) {
-      // Merchants MUST provide a qrCode — they cannot rely on pickupCode alone
-      if (!confirmDto.qrCode) {
-        throw new ForbiddenException(appError('PICKUP_QR_REQUIRED'));
-      }
-      // And it must belong to this merchant's order
-      if (order.merchantId._id.toString() !== userId) {
-        throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
       }
     }
 
@@ -2557,39 +2554,68 @@ export class OrdersService {
   // =============================================================================
 
   /**
-   * Tracks a failed pickup attempt and locks the order if threshold exceeded
+   * Who may confirm a pickup: the consumer who placed the order, its merchant
+   * (with the order's QR code), a location manager of its establishment, or an
+   * admin (support closing an order). The route already admits only those four
+   * roles; any other role is refused here as well.
    *
-   * @param orderId - Order ID
-   * @param userId - User who made the attempt
+   * Runs before anything else about the order is answered: a stranger gets 403
+   * without learning its lock, status, expiry or delivery mode, and never
+   * counts a failed attempt.
+   */
+  private assertMayConfirmPickup(
+    order: OrderDocument,
+    confirmDto: ConfirmPickupDto,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ): void {
+    switch (userRole) {
+      case UserRole.CONSUMER:
+        if (idOf(order.customerId) !== userId) {
+          throw new ForbiddenException(appError('PICKUP_OWNER_ONLY'));
+        }
+        return;
+      case UserRole.MERCHANT:
+        if (idOf(order.merchantId) !== userId) {
+          throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
+        }
+        // The merchant sees the pickup code, so it proves nothing coming from
+        // them: their credential is the customer's QR code.
+        if (!confirmDto.qrCode) {
+          throw new ForbiddenException(appError('PICKUP_QR_REQUIRED'));
+        }
+        return;
+      case UserRole.LOCATION_MANAGER:
+        if (!assignedEstablishmentId || idOf(order.establishmentId) !== assignedEstablishmentId) {
+          throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
+        }
+        return;
+      case UserRole.ADMIN:
+        return;
+      default:
+        throw new ForbiddenException(appError('FORBIDDEN'));
+    }
+  }
+
+  /**
+   * Counts one wrong pickup code (atomically, see recordFailedCodeAttempt)
+   * and logs it, never with the code itself.
    */
   private async trackFailedPickupAttempt(orderId: string, userId: string): Promise<void> {
-    const order = await this.orderModel.findById(orderId);
-    if (!order) {
+    const counted = await recordFailedCodeAttempt(this.orderModel, orderId);
+    if (!counted) {
       return;
     }
 
-    const newAttemptCount = (order.failedPickupAttempts || 0) + 1;
-    const shouldLock = newAttemptCount >= this.MAX_FAILED_PICKUP_ATTEMPTS;
-
-    await this.orderModel.findByIdAndUpdate(orderId, {
-      failedPickupAttempts: newAttemptCount,
-      lastFailedPickupAt: new Date(),
-      ...(shouldLock && {
-        pickupLocked: true,
-        pickupLockedAt: new Date(),
-        pickupLockedReason: `Locked after ${newAttemptCount} failed pickup code attempts`,
-      }),
-    });
-
-    // Log security event
-    if (shouldLock) {
+    if (counted.locked) {
       this.appLogger.warn(
-        `Order ${orderId} LOCKED: ${newAttemptCount} failed pickup attempts by user ${userId}`,
+        `Order ${orderId} LOCKED: ${counted.attempts} failed pickup attempts by user ${userId}`,
         'OrderService.PickupSecurity',
       );
     } else {
       this.appLogger.log(
-        `Failed pickup attempt ${newAttemptCount}/${this.MAX_FAILED_PICKUP_ATTEMPTS} for order ${orderId} by user ${userId}`,
+        `Failed pickup attempt ${counted.attempts}/${MAX_FAILED_CODE_ATTEMPTS} for order ${orderId} by user ${userId}`,
         'OrderService.PickupSecurity',
       );
     }

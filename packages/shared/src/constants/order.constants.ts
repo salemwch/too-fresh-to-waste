@@ -11,11 +11,27 @@ import { OrderStatus } from '../enums/order.enum';
 export const ORDER_GRACE_PERIOD_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
- * A pickup code is exactly six ASCII digits - what the backend generates
- * (`crypto.randomInt(100000, 1000000)`). One pattern for the order schema,
- * the confirm-pickup DTO and the shared zod schema, so they cannot drift.
+ * The order's handover code: four ASCII digits, leading zeros included - what
+ * the backend generates (`crypto.randomInt(0, 10000)` padded to 4). Six digits
+ * stay valid for the orders placed before the change, until they are collected
+ * or expire. The consumer types it at the shop for a pickup; the driver types
+ * the consumer's code at the door for a delivery. One pattern for the order
+ * schema, the confirm-pickup and deliver DTOs and the shared zod schema, so
+ * they cannot drift.
  */
-export const PICKUP_CODE_PATTERN = /^[0-9]{6}$/;
+export const PICKUP_CODE_PATTERN = /^(?:[0-9]{4}|[0-9]{6})$/;
+
+/**
+ * What `POST /drivers/orders/:id/deliver` answers when the code is refused:
+ * a wrong code (400, one attempt counted) or an order locked after five wrong
+ * codes (403, support unlocks it). The driver app maps each to its own copy.
+ */
+export const DELIVERY_CODE_ERROR_CODES = Object.freeze([
+  'DELIVERY_CODE_INVALID',
+  'DELIVERY_LOCKED',
+] as const);
+
+export type DeliveryCodeErrorCode = (typeof DELIVERY_CODE_ERROR_CODES)[number];
 
 /**
  * Orders that can be reviewed: the food reached the customer. The end of the

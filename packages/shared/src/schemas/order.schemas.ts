@@ -110,7 +110,7 @@ export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 // ============================================================================
 
 export const ConfirmPickupSchema = z.object({
-  pickupCode: z.string().regex(PICKUP_CODE_PATTERN, 'Pickup code must be exactly 6 digits'),
+  pickupCode: z.string().regex(PICKUP_CODE_PATTERN, 'Pickup code must be 4 or 6 digits'),
   qrCode: z.string().optional(),
   notes: z.string().max(500).optional(),
 });

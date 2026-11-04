@@ -35,7 +35,7 @@ import * as QRCode from 'qrcode';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
+import type { AuthUser, AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { QueryComplexityGuard, QueryComplexity } from '../common/guards/query-complexity.guard';
@@ -69,6 +69,7 @@ import { OrderExceptionFilter } from './filters/order-exception.filter';
 import { PickupThrottlerGuard } from './guards/pickup-throttler.guard';
 import { OrdersService, OrderStatsResponse, CustomerLocationResponse } from './order.service';
 import { OrderStatus } from './schemas/order.schema';
+import { toConsumerOrderView } from './utils/consumer-order-view';
 import { toMerchantOrderView } from './utils/merchant-order-view';
 import { IDEMPOTENCY_KEY_HEADER, parseIdempotencyKey } from './utils/order-idempotency.util';
 
@@ -114,17 +115,20 @@ export class OrdersController {
    * those three roles (`OrdersService.findById`'s `includeCommission`) - so a
    * future opt-in mistake on the read side still cannot leak it on the way
    * out.
+   *
+   * Every other role also loses `pickupDetails.pickupCode`, and the customer
+   * of a delivery order gets its code as `deliveryCode` (toConsumerOrderView).
    */
-  private forRole<T extends object>(role: UserRole, order: T): T {
-    if (role === UserRole.MERCHANT || role === UserRole.LOCATION_MANAGER) {
+  private forRole<T extends object>(user: AuthUser, order: T): T {
+    if (user.role === UserRole.MERCHANT || user.role === UserRole.LOCATION_MANAGER) {
       return toMerchantOrderView(order) as T;
     }
-    if (role === UserRole.ADMIN) {
+    if (user.role === UserRole.ADMIN) {
       return order;
     }
     const view = { ...(order as Record<string, unknown>) };
     delete view['commission'];
-    return view as T;
+    return toConsumerOrderView(view, user) as T;
   }
 
   @ApiOperation({
@@ -204,7 +208,7 @@ export class OrdersController {
     if (payUrl) {
       plain['payUrl'] = payUrl;
     }
-    const data = plainToInstance(ConsumerOrderResponseDto, plain, {
+    const data = plainToInstance(ConsumerOrderResponseDto, toConsumerOrderView(plain, req.user), {
       excludeExtraneousValues: true,
     });
     perfLog(m => this.logger.log(m), 'serialization', tSer);
@@ -667,9 +671,11 @@ export class OrdersController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Payment checked',
-      data: plainToInstance(ConsumerOrderResponseDto, toPlain(order), {
-        excludeExtraneousValues: true,
-      }),
+      data: plainToInstance(
+        ConsumerOrderResponseDto,
+        toConsumerOrderView(toPlain(order) as Record<string, unknown>, req.user),
+        { excludeExtraneousValues: true },
+      ),
     };
   }
 
@@ -727,9 +733,11 @@ export class OrdersController {
           })
         : req.user.role === UserRole.ADMIN
           ? viewWithEarnings
-          : plainToInstance(ConsumerOrderResponseDto, viewWithEarnings, {
-              excludeExtraneousValues: true,
-            });
+          : plainToInstance(
+              ConsumerOrderResponseDto,
+              toConsumerOrderView(viewWithEarnings, req.user),
+              { excludeExtraneousValues: true },
+            );
 
     return {
       statusCode: HttpStatus.OK,
@@ -768,7 +776,7 @@ export class OrdersController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Order status updated successfully',
-      data: this.forRole(req.user.role, updatedOrder),
+      data: this.forRole(req.user, updatedOrder),
     };
   }
 
@@ -784,7 +792,7 @@ export class OrdersController {
   @ApiOperation({
     summary: 'Confirm order pickup',
     description:
-      'Merchant confirms order pickup using QR code or pickup code. Rate limited to 5 attempts per minute.',
+      'The customer confirms a pickup with the order code (4 digits, 6 for an older order), or the merchant with the QR code; a location manager of the shop or an admin may also confirm. Five wrong codes lock the order. Rate limited to 5 attempts per minute.',
   })
   @ApiParam({ name: 'id', description: 'MongoDB ObjectId of the order' })
   @ApiBody({
@@ -793,10 +801,18 @@ export class OrdersController {
   })
   @ApiResponse({ status: 200, description: 'Order pickup confirmed successfully' })
   @ApiResponse({ status: 400, description: 'Invalid pickup code' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not a party to this order, or the order is locked after five wrong codes',
+  })
   @ApiResponse({ status: 429, description: 'Too many attempts - rate limit exceeded' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Patch(':id/confirm-pickup')
-  @UseGuards(PickupThrottlerGuard)
+  // Had no role guard: a driver or moderator reached the code check and could
+  // lock someone else's order. The service then checks the caller's tie to
+  // this order before it answers anything about it.
+  @UseGuards(RolesGuard, PickupThrottlerGuard)
+  @Roles(UserRole.CONSUMER, UserRole.MERCHANT, UserRole.LOCATION_MANAGER, UserRole.ADMIN)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 attempts per 60 seconds
   async confirmPickup(
     @ObjectIdParam('id') id: string,
@@ -808,12 +824,13 @@ export class OrdersController {
       confirmPickupDto,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order pickup confirmed successfully',
-      data: this.forRole(req.user.role, updatedOrder),
+      data: this.forRole(req.user, updatedOrder),
     };
   }
 
@@ -842,7 +859,7 @@ export class OrdersController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Order cancelled successfully',
-      data: this.forRole(req.user.role, cancelledOrder),
+      data: this.forRole(req.user, cancelledOrder),
     };
   }
 
@@ -920,7 +937,7 @@ export class OrdersController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Order receipt retrieved successfully',
-      data: this.forRole(req.user.role, receipt),
+      data: this.forRole(req.user, receipt),
     };
   }
 
@@ -1026,7 +1043,7 @@ export class OrdersController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Order pickup unlocked successfully',
-      data: this.forRole(req.user.role, order),
+      data: this.forRole(req.user, order),
     };
   }
 }

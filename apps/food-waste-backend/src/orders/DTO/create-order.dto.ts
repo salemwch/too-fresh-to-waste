@@ -202,9 +202,9 @@ export class ConfirmPickupDto implements ConfirmPickupInput {
   @SanitizeNumeric() // SECURITY: Remove non-digit characters
   @IsNotEmpty()
   @IsString()
-  @Length(6, 6)
-  // SanitizeNumeric only strips strings: a JSON number such as 1234.5 arrives
-  // as "1234.5", which Length(6, 6) alone accepted.
+  // 4 digits, or 6 for an order placed before the change. The pattern is the
+  // whole check: SanitizeNumeric only strips strings, so a JSON number such as
+  // 1234.5 arrives as "1234.5", which a length check alone accepted.
   @Matches(PICKUP_CODE_PATTERN)
   pickupCode!: string;
 

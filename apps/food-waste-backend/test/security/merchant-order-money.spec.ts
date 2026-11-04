@@ -392,14 +392,21 @@ describe('route guard reachability - CONSUMER', () => {
   // Backs the `consumerReachable` flag on each row above: verifies which
   // routes actually have no @Roles guard (so the CONSUMER row above means
   // something), and which are already blocked at the guard layer.
-  it.each(['confirmPickup', 'cancel'] as const)(
-    '%s has no @Roles guard - a CONSUMER reaches it in production',
-    method => {
-      const roles = Reflect.getMetadata(ROLES_KEY, OrdersController.prototype[method]) as
-        UserRole[] | undefined;
-      expect(roles).toBeUndefined();
-    },
-  );
+  it('cancel has no @Roles guard - a CONSUMER reaches it in production', () => {
+    const roles = Reflect.getMetadata(ROLES_KEY, OrdersController.prototype.cancel) as
+      UserRole[] | undefined;
+    expect(roles).toBeUndefined();
+  });
+
+  it('confirmPickup admits a CONSUMER, and only the roles that may hand an order over', () => {
+    const roles = Reflect.getMetadata(
+      ROLES_KEY,
+      OrdersController.prototype.confirmPickup,
+    ) as UserRole[];
+    expect([...roles].sort()).toEqual(
+      [UserRole.ADMIN, UserRole.CONSUMER, UserRole.LOCATION_MANAGER, UserRole.MERCHANT].sort(),
+    );
+  });
 
   it.each(['updateStatus', 'unlockPickup'] as const)('%s is guarded away from CONSUMER', method => {
     const roles = Reflect.getMetadata(ROLES_KEY, OrdersController.prototype[method]) as UserRole[];

@@ -353,7 +353,6 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       eventBus,
       appLogger: noopLogger(),
       cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
-      MAX_FAILED_PICKUP_ATTEMPTS: 5,
     });
 
     admin = Object.create(OrderManagementService.prototype) as OrderManagementService;

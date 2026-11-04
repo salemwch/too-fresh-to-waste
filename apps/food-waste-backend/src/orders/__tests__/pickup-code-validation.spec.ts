@@ -8,16 +8,18 @@ import { OrdersService } from '../order.service';
 import { OrderSchema, OrderStatus } from '../schemas/order.schema';
 
 /**
- * A pickup code is six ASCII digits, and it is a credential: whoever has it
- * can collect the order. So every validation path must enforce the format, and
- * none may echo the code back in an error message or a log line.
+ * An order code is four ASCII digits (six for an order placed before the
+ * change), and it is a credential: whoever has it can collect the order. So
+ * every validation path must enforce the format, and none may echo the code
+ * back in an error message or a log line.
  */
 
 const CODE = '482915';
 const QR = 'f3a9c1d27b6e4f0a8c5d2e1b9a7f6c3d4e2b1a0f';
 
-const VALID = ['482915', '100000', '999999', '000000'];
+const VALID = ['0427', '0000', '9999', '4829', '482915', '100000', '999999', '000000'];
 const INVALID: [string, unknown][] = [
+  ['three digits', '482'],
   ['five digits', '48291'],
   ['seven digits', '4829150'],
   ['empty', ''],
@@ -42,12 +44,36 @@ describe('pickup code validation', () => {
       expect(PICKUP_CODE_PATTERN.test(code as string)).toBe(false);
     });
 
-    it('agrees with the generator: every generated code is valid', () => {
-      const service = Object.create(OrdersService.prototype) as {
+    const generator = () =>
+      Object.create(OrdersService.prototype) as {
         generatePickupCode: () => string;
       };
+
+    it('agrees with the generator: every generated code is four valid digits', () => {
+      const service = generator();
       for (let i = 0; i < 10_000; i++) {
-        expect(PICKUP_CODE_PATTERN.test(service.generatePickupCode())).toBe(true);
+        const code = service.generatePickupCode();
+        expect(code).toMatch(/^[0-9]{4}$/);
+        expect(PICKUP_CODE_PATTERN.test(code)).toBe(true);
+      }
+    });
+
+    it.each([
+      [0, '0000'],
+      [7, '0007'],
+      [427, '0427'],
+      [9999, '9999'],
+    ])('the generator keeps leading zeros: %i -> %s', (drawn, code) => {
+      // The node module itself: the service's namespace import reads through to it.
+      const draw = jest
+        .spyOn(jest.requireActual<typeof import('crypto')>('crypto'), 'randomInt')
+        .mockImplementation((() => drawn) as never);
+      try {
+        expect(generator().generatePickupCode()).toBe(code);
+        // The whole range, 0000 to 9999: randomInt's upper bound is exclusive.
+        expect(draw).toHaveBeenCalledWith(0, 10000);
+      } finally {
+        draw.mockRestore();
       }
     });
   });
@@ -73,7 +99,7 @@ describe('pickup code validation', () => {
     });
 
     it.each(INVALID.filter(([label]) => label !== 'empty'))('refuses %s', (_label, code) => {
-      expect(errorFor(code)?.message).toBe('Pickup code must be exactly 6 digits.');
+      expect(errorFor(code)?.message).toBe('Pickup code must be 4 or 6 digits.');
     });
 
     it('refuses a missing code', () => {
@@ -114,13 +140,19 @@ describe('pickup code validation', () => {
       await expect(parse({ pickupCode: input })).resolves.toMatchObject({ pickupCode: CODE });
     });
 
+    it('strips a space inside a four-digit code and keeps its leading zero', async () => {
+      await expect(parse({ pickupCode: '04 27' })).resolves.toMatchObject({ pickupCode: '0427' });
+    });
+
     it('accepts a JSON number of six digits', async () => {
       await expect(parse({ pickupCode: 482915 })).resolves.toMatchObject({ pickupCode: CODE });
     });
 
     it.each<[string, unknown]>([
+      ['three digits', '482'],
       ['five digits', '48291'],
       ['seven digits', '4829150'],
+      ['a JSON number that drops a leading zero (427)', 427],
       ['letters only (stripped to empty)', 'abcdef'],
       ['Arabic-Indic digits (stripped to empty)', '٤٨٢٩١٥'],
       // Length(6, 6) alone accepted this: the sanitizer only strips strings.
