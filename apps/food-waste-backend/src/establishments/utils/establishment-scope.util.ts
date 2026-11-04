@@ -3,7 +3,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { Model, Types } from 'mongoose';
 
 import { appError } from '../../common/errors';
-import { refIdOf } from '../../common/utils/mongo.utils';
+import { objectIdHexOf, refIdOf } from '../../common/utils/mongo.utils';
 import type { EstablishmentDocument } from '../schemas/establishment.schema';
 
 /** The fields of `req.user` that decide which establishments a caller may see. */
@@ -17,8 +17,18 @@ export interface EstablishmentScopeCaller {
  * The establishments a query may read: a list of ids, or `null` for "every
  * establishment", which only an administrator or a moderator ever gets.
  * An empty list means "none" and must match nothing, never everything.
+ * Every id in a scope is lowercase hex (`objectIdHexOf`), so an id named in
+ * uppercase is the same id, never a stranger.
  */
 export type EstablishmentScope = string[] | null;
+
+/** Ids in their one spelling, without anything that is not 24 hex characters. */
+function hexIdsOf(ids: readonly string[] | undefined): string[] {
+  return (ids ?? []).flatMap(id => {
+    const hex = objectIdHexOf(id);
+    return hex === null ? [] : [hex];
+  });
+}
 
 /**
  * Which establishments the caller may see figures for, given the ones the
@@ -40,7 +50,7 @@ export async function resolveEstablishmentScope(
   caller: EstablishmentScopeCaller,
   requestedEstablishmentIds?: readonly string[],
 ): Promise<EstablishmentScope> {
-  const requested = requestedEstablishmentIds?.filter(id => Types.ObjectId.isValid(id)) ?? [];
+  const requested = hexIdsOf(requestedEstablishmentIds);
 
   switch (caller.role) {
     case UserRole.ADMIN:
@@ -48,10 +58,7 @@ export async function resolveEstablishmentScope(
       return requested.length > 0 ? [...requested] : null;
 
     case UserRole.LOCATION_MANAGER:
-      return caller.assignedEstablishmentId &&
-        Types.ObjectId.isValid(caller.assignedEstablishmentId)
-        ? [caller.assignedEstablishmentId]
-        : [];
+      return caller.assignedEstablishmentId ? hexIdsOf([caller.assignedEstablishmentId]) : [];
 
     case UserRole.MERCHANT: {
       if (!Types.ObjectId.isValid(caller.userId)) {
@@ -61,7 +68,7 @@ export async function resolveEstablishmentScope(
         .find({ ownerId: new Types.ObjectId(caller.userId) })
         .select('_id')
         .lean();
-      const ownedIds = owned.map(e => String(e._id));
+      const ownedIds = hexIdsOf(owned.map(e => String(e._id)));
       if (requested.length === 0) {
         return ownedIds;
       }
@@ -87,8 +94,9 @@ export function assertInEstablishmentScope(
   if (scope === null) {
     return;
   }
-  const id = refIdOf(establishmentId);
-  if (id === undefined || !scope.includes(id)) {
+  const ref = refIdOf(establishmentId);
+  const id = ref === undefined ? null : objectIdHexOf(ref);
+  if (id === null || !scope.includes(id)) {
     throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
   }
 }
@@ -106,7 +114,8 @@ export function narrowEstablishmentScope(
     return scope;
   }
   assertInEstablishmentScope(scope, requestedEstablishmentId);
-  return [requestedEstablishmentId];
+  // In scope, so 24 hex characters: the scope's spelling is its lowercase.
+  return [requestedEstablishmentId.toLowerCase()];
 }
 
 /**

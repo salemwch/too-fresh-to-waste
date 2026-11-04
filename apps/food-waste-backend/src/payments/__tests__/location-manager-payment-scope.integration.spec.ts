@@ -258,3 +258,102 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
     });
   });
 });
+
+/**
+ * An id is 24 hex characters in either case: the route pipe lets the
+ * uppercase spelling through, and the scope compared raw text, so the manager
+ * naming their own point in uppercase was refused.
+ */
+describe('a point named in uppercase - HTTP, real MongoDB', () => {
+  let connection: Connection;
+  let app: INestApplication;
+  let base: string;
+  const f = createPointsFixture();
+  const actors = scopeActors(f);
+  const SOUSSE = f.sousse.toHexString().toUpperCase();
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `location_manager_payment_upper_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+    const establishmentModel = connection.model(
+      'Establishment',
+      EstablishmentSchema,
+    ) as unknown as Model<EstablishmentDocument>;
+    const paymentModel = connection.model(
+      'Payment',
+      PaymentSchema,
+    ) as unknown as Model<PaymentDocument>;
+    const walletModel = connection.model(
+      'MerchantWallet',
+      MerchantWalletSchema,
+    ) as unknown as Model<MerchantWalletDocument>;
+    const ledgerModel = connection.model(
+      'CommissionLedger',
+      CommissionLedgerSchema,
+    ) as unknown as Model<CommissionLedgerDocument>;
+    await seedPoints(connection, f, { commissionDue: 7 });
+    await walletModel.collection.insertOne({
+      establishmentId: f.sousse,
+      merchantId: f.owner,
+      availableBalance: 40,
+      pendingBalance: 4,
+      currency: 'TND',
+    });
+    const moduleRef = await Test.createTestingModule({
+      controllers: [PaymentController],
+      providers: [
+        {
+          provide: PaymentService,
+          useValue: new PaymentService(paymentModel, walletModel, new RegexSecurityUtil()),
+        },
+        {
+          provide: MerchantCommissionService,
+          useValue: new MerchantCommissionService(establishmentModel, ledgerModel),
+        },
+        { provide: KonnectOrderService, useValue: {} },
+        { provide: MerchantSalesService, useValue: {} },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(headerAuthGuard)
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app.close();
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  it.each([
+    ['GET /payments/my-wallet?establishmentId=', `/payments/my-wallet?establishmentId=${SOUSSE}`],
+    ['GET /payments/my-commission/:establishmentId', `/payments/my-commission/${SOUSSE}`],
+  ])('%s: the manager of Sousse reads Sousse named in uppercase', async (_name, path) => {
+    const res = await httpCall(base, 'GET', path, actors.ownPointManager);
+
+    expect(res.status).toBe(200);
+    const data = res.body['data'] as Record<string, unknown>;
+    expect(data['availableBalance'] ?? data['commissionDue']).toBe(
+      path.includes('wallet') ? 40 : 7,
+    );
+  });
+
+  it.each([
+    ['GET /payments/my-wallet?establishmentId=', `/payments/my-wallet?establishmentId=${SOUSSE}`],
+    ['GET /payments/my-commission/:establishmentId', `/payments/my-commission/${SOUSSE}`],
+  ])('%s: the manager of Monastir naming Sousse in uppercase is refused', async (_n, path) => {
+    const res = await httpCall(base, 'GET', path, actors.otherPointManager);
+
+    expect([res.status, res.body['code']]).toEqual([403, 'ESTABLISHMENT_NOT_YOURS']);
+    expect(res.text).not.toMatch(/commissionDue|availableBalance/);
+  });
+});
