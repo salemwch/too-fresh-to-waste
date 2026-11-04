@@ -1,6 +1,9 @@
 import { UserRole } from '@foodwaste/shared';
+import { ForbiddenException } from '@nestjs/common';
 import { Model, Types } from 'mongoose';
 
+import { appError } from '../../common/errors';
+import { refIdOf } from '../../common/utils/mongo.utils';
 import type { EstablishmentDocument } from '../schemas/establishment.schema';
 
 /** The fields of `req.user` that decide which establishments a caller may see. */
@@ -70,6 +73,40 @@ export async function resolveEstablishmentScope(
     default:
       return [];
   }
+}
+
+/**
+ * Refuses (403 ESTABLISHMENT_NOT_YOURS) an establishment outside the scope.
+ * `establishmentId` may be an id or a document whose ref a `$lookup`
+ * replaced; a missing one is outside every scope but "every establishment".
+ */
+export function assertInEstablishmentScope(
+  scope: EstablishmentScope,
+  establishmentId: unknown,
+): void {
+  if (scope === null) {
+    return;
+  }
+  const id = refIdOf(establishmentId);
+  if (id === undefined || !scope.includes(id)) {
+    throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+  }
+}
+
+/**
+ * The scope narrowed to the one establishment a request names: that
+ * establishment when it is inside the scope, a 403 when it is not (never the
+ * caller's own set in its place), the scope itself when nothing is named.
+ */
+export function narrowEstablishmentScope(
+  scope: EstablishmentScope,
+  requestedEstablishmentId?: string,
+): EstablishmentScope {
+  if (requestedEstablishmentId === undefined) {
+    return scope;
+  }
+  assertInEstablishmentScope(scope, requestedEstablishmentId);
+  return [requestedEstablishmentId];
 }
 
 /**

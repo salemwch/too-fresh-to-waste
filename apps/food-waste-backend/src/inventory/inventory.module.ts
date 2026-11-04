@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { CommonModule } from '../common/common.module';
+import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 
 import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
@@ -12,7 +13,11 @@ import { InventoryItem, InventoryItemSchema } from './schemas/inventory-item.sch
     // InventoryService injects CronLockService from CommonModule, which is not
     // @Global — without this import Nest cannot resolve it.
     CommonModule,
-    MongooseModule.forFeature([{ name: InventoryItem.name, schema: InventoryItemSchema }]),
+    MongooseModule.forFeature([
+      { name: InventoryItem.name, schema: InventoryItemSchema },
+      // Whose stock a caller runs is decided by the establishments they own.
+      { name: Establishment.name, schema: EstablishmentSchema },
+    ]),
   ],
   controllers: [InventoryController],
   providers: [InventoryService],
