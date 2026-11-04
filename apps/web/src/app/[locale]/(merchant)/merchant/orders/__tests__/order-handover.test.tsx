@@ -197,6 +197,128 @@ describe('the payment chip', () => {
   ] as const)('%s reads %s', (_label, overrides, key) => {
     expect(chipText(order(overrides as Partial<MerchantOrder>))).toBe(label('en', key));
   });
+
+  /*
+   * Nobody will pay for an order that is closed: "Pay at pickup" on a cancelled
+   * order tells the merchant to expect money that is not coming.
+   */
+  describe.each([
+    ['cash pickup', { deliveryMode: 'pickup' }, 'paymentPayAtPickup'],
+    ['cash delivery', { deliveryMode: 'delivery' }, 'paymentMethodDelivery'],
+    [
+      'pay-on-delivery',
+      {
+        deliveryMode: 'delivery',
+        paymentDetails: { method: 'pay_on_delivery', currency: 'TND' },
+      },
+      'paymentMethodDelivery',
+    ],
+    ['online', { paymentDetails: { method: 'online', currency: 'TND' } }, 'paymentAwaitingPayment'],
+  ] as const)('an unpaid %s order', (_label, overrides, key) => {
+    const CLOSED: readonly OrderStatus[] = ['cancelled', 'expired', 'refunded'];
+
+    it.each(ALL_STATUSES)('%s', status => {
+      const text = chipText(order({ ...(overrides as Partial<MerchantOrder>), status }));
+
+      expect(text).toBe(CLOSED.includes(status) ? null : label('en', key));
+    });
+  });
+
+  // What did happen to the money stays said, closed or not.
+  it.each([
+    ['a paid order later cancelled', { status: 'cancelled', paymentStatus: 'paid' }, 'paymentPaid'],
+    [
+      'a failed online payment, cancelled',
+      {
+        status: 'cancelled',
+        paymentStatus: 'failed',
+        paymentDetails: { method: 'online', currency: 'TND' },
+      },
+      'paymentFailed',
+    ],
+    [
+      'a refunded online order',
+      {
+        status: 'refunded',
+        paymentStatus: 'refunded',
+        paymentDetails: { method: 'online', currency: 'TND' },
+      },
+      'paymentRefunded',
+    ],
+    ['a refunded cash order', { status: 'refunded', paymentStatus: 'refunded' }, 'paymentRefunded'],
+  ] as const)('%s reads %s', (_label, overrides, key) => {
+    expect(chipText(order(overrides as Partial<MerchantOrder>))).toBe(label('en', key));
+  });
+});
+
+describe('the waiting line under the code', () => {
+  const ACTIVE_STATUSES: readonly OrderStatus[] = [
+    'pending',
+    'pending_payment',
+    'reserved',
+    'confirmed',
+    'ready_for_pickup',
+    'driver_assigned',
+    'out_for_delivery',
+  ];
+
+  describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
+    // Nobody confirms anything on an app at the door: the driver types the code.
+    it.each(ACTIVE_STATUSES)('a delivery order at %s says the driver takes it', status => {
+      renderIn(
+        locale,
+        <OrderDetailContent
+          order={order({ status, deliveryMode: 'delivery' })}
+          onCancel={jest.fn()}
+        />,
+      );
+
+      const block = within(screen.getByTestId('pickup-code-block'));
+      expect(block.getByText(label(locale, 'waitingDelivery'))).toBeInTheDocument();
+      expect(block.queryByText(label(locale, 'waitingPickup'))).toBeNull();
+    });
+
+    it.each(ACTIVE_STATUSES)("a pickup order at %s keeps the customer's app", status => {
+      renderIn(
+        locale,
+        <OrderDetailContent
+          order={order({ status, deliveryMode: 'pickup' })}
+          onCancel={jest.fn()}
+        />,
+      );
+
+      const block = within(screen.getByTestId('pickup-code-block'));
+      expect(block.getByText(label(locale, 'waitingPickup'))).toBeInTheDocument();
+      expect(block.queryByText(label(locale, 'waitingDelivery'))).toBeNull();
+    });
+  });
+
+  it('an order from before delivery existed reads as a pickup', () => {
+    renderIn('en', <OrderDetailContent order={order()} onCancel={jest.fn()} />);
+
+    expect(screen.getByText(label('en', 'waitingPickup'))).toBeInTheDocument();
+  });
+
+  it('the two lines differ in every locale, so the branch is visible', () => {
+    for (const locale of ['en', 'fr', 'ar'] as const) {
+      expect(label(locale, 'waitingDelivery')).not.toBe(label(locale, 'waitingPickup'));
+    }
+  });
+});
+
+describe('a refunded order', () => {
+  it('is history: no code to hand over, nothing to cancel', () => {
+    renderIn(
+      'en',
+      <OrderDetailContent
+        order={order({ status: 'refunded', paymentStatus: 'refunded' })}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('pickup-code-block')).toBeNull();
+    expect(screen.queryByText(label('en', 'cancelOrder'))).toBeNull();
+  });
 });
 
 describe('the handover code', () => {

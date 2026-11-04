@@ -23,12 +23,15 @@ import {
   ChevronRight,
   X,
   Bike,
+  Lock,
+  LockOpen,
 } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   useMerchantOrders,
   useOrderDetail,
   useCancelOrder,
+  useUnlockPickup,
   HISTORY_STATUSES,
 } from '@/hooks/use-merchant-dashboard';
 import { useSalesSummary } from '@/hooks/use-merchant-sales';
@@ -157,8 +160,11 @@ const HANDED_OVER_KEY: Partial<Record<OrderStatus, 'confirmedPickup' | 'confirme
 /**
  * The order's payment, read from `paymentStatus` for every method: a cash
  * order paid at the counter or at the door is paid, like an online one. An
- * unpaid cash order says where the customer will pay.
+ * unpaid cash order says where the customer will pay, and a closed order nobody
+ * paid says nothing: that money is not coming.
  */
+const NOTHING_TO_COLLECT: readonly OrderStatus[] = ['cancelled', 'expired', 'refunded'];
+
 function PaymentIndicator({ order, t }: { order: MerchantOrder; t: (key: string) => string }) {
   const method = order.paymentDetails?.method;
   const paymentStatus = order.paymentStatus;
@@ -175,29 +181,33 @@ function PaymentIndicator({ order, t }: { order: MerchantOrder; t: (key: string)
     );
   }
 
+  if (paymentStatus === 'refunded') {
+    return (
+      <span
+        data-payment-chip=''
+        className='inline-flex items-center gap-xs text-[10px] font-medium text-orange-700 bg-orange-50 border border-orange-200 rounded-full px-sm py-xxs'
+      >
+        <CircleAlert className='h-2.5 w-2.5' />
+        {t('paymentRefunded')}
+      </span>
+    );
+  }
+
+  if (method === 'online' && paymentStatus === 'failed') {
+    return (
+      <span
+        data-payment-chip=''
+        className='inline-flex items-center gap-xs text-[10px] font-medium text-red-700 bg-red-50 border border-red-200 rounded-full px-sm py-xxs'
+      >
+        <CircleX className='h-2.5 w-2.5' />
+        {t('paymentFailed')}
+      </span>
+    );
+  }
+
+  if (NOTHING_TO_COLLECT.includes(order.status)) return null;
+
   if (method === 'online') {
-    if (paymentStatus === 'failed') {
-      return (
-        <span
-          data-payment-chip=''
-          className='inline-flex items-center gap-xs text-[10px] font-medium text-red-700 bg-red-50 border border-red-200 rounded-full px-sm py-xxs'
-        >
-          <CircleX className='h-2.5 w-2.5' />
-          {t('paymentFailed')}
-        </span>
-      );
-    }
-    if (paymentStatus === 'refunded') {
-      return (
-        <span
-          data-payment-chip=''
-          className='inline-flex items-center gap-xs text-[10px] font-medium text-orange-700 bg-orange-50 border border-orange-200 rounded-full px-sm py-xxs'
-        >
-          <CircleAlert className='h-2.5 w-2.5' />
-          {t('paymentRefunded')}
-        </span>
-      );
-    }
     return (
       <span
         data-payment-chip=''
@@ -267,7 +277,8 @@ export function OrderCard({ order, onClick }: OrderCardProps) {
       {/* Bottom row: payment status + time + pickup code */}
       <div className='flex items-center justify-between mt-2.5 gap-sm'>
         <PaymentIndicator order={order} t={t} />
-        <span className='text-[10px] text-muted-foreground shrink-0'>
+        {/* ms-auto: a closed order has no chip, and the time stays on its side. */}
+        <span className='ms-auto text-[10px] text-muted-foreground shrink-0'>
           {formatRelativeTime(order.createdAt)}
         </span>
       </div>
@@ -432,19 +443,52 @@ function OrderColumn({
 
 // ─── Pickup Code Block (detail drawer) ───────────────────────────────────────
 
-function PickupCodeBlock({
-  code,
-  status,
-  t,
-}: {
-  code: string | undefined;
-  status: OrderStatus;
-  t: (key: string) => string;
-}) {
+/**
+ * Five wrong codes locked a pickup order, and the merchant stands in front of
+ * the customer: the way out sits here, on the order. Its own component so the
+ * mutation runs only for a locked order.
+ */
+function PickupLockedNotice({ orderId, t }: { orderId: string; t: (key: string) => string }) {
+  const { mutate: unlock, isPending, isError } = useUnlockPickup();
+
+  return (
+    <div className='space-y-sm rounded-lg bg-red-50 border border-red-200 p-md'>
+      <div className='flex items-start gap-sm'>
+        <Lock className='h-4 w-4 text-red-700 shrink-0' aria-hidden='true' />
+        <p className='text-xs font-medium text-red-700'>{t('pickupLockedNotice')}</p>
+      </div>
+      {isError && (
+        <p role='alert' className='text-xs text-red-700'>
+          {t('unlockPickupFailed')}
+        </p>
+      )}
+      <button
+        type='button'
+        onClick={() => unlock(orderId)}
+        disabled={isPending}
+        className='w-full h-9 rounded-lg bg-background border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-100 transition-colors flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none'
+      >
+        {isPending ? (
+          <LoaderCircle className='h-3.5 w-3.5 animate-spin' aria-hidden='true' />
+        ) : (
+          <LockOpen className='h-3.5 w-3.5' aria-hidden='true' />
+        )}
+        {t('unlockPickup')}
+      </button>
+    </div>
+  );
+}
+
+function PickupCodeBlock({ order, t }: { order: MerchantOrder; t: (key: string) => string }) {
+  const code = order.pickupDetails?.pickupCode;
+  const isDelivery = order.deliveryMode === 'delivery';
+  // A locked delivery order is support's to unlock: the driver is at the door,
+  // and the merchant has no part in that handover.
+  const showUnlock = order.pickupLocked === true && !isDelivery;
   // Four places while no code is assigned: a new order's code is 4 digits (an
   // order placed before the change keeps its 6, and shows them).
   const digits = (code ?? '----').split('');
-  const handedOverKey = HANDED_OVER_KEY[status];
+  const handedOverKey = HANDED_OVER_KEY[order.status];
 
   return (
     <div
@@ -479,13 +523,17 @@ function PickupCodeBlock({
             <CircleCheck className='h-4 w-4 text-green-600 shrink-0' />
             <span className='text-xs font-semibold text-green-700'>{t(handedOverKey)}</span>
           </div>
+        ) : showUnlock ? (
+          <PickupLockedNotice orderId={order._id} t={t} />
         ) : (
           <div className='flex items-center justify-center gap-sm rounded-lg bg-amber-50 border border-amber-200 py-2.5 px-lg'>
             <span className='relative flex h-2.5 w-2.5 shrink-0'>
               <span className='animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75' />
               <span className='relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500' />
             </span>
-            <span className='text-xs font-medium text-amber-700'>{t('waitingPickup')}</span>
+            <span className='text-xs font-medium text-amber-700'>
+              {t(isDelivery ? 'waitingDelivery' : 'waitingPickup')}
+            </span>
           </div>
         )}
       </div>
@@ -649,7 +697,6 @@ export function OrderDetailContent({
   const t = useTranslations('dashboard.merchantOrders');
   const customer = order.customerId;
   const isActive = !isHistoryOrder(order.status);
-  const pickupCode = order.pickupDetails?.pickupCode;
   const currency = order.pricing?.currency ?? 'TND';
   const canCancel = isActive && order.status !== 'picked_up' && order.status !== 'completed';
   // Once the driver has collected the food, ordinary cancellation is refused
@@ -691,7 +738,7 @@ export function OrderDetailContent({
       </div>
 
       {/* Pickup code for active orders */}
-      {isActive && <PickupCodeBlock code={pickupCode} status={order.status} t={t} />}
+      {isActive && <PickupCodeBlock order={order} t={t} />}
 
       {/* Handed-over banner: picked up at the counter, or delivered at the door */}
       {handedOverKey && (
@@ -914,9 +961,10 @@ export function OrdersPage() {
    * The list is one page of 50 and carries no handover time, so counting it
    * read 0 for a merchant who had handed bags over. The summary counts every
    * order of the active establishment by its handover moment on the Tunis day
-   * (the single earnings definition), and the order socket invalidates it on
-   * every status change. Kept on the last figure if a refetch fails; with no
-   * figure at all (loading, failed) it shows the missing-count mark, never 0.
+   * (the single earnings definition). No event refreshes it: nothing emits a
+   * status change yet, so it is re-read once stale (a minute) on the next focus
+   * or mount. Kept on the last figure if a refetch fails; with no figure at all
+   * (loading, failed) it shows the missing-count mark, never 0.
    */
   const salesToday = useSalesSummary('today');
   const completedToday = salesToday.data?.total.orders ?? MISSING_COUNT;

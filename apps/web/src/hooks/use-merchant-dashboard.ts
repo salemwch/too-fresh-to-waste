@@ -291,8 +291,8 @@ export function useUpdateOffer() {
  * delivery order finishes. Leaving it out kept completed deliveries in Active
  * forever, so a merchant's Active list only ever grew.
  *
- * `refunded` is deliberately absent, matching the behaviour before this note —
- * a refunded order is usually still being discussed, so it stays visible.
+ * `refunded` belongs here too: the money went back, so the order is over, and
+ * Active kept showing it a live handover code and a cancel button.
  */
 export const HISTORY_STATUSES: OrderStatus[] = [
   'picked_up',
@@ -300,6 +300,7 @@ export const HISTORY_STATUSES: OrderStatus[] = [
   'completed',
   'cancelled',
   'expired',
+  'refunded',
 ];
 
 /**
@@ -323,7 +324,9 @@ export function useMerchantOrders() {
       };
     },
     staleTime: 30 * 1000,
-    refetchInterval: 60 * 1000, // soft poll — WebSocket handles instant updates
+    // The poll is what moves a status on screen: the socket brings new orders
+    // (`order:new`), but nothing emits `order:status_updated` yet.
+    refetchInterval: 60 * 1000,
   });
 }
 
@@ -428,6 +431,23 @@ export function useCancelOrder() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.merchantOrders() });
     },
+  });
+}
+
+/**
+ * Unlocks a pickup order the wrong codes locked. Settled, not success: a refusal
+ * usually means the row was stale (someone else unlocked it), so both reload
+ * either way, and returning them keeps the button busy until they have.
+ */
+export function useUnlockPickup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => dashboardService.unlockPickup(orderId),
+    onSettled: (_data, _error, orderId) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: dashboardKeys.merchantOrders() }),
+        queryClient.invalidateQueries({ queryKey: dashboardKeys.orderDetail(orderId) }),
+      ]),
   });
 }
 

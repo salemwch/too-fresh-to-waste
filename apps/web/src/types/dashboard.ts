@@ -162,10 +162,13 @@ export interface MerchantOrder {
    */
   earnings?: { amount: number | null; verifying: boolean };
   /**
-   * Absent on an order from before delivery existed: a pickup (the schema
-   * default). Sent on every order view (`BaseOrderResponseDto.deliveryMode`).
+   * Sent on the order view and on list rows. Absent only on an order from before
+   * delivery existed, which is a pickup (the schema default): read it as
+   * `=== 'delivery'`.
    */
   deliveryMode?: 'pickup' | 'delivery';
+  /** Five wrong codes: no code closes this order until it is unlocked. */
+  pickupLocked?: boolean;
   pickupDetails: {
     timeSlot?: string;
     scheduledDate?: string;

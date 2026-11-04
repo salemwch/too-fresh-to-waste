@@ -88,7 +88,9 @@ export const closeNoticeSchema = z.object({ code: z.string() });
 /**
  * Connects to the NestJS WebSocket gateway and listens for order events.
  *
- * - `order:status_updated` → patches TanStack Query cache in place.
+ * - `order:status_updated` → patches TanStack Query cache in place. Ready for
+ *   when the backend sends it: `order.gateway.ts` has no caller yet, so today a
+ *   status moves on screen by the 60-second poll in `useMerchantOrders`.
  * - `order:new`            → invalidates the orders list, adds an entry to the
  *                            notification store (badge + dropdown), and fires a
  *                            Sonner toast.
