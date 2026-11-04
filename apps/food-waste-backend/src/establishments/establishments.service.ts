@@ -72,6 +72,23 @@ interface AggregateCountResult {
   total: number;
 }
 
+/**
+ * What a write to an establishment is: `'owner'` work (closing it, its legal
+ * documents) is the owner's or an administrator's; `'point'` work (its
+ * settings, its figures) is also the location manager's assigned to it.
+ */
+export type ManageWork = 'owner' | 'point';
+
+/** The caller is the location manager assigned to this establishment. */
+function isPointManagerOf(establishment: { _id?: unknown }, viewer: EstablishmentViewer): boolean {
+  const id = refIdOf(establishment._id);
+  return (
+    viewer.role === UserRole.LOCATION_MANAGER &&
+    id !== undefined &&
+    viewer.assignedEstablishmentId === id
+  );
+}
+
 @Injectable()
 export class EstablishmentsService {
   private readonly logger = new Logger(EstablishmentsService.name);
@@ -509,7 +526,14 @@ export class EstablishmentsService {
   ): Promise<EstablishmentLean> {
     const establishment = await this.findById(id);
 
-    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
+    const viewer = { userId, role: userRole, assignedEstablishmentId };
+    this.assertMayManage(establishment, viewer, 'point');
+
+    // The legal identity is the owner's, as on the documents routes: a
+    // location manager's PATCH changes the point's settings, not its papers.
+    if (userRole === UserRole.LOCATION_MANAGER) {
+      delete updateEstablishmentDto.legalDocuments;
+    }
 
     if (
       userRole !== 'admin' &&
@@ -778,8 +802,10 @@ export class EstablishmentsService {
   }
 
   /**
-   * Refuses anyone but the owner or an administrator, before anything is
-   * written. A caller who may not even see the establishment (one never
+   * Refuses anyone but the owner or an administrator - and, for `'point'`
+   * work (its settings, its figures), the location manager assigned to it -
+   * before anything is written. Closing it and its legal documents stay
+   * `'owner'` work. A caller who may not even see the establishment (one never
    * approved that is not theirs, see `establishmentAccessFor`) gets the 404
    * an unknown id gets, so the answer does not reveal that it exists; one who
    * can see it gets 403.
@@ -787,8 +813,12 @@ export class EstablishmentsService {
   private assertMayManage(
     establishment: { _id?: unknown; ownerId?: unknown; status?: unknown },
     viewer: EstablishmentViewer,
+    work: ManageWork = 'owner',
   ): void {
     if (viewer.role === UserRole.ADMIN || refIdOf(establishment.ownerId) === viewer.userId) {
+      return;
+    }
+    if (work === 'point' && isPointManagerOf(establishment, viewer)) {
       return;
     }
     if (establishmentAccessFor(establishment, viewer) === 'none') {
@@ -801,7 +831,11 @@ export class EstablishmentsService {
    * `assertMayManage` for a route that must check before doing anything
    * else, such as uploading the caller's files or reading private figures.
    */
-  async assertCanManage(id: string, viewer: EstablishmentViewer): Promise<void> {
+  async assertCanManage(
+    id: string,
+    viewer: EstablishmentViewer,
+    work: ManageWork = 'owner',
+  ): Promise<void> {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException(appError('INVALID_ID'));
     }
@@ -813,7 +847,7 @@ export class EstablishmentsService {
     if (!establishment) {
       throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
     }
-    this.assertMayManage(establishment, viewer);
+    this.assertMayManage(establishment, viewer, work);
   }
 
   async getStats(id: string): Promise<{

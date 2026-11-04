@@ -12,9 +12,11 @@
  * and `POST /:id/documents` also uploaded the caller's files to storage before
  * that check ran.
  *
- * Only the owner and an administrator change an establishment. Anyone else
- * gets 403 on one they can see, and the 404 an unknown id gets on one they
- * cannot (a PENDING or REJECTED establishment that is not theirs).
+ * Only the owner and an administrator change an establishment - and, for its
+ * settings and figures (`PATCH /:id`, `GET /:id/stats`), the location
+ * manager assigned to it (owner rule 2026-11-05). Anyone else gets 403 on one
+ * they can see, and the 404 an unknown id gets on one they cannot (a PENDING
+ * or REJECTED establishment that is not theirs).
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
@@ -98,10 +100,20 @@ describe('Establishment writes do not reveal what the caller may not see (real M
     ["another shop's location manager", as(UserRole.LOCATION_MANAGER, undefined, theirs)],
     ['an unassigned location manager', as(UserRole.LOCATION_MANAGER)],
   ];
-  /** May see `pending`, may not change it. */
-  const READERS: Array<[string, Caller]> = [
+  const POINT_MANAGER: [string, Caller] = [
+    'its location manager',
+    as(UserRole.LOCATION_MANAGER, undefined, pending),
+  ];
+  /** May see `pending`, may not change it (its manager: owner work only). */
+  const readersOf = (route: Route): Array<[string, Caller]> => [
     ['a moderator', as(UserRole.MODERATOR)],
-    ['its location manager', as(UserRole.LOCATION_MANAGER, undefined, pending)],
+    ...(route.pointWork ? [] : [POINT_MANAGER]),
+  ];
+  /** May change `pending`. */
+  const writersOf = (route: Route): Array<[string, Caller]> => [
+    ['the owner', OWNER],
+    ['an admin', ADMIN],
+    ...(route.pointWork ? [POINT_MANAGER] : []),
   ];
 
   function pdf(): FormData {
@@ -123,6 +135,8 @@ describe('Establishment writes do not reveal what the caller may not see (real M
     body?: () => Json | FormData;
     /** The stored document is unchanged after a refusal. */
     unchanged: (doc: Json) => void;
+    /** The point's settings or figures: its location manager may too. */
+    pointWork?: true;
   }
 
   const untouched = (doc: Json) => {
@@ -140,6 +154,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       path: id => `/establishments/${id.toHexString()}`,
       body: () => ({ description: 'Rewritten by someone else.' }),
       unchanged: untouched,
+      pointWork: true,
     },
     {
       name: 'PATCH /:id with images',
@@ -147,6 +162,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       path: id => `/establishments/${id.toHexString()}`,
       body: image,
       unchanged: untouched,
+      pointWork: true,
     },
     {
       name: 'DELETE /:id',
@@ -172,6 +188,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       method: 'GET',
       path: id => `/establishments/${id.toHexString()}/stats`,
       unchanged: untouched,
+      pointWork: true,
     },
   ];
 
@@ -313,13 +330,16 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       },
     );
 
-    it.each(READERS)('%s, who can see it, is refused and nothing happens', async (_who, who) => {
-      const a = await call(route, pending, who);
-      expect(a.status).toBe(403);
-      expect(uploadFiles).not.toHaveBeenCalled();
-      expect(uploadFile).not.toHaveBeenCalled();
-      route.unchanged(await stored(pending));
-    });
+    it.each(readersOf(route))(
+      '%s, who can see it, is refused and nothing happens',
+      async (_who, who) => {
+        const a = await call(route, pending, who);
+        expect(a.status).toBe(403);
+        expect(uploadFiles).not.toHaveBeenCalled();
+        expect(uploadFile).not.toHaveBeenCalled();
+        route.unchanged(await stored(pending));
+      },
+    );
 
     it('another merchant is refused an approved shop with 403, and nothing happens', async () => {
       const a = await call(route, active, as(UserRole.MERCHANT, otherMerchant));
@@ -329,10 +349,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       route.unchanged(await stored(active));
     });
 
-    it.each([
-      ['the owner', OWNER],
-      ['an admin', ADMIN],
-    ])('%s may', async (_who, who) => {
+    it.each(writersOf(route))('%s may', async (_who, who) => {
       const a = await call(route, pending, who);
       expect(a.code).toBeUndefined();
       expect(a.status).toBeLessThan(300);
