@@ -142,7 +142,7 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
     listener = new OutcomeListener(
       h.recorder,
       h.sentry as unknown as SentryService,
-      new PaidCompletionCheck(orderModel, cashModel),
+      new PaidCompletionCheck(orderModel),
     );
     const emitter = new EventEmitter2();
     emitter.on(ORDER_CREATED_EVENT, (event: OrderCreatedEvent) => {
@@ -613,6 +613,28 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       expect((await totals()).counts.purchasedWithoutOpen).toBe(1);
     });
 
+    it.each([
+      ['PAID with a short door record from before the handover code: yes', 'paid', true],
+      ['pending with its door record in full: no, PAID decides', 'pending', false],
+    ])('a delivered cash order %s', async (_label, paymentStatus, expected) => {
+      const s = await shopper();
+      const { orderId } = await outForDelivery(s, 'cash');
+      await orderModel.collection.updateOne(
+        { _id: orderId },
+        { $set: { status: OrderStatus.DELIVERED, paymentStatus } },
+      );
+      await cashModel.updateOne(
+        { orderId },
+        paymentStatus === 'paid'
+          ? { $set: { collectedCash: 10, shortfall: 4, status: 'SHORT' } }
+          : { $set: { collectedCash: 14, shortfall: 0, status: 'COLLECTED' } },
+      );
+
+      const check = new PaidCompletionCheck(orderModel);
+
+      await expect(check.isCompletedAndPaid(orderId.toHexString())).resolves.toBe(expected);
+    });
+
     it('a cash delivery collected in full at the door: credited', async () => {
       const s = await shopper();
       const push = await told(s, 10 * MINUTE);
@@ -621,30 +643,6 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
       await settle();
 
-      expect((await outcomeOf(push))['purchasedAt']).toEqual(expect.any(Date));
-    });
-
-    it('a cash delivery reads its own door record, never the first one found', async () => {
-      // Another order's door record, collected short and stored first. A
-      // delivery now always records the full amount (owner rule, 2026-11-04),
-      // so a SHORT record can only be someone else's or a legacy one.
-      await cashModel.collection.insertOne({
-        orderId: new Types.ObjectId(),
-        driverId: new Types.ObjectId(),
-        collectedCash: 10,
-        shortfall: 4,
-        status: 'SHORT',
-      } as never);
-      const s = await shopper();
-      const push = await told(s, 10 * MINUTE);
-      const { orderId, driverId } = await outForDelivery(s, 'cash');
-
-      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
-      await settle();
-
-      expect(await cashModel.findOne({ orderId }).select('status').lean()).toMatchObject({
-        status: 'COLLECTED',
-      });
       expect((await outcomeOf(push))['purchasedAt']).toEqual(expect.any(Date));
     });
 

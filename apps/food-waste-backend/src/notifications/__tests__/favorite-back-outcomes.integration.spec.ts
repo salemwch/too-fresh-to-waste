@@ -11,7 +11,7 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/favorite-back-outcomes
  */
-import { type Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 
 import {
   type EngineHarness,
@@ -28,11 +28,6 @@ import {
 } from '../../common/events/order.events';
 import { FavoriteRemovedEvent } from '../../common/events/favorite.events';
 import type { SentryService } from '../../common/services/sentry.service';
-import {
-  DriverDeliveryCash,
-  type DriverDeliveryCashDocument,
-  DriverDeliveryCashSchema,
-} from '../../drivers/schemas/driver-delivery-cash.schema';
 import { Order, type OrderDocument } from '../../orders/schemas/order.schema';
 import { OutcomeListener } from '../outcomes/outcome.listener';
 import { PaidCompletionCheck } from '../outcomes/paid-completion.check';
@@ -59,14 +54,7 @@ describe('favourite-back outcomes (real MongoDB)', () => {
     listener = new OutcomeListener(
       h.recorder,
       h.sentry as unknown as SentryService,
-      new PaidCompletionCheck(
-        h.connection.model<OrderDocument>(Order.name),
-        // The schema's hydrated type is not the model's generic: the cast every driver-cash spec uses.
-        h.connection.model(
-          DriverDeliveryCash.name,
-          DriverDeliveryCashSchema,
-        ) as unknown as Model<DriverDeliveryCashDocument>,
-      ),
+      new PaidCompletionCheck(h.connection.model<OrderDocument>(Order.name)),
     );
   }, 60_000);
 
