@@ -184,6 +184,29 @@ Web
   field. Web `MerchantOrder` gained `deliveryMode`. `apps/mobile` Order extends
   the shared type locally until shared gets `deliveryCode`. To review.
 
+- 2026-11-05 (location manager part, 017a00ab, 8bd4e7c8): a location manager's
+  order stats are cached under the establishment id, not their user id. An
+  offer's `establishmentId` cannot change after creation, for anyone (admin
+  included): `UpdateOfferDto` no longer takes it. Rejected: let an admin move an
+  offer (the orders, stock and commission already point at the first shop).
+- 2026-11-05 (45a82039): payment lists are scoped by role after every filter:
+  consumer their own, merchant their shops', admin all; any other role, or a
+  consumer or merchant without an id, gets 403 rather than an unscoped list. The
+  id filters are validated as ObjectIds and cast (`$match` never matched them as
+  strings, so the admin filters returned nothing).
+- 2026-11-05: a location manager opens and acts on their own point's orders
+  (detail, receipt, QR, cancel, extension, approve-expiration) through the same
+  `handlesOrder` rule as confirm-pickup and unlock, with the merchant view.
+  Under the owner's location-manager instruction above; no new rule.
+- 2026-11-05 (3a12c80d, fc0b79c8): approve-expiration filters the named ids
+  through `handlesOrder` for every role (a merchant behaves as before); an order
+  the caller does not handle answers like an id that does not exist; a location
+  manager with no assignment gets 403 before anything is read. Rejected: refuse
+  the whole batch (changes the merchant's answer), 403 for a location manager
+  only (two rules). `findById` no longer admits any role whose id equals the
+  order's `merchantId`; it admits the customer or `handlesOrder`. No
+  `assertFetchContract` on these six routes: none documents a 200 body yet.
+
 ## API contract (fixed before the work is split)
 
 - `PATCH /orders/:id/confirm-pickup`: body unchanged; `pickupCode` is 4 or 6
@@ -224,6 +247,58 @@ Web
     close their own pickup without the merchant's code. Reproduce red first.
   - Delivered cash orders from before this branch stay `paymentStatus` pending,
     so every PAID report still skips them: needs a data migration.
+- Four lenses run 2026-11-05. Fix wave, same branch (extends the API contract):
+  `pickupLocked` on consumer, merchant and admin order views; list rows carry
+  `deliveryMode` and `paymentDetails.method`; the attempt that locks answers the
+  locked error itself; a repeated deliver is an idempotent 200.
+  - Backend: credentials per role (consumer code only; merchant QR must match);
+    `unlockPickup` per role; migration for old delivered cash orders;
+    `isCompletedAndPaid` reads PAID for every delivery; idempotent deliver;
+    locked answers; READY_FOR_PICKUP refused on delivery orders;
+    `orders:stats:*` cleared on delivery; establishment revenue on subtotal;
+    `AppVersionGuard` on deliver and confirm-pickup; missing tests from lens 4;
+    stale docs.
+  - Apps: locked states; driver screen stale order, double tap, keyboard, paste;
+    `NOT_EXPIRED_BY_TIME` gains PENDING_PAYMENT; modal uses the shared expiry;
+    poll while a driver has the order; delivery copy; web payment chip on closed
+    orders, `refunded` in history; unlock buttons (admin any, merchant pickup).
+- Left for the owner, not started:
+  - The code lives only in the app. A push when the driver collects could carry
+    it for a consumer who is not looking at the order. A consumer with no phone
+    has no code: driver's exit is "Report a problem", which cancels the order.
+  - The merchant sees the code and the driver stands at the same counter, so a
+    merchant could tell a driver. Accepted by the design; there is no shop code.
+  - On a 6-digit order the button enables at 4 digits, and tapping there spends
+    an attempt (old orders only, gone within a day).
+  - Offline refund of a delivered cash order is API only and leaves the driver's
+    cash record COLLECTED (`recordOfflineRefund`, predates this branch).
+  - Admin wrong codes count attempts; location manager and admin confirm with
+    the code alone; `GET /orders` unscoped for a location manager.
+  - Merchant socket event has no emitter; the dashboard polls every 60 s.
+  - Consumer confirm-pickup shows a network failure as "invalid code"
+    (`OrderDetailsScreen`, `OrderSuccessModal`; predates this branch).
+  - A consumer's locked pickup is not polled: the merchant's unlock shows on the
+    next focus.
+  - Driver footer `paddingBottom` ignores `insets.bottom` under edge-to-edge;
+    the keyboard lift needs the device pass (small phone, largest font).
+  - `apps/web/src/types/dashboard.ts:151` commission comment is stale for
+    delivery.
+- 2026-11-05 (owner): fix it in this branch. A location manager runs one point
+  of a company with several (Sousse, Monastir, Nabeul), assigned by the owner by
+  email; they see and act on that point only, never the owner's other points.
+  Every location-manager route is audited and scoped through
+  `resolveEstablishmentScope` / `handlesOrder`.
+- Security, predates this branch (raised 2026-11-05): `GET /orders` for a
+  location manager has no scope at all (`OrdersService.buildQuery`): any
+  location manager lists every order on the platform, with customer names and
+  items. Proven by `order-handover-code.integration.spec.ts` ("a location
+  manager elsewhere" receives the row). Codes are kept off their list rows until
+  it is scoped.
+- Fixed 2026-11-05 (2aa7427e): the merchant's order card reads the code from the
+  list row, which never carried it; list rows now carry it to the order's
+  merchant and to an admin only.
+- Fixed 2026-11-05 (b6b90e0e): the merchant's code block told them to write the
+  code on the bag, on delivery orders too, where the driver would read it.
 - Gates still to run on the whole branch: full `test:db:local`, mobile full
   suite after adb02e03, web `check:bundle`, mobile `check:release-bundle`,
   device pass en / fr / ar.
@@ -238,3 +313,20 @@ Web
   - sustainability, establishment stats and admin analytics window by
     `createdAt`, not completion time.
   - `websocket/gateways/order.gateway.ts` is injected nowhere (dead code).
+- Noticed during the location-manager part, outside this scope (not started):
+  - Sustainability tier, goal, carbon and social figures match a location
+    manager's own user id, so they always show zeros.
+  - `GET /orders` as DRIVER or MODERATOR throws a plain `Error`: 500, not 403.
+  - Admin `getOrderStats` also counts the admin's own customer orders.
+  - Payment cursor compares `createdAt` alone: two payments in the same
+    millisecond, one on each side of a page, and the second is skipped. Needs a
+    `(createdAt, _id)` cursor.
+  - `PATCH :id/status` admits MERCHANT and ADMIN only: a location manager cannot
+    mark their point's order ready for pickup. Owner question.
+  - `GET /orders/:id` picks the view by role, not relationship: a merchant or
+    location manager reading an order they placed as a customer gets the
+    merchant view (pickup code and commission included).
+  - cancel writes `cancelledBy`, not on the Order schema (strict mode drops it).
+  - approve-expiration `orderIds` and pickup-extension `approved` have no DTO: a
+    missing `orderIds` answers 500.
+  - An admin cannot approve a pickup extension or an expiry (predates this).
