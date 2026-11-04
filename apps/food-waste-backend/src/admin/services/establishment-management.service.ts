@@ -1015,7 +1015,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             year: { $year: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
             month: { $month: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
           },
-          revenue: { $sum: '$pricing.total' },
+          // The food only: a delivery fee is the driver's and the platform's.
+          revenue: { $sum: '$pricing.subtotal' },
           orders: { $sum: 1 },
         }),
         this.pipelineBuilder.buildSortStage({

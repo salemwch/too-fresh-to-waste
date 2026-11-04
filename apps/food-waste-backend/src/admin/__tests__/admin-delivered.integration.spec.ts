@@ -51,7 +51,10 @@ const PERIOD: AnalyticsPeriod = {
 };
 
 interface PrivateEstablishmentStats {
-  getMonthlyRevenue: (id: Types.ObjectId, f: object) => Promise<Array<{ orders: number }>>;
+  getMonthlyRevenue: (
+    id: Types.ObjectId,
+    f: object,
+  ) => Promise<Array<{ orders: number; revenue: number }>>;
   getPopularOffers: (id: Types.ObjectId, f: object) => Promise<Array<{ totalOrders: number }>>;
   getCustomerRetention: (id: Types.ObjectId, f: object) => Promise<{ totalCustomers: number }>;
 }
@@ -160,6 +163,26 @@ describe('Admin figures count a delivered order like a picked-up one (real Mongo
       );
       expect(months.map(m => m.orders)).toEqual(isFulfilledKind(kind) ? [1] : []);
     });
+
+    // The delivery fee is the driver's and the platform's, not the shop's: only
+    // the food counts, so a delivered order earns the shop what a pickup does.
+    it.each(['picked_up', 'delivered'] as const)(
+      'monthly revenue is the food of a %s order, never its delivery fee',
+      async kind => {
+        await seed(kind);
+        const order = await orderModel.collection.findOne({});
+        const pricing = order?.['pricing'] as { subtotal: number; total: number };
+        const months = await privateStats().getMonthlyRevenue.call(
+          establishments,
+          establishmentId,
+          dateFilter,
+        );
+        expect(months.map(m => m.revenue)).toEqual([pricing.subtotal]);
+        if (kind === 'delivered') {
+          expect(pricing.total).toBeGreaterThan(pricing.subtotal);
+        }
+      },
+    );
 
     it.each(FULFILMENT_KINDS)('popular offers: a %s order', async kind => {
       await seed(kind);
