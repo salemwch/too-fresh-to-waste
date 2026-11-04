@@ -2153,6 +2153,7 @@
       "pickupCodeHint": "اكتب هذا الرمز على الكيس",
       "waitingPickup": "في انتظار تأكيد العميل عبر تطبيقه...",
       "confirmedPickup": "تم الاستلام بنجاح",
+      "confirmedDelivery": "تم التوصيل بنجاح",
       "statusPending": "قيد الانتظار",
       "statusReserved": "محجوز",
       "statusConfirmed": "مؤكد",

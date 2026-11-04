@@ -2153,6 +2153,7 @@
       "pickupCodeHint": "Write this code on the physical bag",
       "waitingPickup": "Waiting for customer to confirm on their app...",
       "confirmedPickup": "Picked up successfully",
+      "confirmedDelivery": "Delivered successfully",
       "statusPending": "Pending",
       "statusReserved": "Reserved",
       "statusConfirmed": "Confirmed",

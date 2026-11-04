@@ -2153,6 +2153,7 @@
       "pickupCodeHint": "Écrivez ce code sur le sac physique",
       "waitingPickup": "En attente de confirmation du client sur son application...",
       "confirmedPickup": "Retiré avec succès",
+      "confirmedDelivery": "Livrée avec succès",
       "statusPending": "En attente",
       "statusReserved": "Réservée",
       "statusConfirmed": "Confirmée",
