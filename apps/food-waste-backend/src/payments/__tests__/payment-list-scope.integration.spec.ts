@@ -13,18 +13,28 @@
  */
 
 import { UserRole } from '@foodwaste/shared';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, type INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { asUser, headerAuthGuard, httpCall } from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
 import type { PaymentQueryDto } from '../dto/payment-query.dto';
+import { PaymentController } from '../payments.controller';
 import { PaymentService } from '../payments.service';
 import {
   MerchantWalletSchema,
   type MerchantWalletDocument,
 } from '../schemas/merchant-wallet.schema';
 import { PaymentSchema, type PaymentDocument } from '../schemas/payment.schema';
+import { KonnectOrderService } from '../services/konnect-order.service';
+import { MerchantCommissionService } from '../services/merchant-commission.service';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -40,7 +50,11 @@ describe('PaymentService.findAllCursor - whose payments a list returns', () => {
   let paymentOf: Record<'aAtA' | 'aAtB' | 'bAtA' | 'bAtB', string>;
 
   let seeded = 0;
-  const insertPayment = async (customerId: Types.ObjectId, merchantId: Types.ObjectId) => {
+  const insertPayment = async (
+    customerId: Types.ObjectId,
+    merchantId: Types.ObjectId,
+    establishmentId = new Types.ObjectId(),
+  ) => {
     const _id = new Types.ObjectId();
     // A distinct second each: the cursor compares createdAt alone, so rows in
     // the same millisecond would hide each other and blur what is being tested.
@@ -51,7 +65,7 @@ describe('PaymentService.findAllCursor - whose payments a list returns', () => {
       merchantTransactionId: `m-${_id.toString()}`,
       orderId: new Types.ObjectId(),
       customerId,
-      establishmentId: new Types.ObjectId(),
+      establishmentId,
       merchantId,
       paymentMethod: 'cash',
       amount: 12,
@@ -170,5 +184,102 @@ describe('PaymentService.findAllCursor - whose payments a list returns', () => {
     await expect(
       service.findAllCursor(10, undefined, {}, undefined, UserRole.MERCHANT),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  // Last: it adds payments of its own, which the exact lists above must not see.
+  it("an admin's establishmentId filter finds that point's payments only", async () => {
+    const point = new Types.ObjectId();
+    const atPoint = [
+      await insertPayment(new Types.ObjectId(), merchantA, point),
+      await insertPayment(new Types.ObjectId(), merchantB, point),
+    ];
+
+    const ids = await idsFor(UserRole.ADMIN, new Types.ObjectId().toString(), {
+      establishmentId: point.toString(),
+    });
+
+    expect(ids.sort()).toEqual(atPoint.sort());
+  });
+});
+
+/**
+ * The list's query is validated before it reaches the service: a malformed
+ * id answers 400 in the caller's language, never a 500 from a cast.
+ */
+describe('GET /payments/my-consumer-payments - HTTP, real MongoDB', () => {
+  let connection: Connection;
+  let app: INestApplication;
+  let base: string;
+  const consumer = asUser(new Types.ObjectId(), UserRole.CONSUMER);
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `payment_list_http_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+    const paymentModel = connection.model(
+      'Payment',
+      PaymentSchema,
+    ) as unknown as Model<PaymentDocument>;
+    const walletModel = connection.model(
+      'MerchantWallet',
+      MerchantWalletSchema,
+    ) as unknown as Model<MerchantWalletDocument>;
+    const moduleRef = await Test.createTestingModule({
+      controllers: [PaymentController],
+      providers: [
+        {
+          provide: PaymentService,
+          useValue: new PaymentService(paymentModel, walletModel, new RegexSecurityUtil()),
+        },
+        { provide: MerchantCommissionService, useValue: {} },
+        { provide: KonnectOrderService, useValue: {} },
+        { provide: MerchantSalesService, useValue: {} },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(headerAuthGuard)
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app.close();
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  it.each([
+    ['customerId', 'not-an-id'],
+    ['customerId', 'abcdefghijkl'],
+    ['merchantId', '123'],
+    ['establishmentId', 'x'.repeat(24)],
+  ])('a malformed %s (%s) answers 400', async (field, value) => {
+    const res = await httpCall(
+      base,
+      'GET',
+      `/payments/my-consumer-payments?${field}=${value}`,
+      consumer,
+    );
+
+    expect([res.status, res.body['code']]).toEqual([400, 'VALIDATION_FAILED']);
+  });
+
+  it("a well-formed customerId answers 200 with the caller's own list", async () => {
+    const res = await httpCall(
+      base,
+      'GET',
+      `/payments/my-consumer-payments?customerId=${new Types.ObjectId().toString()}`,
+      consumer,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body['data']).toEqual([]);
   });
 });

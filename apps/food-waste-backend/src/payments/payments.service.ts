@@ -9,7 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage, FilterQuery, isValidObjectId } from 'mongoose';
 
-import { toObjectId } from 'src/common/utils/mongo.utils';
+import { objectIdHexOf, refIdOf, toObjectId } from 'src/common/utils/mongo.utils';
 import { RegexSecurityUtil } from 'src/common/utils/regex-security.util';
 
 import { PaymentQueryDto } from './dto/payment-query.dto';
@@ -209,11 +209,18 @@ export class PaymentService {
   }
 
   /**
-   * A payment, for its customer, its merchant or an admin. The requester is
-   * required: an optional one skipped the check whenever it was left out
-   * (Semgrep wfa-authz-guard-skipped-when-identity-absent).
+   * A payment, for its customer, its merchant, the location manager of the
+   * point it was taken at (`assignedEstablishmentId`, resolved from the
+   * account on every request), or an admin. The requester is required: an
+   * optional one skipped the check whenever it was left out (Semgrep
+   * wfa-authz-guard-skipped-when-identity-absent).
    */
-  async findById(paymentId: string, userId: string, userRole: UserRole): Promise<PaymentDocument> {
+  async findById(
+    paymentId: string,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ): Promise<PaymentDocument> {
     // ✅ PERFORMANCE: Single aggregation replaces findById + 4 populates (5 → 1 round-trip)
     const pipeline: PipelineStage[] = [
       { $match: { _id: new Types.ObjectId(paymentId) } },
@@ -232,10 +239,17 @@ export class PaymentService {
 
     // Access control
     if (userRole !== UserRole.ADMIN) {
-      const isCustomer = payment.customerId._id.toString() === userId;
-      const isMerchant = payment.merchantId._id.toString() === userId;
+      // The lookups put each document in place of its id; `refIdOf` reads either.
+      const isCustomer = refIdOf(payment.customerId) === userId;
+      const isMerchant = refIdOf(payment.merchantId) === userId;
+      const point = refIdOf(payment.establishmentId);
+      const isPointManager =
+        userRole === UserRole.LOCATION_MANAGER &&
+        assignedEstablishmentId !== undefined &&
+        point !== undefined &&
+        objectIdHexOf(point) === objectIdHexOf(assignedEstablishmentId);
 
-      if (!isCustomer && !isMerchant) {
+      if (!isCustomer && !isMerchant && !isPointManager) {
         throw new ForbiddenException(appError('ACCESS_DENIED'));
       }
     }

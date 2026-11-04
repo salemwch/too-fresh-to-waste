@@ -364,7 +364,12 @@ export class PaymentController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id')
   async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const payment = await this.paymentService.findById(id, req.user.userId, req.user.role);
+    const payment = await this.paymentService.findById(
+      id,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
 
     return {
       statusCode: HttpStatus.OK,

@@ -17,13 +17,15 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/payments/__tests__/location-manager-payment-scope
  */
+import { UserRole } from '@foodwaste/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import mongoose, { Connection, Model } from 'mongoose';
+import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import {
   createPointsFixture,
   accountAuthGuard,
+  asUser,
   asAccount,
   createStaleAssignmentFixture,
   headerAuthGuard,
@@ -261,6 +263,63 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
         row.walletOfSousse,
         'availableBalance',
       );
+    });
+  });
+
+  /**
+   * One payment, opened by id. `PaymentService.findById` admitted its customer
+   * and its `merchantId` only, so the manager of the point it was paid at got
+   * 403 on their own point's payment. Scoped like the money routes: the
+   * manager of that point, never another point's, never without one.
+   */
+  describe('GET /payments/:id of a payment taken at Sousse', () => {
+    const customer = new Types.ObjectId();
+    const atSousse = new Types.ObjectId();
+
+    beforeAll(async () => {
+      await connection.collection('users').insertOne({
+        _id: customer,
+        role: 'consumer',
+        firstName: 'Amel',
+        email: 'amel@test.tn',
+      });
+      await connection.collection('payments').insertOne({
+        _id: atSousse,
+        transactionId: `t-${atSousse.toString()}`,
+        merchantTransactionId: `m-${atSousse.toString()}`,
+        orderId: new Types.ObjectId(),
+        customerId: customer,
+        establishmentId: f.sousse,
+        merchantId: f.owner,
+        paymentMethod: 'cash',
+        amount: 12,
+        status: 'held',
+      });
+    });
+
+    it.each([
+      ['the manager of Sousse', () => actors.ownPointManager, 200],
+      ['the owner', () => actors.owner, 200],
+      ['its customer', () => asUser(customer, UserRole.CONSUMER), 200],
+      ['an admin', () => actors.admin, 200],
+      ['the manager of Monastir (same owner)', () => actors.otherPointManager, 403],
+      ['an unassigned manager', () => actors.unassignedManager, 403],
+      ['another merchant', () => actors.otherMerchant, 403],
+      [
+        'a merchant whose account still names Sousse',
+        () => asUser(f.otherMerchant, UserRole.MERCHANT, f.sousse),
+        403,
+      ],
+    ])('%s', async (_who, user, expected) => {
+      const res = await httpCall(base, 'GET', `/payments/${atSousse.toString()}`, user());
+
+      expect(res.status).toBe(expected);
+      if (expected === 200) {
+        expect((res.body['data'] as Record<string, unknown>)['amount']).toBe(12);
+      } else {
+        expect(res.body['code']).toBe('ACCESS_DENIED');
+        expect(res.text).not.toContain('transactionId');
+      }
     });
   });
 
