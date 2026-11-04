@@ -276,6 +276,10 @@ describe('the waiting line under the code', () => {
       const block = within(screen.getByTestId('pickup-code-block'));
       expect(block.getByText(label(locale, 'waitingDelivery'))).toBeInTheDocument();
       expect(block.queryByText(label(locale, 'waitingPickup'))).toBeNull();
+      // Written on the bag, the code would be readable by the driver, who could
+      // then close the order without the customer.
+      expect(block.getByText(label(locale, 'pickupCodeHintDelivery'))).toBeInTheDocument();
+      expect(block.queryByText(label(locale, 'pickupCodeHint'))).toBeNull();
     });
 
     it.each(ACTIVE_STATUSES)("a pickup order at %s keeps the customer's app", status => {
@@ -290,6 +294,8 @@ describe('the waiting line under the code', () => {
       const block = within(screen.getByTestId('pickup-code-block'));
       expect(block.getByText(label(locale, 'waitingPickup'))).toBeInTheDocument();
       expect(block.queryByText(label(locale, 'waitingDelivery'))).toBeNull();
+      expect(block.getByText(label(locale, 'pickupCodeHint'))).toBeInTheDocument();
+      expect(block.queryByText(label(locale, 'pickupCodeHintDelivery'))).toBeNull();
     });
   });
 

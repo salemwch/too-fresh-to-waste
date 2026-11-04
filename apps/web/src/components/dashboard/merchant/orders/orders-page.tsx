@@ -515,7 +515,11 @@ function PickupCodeBlock({ order, t }: { order: MerchantOrder; t: (key: string) 
         ))}
       </div>
 
-      <p className='mt-md text-center text-[10px] text-muted-foreground'>{t('pickupCodeHint')}</p>
+      {/* On a delivery the code proves the customer got the bag: written on the
+          bag, the driver could read it and close the order himself. */}
+      <p className='mt-md text-center text-[10px] text-muted-foreground'>
+        {t(isDelivery ? 'pickupCodeHintDelivery' : 'pickupCodeHint')}
+      </p>
 
       <div className='mt-lg'>
         {handedOverKey ? (

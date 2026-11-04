@@ -2151,6 +2151,7 @@
       "yourEarningsVerifying": "Being verified",
       "pickupCode": "Pickup Code",
       "pickupCodeHint": "Write this code on the physical bag",
+      "pickupCodeHintDelivery": "Keep this code private: never write it on the bag or show it to the driver.",
       "waitingPickup": "Waiting for customer to confirm on their app...",
       "waitingDelivery": "The customer gives this code to the driver at the door.",
       "pickupLockedNotice": "Too many wrong codes. This code is locked until you unlock it.",
