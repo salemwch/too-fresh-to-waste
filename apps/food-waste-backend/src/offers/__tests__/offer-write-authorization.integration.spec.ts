@@ -362,9 +362,8 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       name: 'PATCH /offers/:id/confirm-sale',
       send: json('PATCH', '/confirm-sale', { quantity: 1 }),
       target: 'reserved',
-      writers: [ADMIN, OWNER],
-      // The route is MERCHANT/ADMIN only: location managers are refused by role.
-      outsiders: [...everyOutsider, MANAGER, MODERATOR],
+      writers: [ADMIN, OWNER, MANAGER],
+      outsiders: [...everyOutsider, MODERATOR],
     },
   ];
 

@@ -726,15 +726,16 @@ export class OffersController {
 
   @Get('pricing-suggestions')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.MERCHANT)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({
     summary: 'Smart pricing suggestions for merchant',
     description:
-      "Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing.",
+      "Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing. A location manager gets their assigned point's.",
   })
   @ApiResponse({ status: 200, description: 'Pricing suggestions retrieved' })
+  @ApiResponse({ status: 403, description: 'A location manager with no assigned point' })
   async getPricingSuggestions(@Request() req: AuthenticatedRequest) {
-    const suggestions = await this.offersService.getPricingSuggestions(req.user.userId);
+    const suggestions = await this.offersService.pricingSuggestionsFor(req.user);
     return {
       message: 'Pricing suggestions retrieved successfully',
       data: suggestions,
@@ -971,7 +972,7 @@ export class OffersController {
 
   @Patch(':id/confirm-sale')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MERCHANT, UserRole.ADMIN)
+  @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
   async confirmSale(
     @ObjectIdParam('id') id: string,
     @Body('quantity', ParseIntPipe) quantity: number,
