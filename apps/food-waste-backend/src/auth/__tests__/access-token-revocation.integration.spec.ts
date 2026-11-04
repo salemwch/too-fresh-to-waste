@@ -2197,6 +2197,11 @@ describe.each(ACCESS_TOKEN_MODES)(
           const manager = await aConsumer();
           const organizationId = new Types.ObjectId();
           const assignedEstablishmentId = new Types.ObjectId();
+          // An assignment counts only while its point is open and in the
+          // account's company (access-token-subject.ts toAccessTokenSubject).
+          await userModel.db
+            .collection('establishments')
+            .insertOne({ _id: assignedEstablishmentId, organizationId, name: 'Point' });
           await userModel.updateOne(
             { _id: manager.id },
             { $set: { organizationId, assignedEstablishmentId } },

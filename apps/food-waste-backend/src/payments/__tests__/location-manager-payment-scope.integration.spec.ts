@@ -23,10 +23,14 @@ import mongoose, { Connection, Model } from 'mongoose';
 
 import {
   createPointsFixture,
+  accountAuthGuard,
+  asAccount,
+  createStaleAssignmentFixture,
   headerAuthGuard,
   httpCall,
   scopeActors,
   seedPoints,
+  seedStaleAssignments,
 } from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -62,6 +66,7 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
 
   const f = createPointsFixture();
   const actors = scopeActors(f);
+  const lapsed = createStaleAssignmentFixture();
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -87,6 +92,7 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
     ) as unknown as Model<CommissionLedgerDocument>;
 
     await seedPoints(connection, f);
+    await seedStaleAssignments(connection, f, lapsed);
     const due = { sousse: 7, monastir: 3, nabeul: 5 };
     for (const [point, amount] of [
       [f.sousse, due.sousse],
@@ -138,7 +144,7 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue(headerAuthGuard)
+      .useValue(accountAuthGuard(connection))
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -255,6 +261,38 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
         row.walletOfSousse,
         'availableBalance',
       );
+    });
+  });
+
+  /**
+   * Resolved from the user row on every request (`accountAuthGuard`, the
+   * JwtStrategy path): the manager of a closed point, or of one moved to
+   * another company, has no point and sees no money; a paused point is still
+   * theirs.
+   */
+  describe('a manager whose assignment no longer holds', () => {
+    it.each([
+      ['a closed point', lapsed.closedPointManager],
+      ['a point moved to another company (Nabeul)', lapsed.movedPointManager],
+    ])('the manager of %s is refused their wallet and commission', async (_label, manager) => {
+      for (const path of ['/payments/my-wallet', '/payments/my-commission']) {
+        const res = await httpCall(base, 'GET', path, asAccount(manager));
+
+        expect([res.status, res.body['code']]).toEqual([403, 'ESTABLISHMENT_NOT_YOURS']);
+        expect(res.text).not.toMatch(/commissionDue|availableBalance/);
+      }
+    });
+
+    it('the manager of a paused point still reads its wallet', async () => {
+      const res = await httpCall(
+        base,
+        'GET',
+        '/payments/my-wallet',
+        asAccount(lapsed.pausedPointManager),
+      );
+
+      expect(res.status).toBe(200);
+      expect((res.body['data'] as Record<string, unknown>)['availableBalance']).toBe(0);
     });
   });
 });

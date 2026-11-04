@@ -38,8 +38,11 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 import {
   asUser as as,
   createPointsFixture,
-  headerAuthGuard,
+  accountAuthGuard,
+  asAccount,
+  createStaleAssignmentFixture,
   seedPoints,
+  seedStaleAssignments,
 } from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -87,6 +90,8 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
 
   /** One owner with Sousse and Monastir, another with Nabeul (shared fixture). */
   const points = createPointsFixture();
+  /** Managers whose point was closed or moved to another company, and one whose point is paused. */
+  const lapsed = createStaleAssignmentFixture();
   const { owner, otherOwner, sousse, monastir, nabeul, unassignedManager } = points;
   const customer = new Types.ObjectId();
 
@@ -220,6 +225,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
     ) as unknown as Model<EstablishmentDocument>;
 
     await seedPoints(connection, points);
+    await seedStaleAssignments(connection, points, lapsed);
     await connection
       .collection('users')
       .insertOne({ _id: customer, firstName: 'Amel', email: 'customer@test.tn' });
@@ -259,7 +265,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue(headerAuthGuard)
+      .useValue(accountAuthGuard(connection))
       .overrideGuard(PickupThrottlerGuard)
       .useValue(allow)
       .overrideGuard(UserThrottlerGuard)
@@ -952,5 +958,74 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         expect(res.text).not.toContain(ORDERS.sousse.id.toString());
       },
     );
+  });
+
+  // ─── An assignment that no longer holds ───────────────────────────────────
+
+  /**
+   * The caller is resolved from their user row on every request
+   * (`accountAuthGuard`, the JwtStrategy path). A manager whose point was
+   * closed, or moved to another company, has no point any more: the user row
+   * still named it and they kept running its orders. A paused point is still
+   * theirs.
+   */
+  describe('a manager whose assignment no longer holds', () => {
+    const closedOrder = new Types.ObjectId();
+    const pausedOrder = new Types.ObjectId();
+
+    beforeEach(async () => {
+      const base = await orderModel.collection.findOne({ _id: ORDERS.sousse.id });
+      const { _id: _ignored, ...rest } = base as Record<string, unknown>;
+      const pickup = (code: string) => ({
+        ...(rest['pickupDetails'] as Record<string, unknown>),
+        pickupCode: code,
+        qrCode: `QR-${code}`,
+      });
+      await orderModel.collection.insertMany([
+        {
+          ...rest,
+          _id: closedOrder,
+          establishmentId: lapsed.closedPoint,
+          orderNumber: 'ORD-CLOSED',
+          pickupDetails: pickup('7001'),
+        },
+        {
+          ...rest,
+          _id: pausedOrder,
+          establishmentId: lapsed.pausedPoint,
+          orderNumber: 'ORD-PAUSED',
+          pickupDetails: pickup('7002'),
+        },
+      ] as never[]);
+    });
+
+    it.each([
+      ['a closed point', lapsed.closedPointManager, closedOrder],
+      ['a point moved to another company', lapsed.movedPointManager, ORDERS.nabeul.id],
+    ])('the manager of %s cannot open its orders (403)', async (_label, manager, order) => {
+      const res = await call('GET', `/orders/${order.toString()}`, asAccount(manager));
+
+      expect([res.status, res.body['code']]).toEqual([403, 'ACCESS_DENIED']);
+    });
+
+    it.each([
+      ['a closed point', lapsed.closedPointManager],
+      ['a point moved to another company', lapsed.movedPointManager],
+    ])('the manager of %s lists no orders', async (_label, manager) => {
+      const res = await call('GET', '/orders?limit=50', asAccount(manager));
+
+      expect(res.status).toBe(200);
+      expect(rows(res)).toEqual([]);
+    });
+
+    it('the manager of a paused point still opens and lists its orders', async () => {
+      const manager = asAccount(lapsed.pausedPointManager);
+
+      const one = await call('GET', `/orders/${pausedOrder.toString()}`, manager);
+      const list = await call('GET', '/orders?limit=50', manager);
+
+      expect(one.status).toBe(200);
+      expect(idsOf(list)).toEqual([pausedOrder.toString()]);
+    });
   });
 });

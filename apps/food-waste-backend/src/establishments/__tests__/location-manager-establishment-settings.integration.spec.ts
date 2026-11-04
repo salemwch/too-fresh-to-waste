@@ -24,10 +24,13 @@ import mongoose, { Collection, Connection, Types } from 'mongoose';
 import {
   asUser,
   createPointsFixture,
-  headerAuthGuard,
+  accountAuthGuard,
+  asAccount,
+  createStaleAssignmentFixture,
   httpCall,
   scopeActors,
   seedPoints,
+  seedStaleAssignments,
 } from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -53,6 +56,7 @@ describe("a location manager runs their own point's settings - HTTP, real MongoD
 
   const f = createPointsFixture();
   const actors = scopeActors(f);
+  const lapsed = createStaleAssignmentFixture();
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -87,7 +91,7 @@ describe("a location manager runs their own point's settings - HTTP, real MongoD
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue(headerAuthGuard)
+      .useValue(accountAuthGuard(connection))
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -99,7 +103,7 @@ describe("a location manager runs their own point's settings - HTTP, real MongoD
 
   beforeEach(async () => {
     await connection.dropDatabase();
-    await seedPoints(connection, f, {
+    const pointState = {
       status: 'active',
       isActive: true,
       isDeleted: false,
@@ -110,7 +114,9 @@ describe("a location manager runs their own point's settings - HTTP, real MongoD
       completedOrders: 5,
       averageRating: 4.5,
       totalReviews: 12,
-    });
+    };
+    await seedPoints(connection, f, pointState);
+    await seedStaleAssignments(connection, f, lapsed, pointState);
   });
 
   afterAll(async () => {
@@ -232,5 +238,56 @@ describe("a location manager runs their own point's settings - HTTP, real MongoD
 
     expect(res.status).toBe(403);
     expect((await stored(f.sousse))['description']).toBe(DESCRIPTION);
+  });
+
+  // ─── An assignment that no longer holds ───────────────────────────────────
+
+  /**
+   * Resolved from the user row on every request (`accountAuthGuard`, the
+   * JwtStrategy path): a manager whose point moved to another company has no
+   * point any more; a paused point is still theirs. A closed point is not
+   * found for anyone (404), its manager included.
+   */
+  describe('a manager whose assignment no longer holds', () => {
+    const patch = { description: 'Ouvert le dimanche.' };
+
+    it('the manager of a point moved to another company (Nabeul) cannot change it', async () => {
+      const res = await httpCall(
+        base,
+        'PATCH',
+        `/establishments/${f.nabeul}`,
+        asAccount(lapsed.movedPointManager),
+        patch,
+      );
+
+      expect(res.status).toBe(403);
+      expect((await stored(f.nabeul))['description']).toBe(DESCRIPTION);
+    });
+
+    it('the manager of a closed point cannot change it', async () => {
+      const res = await httpCall(
+        base,
+        'PATCH',
+        `/establishments/${lapsed.closedPoint}`,
+        asAccount(lapsed.closedPointManager),
+        patch,
+      );
+
+      expect(res.status).toBe(404);
+      expect((await stored(lapsed.closedPoint))['description']).toBe(DESCRIPTION);
+    });
+
+    it('the manager of a paused point still changes its settings', async () => {
+      const res = await httpCall(
+        base,
+        'PATCH',
+        `/establishments/${lapsed.pausedPoint}`,
+        asAccount(lapsed.pausedPointManager),
+        patch,
+      );
+
+      expect(res.status).toBe(200);
+      expect((await stored(lapsed.pausedPoint))['description']).toBe(patch.description);
+    });
   });
 });

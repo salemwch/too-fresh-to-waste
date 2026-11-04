@@ -14,9 +14,13 @@
  * Used by the orders, offers, inventory, reviews and establishment specs
  * named `location-manager-*.integration.spec.ts`.
  */
-import { UserRole } from '@foodwaste/shared';
+import { EstablishmentStatus, UserRole, UserStatus } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
-import { Connection, Types } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
+
+import { decideAccessToken } from '../../src/auth/strategies/access-token-subject';
+import { User, UserSchema, type UserDocument } from '../../src/users/schemas/user.schema';
+import { UsersService } from '../../src/users/user.service';
 
 export interface PointsFixture {
   owner: Types.ObjectId;
@@ -109,6 +113,131 @@ export const headerAuthGuard: CanActivate = {
     return true;
   },
 };
+
+/** `x-test-user` value naming only an account: `accountAuthGuard` reads the rest from it. */
+export const asAccount = (id: Types.ObjectId): string => `account:${id.toString()}`;
+
+/**
+ * `headerAuthGuard`, except that a caller named with `asAccount` is resolved
+ * from their user row the way `JwtStrategy.validate` does on every request:
+ * the real `UsersService.findAccessTokenSubject` and `decideAccessToken`, so
+ * role, organisation and assignment come from the database, never the header.
+ * Only the signature check is left out (the token always carries the
+ * account's current version).
+ */
+export function accountAuthGuard(connection: Connection): CanActivate {
+  const userModel = (connection.models[User.name] ??
+    connection.model(User.name, UserSchema)) as unknown as Model<UserDocument>;
+  const users = Object.create(UsersService.prototype) as UsersService;
+  Object.assign(users, { userModel });
+  return {
+    canActivate: async (context: ExecutionContext) => {
+      const req = context.switchToHttp().getRequest<{
+        headers: Record<string, string | undefined>;
+        user?: unknown;
+      }>();
+      const header = req.headers['x-test-user'] ?? '';
+      if (!header.startsWith('account:')) {
+        return headerAuthGuard.canActivate(context) as boolean;
+      }
+      const userId = header.slice('account:'.length);
+      const subject = await users.findAccessTokenSubject(userId);
+      const decision = decideAccessToken(
+        { userId, ver: subject?.tokenRevocationVersion ?? 0 },
+        subject,
+      );
+      if (!decision.ok) {
+        return false;
+      }
+      req.user = decision.account;
+      return true;
+    },
+  };
+}
+
+/**
+ * Location managers whose assignment no longer holds, beside one whose point
+ * is only paused. Seeded by `seedStaleAssignments` on top of `seedPoints`.
+ */
+export interface StaleAssignmentFixture {
+  /** The owner's company: Sousse, Monastir and the two points below. */
+  org: Types.ObjectId;
+  /** The other owner's company: Nabeul. */
+  otherOrg: Types.ObjectId;
+  /** A point of the owner's company, soft-deleted. */
+  closedPoint: Types.ObjectId;
+  /** A point of the owner's company, suspended and inactive: still the manager's. */
+  pausedPoint: Types.ObjectId;
+  closedPointManager: Types.ObjectId;
+  /** In the owner's company, assigned to Nabeul: a point of another company now. */
+  movedPointManager: Types.ObjectId;
+  pausedPointManager: Types.ObjectId;
+}
+
+export function createStaleAssignmentFixture(): StaleAssignmentFixture {
+  return {
+    org: new Types.ObjectId(),
+    otherOrg: new Types.ObjectId(),
+    closedPoint: new Types.ObjectId(),
+    pausedPoint: new Types.ObjectId(),
+    closedPointManager: new Types.ObjectId(),
+    movedPointManager: new Types.ObjectId(),
+    pausedPointManager: new Types.ObjectId(),
+  };
+}
+
+/**
+ * Puts the points into their companies, adds the closed and paused points
+ * (`extra` merged as in `seedPoints`) and the three managers, ACTIVE accounts
+ * of the owner's company. Call after `seedPoints`.
+ */
+export async function seedStaleAssignments(
+  connection: Connection,
+  f: PointsFixture,
+  s: StaleAssignmentFixture,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
+  const establishments = connection.collection('establishments');
+  await establishments.updateMany(
+    { _id: { $in: [f.sousse, f.monastir] } },
+    { $set: { organizationId: s.org } },
+  );
+  await establishments.updateOne({ _id: f.nabeul }, { $set: { organizationId: s.otherOrg } });
+  const point = (_id: Types.ObjectId, city: string, state: Record<string, unknown>) => ({
+    _id,
+    ownerId: f.owner,
+    organizationId: s.org,
+    name: `Boulangerie ${city}`,
+    address: { street: '1 rue Test', city },
+    ...extra,
+    ...state,
+  });
+  await establishments.insertMany([
+    point(s.closedPoint, 'Mahdia', { isDeleted: true, deletedAt: new Date() }),
+    point(s.pausedPoint, 'Kairouan', {
+      status: EstablishmentStatus.SUSPENDED,
+      isActive: false,
+      isDeleted: false,
+    }),
+  ]);
+  const manager = (_id: Types.ObjectId, assigned: Types.ObjectId, email: string) => ({
+    _id,
+    role: UserRole.LOCATION_MANAGER,
+    status: UserStatus.ACTIVE,
+    tokenRevocationVersion: 0,
+    organizationId: s.org,
+    assignedEstablishmentId: assigned,
+    firstName: 'Manager',
+    email,
+  });
+  await connection
+    .collection('users')
+    .insertMany([
+      manager(s.closedPointManager, s.closedPoint, 'closed@test.tn'),
+      manager(s.movedPointManager, f.nabeul, 'moved@test.tn'),
+      manager(s.pausedPointManager, s.pausedPoint, 'paused@test.tn'),
+    ]);
+}
 
 /** The six callers every location-manager scope spec walks. */
 export interface ScopeActors {

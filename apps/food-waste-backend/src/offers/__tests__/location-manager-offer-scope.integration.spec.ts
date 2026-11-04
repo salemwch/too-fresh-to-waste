@@ -26,10 +26,13 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import {
   createPointsFixture,
-  headerAuthGuard,
+  accountAuthGuard,
+  asAccount,
+  createStaleAssignmentFixture,
   httpCall,
   scopeActors,
   seedPoints,
+  seedStaleAssignments,
 } from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -60,6 +63,7 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
 
   const f = createPointsFixture();
   const actors = scopeActors(f);
+  const lapsed = createStaleAssignmentFixture();
 
   /** Reserved, at Sousse, created by the owner. */
   const sousseReserved = new Types.ObjectId();
@@ -72,13 +76,15 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
     await connection.asPromise();
     offerModel = connection.model('Offer', OfferSchema) as unknown as Model<never>;
     const establishmentModel = connection.model(Establishment.name, EstablishmentSchema);
-    await seedPoints(connection, f, {
+    const pointState = {
       status: EstablishmentStatus.ACTIVE,
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
       type: 'bakery',
-    });
+    };
+    await seedPoints(connection, f, pointState);
+    await seedStaleAssignments(connection, f, lapsed, pointState);
 
     const establishmentsService = Object.create(
       EstablishmentsService.prototype,
@@ -102,7 +108,7 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue(headerAuthGuard)
+      .useValue(accountAuthGuard(connection))
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -257,6 +263,54 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
         const data = res.body['data'] as { merchantStats: { totalOffers: number } };
         expect(data.merchantStats.totalOffers).toBe(offers);
       }
+    });
+  });
+
+  // ─── An assignment that no longer holds ───────────────────────────────────
+
+  /**
+   * Resolved from the user row on every request (`accountAuthGuard`, the
+   * JwtStrategy path): the manager of a closed point, or of one moved to
+   * another company, has no point any more; a paused point is still theirs.
+   */
+  describe('a manager whose assignment no longer holds', () => {
+    it.each([
+      ['a closed point', lapsed.closedPointManager],
+      ['a point moved to another company (Nabeul)', lapsed.movedPointManager],
+    ])('the manager of %s is refused its pricing history', async (_label, manager) => {
+      const res = await httpCall(base, 'GET', '/offers/pricing-suggestions', asAccount(manager));
+
+      expect(res.status).toBe(403);
+      expect(res.text).not.toContain('merchantStats');
+    });
+
+    it('the manager of a moved point cannot publish there', async () => {
+      const res = await httpCall(
+        base,
+        'POST',
+        '/offers',
+        asAccount(lapsed.movedPointManager),
+        createBody(f.nabeul),
+      );
+
+      expect(res.status).toBe(403);
+      const created = await offerModel.collection.countDocuments({
+        title: 'Panier du soir',
+      } as never);
+      expect(created).toBe(0);
+    });
+
+    it('the manager of a paused point still reads its pricing history', async () => {
+      const res = await httpCall(
+        base,
+        'GET',
+        '/offers/pricing-suggestions',
+        asAccount(lapsed.pausedPointManager),
+      );
+
+      expect(res.status).toBe(200);
+      const data = res.body['data'] as { merchantStats: { totalOffers: number } };
+      expect(data.merchantStats.totalOffers).toBe(0);
     });
   });
 });
