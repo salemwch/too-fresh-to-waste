@@ -60,6 +60,24 @@ export class PaymentService {
       ...(establishmentId ? { establishmentId: new Types.ObjectId(establishmentId) } : {}),
     };
 
+    const balance = await this.sumWallets(query);
+    return balance;
+  }
+
+  /**
+   * The wallet of one establishment, whoever owns it: what its location
+   * manager sees (the controller resolves their point first).
+   */
+  async getEstablishmentWallet(
+    establishmentId: string,
+  ): Promise<{ availableBalance: number; pendingBalance: number; currency: string }> {
+    const balance = await this.sumWallets({ establishmentId: new Types.ObjectId(establishmentId) });
+    return balance;
+  }
+
+  private async sumWallets(
+    query: FilterQuery<MerchantWalletDocument>,
+  ): Promise<{ availableBalance: number; pendingBalance: number; currency: string }> {
     const wallets = await this.walletModel.find(query).lean();
 
     // .lean() returns raw BSON - Mongoose schema defaults (availableBalance:

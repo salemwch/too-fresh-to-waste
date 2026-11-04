@@ -1,3 +1,4 @@
+import { UserRole } from '@foodwaste/shared';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, isValidObjectId } from 'mongoose';
@@ -6,6 +7,10 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import {
+  resolveRequiredEstablishmentScope,
+  type EstablishmentScopeCaller,
+} from '../../establishments/utils/establishment-scope.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
 import {
   CommissionLedger,
@@ -143,6 +148,56 @@ export class MerchantCommissionService {
     }
 
     return establishment;
+  }
+
+  /**
+   * The statement for whoever asks: a merchant's own establishments
+   * (`getStatement`), a location manager's assigned point only. A manager
+   * naming another point, or with no assignment, is refused (403).
+   */
+  async getStatementFor(
+    caller: EstablishmentScopeCaller,
+    establishmentId: string | undefined,
+    from?: Date,
+    to?: Date,
+  ): Promise<MerchantCommissionStatement> {
+    if (caller.role !== UserRole.LOCATION_MANAGER) {
+      const own = await this.getStatement(establishmentId, caller.userId, from, to);
+      return own;
+    }
+    const point = await this.managerPoint(caller, establishmentId);
+    const establishment = await this.establishmentModel
+      .findById(point)
+      .select('_id name commissionDue')
+      .lean<OwnedEstablishment>();
+    if (!establishment) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    const statement = await this.buildStatement([establishment], from, to);
+    return statement;
+  }
+
+  /**
+   * The one point a location manager's money routes read
+   * (`resolveRequiredEstablishmentScope`): their assignment, a 403 without
+   * one or for a request naming another point.
+   */
+  async managerPoint(
+    caller: EstablishmentScopeCaller,
+    requestedEstablishmentId?: string,
+  ): Promise<string> {
+    const scope = await resolveRequiredEstablishmentScope(
+      this.establishmentModel,
+      caller,
+      requestedEstablishmentId,
+    );
+    const [point] = scope ?? [];
+    // Unreachable for a location manager: their scope is never "every
+    // establishment" and never empty past the call above.
+    if (point === undefined) {
+      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+    }
+    return point;
   }
 
   private async buildStatement(
