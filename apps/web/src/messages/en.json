@@ -2152,6 +2152,10 @@
       "pickupCode": "Pickup Code",
       "pickupCodeHint": "Write this code on the physical bag",
       "waitingPickup": "Waiting for customer to confirm on their app...",
+      "waitingDelivery": "The customer gives this code to the driver at the door.",
+      "pickupLockedNotice": "Too many wrong codes. This code is locked until you unlock it.",
+      "unlockPickup": "Unlock",
+      "unlockPickupFailed": "Could not unlock the code. Please try again.",
       "confirmedPickup": "Picked up successfully",
       "confirmedDelivery": "Delivered successfully",
       "statusPending": "Pending",
@@ -2954,6 +2958,7 @@
     "subtitle": "Manage all platform orders, resolve disputes, and process refunds",
     "export": "Export",
     "searchPlaceholder": "Search orders by ID, customer, or merchant...",
+    "lockedBadge": "Code locked",
     "tabs": {
       "all": "All Orders",
       "disputes": "Disputes",
@@ -3006,6 +3011,9 @@
     },
     "actions": {
       "viewDetails": "View Details",
+      "unlockCode": "Unlock code",
+      "unlockCodeSuccess": "Code unlocked",
+      "unlockCodeFailed": "Could not unlock the code. Please try again.",
       "cancel": "Cancel Order",
       "refund": "Issue Refund",
       "delete": "Delete Order",

@@ -726,9 +726,13 @@ export interface AdminOrderItem {
   establishment: { name: string };
   deliveryMode?: 'pickup' | 'delivery';
   driver?: { _id: string; name: string } | null;
+  /** Five wrong codes: no code closes this order until it is unlocked. */
+  pickupLocked?: boolean;
 }
 
 export interface AdminOrderDetail {
+  /** Five wrong codes: no code closes this order until it is unlocked. */
+  pickupLocked?: boolean;
   _id: string;
   orderNumber: string;
   status: AdminOrderStatus;

@@ -697,6 +697,23 @@ export function useAdminRefundOrder() {
   });
 }
 
+/**
+ * The admin's unlock of a locked code, any order. Settled, not success: a refusal
+ * usually means the row was stale (someone else unlocked it), so both reload
+ * either way, and returning them keeps the button busy until they have.
+ */
+export function useAdminUnlockPickup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => dashboardService.unlockPickup(orderId),
+    onSettled: (_data, _error, orderId) =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: adminKeys.orderDetail(orderId) }),
+        qc.invalidateQueries({ queryKey: [...adminKeys.all, 'order-list'] }),
+      ]),
+  });
+}
+
 // ─── Audit stats & export ────────────────────────────────────────────────────
 
 export function useAuditLogs(params: AuditLogSearchParams) {

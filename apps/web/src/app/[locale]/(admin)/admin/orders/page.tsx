@@ -25,6 +25,9 @@ import {
   MessageSquare,
   Trash2,
   RefreshCw,
+  Lock,
+  LockOpen,
+  LoaderCircle,
 } from 'lucide-react';
 import {
   Card,
@@ -49,6 +52,7 @@ import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { orderStatusColor } from '@/lib/order-status';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import { toast } from 'sonner';
 import {
   useAdminOrders,
@@ -56,6 +60,7 @@ import {
   useAdminOrderDetail,
   useAdminCancelOrder,
   useAdminRefundOrder,
+  useAdminUnlockPickup,
   useDeleteOrder,
   useUpdateExpiredOrders,
 } from '@/hooks/use-admin';
@@ -144,6 +149,45 @@ const CANCELLABLE_STATUSES: AdminOrderStatus[] = [
 
 const REFUNDABLE_PAYMENT_STATUSES: AdminPaymentStatus[] = ['paid', 'held'];
 
+/**
+ * Five wrong codes locked it, and it is still open. Pickup or delivery alike: a
+ * delivery order has nobody else who can unlock it. On a closed order the flag
+ * is a leftover, with no code left to hand over.
+ */
+function isCodeLocked(order: { status: AdminOrderStatus; pickupLocked?: boolean }): boolean {
+  return order.pickupLocked === true && !TERMINAL_STATUSES.includes(order.status);
+}
+
+function LockedBadge() {
+  const t = useTranslations('adminOrders');
+  return (
+    <span className='inline-flex items-center gap-xs rounded-full border border-rose-200 bg-rose-50 px-sm py-xxs text-[10px] font-semibold text-rose-700'>
+      <Lock className='size-3 shrink-0' aria-hidden='true' />
+      {t('lockedBadge')}
+    </span>
+  );
+}
+
+const unlockError = actionErrorToast('admin-order-unlock-error');
+
+/** One unlock for the row and the sheet: same request, same answer on screen. */
+function useUnlockCode() {
+  const t = useTranslations('adminOrders');
+  const { mutate, isPending } = useAdminUnlockPickup();
+  const unlock = useCallback(
+    (orderId: string) =>
+      mutate(orderId, {
+        onSuccess: () => {
+          unlockError.clear();
+          toast.success(t('actions.unlockCodeSuccess'));
+        },
+        onError: () => unlockError.show(t('actions.unlockCodeFailed')),
+      }),
+    [mutate, t],
+  );
+  return { unlock, isPending };
+}
+
 // ─── Order Detail Drawer ─────────────────────────────────────────────────────
 
 function OrderDetailDrawer({
@@ -158,7 +202,9 @@ function OrderDetailDrawer({
   const fmt = useFormat();
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
+  const tActions = useTranslations('adminOrders.actions');
   const { data: order } = useAdminOrderDetail(orderId);
+  const { unlock, isPending: isUnlocking } = useUnlockCode();
 
   if (!order) {
     return (
@@ -190,14 +236,17 @@ function OrderDetailDrawer({
                   {fmt.dateTime(order.createdAt) ?? MISSING_COUNT}
                 </p>
               </div>
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-full border px-2.5 py-xxs text-xs font-semibold',
-                  orderStatusColor(order.status),
-                )}
-              >
-                {tStatus(order.status)}
-              </span>
+              <div className='flex flex-col items-end gap-xs'>
+                <span
+                  className={cn(
+                    'inline-flex items-center rounded-full border px-2.5 py-xxs text-xs font-semibold',
+                    orderStatusColor(order.status),
+                  )}
+                >
+                  {tStatus(order.status)}
+                </span>
+                {isCodeLocked(order) && <LockedBadge />}
+              </div>
             </div>
             <div className='mt-md flex gap-sm'>
               <div className='flex-1 rounded-lg bg-background/60 border border-border/40 px-md py-sm text-center'>
@@ -429,6 +478,22 @@ function OrderDetailDrawer({
                 Actions
               </h3>
               <div className='flex flex-wrap gap-sm'>
+                {isCodeLocked(order) && (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    className='text-xs'
+                    disabled={isUnlocking}
+                    onClick={() => unlock(order._id)}
+                  >
+                    {isUnlocking ? (
+                      <LoaderCircle className='me-1.5 size-3.5 animate-spin' aria-hidden='true' />
+                    ) : (
+                      <LockOpen className='me-1.5 size-3.5' aria-hidden='true' />
+                    )}
+                    {tActions('unlockCode')}
+                  </Button>
+                )}
                 {CANCELLABLE_STATUSES.includes(order.status) && (
                   <Button
                     size='sm'
@@ -496,6 +561,7 @@ function OrdersContent() {
   const refundMutation = useAdminRefundOrder();
   const deleteMutation = useDeleteOrder();
   const updateExpiredMutation = useUpdateExpiredOrders();
+  const { unlock } = useUnlockCode();
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; orderId: string | null }>({
     open: false,
     orderId: null,
@@ -627,14 +693,17 @@ function OrdersContent() {
       key: 'status',
       header: t('columns.status'),
       render: order => (
-        <span
-          className={cn(
-            'inline-flex items-center rounded-full border px-sm py-xxs text-[10px] font-semibold',
-            orderStatusColor(order.status),
-          )}
-        >
-          {tStatus(order.status)}
-        </span>
+        <div className='flex flex-col items-start gap-xs'>
+          <span
+            className={cn(
+              'inline-flex items-center rounded-full border px-sm py-xxs text-[10px] font-semibold',
+              orderStatusColor(order.status),
+            )}
+          >
+            {tStatus(order.status)}
+          </span>
+          {isCodeLocked(order) && <LockedBadge />}
+        </div>
       ),
     },
     {
@@ -667,11 +736,17 @@ function OrdersContent() {
               <span className='sr-only'>Actions</span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' className='w-36'>
+          <DropdownMenuContent align='end' className='w-40'>
             <DropdownMenuItem onClick={() => setSelectedOrderId(order._id)}>
               <Eye className='me-sm size-3.5' />
               {t('actions.viewDetails')}
             </DropdownMenuItem>
+            {isCodeLocked(order) && (
+              <DropdownMenuItem onClick={() => unlock(order._id)}>
+                <LockOpen className='me-sm size-3.5' />
+                {t('actions.unlockCode')}
+              </DropdownMenuItem>
+            )}
             {CANCELLABLE_STATUSES.includes(order.status) && (
               <DropdownMenuItem
                 className='text-rose-600'

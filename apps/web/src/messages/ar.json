@@ -2152,6 +2152,10 @@
       "pickupCode": "رمز الاستلام",
       "pickupCodeHint": "اكتب هذا الرمز على الكيس",
       "waitingPickup": "في انتظار تأكيد العميل عبر تطبيقه...",
+      "waitingDelivery": "يعطي العميل هذا الرمز للسائق عند الباب.",
+      "pickupLockedNotice": "عدد كبير من الرموز الخاطئة. هذا الرمز مقفل حتى تفتحه.",
+      "unlockPickup": "فتح",
+      "unlockPickupFailed": "تعذر فتح الرمز. يرجى المحاولة مرة أخرى.",
       "confirmedPickup": "تم الاستلام بنجاح",
       "confirmedDelivery": "تم التوصيل بنجاح",
       "statusPending": "قيد الانتظار",
@@ -2954,6 +2958,7 @@
     "subtitle": "إدارة الطلبات وحل النزاعات ومعالجة المبالغ المستردة",
     "export": "تصدير",
     "searchPlaceholder": "بحث بالمعرّف أو العميل أو التاجر...",
+    "lockedBadge": "الرمز مقفل",
     "tabs": {
       "all": "جميع الطلبات",
       "disputes": "النزاعات",
@@ -3006,6 +3011,9 @@
     },
     "actions": {
       "viewDetails": "عرض التفاصيل",
+      "unlockCode": "فتح الرمز",
+      "unlockCodeSuccess": "تم فتح الرمز",
+      "unlockCodeFailed": "تعذر فتح الرمز. يرجى المحاولة مرة أخرى.",
       "cancel": "إلغاء",
       "refund": "استرداد",
       "delete": "حذف الطلب",
