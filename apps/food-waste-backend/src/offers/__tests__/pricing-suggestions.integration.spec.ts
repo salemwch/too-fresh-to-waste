@@ -123,19 +123,47 @@ describe('OffersService — pricing aggregations against a real MongoDB', () => 
     const peerC = new Types.ObjectId();
     const restaurant = new Types.ObjectId();
     const otherCityPastry = new Types.ObjectId();
+    // Every point has an owner (establishment.schema: ownerId is required), and
+    // its offers are posted under that owner: the zone counts companies by it.
+    const ownerOf = new Map(
+      [peerA, peerB, peerC, restaurant, otherCityPastry].map(id => [id, new Types.ObjectId()]),
+    );
+    const owner = (id: Types.ObjectId): Types.ObjectId => ownerOf.get(id) ?? new Types.ObjectId();
 
     await establishments.insertMany([
       {
         _id: merchantEstablishmentId,
+        ownerId: merchantId,
         address: { city: CITY },
         type: EstablishmentType.PASTRY_SHOP,
       },
-      { _id: peerA, address: { city: CITY }, type: EstablishmentType.PASTRY_SHOP },
-      { _id: peerB, address: { city: CITY }, type: EstablishmentType.PASTRY_SHOP },
-      { _id: peerC, address: { city: CITY }, type: EstablishmentType.PASTRY_SHOP },
-      { _id: restaurant, address: { city: CITY }, type: EstablishmentType.RESTAURANT },
+      {
+        _id: peerA,
+        ownerId: owner(peerA),
+        address: { city: CITY },
+        type: EstablishmentType.PASTRY_SHOP,
+      },
+      {
+        _id: peerB,
+        ownerId: owner(peerB),
+        address: { city: CITY },
+        type: EstablishmentType.PASTRY_SHOP,
+      },
+      {
+        _id: peerC,
+        ownerId: owner(peerC),
+        address: { city: CITY },
+        type: EstablishmentType.PASTRY_SHOP,
+      },
+      {
+        _id: restaurant,
+        ownerId: owner(restaurant),
+        address: { city: CITY },
+        type: EstablishmentType.RESTAURANT,
+      },
       {
         _id: otherCityPastry,
+        ownerId: owner(otherCityPastry),
         address: { city: OTHER_CITY },
         type: EstablishmentType.PASTRY_SHOP,
       },
@@ -221,7 +249,7 @@ describe('OffersService — pricing aggregations against a real MongoDB', () => 
         [peerC, 6],
       ].map(([est, price]) =>
         offerDoc({
-          merchantId: new Types.ObjectId(),
+          merchantId: owner(est as Types.ObjectId),
           establishmentId: est as Types.ObjectId,
           status: OfferStatus.SOLD_OUT,
           originalPrice: 20,
@@ -234,7 +262,7 @@ describe('OffersService — pricing aggregations against a real MongoDB', () => 
 
       // ── Noise that must be excluded from the peer average ───────────────
       offerDoc({
-        merchantId: new Types.ObjectId(),
+        merchantId: owner(restaurant),
         establishmentId: restaurant,
         status: OfferStatus.SOLD_OUT,
         originalPrice: 120,
@@ -244,7 +272,7 @@ describe('OffersService — pricing aggregations against a real MongoDB', () => 
         createdAt: recent(3),
       }),
       offerDoc({
-        merchantId: new Types.ObjectId(),
+        merchantId: owner(otherCityPastry),
         establishmentId: otherCityPastry,
         status: OfferStatus.SOLD_OUT,
         originalPrice: 120,
