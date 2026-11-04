@@ -1257,7 +1257,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       });
     });
 
-    it('a real GET /orders/merchant-orders row: what it says, and that it holds no code', async () => {
+    it('a real GET /orders/merchant-orders row: what it says, and its own code', async () => {
       const pickup = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
       const online = await seed({
         mode: 'delivery',
@@ -1284,10 +1284,10 @@ describe('order handover code - HTTP, real MongoDB', () => {
         deliveryMode: 'delivery',
         paymentDetails: { method: 'online' },
       });
-      // The list projection never loads the code: the merchant reads it from the
-      // order detail, GET /orders/:id.
-      expect(page.text).not.toContain('"pickupCode"');
-      expect(page.text).not.toContain(CODE);
+      // The merchant's order card shows the code, so the list carries it, as the
+      // detail does: one glance at the counter.
+      expect(pickupRow['pickupDetails']).toHaveProperty('pickupCode', CODE);
+      expect(onlineRow['pickupDetails']).toHaveProperty('pickupCode', CODE);
       expect(pickupRow['pickupDetails']).toHaveProperty('timeSlot');
       // No money the merchant may not see came in with the new field.
       expect(onlineRow['paymentDetails']).not.toHaveProperty('amount');
@@ -1299,6 +1299,58 @@ describe('order handover code - HTTP, real MongoDB', () => {
       expect(
         (detail.body['data'] as { pickupDetails: Record<string, unknown> }).pickupDetails,
       ).toHaveProperty('pickupCode', CODE);
+    });
+
+    it("a list row carries the code only to the order's merchant and to an admin", async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+      const viewers: Array<[string, string, boolean]> = [
+        ['its merchant', as(s.merchantId, UserRole.MERCHANT), true],
+        ['an admin', as(new Types.ObjectId(), UserRole.ADMIN), true],
+        // Their list is not scoped to their establishment yet (GET /orders), so
+        // a code here would reach orders they do not handle.
+        [
+          'a location manager of its establishment',
+          as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, s.establishmentId),
+          false,
+        ],
+        [
+          'a location manager elsewhere',
+          as(new Types.ObjectId(), UserRole.LOCATION_MANAGER),
+          false,
+        ],
+      ];
+
+      // Filtered to this establishment so the row is on the page for every viewer
+      // who may list it, and a missing code is a real absence, not a missing row.
+      const path = `/orders?limit=50&establishmentId=${s.establishmentId.toString()}`;
+      for (const [who, user, seesCode] of viewers) {
+        const reply = await call('GET', path, user);
+        expect([who, reply.status]).toEqual([who, 200]);
+        const row = rowOf(reply, s.orderId);
+        if (who !== 'a location manager elsewhere') {
+          expect([who, row?.['_id']]).toEqual([who, s.orderId.toString()]);
+        }
+        const code = (row?.['pickupDetails'] as Record<string, unknown> | undefined)?.[
+          'pickupCode'
+        ];
+        expect([who, code]).toEqual([who, seesCode ? CODE : undefined]);
+        if (!seesCode) {expect([who, reply.text.includes(CODE)]).toEqual([who, false]);}
+      }
+
+      // Another merchant's list never holds the row at all.
+      const other = await call(
+        'GET',
+        '/orders/merchant-orders?limit=50',
+        as(new Types.ObjectId(), UserRole.MERCHANT),
+      );
+      expect(other.status).toBe(200);
+      expect(other.body['data']).toEqual([]);
+      expect(other.text).not.toContain(CODE);
+
+      // The customer's own list: never the pickup code (theirs to type, not to read).
+      const mine = await call('GET', '/orders/my-orders', as(s.customerId, UserRole.CONSUMER));
+      expect(mine.status).toBe(200);
+      expect(mine.text).not.toContain('"pickupCode"');
     });
 
     it('the consumer order view drops pickupLockedAt on the routes with no response DTO', async () => {

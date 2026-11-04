@@ -1024,7 +1024,7 @@ export class OrdersService {
     // ✅ PERFORMANCE: Single aggregation replaces find + 3 populates (4 → 1 round-trip)
     // Note: findAll does NOT populate merchantId — preserving this behavior
     // buildQuery scopes a CONSUMER to their own orders.
-    const projectStage = this.listProjection(userRole === UserRole.CONSUMER);
+    const projectStage = this.listProjection(userRole);
 
     // $sort/$skip/$limit BEFORE $lookup — lookups only run on the page slice,
     // not on every matching document (25x fewer lookups on large result sets).
@@ -1048,17 +1048,25 @@ export class OrdersService {
   }
 
   /**
-   * The list views' projection. A list of a customer's OWN orders also carries
-   * each delivery order's code as `deliveryCode` (orders/utils/consumer-order-view.ts);
-   * `pickupDetails.pickupCode` is never projected.
+   * The list views' projection, by who reads the list (`buildQuery` has already
+   * scoped the rows to them):
+   * - a customer: each delivery order's code as `deliveryCode`
+   *   (orders/utils/consumer-order-view.ts), never `pickupDetails.pickupCode`;
+   * - a merchant (their own orders) and an admin: `pickupDetails.pickupCode`,
+   *   which the merchant's order card shows so the code is one glance away at
+   *   the counter, as it already is on the order detail;
+   * - a location manager: no code. Their list is not scoped to their
+   *   establishment yet, so a code here would reach orders they do not handle.
    */
-  private listProjection(ownCustomerOrders: boolean): PipelineStage.Project['$project'] {
+  private listProjection(viewerRole?: UserRole): PipelineStage.Project['$project'] {
     const projectStage: PipelineStage.Project['$project'] = {};
     for (const field of ORDER_LIST_FIELDS.split(' ')) {
       projectStage[field] = 1;
     }
-    if (ownCustomerOrders) {
+    if (viewerRole === UserRole.CONSUMER) {
       projectStage['deliveryCode'] = DELIVERY_CODE_PROJECTION;
+    } else if (viewerRole === UserRole.MERCHANT || viewerRole === UserRole.ADMIN) {
+      projectStage['pickupDetails.pickupCode'] = 1;
     }
     return projectStage;
   }
@@ -1199,7 +1207,7 @@ export class OrdersService {
     }
 
     // Scoped to the customer above: every row is their own order.
-    const projectStage = this.listProjection(true);
+    const projectStage = this.listProjection(UserRole.CONSUMER);
 
     const pipeline: PipelineStage[] = [
       { $match: query },
