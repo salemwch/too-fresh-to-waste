@@ -137,7 +137,14 @@ interface PrivacyOrderRecord {
   createdAt?: Date;
   confirmedAt?: Date;
   pickedUpAt?: Date;
+  deliveredAt?: Date;
   cancelledAt?: Date;
+}
+
+/** A pickup completes at `pickedUpAt`, a delivery at `deliveredAt`; an open order at neither. */
+function completedAtField(order: PrivacyOrderRecord): { completedAt?: Date } {
+  const at = order.pickedUpAt ?? order.deliveredAt;
+  return at !== undefined ? { completedAt: at } : {};
 }
 
 interface PrivacyFavoriteRecord {
@@ -767,6 +774,7 @@ export class PrivacyComplianceService {
           createdAt: 1,
           confirmedAt: 1,
           pickedUpAt: 1,
+          deliveredAt: 1,
           cancelledAt: 1,
         })
         .sort({ createdAt: -1 })
@@ -794,7 +802,7 @@ export class PrivacyComplianceService {
         ...(order.customerNotes !== undefined ? { customerNotes: order.customerNotes } : {}),
         ...(order.createdAt !== undefined ? { orderDate: order.createdAt } : {}),
         ...(order.confirmedAt !== undefined ? { confirmedAt: order.confirmedAt } : {}),
-        ...(order.pickedUpAt !== undefined ? { completedAt: order.pickedUpAt } : {}),
+        ...completedAtField(order),
         ...(order.cancelledAt !== undefined ? { cancelledAt: order.cancelledAt } : {}),
       }));
     } catch (error) {
