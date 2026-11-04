@@ -252,16 +252,19 @@ export const driverService = {
   /**
    * out_for_delivery → delivered. Terminal success state.
    *
-   * `collectedCash` is what the driver confirms the customer paid at the door
-   * (0 for an online-paid order). The backend records it against the driver's
-   * cash; omitting it is recorded as an unconfirmed collection and flagged.
+   * `deliveryCode` is the customer's code, typed by the driver at the door
+   * (4 digits, or 6 for an order placed before the change). The right code
+   * marks the order delivered and records the full amount due as collected
+   * (a driver always collects the whole amount; no cash figure is sent).
+   * A wrong code is refused with 400 DELIVERY_CODE_INVALID and counted; five
+   * lock the order (403 DELIVERY_LOCKED) until support unlocks it.
    */
-  async markDelivered(orderId: string, collectedCash: number): Promise<DriverAvailableOrder> {
+  async markDelivered(orderId: string, deliveryCode: string): Promise<DriverAvailableOrder> {
     Logger.debug('[driverService] Marking order as delivered', { orderId });
 
     const response = await apiClient.post<BackendApiResponse<DriverAvailableOrder>>(
       `/drivers/orders/${orderId}/deliver`,
-      { collectedCash },
+      { deliveryCode },
     );
     return unwrapBackendResponse<DriverAvailableOrder>(response, 'markDelivered');
   },

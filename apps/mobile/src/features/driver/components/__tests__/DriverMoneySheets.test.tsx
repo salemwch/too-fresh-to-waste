@@ -1,10 +1,10 @@
 /**
- * The two sheets that send money-bearing input to the backend.
+ * The sheet that sends money-bearing input to the backend.
  *
- * ConfirmCashSheet decides the `collectedCash` recorded against the driver;
  * ReportProblemSheet decides `deliveryFailure`. Each case is a real way a
- * driver can fill them in, asserted on what reaches `onConfirm` / `onSubmit` -
- * the value that becomes a ledger row.
+ * driver can fill it in, asserted on what reaches `onSubmit` - the value that
+ * becomes a ledger row. (The cash sheet is gone: a driver always collects the
+ * full amount, and the customer's code alone marks the order delivered.)
  */
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
@@ -16,87 +16,7 @@ import en from '@/i18n/locales/en.json';
 /** English copy, so a missing key fails here instead of rendering its path. */
 const d = en.driver;
 
-import { ConfirmCashSheet } from '../ConfirmCashSheet';
 import { ReportProblemSheet } from '../ReportProblemSheet';
-
-describe('ConfirmCashSheet', () => {
-  const renderSheet = (over: Partial<React.ComponentProps<typeof ConfirmCashSheet>> = {}) => {
-    const onConfirm = jest.fn();
-    render(
-      <ThemeProvider>
-        <ConfirmCashSheet
-          visible
-          expected={14}
-          paidOnline={false}
-          isSubmitting={false}
-          onClose={jest.fn()}
-          onConfirm={onConfirm}
-          {...over}
-        />
-      </ThemeProvider>,
-    );
-    return { onConfirm };
-  };
-
-  const input = () => screen.getByDisplayValue(/\d/);
-  const confirm = () => screen.getByText(d.confirmDelivery);
-
-  it('starts at the frozen expected amount and confirms it as a number', () => {
-    const { onConfirm } = renderSheet();
-
-    expect(input().props['value']).toBe('14.000');
-    fireEvent.press(confirm());
-
-    expect(onConfirm).toHaveBeenCalledWith(14);
-  });
-
-  it('reads a French comma amount', () => {
-    const { onConfirm } = renderSheet();
-
-    fireEvent.changeText(input(), '14,000');
-    fireEvent.press(confirm());
-
-    expect(onConfirm).toHaveBeenCalledWith(14);
-  });
-
-  it('allows a short collection but says it will be reviewed', () => {
-    const { onConfirm } = renderSheet();
-
-    fireEvent.changeText(input(), '12');
-
-    expect(screen.getByText(/less than expected/)).toBeTruthy();
-    fireEvent.press(confirm());
-    expect(onConfirm).toHaveBeenCalledWith(12);
-  });
-
-  it('blocks more than the customer owes - the change goes back, not into the ledger', () => {
-    const { onConfirm } = renderSheet();
-
-    fireEvent.changeText(input(), '20');
-    fireEvent.press(confirm());
-
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.getByText(/more than the customer owes/)).toBeTruthy();
-  });
-
-  it.each(['', 'abc', '14.5.1'])('blocks an unreadable amount %p', text => {
-    const { onConfirm } = renderSheet();
-
-    fireEvent.changeText(input(), text);
-    fireEvent.press(confirm());
-
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
-  it('collects nothing on an online-paid order and confirms 0', () => {
-    const { onConfirm } = renderSheet({ paidOnline: true, expected: 0 });
-
-    expect(screen.getByText(d.confirmOnlineBody)).toBeTruthy();
-    fireEvent.press(confirm());
-
-    expect(onConfirm).toHaveBeenCalledWith(0);
-  });
-});
 
 describe('ReportProblemSheet', () => {
   const renderSheet = () => {

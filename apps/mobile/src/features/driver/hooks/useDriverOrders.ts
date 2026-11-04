@@ -183,18 +183,18 @@ export function useMarkPickedUp() {
   });
 }
 
-/** Complete the delivery, with the cash the driver confirms: out_for_delivery → delivered. */
+/** Complete the delivery with the customer's code: out_for_delivery → delivered. */
 export function useMarkDelivered() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({
       orderId,
-      collectedCash,
+      deliveryCode,
     }: {
       orderId: string;
-      collectedCash: number;
-    }): Promise<DriverAvailableOrder> => driverService.markDelivered(orderId, collectedCash),
+      deliveryCode: string;
+    }): Promise<DriverAvailableOrder> => driverService.markDelivered(orderId, deliveryCode),
 
     onSuccess: () => {
       queryClient.setQueryData(driverOrdersKeys.active(), null);

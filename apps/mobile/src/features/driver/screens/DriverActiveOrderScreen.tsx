@@ -3,7 +3,7 @@
  * The driver's in-flight delivery, in two stages:
  *
  *   driver_assigned   → heading to the store. Primary action: "Confirm Pickup".
- *   out_for_delivery  → carrying the food. Primary action: "Mark as Delivered".
+ *   out_for_delivery  → carrying the food. The customer's code, then "Delivered".
  *
  * Data flow:
  *   useActiveOrder() is the source of truth — it survives an app restart. The
@@ -16,8 +16,11 @@
  *   - "Confirm Pickup" → driver_assigned → out_for_delivery. The backend freezes
  *     the money instruction (`driverInstruction`) and the app shows it at
  *     once: "Pay the merchant x TND" from the TFTW float.
- *   - "Mark as Delivered" → ConfirmCashSheet (the driver confirms what the
- *     customer paid) → out_for_delivery → delivered, resets to DriverOrdersList
+ *   - The customer's code, typed on this screen, then "Delivered" →
+ *     out_for_delivery → delivered, resets to DriverOrdersList. The right code
+ *     is the proof the food reached the customer; a driver always collects the
+ *     full amount, so no cash figure is asked (owner rule 2026-11-04). A wrong
+ *     or locked code shows under the field, translated.
  *   - Before pickup: "Unassign" → returns the order to the pool.
  *     After pickup: "Report a problem" → ReportProblemSheet. A collected order
  *     cannot go back to the pool: the merchant has been paid from the float.
@@ -37,6 +40,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 
 import { shouldStackAtFontScale } from '@/design-system/utils/largeFontScale';
@@ -55,8 +59,10 @@ import type {
   DriverActiveOrderRouteProp,
 } from '@/navigation/types';
 
+import { isCompleteHandoverCode } from '@/utils/handoverCode';
+
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
-import { ConfirmCashSheet } from '../components/ConfirmCashSheet';
+import { DeliveryCodeField } from '../components/DeliveryCodeField';
 import { DeliveryMoneyCard } from '../components/DeliveryMoneyCard';
 import { ReportProblemSheet } from '../components/ReportProblemSheet';
 import {
@@ -66,6 +72,7 @@ import {
   useMarkPickedUp,
   useUnassignOrder,
 } from '../hooks/useDriverOrders';
+import { deliveryErrorKey } from '../utils/deliveryCodeErrors';
 import type { DeliveryFailureReason, DeliveryRecovery } from '../utils/deliveryCash';
 
 // ---------------------------------------------------------------------------
@@ -207,8 +214,13 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   const { mutate: unassign, isPending: isUnassigning } = useUnassignOrder();
   const { mutate: failDelivery, isPending: isReporting } = useFailDelivery();
 
-  const [cashSheetOpen, setCashSheetOpen] = useState(false);
   const [problemSheetOpen, setProblemSheetOpen] = useState(false);
+  // The customer's code, typed at the door, and the last refusal's copy key.
+  const [deliveryCode, setDeliveryCode] = useState('');
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  // The footer grows with the code field and its error; the scroll content
+  // keeps that much room at its end so nothing hides behind it.
+  const [footerHeight, setFooterHeight] = useState(0);
 
   const isBusy = isPickingUp || isDelivering || isUnassigning || isReporting;
 
@@ -221,14 +233,8 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
     order?.paymentControl?.collector === 'PAYMENT_GATEWAY' ||
     order?.paymentDetails?.method === 'online';
 
-  // The frozen figure; the fallbacks only serve an order collected before the
-  // backend froze instructions, and are never computed from prices here.
-  const expectedCash = paidOnline
-    ? 0
-    : (order?.driverInstruction?.collectFromCustomer ??
-      order?.paymentDetails?.amount ??
-      order?.totalAmount ??
-      0);
+  // Four digits, or six for an order placed before the change.
+  const canDeliver = isCompleteHandoverCode(deliveryCode) && !isBusy;
 
   // ---------------------------------------------------------------------------
   // Navigation helpers
@@ -271,25 +277,25 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
     });
   }, [confirmPickup, orderId, t]);
 
-  const openCashSheet = useCallback(() => setCashSheetOpen(true), []);
-  const closeCashSheet = useCallback(() => setCashSheetOpen(false), []);
+  const clearDeliveryError = useCallback(() => setDeliveryError(null), []);
 
-  const handleDeliver = useCallback(
-    (collectedCash: number) => {
-      deliver(
-        { orderId, collectedCash },
-        {
-          onSuccess: () => {
-            setCashSheetOpen(false);
-            resetToList();
-          },
-          onError: () => {
-            Alert.alert(t('driver.deliveryFailedTitle'), t('driver.deliveryFailedBody'));
-          },
-        },
-      );
-    },
-    [deliver, orderId, resetToList, t],
+  const handleDeliver = useCallback(() => {
+    if (!isCompleteHandoverCode(deliveryCode)) return;
+    setDeliveryError(null);
+    deliver(
+      { orderId, deliveryCode },
+      {
+        onSuccess: resetToList,
+        // Under the field, translated: a wrong code, a locked order, or any
+        // other failure. The code stays, so a typo is one digit to fix.
+        onError: error => setDeliveryError(deliveryErrorKey(error)),
+      },
+    );
+  }, [deliver, deliveryCode, orderId, resetToList]);
+
+  const handleFooterLayout = useCallback(
+    (event: LayoutChangeEvent) => setFooterHeight(event.nativeEvent.layout.height),
+    [],
   );
 
   const openProblemSheet = useCallback(() => setProblemSheetOpen(true), []);
@@ -557,31 +563,41 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
           </View>
         ) : null}
 
-        {/* Spacer for sticky footer */}
-        <View style={{ height: sizing.button.xl * 2 + sp.xl }} />
+        {/* Spacer for the sticky footer: its measured height once laid out */}
+        <View style={{ height: Math.max(footerHeight, sizing.button.xl * 2 + sp.xl) }} />
       </ScrollView>
 
       {/* ── Sticky footer — one primary action per stage ── */}
-      <View style={styles.footer}>
+      <View style={styles.footer} onLayout={handleFooterLayout}>
         {hasCollected ? (
-          <TouchableOpacity
-            style={[styles.deliverButton, isBusy && styles.buttonDisabled]}
-            onPress={openCashSheet}
-            disabled={isBusy}
-            activeOpacity={0.85}
-            accessibilityRole='button'
-            accessibilityLabel={t('driver.a11yMarkDelivered')}
-            accessibilityHint={t('driver.a11yMarkDeliveredHint')}
-            accessibilityState={{ disabled: isBusy }}
-          >
-            {isDelivering ? (
-              <ActivityIndicator color={WHITE} />
-            ) : (
-              <Text variant='button' style={styles.deliverText}>
-                {t('driver.markDelivered')}
-              </Text>
-            )}
-          </TouchableOpacity>
+          <>
+            {/* The customer's code, then "Delivered" under it: no sheet. */}
+            <DeliveryCodeField
+              value={deliveryCode}
+              onChangeCode={setDeliveryCode}
+              errorKey={deliveryError}
+              onClearError={clearDeliveryError}
+              editable={!isBusy}
+            />
+            <TouchableOpacity
+              style={[styles.deliverButton, !canDeliver && styles.buttonDisabled]}
+              onPress={handleDeliver}
+              disabled={!canDeliver}
+              activeOpacity={0.85}
+              accessibilityRole='button'
+              accessibilityLabel={t('driver.a11yMarkDelivered')}
+              accessibilityHint={t('driver.a11yMarkDeliveredHint')}
+              accessibilityState={{ disabled: !canDeliver }}
+            >
+              {isDelivering ? (
+                <ActivityIndicator color={WHITE} />
+              ) : (
+                <Text variant='button' style={styles.deliverText}>
+                  {t('driver.markDelivered')}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </>
         ) : (
           <TouchableOpacity
             style={[styles.pickupButton, isBusy && styles.buttonDisabled]}
@@ -640,14 +656,6 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
         )}
       </View>
 
-      <ConfirmCashSheet
-        visible={cashSheetOpen}
-        expected={expectedCash}
-        paidOnline={paidOnline}
-        isSubmitting={isDelivering}
-        onClose={closeCashSheet}
-        onConfirm={handleDeliver}
-      />
       <ReportProblemSheet
         visible={problemSheetOpen}
         isSubmitting={isReporting}

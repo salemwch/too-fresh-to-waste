@@ -5457,13 +5457,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -5471,7 +5503,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -5479,7 +5511,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -5867,13 +5899,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -5881,7 +5945,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -5889,7 +5953,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -6277,13 +6341,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -6291,7 +6387,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -6299,7 +6395,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -6687,13 +6783,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -6701,7 +6829,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -6709,7 +6837,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -7097,13 +7225,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -7111,7 +7271,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -7119,7 +7279,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -7507,13 +7667,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -7521,7 +7713,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -7529,7 +7721,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -7917,13 +8109,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -7931,7 +8155,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -7939,7 +8163,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -8327,13 +8551,45 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -8341,7 +8597,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -8349,7 +8605,7 @@ exports[`DriverActiveOrderScreen collected, cash to collect - money card money-c
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -8657,13 +8913,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -8671,7 +8959,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -8679,7 +8967,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -8987,13 +9275,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9001,7 +9321,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -9009,7 +9329,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9317,13 +9637,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9331,7 +9683,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -9339,7 +9691,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9647,13 +9999,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9661,7 +10045,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -9669,7 +10053,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9977,13 +10361,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -9991,7 +10407,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -9999,7 +10415,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -10307,13 +10723,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -10321,7 +10769,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -10329,7 +10777,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -10637,13 +11085,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -10651,7 +11131,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -10659,7 +11139,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -10967,13 +11447,45 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -10981,7 +11493,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -10989,7 +11501,7 @@ exports[`DriverActiveOrderScreen collected, en route to the customer out-for-del
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -11377,13 +11889,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -11391,7 +11935,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -11399,7 +11943,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -11787,13 +12331,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -11801,7 +12377,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -11809,7 +12385,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -12197,13 +12773,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -12211,7 +12819,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -12219,7 +12827,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -12607,13 +13215,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -12621,7 +13261,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -12629,7 +13269,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -13017,13 +13657,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#BDBDBD",
+    "backgroundColor": "#2C2C2C",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#EEEEEE",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#81C784",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -13031,7 +13703,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -13039,7 +13711,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -13427,13 +14099,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -13441,7 +14145,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -13449,7 +14153,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -13837,13 +14541,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -13851,7 +14587,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -13859,7 +14595,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
@@ -14247,13 +14983,45 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "padding": 16,
     "paddingBottom": 24,
   },
-  "View[0]/View[1]/View[0]": {
+  "View[0]/View[1]/View[0]/TextInput[2]": {
+    "@placeholderTextColor": "#616161",
+    "backgroundColor": "#F5F5F5",
+    "borderColor": "#757575",
+    "borderRadius": 12,
+    "borderWidth": 1.5,
+    "color": "#424242",
+    "fontSize": 28,
+    "fontWeight": "700",
+    "letterSpacing": 8,
+    "lineHeight": 36,
+    "minHeight": 56,
+    "paddingVertical": 0,
+  },
+  "View[0]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 12,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 18,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginBottom": 8,
+    "marginTop": 2,
+    "textAlign": "left",
+  },
+  "View[0]/View[1]/View[1]": {
     "backgroundColor": "#2E7D32",
     "borderRadius": 12,
     "height": 56,
-    "opacity": 1,
+    "opacity": 0.55,
   },
-  "View[0]/View[1]/View[0]/Text[0]": {
+  "View[0]/View[1]/View[1]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "600",
@@ -14261,7 +15029,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "lineHeight": 20,
     "textAlign": "left",
   },
-  "View[0]/View[1]/View[1]": {
+  "View[0]/View[1]/View[2]": {
     "backgroundColor": "#FFEBEE",
     "borderColor": "#D32F2F",
     "borderRadius": 12,
@@ -14269,7 +15037,7 @@ exports[`DriverActiveOrderScreen collected, paid online - money card money-onlin
     "height": 48,
     "opacity": 1,
   },
-  "View[0]/View[1]/View[1]/Text[0]": {
+  "View[0]/View[1]/View[2]/Text[0]": {
     "color": "#D32F2F",
     "fontSize": 14,
     "fontWeight": "600",
