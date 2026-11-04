@@ -496,40 +496,56 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       'the owner': { user: OWNER, view: 'shop' },
       'another owner': { user: as(otherOwner, UserRole.MERCHANT), view: 'shop' },
       'an admin': { user: as(new Types.ObjectId(), UserRole.ADMIN), view: 'full' },
+      /** The order's own customer: never the pickup code, their delivery code instead. */
+      'the customer': { user: as(customer, UserRole.CONSUMER), view: 'customer' },
     } as const;
     type ActorName = keyof typeof ACTORS;
+    type View = (typeof ACTORS)[ActorName]['view'];
 
-    /** `ok`: allowed and done; `403`: refused; `200-nothing`: answered, nothing written. */
-    type Outcome = 'ok' | 403 | '200-nothing';
+    /**
+     * `ok`: allowed and done; `refused`: 403 with the route's own refusal;
+     * `role`: 403 from the route's RolesGuard; `200-nothing`: answered, nothing written.
+     */
+    type Outcome = 'ok' | 'refused' | 'role' | '200-nothing';
     interface Route {
       method: 'GET' | 'PATCH';
       path: string;
       body?: unknown;
       outcomes: Record<ActorName, Outcome>;
+      /** The error code of a `refused` answer. */
+      refusal: string;
       /** What an allowed call must have done, read back from the database or the reply. */
-      tookEffect: (reply: Reply) => Promise<void>;
+      tookEffect: (reply: Reply, view: View) => Promise<void>;
     }
 
     const READ_OUTCOMES: Record<ActorName, Outcome> = {
       'the manager of Sousse': 'ok',
-      'the manager of Monastir (same owner)': 403,
-      'a manager with no assignment': 403,
+      'the manager of Monastir (same owner)': 'refused',
+      'a manager with no assignment': 'refused',
       'the owner': 'ok',
-      'another owner': 403,
+      'another owner': 'refused',
       'an admin': 'ok',
+      'the customer': 'ok',
     };
+    /** The pickup code a receipt or QR answer must carry for `view`: none for the customer. */
+    const codeFor = (view: View): string | undefined =>
+      view === 'customer' ? undefined : target.code;
 
     const ROUTES: Record<string, Route> = {
       'GET /orders/:id': {
         method: 'GET',
         path: `/orders/${id}`,
         outcomes: READ_OUTCOMES,
-        tookEffect: async reply => {
+        refusal: 'ACCESS_DENIED',
+        tookEffect: async (reply, view) => {
           const data = reply.body['data'] as Record<string, unknown>;
           expect(data['_id']).toBe(id);
           expect((data['pickupDetails'] as Record<string, unknown>)['pickupCode']).toBe(
-            target.code,
+            codeFor(view),
           );
+          if (view === 'customer') {
+            expect(data['deliveryCode']).toBe(target.code);
+          }
           await Promise.resolve();
         },
       },
@@ -537,10 +553,11 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         method: 'GET',
         path: `/orders/${id}/receipt`,
         outcomes: READ_OUTCOMES,
-        tookEffect: async reply => {
+        refusal: 'ACCESS_DENIED',
+        tookEffect: async (reply, view) => {
           const data = reply.body['data'] as Record<string, unknown>;
           expect(data['orderNumber']).toBe(`ORD-${id.slice(-8)}`);
-          expect(data['pickupCode']).toBe(target.code);
+          expect(data['pickupCode']).toBe(codeFor(view));
           await Promise.resolve();
         },
       },
@@ -548,10 +565,11 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         method: 'GET',
         path: `/orders/${id}/qr-code`,
         outcomes: READ_OUTCOMES,
-        tookEffect: async reply => {
+        refusal: 'ACCESS_DENIED',
+        tookEffect: async (reply, view) => {
           const data = reply.body['data'] as Record<string, unknown>;
           expect(data['qrCode']).toBe(`QR-${id}`);
-          expect(data['pickupCode']).toBe(target.code);
+          expect(data['pickupCode']).toBe(codeFor(view));
           await Promise.resolve();
         },
       },
@@ -560,6 +578,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         path: `/orders/${id}/cancel`,
         body: { reason: 'Plus de stock' },
         outcomes: READ_OUTCOMES,
+        refusal: 'ACCESS_DENIED',
         tookEffect: async reply => {
           expect((reply.body['data'] as Record<string, unknown>)['status']).toBe(
             OrderStatus.CANCELLED,
@@ -572,8 +591,9 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
         method: 'PATCH',
         path: `/orders/${id}/approve-pickup-extension`,
         body: { approved: true },
-        // The route admits merchants and managers only (RolesGuard): an admin is refused there.
-        outcomes: { ...READ_OUTCOMES, 'an admin': 403 },
+        // The route admits merchants and managers only (RolesGuard).
+        outcomes: { ...READ_OUTCOMES, 'an admin': 'role', 'the customer': 'role' },
+        refusal: 'ORDER_NOT_YOURS',
         tookEffect: async () => {
           const doc = await stored();
           const request = doc['pickupExtensionRequest'] as { approved: unknown; newDate: Date };
@@ -593,8 +613,10 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
           ...READ_OUTCOMES,
           'the manager of Monastir (same owner)': '200-nothing',
           'another owner': '200-nothing',
-          'an admin': 403,
+          'an admin': 'role',
+          'the customer': 'role',
         },
+        refusal: 'ORDER_NOT_YOURS',
         tookEffect: async reply => {
           expect(reply.body['data']).toMatchObject({ modifiedCount: 1 });
           expect((await stored())['merchantApprovedExpiration']).toBe(true);
@@ -617,7 +639,10 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       const res = await call(route.method, route.path, user, route.body);
 
       if (outcome !== 'ok') {
-        expect(res.status).toBe(outcome === 403 ? 403 : 200);
+        expect(res.status).toBe(outcome === '200-nothing' ? 200 : 403);
+        if (outcome === 'refused') {
+          expect(res.body['code']).toBe(route.refusal);
+        }
         expect(await stored()).toEqual(before);
         expect(await reservedStock()).toBe(stockBefore);
         expect(res.text).not.toContain(`"${target.code}"`);
@@ -625,7 +650,10 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       }
 
       expect(res.status).toBe(200);
-      await route.tookEffect(res);
+      await route.tookEffect(res, view);
+      if (view === 'customer') {
+        return;
+      }
       // Never the customer's view: no deliveryCode, whoever asks from the shop side.
       expect(res.text).not.toContain('deliveryCode');
       // approve-pickup-extension answers a bare message: no order in `data`.
