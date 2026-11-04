@@ -14,13 +14,19 @@ POOL -> accept -> DRIVER_ASSIGNED -> pickup -> OUT_FOR_DELIVERY -> deliver -> DE
                                                         └────────-> fail    -> CANCELLED (+ deliveryFailure)
 ```
 
-| Route (driver)                    | Service                              | Money effect (one transaction)                                                                     |
-| --------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `POST drivers/orders/:id/accept`  | `DriversService.acceptOrder`         | none                                                                                               |
-| `POST drivers/orders/:id/pickup`  | `DriverCashService.onMerchantPickup` | commission decided (NORMAL / SETTLEMENT); `driverInstruction` frozen; merchant paid from the float |
-| `POST drivers/orders/:id/deliver` | `DriverCashService.onDelivered`      | `collectedCash` recorded; online payment HELD -> EARNED; no merchant payout (already paid)         |
-| `POST drivers/orders/:id/fail`    | `DriverCashService.onFailed`         | `deliveryFailure` required; sale undone only when the food goes back to the merchant               |
-| `GET drivers/cash`                | `DriversService.getCashSummary`      | read-only: float, owed by / to the driver                                                          |
+| Route (driver)                    | Service                              | Money effect (one transaction)                                                                                         |
+| --------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `POST drivers/orders/:id/accept`  | `DriversService.acceptOrder`         | none                                                                                                                   |
+| `POST drivers/orders/:id/pickup`  | `DriverCashService.onMerchantPickup` | commission decided (NORMAL / SETTLEMENT); `driverInstruction` frozen; merchant paid from the float                     |
+| `POST drivers/orders/:id/deliver` | `DriverCashService.onDelivered`      | body `{ deliveryCode }`: the customer's code; full amount due recorded, cash order PAID; online payment HELD -> EARNED |
+| `POST drivers/orders/:id/fail`    | `DriverCashService.onFailed`         | `deliveryFailure` required; sale undone only when the food goes back to the merchant                                   |
+| `GET drivers/cash`                | `DriversService.getCashSummary`      | read-only: float, owed by / to the driver                                                                              |
+
+The driver types the code the customer shows at the door. A wrong code answers
+400 `DELIVERY_CODE_INVALID` and counts one attempt; five lock the order (403
+`DELIVERY_LOCKED`, the same lock as the pickup code's, support unlocks it). No
+driver response carries `pickupDetails.pickupCode` or `qrCode`
+(`DriverOrderViewInterceptor`).
 
 `driverInstruction` (`payMerchant`, `collectFromCustomer`, `driverKeeps`) is
 computed by the backend at pickup and never recalculated. The driver app shows

@@ -153,6 +153,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DRIVER_MERCHANT_FAULT_RETURN: 'إذا كان التاجر مخطئًا، أعد الطعام إليه واسترجع المبلغ.',
   DRIVER_ALREADY_COLLECTED:
     'لقد استلمت هذا الطلب ودفعت ثمنه بالفعل. أبلغ عن مشكلة بدلًا من ذلك حتى يُحتسب الطعام والمال.',
+  DELIVERY_CODE_INVALID: 'هذا الرمز غير صحيح. اطلب من الزبون الرمز الظاهر في طلبه.',
+  DELIVERY_LOCKED: 'تم قفل هذا التوصيل بعد رموز خاطئة كثيرة. تواصل مع الدعم لفتحه.',
   DRIVER_OFFLINE: 'فعّل وضع الاتصال لقبول الطلبات.',
   DOCUMENT_ID_REQUIRED: 'حدد المستند الإضافي المقصود.',
   DOCUMENT_TYPE_INVALID: 'نوع المستند هذا غير صالح.',

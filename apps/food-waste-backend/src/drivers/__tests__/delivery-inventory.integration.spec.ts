@@ -201,8 +201,13 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
     return placed;
   };
 
-  const deliver = async (p: Placed, cash?: number): Promise<OrderDocument> => {
-    const order = await driverCash.onDelivered(p.orderId.toString(), p.driverId.toString(), cash);
+  /** The driver types the customer's code (the seeded pickup code) at the door. */
+  const deliver = async (p: Placed): Promise<OrderDocument> => {
+    const order = await driverCash.onDelivered(
+      p.orderId.toString(),
+      p.driverId.toString(),
+      p.orderId.toString().slice(-6),
+    );
     return order;
   };
 
@@ -351,7 +356,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const offerId = await offer({ reserved: 5, sold: 1 });
       const p = await outForDelivery(offerId, 2);
 
-      await deliver(p, 28);
+      await deliver(p);
 
       expect(await statusOf(p.orderId)).toBe(OrderStatus.DELIVERED);
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 3, soldQuantity: 3 });
@@ -360,9 +365,9 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
     it('a retried delivery is rejected and moves nothing', async () => {
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
-      await deliver(p, 28);
+      await deliver(p);
 
-      await expect(deliver(p, 28)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(deliver(p)).rejects.toBeInstanceOf(NotFoundException);
 
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
     });
@@ -371,7 +376,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
 
-      const results = await Promise.allSettled([deliver(p, 28), deliver(p, 28)]);
+      const results = await Promise.allSettled([deliver(p), deliver(p)]);
 
       expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
@@ -382,8 +387,8 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const a = await outForDelivery(offerId, 1);
       const b = await outForDelivery(offerId, 2);
 
-      await deliver(a, 16);
-      await deliver(b, 28);
+      await deliver(a);
+      await deliver(b);
 
       // The figure admin category sales, sell-through and totalSoldBags sum.
       const totals = await offerModel.aggregate<{ sold: number }>([
@@ -475,10 +480,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
 
-      const [delivered] = await Promise.allSettled([
-        deliver(p, 28),
-        fail(p, 'RETURNED_TO_MERCHANT'),
-      ]);
+      const [delivered] = await Promise.allSettled([deliver(p), fail(p, 'RETURNED_TO_MERCHANT')]);
 
       const after = await stock(offerId);
       expect(after.reservedQuantity).toBe(0);
@@ -496,18 +498,20 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const offerId = await offer({ reserved: 'n/a' }); // $inc on a string fails
       const p = await outForDelivery(offerId, 2);
 
-      await expect(deliver(p, 28)).rejects.toThrow(/non-numeric/);
+      await expect(deliver(p)).rejects.toThrow(/non-numeric/);
 
       expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
       expect((await cashModel.findOne({ orderId: p.orderId }).lean())?.status).toBe('EXPECTED');
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 'n/a', soldQuantity: 0 });
     });
 
-    it('a failure after the stock moved (cash claimed on an online order) undoes the stock too', async () => {
+    it('a failure after the stock moved (a cash record that cannot be closed) undoes the stock too', async () => {
       const offerId = await offer({ reserved: 2 });
-      const p = await outForDelivery(offerId, 2, 'online');
+      const p = await outForDelivery(offerId, 2);
+      // An inconsistent record: an online one that still expects cash.
+      await cashModel.updateOne({ orderId: p.orderId }, { $set: { paymentMethod: 'online' } });
 
-      await expect(deliver(p, 28)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(deliver(p)).rejects.toBeInstanceOf(BadRequestException);
 
       expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2, soldQuantity: 0 });
@@ -533,7 +537,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       // Read while still cancellable; by the time it acts, the order is delivered.
       const read = await orderModel.findById(p.orderId).lean();
       await driverCash.onMerchantPickup(p.orderId.toString(), p.driverId.toString());
-      await deliver(p, 28);
+      await deliver(p);
       staleRead = { ...read, merchantId: { _id: p.merchantId }, customerId: { _id: p.customerId } };
 
       await expect(cancelAs(p, UserRole.MERCHANT)).rejects.toBeInstanceOf(BadRequestException);
@@ -546,10 +550,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
 
-      const [delivered] = await Promise.allSettled([
-        deliver(p, 28),
-        cancelAs(p, UserRole.MERCHANT),
-      ]);
+      const [delivered] = await Promise.allSettled([deliver(p), cancelAs(p, UserRole.MERCHANT)]);
 
       const after = await stock(offerId);
       expect(after.reservedQuantity).toBe(0);
@@ -595,7 +596,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2 });
 
       // ...so the late delivery still completes, and counts as sold.
-      await deliver(p, 28);
+      await deliver(p);
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
     });
 
@@ -618,7 +619,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
     it('releases nothing for an order delivered after the cron listed it', async () => {
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
-      await deliver(p, 28);
+      await deliver(p);
       // The cron's find ran before the delivery: it hands back the stale id.
       const find = jest.spyOn(orderModel, 'find').mockReturnValueOnce({
         select: () => ({

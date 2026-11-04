@@ -290,17 +290,17 @@ export class DriversService {
   /**
    * OUT_FOR_DELIVERY → DELIVERED. Terminal success state.
    *
-   * `collectedCash` is what the driver confirms the customer paid at the door
-   * (0 for an online-paid order). Recorded in the same transaction as the
-   * status - see DriverCashService.onDelivered.
+   * `deliveryCode` is the code the customer shows the driver at the door; only
+   * the right one delivers. The full amount due is recorded as collected in
+   * the same transaction as the status - see DriverCashService.onDelivered.
    */
   async markDelivered(
     orderId: string,
     driverId: string,
-    collectedCash?: number,
+    deliveryCode: string,
   ): Promise<OrderDocument> {
     this.assertOrderId(orderId);
-    await this.driverCash.onDelivered(orderId, driverId, collectedCash);
+    await this.driverCash.onDelivered(orderId, driverId, deliveryCode);
     const order = await this.populatedOrder(orderId);
 
     await this.cancelDeliveryTimeout(orderId);

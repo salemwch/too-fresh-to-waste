@@ -1,14 +1,29 @@
 import { randomUUID } from 'crypto';
 
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types, isValidObjectId } from 'mongoose';
 
 import { Offer, type OfferDocument } from '../../offers/schemas/offer.schema';
+import {
+  MAX_FAILED_CODE_ATTEMPTS,
+  recordFailedCodeAttempt,
+} from '../../orders/utils/failed-code-attempt.util';
 import { moveReservedToSold, releaseReservation } from '../../orders/utils/offer-inventory.util';
 import { CommissionService } from '../../payments/services/commission.service';
 import { Payment, PaymentDocument, PaymentStatus } from '../../payments/schemas/payment.schema';
-import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import {
+  Order,
+  OrderDocument,
+  OrderStatus,
+  PaymentStatus as OrderPaymentStatus,
+} from '../../orders/schemas/order.schema';
 import {
   DriverCashHandover,
   DriverCashHandoverDocument,
@@ -222,27 +237,76 @@ export class DriverCashService {
     return result;
   }
 
-  // ─── 2. Delivery: record what the customer paid ───────────────────────────
+  // ─── 2. Delivery: the customer's code at the door ─────────────────────────
 
   /**
-   * OUT_FOR_DELIVERY -> DELIVERED, with the cash the driver confirms. An app
-   * that does not send the amount is accepted for compatibility, but the
-   * record says so (`collectionConfirmedByDriver: false`) and reconciliation
-   * flags it - an assumed collection is not money TFTW has.
+   * The answers before the claim, in the order a caller may learn them: an
+   * order that is not this driver's, or not out for delivery, is "not yours"
+   * (another driver learns nothing, and nothing is counted); a locked order is
+   * DELIVERY_LOCKED; a wrong code counts one attempt (five lock the order,
+   * shared with the pickup code) and is DELIVERY_CODE_INVALID.
+   */
+  private async assertDeliveryCode(
+    orderId: string,
+    driverId: string,
+    deliveryCode: string,
+  ): Promise<DeliveryPaymentMethod> {
+    const order = await this.orderModel
+      .findOne({ _id: new Types.ObjectId(orderId), driverId: new Types.ObjectId(driverId) })
+      .select('status pickupLocked pickupDetails.pickupCode paymentControl paymentProvider')
+      .lean<OrderDocument>();
+    if (order?.status !== OrderStatus.OUT_FOR_DELIVERY) {
+      throw new NotFoundException(appError('DRIVER_ORDER_NOT_YOURS'));
+    }
+    if (order.pickupLocked) {
+      throw new ForbiddenException(appError('DELIVERY_LOCKED'));
+    }
+    // Never logged: the code is what proves the customer received the order.
+    if (order.pickupDetails.pickupCode !== deliveryCode) {
+      const counted = await recordFailedCodeAttempt(this.orderModel, orderId);
+      const tally = counted
+        ? ` (${counted.attempts}/${MAX_FAILED_CODE_ATTEMPTS}${counted.locked ? ', locked' : ''})`
+        : '';
+      this.logger.warn(`Wrong delivery code for order ${orderId} by driver ${driverId}${tally}`);
+      throw new BadRequestException(appError('DELIVERY_CODE_INVALID'));
+    }
+    return this.deliveryMethod(order);
+  }
+
+  /**
+   * OUT_FOR_DELIVERY -> DELIVERED, only with the code the customer shows the
+   * driver at the door (owner rule, 2026-11-04). The driver always collects
+   * the full amount due, so the collection is recorded as exactly that,
+   * confirmed; a cash order is PAID in the same order update, as a cash pickup
+   * is in `OrdersService.confirmPickup`.
+   *
+   * The claim's filter holds the code, the lock and the status together, so a
+   * lock or a delivery that lands after the checks above still wins: a second
+   * or concurrent call finds nothing to claim and never sells twice.
    */
   async onDelivered(
     orderId: string,
     driverId: string,
-    collectedCash?: number,
+    deliveryCode: string,
   ): Promise<OrderDocument> {
+    const method = await this.assertDeliveryCode(orderId, driverId, deliveryCode);
+
     const order = await this.inTransaction(async session => {
       const delivered = await this.orderModel.findOneAndUpdate(
         {
           _id: new Types.ObjectId(orderId),
           driverId: new Types.ObjectId(driverId),
           status: OrderStatus.OUT_FOR_DELIVERY,
+          'pickupDetails.pickupCode': deliveryCode,
+          pickupLocked: { $ne: true },
         },
-        { $set: { status: OrderStatus.DELIVERED, deliveredAt: new Date() } },
+        {
+          $set: {
+            status: OrderStatus.DELIVERED,
+            deliveredAt: new Date(),
+            ...(method === 'pay_on_delivery' && { paymentStatus: OrderPaymentStatus.PAID }),
+          },
+        },
         { new: true, session },
       );
       if (!delivered) {
@@ -261,12 +325,13 @@ export class DriverCashService {
         // Picked up before driver cash existed: nothing to reconcile.
         this.logger.warn(`No driver cash record for delivered order ${orderId}`);
       } else {
-        const confirmed = collectedCash !== undefined;
+        // The full amount due, confirmed: a delivered order is the proof the
+        // customer paid it at the door (0 for an online order).
         let resolved;
         try {
           resolved = recordCollection(
             record.toObject() as DeliveryCashFigures,
-            confirmed ? collectedCash : record.expectedCash,
+            record.expectedCash,
           );
         } catch (error) {
           throw new BadRequestException(appError('DRIVER_CASH_MISMATCH'), { cause: error });
@@ -276,7 +341,7 @@ export class DriverCashService {
           {
             $set: {
               collectedCash: resolved.collectedCash,
-              collectionConfirmedByDriver: confirmed,
+              collectionConfirmedByDriver: true,
               shortfall: resolved.shortfall,
               dueToTftw: resolved.dueToTftw,
               outstandingCash: resolved.outstandingCash,

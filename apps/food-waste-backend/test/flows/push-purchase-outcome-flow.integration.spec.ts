@@ -72,6 +72,8 @@ import {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const SLOT = { startTime: '17:00', endTime: '18:00' };
+/** The delivery order's code: the customer shows it, the driver types it at the door. */
+const DOOR_CODE = '4829';
 const AUDIT = {
   adminId: new Types.ObjectId().toHexString(),
   adminEmail: 'admin@toofreshtowaste.com',
@@ -186,7 +188,6 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
       notifyMerchantNewOrder: jest.fn().mockResolvedValue(undefined),
       schedulePickupReminder: jest.fn().mockResolvedValue(undefined),
-      MAX_FAILED_PICKUP_ATTEMPTS: 5,
     });
 
     konnect = Object.create(KonnectOrderService.prototype) as KonnectOrderService;
@@ -422,7 +423,7 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       pickupDetails: {
         timeSlot: SLOT,
         scheduledDate: new Date(),
-        pickupCode: '482913',
+        pickupCode: DOOR_CODE,
         qrCode: `QR-${orderId.toHexString()}`,
       },
       createdAt: new Date(),
@@ -601,10 +602,10 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       const push = await told(s, 10 * MINUTE);
       const { orderId, driverId } = await outForDelivery(s, 'online');
 
-      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), 0);
+      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
       await settle();
       await expect(
-        drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), 0),
+        drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE),
       ).rejects.toThrow();
       await settle();
 
@@ -617,33 +618,34 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       const push = await told(s, 10 * MINUTE);
       const { orderId, driverId } = await outForDelivery(s, 'cash');
 
-      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), 14);
+      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
       await settle();
 
       expect((await outcomeOf(push))['purchasedAt']).toEqual(expect.any(Date));
     });
 
-    it('a cash delivery collected short at the door: not credited (left to the owner)', async () => {
-      // Another order's door record, collected in full and stored first: the
-      // check must read this order's own record, never the first one found.
+    it('a cash delivery reads its own door record, never the first one found', async () => {
+      // Another order's door record, collected short and stored first. A
+      // delivery now always records the full amount (owner rule, 2026-11-04),
+      // so a SHORT record can only be someone else's or a legacy one.
       await cashModel.collection.insertOne({
         orderId: new Types.ObjectId(),
         driverId: new Types.ObjectId(),
-        collectedCash: 14,
-        shortfall: 0,
-        status: 'COLLECTED',
+        collectedCash: 10,
+        shortfall: 4,
+        status: 'SHORT',
       } as never);
       const s = await shopper();
       const push = await told(s, 10 * MINUTE);
       const { orderId, driverId } = await outForDelivery(s, 'cash');
 
-      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), 10);
+      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
       await settle();
 
       expect(await cashModel.findOne({ orderId }).select('status').lean()).toMatchObject({
-        status: 'SHORT',
+        status: 'COLLECTED',
       });
-      expect((await outcomeOf(push))['purchasedAt']).toBeUndefined();
+      expect((await outcomeOf(push))['purchasedAt']).toEqual(expect.any(Date));
     });
 
     it('a completion of an order no push led to: nothing written, nothing counted', async () => {

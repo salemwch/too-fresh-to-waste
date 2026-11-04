@@ -129,6 +129,9 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
     return id;
   };
 
+  /** The code the customer holds; the driver types it at the door. */
+  const codeOf = (orderId: Types.ObjectId): string => orderId.toString().slice(-6);
+
   const balanceOf = async (id: Types.ObjectId) =>
     (await establishmentModel.findById(id).select('commissionDue').lean())?.commissionDue ?? 0;
 
@@ -252,8 +255,8 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
         expect(frozen?.commission).toMatchObject({ model: 'V2', kind });
         expect(await balanceOf(est)).toBe(dueAfter);
 
-        // 2. Delivery with the driver's confirmed amount.
-        await service.onDelivered(orderId.toString(), driverId.toString(), collect);
+        // 2. Delivery with the customer's code: the full amount due, confirmed.
+        await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
 
         const cash = await cashFor(orderId);
         expect(cash).toMatchObject({
@@ -285,11 +288,7 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
         });
 
         await service.onMerchantPickup(orderId.toString(), driverId.toString());
-        await service.onDelivered(
-          orderId.toString(),
-          driverId.toString(),
-          method === 'online' ? 0 : 14,
-        );
+        await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
 
         // A payout here would pay the merchant twice: once in cash from the
         // float, again by transfer.
@@ -308,7 +307,7 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
       });
 
       await service.onMerchantPickup(orderId.toString(), driverId.toString());
-      await service.onDelivered(orderId.toString(), driverId.toString(), 0);
+      await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
 
       const payment = await paymentModel.findOne({ orderId }).lean();
       expect(payment?.status).toBe(PaymentStatus.EARNED);
@@ -372,7 +371,12 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
   });
 
   describe('collection', () => {
-    it('flags an unconfirmed collection from an old app version', async () => {
+    /*
+     * Owner rule (2026-11-04): a driver always collects the full amount due,
+     * and the customer's code at the door is the proof. There is no short or
+     * unconfirmed collection on this path any more.
+     */
+    it('records the full amount due, confirmed, and marks a cash order PAID', async () => {
       const driverId = new Types.ObjectId();
       const est = await establishment(0);
       const orderId = await assignedOrder({
@@ -383,17 +387,23 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
       });
       await service.onMerchantPickup(orderId.toString(), driverId.toString());
 
-      await service.onDelivered(orderId.toString(), driverId.toString());
+      await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
 
       expect(await cashFor(orderId)).toMatchObject({
+        expectedCash: 14,
         collectedCash: 14,
-        collectionConfirmedByDriver: false,
+        collectionConfirmedByDriver: true,
+        shortfall: 0,
+        status: 'COLLECTED',
       });
+      const order = await orderModel.findById(orderId).lean();
+      expect(order?.status).toBe(OrderStatus.DELIVERED);
+      expect(order?.paymentStatus).toBe('paid');
       const report = await service.reconciliation({ driverId: driverId.toString() });
-      expect(report.drivers[0]?.flags).toContain('UNCONFIRMED_COLLECTION');
+      expect(report.drivers[0]?.flags).not.toContain('UNCONFIRMED_COLLECTION');
     });
 
-    it('records a short collection as SHORT and leaves the order delivered', async () => {
+    it('a cash record that cannot be closed rolls the whole step back, PAID included', async () => {
       const driverId = new Types.ObjectId();
       const est = await establishment(0);
       const orderId = await assignedOrder({
@@ -403,32 +413,17 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
         subtotal: 10,
       });
       await service.onMerchantPickup(orderId.toString(), driverId.toString());
-
-      await service.onDelivered(orderId.toString(), driverId.toString(), 12);
-
-      expect(await cashFor(orderId)).toMatchObject({ status: 'SHORT', shortfall: 2 });
-      expect((await orderModel.findById(orderId).lean())?.status).toBe(OrderStatus.DELIVERED);
-    });
-
-    it('refuses cash claimed on an online order, and rolls the whole step back', async () => {
-      const driverId = new Types.ObjectId();
-      const est = await establishment(0);
-      const orderId = await assignedOrder({
-        driverId,
-        establishmentId: est,
-        method: 'online',
-        subtotal: 10,
-      });
-      await service.onMerchantPickup(orderId.toString(), driverId.toString());
+      // An inconsistent record: an online one that still expects cash.
+      await cashModel.updateOne({ orderId }, { $set: { paymentMethod: 'online' } });
 
       await expect(
-        service.onDelivered(orderId.toString(), driverId.toString(), 14),
-      ).rejects.toThrow();
+        service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId)),
+      ).rejects.toMatchObject({ response: { code: 'DRIVER_CASH_MISMATCH' } });
 
       // The status claim was in the same transaction: still out for delivery.
-      expect((await orderModel.findById(orderId).lean())?.status).toBe(
-        OrderStatus.OUT_FOR_DELIVERY,
-      );
+      const order = await orderModel.findById(orderId).lean();
+      expect(order?.status).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      expect(order?.paymentStatus).not.toBe('paid');
       expect(await cashFor(orderId)).toMatchObject({ status: 'EXPECTED', collectedCash: null });
     });
   });
@@ -560,9 +555,9 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
 
       // COD NORMAL (+0.80), COD SETTLEMENT (+5.80), online NORMAL (-13.20).
       const flows = [
-        { method: 'pay_on_delivery' as const, due: 0, collect: 14 },
-        { method: 'pay_on_delivery' as const, due: 5, collect: 14 },
-        { method: 'online' as const, due: 0, collect: 0 },
+        { method: 'pay_on_delivery' as const, due: 0 },
+        { method: 'pay_on_delivery' as const, due: 5 },
+        { method: 'online' as const, due: 0 },
       ];
       for (const flow of flows) {
         const est = await establishment(flow.due);
@@ -573,7 +568,7 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
           subtotal: 10,
         });
         await service.onMerchantPickup(orderId.toString(), d);
-        await service.onDelivered(orderId.toString(), d, flow.collect);
+        await service.onDelivered(orderId.toString(), d, codeOf(orderId));
       }
 
       const before = await service.reconciliation({ driverId: d });
@@ -615,7 +610,7 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
         subtotal: 10,
       });
       await service.onMerchantPickup(orderId.toString(), driverId.toString());
-      await service.onDelivered(orderId.toString(), driverId.toString(), 14);
+      await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
 
       const batch = await service.recordHandover({
         driverId: driverId.toString(),
@@ -675,7 +670,7 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
         subtotal: 10,
       });
       await service.onMerchantPickup(orderId.toString(), driverId.toString());
-      await service.onDelivered(orderId.toString(), driverId.toString(), 14);
+      await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
 
       await Promise.allSettled([
         service.recordHandover({

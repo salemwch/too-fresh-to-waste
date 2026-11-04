@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 
 import { UserRole } from '@foodwaste/shared';
@@ -19,6 +20,7 @@ import { GetUser } from '../common/decorators/get-user.decorator';
 import { DriversService } from './drivers.service';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { FailDeliveryDto, MarkDeliveredDto } from './dto/driver-cash.dto';
+import { DriverOrderViewInterceptor } from './interceptors/driver-order-view.interceptor';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { UnassignOrderDto } from './dto/unassign-order.dto';
 import { UpdateDriverLocationDto } from './dto/update-driver-location.dto';
@@ -28,6 +30,9 @@ import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 @Controller('drivers')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.DRIVER)
+// No response leaves with an order's pickup code or QR code: the driver types
+// the customer's code at the door, so he must never be able to read it.
+@UseInterceptors(DriverOrderViewInterceptor)
 export class DriversController {
   constructor(private readonly driversService: DriversService) {}
 
@@ -108,7 +113,7 @@ export class DriversController {
     @GetUser('id') driverId: string,
     @Body() dto: MarkDeliveredDto,
   ) {
-    const result = await this.driversService.markDelivered(orderId, driverId, dto.collectedCash);
+    const result = await this.driversService.markDelivered(orderId, driverId, dto.deliveryCode);
     return result;
   }
 
