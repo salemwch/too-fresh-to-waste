@@ -8,7 +8,7 @@ import {
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
 import {
-  resolveRequiredEstablishmentScope,
+  resolveLocationManagerPoint,
   type EstablishmentScopeCaller,
 } from '../../establishments/utils/establishment-scope.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
@@ -179,24 +179,18 @@ export class MerchantCommissionService {
 
   /**
    * The one point a location manager's money routes read
-   * (`resolveRequiredEstablishmentScope`): their assignment, a 403 without
-   * one or for a request naming another point.
+   * (`resolveLocationManagerPoint`): their assignment, a 403 without one or
+   * for a request naming another point.
    */
   async managerPoint(
     caller: EstablishmentScopeCaller,
     requestedEstablishmentId?: string,
   ): Promise<string> {
-    const scope = await resolveRequiredEstablishmentScope(
+    const point = await resolveLocationManagerPoint(
       this.establishmentModel,
       caller,
       requestedEstablishmentId,
     );
-    const [point] = scope ?? [];
-    // Unreachable for a location manager: their scope is never "every
-    // establishment" and never empty past the call above.
-    if (point === undefined) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
     return point;
   }
 

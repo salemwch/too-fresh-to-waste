@@ -128,6 +128,30 @@ export async function resolveRequiredEstablishmentScope(
 }
 
 /**
+ * The one point a location manager works on, for a route that answers for a
+ * single establishment: their assignment, or 403 without one or for a
+ * request naming another point (`resolveRequiredEstablishmentScope`).
+ */
+export async function resolveLocationManagerPoint(
+  establishmentModel: Model<EstablishmentDocument>,
+  caller: EstablishmentScopeCaller,
+  requestedEstablishmentId?: string,
+): Promise<string> {
+  const scope = await resolveRequiredEstablishmentScope(
+    establishmentModel,
+    caller,
+    requestedEstablishmentId,
+  );
+  const [point] = scope ?? [];
+  // Only a caller who is not a location manager gets here with no point (an
+  // admin's "every establishment", a merchant who owns none): refused too.
+  if (point === undefined || caller.role !== UserRole.LOCATION_MANAGER) {
+    throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+  }
+  return point;
+}
+
+/**
  * The `$match` fragment for a scope: nothing for "every establishment", an
  * `$in` otherwise. An empty scope yields `$in: []`, which matches nothing.
  */

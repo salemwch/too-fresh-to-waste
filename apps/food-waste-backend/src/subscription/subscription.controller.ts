@@ -15,7 +15,7 @@ import { SubscriptionService } from './services/subscription.service';
 import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 interface AuthenticatedRequest {
-  user: { userId: string; role: string };
+  user: { userId: string; role: string; assignedEstablishmentId?: string | null };
 }
 
 @ApiTags('Subscriptions')
@@ -25,13 +25,15 @@ export class SubscriptionController {
 
   @Get('status')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MERCHANT)
+  // A location manager reads their own point's status (owner decision
+  // 2026-11-05); paying for it (initiate, verify) stays the owner's.
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({ summary: 'Get current subscription status for the merchant' })
   async getStatus(
     @Req() req: AuthenticatedRequest,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<SubscriptionStatusResponseDto> {
-    const result = await this.subscriptionService.getStatus(req.user.userId, establishmentId);
+    const result = await this.subscriptionService.getStatusFor(req.user, establishmentId);
     return result;
   }
 
