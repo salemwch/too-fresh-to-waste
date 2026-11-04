@@ -5,7 +5,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { SOCKET_CLOSE_CODES, WebSocketEvents, socketReconnectDelayMs } from '@foodwaste/shared';
+import {
+  OrderStatus,
+  SOCKET_CLOSE_CODES,
+  WebSocketEvents,
+  socketReconnectDelayMs,
+} from '@foodwaste/shared';
 import { performRefreshOnce } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
 import { dashboardKeys } from './use-merchant-dashboard';
@@ -14,19 +19,11 @@ import { useNotificationStore } from '@/lib/notification-store';
 import type { MerchantOrder } from '@/types/dashboard';
 
 // ─── Zod schemas for incoming WebSocket payloads ──────────────────────────────
-// Must match OrderStatus in src/types/dashboard.ts
-const orderStatusValues = [
-  'pending',
-  'pending_payment',
-  'reserved',
-  'confirmed',
-  'ready_for_pickup',
-  'picked_up',
-  'completed',
-  'cancelled',
-  'expired',
-  'refunded',
-] as const;
+// Every status the backend can send, from the shared enum. The list used to be
+// restated here and lacked driver_assigned / out_for_delivery / delivered, so
+// those live updates failed validation and were dropped. The template-literal
+// type keeps the parsed value the string union `MerchantOrder['status']` is.
+const orderStatusValues = Object.values(OrderStatus) as [`${OrderStatus}`, ...`${OrderStatus}`[]];
 
 export const orderStatusPayloadSchema = z.object({
   event: z.string().optional(),

@@ -1,3 +1,5 @@
+import { OrderStatus } from '@foodwaste/shared';
+
 import {
   closeNoticeSchema,
   newOrderPayloadSchema,
@@ -122,20 +124,24 @@ describe('orderStatusPayloadSchema decides', () => {
     expect(orderStatusPayloadSchema.safeParse(payload).success).toBe(accepted);
   });
 
-  it.each([
-    'pending',
-    'pending_payment',
-    'reserved',
-    'confirmed',
-    'ready_for_pickup',
-    'picked_up',
-    'completed',
-    'cancelled',
-    'expired',
-    'refunded',
-  ])('accepts the status %s', status => {
+  /*
+   * Every status the backend can send, read from the shared enum rather than
+   * restated: the hand-written list here lacked driver_assigned,
+   * out_for_delivery and delivered, so those live updates were dropped and the
+   * merchant saw a stale status until a refetch.
+   */
+  it.each(Object.values(OrderStatus))('accepts the status %s', status => {
     expect(orderStatusPayloadSchema.safeParse({ data: { ...STATUS, status } }).success).toBe(true);
   });
+
+  it.each([OrderStatus.DRIVER_ASSIGNED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED])(
+    'accepts the delivery status %s as previousStatus too',
+    previousStatus => {
+      expect(
+        orderStatusPayloadSchema.safeParse({ data: { ...STATUS, previousStatus } }).success,
+      ).toBe(true);
+    },
+  );
 });
 
 describe('closeNoticeSchema decides', () => {
