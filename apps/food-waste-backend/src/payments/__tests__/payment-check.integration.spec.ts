@@ -28,6 +28,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import mongoose, { Connection, Model, Types, type ClientSession } from 'mongoose';
 
+import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrdersService } from '../../orders/order.service';
@@ -47,6 +48,8 @@ type KonnectAnswer = 'completed' | 'pending' | 'expired' | 'weird' | Error | { a
 
 describe('Online payment outcomes - against a real MongoDB replica set', () => {
   let connection: Connection;
+  /** The cache the order stats read through, in memory: what closing an order clears is read back. */
+  const cache = createMemoryStatsCache();
   let orderModel: Model<OrderDocument>;
   let offerModel: Model<Record<string, unknown>>;
   let attemptModel: Model<PaymentAttempt>;
@@ -245,6 +248,7 @@ describe('Online payment outcomes - against a real MongoDB replica set', () => {
       attemptModel as never,
       konnectService as never,
       webhook,
+      cache as never,
     );
     Object.assign(unpaid, { logger: noop() });
 
@@ -403,6 +407,34 @@ describe('Online payment outcomes - against a real MongoDB replica set', () => {
   });
 
   describe('failed', () => {
+    const figuresOf = async (p: Placed) => {
+      const o = await orderModel.findById(p.orderId).lean();
+      return [o?.merchantId, o?.establishmentId, o?.customerId] as Types.ObjectId[];
+    };
+
+    it('a closed order clears the cached figures of its merchant, its point and its customer', async () => {
+      const p = await placed();
+      const ids = await figuresOf(p);
+      cache.seedStats(...ids);
+      konnect.set(p.ref, 'pending');
+
+      await check(p, 'failed');
+
+      expect(await state(p)).toEqual(CLOSED_BACK_ON_SALE);
+      expect(ids.map(cache.hasStats)).toEqual([false, false, false]);
+    });
+
+    it('an order left waiting keeps the cached figures', async () => {
+      const p = await placed();
+      const ids = await figuresOf(p);
+      cache.seedStats(...ids);
+      konnect.set(p.ref, 'pending');
+
+      await check(p);
+
+      expect(ids.map(cache.hasStats)).toEqual([true, true, true]);
+    });
+
     it("Konnect's fail page and Konnect says not completed: closed, the food back on sale", async () => {
       const p = await placed();
       konnect.set(p.ref, 'pending');

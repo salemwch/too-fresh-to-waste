@@ -36,6 +36,7 @@ import { PaymentAttemptSchema } from '../../payments/schemas/payment-attempt.sch
 import { PaymentSchema, PaymentStatus } from '../../payments/schemas/payment.schema';
 import { PlatformTransactionSchema } from '../../payments/schemas/platform-transaction.schema';
 import { CommissionService } from '../../payments/services/commission.service';
+import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { DriverCashHandoverSchema } from '../schemas/driver-cash-handover.schema';
 import {
@@ -51,6 +52,8 @@ type Stock = { reservedQuantity: unknown; soldQuantity: number; status: string }
 
 describe('Delivery inventory accounting - against a real MongoDB replica set', () => {
   let connection: Connection;
+  /** The cache the order stats read through, in memory: what the expiry cron clears is read back. */
+  const cache = createMemoryStatsCache();
   let orderModel: Model<OrderDocument>;
   let offerModel: Model<OfferDocument>;
   let cashModel: Model<DriverDeliveryCashDocument>;
@@ -306,7 +309,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       konnectOrderService,
       appLogger: noop(),
       logger: noop(),
-      cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+      cacheService: cache,
       // The populated read is not under test; the status it returns is.
       findById: jest.fn(async (id: string) => {
         if (staleRead) {
@@ -584,6 +587,37 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
   // ─── Expiry cron ──────────────────────────────────────────────────────────
 
   describe('expiry cron', () => {
+    it("clears the cached figures of each expired order's merchant, point and customer", async () => {
+      const offerId = await offer({ reserved: 2 });
+      const expiring = await placeOrder({
+        offerId,
+        qty: 1,
+        status: OrderStatus.CONFIRMED,
+        extra: past,
+      });
+      const collected = await outForDelivery(offerId, 1);
+      await orderModel.updateOne({ _id: collected.orderId }, { $set: past });
+      const pointOf = async (id: Types.ObjectId) =>
+        (await orderModel.findById(id).select('establishmentId').lean())
+          ?.establishmentId as Types.ObjectId;
+      const [point, keptPoint] = [
+        await pointOf(expiring.orderId),
+        await pointOf(collected.orderId),
+      ];
+      cache.seedStats(expiring.merchantId, point, expiring.customerId, keptPoint);
+
+      await orders.updateExpiredOrders();
+
+      expect(await statusOf(expiring.orderId)).toBe(OrderStatus.EXPIRED);
+      expect([
+        cache.hasStats(expiring.merchantId),
+        cache.hasStats(point),
+        cache.hasStats(expiring.customerId),
+      ]).toEqual([false, false, false]);
+      // The collected delivery was not expired: its point's figures stay.
+      expect(cache.hasStats(keptPoint)).toBe(true);
+    });
+
     const past = { expiresAt: new Date(Date.now() - 60 * 60 * 1000) };
 
     it('never expires a delivery the driver has collected', async () => {

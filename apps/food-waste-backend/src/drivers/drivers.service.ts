@@ -268,9 +268,24 @@ export class DriversService {
     }
 
     await this.scheduleDeliveryTimeout(order._id.toString(), driverId);
+    await this.clearOrderStats(order);
     void this.driverNotifications.notifyCustomerDriverAssigned(order);
 
     return order;
+  }
+
+  /**
+   * After any status move: clears the cached order figures of the order's
+   * merchant, its customer and its point's managers (`invalidateOrderStatsCaches`;
+   * a cache outage is logged there, never thrown).
+   */
+  private async clearOrderStats(order: OrderDocument): Promise<void> {
+    await invalidateOrderStatsCaches(
+      this.cacheService,
+      idOf(order.merchantId),
+      idOf(order.customerId),
+      idOf(order.establishmentId),
+    );
   }
 
   /**
@@ -285,6 +300,7 @@ export class DriversService {
     this.assertOrderId(orderId);
     await this.driverCash.onMerchantPickup(orderId, driverId);
     const order = await this.populatedOrder(orderId);
+    await this.clearOrderStats(order);
 
     void this.driverNotifications.notifyCustomerOrderPickedUp(order);
     return order;
@@ -314,12 +330,7 @@ export class DriversService {
     }
 
     await this.cancelDeliveryTimeout(orderId);
-    void invalidateOrderStatsCaches(
-      this.cacheService,
-      idOf(order.merchantId),
-      idOf(order.customerId),
-      idOf(order.establishmentId),
-    );
+    await this.clearOrderStats(order);
     void this.driverNotifications.notifyCustomerOrderDelivered(order);
     await this.emitCompleted(order);
 
@@ -363,6 +374,7 @@ export class DriversService {
     await this.driverCash.onFailed(orderId, driverId, input);
     await this.cancelDeliveryTimeout(orderId);
     const order = await this.populatedOrder(orderId);
+    await this.clearOrderStats(order);
     return order;
   }
 
@@ -556,6 +568,9 @@ export class DriversService {
       )
       .populate(DriversService.CUSTOMER_POPULATE);
 
+    if (order) {
+      await this.clearOrderStats(order);
+    }
     return order;
   }
 

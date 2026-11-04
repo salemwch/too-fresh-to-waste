@@ -4,12 +4,15 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 
 import { appError } from '../../common/errors';
+import { CacheService } from '../../common/services/cache.service';
 import { Offer, OfferDocument } from '../../offers/schemas/offer.schema';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import {
   releaseReservation,
   type SoldOutTransition,
 } from '../../orders/utils/offer-inventory.util';
+import { idOf } from '../../orders/utils/order-completed-event.util';
+import { invalidateOrderStatsCaches } from '../../orders/utils/order-stats-cache.util';
 import { KonnectService } from '../../subscription/services/konnect.service';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 
@@ -68,6 +71,7 @@ export class UnpaidOrderService {
     private readonly paymentAttemptModel: Model<PaymentAttempt>,
     private readonly konnectService: KonnectService,
     private readonly konnectOrderService: KonnectOrderService,
+    private readonly cacheService: CacheService,
   ) {}
 
   /**
@@ -203,10 +207,12 @@ export class UnpaidOrderService {
     const session = await this.connection.startSession();
     let closed = false;
     let transitions: SoldOutTransition[] = [];
+    let countedFor: Array<string | undefined> = [];
     try {
       await session.withTransaction(async () => {
         closed = false;
         transitions = [];
+        countedFor = [];
         const claimed = await this.orderModel.findOneAndUpdate(
           {
             _id: orderId,
@@ -219,12 +225,20 @@ export class UnpaidOrderService {
             expiredAt: new Date(),
             cancellationReason: CLOSE_REASON_TEXT[reason],
           },
-          { session, projection: { items: 1 } },
+          {
+            session,
+            projection: { items: 1, merchantId: 1, customerId: 1, establishmentId: 1 },
+          },
         );
         if (!claimed) {
           return;
         }
         closed = true;
+        countedFor = [
+          idOf(claimed.merchantId),
+          idOf(claimed.customerId),
+          idOf(claimed.establishmentId),
+        ];
 
         await this.paymentAttemptModel.updateMany(
           { orderId, active: true },
@@ -248,6 +262,9 @@ export class UnpaidOrderService {
     }
 
     if (closed) {
+      // After the commit: the figures of the merchant, the customer and the
+      // point's managers (`invalidateOrderStatsCaches`; a cache outage is logged there).
+      await invalidateOrderStatsCaches(this.cacheService, ...countedFor);
       this.logger.log(`Unpaid order ${orderId.toString()} closed (${reason}), stock released`);
       for (const { offerId, to, available } of transitions) {
         this.logger.log(`Offer ${offerId.toString()} is now ${to} (${available} available)`);

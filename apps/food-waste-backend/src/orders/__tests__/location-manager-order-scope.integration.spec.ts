@@ -44,6 +44,7 @@ import {
   seedPoints,
   seedStaleAssignments,
 } from '../../../test/helpers/location-manager-points';
+import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -59,6 +60,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
 import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { PaymentAttemptSchema } from '../../payments/schemas/payment-attempt.schema';
 import { KonnectOrderService } from '../../payments/services/konnect-order.service';
 import { UnpaidOrderService } from '../../payments/services/unpaid-order.service';
 import { PickupThrottlerGuard } from '../guards/pickup-throttler.guard';
@@ -86,7 +88,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
   let app: INestApplication;
   let base: string;
   /** The cache `getOrderStats` reads through: get-or-set and prefix delete, in memory. */
-  const cacheStore = new Map<string, unknown>();
+  const cache = createMemoryStatsCache();
 
   /** One owner with Sousse and Monastir, another with Nabeul (shared fixture). */
   const points = createPointsFixture();
@@ -236,22 +238,16 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       offerModel,
       establishmentModel,
       appLogger: noopLogger(),
-      cacheService: {
-        getOrSet: async (key: string, factory: () => Promise<unknown>) => {
-          if (cacheStore.has(key)) {
-            return cacheStore.get(key);
-          }
-          const value = await factory();
-          cacheStore.set(key, value);
-          return value;
-        },
-        delByPrefix: async (prefix: string) => {
-          const stale = [...cacheStore.keys()].filter(key => key.startsWith(prefix));
-          stale.forEach(key => cacheStore.delete(key));
-          const removed = await Promise.resolve(stale.length);
-          return removed;
-        },
+      cacheService: cache,
+      // The cancel branches below: unpaid, paid online, reserved.
+      paymentAttemptModel: connection.model('PaymentAttempt', PaymentAttemptSchema),
+      konnectOrderService: { processRefundRequest: jest.fn().mockResolvedValue(undefined) },
+      refundService: {
+        processCancelledOrderRefund: jest
+          .fn()
+          .mockResolvedValue({ success: true, amount: 0, paymentId: '' }),
       },
+      eventEmitter: { emit: jest.fn() },
     });
 
     const moduleRef = await Test.createTestingModule({
@@ -290,7 +286,7 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
   });
 
   beforeEach(async () => {
-    cacheStore.clear();
+    cache.store.clear();
     await seedOrders();
   });
 
@@ -1026,6 +1022,66 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
 
       expect(one.status).toBe(200);
       expect(idsOf(list)).toEqual([pausedOrder.toString()]);
+    });
+  });
+
+  // ─── Cached figures follow a cancellation ─────────────────────────────────
+
+  /**
+   * Every branch of a cancellation clears the cached figures of the order's
+   * merchant and of its point (`invalidateOrderStatsCaches`), read back from
+   * the cache store itself.
+   */
+  describe('a cancelled Sousse order clears the cached figures of its merchant and its point', () => {
+    const target = ORDERS.sousse;
+    const DAY = 24 * HOUR;
+
+    it.each([
+      [
+        'unpaid (PENDING_PAYMENT), by its customer',
+        'customer',
+        { status: OrderStatus.PENDING_PAYMENT },
+      ],
+      [
+        'paid online, by the owner',
+        'owner',
+        { paymentProvider: 'konnect', paymentStatus: 'paid', paidAt: new Date() },
+      ],
+      [
+        'reserved, by its customer a day ahead',
+        'customer',
+        {
+          status: OrderStatus.RESERVED,
+          'pickupDetails.scheduledDate': new Date(Date.now() + 2 * DAY),
+        },
+      ],
+      ['confirmed, by the owner', 'owner', {}],
+    ] as const)('%s', async (_label, who, state) => {
+      await orderModel.collection.updateOne({ _id: target.id }, { $set: state });
+      cache.seedStats(owner, sousse, customer);
+
+      const res = await call(
+        'PATCH',
+        `/orders/${target.id.toString()}/cancel`,
+        who === 'owner' ? OWNER : as(customer, UserRole.CONSUMER),
+        { reason: 'Plus besoin' },
+      );
+
+      expect(res.status).toBe(200);
+      await cache.settled([owner, sousse, customer]);
+      expect([cache.hasStats(owner), cache.hasStats(sousse), cache.hasStats(customer)]).toEqual([
+        false,
+        false,
+        false,
+      ]);
+    });
+
+    it("leaves another point's figures cached", async () => {
+      cache.seedStats(monastir);
+
+      await call('PATCH', `/orders/${target.id.toString()}/cancel`, OWNER, { reason: 'Rupture' });
+
+      expect(cache.hasStats(monastir)).toBe(true);
     });
   });
 });

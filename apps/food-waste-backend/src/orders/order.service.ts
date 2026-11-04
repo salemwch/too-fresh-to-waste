@@ -2249,7 +2249,8 @@ export class OrdersService {
         const session = await this.orderModel.db.startSession();
         try {
           let transitions: SoldOutTransition[] = [];
-          let claimed = false;
+          let claimed: Pick<OrderDocument, 'merchantId' | 'customerId' | 'establishmentId'> | null =
+            null;
           await session.withTransaction(async () => {
             const expired = await this.orderModel.findOneAndUpdate(
               { _id: order._id, ...expirable },
@@ -2258,16 +2259,27 @@ export class OrdersService {
                 expiredAt: now,
                 cancellationReason: 'Order expired automatically',
               },
-              { session, projection: { items: 1 } },
+              {
+                session,
+                projection: { items: 1, merchantId: 1, customerId: 1, establishmentId: 1 },
+              },
             );
-            claimed = expired !== null;
+            claimed = expired;
             transitions = expired
               ? await releaseReservation(this.offerModel, expired.items, session)
               : [];
           });
           this.logSoldOutTransitions(transitions);
-          if (claimed) {
+          if (claimed !== null) {
             updatedCount++;
+            // After the commit: the figures of everyone the order counted for.
+            const { merchantId, customerId, establishmentId } = claimed;
+            await invalidateOrderStatsCaches(
+              this.cacheService,
+              idOf(merchantId),
+              idOf(customerId),
+              idOf(establishmentId),
+            );
           }
         } catch (error) {
           this.appLogger.error(

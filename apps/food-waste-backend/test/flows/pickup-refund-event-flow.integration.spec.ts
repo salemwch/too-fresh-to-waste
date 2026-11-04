@@ -70,6 +70,7 @@ import {
 } from '../../src/payments/schemas/refund-request.schema';
 import { CommissionService } from '../../src/payments/services/commission.service';
 import { COMMISSION_MOMENT_EXPR } from '../../src/merchant-sales/merchant-sales.expressions';
+import { createMemoryStatsCache } from '../helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../helpers/mongo-test-uri';
 import { OrdersService } from '../../src/orders/order.service';
 import {
@@ -89,6 +90,8 @@ const noopLogger = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), d
 
 describe('Pickup and admin refund - events, commission and charity against a real MongoDB', () => {
   let connection: Connection;
+  /** The cache the order stats read through, in memory: what a pickup clears is read back. */
+  const cache = createMemoryStatsCache();
   let orderModel: Model<OrderDocument>;
   let offerModel: Model<OfferDocument>;
   let paymentModel: Model<PaymentDocument>;
@@ -352,7 +355,7 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       konnectOrderService: konnect,
       eventBus,
       appLogger: noopLogger(),
-      cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+      cacheService: cache,
     });
 
     admin = Object.create(OrderManagementService.prototype) as OrderManagementService;
@@ -408,6 +411,21 @@ describe('Pickup and admin refund - events, commission and charity against a rea
   });
 
   describe('pickup confirmation', () => {
+    it('clears the cached figures of the merchant, the point and the customer', async () => {
+      const { orderId, customerId, establishmentId } = await readyOrder('cash');
+      const merchantId = (await orderModel.findById(orderId).lean())?.merchantId as Types.ObjectId;
+      cache.seedStats(merchantId, establishmentId, customerId);
+
+      await pickUp(orderId, customerId);
+
+      await cache.settled([merchantId, establishmentId, customerId]);
+      expect([
+        cache.hasStats(merchantId),
+        cache.hasStats(establishmentId),
+        cache.hasStats(customerId),
+      ]).toEqual([false, false, false]);
+    });
+
     it('completes a cash pickup: paid, stock sold, 19% accrued, and the charity pledged', async () => {
       const { orderId, customerId, establishmentId, offerId } = await readyOrder('cash');
 

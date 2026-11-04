@@ -1909,6 +1909,8 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
     it('clears the orders:stats caches of its merchant, customer and establishment, on the first call only', async () => {
       const s = await outForDelivery();
+      // The pickup that collected it cleared them too (a status move of its own).
+      statsCache.delByPrefix.mockClear();
 
       await deliver(s.orderId, s.me, { deliveryCode: CODE });
 
