@@ -120,7 +120,7 @@ Backend
       code -> DELIVERED in today's `onDelivered` transaction, once.
 - [ ] A delivered cash order sets `paymentStatus` PAID in the same transaction,
       as a cash pickup does.
-- [ ] Every delivered-path gap from the audit fixed (finding 7): each
+- [x] Every delivered-path gap from the audit fixed (finding 7): each
       hand-written list imports one shared constant (`FULFILLED_STATUSES`, or a
       sibling for "fulfilled and paid"), with a spec per reader proving a
       delivered order counts.
@@ -134,9 +134,12 @@ Mobile
       in en / fr / ar.
 - [ ] Consumer order details and order-success modal, delivery: the code shown
       large, "Give this code to your driver when he arrives".
-- [ ] Driver: "Mark as delivered" opens a sheet that asks only for the
-      consumer's code (4 digits; 6 for an old order); no cash field; wrong /
-      locked errors translated.
+- [ ] Driver: once the order is out for delivery, the active-order screen itself
+      shows the code field (4 digits; 6 for an old order) and the "Delivered"
+      button under it; no sheet, no cash field (`ConfirmCashSheet` goes). Wrong
+      / locked errors shown under the field, translated.
+- [ ] Consumer: the code is a card on the order screen itself, no extra step.
+      Owner rule 2026-11-04: fewest screens.
 
 Web
 
@@ -167,6 +170,20 @@ Web
   warnings) goes; the sheet asks for the code only. Rejected: driver confirms
   the amount (recommended by me, declined).
 
+- 2026-11-04 (reports part): every report reads `FULFILLED_STATUSES`; the
+  establishment monthly revenue and popular offers no longer count CONFIRMED
+  (food not yet handed over can still be cancelled; READY_FOR_PICKUP was never
+  counted). Rejected: keep CONFIRMED and add DELIVERED. Report specs call the
+  services on real MongoDB directly, as the existing sustainability / analytics
+  specs do.
+
+- 2026-11-04 (apps part): mobile `isOrderExpired` no longer time-expires
+  out_for_delivery, handed-over or closed orders, mirroring backend
+  NOT_EXPIRABLE (otherwise the code card hides mid-delivery). The delivery code
+  is hidden in PENDING_PAYMENT. All delivery failures show inline under the
+  field. Web `MerchantOrder` gained `deliveryMode`. `apps/mobile` Order extends
+  the shared type locally until shared gets `deliveryCode`. To review.
+
 ## API contract (fixed before the work is split)
 
 - `PATCH /orders/:id/confirm-pickup`: body unchanged; `pickupCode` is 4 or 6
@@ -190,3 +207,34 @@ Web
   door). Default unless the owner says otherwise: no override; the driver uses
   "Report a problem" as today, or support unlocks / closes it.
 - Non-blocking: the merchant QR path has no client. Keep or remove.
+- Noticed during the apps part (copy on delivery orders; to fix in this branch):
+  - `ConfirmPickupSection` expired copy says "pickup window" on a delivery order
+    past `expiresAt` before pickup.
+  - Web `PickupCodeBlock` waiting copy "confirm on their app" is wrong for a
+    delivery order.
+  - `orderStatus.ts` header still says delivery is not implemented;
+    `commission-settlement-model.md` still names `ConfirmCashSheet`.
+- To fix in this branch, read in the code 2026-11-05 (fix wave after the
+  lenses):
+  - `unlockPickup` compares `merchantId` only, though its route allows admin and
+    location manager: support cannot clear a locked delivery, and the
+    `DELIVERY_LOCKED` copy sends people to support.
+  - `isValidCode` accepts `qrCode` from any role, and consumers receive their
+    own `qrCode` (`ConsumerPickupDetailsDto`, `GET :id/qr-code`): a consumer can
+    close their own pickup without the merchant's code. Reproduce red first.
+  - Delivered cash orders from before this branch stay `paymentStatus` pending,
+    so every PAID report still skips them: needs a data migration.
+- Gates still to run on the whole branch: full `test:db:local`, mobile full
+  suite after adb02e03, web `check:bundle`, mobile `check:release-bundle`,
+  device pass en / fr / ar.
+- Noticed during the reports part, outside this scope (not started):
+  - admin `getMostPopularCategories` looks up `$offerId` on orders (the field is
+    `items.offerId`): category revenue is always 0.
+  - establishment stats compute monthly revenue, popular offers and retention,
+    then `EstablishmentMapper.toStatsInterface` drops all three (3 wasted
+    queries per call).
+  - establishment and admin order-stats revenue sum `pricing.total`, which
+    includes the delivery fee (the merchant's food is `pricing.subtotal`).
+  - sustainability, establishment stats and admin analytics window by
+    `createdAt`, not completion time.
+  - `websocket/gateways/order.gateway.ts` is injected nowhere (dead code).
