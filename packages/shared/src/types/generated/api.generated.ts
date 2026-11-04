@@ -2439,7 +2439,7 @@ export interface paths {
     head?: never;
     /**
      * Confirm order pickup
-     * @description Merchant confirms order pickup using QR code or pickup code. Rate limited to 5 attempts per minute.
+     * @description The customer confirms a pickup with the order code (4 digits, 6 for an older order), or the merchant with the QR code; a location manager of the shop or an admin may also confirm. Five wrong codes lock the order. Rate limited to 5 attempts per minute.
      */
     patch: operations['OrdersController_confirmPickup_api/v1'];
     trace?: never;
@@ -11593,7 +11593,13 @@ export interface components {
     };
     UpdateOnlineStatusDto: Record<string, never>;
     UpdateDriverLocationDto: Record<string, never>;
-    MarkDeliveredDto: Record<string, never>;
+    MarkDeliveredDto: {
+      /**
+       * @description The customer's order code, typed by the driver at the door.
+       * @example 0427
+       */
+      deliveryCode: string;
+    };
     FailDeliveryDto: Record<string, never>;
     UnassignOrderDto: Record<string, never>;
     MoveFloatDto: Record<string, never>;
@@ -16082,6 +16088,13 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not a party to this order, or the order is locked after five wrong codes */
+      403: {
         headers: {
           [name: string]: unknown;
         };
