@@ -1131,8 +1131,10 @@ export class OrdersService {
       query.merchantId = new Types.ObjectId(userId);
     } else if (userRole === UserRole.LOCATION_MANAGER) {
       // By establishment, not merchantId: set after the filters, so it wins.
-    } else if (userRole !== null && userRole !== undefined && userRole !== UserRole.ADMIN) {
-      throw new Error(`Invalid user role: ${userRole}`);
+    } else if (userRole !== UserRole.ADMIN) {
+      // A driver, a moderator or a caller with no role has no order list:
+      // refused (403), never every order and never a 500.
+      throw new ForbiddenException(appError('ACCESS_DENIED'));
     }
 
     // Filters

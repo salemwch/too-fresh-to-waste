@@ -63,6 +63,7 @@ import {
   OrderQueryDto,
 } from './DTO/create-order.dto';
 import { CheckPaymentDto } from './DTO/check-payment.dto';
+import { ApproveExpirationDto, ApprovePickupExtensionDto } from './DTO/order-approval.dto';
 import { OrderStatsQueryDto } from './DTO/order-stats-query.dto';
 import { ConsumerOrderResponseDto, MerchantOrderResponseDto } from './DTO/order-response.dto';
 import { OrderExceptionFilter } from './filters/order-exception.filter';
@@ -119,11 +120,11 @@ export class OrdersController {
    * Every other role also loses `pickupDetails.pickupCode`, and the customer
    * of a delivery order gets its code as `deliveryCode` (toConsumerOrderView).
    */
-  private forRole<T extends object>(user: AuthUser, order: T): T {
-    if (user.role === UserRole.MERCHANT || user.role === UserRole.LOCATION_MANAGER) {
+  private forRole<T extends object>(user: AuthUser, order: T, shopSide = true): T {
+    if (shopSide && (user.role === UserRole.MERCHANT || user.role === UserRole.LOCATION_MANAGER)) {
       return toMerchantOrderView(order) as T;
     }
-    if (user.role === UserRole.ADMIN) {
+    if (shopSide && user.role === UserRole.ADMIN) {
       return order;
     }
     const view = { ...(order as Record<string, unknown>) };
@@ -132,19 +133,17 @@ export class OrdersController {
   }
 
   /**
-   * Whether a receipt or QR answer carries the pickup code: for whoever
-   * handles the order on the shop side (`OrdersService.handlesOrder`, which
-   * puts a location manager at their own point only), and for any merchant as
-   * before this rule was shared.
+   * Whether the caller reads this order from the shop side
+   * (`OrdersService.handlesOrder`: an admin, its merchant, a location manager
+   * of its point). Decided by the relationship, never the role alone: a
+   * merchant or a manager reading an order they placed as a customer gets the
+   * customer's view - no commission, no earnings, no pickup code.
    */
-  private seesPickupCode(
+  private readsAsShop(
     user: AuthUser,
     order: Parameters<typeof OrdersService.handlesOrder>[0],
   ): boolean {
-    return (
-      user.role === UserRole.MERCHANT ||
-      OrdersService.handlesOrder(order, user.userId, user.role, user.assignedEstablishmentId)
-    );
+    return OrdersService.handlesOrder(order, user.userId, user.role, user.assignedEstablishmentId);
   }
 
   @ApiOperation({
@@ -717,24 +716,31 @@ export class OrdersController {
       includeCommission: isMerchantSide,
       assignedEstablishmentId: req.user.assignedEstablishmentId,
     });
+    // The view follows who the caller is to this order (`readsAsShop`): a
+    // merchant or manager reading an order they placed gets the customer's.
+    const shopSide = this.readsAsShop(req.user, order);
+    const merchantView =
+      shopSide &&
+      (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER);
 
     // Shared route: MERCHANT/LOCATION_MANAGER get the money-stripped view;
     // ADMIN and the customer keep the full order.
     const plain = toPlain(order) as Record<string, unknown>;
-    const view =
-      req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
-        ? toMerchantOrderView(plain)
-        : plain;
+    if (!shopSide) {
+      delete plain['commission'];
+    }
+    const view = merchantView ? toMerchantOrderView(plain) : plain;
 
-    // "Your earnings" (A2) - same gate as `commission` (isMerchantSide), same
+    // "Your earnings" (A2) - same gate as `commission` (shop side), same
     // case logic as merchant-sales via `orderEarningsFor`, never a second
     // formula. Absent entirely when the order has no commission moment yet.
-    const earnings = isMerchantSide
-      ? orderEarningsFor(
-          view as unknown as Parameters<typeof orderEarningsFor>[0],
-          this.merchantSalesService.cutoff(),
-        )
-      : undefined;
+    const earnings =
+      isMerchantSide && shopSide
+        ? orderEarningsFor(
+            view as unknown as Parameters<typeof orderEarningsFor>[0],
+            this.merchantSalesService.cutoff(),
+          )
+        : undefined;
     const viewWithEarnings = earnings ? { ...view, earnings } : view;
 
     // Three branches, not two: MERCHANT/LOCATION_MANAGER get the honestly
@@ -744,19 +750,19 @@ export class OrdersController {
     // would now also strip delivery money from ADMIN - a regression A7's own
     // fix would otherwise have introduced, caught by
     // `test/security/merchant-order-money.spec.ts`'s "still sends the
-    // delivery fee to ADMIN" row; CONSUMER gets ConsumerOrderResponseDto.
-    const data =
-      req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
-        ? plainToInstance(MerchantOrderResponseDto, viewWithEarnings, {
-            excludeExtraneousValues: true,
-          })
-        : req.user.role === UserRole.ADMIN
-          ? viewWithEarnings
-          : plainToInstance(
-              ConsumerOrderResponseDto,
-              toConsumerOrderView(viewWithEarnings, req.user),
-              { excludeExtraneousValues: true },
-            );
+    // delivery fee to ADMIN" row; the customer (whatever their role) gets
+    // ConsumerOrderResponseDto.
+    const data = merchantView
+      ? plainToInstance(MerchantOrderResponseDto, viewWithEarnings, {
+          excludeExtraneousValues: true,
+        })
+      : shopSide && req.user.role === UserRole.ADMIN
+        ? viewWithEarnings
+        : plainToInstance(
+            ConsumerOrderResponseDto,
+            toConsumerOrderView(viewWithEarnings, req.user),
+            { excludeExtraneousValues: true },
+          );
 
     return {
       statusCode: HttpStatus.OK,
@@ -955,14 +961,15 @@ export class OrdersController {
     };
 
     // The shop side sees the pickup code on the receipt; the consumer does not
-    if (this.seesPickupCode(req.user, order)) {
+    const shopSide = this.readsAsShop(req.user, order);
+    if (shopSide) {
       receipt['pickupCode'] = order.pickupDetails.pickupCode;
     }
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order receipt retrieved successfully',
-      data: this.forRole(req.user, receipt),
+      data: this.forRole(req.user, receipt, shopSide),
     };
   }
 
@@ -990,7 +997,7 @@ export class OrdersController {
     };
 
     // Only the shop side receives the pickup code
-    if (this.seesPickupCode(req.user, order)) {
+    if (this.readsAsShop(req.user, order)) {
       responseData['pickupCode'] = order.pickupDetails.pickupCode;
     }
 
@@ -1025,15 +1032,16 @@ export class OrdersController {
     };
   }
 
+  @ApiBody({ type: ApproveExpirationDto })
   @Patch('approve-expiration')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async approveExpiration(
-    @Body('orderIds') orderIds: string[],
+    @Body() body: ApproveExpirationDto,
     @Request() req: AuthenticatedRequest,
   ) {
     const result = await this.ordersService.approveOrdersForExpiration(
-      orderIds,
+      body.orderIds,
       req.user.userId,
       req.user.role,
       req.user.assignedEstablishmentId,
@@ -1044,17 +1052,18 @@ export class OrdersController {
       data: result,
     };
   }
+  @ApiBody({ type: ApprovePickupExtensionDto })
   @Patch(':id/approve-pickup-extension')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async approvePickupExtension(
     @ObjectIdParam('id') orderId: string,
-    @Body('approved') approved: boolean,
+    @Body() body: ApprovePickupExtensionDto,
     @Request() req: AuthenticatedRequest,
   ) {
     const result = await this.ordersService.handlePickupExtensionApproval(
       orderId,
-      approved,
+      body.approved,
       req.user.userId,
       req.user.role,
       req.user.assignedEstablishmentId,

@@ -726,4 +726,231 @@ describe('a location manager sees and acts on their own point only - HTTP, real 
       expect(await statusOf(own.id)).toBe(OrderStatus.CONFIRMED);
     });
   });
+
+  // ─── An order the reader placed as a customer ─────────────────────────────
+
+  /**
+   * The view follows the reader's relationship to the order, not their role
+   * (`OrdersService.handlesOrder`): a merchant or a manager reading an order
+   * they placed as a customer gets the customer's view - the total they paid,
+   * no commission, no earnings, no pickup code. The detail chose the merchant
+   * view from the role, and the receipt and QR code gave any merchant the
+   * pickup code.
+   */
+  describe('an order the reader placed as a customer', () => {
+    /** Picked up at Sousse (the owner's), placed by another merchant as a customer. */
+    const bought = {
+      id: new Types.ObjectId(),
+      code: '6666',
+    };
+    const boughtPath = `/orders/${bought.id.toString()}`;
+
+    beforeEach(async () => {
+      const pickedUpAt = new Date();
+      await orderModel.collection.insertOne({
+        _id: bought.id,
+        orderNumber: `ORD-${bought.id.toString().slice(-8)}`,
+        customerId: otherOwner,
+        merchantId: owner,
+        establishmentId: sousse,
+        status: OrderStatus.PICKED_UP,
+        deliveryMode: 'pickup',
+        paymentStatus: 'paid',
+        pickedUpAt,
+        commission: {
+          model: 'V2',
+          kind: 'NORMAL',
+          accrued: 1.9,
+          settled: 0,
+          merchantAmount: 8.1,
+          dueBefore: 0,
+          dueAfter: 1.9,
+          appliedAt: pickedUpAt,
+        },
+        paymentDetails: { method: 'cash_on_pickup', amount: 10, currency: 'TND' },
+        pricing: {
+          subtotal: 10,
+          discountAmount: 0,
+          taxAmount: 0,
+          deliveryFee: 0,
+          total: 10,
+          currency: 'TND',
+        },
+        items: [
+          {
+            offerId: new Types.ObjectId(),
+            offerTitle: 'Panier surprise',
+            quantity: 1,
+            unitPrice: 10,
+            originalPrice: 20,
+            discountAmount: 10,
+            totalPrice: 10,
+          },
+        ],
+        pickupDetails: {
+          pickupCode: bought.code,
+          qrCode: `QR-${bought.id.toString()}`,
+          scheduledDate: new Date(),
+          timeSlot: { startTime: '18:00', endTime: '19:00' },
+        },
+        createdAt: new Date(),
+      } as never);
+    });
+
+    const expectCustomerDetail = (res: Reply, total: number) => {
+      expect(res.status).toBe(200);
+      const data = res.body['data'] as Record<string, unknown>;
+      expect(data).not.toHaveProperty('commission');
+      expect(data).not.toHaveProperty('earnings');
+      expect((data['pricing'] as Record<string, unknown>)['total']).toBe(total);
+      expect(data['pickupDetails'] as Record<string, unknown>).not.toHaveProperty('pickupCode');
+    };
+
+    it('the merchant who bought it reads its detail as its customer', async () => {
+      const res = await call('GET', boughtPath, as(otherOwner, UserRole.MERCHANT));
+
+      expectCustomerDetail(res, 10);
+      expect(res.text).not.toContain(`"${bought.code}"`);
+    });
+
+    it.each([
+      ['its receipt', `${boughtPath}/receipt`],
+      ['its QR code', `${boughtPath}/qr-code`],
+    ])('the merchant who bought it gets no pickup code on %s', async (_label, path) => {
+      const res = await call('GET', path, as(otherOwner, UserRole.MERCHANT));
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).not.toHaveProperty('pickupCode');
+      expect(res.text).not.toContain(`"${bought.code}"`);
+    });
+
+    it('the merchant who bought it sees the total they paid on the receipt', async () => {
+      const res = await call('GET', `${boughtPath}/receipt`, as(otherOwner, UserRole.MERCHANT));
+
+      expect(res.status).toBe(200);
+      const data = res.body['data'] as Record<string, unknown>;
+      expect((data['pricing'] as Record<string, unknown>)['total']).toBe(10);
+    });
+
+    it('the owner who sold it still reads the shop view of the same order', async () => {
+      const res = await call('GET', boughtPath, OWNER);
+
+      expect(res.status).toBe(200);
+      const data = res.body['data'] as Record<string, unknown>;
+      expect(data['commission']).toMatchObject({ merchantAmount: 8.1 });
+      expect(data['earnings']).toEqual({ amount: 8.1, verifying: false });
+      expect((data['pickupDetails'] as Record<string, unknown>)['pickupCode']).toBe(bought.code);
+      expect(data['pricing']).not.toHaveProperty('total');
+    });
+
+    it('a manager with no assignment reads an order they placed as its customer', async () => {
+      const res = await call(
+        'GET',
+        `/orders/${ORDERS.managersOwn.id.toString()}`,
+        UNASSIGNED_MANAGER,
+      );
+
+      expectCustomerDetail(res, 10);
+      expect(res.text).not.toContain(`"${ORDERS.managersOwn.code}"`);
+    });
+
+    it('the manager of Sousse reads an order they placed at Monastir as its customer', async () => {
+      await orderModel.collection.updateOne(
+        { _id: ORDERS.monastir.id },
+        { $set: { customerId: points.sousseManager } },
+      );
+
+      const res = await call('GET', `/orders/${ORDERS.monastir.id.toString()}`, SOUSSE_MANAGER);
+
+      expectCustomerDetail(res, 10);
+    });
+  });
+
+  // ─── Bodies of the approval routes ────────────────────────────────────────
+
+  /** A body that is missing or malformed answers 400 and writes nothing; it reached the service and answered 500. */
+  describe('approval bodies', () => {
+    const stored = async () => {
+      const docs = await orderModel.collection.find({}).sort({ _id: 1 }).toArray();
+      return docs.map(({ updatedAt: _u, ...rest }) => rest);
+    };
+    const tooMany = Array.from({ length: 101 }, () => new Types.ObjectId().toString());
+
+    it.each([
+      ['no body', undefined],
+      ['no orderIds', {}],
+      ['an empty list', { orderIds: [] }],
+      ['a string instead of a list', { orderIds: ORDERS.sousse.id.toString() }],
+      ['an id that is not an ObjectId', { orderIds: ['not-an-id'] }],
+      ['a 12-character string', { orderIds: ['abcdefghijkl'] }],
+      ['a number in the list', { orderIds: [42] }],
+      ['101 ids', { orderIds: tooMany }],
+    ])('PATCH /orders/approve-expiration with %s: 400', async (_label, body) => {
+      const before = await stored();
+
+      const res = await call('PATCH', '/orders/approve-expiration', SOUSSE_MANAGER, body);
+
+      expect([res.status, res.body['code']]).toEqual([400, 'VALIDATION_FAILED']);
+      expect(await stored()).toEqual(before);
+    });
+
+    it('PATCH /orders/approve-expiration with 100 ids is accepted', async () => {
+      const ids = [ORDERS.sousse.id.toString(), ...tooMany.slice(2)];
+      expect(ids).toHaveLength(100);
+
+      const res = await call('PATCH', '/orders/approve-expiration', SOUSSE_MANAGER, {
+        orderIds: ids,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).toMatchObject({ modifiedCount: 1 });
+    });
+
+    it.each([
+      ['no body', undefined],
+      ['no approved', {}],
+      ['a string', { approved: 'true' }],
+      ['a number', { approved: 1 }],
+      ['null', { approved: null }],
+    ])('PATCH /orders/:id/approve-pickup-extension with %s: 400', async (_label, body) => {
+      const before = await stored();
+
+      const res = await call(
+        'PATCH',
+        `/orders/${ORDERS.sousse.id.toString()}/approve-pickup-extension`,
+        SOUSSE_MANAGER,
+        body,
+      );
+
+      expect([res.status, res.body['code']]).toEqual([400, 'VALIDATION_FAILED']);
+      expect(await stored()).toEqual(before);
+    });
+
+    it('PATCH /orders/:id/approve-pickup-extension with approved: false declines it', async () => {
+      const res = await call(
+        'PATCH',
+        `/orders/${ORDERS.sousse.id.toString()}/approve-pickup-extension`,
+        SOUSSE_MANAGER,
+        { approved: false },
+      );
+
+      expect(res.status).toBe(200);
+      const doc = await orderModel.collection.findOne({ _id: ORDERS.sousse.id });
+      expect((doc?.['pickupExtensionRequest'] as { approved: unknown }).approved).toBe(false);
+    });
+  });
+
+  // ─── Roles with no order list ─────────────────────────────────────────────
+
+  describe('GET /orders as a role with no order list', () => {
+    it.each([UserRole.DRIVER, UserRole.MODERATOR])(
+      'a %s is refused with 403 ACCESS_DENIED, never a 500',
+      async role => {
+        const res = await call('GET', '/orders?limit=50', as(new Types.ObjectId(), role));
+
+        expect([res.status, res.body['code']]).toEqual([403, 'ACCESS_DENIED']);
+        expect(res.text).not.toContain(ORDERS.sousse.id.toString());
+      },
+    );
+  });
 });
