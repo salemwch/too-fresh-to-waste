@@ -165,4 +165,75 @@ describe('a location manager acts on the reviews of their own point - HTTP, real
       }
     });
   });
+
+  describe('on an approved review with no establishment (legacy data)', () => {
+    const pointless = new Types.ObjectId();
+
+    beforeEach(async () => {
+      await reviewModel.collection.insertOne({
+        _id: pointless,
+        reviewerId: reviewer,
+        orderId: new Types.ObjectId(),
+        overallRating: 3,
+        status: ReviewStatus.APPROVED,
+        isDeleted: false,
+        helpfulVoters: [],
+        notHelpfulVoters: [],
+        reports: [],
+        responses: [],
+        metrics: {
+          helpfulCount: 0,
+          notHelpfulCount: 0,
+          shareCount: 0,
+          viewCount: 0,
+          reportCount: 0,
+        },
+        moderationInfo: { isModerated: true, manualModerationRequired: false },
+        createdAt: new Date(),
+      } as never);
+    });
+
+    const pointlessTrace = async (): Promise<Json> => {
+      const doc = (await reviewModel.collection.findOne({
+        _id: pointless,
+      } as never)) as unknown as Json;
+      return {
+        helpful: (doc['helpfulVoters'] as unknown[]).length,
+        reports: (doc['reports'] as unknown[]).length,
+        shares: (doc['metrics'] as Json)['shareCount'],
+      };
+    };
+
+    describe.each([
+      ['the manager of Sousse', actors.ownPointManager],
+      ['the manager of Monastir', actors.otherPointManager],
+      ['an unassigned manager', actors.unassignedManager],
+    ])('%s is refused (403), nothing written', (_who, user) => {
+      it.each([
+        ['interact', { interactionType: 'helpful' }],
+        ['report', { reason: 'spam' }],
+        ['share', undefined],
+      ] as const)('POST /reviews/:id/%s', async (action, body) => {
+        const before = await pointlessTrace();
+        const res = await httpCall(base, 'POST', `/reviews/${pointless}/${action}`, user, body);
+
+        expect({ status: res.status, code: res.body['code'] }).toEqual({
+          status: 403,
+          code: 'ESTABLISHMENT_NOT_YOURS',
+        });
+        expect(await pointlessTrace()).toEqual(before);
+      });
+    });
+
+    it.each([
+      ['the owner of Sousse', actors.owner, 200],
+      ['another merchant', actors.otherMerchant, 200],
+      ['an admin (not a role of these routes)', actors.admin, 403],
+    ])('%s: unchanged, not held to a point here (share: %s)', async (_who, user, expected) => {
+      const res = await httpCall(base, 'POST', `/reviews/${pointless}/share`, user);
+
+      expect(res.status).toBe(expected);
+      expect((await pointlessTrace())['shares']).toBe(expected === 200 ? 1 : 0);
+    });
+  });
 });
