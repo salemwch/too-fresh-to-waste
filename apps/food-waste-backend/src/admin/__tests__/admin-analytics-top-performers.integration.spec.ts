@@ -6,7 +6,7 @@
  * `pricing.total` over every order the merchant ever had, expired and
  * cancelled ones included, whatever period was selected. It now counts the
  * selected period, and only the statuses that earned money (the revenue
- * figures' own `REVENUE_STATUSES`), so no merchant sells more than the
+ * figures' own `FULFILLED_STATUSES`), so no merchant sells more than the
  * platform.
  *
  * Jest pins the process to UTC (global-setup-tz.js), the zone production runs

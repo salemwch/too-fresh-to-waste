@@ -53,6 +53,7 @@ import {
 } from '../../notifications/i18n/notification-copy';
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
+import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import {
   ApproveEstablishmentDto,
@@ -919,7 +920,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           totalRevenue: { $sum: '$pricing.total' },
           completedOrders: {
             $sum: {
-              $cond: [{ $in: ['$status', [OrderStatus.PICKED_UP, OrderStatus.COMPLETED]] }, 1, 0],
+              $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, 1, 0],
             },
           },
           cancelledOrders: {
@@ -1003,7 +1004,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const matchFilter: OrderMatchFilter = {
         establishmentId,
         createdAt: dateFilter,
-        status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED, OrderStatus.CONFIRMED] },
+        status: { $in: [...FULFILLED_STATUSES] },
       };
 
       const pipeline: EstablishmentPipeline = [
@@ -1048,7 +1049,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const matchFilter: OrderMatchFilter = {
         establishmentId,
         createdAt: dateFilter,
-        status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED, OrderStatus.CONFIRMED] },
+        status: { $in: [...FULFILLED_STATUSES] },
       };
 
       const pipeline: EstablishmentPipeline = [
@@ -1106,7 +1107,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const matchFilter: OrderMatchFilter = {
         establishmentId,
         createdAt: dateFilter,
-        status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+        status: { $in: [...FULFILLED_STATUSES] },
       };
 
       const pipeline: EstablishmentPipeline = [
