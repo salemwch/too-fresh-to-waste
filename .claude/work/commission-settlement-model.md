@@ -510,6 +510,14 @@ not reconciled) -> `PARTIALLY_HANDED_OVER` -> `HANDED_OVER` (outstanding 0);
 `SHORT` (collected < expected, still reconcilable, always flagged); `FAILED`
 (delivery failed - see below).
 
+> 2026-11-05 (`.claude/work/order-handover-code.md`): the driver now types the
+> customer's code at the door and enters no amount. The right code records the
+> collection as the full amount due, confirmed; a cash order is PAID in the same
+> transaction, and older delivered cash orders were brought into line by
+> migration 20261104-01. `ConfirmCashSheet` is removed. `SHORT` and
+> `collectionConfirmedByDriver: false` are written by nothing now; rows stored
+> with them stay, and reconciliation keeps flagging them.
+
 ## Failed deliveries
 
 A failure after merchant pickup requires

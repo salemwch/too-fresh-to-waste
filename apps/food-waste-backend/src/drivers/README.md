@@ -42,8 +42,11 @@ it; it never computes money.
   `dueToTftw = collectedCash + merchantReturnedCash - paidToMerchant - driverKeeps`,
   signed. `> 0` the driver holds TFTW money; `< 0` TFTW owes the driver (an
   online delivery drains the float and brings in no cash).
-- A driver-confirmed collection is a **receivable**, not cash in TFTW's account,
-  until a handover batch covers it.
+- The customer's code at the door records the collection as the full amount due,
+  confirmed: a driver never collects less, and enters no amount. It is a
+  **receivable**, not cash in TFTW's account, until a handover batch covers it.
+  `SHORT` and unconfirmed rows come only from before the code, and
+  reconciliation still flags them.
 
 | Route (admin)                                  | Purpose                                             |
 | ---------------------------------------------- | --------------------------------------------------- |

@@ -12,7 +12,7 @@ import { Request } from 'express';
  * PickupThrottlerGuard
  *
  * Stricter rate limiting specifically for pickup validation endpoint.
- * Prevents brute-force attacks on 6-digit pickup codes.
+ * Prevents brute-force attacks on handover codes (4 digits, 6 on an older order).
  *
  * Tracking key: IP + OrderId + UserId
  * This ensures:

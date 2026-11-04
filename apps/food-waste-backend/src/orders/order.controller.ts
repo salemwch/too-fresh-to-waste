@@ -963,7 +963,7 @@ export class OrdersController {
       qrCodeImage: qrImage,
     };
 
-    // Only merchant/admin receives the 6-digit pickup code
+    // Only merchant/admin receives the pickup code
     if (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.ADMIN) {
       responseData['pickupCode'] = order.pickupDetails.pickupCode;
     }
