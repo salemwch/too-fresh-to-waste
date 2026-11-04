@@ -1160,7 +1160,10 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
     it.each([
       ['the merchant', (s: Seeded) => as(s.merchantId, UserRole.MERCHANT)],
-      ['a location manager', (s: Seeded) => as(s.merchantId, UserRole.LOCATION_MANAGER)],
+      [
+        'a location manager of its establishment',
+        (s: Seeded) => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, s.establishmentId),
+      ],
       ['an admin', () => as(new Types.ObjectId(), UserRole.ADMIN)],
     ])('GET /orders gives %s no deliveryCode on any row', async (_label, user) => {
       const s = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED });
@@ -1301,20 +1304,24 @@ describe('order handover code - HTTP, real MongoDB', () => {
       ).toHaveProperty('pickupCode', CODE);
     });
 
-    it("a list row carries the code only to the order's merchant and to an admin", async () => {
+    it('a list row carries the code to those who handle the order, and no one else lists it', async () => {
       const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+      // [who, caller, lists the row and its code]
       const viewers: Array<[string, string, boolean]> = [
         ['its merchant', as(s.merchantId, UserRole.MERCHANT), true],
         ['an admin', as(new Types.ObjectId(), UserRole.ADMIN), true],
-        // Their list is not scoped to their establishment yet (GET /orders), so
-        // a code here would reach orders they do not handle.
         [
           'a location manager of its establishment',
           as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, s.establishmentId),
+          true,
+        ],
+        [
+          'a location manager of another establishment',
+          as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, new Types.ObjectId()),
           false,
         ],
         [
-          'a location manager elsewhere',
+          'a location manager with no establishment',
           as(new Types.ObjectId(), UserRole.LOCATION_MANAGER),
           false,
         ],
@@ -1323,18 +1330,20 @@ describe('order handover code - HTTP, real MongoDB', () => {
       // Filtered to this establishment so the row is on the page for every viewer
       // who may list it, and a missing code is a real absence, not a missing row.
       const path = `/orders?limit=50&establishmentId=${s.establishmentId.toString()}`;
-      for (const [who, user, seesCode] of viewers) {
+      for (const [who, user, handles] of viewers) {
         const reply = await call('GET', path, user);
         expect([who, reply.status]).toEqual([who, 200]);
-        const row = rowOf(reply, s.orderId);
-        if (who !== 'a location manager elsewhere') {
-          expect([who, row?.['_id']]).toEqual([who, s.orderId.toString()]);
-        }
+        const row = (reply.body['data'] as Array<Record<string, unknown>>).find(
+          o => o['_id'] === s.orderId.toString(),
+        );
+        expect([who, row?.['_id']]).toEqual([who, handles ? s.orderId.toString() : undefined]);
         const code = (row?.['pickupDetails'] as Record<string, unknown> | undefined)?.[
           'pickupCode'
         ];
-        expect([who, code]).toEqual([who, seesCode ? CODE : undefined]);
-        if (!seesCode) {expect([who, reply.text.includes(CODE)]).toEqual([who, false]);}
+        expect([who, code]).toEqual([who, handles ? CODE : undefined]);
+        if (!handles) {
+          expect([who, reply.text.includes(CODE)]).toEqual([who, false]);
+        }
       }
 
       // Another merchant's list never holds the row at all.
@@ -1898,7 +1907,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       expect(await saleOf(s)).toEqual(before);
     });
 
-    it('clears the orders:stats caches of its merchant and customer, on the first call only', async () => {
+    it('clears the orders:stats caches of its merchant, customer and establishment, on the first call only', async () => {
       const s = await outForDelivery();
 
       await deliver(s.orderId, s.me, { deliveryCode: CODE });
@@ -1907,6 +1916,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
         [
           `orders:stats:${s.merchantId.toString()}`,
           `orders:stats:${s.customerId.toString()}`,
+          `orders:stats:${s.establishmentId.toString()}`,
         ].sort(),
       );
 

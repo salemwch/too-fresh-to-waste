@@ -269,13 +269,14 @@ export class OrdersController {
       filters,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     // This route has no @Roles guard - any authenticated caller reaches it,
     // including MERCHANT (scoped to their own orders by buildQuery) and
-    // LOCATION_MANAGER (buildQuery adds no scope filter for LM today -
-    // tracked in orders-authz). Returns raw lean orders with no DTO, so the
-    // delivery-money strip must happen here.
+    // LOCATION_MANAGER (scoped to their assigned establishment, none without
+    // one). Returns raw lean orders with no DTO, so the delivery-money strip
+    // must happen here.
     const data =
       req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
         ? result.orders.map(o => toMerchantOrderView(o as unknown as Record<string, unknown>))
@@ -405,6 +406,7 @@ export class OrdersController {
       limit,
       effectiveEstablishmentId,
       req.user.role as UserRole,
+      req.user.assignedEstablishmentId,
     );
 
     return {

@@ -1,0 +1,441 @@
+/**
+ * A location manager runs the orders of the one point they are assigned to
+ * (`req.user.assignedEstablishmentId`), over HTTP against a real MongoDB.
+ *
+ * One owner, two points (Sousse, Monastir), and a point of another owner
+ * (Nabeul). The manager of Sousse must never read or act on Monastir's
+ * orders, though both belong to the same owner; a manager with no assignment
+ * gets nothing, never everything.
+ *
+ * What was wrong:
+ * - `GET /orders` and `GET /orders/merchant-orders` gave a location manager
+ *   no scope: an unassigned one listed every order on the platform, an
+ *   assigned one any point's orders through `?establishmentId=`.
+ * - `GET /orders/merchant-customer-locations` counted every order on the
+ *   platform for an unassigned manager.
+ * - `GET /orders/stats` counted an unassigned manager's own orders as a
+ *   customer, and a manager's figures were cached under their own id, which
+ *   nothing cleared when an order of their point moved.
+ *
+ * Real: OrdersController with RolesGuard, the app's validation pipe, filter
+ * and envelope; OrdersService on the database; an in-memory cache with the
+ * real get-or-set and prefix-delete semantics.
+ * Stand-ins: the JWT guard (`x-test-user` is `userId:role[:assignedEstablishmentId]`),
+ * the rate limiters, the payment services, logging.
+ *
+ *   pnpm --filter @foodwaste/backend test:db:local src/orders/__tests__/location-manager-order-scope
+ */
+
+import { UserRole } from '@foodwaste/shared';
+import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import mongoose, { Connection, Model, Types } from 'mongoose';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { AppVersionGuard } from '../../common/guards/app-version.guard';
+import { QueryComplexityGuard } from '../../common/guards/query-complexity.guard';
+import { UserThrottlerGuard } from '../../common/guards/user-throttler.guard';
+import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { AppLoggerService } from '../../common/services/logger.service';
+import {
+  EstablishmentSchema,
+  type EstablishmentDocument,
+} from '../../establishments/schemas/establishment.schema';
+import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
+import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { KonnectOrderService } from '../../payments/services/konnect-order.service';
+import { UnpaidOrderService } from '../../payments/services/unpaid-order.service';
+import { PickupThrottlerGuard } from '../guards/pickup-throttler.guard';
+import { OrdersController } from '../order.controller';
+import { OrdersService } from '../order.service';
+import { OrderSchema, OrderStatus, type OrderDocument } from '../schemas/order.schema';
+
+const MONGO_URI = requireMongoTestUri();
+const HOUR = 60 * 60 * 1000;
+
+const noopLogger = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
+
+interface Reply {
+  status: number;
+  body: Record<string, unknown>;
+  text: string;
+}
+
+type Row = Record<string, unknown> & { _id: string };
+
+describe('a location manager sees and acts on their own point only - HTTP, real MongoDB', () => {
+  let connection: Connection;
+  let orderModel: Model<OrderDocument>;
+  let app: INestApplication;
+  let base: string;
+  /** The cache `getOrderStats` reads through: get-or-set and prefix delete, in memory. */
+  const cacheStore = new Map<string, unknown>();
+
+  const owner = new Types.ObjectId();
+  const otherOwner = new Types.ObjectId();
+  const customer = new Types.ObjectId();
+  const sousse = new Types.ObjectId();
+  const monastir = new Types.ObjectId();
+  const nabeul = new Types.ObjectId();
+  const unassignedManager = new Types.ObjectId();
+
+  /** Each order's own code, so a leaked row is visible in the raw text. */
+  const ORDERS = {
+    sousse: { id: new Types.ObjectId(), at: sousse, merchant: owner, code: '1111' },
+    sousse2: { id: new Types.ObjectId(), at: sousse, merchant: owner, code: '2222' },
+    monastir: { id: new Types.ObjectId(), at: monastir, merchant: owner, code: '3333' },
+    nabeul: { id: new Types.ObjectId(), at: nabeul, merchant: otherOwner, code: '4444' },
+    /** Placed at Monastir by the unassigned manager, as a customer. */
+    managersOwn: {
+      id: new Types.ObjectId(),
+      at: monastir,
+      merchant: owner,
+      code: '5555',
+      customer: unassignedManager,
+    },
+  };
+  const NOT_SOUSSE = [ORDERS.monastir, ORDERS.nabeul, ORDERS.managersOwn];
+
+  const testAuth: CanActivate = {
+    canActivate: (context: ExecutionContext) => {
+      const req = context.switchToHttp().getRequest<{
+        headers: Record<string, string | undefined>;
+        user?: unknown;
+      }>();
+      const [userId, role, assignedEstablishmentId] = (req.headers['x-test-user'] ?? '').split(':');
+      if (!userId) {
+        return false;
+      }
+      req.user = {
+        userId,
+        role,
+        email: 'x@test.local',
+        ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+      };
+      return true;
+    },
+  };
+  const allow: CanActivate = { canActivate: () => true };
+
+  const as = (id: Types.ObjectId, role: UserRole, estId?: Types.ObjectId): string =>
+    `${id.toString()}:${role}${estId ? `:${estId.toString()}` : ''}`;
+
+  const SOUSSE_MANAGER = as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, sousse);
+  const UNASSIGNED_MANAGER = as(unassignedManager, UserRole.LOCATION_MANAGER);
+  const OWNER = as(owner, UserRole.MERCHANT);
+
+  const call = async (
+    method: 'GET' | 'PATCH',
+    path: string,
+    user: string,
+    body?: unknown,
+  ): Promise<Reply> => {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-test-user': user },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await res.text();
+    return { status: res.status, body: JSON.parse(text) as Record<string, unknown>, text };
+  };
+
+  const rows = (reply: Reply): Row[] => reply.body['data'] as Row[];
+  const idsOf = (reply: Reply): string[] =>
+    rows(reply)
+      .map(r => r._id)
+      .sort();
+  const sousseIds = [ORDERS.sousse.id.toString(), ORDERS.sousse2.id.toString()].sort();
+
+  const seedOrders = async (): Promise<void> => {
+    await orderModel.collection.deleteMany({});
+    await orderModel.collection.insertMany(
+      Object.values(ORDERS).map(o => ({
+        _id: o.id,
+        orderNumber: `ORD-${o.id.toString().slice(-8)}`,
+        customerId: 'customer' in o ? o.customer : customer,
+        merchantId: o.merchant,
+        establishmentId: o.at,
+        status: OrderStatus.CONFIRMED,
+        deliveryMode: 'pickup',
+        paymentStatus: 'pending',
+        paymentDetails: { method: 'cash_on_pickup', amount: 10, currency: 'TND' },
+        pricing: {
+          subtotal: 10,
+          discountAmount: 0,
+          taxAmount: 0,
+          deliveryFee: 0,
+          total: 10,
+          currency: 'TND',
+        },
+        items: [
+          {
+            offerId: new Types.ObjectId(),
+            offerTitle: 'Panier surprise',
+            quantity: 1,
+            unitPrice: 10,
+            originalPrice: 20,
+            discountAmount: 10,
+            totalPrice: 10,
+          },
+        ],
+        pickupDetails: {
+          pickupCode: o.code,
+          qrCode: `QR-${o.id.toString()}`,
+          scheduledDate: new Date(),
+          timeSlot: { startTime: '18:00', endTime: '19:00' },
+        },
+        pickupExtensionRequest: { newDate: new Date(Date.now() + HOUR), approved: null },
+        expiresAt: new Date(Date.now() + HOUR),
+        createdAt: new Date(),
+      })) as never[],
+    );
+  };
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `location_manager_order_scope_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+
+    orderModel = connection.model('Order', OrderSchema) as unknown as Model<OrderDocument>;
+    const offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;
+    const establishmentModel = connection.model(
+      'Establishment',
+      EstablishmentSchema,
+    ) as unknown as Model<EstablishmentDocument>;
+
+    await connection.collection('users').insertMany([
+      { _id: owner, firstName: 'Karim', email: 'owner@test.tn' },
+      { _id: otherOwner, firstName: 'Bilel', email: 'other@test.tn' },
+      { _id: customer, firstName: 'Amel', email: 'customer@test.tn' },
+      { _id: unassignedManager, firstName: 'Mehdi', email: 'manager@test.tn' },
+    ]);
+    const point = (_id: Types.ObjectId, ownerId: Types.ObjectId, city: string) => ({
+      _id,
+      ownerId,
+      name: `Boulangerie ${city}`,
+      address: { street: '1 rue Test', city },
+    });
+    await establishmentModel.collection.insertMany([
+      point(sousse, owner, 'Sousse'),
+      point(monastir, owner, 'Monastir'),
+      point(nabeul, otherOwner, 'Nabeul'),
+    ] as never[]);
+
+    const orders = Object.create(OrdersService.prototype) as OrdersService;
+    Object.assign(orders, {
+      orderModel,
+      offerModel,
+      establishmentModel,
+      appLogger: noopLogger(),
+      cacheService: {
+        getOrSet: async (key: string, factory: () => Promise<unknown>) => {
+          if (cacheStore.has(key)) {
+            return cacheStore.get(key);
+          }
+          const value = await factory();
+          cacheStore.set(key, value);
+          return value;
+        },
+        delByPrefix: async (prefix: string) => {
+          const stale = [...cacheStore.keys()].filter(key => key.startsWith(prefix));
+          stale.forEach(key => cacheStore.delete(key));
+          const removed = await Promise.resolve(stale.length);
+          return removed;
+        },
+      },
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [OrdersController],
+      providers: [
+        { provide: OrdersService, useValue: orders },
+        { provide: AppLoggerService, useValue: noopLogger() },
+        { provide: KonnectOrderService, useValue: {} },
+        { provide: MerchantSalesService, useValue: { cutoff: () => new Date('2026-01-01') } },
+        { provide: UnpaidOrderService, useValue: {} },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(testAuth)
+      .overrideGuard(PickupThrottlerGuard)
+      .useValue(allow)
+      .overrideGuard(UserThrottlerGuard)
+      .useValue(allow)
+      .overrideGuard(QueryComplexityGuard)
+      .useValue(allow)
+      .overrideGuard(AppVersionGuard)
+      .useValue(allow)
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app.close();
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  beforeEach(async () => {
+    cacheStore.clear();
+    await seedOrders();
+  });
+
+  const expectNoneOf = (
+    reply: Reply,
+    orders: ReadonlyArray<{ id: Types.ObjectId; code: string }>,
+  ) => {
+    for (const o of orders) {
+      expect(reply.text).not.toContain(o.id.toString());
+      expect(reply.text).not.toContain(`"${o.code}"`);
+    }
+  };
+
+  // ─── Lists ────────────────────────────────────────────────────────────────
+
+  describe.each([
+    ['GET /orders', '/orders?limit=50'],
+    ['GET /orders/merchant-orders', '/orders/merchant-orders?limit=50'],
+  ])('%s', (_name, path) => {
+    it("the manager of Sousse lists Sousse's orders, each with its code", async () => {
+      const res = await call('GET', path, SOUSSE_MANAGER);
+
+      expect(res.status).toBe(200);
+      expect(idsOf(res)).toEqual(sousseIds);
+      const codes = rows(res).map(
+        r => (r['pickupDetails'] as Record<string, unknown>)['pickupCode'],
+      );
+      expect(codes.sort()).toEqual([ORDERS.sousse.code, ORDERS.sousse2.code]);
+      expect(res.body['meta']).toMatchObject({ total: 2 });
+      expectNoneOf(res, NOT_SOUSSE);
+    });
+
+    it('naming Monastir (same owner) or Nabeul still lists none of their orders', async () => {
+      for (const other of [monastir, nabeul]) {
+        const res = await call(
+          'GET',
+          `${path}&establishmentId=${other.toString()}`,
+          SOUSSE_MANAGER,
+        );
+
+        expect(res.status).toBe(200);
+        expect(rows(res).every(r => sousseIds.includes(r._id))).toBe(true);
+        expectNoneOf(res, NOT_SOUSSE);
+      }
+    });
+
+    it('a manager with no assignment lists nothing, not even orders they placed', async () => {
+      const res = await call('GET', path, UNASSIGNED_MANAGER);
+
+      expect(res.status).toBe(200);
+      expect(rows(res)).toEqual([]);
+      expect(res.body['meta']).toMatchObject({ total: 0 });
+    });
+  });
+
+  // ─── Figures ──────────────────────────────────────────────────────────────
+
+  describe('GET /orders/stats', () => {
+    it("the manager of Sousse counts Sousse's orders only", async () => {
+      const res = await call('GET', '/orders/stats', SOUSSE_MANAGER);
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).toMatchObject({ totalOrders: 2, confirmedOrders: 2 });
+    });
+
+    it('a manager with no assignment counts nothing, not even orders they placed', async () => {
+      const res = await call('GET', '/orders/stats', UNASSIGNED_MANAGER);
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).toMatchObject({ totalOrders: 0, confirmedOrders: 0 });
+    });
+
+    it("the manager's figures follow an order of their point that moved", async () => {
+      const before = await call('GET', '/orders/stats', SOUSSE_MANAGER);
+      expect(before.body['data']).toMatchObject({ confirmedOrders: 2, readyOrders: 0 });
+
+      const moved = await call('PATCH', `/orders/${ORDERS.sousse.id.toString()}/status`, OWNER, {
+        status: OrderStatus.READY_FOR_PICKUP,
+      });
+      expect(moved.status).toBe(200);
+
+      const after = await call('GET', '/orders/stats', SOUSSE_MANAGER);
+      expect(after.body['data']).toMatchObject({ confirmedOrders: 1, readyOrders: 1 });
+    });
+  });
+
+  describe('GET /orders/merchant-customer-locations', () => {
+    it("the manager of Sousse counts Sousse's orders only", async () => {
+      const res = await call('GET', '/orders/merchant-customer-locations', SOUSSE_MANAGER);
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).toEqual([{ city: 'Sousse', count: 2 }]);
+    });
+
+    it('a manager with no assignment counts nothing', async () => {
+      const res = await call('GET', '/orders/merchant-customer-locations', UNASSIGNED_MANAGER);
+
+      expect(res.status).toBe(200);
+      expect(res.body['data']).toEqual([]);
+    });
+  });
+
+  // ─── One order of another point ───────────────────────────────────────────
+
+  describe("the manager of Sousse and one of Monastir's orders (same owner)", () => {
+    const target = ORDERS.monastir;
+    const stored = async () => {
+      const doc = await orderModel.collection.findOne({ _id: target.id });
+      const { updatedAt: _u, ...rest } = doc as Record<string, unknown>;
+      return rest;
+    };
+
+    it.each([
+      ['its detail', `/orders/${target.id.toString()}`],
+      ['its receipt', `/orders/${target.id.toString()}/receipt`],
+      ['its QR code', `/orders/${target.id.toString()}/qr-code`],
+    ])('reading %s is refused', async (_label, path) => {
+      const res = await call('GET', path, SOUSSE_MANAGER);
+
+      // The error echoes the requested path, so only the code is checked here.
+      expect([res.status, res.body['code']]).toEqual([403, 'ACCESS_DENIED']);
+      expect(res.text).not.toContain(`"${target.code}"`);
+    });
+
+    it.each([
+      ['cancelling it', `/orders/${target.id.toString()}/cancel`, { reason: 'Plus de stock' }],
+      [
+        'approving its pickup extension',
+        `/orders/${target.id.toString()}/approve-pickup-extension`,
+        { approved: true },
+      ],
+    ])('%s is refused and nothing is written', async (_label, path, body) => {
+      const before = await stored();
+
+      const res = await call('PATCH', path, SOUSSE_MANAGER, body);
+
+      expect(res.status).toBe(403);
+      expect(await stored()).toEqual(before);
+    });
+
+    it('approving it for expiry writes nothing', async () => {
+      const before = await stored();
+
+      const res = await call('PATCH', '/orders/approve-expiration', SOUSSE_MANAGER, {
+        orderIds: [target.id.toString()],
+      });
+
+      expect(res.status).toBe(200);
+      expect(await stored()).toEqual(before);
+    });
+  });
+});

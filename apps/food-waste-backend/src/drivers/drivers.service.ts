@@ -318,6 +318,7 @@ export class DriversService {
       this.cacheService,
       idOf(order.merchantId),
       idOf(order.customerId),
+      idOf(order.establishmentId),
     );
     void this.driverNotifications.notifyCustomerOrderDelivered(order);
     await this.emitCompleted(order);

@@ -11,6 +11,18 @@ describe('invalidateOrderStatsCaches', () => {
     expect(c.delByPrefix.mock.calls).toEqual([['orders:stats:m1'], ['orders:stats:c1']]);
   });
 
+  it("clears its establishment's figures, which its location managers read", async () => {
+    const c = cache();
+
+    await invalidateOrderStatsCaches(c, 'm1', 'c1', 'e1');
+
+    expect(c.delByPrefix.mock.calls).toEqual([
+      ['orders:stats:m1'],
+      ['orders:stats:c1'],
+      ['orders:stats:e1'],
+    ]);
+  });
+
   it.each([
     ['no customer id', 'm1', undefined, [['orders:stats:m1']]],
     ['no merchant id', undefined, 'c1', [['orders:stats:c1']]],

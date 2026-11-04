@@ -68,6 +68,11 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import {
+  establishmentScopeMatch,
+  resolveEstablishmentScope,
+  type EstablishmentScope,
+} from '../establishments/utils/establishment-scope.util';
 import { NotificationService } from '../notifications/services/notification.service';
 import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
@@ -142,7 +147,7 @@ function canSeeCommission(role: UserRole | undefined): boolean {
 interface OrderQueryFilter {
   customerId?: Types.ObjectId;
   merchantId?: Types.ObjectId;
-  establishmentId?: Types.ObjectId;
+  establishmentId?: Types.ObjectId | { $in: Types.ObjectId[] };
   status?: OrderStatus;
   createdAt?: {
     $gte?: Date;
@@ -256,8 +261,16 @@ export class OrdersService {
     perfLog(message => this.appLogger.log(message, 'OrderService'), label, startedAt, detail);
   }
 
-  private async invalidateOrderCaches(merchantId: string, customerId: string): Promise<void> {
-    await invalidateOrderStatsCaches(this.cacheService, merchantId, customerId);
+  /**
+   * Clears the stats of the order's merchant, its customer and the location
+   * managers of its establishment (`invalidateOrderStatsCaches`).
+   */
+  private async invalidateOrderCaches(
+    merchantId: string,
+    customerId: string,
+    establishmentId: string | undefined,
+  ): Promise<void> {
+    await invalidateOrderStatsCaches(this.cacheService, merchantId, customerId, establishmentId);
   }
 
   /**
@@ -668,14 +681,16 @@ export class OrdersService {
       // rejection has to surface: without this catch it reaches the global
       // unhandledRejection handler in main.ts, which swallows it silently, so
       // a Redis outage would leave dashboards stale with no diagnostic trail.
-      this.invalidateOrderCaches(createdOrder.merchantId.toString(), customerId).catch(
-        (err: Error) => {
-          this.appLogger.error(
-            `Order cache invalidation failed for order ${createdOrder.orderNumber}: ${err.message}`,
-            'OrderService.invalidateOrderCaches',
-          );
-        },
-      );
+      this.invalidateOrderCaches(
+        createdOrder.merchantId.toString(),
+        customerId,
+        idOf(createdOrder.establishmentId),
+      ).catch((err: Error) => {
+        this.appLogger.error(
+          `Order cache invalidation failed for order ${createdOrder.orderNumber}: ${err.message}`,
+          'OrderService.invalidateOrderCaches',
+        );
+      });
 
       this.notifyMerchantNewOrder(createdOrder).catch((err: Error) => {
         this.appLogger.error(
@@ -1015,11 +1030,20 @@ export class OrdersService {
     filters: OrderQueryDto,
     userId?: string,
     userRole?: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<{ orders: OrderLean[]; total: number }> {
     // ✅ OPTIMIZATION: Limit max page size to prevent DOS
     const safeLimit = Math.min(limit, 100);
     const skip = (page - 1) * safeLimit;
-    const { query, sort } = this.buildQuery(userRole, userId, filters);
+    const managerScope =
+      userRole === UserRole.LOCATION_MANAGER
+        ? await resolveEstablishmentScope(this.establishmentModel, {
+            userId: userId ?? '',
+            role: userRole,
+            assignedEstablishmentId,
+          })
+        : undefined;
+    const { query, sort } = this.buildQuery(userRole, userId, filters, managerScope);
 
     // ✅ PERFORMANCE: Single aggregation replaces find + 3 populates (4 → 1 round-trip)
     // Note: findAll does NOT populate merchantId — preserving this behavior
@@ -1052,11 +1076,10 @@ export class OrdersService {
    * scoped the rows to them):
    * - a customer: each delivery order's code as `deliveryCode`
    *   (orders/utils/consumer-order-view.ts), never `pickupDetails.pickupCode`;
-   * - a merchant (their own orders) and an admin: `pickupDetails.pickupCode`,
-   *   which the merchant's order card shows so the code is one glance away at
-   *   the counter, as it already is on the order detail;
-   * - a location manager: no code. Their list is not scoped to their
-   *   establishment yet, so a code here would reach orders they do not handle.
+   * - a merchant (their own orders), a location manager (their assigned
+   *   establishment's orders) and an admin: `pickupDetails.pickupCode`, which
+   *   the order card shows so the code is one glance away at the counter, as
+   *   it already is on the order detail.
    */
   private listProjection(viewerRole?: UserRole): PipelineStage.Project['$project'] {
     const projectStage: PipelineStage.Project['$project'] = {};
@@ -1065,16 +1088,26 @@ export class OrdersService {
     }
     if (viewerRole === UserRole.CONSUMER) {
       projectStage['deliveryCode'] = DELIVERY_CODE_PROJECTION;
-    } else if (viewerRole === UserRole.MERCHANT || viewerRole === UserRole.ADMIN) {
+    } else if (
+      viewerRole === UserRole.MERCHANT ||
+      viewerRole === UserRole.LOCATION_MANAGER ||
+      viewerRole === UserRole.ADMIN
+    ) {
       projectStage['pickupDetails.pickupCode'] = 1;
     }
     return projectStage;
   }
 
+  /**
+   * @param managerScope a location manager's establishments
+   *   (`resolveEstablishmentScope`): their rows are those, whatever
+   *   `filters.establishmentId` names; an empty scope matches nothing.
+   */
   private buildQuery(
     userRole?: UserRole,
     userId?: string,
     filters?: OrderQueryDto,
+    managerScope?: EstablishmentScope,
   ): { query: OrderQueryFilter; sort: OrderSort } {
     const safeFilters = filters ?? {};
     const query: OrderQueryFilter = {};
@@ -1091,7 +1124,7 @@ export class OrdersService {
       }
       query.merchantId = new Types.ObjectId(userId);
     } else if (userRole === UserRole.LOCATION_MANAGER) {
-      // Location managers see orders by establishmentId, not merchantId
+      // By establishment, not merchantId: set after the filters, so it wins.
     } else if (userRole !== null && userRole !== undefined && userRole !== UserRole.ADMIN) {
       throw new Error(`Invalid user role: ${userRole}`);
     }
@@ -1102,6 +1135,9 @@ export class OrdersService {
     }
     if (safeFilters.establishmentId) {
       query.establishmentId = new Types.ObjectId(safeFilters.establishmentId);
+    }
+    if (userRole === UserRole.LOCATION_MANAGER) {
+      Object.assign(query, establishmentScopeMatch(managerScope ?? []));
     }
 
     if (safeFilters.fromDate || safeFilters.toDate) {
@@ -1238,12 +1274,20 @@ export class OrdersService {
     limit: number = 10,
     establishmentId?: string,
     userRole: UserRole = UserRole.MERCHANT,
+    assignedEstablishmentId?: string,
   ): Promise<{ orders: OrderLean[]; total: number }> {
     const filters: OrderQueryDto = {};
     if (establishmentId !== null && establishmentId !== undefined) {
       filters.establishmentId = establishmentId;
     }
-    const result = await this.findAll(page, limit, filters, merchantId, userRole);
+    const result = await this.findAll(
+      page,
+      limit,
+      filters,
+      merchantId,
+      userRole,
+      assignedEstablishmentId,
+    );
     return result;
   }
 
@@ -1334,6 +1378,7 @@ export class OrdersService {
     void this.invalidateOrderCaches(
       order.merchantId._id.toString(),
       order.customerId._id.toString(),
+      idOf(order.establishmentId),
     );
 
     // Access was checked by the findById at the top of this method.
@@ -1666,6 +1711,7 @@ export class OrdersService {
       void this.invalidateOrderCaches(
         order.merchantId._id.toString(),
         order.customerId._id.toString(),
+        idOf(order.establishmentId),
       );
 
       // 5. Emit order completed event for cross-module reactions (loyalty, donations, analytics)
@@ -1715,6 +1761,7 @@ export class OrdersService {
     const order = await this.findById(orderId, userId, userRole);
     const cancelMerchantId = order.merchantId._id.toString();
     const cancelCustomerId = order.customerId._id.toString();
+    const cancelEstablishmentId = idOf(order.establishmentId);
 
     if (
       [
@@ -1778,7 +1825,7 @@ export class OrdersService {
           transitions = await releaseReservation(this.offerModel, order.items, session);
         });
         this.logSoldOutTransitions(transitions);
-        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
         return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
@@ -1822,7 +1869,7 @@ export class OrdersService {
         });
         this.logSoldOutTransitions(transitions);
         this.announceRefundCase(orderId);
-        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
         return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
@@ -1895,7 +1942,7 @@ export class OrdersService {
         });
 
         this.logSoldOutTransitions(transitions);
-        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
         return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
@@ -1931,7 +1978,7 @@ export class OrdersService {
       await session.endSession();
     }
 
-    void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+    void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
     return this.readOrderDetail(orderId, {
       includeCommission: canSeeCommission(userRole),
     });
@@ -2007,8 +2054,16 @@ export class OrdersService {
       if (establishmentId) {
         matchCondition['establishmentId'] = new Types.ObjectId(establishmentId);
       }
-    } else if (userRole === UserRole.LOCATION_MANAGER && establishmentId) {
-      matchCondition = { establishmentId: new Types.ObjectId(establishmentId) };
+    } else if (userRole === UserRole.LOCATION_MANAGER) {
+      // `establishmentId` is their assignment (the controller pins it); none
+      // matches nothing, never their own orders as a customer.
+      matchCondition = establishmentScopeMatch(
+        await resolveEstablishmentScope(this.establishmentModel, {
+          userId,
+          role: userRole,
+          assignedEstablishmentId: establishmentId,
+        }),
+      );
     } else {
       matchCondition = { customerId: new Types.ObjectId(userId) };
     }
@@ -2017,7 +2072,11 @@ export class OrdersService {
       matchCondition['createdAt'] = { $gte: startDate };
     }
 
-    const cacheKey = `orders:stats:${userId}:${startDate?.toISOString() ?? 'all'}:${establishmentId ?? 'all'}`;
+    // A location manager's figures are their establishment's, cached under its
+    // id so an order of that point clears them (`invalidateOrderStatsCaches`).
+    const cacheOwner =
+      userRole === UserRole.LOCATION_MANAGER && establishmentId ? establishmentId : userId;
+    const cacheKey = `orders:stats:${cacheOwner}:${startDate?.toISOString() ?? 'all'}:${establishmentId ?? 'all'}`;
 
     const cached = await this.cacheService.getOrSet<OrderStatsResponse>(
       cacheKey,
@@ -2101,11 +2160,18 @@ export class OrdersService {
     startDate?: Date,
     assignedEstablishmentId?: string,
   ): Promise<CustomerLocationResponse[]> {
+    // A location manager: their assigned establishment; none matches nothing.
     const matchCondition: Record<string, unknown> =
       userRole === UserRole.MERCHANT
         ? { merchantId: new Types.ObjectId(userId) }
-        : userRole === UserRole.LOCATION_MANAGER && assignedEstablishmentId
-          ? { establishmentId: new Types.ObjectId(assignedEstablishmentId) }
+        : userRole === UserRole.LOCATION_MANAGER
+          ? establishmentScopeMatch(
+              await resolveEstablishmentScope(this.establishmentModel, {
+                userId,
+                role: userRole,
+                assignedEstablishmentId,
+              }),
+            )
           : {};
 
     if (startDate) {
@@ -2743,7 +2809,7 @@ export class OrdersService {
         customerId: new Types.ObjectId(userId),
         status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE },
       })
-      .select('_id')
+      .select('_id establishmentId')
       .lean();
 
     if (candidates.length === 0) {
@@ -2757,6 +2823,7 @@ export class OrdersService {
     // One transaction per order: a failure rolls back that order only, and
     // is reported after the others have been handled.
     const merchantIds = new Set<string>();
+    const establishmentIds = new Set<string>();
     const failures: string[] = [];
     // Only this call's own claims: a concurrent call's cancellations are its.
     let cancelled = 0;
@@ -2766,6 +2833,10 @@ export class OrdersService {
         if (merchantId) {
           cancelled++;
           merchantIds.add(merchantId);
+          const establishmentId = idOf(candidate.establishmentId);
+          if (establishmentId) {
+            establishmentIds.add(establishmentId);
+          }
         }
       } catch (error) {
         failures.push(candidate._id.toString());
@@ -2786,12 +2857,11 @@ export class OrdersService {
     // Not awaited - the cancellations already committed - but caught, so a
     // Redis outage is logged rather than swallowed by the global
     // unhandledRejection handler in main.ts.
-    Promise.all(
-      [`orders:stats:${userId}`, ...[...merchantIds].map(mid => `orders:stats:${mid}`)].map(
-        async prefix => {
-          await this.cacheService.delByPrefix(prefix);
-        },
-      ),
+    invalidateOrderStatsCaches(
+      this.cacheService,
+      userId,
+      ...merchantIds,
+      ...establishmentIds,
     ).catch((err: unknown) => {
       this.appLogger.error(
         `Cache invalidation failed after cancelling orders for user ${userId}: ${String(err)}`,
