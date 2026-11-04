@@ -208,6 +208,8 @@ export class ConfirmPickupDto implements ConfirmPickupInput {
   @Matches(PICKUP_CODE_PATTERN)
   pickupCode!: string;
 
+  // A merchant's credential, checked for no other role
+  // (`OrdersService.pickupCredential`). `pickupCode` stays required for them too.
   @IsOptional()
   @IsString()
   qrCode?: string | undefined;

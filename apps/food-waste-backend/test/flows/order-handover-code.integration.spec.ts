@@ -305,6 +305,19 @@ describe('order handover code - HTTP, real MongoDB', () => {
     return { reserved: offer?.reservedQuantity, sold: offer?.soldQuantity };
   };
 
+  /**
+   * Runs `work` in the gap between confirmPickup's checks and its claim: the
+   * claim's transaction is the next session the order model's connection opens.
+   */
+  const beforeNextPickupClaim = (work: () => Promise<void>): jest.SpyInstance => {
+    const start = orderModel.db.startSession.bind(orderModel.db);
+    return jest.spyOn(orderModel.db, 'startSession').mockImplementationOnce(async () => {
+      await work();
+      const session = await start();
+      return session;
+    });
+  };
+
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
       dbName: `order_handover_code_${Date.now()}`,
@@ -733,6 +746,96 @@ describe('order handover code - HTTP, real MongoDB', () => {
       expect(data['pickupDetails']).toHaveProperty('pickupCode', CODE);
     });
 
+    describe('each role answers with its own credential, in the check and in the claim', () => {
+      it("a consumer's wrong code with their own real QR is refused and counts an attempt", async () => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+        const res = await confirm(s, as(s.customerId, UserRole.CONSUMER), {
+          pickupCode: WRONG,
+          qrCode: s.qrCode,
+        });
+
+        expect([res.status, res.body['code']]).toEqual([400, 'PICKUP_CODE_INVALID']);
+        expect(await raw(s.orderId)).toMatchObject({
+          status: OrderStatus.READY_FOR_PICKUP,
+          attempts: 1,
+        });
+        expect(await stockOf(s.offerId)).toEqual({ reserved: 1, sold: 0 });
+      });
+
+      it('a QR sent by a consumer is ignored: the right code with a fake QR confirms', async () => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+        const res = await confirm(s, as(s.customerId, UserRole.CONSUMER), {
+          pickupCode: CODE,
+          qrCode: 'QR-FAKE',
+        });
+
+        expect(res.status).toBe(200);
+        expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.PICKED_UP, attempts: 0 });
+      });
+
+      it("a merchant's fake QR with the right pickup code is refused and counts an attempt", async () => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+        const res = await confirm(s, as(s.merchantId, UserRole.MERCHANT), {
+          pickupCode: CODE,
+          qrCode: 'QR-FAKE',
+        });
+
+        expect([res.status, res.body['code']]).toEqual([400, 'PICKUP_CODE_INVALID']);
+        expect(await raw(s.orderId)).toMatchObject({
+          status: OrderStatus.READY_FOR_PICKUP,
+          attempts: 1,
+        });
+      });
+
+      it.each<[string, (s: Seeded) => string]>([
+        [
+          'a location manager',
+          s => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, s.establishmentId),
+        ],
+        ['an admin', () => as(new Types.ObjectId(), UserRole.ADMIN)],
+      ])('%s answers with the code: a wrong one with the real QR is refused', async (_l, user) => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+        const res = await confirm(s, user(s), { pickupCode: WRONG, qrCode: s.qrCode });
+
+        expect([res.status, res.body['code']]).toEqual([400, 'PICKUP_CODE_INVALID']);
+        expect(await raw(s.orderId)).toMatchObject({ attempts: 1 });
+      });
+
+      it.each<[string, 'pickupCode' | 'qrCode', (s: Seeded) => string, (s: Seeded) => object]>([
+        [
+          "a consumer's",
+          'pickupCode',
+          s => as(s.customerId, UserRole.CONSUMER),
+          () => ({ pickupCode: CODE }),
+        ],
+        [
+          "a merchant's",
+          'qrCode',
+          s => as(s.merchantId, UserRole.MERCHANT),
+          s => ({ pickupCode: WRONG, qrCode: s.qrCode }),
+        ],
+      ])('the claim itself repeats %s credential', async (_label, field, user, body) => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+        // The stored credential moves after the check, before the claim.
+        const spy = beforeNextPickupClaim(async () => {
+          await orderModel.collection.updateOne(
+            { _id: s.orderId },
+            { $set: { [`pickupDetails.${field}`]: 'CHANGED' } },
+          );
+        });
+
+        const res = await confirm(s, user(s), body(s));
+        spy.mockRestore();
+
+        expect([res.status, res.body['code']]).toEqual([400, 'PICKUP_ALREADY_DONE']);
+        expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.READY_FOR_PICKUP });
+      });
+    });
+
     // @Roles stops these two over HTTP (see the 403 test above): this is the
     // service's own refusal, for a caller that reaches it another way.
     it.each([UserRole.DRIVER, UserRole.MODERATOR])(
@@ -754,6 +857,131 @@ describe('order handover code - HTTP, real MongoDB', () => {
         });
       },
     );
+  });
+
+  // ─── unlock-pickup ────────────────────────────────────────────────────────
+
+  describe('PATCH /orders/:id/unlock-pickup', () => {
+    const LOCK = {
+      pickupLocked: true,
+      pickupLockedAt: new Date(),
+      pickupLockedReason: 'Locked after 5 failed code attempts',
+      failedPickupAttempts: 5,
+    };
+    const unlock = async (s: Seeded, user: string): Promise<Reply> => {
+      const reply = await call('PATCH', `/orders/${s.orderId.toString()}/unlock-pickup`, user);
+      return reply;
+    };
+
+    const ALLOWED: Array<[string, (s: Seeded) => string]> = [
+      ['an admin, on any order', () => as(new Types.ObjectId(), UserRole.ADMIN)],
+      ['its merchant', s => as(s.merchantId, UserRole.MERCHANT)],
+      [
+        'the location manager of its shop',
+        s => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, s.establishmentId),
+      ],
+    ];
+    const REFUSED: Array<[string, (s: Seeded) => string]> = [
+      ['another merchant', () => as(new Types.ObjectId(), UserRole.MERCHANT)],
+      [
+        "another shop's location manager",
+        () => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, new Types.ObjectId()),
+      ],
+      [
+        'a location manager with no shop',
+        () => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER),
+      ],
+      [
+        "a location manager carrying only the merchant's user id",
+        s => as(s.merchantId, UserRole.LOCATION_MANAGER),
+      ],
+    ];
+
+    describe.each(['pickup', 'delivery'] as const)('a locked %s order', mode => {
+      const statusOf =
+        mode === 'pickup' ? OrderStatus.READY_FOR_PICKUP : OrderStatus.OUT_FOR_DELIVERY;
+
+      it.each(ALLOWED)('%s unlocks it: 200, counter cleared', async (_label, user) => {
+        const s = await seed({ mode, status: statusOf, extra: LOCK });
+
+        const res = await unlock(s, user(s));
+
+        expect(res.status).toBe(200);
+        expect(await raw(s.orderId)).toMatchObject({
+          status: statusOf,
+          attempts: 0,
+          locked: false,
+        });
+      });
+
+      it.each(REFUSED)('%s is refused: 403, still locked', async (_label, user) => {
+        const s = await seed({ mode, status: statusOf, extra: LOCK });
+
+        const res = await unlock(s, user(s));
+
+        expect([res.status, res.body['code']]).toEqual([403, 'ORDER_NOT_YOURS']);
+        expect(await raw(s.orderId)).toMatchObject({ attempts: 5, locked: true });
+      });
+    });
+
+    it.each(REFUSED)('%s does not learn that an order is not locked', async (_label, user) => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+      const res = await unlock(s, user(s));
+
+      expect([res.status, res.body['code']]).toEqual([403, 'ORDER_NOT_YOURS']);
+    });
+
+    it('an order that is not locked: 400 for those who may unlock it', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+      const res = await unlock(s, as(new Types.ObjectId(), UserRole.ADMIN));
+
+      expect([res.status, res.body['code']]).toEqual([400, 'ORDER_NOT_LOCKED']);
+    });
+
+    it.each([UserRole.CONSUMER, UserRole.DRIVER, UserRole.MODERATOR])(
+      'a %s never reaches it',
+      async role => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP, extra: LOCK });
+
+        const res = await unlock(s, as(s.customerId, role));
+
+        expect(res.status).toBe(403);
+        expect(await raw(s.orderId)).toMatchObject({ locked: true });
+      },
+    );
+
+    it('the service refuses any other role even when it reaches it another way', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP, extra: LOCK });
+
+      await expect(
+        orders.unlockPickup(s.orderId.toString(), s.customerId.toString(), UserRole.CONSUMER),
+      ).rejects.toMatchObject({ status: 403, response: { code: 'ORDER_NOT_YOURS' } });
+      expect(await raw(s.orderId)).toMatchObject({ locked: true });
+    });
+
+    it('a delivery unlocked by support can then be delivered with its code', async () => {
+      const driverId = await onlineDriver();
+      const s = await seed({ mode: 'delivery', status: OrderStatus.DRIVER_ASSIGNED, driverId });
+      const me = as(driverId, UserRole.DRIVER);
+      const id = s.orderId.toString();
+      await call('POST', `/drivers/orders/${id}/pickup`, me);
+      await orderModel.collection.updateOne({ _id: s.orderId }, { $set: LOCK });
+
+      const locked = await call('POST', `/drivers/orders/${id}/deliver`, me, {
+        deliveryCode: CODE,
+      });
+      expect([locked.status, locked.body['code']]).toEqual([403, 'DELIVERY_LOCKED']);
+
+      expect((await unlock(s, as(new Types.ObjectId(), UserRole.ADMIN))).status).toBe(200);
+
+      const delivered = await call('POST', `/drivers/orders/${id}/deliver`, me, {
+        deliveryCode: CODE,
+      });
+      expect(delivered.status).toBeLessThan(300);
+      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.DELIVERED });
+    });
   });
 
   // ─── The attempt counter ──────────────────────────────────────────────────

@@ -1448,10 +1448,9 @@ export class OrdersService {
       throw new BadRequestException(appError('PICKUP_DELIVERY_ORDER'));
     }
 
-    // Validate pickup code or QR code
-    const isValidCode =
-      order.pickupDetails.pickupCode === confirmDto.pickupCode ||
-      (confirmDto.qrCode !== undefined && order.pickupDetails.qrCode === confirmDto.qrCode);
+    // Only this role's own credential counts; the other field is ignored.
+    const credential = OrdersService.pickupCredential(userRole);
+    const isValidCode = order.pickupDetails[credential] === confirmDto[credential];
     // Never log pickupDetails: it holds the pickup code and the QR code, the
     // two credentials that let someone collect this order.
     this.appLogger.log(
@@ -1473,18 +1472,6 @@ export class OrdersService {
         //    The filter includes the current valid statuses; if a second
         //    request races in after the first already set PICKED_UP, the
         //    filter will not match and claimed will be null.
-        // Build the code-match clause.  Pre-validation (isValidCode above)
-        // already confirmed at least one code is correct.  The $or here
-        // mirrors that OR so the atomic filter does not reject a valid
-        // request simply because the other code field doesn't match.
-        const codeMatch: Record<string, unknown>[] = [];
-        if (confirmDto.pickupCode) {
-          codeMatch.push({ 'pickupDetails.pickupCode': confirmDto.pickupCode });
-        }
-        if (confirmDto.qrCode) {
-          codeMatch.push({ 'pickupDetails.qrCode': confirmDto.qrCode });
-        }
-
         // Check if payment method is cash-based (needs paymentStatus update on pickup)
         const isCashPayment = ['cash_on_pickup', 'pay_on_delivery'].includes(
           order.paymentDetails?.method ?? '',
@@ -1507,7 +1494,8 @@ export class OrdersService {
             status: {
               $in: [OrderStatus.RESERVED, OrderStatus.READY_FOR_PICKUP, OrderStatus.CONFIRMED],
             },
-            $or: codeMatch,
+            // The same credential the check above read, and only that one.
+            [`pickupDetails.${credential}`]: confirmDto[credential],
             // The lockout holds even if it lands between the check above and here.
             pickupLocked: { $ne: true },
             // So does the delivery refusal: the write, not only the read, decides.
@@ -2554,10 +2542,48 @@ export class OrdersService {
   // =============================================================================
 
   /**
-   * Who may confirm a pickup: the consumer who placed the order, its merchant
-   * (with the order's QR code), a location manager of its establishment, or an
-   * admin (support closing an order). The route already admits only those four
-   * roles; any other role is refused here as well.
+   * What each role proves a handover with. A consumer types the pickup code the
+   * merchant shows them; a QR they send proves nothing, because they hold their
+   * own QR (`ConsumerPickupDetailsDto`, `GET :id/qr-code`). A merchant sees the
+   * pickup code, so theirs is the customer's QR. A location manager and an admin
+   * use the pickup code. The check and the atomic claim both read this.
+   */
+  private static pickupCredential(role: UserRole): 'pickupCode' | 'qrCode' {
+    return role === UserRole.MERCHANT ? 'qrCode' : 'pickupCode';
+  }
+
+  /**
+   * Whether this caller works on the shop side of this order: an admin on any
+   * order, a merchant on their own, a location manager on their assigned
+   * establishment's. No other role does. Confirming a pickup and unlocking an
+   * order share this rule, each with its own refusal.
+   */
+  private static handlesOrder(
+    order: Pick<OrderDocument, 'merchantId' | 'establishmentId'>,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ): boolean {
+    switch (userRole) {
+      case UserRole.ADMIN:
+        return true;
+      case UserRole.MERCHANT:
+        return idOf(order.merchantId) === userId;
+      case UserRole.LOCATION_MANAGER:
+        return (
+          assignedEstablishmentId !== undefined &&
+          idOf(order.establishmentId) === assignedEstablishmentId
+        );
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * Who may confirm a pickup: the consumer who placed the order, or whoever
+   * handles it on the shop side (`handlesOrder`; a merchant must also send the
+   * order's QR code). The route already admits only those four roles; any other
+   * role is refused here as well.
    *
    * Runs before anything else about the order is answered: a stranger gets 403
    * without learning its lock, status, expiry or delivery mode, and never
@@ -2577,21 +2603,14 @@ export class OrdersService {
         }
         return;
       case UserRole.MERCHANT:
-        if (idOf(order.merchantId) !== userId) {
+      case UserRole.LOCATION_MANAGER:
+      case UserRole.ADMIN:
+        if (!OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId)) {
           throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
         }
-        // The merchant sees the pickup code, so it proves nothing coming from
-        // them: their credential is the customer's QR code.
-        if (!confirmDto.qrCode) {
+        if (OrdersService.pickupCredential(userRole) === 'qrCode' && !confirmDto.qrCode) {
           throw new ForbiddenException(appError('PICKUP_QR_REQUIRED'));
         }
-        return;
-      case UserRole.LOCATION_MANAGER:
-        if (!assignedEstablishmentId || idOf(order.establishmentId) !== assignedEstablishmentId) {
-          throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
-        }
-        return;
-      case UserRole.ADMIN:
         return;
       default:
         throw new ForbiddenException(appError('FORBIDDEN'));
@@ -2622,27 +2641,32 @@ export class OrdersService {
   }
 
   /**
-   * Unlocks a pickup-locked order (admin/merchant action)
+   * Unlocks an order locked by wrong codes, pickup or delivery alike: the lock
+   * and its counter are one on both (`recordFailedCodeAttempt`).
    *
-   * @param orderId - Order ID to unlock
-   * @param unlockedBy - User ID of admin/merchant unlocking
-   * @param unlockerRole - Role of the caller, used only to decide whether the
-   *   re-read order includes `commission` (see `canSeeCommission`). The
-   *   route itself is already guarded to MERCHANT / ADMIN / LOCATION_MANAGER.
-   * @returns Updated order
+   * Whoever handles the order may (`handlesOrder`): an admin on any order,
+   * which is how support clears a locked delivery; a merchant on their own; a
+   * location manager on their assigned establishment's. Asked before the lock
+   * is read, so nobody else learns whether an order is locked.
+   *
+   * @returns Updated order, with `commission` when the role may see it
    */
   async unlockPickup(
     orderId: string,
     unlockedBy: string,
-    unlockerRole?: UserRole,
+    unlockerRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
-    const order = await this.orderModel.findById(orderId);
+    const order = await this.orderModel
+      .findById(orderId)
+      .select('merchantId establishmentId pickupLocked')
+      .lean<Pick<OrderDocument, 'merchantId' | 'establishmentId' | 'pickupLocked'>>();
 
     if (!order) {
       throw new NotFoundException(appError('ORDER_NOT_FOUND'));
     }
 
-    if (order.merchantId.toString() !== unlockedBy) {
+    if (!OrdersService.handlesOrder(order, unlockedBy, unlockerRole, assignedEstablishmentId)) {
       throw new ForbiddenException(appError('ORDER_NOT_YOURS'));
     }
 

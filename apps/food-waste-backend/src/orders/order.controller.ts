@@ -792,18 +792,18 @@ export class OrdersController {
   @ApiOperation({
     summary: 'Confirm order pickup',
     description:
-      'The customer confirms a pickup with the order code (4 digits, 6 for an older order), or the merchant with the QR code; a location manager of the shop or an admin may also confirm. Five wrong codes lock the order. Rate limited to 5 attempts per minute.',
+      'The customer confirms a pickup with the order code (4 digits, 6 for an older order), a location manager of the shop or an admin with the same code, and the merchant with the QR code. pickupCode is always required; only the credential of the role of the caller is checked. Five wrong answers lock the order, and the answer that locks it is the 403. Rate limited to 5 attempts per minute.',
   })
   @ApiParam({ name: 'id', description: 'MongoDB ObjectId of the order' })
   @ApiBody({
     type: ConfirmPickupDto,
-    description: 'Pickup confirmation details (QR code or pickup code)',
+    description: 'pickupCode is always required; a merchant also sends qrCode, their credential',
   })
   @ApiResponse({ status: 200, description: 'Order pickup confirmed successfully' })
   @ApiResponse({ status: 400, description: 'Invalid pickup code' })
   @ApiResponse({
     status: 403,
-    description: 'Not a party to this order, or the order is locked after five wrong codes',
+    description: 'Not a party to this order, or the order is locked after five wrong answers',
   })
   @ApiResponse({ status: 429, description: 'Too many attempts - rate limit exceeded' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
@@ -1029,16 +1029,20 @@ export class OrdersController {
   }
 
   /**
-   * Unlock a pickup-locked order
-   *
-   * When an order is locked due to too many failed pickup attempts,
-   * the merchant or admin can unlock it to allow retry.
+   * Unlock an order locked after five wrong codes, pickup or delivery. An admin
+   * on any order, a merchant on their own, a location manager on their
+   * establishment's (`OrdersService.handlesOrder`).
    */
   @Patch(':id/unlock-pickup')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
   async unlockPickup(@ObjectIdParam('id') orderId: string, @Request() req: AuthenticatedRequest) {
-    const order = await this.ordersService.unlockPickup(orderId, req.user.userId, req.user.role);
+    const order = await this.ordersService.unlockPickup(
+      orderId,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
 
     return {
       statusCode: HttpStatus.OK,
