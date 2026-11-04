@@ -4,6 +4,7 @@ import { unsetReviewMetadataShares } from './20261025-01-unset-review-metadata-s
 import { oneLiveReviewPerOrder } from './20261025-02-one-live-review-per-order';
 import { reviewsBelongToAnOrder } from './20261026-01-reviews-belong-to-an-order';
 import { deliveredCashOrdersPaid } from './20261104-01-delivered-cash-orders-paid';
+import { offerMerchantIsOwner } from './20261104-02-offer-merchant-is-owner';
 import type { Migration } from './migration';
 
 /**
@@ -25,4 +26,5 @@ export const MIGRATIONS: readonly Migration[] = [
   oneLiveReviewPerOrder,
   reviewsBelongToAnOrder,
   deliveredCashOrdersPaid,
+  offerMerchantIsOwner,
 ];
