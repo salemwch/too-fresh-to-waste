@@ -2,7 +2,8 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { OrderStatus, PaymentStatus } from '@foodwaste/shared';
+import { PaymentStatus } from '@foodwaste/shared';
+import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { LEADERBOARD_PARTICIPANT_FILTER } from '../loyalty/constants/leaderboard-ranking';
 import { LoyaltyAccount, LoyaltyAccountDocument } from '../loyalty/schemas/loyalty-account.schema';
@@ -64,7 +65,7 @@ export class LeaderboardCacheService implements OnModuleInit {
       .aggregate<{ _id: Types.ObjectId; mealsSaved: number }>([
         {
           $match: {
-            status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+            status: { $in: FULFILLED_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
           },
