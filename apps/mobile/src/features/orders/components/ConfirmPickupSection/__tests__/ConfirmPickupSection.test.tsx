@@ -59,6 +59,8 @@ const defaults = {
   errorCode: null,
   isConfirmed: false,
   isExpired: false,
+  isLocked: false,
+  isDelivery: false,
 };
 
 const setup = (over: Partial<React.ComponentProps<typeof ConfirmPickupSection>> = {}) =>
@@ -105,6 +107,78 @@ describe('ConfirmPickupSection', () => {
 
     it('shows the input in the default state', () => {
       expect(setup().getByTestId('confirm-button')).toBeTruthy();
+    });
+
+    /*
+     * Every combination of the three flags, written out by hand: which one
+     * state shows, and whether the field is offered at all. Confirmed outranks
+     * everything; a dead order is expired before it is locked; only an open,
+     * unlocked order takes a code.
+     */
+    describe.each([
+      [{ isConfirmed: false, isExpired: false, isLocked: false }, 'input'],
+      [{ isConfirmed: false, isExpired: false, isLocked: true }, 'locked'],
+      [{ isConfirmed: false, isExpired: true, isLocked: false }, 'expired'],
+      [{ isConfirmed: false, isExpired: true, isLocked: true }, 'expired'],
+      [{ isConfirmed: true, isExpired: false, isLocked: false }, 'confirmed'],
+      [{ isConfirmed: true, isExpired: false, isLocked: true }, 'confirmed'],
+      [{ isConfirmed: true, isExpired: true, isLocked: false }, 'confirmed'],
+      [{ isConfirmed: true, isExpired: true, isLocked: true }, 'confirmed'],
+    ] as const)('%j', (flags, state) => {
+      it(`shows ${state}`, () => {
+        const r = setup(flags);
+
+        expect(r.queryByTestId('confirm-button') !== null).toBe(state === 'input');
+        expect(r.queryByText(L['codeLockedTitle'] as string) !== null).toBe(state === 'locked');
+        expect(r.queryByText(L['orderExpired'] as string) !== null).toBe(state === 'expired');
+        expect(r.queryByText(L['pickupConfirmed'] as string) !== null).toBe(state === 'confirmed');
+      });
+    });
+  });
+
+  // No field, no button, and the way out: the shop can unlock it at the counter.
+  describe('a locked order', () => {
+    it.each([
+      ['en', en],
+      ['fr', fr],
+      ['ar', ar],
+    ] as const)('says who can unlock it, with the copy for %s', (_locale, bundle) => {
+      expect(bundle.orders.codeLockedTitle).toEqual(expect.any(String));
+      expect(bundle.orders.codeLockedPickupBody).toEqual(expect.any(String));
+    });
+
+    it('offers no field to type into', () => {
+      const r = setup({ isLocked: true });
+
+      expect(r.queryByLabelText(L['a11yPickupCodeInput'] as string)).toBeNull();
+      expect(r.getByText(L['codeLockedPickupBody'] as string)).toBeTruthy();
+    });
+  });
+
+  // The expired card must speak of the order it is on. Nobody picks up a
+  // delivery, so "pickup window" and "pickup code" are wrong there.
+  describe('the expired copy', () => {
+    it('speaks of the pickup on a pickup order', () => {
+      const r = setup({ isExpired: true, isDelivery: false });
+
+      expect(r.getByText(L['orderExpiredMessage'] as string)).toBeTruthy();
+      expect(r.queryByText(L['orderExpiredDeliveryMessage'] as string)).toBeNull();
+    });
+
+    it('speaks of the delivery on a delivery order', () => {
+      const r = setup({ isExpired: true, isDelivery: true });
+
+      expect(r.getByText(L['orderExpiredDeliveryMessage'] as string)).toBeTruthy();
+      expect(r.queryByText(L['orderExpiredMessage'] as string)).toBeNull();
+    });
+
+    it.each([
+      ['en', en, /pickup/iu],
+      ['fr', fr, /retrait/iu],
+      ['ar', ar, /الاستلام/u],
+    ] as const)('never names the pickup on a delivery, in %s', (_locale, bundle, pickupWord) => {
+      expect(bundle.orders.orderExpiredDeliveryMessage).toEqual(expect.any(String));
+      expect(bundle.orders.orderExpiredDeliveryMessage).not.toMatch(pickupWord);
     });
   });
 
@@ -173,8 +247,25 @@ describe('ConfirmPickupSection', () => {
   });
 
   describe('the input itself', () => {
-    it('caps entry at six characters, the longest code still in use', () => {
-      expect(inputOf(setup()).props['maxLength']).toBe(6);
+    // The cap lives in `toHandoverCodeInput`, after normalising. A native
+    // maxLength cuts the raw text first, so "١٢٣ ٤٥٦" (seven characters, six
+    // digits) would lose its last digit before the app ever saw it.
+    it('has no raw character cap on the field', () => {
+      expect(inputOf(setup()).props['maxLength']).toBeUndefined();
+    });
+
+    it.each([
+      ['١٢٣ ٤٥٦', '123456', false],
+      ['12 34 56', '123456', false],
+      ['٠٤ ٢٧', '0427', false],
+      ['1234567', '123456', false],
+      ['12 34 5', '12345', true],
+    ])('a paste of %p keeps %p', (pasted, kept, disabled) => {
+      const r = setup();
+      fireEvent.changeText(inputOf(r), pasted);
+
+      expect(inputOf(r).props['value']).toBe(kept);
+      expect(isDisabled(r)).toBe(disabled);
     });
 
     it('asks for the numeric keyboard', () => {

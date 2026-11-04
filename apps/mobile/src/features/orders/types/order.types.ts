@@ -35,9 +35,10 @@ import type { Order as SharedOrder, PickupErrorCode } from '@foodwaste/shared';
  * order lists). `deliveryCode` is the code the consumer gives the driver at
  * the door: present only on the caller's own delivery order, never on a pickup
  * (the merchant holds that code), and absent from an API older than the
- * handover-code change (`ConsumerOrderResponseDto.deliveryCode`).
+ * handover-code change (`ConsumerOrderResponseDto.deliveryCode`). `pickupLocked`
+ * says five wrong codes locked the order, pickup or delivery alike.
  */
-export type Order = SharedOrder & { deliveryCode?: string };
+export type Order = SharedOrder & { deliveryCode?: string; pickupLocked?: boolean };
 
 const PICKUP_ERROR_CODES: ReadonlySet<string> = new Set([
   'CODE_EXPIRED',

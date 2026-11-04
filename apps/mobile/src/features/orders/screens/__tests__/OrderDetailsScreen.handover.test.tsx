@@ -17,7 +17,7 @@
 
 import { OrderStatus, PaymentStatus } from '@foodwaste/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import i18next from 'i18next';
 import React from 'react';
 
@@ -45,12 +45,13 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@/lib/react-query', () => jest.requireActual('@/lib/react-query/hooks'));
 
 const mockGetOrderById = jest.fn();
+const mockConfirmPickup = jest.fn();
 jest.mock('../../services/ordersService', () => ({
   ordersService: {
     getOrderById: (...args: unknown[]) => mockGetOrderById(...args),
     getIssue: jest.fn().mockResolvedValue(null),
     cancelOrder: jest.fn(),
-    confirmPickup: jest.fn(),
+    confirmPickup: (...args: unknown[]) => mockConfirmPickup(...args),
     retryPayment: jest.fn(),
   },
 }));
@@ -58,7 +59,18 @@ jest.mock('../../services/ordersService', () => ({
 jest.mock('../../components/ConfirmPickupSection', () => {
   const { Text: MockText } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    ConfirmPickupSection: () => <MockText testID='confirm-pickup-section'>confirm</MockText>,
+    // What the screen tells the section, readable from the outside; a press is
+    // a code sent.
+    ConfirmPickupSection: (props: {
+      isLocked: boolean;
+      isDelivery: boolean;
+      errorCode: string | null;
+      onConfirm: (code: string) => void;
+    }) => (
+      <MockText testID='confirm-pickup-section' onPress={() => props.onConfirm('0000')}>
+        {`locked=${props.isLocked} delivery=${props.isDelivery} error=${props.errorCode}`}
+      </MockText>
+    ),
   };
 });
 
@@ -161,6 +173,7 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
   mockGetOrderById.mockReset();
+  mockConfirmPickup.mockReset();
 });
 
 afterEach(async () => {
@@ -256,6 +269,85 @@ describe('the delivery code card', () => {
     },
   );
 
+  /*
+   * Five wrong codes at the door: the code no longer closes the order, so the
+   * customer is not left reading it out. The card stays where it was and says
+   * what to do. Written out by hand over the enum.
+   */
+  describe('a locked delivery order', () => {
+    it.each(ALL_STATUSES)('%s', async status => {
+      await renderWith(
+        makeOrder({ status, deliveryMode: 'delivery', deliveryCode: CODE, pickupLocked: true }),
+      );
+
+      const lockedCard = SHOWN.includes(status);
+      expect(screen.queryByText(CODE)).toBeNull();
+      expect(deliveryCodeShown()).toBe(false);
+      expect(screen.queryByTestId('delivery-code-locked') !== null).toBe(lockedCard);
+      expect(screen.queryByText(en.orders.codeLockedDeliveryBody) !== null).toBe(lockedCard);
+      // The shop's code entry is not the way out either.
+      if (lockedCard) expect(screen.queryByTestId('confirm-pickup-section')).toBeNull();
+    });
+
+    it('still says "locked" when the server no longer sends the code', async () => {
+      await renderWith(
+        makeOrder({
+          status: OrderStatus.OUT_FOR_DELIVERY,
+          deliveryMode: 'delivery',
+          pickupLocked: true,
+        }),
+      );
+
+      expect(screen.getByTestId('delivery-code-locked')).toBeTruthy();
+    });
+
+    it('says "expired", not "locked", once the order is dead', async () => {
+      await renderWith(
+        makeOrder({
+          status: OrderStatus.CONFIRMED,
+          deliveryMode: 'delivery',
+          pickupLocked: true,
+          expiresAt: iso(Date.now() - HOUR),
+        }),
+      );
+
+      expect(screen.queryByTestId('delivery-code-locked')).toBeNull();
+      expect(screen.getByTestId('confirm-pickup-section')).toBeTruthy();
+    });
+
+    it.each([
+      ['fr', fr],
+      ['ar', ar],
+    ] as const)('reads in %s', async (locale, bundle) => {
+      await i18next.changeLanguage(locale);
+      await renderWith(
+        makeOrder({
+          status: OrderStatus.OUT_FOR_DELIVERY,
+          deliveryMode: 'delivery',
+          deliveryCode: CODE,
+          pickupLocked: true,
+        }),
+      );
+
+      expect(screen.getByText(bundle.orders.codeLockedTitle)).toBeTruthy();
+      expect(screen.getByText(bundle.orders.codeLockedDeliveryBody)).toBeTruthy();
+    });
+
+    it('an unlocked order shows its code again', async () => {
+      await renderWith(
+        makeOrder({
+          status: OrderStatus.OUT_FOR_DELIVERY,
+          deliveryMode: 'delivery',
+          deliveryCode: CODE,
+          pickupLocked: false,
+        }),
+      );
+
+      expect(screen.getByText(CODE)).toBeTruthy();
+      expect(screen.queryByTestId('delivery-code-locked')).toBeNull();
+    });
+  });
+
   it('keeps an old order six-digit code', async () => {
     await renderWith(
       makeOrder({
@@ -343,5 +435,165 @@ describe('the received card', () => {
     await renderWith(makeOrder({ status: OrderStatus.DELIVERED, deliveryMode: 'delivery' }));
 
     expect(screen.getByText(bundle.orders.orderDelivered)).toBeTruthy();
+  });
+});
+
+describe('a locked pickup order', () => {
+  const section = () => screen.getByTestId('confirm-pickup-section');
+  const PICKUP_CONFIRMABLE = [
+    OrderStatus.RESERVED,
+    OrderStatus.CONFIRMED,
+    OrderStatus.READY_FOR_PICKUP,
+  ] as const;
+
+  it.each(PICKUP_CONFIRMABLE)('%s tells the section it is locked', async status => {
+    await renderWith(makeOrder({ status, deliveryMode: 'pickup', pickupLocked: true }));
+
+    expect(section()).toHaveTextContent('locked=true delivery=false error=null');
+  });
+
+  it.each([false, undefined])('pickupLocked %p leaves the field open', async pickupLocked => {
+    await renderWith(
+      makeOrder({
+        status: OrderStatus.CONFIRMED,
+        deliveryMode: 'pickup',
+        ...(pickupLocked === undefined ? {} : { pickupLocked }),
+      }),
+    );
+
+    expect(section()).toHaveTextContent(/locked=false/);
+  });
+
+  // The attempt that locks answers the locked error itself. The server's flag
+  // is what stays: it survives a remount, and support's unlock clears it.
+  it('locks at once when the attempt answers PICKUP_LOCKED, before any reload', async () => {
+    await renderWith(makeOrder({ status: OrderStatus.CONFIRMED, deliveryMode: 'pickup' }));
+    mockConfirmPickup.mockRejectedValue({ code: 'PICKUP_LOCKED', message: 'x' });
+    // The reload never answers: only the cache can say "locked" here.
+    mockGetOrderById.mockReturnValue(new Promise(() => undefined));
+
+    await act(async () => {
+      fireEvent.press(section());
+    });
+
+    await waitFor(() => expect(section()).toHaveTextContent(/locked=true/));
+    // No error left behind: it would reappear under the field after an unlock.
+    expect(section()).toHaveTextContent(/error=null/);
+  });
+
+  it('reloads the order after locking, so the server has the last word', async () => {
+    const open = makeOrder({ status: OrderStatus.CONFIRMED, deliveryMode: 'pickup' });
+    await renderWith(open);
+    mockGetOrderById.mockClear();
+    mockConfirmPickup.mockRejectedValue({ code: 'PICKUP_LOCKED', message: 'x' });
+    mockGetOrderById.mockResolvedValue({ ...open, pickupLocked: false });
+
+    await act(async () => {
+      fireEvent.press(section());
+    });
+
+    await waitFor(() => expect(mockGetOrderById).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(section()).toHaveTextContent(/locked=false/));
+  });
+
+  it('a wrong code stays a wrong code: not locked, and the error shows', async () => {
+    await renderWith(makeOrder({ status: OrderStatus.CONFIRMED, deliveryMode: 'pickup' }));
+    mockConfirmPickup.mockRejectedValue({ code: 'INVALID_CODE', message: 'x' });
+
+    await act(async () => {
+      fireEvent.press(section());
+    });
+
+    await waitFor(() => expect(section()).toHaveTextContent(/locked=false/));
+    expect(section()).toHaveTextContent(/error=INVALID_CODE/);
+  });
+});
+
+describe('the expired section on each kind of order', () => {
+  it.each([
+    ['delivery', /delivery=true/],
+    ['pickup', /delivery=false/],
+  ] as const)('a %s order', async (deliveryMode, expected) => {
+    await renderWith(
+      makeOrder({
+        status: OrderStatus.CONFIRMED,
+        deliveryMode,
+        expiresAt: iso(Date.now() - HOUR),
+      }),
+    );
+
+    expect(screen.getByTestId('confirm-pickup-section')).toHaveTextContent(expected);
+  });
+});
+
+/*
+ * While a driver has the order the screen reloads by itself every 30 seconds, so
+ * the code card turns into the received card with the customer at the door. In
+ * every other status it does not poll: written out by hand over the enum.
+ */
+describe('reloading while a driver has the order', () => {
+  const POLLED: readonly OrderStatus[] = [
+    OrderStatus.DRIVER_ASSIGNED,
+    OrderStatus.OUT_FOR_DELIVERY,
+  ];
+  const INTERVAL_MS = 30_000;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const advance = (ms: number) =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
+
+  it.each(ALL_STATUSES)('%s', async status => {
+    await renderWith(makeOrder({ status, deliveryMode: 'delivery', deliveryCode: CODE }));
+    mockGetOrderById.mockClear();
+
+    await advance(INTERVAL_MS * 2 + 1000);
+
+    expect(mockGetOrderById).toHaveBeenCalledTimes(POLLED.includes(status) ? 2 : 0);
+  });
+
+  it('turns the code card into the received card, then stops', async () => {
+    const out = makeOrder({
+      status: OrderStatus.OUT_FOR_DELIVERY,
+      deliveryMode: 'delivery',
+      deliveryCode: CODE,
+    });
+    await renderWith(out);
+    expect(screen.getByText(CODE)).toBeTruthy();
+
+    mockGetOrderById.mockClear();
+    mockGetOrderById.mockResolvedValue({ ...out, status: OrderStatus.DELIVERED });
+    await advance(INTERVAL_MS + 1000);
+
+    expect(screen.queryByText(CODE)).toBeNull();
+    expect(screen.getByText(en.orders.orderDelivered)).toBeTruthy();
+
+    mockGetOrderById.mockClear();
+    await advance(INTERVAL_MS * 3);
+    expect(mockGetOrderById).not.toHaveBeenCalled();
+  });
+
+  it('starts when the driver takes the order, without leaving the screen', async () => {
+    const confirmed = makeOrder({
+      status: OrderStatus.CONFIRMED,
+      deliveryMode: 'delivery',
+      deliveryCode: CODE,
+    });
+    await renderWith(confirmed);
+    mockGetOrderById.mockClear();
+    await advance(INTERVAL_MS * 2);
+    expect(mockGetOrderById).not.toHaveBeenCalled();
+
+    mockGetOrderById.mockResolvedValue({ ...confirmed, status: OrderStatus.DRIVER_ASSIGNED });
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    mockGetOrderById.mockClear();
+    await advance(INTERVAL_MS + 1000);
+
+    expect(mockGetOrderById).toHaveBeenCalledTimes(1);
   });
 });

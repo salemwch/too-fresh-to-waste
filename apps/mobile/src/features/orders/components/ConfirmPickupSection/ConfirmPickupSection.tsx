@@ -1,9 +1,12 @@
 /**
  * ConfirmPickupSection — the merchant-supplied pickup code.
  *
- * Three mutually exclusive states, in priority order:
- *   confirmed — already handed over, nothing left to do
- *   expired   — the pickup window closed; the code is dead and the input is gone
+ * Four mutually exclusive states, in priority order:
+ *   confirmed - already handed over, nothing left to do
+ *   expired   - the window closed; the code is dead and the input is gone. Also
+ *               shown on a delivery order, in its own words: nobody picks one up
+ *   locked    - five wrong codes (`order.pickupLocked`); no input until the shop
+ *               or support unlocks it
  *   default   - the code entry itself: four digits, or six for an order placed
  *               before the change (`utils/handoverCode`)
  *
@@ -19,11 +22,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { Button, Card, Icon, Text } from '@/design-system/components/atoms';
 import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInputReset';
 import { useTheme } from '@/design-system/providers';
-import {
-  HANDOVER_CODE_MAX_LENGTH,
-  isCompleteHandoverCode,
-  toHandoverCodeInput,
-} from '@/utils/handoverCode';
+import { isCompleteHandoverCode, toHandoverCodeInput } from '@/utils/handoverCode';
 
 import { cardStyles } from '../OrderDetailCards/cardStyles';
 import { getPickupErrorKey } from '../../utils/orderStatus';
@@ -102,6 +101,9 @@ export interface ConfirmPickupSectionProps {
   errorCode: InlinePickupError | null;
   isConfirmed: boolean;
   isExpired: boolean;
+  isLocked: boolean;
+  /** Which expired copy: the delivery window, not the pickup one. */
+  isDelivery: boolean;
 }
 
 const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
@@ -111,6 +113,8 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
   errorCode,
   isConfirmed,
   isExpired,
+  isLocked,
+  isDelivery,
 }) => {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -158,7 +162,25 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
               {t('orders.orderExpired')}
             </Text>
             <Text variant='body.small' color='secondary'>
-              {t('orders.orderExpiredMessage')}
+              {t(isDelivery ? 'orders.orderExpiredDeliveryMessage' : 'orders.orderExpiredMessage')}
+            </Text>
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  if (isLocked) {
+    return (
+      <Card style={cardStyles.card}>
+        <View style={styles.expiredRow}>
+          <Icon name='lock-closed' family='Ionicons' size={28} color={errorColor} />
+          <View style={styles.expiredTextContainer}>
+            <Text variant='cardTitle' style={{ color: errorColor }}>
+              {t('orders.codeLockedTitle')}
+            </Text>
+            <Text variant='body.small' color='secondary'>
+              {t('orders.codeLockedPickupBody')}
             </Text>
           </View>
         </View>
@@ -189,7 +211,6 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
         value={code}
         onChangeText={handleChangeText}
         keyboardType='numeric'
-        maxLength={HANDOVER_CODE_MAX_LENGTH}
         placeholder={t('orders.pickupCodePlaceholder')}
         placeholderTextColor={theme.colors.onSurfaceVariant ?? FALLBACK_PLACEHOLDER}
         autoFocus={false}

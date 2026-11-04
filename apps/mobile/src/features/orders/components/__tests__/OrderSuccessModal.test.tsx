@@ -196,9 +196,17 @@ describe('the code gate: four digits, or six for an order placed before the chan
     expect(confirmButton().props['accessibilityState']?.disabled ?? false).toBe(!enabled);
   });
 
-  it('caps the field at six, the longest code still in use', () => {
+  // The cap lives in `toHandoverCodeInput`, after normalising: a native maxLength
+  // would cut "١٢٣ ٤٥٦" (seven characters, six digits) before the app saw it.
+  it('keeps all six digits of a paste with a space in it', async () => {
+    mockConfirmPickup.mockResolvedValue({ ...ORDER, status: OrderStatus.PICKED_UP });
     renderModal();
-    expect(screen.getByPlaceholderText(en.orders.codePlaceholderDashes).props['maxLength']).toBe(6);
+    const field = screen.getByPlaceholderText(en.orders.codePlaceholderDashes);
+
+    expect(field.props['maxLength']).toBeUndefined();
+    await confirmWithCode('١٢٣ ٤٥٦');
+
+    expect(mockConfirmPickup).toHaveBeenCalledWith('order-7', { pickupCode: '123456' });
   });
 
   it('sends a code typed in Arabic-Indic digits as ASCII', async () => {
@@ -289,6 +297,94 @@ describe("the pickup window, by the server's clock", () => {
 
     expect(screen.queryByText(en.orders.orderExpired) !== null).toBe(expired);
     expect(screen.queryByPlaceholderText(en.orders.codePlaceholderDashes) !== null).toBe(!expired);
+  });
+});
+
+/*
+ * The same rule as the order screen (`isOrderExpired`), not one of its own. Past
+ * `expiresAt`, written out by hand over the whole enum: an order handed over,
+ * closed, waiting for its payment or out with the driver is not expired by the
+ * clock. The modal used to read the clock alone, and said "Order expired" on all
+ * of them.
+ */
+describe('past expiresAt, across every status', () => {
+  const EXPIRED_ONCE_PAST: Record<OrderStatus, boolean> = {
+    [OrderStatus.PENDING]: true,
+    [OrderStatus.PENDING_PAYMENT]: false,
+    [OrderStatus.RESERVED]: true,
+    [OrderStatus.CONFIRMED]: true,
+    [OrderStatus.READY_FOR_PICKUP]: true,
+    [OrderStatus.DRIVER_ASSIGNED]: true,
+    [OrderStatus.OUT_FOR_DELIVERY]: false,
+    [OrderStatus.PICKED_UP]: false,
+    [OrderStatus.COMPLETED]: false,
+    [OrderStatus.DELIVERED]: false,
+    [OrderStatus.CANCELLED]: false,
+    [OrderStatus.EXPIRED]: true,
+    [OrderStatus.REFUNDED]: false,
+  };
+
+  const renderPast = (overrides: Partial<Order>) =>
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <OrderSuccessModal
+            visible
+            order={
+              {
+                ...ORDER,
+                expiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+                ...overrides,
+              } as Order
+            }
+            onDismiss={jest.fn()}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+  it.each(Object.values(OrderStatus))('%s', status => {
+    renderPast({ status });
+
+    expect(screen.queryByText(en.orders.orderExpired) !== null).toBe(EXPIRED_ONCE_PAST[status]);
+  });
+
+  it('a pickup order speaks of the pickup window', () => {
+    renderPast({ status: OrderStatus.CONFIRMED });
+
+    expect(screen.getByText(en.orders.pickupWindowEnded)).toBeTruthy();
+  });
+
+  it('a delivery order does not', () => {
+    renderPast({ status: OrderStatus.CONFIRMED, deliveryMode: 'delivery' });
+
+    expect(screen.getByText(en.orders.orderExpiredDeliveryMessage)).toBeTruthy();
+    expect(screen.queryByText(en.orders.pickupWindowEnded)).toBeNull();
+  });
+});
+
+describe('a locked delivery order', () => {
+  it('does not show the code', () => {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <OrderSuccessModal
+            visible
+            order={
+              {
+                ...ORDER,
+                deliveryMode: 'delivery',
+                deliveryCode: '0427',
+                pickupLocked: true,
+              } as Order
+            }
+            onDismiss={jest.fn()}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByText('0427')).toBeNull();
   });
 });
 

@@ -10,7 +10,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { readingGradient } from '@/utils/rtl';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { View, StyleSheet, Modal, Pressable, TextInput, Platform, ScrollView } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -22,13 +22,8 @@ import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { typographyTokens } from '@/design-system/tokens/typography';
 import { NotificationAccessCard } from '@/features/notifications/components/NotificationAccessCard';
-import { serverNowMs } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
-import {
-  HANDOVER_CODE_MAX_LENGTH,
-  isCompleteHandoverCode,
-  toHandoverCodeInput,
-} from '@/utils/handoverCode';
+import { isCompleteHandoverCode, toHandoverCodeInput } from '@/utils/handoverCode';
 
 import { DeliveryCodeFigure } from './DeliveryCodeCard';
 
@@ -40,6 +35,7 @@ import { orderDetailQueryKey } from '../utils/orderQueryKeys';
 import {
   canConfirmPickup,
   getPickupErrorKey,
+  isOrderExpired,
   visibleDeliveryCode,
   type InlinePickupError,
 } from '../utils/orderStatus';
@@ -120,14 +116,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
     [activeOrderId],
   );
 
-  // Time-based expiry check
-  const isOrderExpired = useMemo(() => {
-    if (!order) return false;
-    if (order.expiresAt) {
-      return serverNowMs() > new Date(order.expiresAt).getTime();
-    }
-    return false;
-  }, [order]);
+  // The order screen's rule: an order handed over, closed, out with the driver
+  // or waiting for its payment is not expired by the clock.
+  const orderIsExpired = order != null && isOrderExpired(order);
 
   const confirmMutation = useMutation({
     mutationFn: (pickupCode: string) => ordersService.confirmPickup(order!._id, { pickupCode }),
@@ -330,7 +321,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         {t('orders.pickupConfirmed')}
                       </Text>
                     </View>
-                  ) : isOrderExpired ? (
+                  ) : orderIsExpired ? (
                     <View style={styles.expiredRow}>
                       <Icon
                         name='timer-outline'
@@ -343,7 +334,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           {t('orders.orderExpired')}
                         </Text>
                         <Text variant='body.small' style={styles.expiredSubtitle}>
-                          {t('orders.pickupWindowEnded')}
+                          {t(
+                            order.deliveryMode === 'delivery'
+                              ? 'orders.orderExpiredDeliveryMessage'
+                              : 'orders.pickupWindowEnded',
+                          )}
                         </Text>
                       </View>
                     </View>
@@ -369,7 +364,6 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         value={code}
                         onChangeText={handleCodeChange}
                         keyboardType='numeric'
-                        maxLength={HANDOVER_CODE_MAX_LENGTH}
                         placeholder={t('orders.codePlaceholderDashes')}
                         placeholderTextColor={TEXT_TERTIARY}
                         autoFocus={false}

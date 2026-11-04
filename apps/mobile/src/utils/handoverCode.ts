@@ -15,8 +15,8 @@
 
 import { PICKUP_CODE_PATTERN } from '@foodwaste/shared';
 
-/** The input cap: the longest code still in use (an old order's six). */
-export const HANDOVER_CODE_MAX_LENGTH = 6;
+/** The cap: the longest code still in use (an old order's six). */
+const HANDOVER_CODE_MAX_LENGTH = 6;
 
 /** Arabic-Indic and Eastern Arabic-Indic digits to ASCII; everything else kept. */
 export function toAsciiDigits(text: string): string {
@@ -30,6 +30,10 @@ export function toAsciiDigits(text: string): string {
 /**
  * What a code field keeps of what was typed or pasted: ASCII digits only, at
  * most six. A space, a dash or a letter from a paste never reaches the server.
+ *
+ * This is the only cap: a field must not also set a native `maxLength`, which
+ * cuts the raw text before this runs, so "١٢٣ ٤٥٦" (seven characters, six digits)
+ * would lose its last digit.
  */
 export function toHandoverCodeInput(text: string): string {
   return toAsciiDigits(text).replace(/\D/gu, '').slice(0, HANDOVER_CODE_MAX_LENGTH);

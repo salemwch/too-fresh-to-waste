@@ -18,7 +18,9 @@ import {
   getEstablishmentId,
   getPickupErrorKey,
   getStatusBadge,
+  isDeliveryCodeLocked,
   isOrderExpired,
+  orderRefetchIntervalMs,
   receivedConfirmationKey,
   visibleDeliveryCode,
 } from '../orderStatus';
@@ -199,6 +201,95 @@ describe('visibleDeliveryCode', () => {
       }),
     ).toBeNull();
   });
+
+  // Locked: the code no longer closes the order, so it is not offered.
+  describe('a locked delivery order', () => {
+    it.each(ALL_STATUSES)('%s', status => {
+      expect(
+        visibleDeliveryCode({
+          status,
+          deliveryMode: 'delivery',
+          deliveryCode: '0427',
+          pickupLocked: true,
+        }),
+      ).toBeNull();
+    });
+  });
+
+  it.each([false, undefined])('pickupLocked %p still shows the code', pickupLocked => {
+    expect(
+      visibleDeliveryCode({
+        status: OrderStatus.CONFIRMED,
+        deliveryMode: 'delivery',
+        deliveryCode: '0427',
+        ...(pickupLocked === undefined ? {} : { pickupLocked }),
+      }),
+    ).toBe('0427');
+  });
+});
+
+/**
+ * The "locked, contact support" card stands where the code would have stood:
+ * the same statuses, on a delivery order only (a pickup says so in its own
+ * section), and whether or not the server still sent the code.
+ */
+describe('isDeliveryCodeLocked', () => {
+  const SHOWN: readonly OrderStatus[] = [
+    OrderStatus.PENDING,
+    OrderStatus.CONFIRMED,
+    OrderStatus.DRIVER_ASSIGNED,
+    OrderStatus.OUT_FOR_DELIVERY,
+  ];
+
+  describe('a locked delivery order', () => {
+    it.each(ALL_STATUSES)('%s', status => {
+      expect(isDeliveryCodeLocked({ status, deliveryMode: 'delivery', pickupLocked: true })).toBe(
+        SHOWN.includes(status),
+      );
+    });
+  });
+
+  describe.each([
+    ['a locked pickup order', { deliveryMode: 'pickup', pickupLocked: true }],
+    ['a locked legacy order', { pickupLocked: true }],
+    ['an unlocked delivery order', { deliveryMode: 'delivery', pickupLocked: false }],
+    ['a delivery order with no flag', { deliveryMode: 'delivery' }],
+  ] as const)('%s', (_label, fields) => {
+    it.each(ALL_STATUSES)('%s', status => {
+      expect(isDeliveryCodeLocked({ status, ...fields })).toBe(false);
+    });
+  });
+});
+
+/**
+ * The order screen reloads every 30 seconds while a driver has the order, so
+ * the code card turns into the received card without a pull. Keyed by the whole
+ * enum: a status added later fails here until someone decides it.
+ */
+describe('orderRefetchIntervalMs', () => {
+  const INTERVAL: Record<OrderStatus, number | false> = {
+    [OrderStatus.PENDING]: false,
+    [OrderStatus.PENDING_PAYMENT]: false,
+    [OrderStatus.RESERVED]: false,
+    [OrderStatus.CONFIRMED]: false,
+    [OrderStatus.READY_FOR_PICKUP]: false,
+    [OrderStatus.PICKED_UP]: false,
+    [OrderStatus.COMPLETED]: false,
+    [OrderStatus.DRIVER_ASSIGNED]: 30_000,
+    [OrderStatus.OUT_FOR_DELIVERY]: 30_000,
+    [OrderStatus.DELIVERED]: false,
+    [OrderStatus.CANCELLED]: false,
+    [OrderStatus.EXPIRED]: false,
+    [OrderStatus.REFUNDED]: false,
+  };
+
+  it.each(ALL_STATUSES)('%s', status => {
+    expect(orderRefetchIntervalMs(status)).toBe(INTERVAL[status]);
+  });
+
+  it.each([undefined, 'some_future_status'])('never polls for %p', status => {
+    expect(orderRefetchIntervalMs(status)).toBe(false);
+  });
 });
 
 describe('every received copy exists in English', () => {
@@ -274,9 +365,9 @@ describe('isOrderExpired', () => {
      */
     const EXPIRED_ONCE_PAST: Record<OrderStatus, boolean> = {
       [OrderStatus.PENDING]: true,
-      // Closed by the payment check, not the clock; the screen hands this case
-      // to PaymentStatusCard (`isUnpaidClosedOrder`).
-      [OrderStatus.PENDING_PAYMENT]: true,
+      // Closed by the payment check, not the clock (`NOT_EXPIRABLE` again): the
+      // payment may still have gone through.
+      [OrderStatus.PENDING_PAYMENT]: false,
       [OrderStatus.RESERVED]: true,
       [OrderStatus.CONFIRMED]: true,
       [OrderStatus.READY_FOR_PICKUP]: true,

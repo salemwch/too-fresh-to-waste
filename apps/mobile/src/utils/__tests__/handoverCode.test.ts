@@ -4,12 +4,7 @@
  * digits, which must count as the same code.
  */
 
-import {
-  HANDOVER_CODE_MAX_LENGTH,
-  isCompleteHandoverCode,
-  toAsciiDigits,
-  toHandoverCodeInput,
-} from '../handoverCode';
+import { isCompleteHandoverCode, toAsciiDigits, toHandoverCodeInput } from '../handoverCode';
 
 describe('toAsciiDigits', () => {
   it.each([
@@ -31,13 +26,17 @@ describe('toHandoverCodeInput', () => {
     ['04-27', '0427'],
     ['a1b2', '12'],
     ['1234567', '123456'],
+    // A paste longer than six characters that holds six digits keeps all six:
+    // the cap counts digits, after normalising, not what was pasted.
+    ['١٢٣ ٤٥٦', '123456'],
+    ['12 34 56', '123456'],
+    ['Code: ٠٤٢٧.', '0427'],
     ['', ''],
   ])('%p keeps %p', (input, expected) => {
     expect(toHandoverCodeInput(input)).toBe(expected);
   });
 
   it('caps at the longest code still in use', () => {
-    expect(HANDOVER_CODE_MAX_LENGTH).toBe(6);
     expect(toHandoverCodeInput('9'.repeat(20))).toHaveLength(6);
   });
 });

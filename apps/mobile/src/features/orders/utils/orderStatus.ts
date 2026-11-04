@@ -7,9 +7,8 @@
  * ("driver_assigned") straight into the badge. Technical text must never reach
  * the user, and an exhaustiveness test now enforces that.
  *
- * Delivery is not implemented yet (pickup-only), but these statuses exist in the
- * shared enum and the backend can emit them, so they are handled rather than
- * left to the fallback.
+ * This file also holds the status rules the order screens share: who is offered
+ * which code, when the clock expires an order, when the screen reloads by itself.
  */
 
 import { OrderStatus, REVIEWABLE_ORDER_STATUSES } from '@foodwaste/shared';
@@ -120,11 +119,47 @@ export function visibleDeliveryCode(order: {
   status: string;
   deliveryMode?: 'pickup' | 'delivery' | undefined;
   deliveryCode?: string | undefined;
+  pickupLocked?: boolean | undefined;
 }): string | null {
   if (order.deliveryMode !== 'delivery') return null;
   if (!DELIVERY_CODE_STATUSES.has(order.status)) return null;
+  // Five wrong codes at the door: this code no longer closes the order.
+  if (order.pickupLocked === true) return null;
   const code = order.deliveryCode;
   return code !== undefined && code !== '' ? code : null;
+}
+
+/**
+ * A delivery order whose customer would be shown their code, but five wrong
+ * codes locked it: the same statuses, a "locked, contact support" card instead.
+ */
+export function isDeliveryCodeLocked(order: {
+  status: string;
+  deliveryMode?: 'pickup' | 'delivery' | undefined;
+  pickupLocked?: boolean | undefined;
+}): boolean {
+  return (
+    order.pickupLocked === true &&
+    order.deliveryMode === 'delivery' &&
+    DELIVERY_CODE_STATUSES.has(order.status)
+  );
+}
+
+/** How often the order screen reloads while a driver has the order. */
+const DRIVER_LEG_REFETCH_MS = 30_000;
+
+const DRIVER_LEG_STATUSES: ReadonlySet<string> = new Set<string>([
+  OrderStatus.DRIVER_ASSIGNED,
+  OrderStatus.OUT_FOR_DELIVERY,
+]);
+
+/**
+ * The order screen's reload interval: 30 seconds while a driver has the order,
+ * so the code card turns into the received card with the customer at the door.
+ * Nothing moves by itself in any other status, so nothing polls.
+ */
+export function orderRefetchIntervalMs(status: string | undefined): number | false {
+  return status !== undefined && DRIVER_LEG_STATUSES.has(status) ? DRIVER_LEG_REFETCH_MS : false;
 }
 
 /**
@@ -152,10 +187,17 @@ export function canReviewOrder(status: string): boolean {
  */
 /**
  * Statuses the clock never expires: the order was handed over (picked up,
- * completed, delivered) or closed (cancelled, refunded), or it is out with the
- * driver, which the server never expires either (`OrdersService.NOT_EXPIRABLE`).
+ * completed, delivered) or closed (cancelled, refunded), it is out with the
+ * driver, or it waits for its online payment, which only the payment check closes.
+ *
+ * The same list as `OrdersService.NOT_EXPIRABLE` in
+ * apps/food-waste-backend/src/orders/order.service.ts, which is private to that
+ * service and out of reach from here or from packages/shared, so no test can hold
+ * the two together: change them together. (EXPIRED, also on the backend's list, is
+ * answered first below.)
  */
 const NOT_EXPIRED_BY_TIME: ReadonlySet<string> = new Set<string>([
+  OrderStatus.PENDING_PAYMENT,
   OrderStatus.OUT_FOR_DELIVERY,
   OrderStatus.PICKED_UP,
   OrderStatus.COMPLETED,

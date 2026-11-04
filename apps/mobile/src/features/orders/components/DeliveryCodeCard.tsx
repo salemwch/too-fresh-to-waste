@@ -11,14 +11,16 @@
  * the order-detail card shell.
  *
  * The caller decides whether there is a code to show (`visibleDeliveryCode`):
- * this never renders an empty figure.
+ * this never renders an empty figure. Five wrong codes at the door lock the
+ * order (`isDeliveryCodeLocked`): the card then says so, and shows no code, since
+ * reading it out would no longer close the order.
  */
 
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { Card, Text } from '@/design-system/components/atoms';
+import { Card, Icon, Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -30,6 +32,7 @@ const { base: sp, radius } = spacingTokens;
 const FALLBACK_PRIMARY = colorTokens.base.primary[500];
 const CODE_SURFACE = colorTokens.base.primary[50];
 const CODE_BORDER = colorTokens.base.primary[100];
+const FALLBACK_ERROR = colorTokens.base.error[500];
 
 const styles = StyleSheet.create({
   codeBox: {
@@ -51,6 +54,15 @@ const styles = StyleSheet.create({
   },
   hint: {
     marginTop: sp.sm,
+  },
+  lockedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: sp[3],
+  },
+  lockedText: {
+    flex: 1,
+    gap: sp.xxs,
   },
 });
 
@@ -94,15 +106,34 @@ const DeliveryCodeFigureComponent: React.FC<DeliveryCodeProps> = ({ code }) => {
 export const DeliveryCodeFigure = memo(DeliveryCodeFigureComponent);
 DeliveryCodeFigure.displayName = 'DeliveryCodeFigure';
 
-const DeliveryCodeCardComponent: React.FC<DeliveryCodeProps> = ({ code }) => {
+/** A code to give the driver, or the notice that stands in its place. */
+type DeliveryCodeCardProps = DeliveryCodeProps | { locked: true };
+
+const DeliveryCodeCardComponent: React.FC<DeliveryCodeCardProps> = props => {
+  const theme = useTheme();
   const { t } = useTranslation();
+  const errorColor = theme.colors.base?.error?.[500] ?? FALLBACK_ERROR;
 
   return (
     <Card style={cardStyles.card}>
       <Text variant='label.medium' weight='bold' color='secondary' style={cardStyles.sectionTitle}>
         {t('orders.deliveryCodeTitle')}
       </Text>
-      <DeliveryCodeFigure code={code} />
+      {'code' in props ? (
+        <DeliveryCodeFigure code={props.code} />
+      ) : (
+        <View style={styles.lockedRow} testID='delivery-code-locked'>
+          <Icon name='lock-closed' family='Ionicons' size={28} color={errorColor} />
+          <View style={styles.lockedText}>
+            <Text variant='cardTitle' style={{ color: errorColor }}>
+              {t('orders.codeLockedTitle')}
+            </Text>
+            <Text variant='body.small' color='secondary'>
+              {t('orders.codeLockedDeliveryBody')}
+            </Text>
+          </View>
+        </View>
+      )}
     </Card>
   );
 };
