@@ -582,6 +582,31 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
       expect((await stock(items.monastir))['currentStock']).toBe(9);
     });
 
+    it('a list written down to zero answers each item as written and raises its out-of-stock alert', async () => {
+      const res = await httpCall(base, 'POST', '/inventory/bulk-update', actors.owner, {
+        inventoryItemIds: [items.monastir.toString(), items.sousse.toString()],
+        quantity: -4,
+        reason: 'damaged',
+      });
+
+      expect(res.status).toBeLessThan(300);
+      const answered = (res.body['data'] as Json[]).map(row => [
+        String(row['_id']),
+        row['currentStock'],
+      ]);
+      expect(answered).toEqual([
+        [items.monastir.toString(), 0],
+        [items.sousse.toString(), 0],
+      ]);
+      const doc = (await inventoryModel.collection.findOne({
+        _id: items.sousse,
+      } as never)) as unknown as Json;
+      expect((doc['alerts'] as Json[]).map(alert => alert['type'])).toEqual([
+        'LOW_STOCK',
+        'OUT_OF_STOCK',
+      ]);
+    });
+
     it('an item that vanishes after the check rolls the whole list back: Sousse is not written', async () => {
       const before = await stock(items.sousse);
       const original = inventoryModel.findByIdAndUpdate.bind(inventoryModel);
