@@ -13,6 +13,7 @@ import {
   ReserveStockDto,
   ReleaseStockDto,
   BulkUpdateStockDto,
+  ConfirmSaleDto,
   InventoryFiltersDto,
 } from './dto/inventory.dto';
 import {
@@ -25,6 +26,9 @@ import {
 } from './schemas/inventory-item.schema';
 
 import { appError } from '../common/errors';
+import { refIdOf } from '../common/utils/mongo.utils';
+import { Offer, type OfferDocument } from '../offers/schemas/offer.schema';
+import { Order, type OrderDocument } from '../orders/schemas/order.schema';
 import {
   Establishment,
   type EstablishmentDocument,
@@ -65,6 +69,8 @@ export class InventoryService {
     private readonly cronLock: CronLockService,
     @InjectModel(Establishment.name)
     private readonly establishmentModel: Model<EstablishmentDocument>,
+    @InjectModel(Offer.name) private readonly offerModel: Model<OfferDocument>,
+    @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
   ) {}
 
   /**
@@ -93,11 +99,61 @@ export class InventoryService {
     return item;
   }
 
+  /**
+   * An item is stock of a real establishment (404) for one of that
+   * establishment's own offers: an unknown offer is 404, an offer of another
+   * point 400. Checked before anything is written.
+   */
+  private async assertOfferOfEstablishment(
+    offerId: string,
+    establishmentId: string,
+  ): Promise<void> {
+    const [establishment, offer] = await Promise.all([
+      this.establishmentModel.exists({ _id: new Types.ObjectId(establishmentId) }).exec(),
+      this.offerModel
+        .findById(new Types.ObjectId(offerId))
+        .select('establishmentId')
+        .lean<{ establishmentId?: Types.ObjectId }>()
+        .exec(),
+    ]);
+    if (!establishment) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    if (refIdOf(offer.establishmentId) !== String(establishment._id)) {
+      throw new BadRequestException(appError('OFFER_NOT_YOURS'));
+    }
+  }
+
+  /**
+   * A sale is confirmed for an order of the item's own establishment: an
+   * unknown order is 404, an order of another point 400.
+   */
+  private async assertOrderOfEstablishment(
+    orderId: string,
+    establishmentId: Types.ObjectId,
+  ): Promise<void> {
+    const order = await this.orderModel
+      .findById(new Types.ObjectId(orderId))
+      .select('establishmentId')
+      .lean<{ establishmentId?: Types.ObjectId }>()
+      .exec();
+    if (!order) {
+      throw new NotFoundException(appError('ORDER_NOT_FOUND'));
+    }
+    if (refIdOf(order.establishmentId) !== String(establishmentId)) {
+      throw new BadRequestException(appError('ORDER_NOT_YOURS'));
+    }
+  }
+
   async createInventoryItem(
     createDto: CreateInventoryItemDto,
     caller: InventoryCaller,
   ): Promise<InventoryItemDocument> {
     assertInEstablishmentScope(await this.stockScope(caller), createDto.establishmentId);
+    await this.assertOfferOfEstablishment(createDto.offerId, createDto.establishmentId);
     const { userId } = caller;
     try {
       const inventoryItem = new this.inventoryModel({
@@ -394,13 +450,14 @@ export class InventoryService {
 
   async confirmSale(
     id: string,
-    quantity: number,
-    orderId: string,
+    confirmDto: ConfirmSaleDto,
     caller: InventoryCaller,
   ): Promise<InventoryItemLean> {
     const { userId } = caller;
+    const { quantity, orderId } = confirmDto;
     try {
       const item = await this.itemInScope(id, caller);
+      await this.assertOrderOfEstablishment(orderId, item.establishmentId);
 
       if (item.reservedStock < quantity) {
         throw new BadRequestException(appError('STOCK_RESERVATION_INVALID'));

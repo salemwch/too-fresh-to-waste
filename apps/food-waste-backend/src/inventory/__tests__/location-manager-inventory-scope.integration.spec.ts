@@ -15,9 +15,18 @@
  * - Bulk update wrote item by item, so a list holding one foreign item was
  *   half applied before it failed.
  *
+ * - Then (review of the location-manager scope): an item could be created
+ *   for an offer of another point, or for an establishment that does not
+ *   exist; `confirm-sale` had no DTO, so a negative or non-number quantity
+ *   was written and an order of another point was accepted; bulk update
+ *   checked first but wrote outside a transaction, so an item vanishing
+ *   mid-batch left the list half applied, and an uppercase id that exists
+ *   was answered 404.
+ *
  * Now each route resolves the caller's establishments with
  * `resolveEstablishmentScope`; naming an establishment outside it is refused
- * (403), never replaced by the caller's own.
+ * (403), never replaced by the caller's own. A moderator is refused (least
+ * privilege: stock is not moderation work).
  *
  * Real: InventoryController with RolesGuard, the app's validation pipe,
  * filter and envelope; InventoryService on the database. Stand-ins: the JWT
@@ -44,6 +53,8 @@ import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
+import { OfferSchema } from '../../offers/schemas/offer.schema';
+import { OrderSchema } from '../../orders/schemas/order.schema';
 import { InventoryController } from '../inventory.controller';
 import { InventoryService } from '../inventory.service';
 import { InventoryItemSchema } from '../schemas/inventory-item.schema';
@@ -68,6 +79,9 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
     nabeul: new Types.ObjectId(),
   };
   const ALL = Object.values(items);
+  /** An offer and an order of each of the owner's two points (never written). */
+  const offers = { sousse: new Types.ObjectId(), monastir: new Types.ObjectId() };
+  const orders = { sousse: new Types.ObjectId(), monastir: new Types.ObjectId() };
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -80,12 +94,24 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
       InventoryItemSchema,
     ) as unknown as Model<never>;
     const establishmentModel = connection.model('Establishment', EstablishmentSchema);
+    const offerModel = connection.model('Offer', OfferSchema);
+    const orderModel = connection.model('Order', OrderSchema);
     await seedPoints(connection, f);
+    await connection.collection('offers').insertMany([
+      { _id: offers.sousse, establishmentId: f.sousse, name: 'Panier Sousse' },
+      { _id: offers.monastir, establishmentId: f.monastir, name: 'Panier Monastir' },
+    ]);
+    await connection.collection('orders').insertMany([
+      { _id: orders.sousse, establishmentId: f.sousse, status: 'confirmed' },
+      { _id: orders.monastir, establishmentId: f.monastir, status: 'confirmed' },
+    ]);
 
     const service = Object.create(InventoryService.prototype) as InventoryService;
     Object.assign(service, {
       inventoryModel,
       establishmentModel,
+      offerModel,
+      orderModel,
       cronLock: { runExclusive: jest.fn() },
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
@@ -252,7 +278,7 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
         'POST /inventory/:id/confirm-sale',
         'POST',
         'confirm-sale',
-        { quantity: 1, orderId: new Types.ObjectId().toString() },
+        { quantity: 1, orderId: orders.sousse.toString() },
       ],
       [
         'POST /inventory/:id/reserve',
@@ -281,7 +307,7 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
 
     it('POST /inventory creates an item at Sousse, or nothing', async () => {
       const res = await httpCall(base, 'POST', '/inventory', row.user, {
-        offerId: new Types.ObjectId().toString(),
+        offerId: offers.sousse.toString(),
         establishmentId: f.sousse.toString(),
         name: 'Croissants du matin',
         initialStock: 12,
@@ -296,6 +322,158 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
       expect({ status: res.status, created }).toEqual(
         row.onSousse ? { status: 201, created: 1 } : { status: 403, created: 0 },
       );
+    });
+  });
+
+  it.each([
+    ['GET /inventory', '/inventory'],
+    ['GET /inventory/analytics/overview', '/inventory/analytics/overview'],
+    ['GET /inventory/:id', `/inventory/${items.sousse}`],
+  ])('a moderator is refused %s (403): stock is not moderation work', async (_route, path) => {
+    const moderator = asUser(new Types.ObjectId(), UserRole.MODERATOR);
+    const res = await httpCall(base, 'GET', path, moderator);
+
+    expect(res.status).toBe(403);
+    expect(res.body['data']).toBeUndefined();
+  });
+
+  describe('POST /inventory: the establishment exists and the offer is one of its own', () => {
+    const create = (overrides: Json) => ({
+      offerId: offers.sousse.toString(),
+      establishmentId: f.sousse.toString(),
+      name: 'Brioches',
+      initialStock: 6,
+      expiryDate: new Date(Date.now() + DAY_MS).toISOString(),
+      originalPrice: 2,
+      discountedPrice: 1,
+      ...overrides,
+    });
+    const brioches = async (): Promise<number> => {
+      const count = await inventoryModel.collection.countDocuments({ name: 'Brioches' } as never);
+      return count;
+    };
+
+    it.each([
+      [
+        'an offer of Monastir for Sousse, by the owner',
+        actors.owner,
+        { offerId: offers.monastir.toString() },
+        { status: 400, code: 'OFFER_NOT_YOURS' },
+      ],
+      [
+        'an offer of Monastir for Sousse, by the manager of Sousse',
+        actors.ownPointManager,
+        { offerId: offers.monastir.toString() },
+        { status: 400, code: 'OFFER_NOT_YOURS' },
+      ],
+      [
+        'an offer of Monastir for Sousse, by an admin',
+        actors.admin,
+        { offerId: offers.monastir.toString() },
+        { status: 400, code: 'OFFER_NOT_YOURS' },
+      ],
+      [
+        'an offer that does not exist',
+        actors.owner,
+        { offerId: new Types.ObjectId().toString() },
+        { status: 404, code: 'OFFER_NOT_FOUND' },
+      ],
+      [
+        'an establishment that does not exist, by an admin',
+        actors.admin,
+        { establishmentId: new Types.ObjectId().toString() },
+        { status: 404, code: 'ESTABLISHMENT_NOT_FOUND' },
+      ],
+    ])('%s: refused, nothing written', async (_case, user, overrides, expected) => {
+      const res = await httpCall(base, 'POST', '/inventory', user, create(overrides));
+
+      expect({ status: res.status, code: res.body['code'] }).toEqual(expected);
+      expect(await brioches()).toBe(0);
+    });
+
+    it('an offer id written in uppercase is still the offer of Sousse', async () => {
+      const res = await httpCall(
+        base,
+        'POST',
+        '/inventory',
+        actors.owner,
+        create({ offerId: offers.sousse.toString().toUpperCase() }),
+      );
+
+      expect(res.status).toBe(201);
+      expect(await brioches()).toBe(1);
+      await inventoryModel.collection.deleteMany({ name: 'Brioches' } as never);
+    });
+  });
+
+  describe('POST /inventory/:id/confirm-sale: a whole quantity, for an order of this point', () => {
+    const confirm = async (user: string, body: unknown) => {
+      const reply = await httpCall(
+        base,
+        'POST',
+        `/inventory/${items.sousse}/confirm-sale`,
+        user,
+        body,
+      );
+      return reply;
+    };
+
+    it.each([
+      ['a negative quantity', { quantity: -1, orderId: orders.sousse.toString() }],
+      ['a zero quantity', { quantity: 0, orderId: orders.sousse.toString() }],
+      ['a fractional quantity', { quantity: 1.5, orderId: orders.sousse.toString() }],
+      ['a quantity that is not a number', { quantity: 'abc', orderId: orders.sousse.toString() }],
+      ['no quantity', { orderId: orders.sousse.toString() }],
+      ['an order id that is not an id', { quantity: 1, orderId: 'not-an-id' }],
+      ['no order id', { quantity: 1 }],
+    ])('%s: 400, nothing written', async (_case, body) => {
+      const before = await stock(items.sousse);
+      const res = await confirm(actors.owner, body);
+
+      expect(res.status).toBe(400);
+      expect(await stock(items.sousse)).toEqual(before);
+    });
+
+    it.each([
+      [
+        'an order of Monastir',
+        orders.monastir,
+        { status: 400, code: 'ORDER_NOT_YOURS' },
+        actors.owner,
+      ],
+      [
+        'an order of Monastir, by an admin',
+        orders.monastir,
+        { status: 400, code: 'ORDER_NOT_YOURS' },
+        actors.admin,
+      ],
+      [
+        'an order that does not exist',
+        new Types.ObjectId(),
+        { status: 404, code: 'ORDER_NOT_FOUND' },
+        actors.ownPointManager,
+      ],
+    ])('%s: refused, nothing written', async (_case, orderId, expected, user) => {
+      const before = await stock(items.sousse);
+      const res = await confirm(user, { quantity: 1, orderId: orderId.toString() });
+
+      expect({ status: res.status, code: res.body['code'] }).toEqual(expected);
+      expect(await stock(items.sousse)).toEqual(before);
+    });
+
+    it('an order of Sousse sells from the reservation', async () => {
+      const res = await confirm(actors.ownPointManager, {
+        quantity: 2,
+        orderId: orders.sousse.toString(),
+      });
+
+      expect(res.status).toBe(201);
+      expect(await stock(items.sousse)).toEqual({
+        currentStock: 2,
+        reservedStock: 0,
+        totalSold: 2,
+        history: 1,
+      });
     });
   });
 

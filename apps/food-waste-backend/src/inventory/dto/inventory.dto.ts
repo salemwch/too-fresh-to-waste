@@ -20,6 +20,7 @@ import {
   IsEnum,
   IsArray,
   IsDateString,
+  IsInt,
   IsMongoId,
 } from 'class-validator';
 
@@ -235,6 +236,22 @@ export class ReleaseStockDto implements ReleaseStockInput {
   @IsOptional()
   @IsString()
   notes?: string | undefined;
+}
+
+/**
+ * A sale taken out of the reservation: a whole number of units, at least one
+ * (a negative or fractional quantity used to be written as is), for an order
+ * that the service then holds to the item's establishment.
+ */
+export class ConfirmSaleDto {
+  @ApiProperty({ type: Number, minimum: 1 })
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+
+  @ApiProperty({ type: String })
+  @IsMongoId()
+  orderId!: string;
 }
 
 export class BulkUpdateStockDto implements BulkUpdateStockInput {

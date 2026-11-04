@@ -25,6 +25,7 @@ import {
   ReserveStockDto,
   ReleaseStockDto,
   BulkUpdateStockDto,
+  ConfirmSaleDto,
   InventoryFiltersDto,
   AcknowledgeAlertDto,
 } from './dto/inventory.dto';
@@ -35,6 +36,7 @@ import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
  * Who runs stock: an establishment's owner, its location manager, an
  * administrator. Each route is then held to the caller's establishments by
  * the service (`resolveEstablishmentScope`).
+ * No MODERATOR, on purpose (least privilege): stock is not moderation work.
  */
 const STOCK_ROLES = [UserRole.MERCHANT, UserRole.LOCATION_MANAGER, UserRole.ADMIN] as const;
 
@@ -50,7 +52,9 @@ export class InventoryController {
   @Roles(...STOCK_ROLES)
   @ApiOperation({ summary: 'Create inventory item' })
   @ApiResponse({ status: 201, description: 'Inventory item created successfully' })
+  @ApiResponse({ status: 400, description: 'The offer belongs to another establishment' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
+  @ApiResponse({ status: 404, description: 'Establishment or offer not found' })
   async createInventoryItem(@Body() createDto: CreateInventoryItemDto, @GetUser() user: AuthUser) {
     const result = await this.inventoryService.createInventoryItem(createDto, user);
     return result;
@@ -148,14 +152,17 @@ export class InventoryController {
   @Roles(...STOCK_ROLES)
   @ApiOperation({ summary: 'Confirm sale and update stock' })
   @ApiResponse({ status: 200, description: 'Sale confirmed successfully' })
-  @ApiResponse({ status: 400, description: 'Insufficient reserved stock' })
-  @ApiResponse({ status: 404, description: 'Inventory item not found' })
+  @ApiResponse({
+    status: 400,
+    description: 'Not a whole quantity, insufficient reserved stock, or an order of another point',
+  })
+  @ApiResponse({ status: 404, description: 'Inventory item or order not found' })
   async confirmSale(
     @ObjectIdParam('id') id: string,
-    @Body() body: { quantity: number; orderId: string },
+    @Body() confirmDto: ConfirmSaleDto,
     @GetUser() user: AuthUser,
   ) {
-    const result = await this.inventoryService.confirmSale(id, body.quantity, body.orderId, user);
+    const result = await this.inventoryService.confirmSale(id, confirmDto, user);
     return result;
   }
 
