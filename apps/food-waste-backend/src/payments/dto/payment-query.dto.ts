@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsEnum, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 import { PaymentMethod, PaymentStatus } from '../schemas/payment.schema';
 
@@ -31,15 +31,15 @@ export class PaymentQueryDto {
   paymentMethod?: PaymentMethod;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   customerId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   merchantId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   establishmentId?: string;
 
   @IsOptional()

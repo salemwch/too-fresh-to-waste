@@ -83,24 +83,23 @@ export class PaymentService {
       limit = 10;
     }
 
+    const scope = this.paymentListScope(userId, userRole);
     const query: FilterQuery<PaymentDocument> = {};
-    if (userRole === UserRole.MERCHANT && userId) {
-      query.merchantId = toObjectId(userId);
-    }
     if (filters.status !== null && filters.status !== undefined) {
       query.status = filters.status;
     }
     if (filters.paymentMethod !== null && filters.paymentMethod !== undefined) {
       query.paymentMethod = filters.paymentMethod;
     }
+    // Stored as ObjectId, and $match does not cast: a string never matched.
     if (filters.customerId) {
-      query.customerId = filters.customerId;
+      query.customerId = toObjectId(filters.customerId);
     }
     if (filters.merchantId) {
-      query.merchantId = filters.merchantId;
+      query.merchantId = toObjectId(filters.merchantId);
     }
     if (filters.establishmentId) {
-      query.establishmentId = filters.establishmentId;
+      query.establishmentId = toObjectId(filters.establishmentId);
     }
 
     // Date filter
@@ -135,6 +134,9 @@ export class PaymentService {
       ]);
     }
 
+    // Last, so no filter above can widen or move it.
+    Object.assign(query, scope);
+
     // Cursor pagination
     if (after) {
       const afterDoc = await this.paymentModel.findById(after).lean<PaymentDocument>();
@@ -165,6 +167,27 @@ export class PaymentService {
     }
 
     return { payments, nextCursor };
+  }
+
+  /**
+   * Whose payments a list may hold: a consumer their own, a merchant their
+   * shops', an admin everyone's. Any other caller, or a consumer or merchant
+   * without an id, is refused rather than handed an unscoped list.
+   */
+  private paymentListScope(
+    userId: string | undefined,
+    userRole: UserRole | undefined,
+  ): FilterQuery<PaymentDocument> {
+    if (userRole === UserRole.ADMIN) {
+      return {};
+    }
+    if (userId && userRole === UserRole.CONSUMER) {
+      return { customerId: new Types.ObjectId(userId) };
+    }
+    if (userId && userRole === UserRole.MERCHANT) {
+      return { merchantId: new Types.ObjectId(userId) };
+    }
+    throw new ForbiddenException(appError('ACCESS_DENIED'));
   }
 
   /**
