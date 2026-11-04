@@ -63,6 +63,7 @@ import { OfferSchema, type OfferDocument } from '../../src/offers/schemas/offer.
 import { PickupThrottlerGuard } from '../../src/orders/guards/pickup-throttler.guard';
 import { OrdersController } from '../../src/orders/order.controller';
 import { OrdersService } from '../../src/orders/order.service';
+import { recordFailedCodeAttempt } from '../../src/orders/utils/failed-code-attempt.util';
 import {
   OrderSchema,
   OrderStatus,
@@ -468,6 +469,8 @@ describe('order handover code - HTTP, real MongoDB', () => {
      */
     interface Actor {
       owns: boolean;
+      /** The code a stranger is refused with. */
+      refusal?: string;
       user: (s: Seeded) => string;
       body: (s: Seeded, right: boolean) => object;
     }
@@ -479,6 +482,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       },
       'another consumer': {
         owns: false,
+        refusal: 'PICKUP_OWNER_ONLY',
         user: () => as(new Types.ObjectId(), UserRole.CONSUMER),
         body: (_s, right) => ({ pickupCode: right ? CODE : WRONG }),
       },
@@ -489,6 +493,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       },
       'another merchant': {
         owns: false,
+        refusal: 'PICKUP_MERCHANT_ONLY',
         user: () => as(new Types.ObjectId(), UserRole.MERCHANT),
         body: (s, right) => ({ pickupCode: WRONG, qrCode: right ? s.qrCode : 'QR-WRONG' }),
       },
@@ -499,11 +504,13 @@ describe('order handover code - HTTP, real MongoDB', () => {
       },
       "another shop's location manager": {
         owns: false,
+        refusal: 'PICKUP_MERCHANT_ONLY',
         user: () => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER, new Types.ObjectId()),
         body: (_s, right) => ({ pickupCode: right ? CODE : WRONG }),
       },
       'a location manager with no shop': {
         owns: false,
+        refusal: 'PICKUP_MERCHANT_ONLY',
         user: () => as(new Types.ObjectId(), UserRole.LOCATION_MANAGER),
         body: (_s, right) => ({ pickupCode: right ? CODE : WRONG }),
       },
@@ -564,7 +571,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
         const res = await confirm(s, a.user(s), a.body(s, right));
 
-        expect(res.status).toBe(403);
+        expect([res.status, res.body['code']]).toEqual([403, a.refusal]);
         expect(await raw(s.orderId)).toEqual({
           status: OrderStatus.READY_FOR_PICKUP,
           paymentStatus: 'pending',
@@ -703,6 +710,89 @@ describe('order handover code - HTTP, real MongoDB', () => {
       expect(data['pickupDetails']).not.toHaveProperty('pickupCode');
       expect(data).not.toHaveProperty('deliveryCode');
     });
+
+    it('the merchant with the right code but no QR: 403, nothing moved, nothing counted', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+      const res = await confirm(s, as(s.merchantId, UserRole.MERCHANT), { pickupCode: CODE });
+
+      expect([res.status, res.body['code']]).toEqual([403, 'PICKUP_QR_REQUIRED']);
+      expect(await raw(s.orderId)).toMatchObject({
+        status: OrderStatus.READY_FOR_PICKUP,
+        attempts: 0,
+      });
+    });
+
+    it("an admin's confirmation returns the order as stored, its code included", async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+      const res = await confirm(s, as(new Types.ObjectId(), UserRole.ADMIN), { pickupCode: CODE });
+
+      expect(res.status).toBe(200);
+      const data = res.body['data'] as Record<string, unknown>;
+      expect(data['pickupDetails']).toHaveProperty('pickupCode', CODE);
+    });
+
+    // @Roles stops these two over HTTP (see the 403 test above): this is the
+    // service's own refusal, for a caller that reaches it another way.
+    it.each([UserRole.DRIVER, UserRole.MODERATOR])(
+      'the service itself refuses a %s even with the right code',
+      async role => {
+        const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+        await expect(
+          orders.confirmPickup(
+            s.orderId.toString(),
+            { pickupCode: CODE },
+            new Types.ObjectId().toString(),
+            role,
+          ),
+        ).rejects.toMatchObject({ status: 403, response: { code: 'FORBIDDEN' } });
+        expect(await raw(s.orderId)).toMatchObject({
+          status: OrderStatus.READY_FOR_PICKUP,
+          attempts: 0,
+        });
+      },
+    );
+  });
+
+  // ─── The attempt counter ──────────────────────────────────────────────────
+
+  describe('recordFailedCodeAttempt', () => {
+    const stored = async (id: Types.ObjectId): Promise<Record<string, unknown>> => {
+      const doc = await orderModel.collection.findOne({ _id: id });
+      return doc as Record<string, unknown>;
+    };
+
+    it('tallies each attempt, locks at the fifth, then counts nothing more', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        await expect(recordFailedCodeAttempt(orderModel, s.orderId)).resolves.toEqual({
+          attempts: attempt,
+          locked: false,
+        });
+      }
+      const beforeLock = await stored(s.orderId);
+      expect(beforeLock['lastFailedPickupAt']).toBeInstanceOf(Date);
+      expect(beforeLock['pickupLocked']).toBe(false);
+      expect(beforeLock).not.toHaveProperty('pickupLockedAt');
+      expect(beforeLock).not.toHaveProperty('pickupLockedReason');
+
+      await expect(recordFailedCodeAttempt(orderModel, s.orderId.toString())).resolves.toEqual({
+        attempts: 5,
+        locked: true,
+      });
+      const locked = await stored(s.orderId);
+      expect(locked['pickupLocked']).toBe(true);
+      expect(locked['pickupLockedAt']).toBeInstanceOf(Date);
+      expect(locked['pickupLockedReason']).toBe('Locked after 5 failed code attempts');
+
+      await expect(recordFailedCodeAttempt(orderModel, s.orderId)).resolves.toBeNull();
+      const after = await stored(s.orderId);
+      expect(after['failedPickupAttempts']).toBe(5);
+      expect(after['pickupLockedAt']).toEqual(locked['pickupLockedAt']);
+    });
   });
 
   // ─── Consumer views ───────────────────────────────────────────────────────
@@ -781,6 +871,20 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
       expect(res.status).toBe(200);
       expect(res.body['data']).not.toHaveProperty('deliveryCode');
+    });
+
+    it.each([
+      ['the merchant', (s: Seeded) => as(s.merchantId, UserRole.MERCHANT)],
+      ['a location manager', (s: Seeded) => as(s.merchantId, UserRole.LOCATION_MANAGER)],
+      ['an admin', () => as(new Types.ObjectId(), UserRole.ADMIN)],
+    ])('GET /orders gives %s no deliveryCode on any row', async (_label, user) => {
+      const s = await seed({ mode: 'delivery', status: OrderStatus.CONFIRMED });
+
+      const list = await call('GET', '/orders', user(s));
+
+      expect(list.status).toBe(200);
+      expect((list.body['data'] as unknown[]).length).toBeGreaterThan(0);
+      expect(list.text).not.toContain('"deliveryCode"');
     });
   });
 
@@ -936,6 +1040,49 @@ describe('order handover code - HTTP, real MongoDB', () => {
       expect((await paymentModel.findOne({ orderId: s.orderId }).lean())?.status).toBe(
         PaymentStatus.EARNED,
       );
+    });
+
+    it("the right code leaves an online order's payment status alone", async () => {
+      const s = await outForDelivery('online');
+      await orderModel.collection.updateOne(
+        { _id: s.orderId },
+        { $set: { paymentStatus: 'pending' } },
+      );
+
+      const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+
+      expect(res.status).toBe(201);
+      expect(await raw(s.orderId)).toMatchObject({
+        status: OrderStatus.DELIVERED,
+        paymentStatus: 'pending',
+      });
+    });
+
+    it('a lock that lands after the checks still wins: nothing delivered, nothing sold', async () => {
+      const s = await outForDelivery();
+      const proto = DriverCashService.prototype as unknown as {
+        assertDeliveryCode: (...args: string[]) => Promise<unknown>;
+      };
+      const check = proto.assertDeliveryCode;
+      const spy = jest.spyOn(proto, 'assertDeliveryCode').mockImplementationOnce(async function (
+        this: unknown,
+        ...args: string[]
+      ) {
+        const method = await check.apply(this, args);
+        await orderModel.collection.updateOne({ _id: s.orderId }, { $set: { pickupLocked: true } });
+        return method;
+      });
+
+      const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+      spy.mockRestore();
+
+      expect(res.status).toBe(404);
+      expect(await raw(s.orderId)).toMatchObject({
+        status: OrderStatus.OUT_FOR_DELIVERY,
+        paymentStatus: 'pending',
+      });
+      expect(await stockOf(s.offerId)).toEqual({ reserved: 1, sold: 0 });
+      expect(completedEvents()).toBe(0);
     });
 
     it('a wrong code: 400 DELIVERY_CODE_INVALID, one attempt, nothing delivered', async () => {

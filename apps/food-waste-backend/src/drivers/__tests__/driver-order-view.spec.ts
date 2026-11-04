@@ -82,6 +82,20 @@ describe('toDriverView', () => {
     expect(toDriverView(value)).toBe(value);
   });
 
+  it('strips an object with no prototype too', () => {
+    const bare = Object.assign(Object.create(null) as object, {
+      pickupDetails: { pickupCode: '0427', instructions: 'x' },
+    });
+
+    expect(JSON.stringify(toDriverView(bare))).toBe('{"pickupDetails":{"instructions":"x"}}');
+  });
+
+  it('hands back an object that is not plain, untouched', () => {
+    const map = new Map([['pickupCode', '0427']]);
+
+    expect(toDriverView(map)).toBe(map);
+  });
+
   it('leaves a pickupDetails that is not an object alone', () => {
     expect(toDriverView({ pickupDetails: 'n/a' })).toEqual({ pickupDetails: 'n/a' });
   });
