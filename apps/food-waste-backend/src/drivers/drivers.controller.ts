@@ -107,7 +107,9 @@ export class DriversController {
     return result;
   }
 
+  /** 200, not 201: nothing is created, and a repeat by this driver answers the same. */
   @Post('orders/:id/deliver')
+  @HttpCode(HttpStatus.OK)
   async markDelivered(
     @ObjectIdParam('id') orderId: string,
     @GetUser('id') driverId: string,

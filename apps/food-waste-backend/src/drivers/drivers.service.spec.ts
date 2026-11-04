@@ -90,7 +90,7 @@ describe('DriversService', () => {
 
     mockDriverCash = {
       onMerchantPickup: jest.fn().mockResolvedValue({ order: {}, instruction: {} }),
-      onDelivered: jest.fn().mockResolvedValue({}),
+      onDelivered: jest.fn().mockResolvedValue(true),
       onFailed: jest.fn().mockResolvedValue({}),
       reconciliation: jest.fn().mockResolvedValue({ drivers: [] }),
     };
@@ -262,6 +262,18 @@ describe('DriversService', () => {
       expect(result).toEqual(mockOrder);
       expect(mockQueue.getJob).toHaveBeenCalledWith(ORDER_ID);
       expect(mockNotifications.notifyCustomerOrderDelivered).toHaveBeenCalledWith(mockOrder);
+    });
+
+    it('a repeat by this driver returns the order and repeats nothing', async () => {
+      const mockOrder = { _id: ORDER_ID, status: OrderStatus.DELIVERED };
+      resolvePopulatedWith(mockOrder);
+      mockDriverCash.onDelivered.mockResolvedValue(false);
+
+      await expect(service.markDelivered(ORDER_ID, DRIVER_ID, '0427')).resolves.toEqual(mockOrder);
+
+      expect(mockQueue.getJob).not.toHaveBeenCalled();
+      expect(mockNotifications.notifyCustomerOrderDelivered).not.toHaveBeenCalled();
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
     });
 
     it('propagates NotFoundException when the order was never picked up', async () => {

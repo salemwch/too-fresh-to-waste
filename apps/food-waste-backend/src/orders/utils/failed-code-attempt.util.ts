@@ -12,6 +12,15 @@ export interface FailedCodeAttempt {
 }
 
 /**
+ * Whether the order is locked once `recordFailedCodeAttempt` has answered:
+ * this attempt reached the lock, or nothing was counted because another attempt
+ * locked the order after the caller read it. Either way the caller answers
+ * "locked", not "wrong code": the code can no longer be tried.
+ */
+export const isLockedAfterAttempt = (counted: FailedCodeAttempt | null): boolean =>
+  counted === null || counted.locked;
+
+/**
  * Counts one wrong handover code on an order, and locks it on the fifth, in
  * ONE update - for the pickup code (`OrdersService.confirmPickup`) and the
  * delivery code (`DriverCashService.onDelivered`) alike.

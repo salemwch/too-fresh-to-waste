@@ -127,6 +127,8 @@ describe('order handover code - HTTP, real MongoDB', () => {
   let profileModel: Model<DriverProfileDocument>;
   let orders: OrdersService;
   let eventBus: { emit: jest.Mock };
+  let deliveryQueue: { add: jest.Mock; getJob: jest.Mock };
+  let driverNotifications: Record<string, jest.Mock>;
   let app: INestApplication;
   let base: string;
 
@@ -406,19 +408,21 @@ describe('order handover code - HTTP, real MongoDB', () => {
       commission,
       offerModel,
     );
+    deliveryQueue = {
+      add: jest.fn().mockResolvedValue(undefined),
+      getJob: jest.fn().mockResolvedValue(null),
+    };
+    driverNotifications = {
+      notifyCustomerDriverAssigned: jest.fn(),
+      notifyCustomerOrderPickedUp: jest.fn(),
+      notifyCustomerOrderDelivered: jest.fn(),
+    };
     const drivers = new DriversService(
       orderModel,
       profileModel,
-      {
-        add: jest.fn().mockResolvedValue(undefined),
-        getJob: jest.fn().mockResolvedValue(null),
-      } as never,
+      deliveryQueue as never,
       { get: () => undefined } as never,
-      {
-        notifyCustomerDriverAssigned: jest.fn(),
-        notifyCustomerOrderPickedUp: jest.fn(),
-        notifyCustomerOrderDelivered: jest.fn(),
-      } as never,
+      driverNotifications as never,
       driverCash,
       eventBus as never,
     );
@@ -662,9 +666,14 @@ describe('order handover code - HTTP, real MongoDB', () => {
       const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
       const owner = as(s.customerId, UserRole.CONSUMER);
 
-      for (let i = 0; i < 5; i++) {
-        expect((await confirm(s, owner, { pickupCode: WRONG })).status).toBe(400);
+      for (let i = 0; i < 4; i++) {
+        const wrong = await confirm(s, owner, { pickupCode: WRONG });
+        expect([wrong.status, wrong.body['code']]).toEqual([400, 'PICKUP_CODE_INVALID']);
       }
+      // The attempt that reaches the lock says so itself.
+      const fifth = await confirm(s, owner, { pickupCode: WRONG });
+      expect([fifth.status, fifth.body['code']]).toEqual([403, 'PICKUP_LOCKED']);
+
       const res = await confirm(s, owner, { pickupCode: CODE });
 
       expect([res.status, res.body['code']]).toEqual([403, 'PICKUP_LOCKED']);
@@ -673,6 +682,36 @@ describe('order handover code - HTTP, real MongoDB', () => {
         attempts: 5,
         locked: true,
       });
+    });
+
+    it('a lock landing between the check and the claim: the right code answers locked', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+      const spy = beforeNextPickupClaim(async () => {
+        await orderModel.collection.updateOne({ _id: s.orderId }, { $set: { pickupLocked: true } });
+      });
+
+      const res = await confirm(s, as(s.customerId, UserRole.CONSUMER), { pickupCode: CODE });
+      spy.mockRestore();
+
+      expect([res.status, res.body['code']]).toEqual([403, 'PICKUP_LOCKED']);
+      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.READY_FOR_PICKUP });
+      expect(await stockOf(s.offerId)).toEqual({ reserved: 1, sold: 0 });
+    });
+
+    it('a claim lost to another confirmation is still "already done", not locked', async () => {
+      const s = await seed({ mode: 'pickup', status: OrderStatus.READY_FOR_PICKUP });
+      const spy = beforeNextPickupClaim(async () => {
+        await orderModel.collection.updateOne(
+          { _id: s.orderId },
+          { $set: { status: OrderStatus.PICKED_UP } },
+        );
+      });
+
+      const res = await confirm(s, as(s.customerId, UserRole.CONSUMER), { pickupCode: CODE });
+      spy.mockRestore();
+
+      expect([res.status, res.body['code']]).toEqual([400, 'PICKUP_ALREADY_DONE']);
+      expect(await stockOf(s.offerId)).toEqual({ reserved: 1, sold: 0 });
     });
 
     it('counts concurrent wrong codes exactly, and locks at five', async () => {
@@ -686,7 +725,9 @@ describe('order handover code - HTTP, real MongoDB', () => {
         }),
       );
 
-      expect(results.every(r => r.status === 400)).toBe(true);
+      // Four answer "wrong code"; the fifth reaches the lock, and the rest find
+      // it, so all of those answer locked.
+      expect(results.map(r => r.status).sort()).toEqual([400, 400, 400, 400, 403, 403, 403, 403]);
       expect(await raw(s.orderId)).toMatchObject({ attempts: 5, locked: true });
     });
 
@@ -1154,8 +1195,15 @@ describe('order handover code - HTTP, real MongoDB', () => {
       const deliver = await call('POST', `/drivers/orders/${id}/deliver`, me, {
         deliveryCode: CODE,
       });
-      expect(deliver.status).toBe(201);
+      expect(deliver.status).toBe(200);
       hasNoCode(deliver, s);
+
+      const repeat = await call('POST', `/drivers/orders/${id}/deliver`, me, {
+        deliveryCode: CODE,
+      });
+      expect(repeat.status).toBe(200);
+      expect(repeat.text).toContain(id);
+      hasNoCode(repeat, s);
 
       const history = await call('GET', '/drivers/orders/history', me);
       expect(history.text).toContain(id);
@@ -1234,7 +1282,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
       const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
 
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
       expect(await raw(s.orderId)).toMatchObject({
         status: OrderStatus.DELIVERED,
         paymentStatus: 'paid',
@@ -1255,7 +1303,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
       const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
 
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
       expect(await raw(s.orderId)).toMatchObject({
         status: OrderStatus.DELIVERED,
         paymentStatus: 'paid',
@@ -1279,32 +1327,36 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
       const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
 
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
       expect(await raw(s.orderId)).toMatchObject({
         status: OrderStatus.DELIVERED,
         paymentStatus: 'pending',
       });
     });
 
-    it('a lock that lands after the checks still wins: nothing delivered, nothing sold', async () => {
+    /**
+     * Runs `work` between the checks and the claim: the claim's transaction is
+     * the next session this connection opens.
+     */
+    const beforeNextDeliveryClaim = (work: () => Promise<void>): jest.SpyInstance => {
+      const start = connection.startSession.bind(connection);
+      return jest.spyOn(connection, 'startSession').mockImplementationOnce(async () => {
+        await work();
+        const session = await start();
+        return session;
+      });
+    };
+
+    it('a lock that lands after the checks still wins: 403 locked, nothing sold', async () => {
       const s = await outForDelivery();
-      const proto = DriverCashService.prototype as unknown as {
-        assertDeliveryCode: (...args: string[]) => Promise<unknown>;
-      };
-      const check = proto.assertDeliveryCode;
-      const spy = jest.spyOn(proto, 'assertDeliveryCode').mockImplementationOnce(async function (
-        this: unknown,
-        ...args: string[]
-      ) {
-        const method = await check.apply(this, args);
+      const spy = beforeNextDeliveryClaim(async () => {
         await orderModel.collection.updateOne({ _id: s.orderId }, { $set: { pickupLocked: true } });
-        return method;
       });
 
       const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
       spy.mockRestore();
 
-      expect(res.status).toBe(404);
+      expect([res.status, res.body['code']]).toEqual([403, 'DELIVERY_LOCKED']);
       expect(await raw(s.orderId)).toMatchObject({
         status: OrderStatus.OUT_FOR_DELIVERY,
         paymentStatus: 'pending',
@@ -1335,9 +1387,14 @@ describe('order handover code - HTTP, real MongoDB', () => {
     it('five wrong codes lock it: the right code then answers 403 DELIVERY_LOCKED', async () => {
       const s = await outForDelivery();
 
-      for (let i = 0; i < 5; i++) {
-        expect((await deliver(s.orderId, s.me, { deliveryCode: WRONG })).status).toBe(400);
+      for (let i = 0; i < 4; i++) {
+        const wrong = await deliver(s.orderId, s.me, { deliveryCode: WRONG });
+        expect([wrong.status, wrong.body['code']]).toEqual([400, 'DELIVERY_CODE_INVALID']);
       }
+      // The attempt that reaches the lock says so itself.
+      const fifth = await deliver(s.orderId, s.me, { deliveryCode: WRONG });
+      expect([fifth.status, fifth.body['code']]).toEqual([403, 'DELIVERY_LOCKED']);
+
       const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
 
       expect([res.status, res.body['code']]).toEqual([403, 'DELIVERY_LOCKED']);
@@ -1382,18 +1439,71 @@ describe('order handover code - HTTP, real MongoDB', () => {
       },
     );
 
-    it('a second call never sells twice', async () => {
+    /** What one sale leaves behind; a repeated deliver must leave exactly this. */
+    const saleOf = async (s: Seeded) => {
+      const order = await orderModel.findById(s.orderId).lean();
+      const cash = await cashModel.find({ orderId: s.orderId }).lean();
+      return {
+        status: order?.status,
+        deliveredAt: order?.deliveredAt,
+        stock: await stockOf(s.offerId),
+        cash: cash.map(c => ({ status: c.status, at: c.collectedAt, amount: c.collectedCash })),
+        completed: completedEvents(),
+        notified: driverNotifications['notifyCustomerOrderDelivered']?.mock.calls.length,
+        timeoutsCancelled: deliveryQueue.getJob.mock.calls.length,
+      };
+    };
+
+    it('this driver repeating the right code: 200 with the order, nothing happens twice', async () => {
       const s = await outForDelivery();
 
-      expect((await deliver(s.orderId, s.me, { deliveryCode: CODE })).status).toBe(201);
+      const first = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+      expect(first.status).toBe(200);
+      const after = await saleOf(s);
+      expect(after).toMatchObject({
+        status: OrderStatus.DELIVERED,
+        stock: { reserved: 0, sold: 1 },
+        completed: 1,
+        notified: 1,
+        timeoutsCancelled: 1,
+      });
+      expect(after.cash).toEqual([
+        { status: 'COLLECTED', at: expect.any(Date), amount: SUBTOTAL + DELIVERY_FEE },
+      ]);
+
       const again = await deliver(s.orderId, s.me, { deliveryCode: CODE });
 
-      expect(again.status).toBe(404);
-      expect(await stockOf(s.offerId)).toEqual({ reserved: 0, sold: 1 });
-      expect(completedEvents()).toBe(1);
+      expect(again.status).toBe(200);
+      expect(again.body['_id'] ?? (again.body['data'] as Record<string, unknown>)['_id']).toBe(
+        s.orderId.toString(),
+      );
+      expect(await saleOf(s)).toEqual(after);
     });
 
-    it('two concurrent right codes deliver once', async () => {
+    it('a wrong code on a delivered order: the same 404, nothing counted', async () => {
+      const s = await outForDelivery();
+      await deliver(s.orderId, s.me, { deliveryCode: CODE });
+
+      const res = await deliver(s.orderId, s.me, { deliveryCode: WRONG });
+
+      expect([res.status, res.body['code']]).toEqual([404, 'DRIVER_ORDER_NOT_YOURS']);
+      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.DELIVERED, attempts: 0 });
+    });
+
+    it.each([CODE, WRONG])('another driver on a delivered order: 404 with %s', async code => {
+      const s = await outForDelivery();
+      await deliver(s.orderId, s.me, { deliveryCode: CODE });
+      const before = await saleOf(s);
+
+      const res = await deliver(s.orderId, as(await onlineDriver(), UserRole.DRIVER), {
+        deliveryCode: code,
+      });
+
+      expect([res.status, res.body['code']]).toEqual([404, 'DRIVER_ORDER_NOT_YOURS']);
+      expect(await saleOf(s)).toEqual(before);
+    });
+
+    it('two concurrent right codes: both 200, one sale', async () => {
       const s = await outForDelivery();
 
       const results = await Promise.all([
@@ -1401,9 +1511,62 @@ describe('order handover code - HTTP, real MongoDB', () => {
         deliver(s.orderId, s.me, { deliveryCode: CODE }),
       ]);
 
-      expect(results.map(r => r.status).sort()).toEqual([201, 404]);
-      expect(await stockOf(s.offerId)).toEqual({ reserved: 0, sold: 1 });
-      expect(await raw(s.orderId)).toMatchObject({ status: OrderStatus.DELIVERED, attempts: 0 });
+      expect(results.map(r => r.status)).toEqual([200, 200]);
+      expect(await saleOf(s)).toMatchObject({
+        status: OrderStatus.DELIVERED,
+        stock: { reserved: 0, sold: 1 },
+        completed: 1,
+        notified: 1,
+        timeoutsCancelled: 1,
+      });
+      expect(await raw(s.orderId)).toMatchObject({ attempts: 0 });
+    });
+
+    it('a right code losing the claim to another delivery of the order: 200, one sale', async () => {
+      const s = await outForDelivery();
+      // The other call has already delivered it when this one reaches its claim.
+      const spy = beforeNextDeliveryClaim(async () => {
+        await orderModel.collection.updateOne(
+          { _id: s.orderId },
+          { $set: { status: OrderStatus.DELIVERED, deliveredAt: new Date() } },
+        );
+      });
+
+      const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+      spy.mockRestore();
+
+      expect(res.status).toBe(200);
+      expect(completedEvents()).toBe(0);
+      expect(await stockOf(s.offerId)).toEqual({ reserved: 1, sold: 0 });
+    });
+
+    it('a right code losing the claim to a failed delivery: 404, not locked', async () => {
+      const s = await outForDelivery();
+      const spy = beforeNextDeliveryClaim(async () => {
+        await orderModel.collection.updateOne(
+          { _id: s.orderId },
+          { $set: { status: OrderStatus.CANCELLED } },
+        );
+      });
+
+      const res = await deliver(s.orderId, s.me, { deliveryCode: CODE });
+      spy.mockRestore();
+
+      expect([res.status, res.body['code']]).toEqual([404, 'DRIVER_ORDER_NOT_YOURS']);
+    });
+
+    it('five concurrent wrong codes: exactly five counted, the lock answered from the fifth', async () => {
+      const s = await outForDelivery();
+
+      const results = await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          const reply = await deliver(s.orderId, s.me, { deliveryCode: WRONG });
+          return reply;
+        }),
+      );
+
+      expect(results.map(r => r.status).sort()).toEqual([400, 400, 400, 400, 403, 403, 403, 403]);
+      expect(await raw(s.orderId)).toMatchObject({ attempts: 5, locked: true });
     });
 
     it.each<[string, unknown]>([
@@ -1436,7 +1599,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
 
       const res = await deliver(s.orderId, me, { deliveryCode: '482913' });
 
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
     });
   });
 });

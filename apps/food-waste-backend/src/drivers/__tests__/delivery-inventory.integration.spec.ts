@@ -202,13 +202,13 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
   };
 
   /** The driver types the customer's code (the seeded pickup code) at the door. */
-  const deliver = async (p: Placed): Promise<OrderDocument> => {
-    const order = await driverCash.onDelivered(
+  const deliver = async (p: Placed): Promise<boolean> => {
+    const deliveredNow = await driverCash.onDelivered(
       p.orderId.toString(),
       p.driverId.toString(),
       p.orderId.toString().slice(-6),
     );
-    return order;
+    return deliveredNow;
   };
 
   const fail = async (
@@ -362,12 +362,12 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 3, soldQuantity: 3 });
     });
 
-    it('a retried delivery is rejected and moves nothing', async () => {
+    it('a retried delivery is told it was already done, and moves nothing', async () => {
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
-      await deliver(p);
+      await expect(deliver(p)).resolves.toBe(true);
 
-      await expect(deliver(p)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(deliver(p)).resolves.toBe(false);
 
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
     });
@@ -376,9 +376,10 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       const offerId = await offer({ reserved: 2 });
       const p = await outForDelivery(offerId, 2);
 
-      const results = await Promise.allSettled([deliver(p), deliver(p)]);
+      const results = await Promise.all([deliver(p), deliver(p)]);
 
-      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+      // Both succeed; only one of them made the delivery.
+      expect(results.filter(deliveredNow => deliveredNow)).toHaveLength(1);
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
     });
 

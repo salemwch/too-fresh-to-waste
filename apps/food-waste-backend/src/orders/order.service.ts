@@ -27,6 +27,7 @@ import { Model, Types, ClientSession, FlattenMaps, PipelineStage } from 'mongoos
 import { buildOrderCompletedEvent, idOf } from './utils/order-completed-event.util';
 import {
   MAX_FAILED_CODE_ATTEMPTS,
+  isLockedAfterAttempt,
   recordFailedCodeAttempt,
 } from './utils/failed-code-attempt.util';
 import { DELIVERY_CODE_PROJECTION } from './utils/consumer-order-view';
@@ -1397,12 +1398,7 @@ export class OrdersService {
         `Pickup attempt on locked order ${orderId} by user ${userId}`,
         'OrderService.PickupSecurity',
       );
-      throw new ForbiddenException(
-        appError('PICKUP_LOCKED', undefined, {
-          lockedAt: order.pickupLockedAt,
-          contactSupport: true,
-        }),
-      );
+      throw OrdersService.pickupLockedError(order.pickupLockedAt);
     }
 
     // Check if order is ready for pickup (RESERVED, READY_FOR_PICKUP, or CONFIRMED for backward compat)
@@ -1459,8 +1455,12 @@ export class OrdersService {
     );
 
     if (!isValidCode) {
-      await this.trackFailedPickupAttempt(orderId, userId);
-      throw new BadRequestException(appError('PICKUP_CODE_INVALID'));
+      const locked = await this.trackFailedPickupAttempt(orderId, userId);
+      // The attempt that reaches the lock answers it: a fifth "wrong code" would
+      // send the caller to retry a code that can no longer be tried.
+      throw locked
+        ? OrdersService.pickupLockedError(new Date())
+        : new BadRequestException(appError('PICKUP_CODE_INVALID'));
     }
 
     // Use transaction for atomicity
@@ -1515,7 +1515,15 @@ export class OrdersService {
         );
 
         if (!claimed) {
-          throw new BadRequestException(appError('PICKUP_ALREADY_DONE'));
+          // Read in this transaction: the snapshot the claim was refused against.
+          const current = await this.orderModel
+            .findById(orderId)
+            .select('pickupLocked pickupLockedAt')
+            .session(session)
+            .lean();
+          throw current?.pickupLocked
+            ? OrdersService.pickupLockedError(current.pickupLockedAt)
+            : new BadRequestException(appError('PICKUP_ALREADY_DONE'));
         }
 
         // 2. Update inventory (release reserved, add to sold)
@@ -2617,14 +2625,20 @@ export class OrdersService {
     }
   }
 
+  private static pickupLockedError(lockedAt: Date | undefined): ForbiddenException {
+    return new ForbiddenException(
+      appError('PICKUP_LOCKED', undefined, { lockedAt, contactSupport: true }),
+    );
+  }
+
   /**
-   * Counts one wrong pickup code (atomically, see recordFailedCodeAttempt)
-   * and logs it, never with the code itself.
+   * Counts one wrong pickup code (atomically, see recordFailedCodeAttempt) and
+   * logs it, never with the code itself. Returns whether the order is now locked.
    */
-  private async trackFailedPickupAttempt(orderId: string, userId: string): Promise<void> {
+  private async trackFailedPickupAttempt(orderId: string, userId: string): Promise<boolean> {
     const counted = await recordFailedCodeAttempt(this.orderModel, orderId);
     if (!counted) {
-      return;
+      return isLockedAfterAttempt(counted);
     }
 
     if (counted.locked) {
@@ -2638,6 +2652,7 @@ export class OrdersService {
         'OrderService.PickupSecurity',
       );
     }
+    return isLockedAfterAttempt(counted);
   }
 
   /**

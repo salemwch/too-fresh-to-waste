@@ -604,9 +604,8 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
 
       await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
       await settle();
-      await expect(
-        drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE),
-      ).rejects.toThrow();
+      // The repeat succeeds (the driver's retry) and emits nothing.
+      await drivers.markDelivered(orderId.toHexString(), driverId.toHexString(), DOOR_CODE);
       await settle();
 
       expect(await outcomeOf(push)).toMatchObject({ orderId, purchaseKind: 'without_open' });

@@ -293,6 +293,10 @@ export class DriversService {
    * `deliveryCode` is the code the customer shows the driver at the door; only
    * the right one delivers. The full amount due is recorded as collected in
    * the same transaction as the status - see DriverCashService.onDelivered.
+   *
+   * A repeat by this driver with the right code returns the order and does
+   * nothing else: the timeout, the notification and `order.completed` belong to
+   * the call that delivered it.
    */
   async markDelivered(
     orderId: string,
@@ -300,8 +304,11 @@ export class DriversService {
     deliveryCode: string,
   ): Promise<OrderDocument> {
     this.assertOrderId(orderId);
-    await this.driverCash.onDelivered(orderId, driverId, deliveryCode);
+    const deliveredNow = await this.driverCash.onDelivered(orderId, driverId, deliveryCode);
     const order = await this.populatedOrder(orderId);
+    if (!deliveredNow) {
+      return order;
+    }
 
     await this.cancelDeliveryTimeout(orderId);
     void this.driverNotifications.notifyCustomerOrderDelivered(order);
