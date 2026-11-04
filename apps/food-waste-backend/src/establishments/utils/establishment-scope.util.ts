@@ -110,6 +110,24 @@ export function narrowEstablishmentScope(
 }
 
 /**
+ * `resolveEstablishmentScope` for a route that refuses rather than answers
+ * empty: a location manager with no assignment gets 403, and a named
+ * establishment outside the scope gets 403 (`narrowEstablishmentScope`).
+ * A merchant who owns nothing still gets an empty scope, as before.
+ */
+export async function resolveRequiredEstablishmentScope(
+  establishmentModel: Model<EstablishmentDocument>,
+  caller: EstablishmentScopeCaller,
+  requestedEstablishmentId?: string,
+): Promise<EstablishmentScope> {
+  const scope = await resolveEstablishmentScope(establishmentModel, caller);
+  if (caller.role === UserRole.LOCATION_MANAGER && scope?.length === 0) {
+    throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+  }
+  return narrowEstablishmentScope(scope, requestedEstablishmentId);
+}
+
+/**
  * The `$match` fragment for a scope: nothing for "every establishment", an
  * `$in` otherwise. An empty scope yields `$in: []`, which matches nothing.
  */

@@ -1,11 +1,5 @@
 import { UserRole } from '@foodwaste/shared';
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-  ForbiddenException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
@@ -38,8 +32,7 @@ import {
 import {
   assertInEstablishmentScope,
   establishmentScopeMatch,
-  narrowEstablishmentScope,
-  resolveEstablishmentScope,
+  resolveRequiredEstablishmentScope,
   type EstablishmentScope,
   type EstablishmentScopeCaller,
 } from '../establishments/utils/establishment-scope.util';
@@ -77,14 +70,19 @@ export class InventoryService {
   /**
    * The establishments whose stock the caller runs (`resolveEstablishmentScope`):
    * an administrator every one, a merchant the ones they own, a location
-   * manager the one they are assigned to. A manager with no assignment is
-   * refused here, so they get a 403 rather than an empty answer.
+   * manager the one they are assigned to. A manager with no assignment, and
+   * a request naming an establishment outside the scope, get a 403
+   * (`resolveRequiredEstablishmentScope`), never an empty or replaced answer.
    */
-  private async stockScope(caller: InventoryCaller): Promise<EstablishmentScope> {
-    const scope = await resolveEstablishmentScope(this.establishmentModel, caller);
-    if (caller.role === UserRole.LOCATION_MANAGER && scope?.length === 0) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
+  private async stockScope(
+    caller: InventoryCaller,
+    requestedEstablishmentId?: string,
+  ): Promise<EstablishmentScope> {
+    const scope = await resolveRequiredEstablishmentScope(
+      this.establishmentModel,
+      caller,
+      requestedEstablishmentId,
+    );
     return scope;
   }
 
@@ -145,7 +143,7 @@ export class InventoryService {
     totalPages: number;
   }> {
     // Naming an establishment outside the caller's is refused, never replaced.
-    const scope = narrowEstablishmentScope(await this.stockScope(caller), filters.establishmentId);
+    const scope = await this.stockScope(caller, filters.establishmentId);
     try {
       const matchConditions: Record<string, unknown> = { ...establishmentScopeMatch(scope) };
 
@@ -506,7 +504,7 @@ export class InventoryService {
     caller: InventoryCaller,
     establishmentId?: string,
   ): Promise<Record<string, unknown>> {
-    const scope = narrowEstablishmentScope(await this.stockScope(caller), establishmentId);
+    const scope = await this.stockScope(caller, establishmentId);
     try {
       const matchStage = { $match: establishmentScopeMatch(scope) };
 
