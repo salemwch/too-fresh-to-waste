@@ -27,6 +27,14 @@ export const DELIVERY_FAILED_KEY = 'driver.deliveryFailedBody';
 const isDeliveryCodeError = (code: string | undefined): code is DeliveryCodeErrorCode =>
   code !== undefined && (DELIVERY_CODE_ERROR_CODES as readonly string[]).includes(code);
 
+/** The code was wrong: the order is as the screen knows it, one attempt spent. */
+export const isWrongDeliveryCode = (error: unknown): boolean =>
+  apiErrorCode(error) === 'DELIVERY_CODE_INVALID';
+
+/** The order is locked: this attempt locked it, or an earlier one did. */
+export const isDeliveryLockedError = (error: unknown): boolean =>
+  apiErrorCode(error) === 'DELIVERY_LOCKED';
+
 /** Translation key for a refused delivery: the code's own copy, else the generic failure. */
 export function deliveryErrorKey(error: unknown): string {
   const code = apiErrorCode(error);

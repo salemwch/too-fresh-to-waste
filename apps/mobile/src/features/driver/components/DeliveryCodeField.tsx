@@ -23,7 +23,7 @@ import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInp
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { typographyTokens } from '@/design-system/tokens/typography';
-import { HANDOVER_CODE_MAX_LENGTH, toHandoverCodeInput } from '@/utils/handoverCode';
+import { toHandoverCodeInput } from '@/utils/handoverCode';
 
 const { base: sp, radius } = spacingTokens;
 
@@ -36,6 +36,8 @@ export interface DeliveryCodeFieldProps {
   onClearError: () => void;
   /** False while a request is in flight. */
   editable: boolean;
+  /** False while the keyboard is up, so the field and its button fit above it. */
+  showHint: boolean;
 }
 
 const DeliveryCodeFieldComponent: React.FC<DeliveryCodeFieldProps> = ({
@@ -44,6 +46,7 @@ const DeliveryCodeFieldComponent: React.FC<DeliveryCodeFieldProps> = ({
   errorKey,
   onClearError,
   editable,
+  showHint,
 }) => {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -63,15 +66,16 @@ const DeliveryCodeFieldComponent: React.FC<DeliveryCodeFieldProps> = ({
       <Text variant='label.medium' weight='semibold' style={styles.label}>
         {t('driver.deliveryCodeLabel')}
       </Text>
-      <Text variant='body.small' style={styles.hint}>
-        {t('driver.deliveryCodeHint')}
-      </Text>
+      {showHint ? (
+        <Text variant='body.small' style={styles.hint}>
+          {t('driver.deliveryCodeHint')}
+        </Text>
+      ) : null}
       <TextInput
         style={[styles.input, hasError && styles.inputError]}
         value={value}
         onChangeText={handleChangeText}
         keyboardType='number-pad'
-        maxLength={HANDOVER_CODE_MAX_LENGTH}
         placeholder={t('driver.deliveryCodePlaceholder')}
         placeholderTextColor={styles.placeholder.color}
         editable={editable}
@@ -103,10 +107,10 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
   StyleSheet.create({
     label: {
       color: c.onSurface,
+      marginBottom: sp.xxs,
     },
     hint: {
       color: c.onSurfaceVariant,
-      marginTop: sp.xxs,
       marginBottom: sp.sm,
     },
     // A TextInput cannot be the Text atom, so the role is spread: the code is a

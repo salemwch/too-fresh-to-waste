@@ -10,7 +10,12 @@ import ar from '@/i18n/locales/ar.json';
 import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 
-import { DELIVERY_FAILED_KEY, deliveryErrorKey } from '../deliveryCodeErrors';
+import {
+  DELIVERY_FAILED_KEY,
+  deliveryErrorKey,
+  isDeliveryLockedError,
+  isWrongDeliveryCode,
+} from '../deliveryCodeErrors';
 
 const axiosError = (status: number, code?: string) => ({
   isAxiosError: true,
@@ -59,5 +64,23 @@ describe.each([
   it.each(['deliveryCodeInvalid', 'deliveryLocked', 'deliveryFailedBody'])('%s', key => {
     expect(driver[key]).toEqual(expect.any(String));
     expect(driver[key]).not.toBe('');
+  });
+});
+
+/*
+ * What a refusal means for the screen. Only a wrong code leaves the order as
+ * the screen knows it; anything else may mean the order moved on, so it reloads.
+ */
+describe('reading a refusal', () => {
+  it.each([
+    ['a wrong code', axiosError(400, 'DELIVERY_CODE_INVALID'), true, false],
+    ['a locked order', axiosError(403, 'DELIVERY_LOCKED'), false, true],
+    ['another 403', axiosError(403, 'ACCESS_DENIED'), false, false],
+    ['a 409', axiosError(409, 'INVALID_STATUS_TRANSITION'), false, false],
+    ['no connection', { message: 'Network Error', code: 'ERR_NETWORK' }, false, false],
+    ['nothing at all', undefined, false, false],
+  ])('%s', (_label, error, wrongCode, locked) => {
+    expect(isWrongDeliveryCode(error)).toBe(wrongCode);
+    expect(isDeliveryLockedError(error)).toBe(locked);
   });
 });

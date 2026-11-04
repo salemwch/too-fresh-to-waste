@@ -81,6 +81,8 @@ export interface DriverAvailableOrder {
     collector: 'MERCHANT' | 'DRIVER' | 'PAYMENT_GATEWAY';
   };
   deliveredAt?: string;
+  /** Five wrong codes at the door: the code field is gone until support unlocks it. */
+  pickupLocked?: boolean;
   createdAt: string;
   updatedAt: string;
 }

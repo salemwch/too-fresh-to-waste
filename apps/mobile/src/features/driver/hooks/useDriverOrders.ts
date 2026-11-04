@@ -14,6 +14,7 @@ import { Freshness } from '@/lib/react-query/freshness';
 import { useQueryWithFocus } from '@/lib/react-query/hooks';
 import { Logger } from '@/utils/logger';
 
+import { isDeliveryLockedError } from '../utils/deliveryCodeErrors';
 import {
   driverService,
   type DriverAvailableOrder,
@@ -26,6 +27,9 @@ import {
  * Query key factory for driver data.
  * All keys nest under ['driver'] so one invalidate refreshes the whole feature.
  */
+/** How often a locked active order is re-read, so support's unlock reaches the driver. */
+const LOCKED_ORDER_REFETCH_MS = 30_000;
+
 const driverOrdersKeys = {
   all: ['driver'] as const,
   profile: () => [...driverOrdersKeys.all, 'profile'] as const,
@@ -112,12 +116,18 @@ export function useAvailableOrders(lat: number, lng: number, enabled = true) {
  * This is the app-restart recovery path: accepted orders leave the available
  * pool, so without this query a driver who reopens the app mid-delivery would
  * see nothing.
+ *
+ * Polls only while the order is locked: the driver waits at the door with this
+ * screen open, and nothing else would bring the code field back once support
+ * has unlocked it.
  */
 export function useActiveOrder(enabled = true) {
   return useQueryWithFocus(driverOrdersKeys.active(), () => driverService.getActiveOrder(), {
     enabled,
     refetchOnWindowFocus: true,
     staleTime: Freshness.REALTIME,
+    refetchInterval: query =>
+      query.state.data?.pickupLocked === true ? LOCKED_ORDER_REFETCH_MS : false,
   });
 }
 
@@ -202,6 +212,13 @@ export function useMarkDelivered() {
     },
 
     onError: error => {
+      // The attempt that locks answers before any reload: say so in the cache,
+      // the one place the screen reads the lock from.
+      if (isDeliveryLockedError(error)) {
+        queryClient.setQueryData<DriverAvailableOrder | null>(driverOrdersKeys.active(), order =>
+          order ? { ...order, pickupLocked: true } : order,
+        );
+      }
       Logger.error('[useMarkDelivered] Failed to mark delivered', undefined, error as Error);
     },
   });

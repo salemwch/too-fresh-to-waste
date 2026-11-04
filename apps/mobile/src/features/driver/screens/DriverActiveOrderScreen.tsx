@@ -8,7 +8,9 @@
  * Data flow:
  *   useActiveOrder() is the source of truth — it survives an app restart. The
  *   order passed via route params only seeds the first paint so the screen has
- *   something to show before the query resolves.
+ *   something to show before the query resolves. Once the query answers "no
+ *   order" (closed elsewhere: support, a timeout), the route order no longer
+ *   counts and the driver goes back to the list.
  *
  * Actions:
  *   - "Navigate in Maps" → deep-links to Waze (preferred) or Google Maps, aimed
@@ -20,7 +22,9 @@
  *     out_for_delivery → delivered, resets to DriverOrdersList. The right code
  *     is the proof the food reached the customer; a driver always collects the
  *     full amount, so no cash figure is asked (owner rule 2026-11-04). A wrong
- *     or locked code shows under the field, translated.
+ *     code shows under the field, translated. A locked order (`pickupLocked`,
+ *     five wrong codes) shows that in place of the field, until support unlocks
+ *     it: the server's flag decides, so it holds across a remount.
  *   - Before pickup: "Unassign" → returns the order to the pool.
  *     After pickup: "Report a problem" → ReportProblemSheet. A collected order
  *     cannot go back to the pool: the merchant has been paid from the float.
@@ -28,11 +32,12 @@
  * Money model: .claude/work/commission-settlement-model.md ("Driver cash").
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Linking,
   PixelRatio,
   Platform,
@@ -48,9 +53,10 @@ import { shouldStackAtFontScale } from '@/design-system/utils/largeFontScale';
 import { CommonActions } from '@react-navigation/native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 
-import { Text } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { useIsKeyboardShown } from '@/hooks/useIsKeyboardShown';
 import { textAlignEnd } from '@/utils/rtl';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
@@ -72,7 +78,7 @@ import {
   useMarkPickedUp,
   useUnassignOrder,
 } from '../hooks/useDriverOrders';
-import { deliveryErrorKey } from '../utils/deliveryCodeErrors';
+import { deliveryErrorKey, isWrongDeliveryCode } from '../utils/deliveryCodeErrors';
 import type { DeliveryFailureReason, DeliveryRecovery } from '../utils/deliveryCash';
 
 // ---------------------------------------------------------------------------
@@ -206,8 +212,16 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
 
   // Server-owned active order. Survives an app restart, unlike the route param,
   // which only seeds the first paint so the screen is never briefly blank.
-  const { data: fetchedOrder, isLoading } = useActiveOrder();
-  const order = fetchedOrder ?? passedOrder;
+  const {
+    data: fetchedOrder,
+    isLoading,
+    isFetching,
+    refetch: refetchActiveOrder,
+  } = useActiveOrder();
+  // A null still being re-checked is not an answer yet: it may be a stale cache
+  // entry from before this order was accepted.
+  const closedElsewhere = fetchedOrder === null && !isFetching;
+  const order = closedElsewhere ? null : (fetchedOrder ?? passedOrder);
 
   const { mutate: confirmPickup, isPending: isPickingUp } = useMarkPickedUp();
   const { mutate: deliver, isPending: isDelivering } = useMarkDelivered();
@@ -221,12 +235,25 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   // The footer grows with the code field and its error; the scroll content
   // keeps that much room at its end so nothing hides behind it.
   const [footerHeight, setFooterHeight] = useState(0);
+  // Where this screen starts in the window, the header above it included: the
+  // keyboard is measured from the window, a view's own frame from its parent.
+  const rootRef = useRef<React.ElementRef<typeof View>>(null);
+  const [headerOffset, setHeaderOffset] = useState(0);
+  const keyboardShown = useIsKeyboardShown();
+  // isPending only flips on the next render, so two taps in one frame both pass
+  // the disabled check, and the second would count a second attempt on the code.
+  const deliverSentRef = useRef(false);
+  // Set once: the reset removes this route, so no focus ever needs to clear it.
+  const leftForListRef = useRef(false);
 
   const isBusy = isPickingUp || isDelivering || isUnassigning || isReporting;
 
   // Before pickup the driver is heading to the store; after it, to the customer.
   // This drives the map focus, the nav deep-link, and the primary action.
   const hasCollected = order?.status === 'out_for_delivery';
+
+  // Five wrong codes: the field is gone until support unlocks the order.
+  const isLocked = order?.pickupLocked === true;
 
   // Who collects at the door. Online-paid orders collect nothing.
   const paidOnline =
@@ -241,6 +268,10 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   // ---------------------------------------------------------------------------
 
   const resetToList = useCallback(() => {
+    // Delivering empties the active order as well, which leaves by the effect
+    // below: one reset, whichever runs first.
+    if (leftForListRef.current) return;
+    leftForListRef.current = true;
     // exactOptionalPropertyTypes causes a spurious mismatch between
     // ResetState | undefined and dispatch's payload type. The cast is safe —
     // the action is well-formed at runtime. See CheckoutScreen for precedent.
@@ -250,6 +281,16 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
     });
     navigation.dispatch(resetAction as Readonly<{ type: string }>);
   }, [navigation]);
+
+  useEffect(() => {
+    if (closedElsewhere) resetToList();
+  }, [closedElsewhere, resetToList]);
+
+  // The refusal that locked the order must not come back with the field once
+  // support has unlocked it.
+  useEffect(() => {
+    if (isLocked) setDeliveryError(null);
+  }, [isLocked]);
 
   // ---------------------------------------------------------------------------
   // Action handlers
@@ -282,17 +323,29 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   // Only the "Delivered" button calls this, and it is disabled until the code
   // is complete (`canDeliver`), so no second check here.
   const handleDeliver = useCallback(() => {
+    if (deliverSentRef.current) return;
+    deliverSentRef.current = true;
     setDeliveryError(null);
     deliver(
       { orderId, deliveryCode },
       {
         onSuccess: resetToList,
-        // Under the field, translated: a wrong code, a locked order, or any
-        // other failure. The code stays, so a typo is one digit to fix.
-        onError: error => setDeliveryError(deliveryErrorKey(error)),
+        onError: error => {
+          deliverSentRef.current = false;
+          // Under the field, translated: a wrong code, a locked order, or any
+          // other failure. The code stays, so a typo is one digit to fix.
+          setDeliveryError(deliveryErrorKey(error));
+          // Only a wrong code leaves the order as this screen knows it. Anything
+          // else may mean it moved on: an answer of "no order" leaves for the list.
+          if (!isWrongDeliveryCode(error)) void refetchActiveOrder();
+        },
       },
     );
-  }, [deliver, deliveryCode, orderId, resetToList]);
+  }, [deliver, deliveryCode, orderId, refetchActiveOrder, resetToList]);
+
+  const handleRootLayout = useCallback(() => {
+    rootRef.current?.measureInWindow((_x, y) => setHeaderOffset(y));
+  }, []);
 
   const handleFooterLayout = useCallback(
     (event: LayoutChangeEvent) => setFooterHeight(event.nativeEvent.layout.height),
@@ -417,253 +470,284 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   const customerPhone = customer?.phoneNumber ?? null;
 
   return (
-    <View style={styles.container}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+    // 'height' on Android: under edge-to-edge (edgeToEdgeEnabled=true) the window
+    // no longer resizes for the keyboard (AuthHeroLayout). The inner view is what
+    // the footer is absolute to: 'padding' would leave an absolute child in place.
+    <KeyboardAvoidingView
+      style={styles.keyboardRoot}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={headerOffset}
+    >
+      <View
+        ref={rootRef}
+        style={styles.container}
+        onLayout={handleRootLayout}
+        testID='driver-active-root'
       >
-        {/* ── Order header ── */}
-        <View style={[styles.headerCard, stackHeader && styles.headerCardStacked]}>
-          <View style={styles.orderNumberRow}>
-            <Text variant='label.medium' transform='uppercase' style={styles.orderNumberLabel}>
-              {t('driver.activeDelivery')}
-            </Text>
-            {/* Shrinks and ellipsises rather than pushing the row: an order
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps='handled'
+          showsVerticalScrollIndicator={false}
+        >
+          {/* ── Order header ── */}
+          <View style={[styles.headerCard, stackHeader && styles.headerCardStacked]}>
+            <View style={styles.orderNumberRow}>
+              <Text variant='label.medium' transform='uppercase' style={styles.orderNumberLabel}>
+                {t('driver.activeDelivery')}
+              </Text>
+              {/* Shrinks and ellipsises rather than pushing the row: an order
                 number is a reference the driver rarely reads, while the status
                 below it is what tells them where to go. */}
-            <Text
-              variant='number'
-              style={styles.orderNumber}
-              numberOfLines={1}
-              ellipsizeMode='middle'
-            >
-              #{order?.orderNumber ?? orderId.slice(-6).toUpperCase()}
-            </Text>
-          </View>
-          <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Text variant='label.medium' style={styles.statusText} numberOfLines={2}>
-              {hasCollected ? t('driver.deliveringToCustomer') : t('driver.collectFromStore')}
-            </Text>
-          </View>
-        </View>
-
-        {/* ── Live map — centred on wherever the driver is headed next ── */}
-        {navTarget ? (
-          <View style={styles.liveMapCard}>
-            <MapView
-              provider={PROVIDER_GOOGLE}
-              style={styles.liveMap}
-              initialRegion={{
-                ...navTarget,
-                latitudeDelta: 0.02,
-                longitudeDelta: 0.02,
-              }}
-              showsUserLocation={true}
-              showsMyLocationButton={true}
-              zoomEnabled={true}
-              zoomControlEnabled={true}
-            >
-              {deliveryLatLng ? (
-                <Marker
-                  coordinate={deliveryLatLng}
-                  pinColor={colorTokens.base.info[500]}
-                  title={t('driver.marker_customer')}
-                  description={t('driver.deliveryLocation')}
-                />
-              ) : null}
-              {pickupLatLng ? (
-                <Marker
-                  coordinate={pickupLatLng}
-                  // Material orange 500 was the only raw colour left in the driver flow.
-                  // secondary[700] #FFA000 is 8 RGB away - imperceptible - and its
-                  // documented role, "warm secondary", is what this marker is: the
-                  // secondary waypoint beside the customer pin. warning[500] was
-                  // rejected; a collection point is not a warning state, and encoding
-                  // that in a token is worse than the raw hex it replaces.
-                  pinColor={colorTokens.base.secondary[700]}
-                  title={t('driver.pickup')}
-                  description={pickupCity ?? t('driver.establishment')}
-                />
-              ) : null}
-            </MapView>
-            <TouchableOpacity
-              style={styles.navButtonFloating}
-              onPress={() => {
-                void openNavigation(navTarget);
-              }}
-              activeOpacity={0.85}
-              accessibilityRole='button'
-              accessibilityLabel={
-                hasCollected ? t('driver.a11yNavigateToCustomer') : t('driver.a11yNavigateToStore')
-              }
-              accessibilityHint={t('driver.a11yNavigateHint')}
-            >
-              <Text variant='button' style={styles.navButtonText}>
-                {hasCollected ? t('driver.navigateToCustomer') : t('driver.navigateToStore')}
+              <Text
+                variant='number'
+                style={styles.orderNumber}
+                numberOfLines={1}
+                ellipsizeMode='middle'
+              >
+                #{order?.orderNumber ?? orderId.slice(-6).toUpperCase()}
               </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {/* ── Customer info ── */}
-        {customerName || customerPhone ? (
-          <SectionCard title={t('driver.customer')}>
-            {customerName ? <InfoRow label={t('driver.name')} value={customerName} /> : null}
-            {customerPhone ? <InfoRow label={t('driver.phone')} value={customerPhone} /> : null}
-          </SectionCard>
-        ) : null}
-
-        {/* ── Pickup location ── */}
-        {(pickupCity ?? pickupStreet) ? (
-          <SectionCard title={t('driver.pickupLocation')}>
-            {pickupCity ? <InfoRow label={t('driver.city')} value={pickupCity} /> : null}
-            {pickupStreet ? <InfoRow label={t('driver.street')} value={pickupStreet} /> : null}
-            {order?.collectionStartTime ? (
-              <>
-                <InfoRow label={t('driver.date')} value={collectionDate} />
-                <InfoRow label={t('driver.window')} value={`${startTime} → ${endTime}`} />
-              </>
-            ) : null}
-          </SectionCard>
-        ) : null}
-
-        {/* ── Items ── */}
-        {order?.items && order.items.length > 0 ? (
-          <SectionCard title={t('driver.itemsCount', { total: order.items.length })}>
-            {order.items.map((item, idx) => (
-              <View key={`${item.offerId}-${idx}`} style={styles.itemRow}>
-                <Text variant='body.small' style={styles.itemTitle} numberOfLines={1}>
-                  {item.offerTitle}
-                </Text>
-                <Text variant='number' style={styles.itemMeta}>
-                  x{item.quantity} · {item.totalPrice.toFixed(3)} {t('common.currency')}
-                </Text>
-              </View>
-            ))}
-          </SectionCard>
-        ) : null}
-
-        {/* ── Money: frozen at pickup by the backend, displayed as-is ── */}
-        {order?.driverInstruction ? (
-          <DeliveryMoneyCard instruction={order.driverInstruction} paidOnline={paidOnline} />
-        ) : null}
-
-        {/* ── Earnings ── */}
-        {order?.driverEarnings != null ? (
-          <View style={styles.earningsCard}>
-            <View style={styles.earningsRow}>
-              <Text variant='label.large' weight='bold' style={styles.earningsPrimaryLabel}>
-                {t('driver.yourEarnings')}
-              </Text>
-              <Text variant='price' style={styles.earningsPrimaryAmount}>
-                {earnings}
+            </View>
+            <View style={styles.statusPill}>
+              <View style={styles.statusDot} />
+              <Text variant='label.medium' style={styles.statusText} numberOfLines={2}>
+                {hasCollected ? t('driver.deliveringToCustomer') : t('driver.collectFromStore')}
               </Text>
             </View>
           </View>
-        ) : null}
 
-        {/* Spacer for the sticky footer: its measured height once laid out */}
-        <View style={{ height: Math.max(footerHeight, sizing.button.xl * 2 + sp.xl) }} />
-      </ScrollView>
+          {/* ── Live map - centred on wherever the driver is headed next ── */}
+          {navTarget ? (
+            <View style={styles.liveMapCard}>
+              <MapView
+                provider={PROVIDER_GOOGLE}
+                style={styles.liveMap}
+                initialRegion={{
+                  ...navTarget,
+                  latitudeDelta: 0.02,
+                  longitudeDelta: 0.02,
+                }}
+                showsUserLocation={true}
+                showsMyLocationButton={true}
+                zoomEnabled={true}
+                zoomControlEnabled={true}
+              >
+                {deliveryLatLng ? (
+                  <Marker
+                    coordinate={deliveryLatLng}
+                    pinColor={colorTokens.base.info[500]}
+                    title={t('driver.marker_customer')}
+                    description={t('driver.deliveryLocation')}
+                  />
+                ) : null}
+                {pickupLatLng ? (
+                  <Marker
+                    coordinate={pickupLatLng}
+                    // Material orange 500 was the only raw colour left in the driver flow.
+                    // secondary[700] #FFA000 is 8 RGB away - imperceptible - and its
+                    // documented role, "warm secondary", is what this marker is: the
+                    // secondary waypoint beside the customer pin. warning[500] was
+                    // rejected; a collection point is not a warning state, and encoding
+                    // that in a token is worse than the raw hex it replaces.
+                    pinColor={colorTokens.base.secondary[700]}
+                    title={t('driver.pickup')}
+                    description={pickupCity ?? t('driver.establishment')}
+                  />
+                ) : null}
+              </MapView>
+              <TouchableOpacity
+                style={styles.navButtonFloating}
+                onPress={() => {
+                  void openNavigation(navTarget);
+                }}
+                activeOpacity={0.85}
+                accessibilityRole='button'
+                accessibilityLabel={
+                  hasCollected
+                    ? t('driver.a11yNavigateToCustomer')
+                    : t('driver.a11yNavigateToStore')
+                }
+                accessibilityHint={t('driver.a11yNavigateHint')}
+              >
+                <Text variant='button' style={styles.navButtonText}>
+                  {hasCollected ? t('driver.navigateToCustomer') : t('driver.navigateToStore')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
-      {/* ── Sticky footer — one primary action per stage ── */}
-      <View style={styles.footer} onLayout={handleFooterLayout}>
-        {hasCollected ? (
-          <>
-            {/* The customer's code, then "Delivered" under it: no sheet. */}
-            <DeliveryCodeField
-              value={deliveryCode}
-              onChangeCode={setDeliveryCode}
-              errorKey={deliveryError}
-              onClearError={clearDeliveryError}
-              editable={!isBusy}
-            />
+          {/* ── Customer info ── */}
+          {customerName || customerPhone ? (
+            <SectionCard title={t('driver.customer')}>
+              {customerName ? <InfoRow label={t('driver.name')} value={customerName} /> : null}
+              {customerPhone ? <InfoRow label={t('driver.phone')} value={customerPhone} /> : null}
+            </SectionCard>
+          ) : null}
+
+          {/* ── Pickup location ── */}
+          {(pickupCity ?? pickupStreet) ? (
+            <SectionCard title={t('driver.pickupLocation')}>
+              {pickupCity ? <InfoRow label={t('driver.city')} value={pickupCity} /> : null}
+              {pickupStreet ? <InfoRow label={t('driver.street')} value={pickupStreet} /> : null}
+              {order?.collectionStartTime ? (
+                <>
+                  <InfoRow label={t('driver.date')} value={collectionDate} />
+                  <InfoRow label={t('driver.window')} value={`${startTime} → ${endTime}`} />
+                </>
+              ) : null}
+            </SectionCard>
+          ) : null}
+
+          {/* ── Items ── */}
+          {order?.items && order.items.length > 0 ? (
+            <SectionCard title={t('driver.itemsCount', { total: order.items.length })}>
+              {order.items.map((item, idx) => (
+                <View key={`${item.offerId}-${idx}`} style={styles.itemRow}>
+                  <Text variant='body.small' style={styles.itemTitle} numberOfLines={1}>
+                    {item.offerTitle}
+                  </Text>
+                  <Text variant='number' style={styles.itemMeta}>
+                    x{item.quantity} · {item.totalPrice.toFixed(3)} {t('common.currency')}
+                  </Text>
+                </View>
+              ))}
+            </SectionCard>
+          ) : null}
+
+          {/* ── Money: frozen at pickup by the backend, displayed as-is ── */}
+          {order?.driverInstruction ? (
+            <DeliveryMoneyCard instruction={order.driverInstruction} paidOnline={paidOnline} />
+          ) : null}
+
+          {/* ── Earnings ── */}
+          {order?.driverEarnings != null ? (
+            <View style={styles.earningsCard}>
+              <View style={styles.earningsRow}>
+                <Text variant='label.large' weight='bold' style={styles.earningsPrimaryLabel}>
+                  {t('driver.yourEarnings')}
+                </Text>
+                <Text variant='price' style={styles.earningsPrimaryAmount}>
+                  {earnings}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {/* Spacer for the sticky footer: its measured height once laid out */}
+          <View style={{ height: Math.max(footerHeight, sizing.button.xl * 2 + sp.xl) }} />
+        </ScrollView>
+
+        {/* ── Sticky footer - one primary action per stage ── */}
+        <View style={styles.footer} onLayout={handleFooterLayout}>
+          {hasCollected && isLocked ? (
+            <View
+              style={styles.lockedNotice}
+              testID='delivery-code-locked'
+              accessibilityLiveRegion='polite'
+            >
+              <Icon name='lock-closed' family='Ionicons' size={20} color={ERROR} />
+              <Text variant='body.medium' style={styles.lockedText}>
+                {t('driver.deliveryLocked')}
+              </Text>
+            </View>
+          ) : hasCollected ? (
+            <>
+              {/* The customer's code, then "Delivered" under it: no sheet. */}
+              <DeliveryCodeField
+                value={deliveryCode}
+                onChangeCode={setDeliveryCode}
+                errorKey={deliveryError}
+                onClearError={clearDeliveryError}
+                editable={!isBusy}
+                showHint={!keyboardShown}
+              />
+              <TouchableOpacity
+                style={[styles.deliverButton, !canDeliver && styles.buttonDisabled]}
+                onPress={handleDeliver}
+                disabled={!canDeliver}
+                activeOpacity={0.85}
+                accessibilityRole='button'
+                accessibilityLabel={t('driver.a11yMarkDelivered')}
+                accessibilityHint={t('driver.a11yMarkDeliveredHint')}
+                accessibilityState={{ disabled: !canDeliver }}
+              >
+                {isDelivering ? (
+                  <ActivityIndicator color={WHITE} />
+                ) : (
+                  <Text variant='button' style={styles.deliverText}>
+                    {t('driver.markDelivered')}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
             <TouchableOpacity
-              style={[styles.deliverButton, !canDeliver && styles.buttonDisabled]}
-              onPress={handleDeliver}
-              disabled={!canDeliver}
+              style={[styles.pickupButton, isBusy && styles.buttonDisabled]}
+              onPress={handleConfirmPickup}
+              disabled={isBusy}
               activeOpacity={0.85}
               accessibilityRole='button'
-              accessibilityLabel={t('driver.a11yMarkDelivered')}
-              accessibilityHint={t('driver.a11yMarkDeliveredHint')}
-              accessibilityState={{ disabled: !canDeliver }}
+              accessibilityLabel={t('driver.a11yConfirmPickup')}
+              accessibilityHint={t('driver.a11yConfirmPickupHint')}
+              accessibilityState={{ disabled: isBusy }}
             >
-              {isDelivering ? (
+              {isPickingUp ? (
                 <ActivityIndicator color={WHITE} />
               ) : (
                 <Text variant='button' style={styles.deliverText}>
-                  {t('driver.markDelivered')}
+                  {t('driver.confirmPickup')}
                 </Text>
               )}
             </TouchableOpacity>
-          </>
-        ) : (
-          <TouchableOpacity
-            style={[styles.pickupButton, isBusy && styles.buttonDisabled]}
-            onPress={handleConfirmPickup}
-            disabled={isBusy}
-            activeOpacity={0.85}
-            accessibilityRole='button'
-            accessibilityLabel={t('driver.a11yConfirmPickup')}
-            accessibilityHint={t('driver.a11yConfirmPickupHint')}
-            accessibilityState={{ disabled: isBusy }}
-          >
-            {isPickingUp ? (
-              <ActivityIndicator color={WHITE} />
-            ) : (
-              <Text variant='button' style={styles.deliverText}>
-                {t('driver.confirmPickup')}
-              </Text>
-            )}
-          </TouchableOpacity>
-        )}
+          )}
 
-        {hasCollected ? (
-          <TouchableOpacity
-            style={[styles.unassignButton, isBusy && styles.buttonDisabled]}
-            onPress={openProblemSheet}
-            disabled={isBusy}
-            activeOpacity={0.85}
-            accessibilityRole='button'
-            accessibilityLabel={t('driver.reportProblem')}
-            accessibilityHint={t('driver.a11yReportProblemHint')}
-            accessibilityState={{ disabled: isBusy }}
-          >
-            <Text variant='button' style={styles.unassignText}>
-              {t('driver.reportProblem')}
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[styles.unassignButton, isBusy && styles.buttonDisabled]}
-            onPress={handleUnassign}
-            disabled={isBusy}
-            activeOpacity={0.85}
-            accessibilityRole='button'
-            accessibilityLabel={t('driver.a11yUnassign')}
-            accessibilityHint={t('driver.a11yUnassignHint')}
-            accessibilityState={{ disabled: isBusy }}
-          >
-            {isUnassigning ? (
-              <ActivityIndicator color={ERROR} />
-            ) : (
+          {/* Folded away while typing: on a small phone at a large font the field
+            and its button have to fit above the keyboard. */}
+          {hasCollected && keyboardShown ? null : hasCollected ? (
+            <TouchableOpacity
+              style={[styles.unassignButton, isBusy && styles.buttonDisabled]}
+              onPress={openProblemSheet}
+              disabled={isBusy}
+              activeOpacity={0.85}
+              accessibilityRole='button'
+              accessibilityLabel={t('driver.reportProblem')}
+              accessibilityHint={t('driver.a11yReportProblemHint')}
+              accessibilityState={{ disabled: isBusy }}
+            >
               <Text variant='button' style={styles.unassignText}>
-                {t('driver.unassign')}
+                {t('driver.reportProblem')}
               </Text>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[styles.unassignButton, isBusy && styles.buttonDisabled]}
+              onPress={handleUnassign}
+              disabled={isBusy}
+              activeOpacity={0.85}
+              accessibilityRole='button'
+              accessibilityLabel={t('driver.a11yUnassign')}
+              accessibilityHint={t('driver.a11yUnassignHint')}
+              accessibilityState={{ disabled: isBusy }}
+            >
+              {isUnassigning ? (
+                <ActivityIndicator color={ERROR} />
+              ) : (
+                <Text variant='button' style={styles.unassignText}>
+                  {t('driver.unassign')}
+                </Text>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
 
-      <ReportProblemSheet
-        visible={problemSheetOpen}
-        isSubmitting={isReporting}
-        onClose={closeProblemSheet}
-        onSubmit={handleReportProblem}
-      />
-    </View>
+        <ReportProblemSheet
+          visible={problemSheetOpen}
+          isSubmitting={isReporting}
+          onClose={closeProblemSheet}
+          onSubmit={handleReportProblem}
+        />
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -693,6 +777,9 @@ const FOOTER_SHADOW = Platform.select({
 
 const useStyles = createThemedStyles((c: ThemePalette) =>
   StyleSheet.create({
+    keyboardRoot: {
+      flex: 1,
+    },
     container: {
       flex: 1,
       backgroundColor: c.surfaceVariant,
@@ -897,6 +984,20 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderTopWidth: 1,
       borderTopColor: c.outlineVariant,
       ...FOOTER_SHADOW,
+    },
+
+    // ── Locked notice, in place of the code field ──
+    lockedNotice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: sp.sm,
+      padding: sp.md,
+      borderRadius: radius.lg,
+      backgroundColor: ERROR_CONTAINER,
+    },
+    lockedText: {
+      flex: 1,
+      color: ERROR,
     },
 
     // ── Deliver button ──
