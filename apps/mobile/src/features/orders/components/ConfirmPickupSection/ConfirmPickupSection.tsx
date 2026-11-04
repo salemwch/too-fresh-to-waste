@@ -4,7 +4,7 @@
  * Three mutually exclusive states, in priority order:
  *   confirmed — already handed over, nothing left to do
  *   expired   — the pickup window closed; the code is dead and the input is gone
- *   default   — the code entry itself: four digits, or six for an order placed
+ *   default   - the code entry itself: four digits, or six for an order placed
  *               before the change (`utils/handoverCode`)
  *
  * Expiry beats the input deliberately. `isOrderExpired` is time-based and flips
