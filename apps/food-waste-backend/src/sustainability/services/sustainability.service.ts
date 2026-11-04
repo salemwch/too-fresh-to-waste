@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { OrderStatus } from '@foodwaste/shared';
+import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { MerchantGoal, MerchantGoalDocument } from '../schemas/merchant-goal.schema';
@@ -61,7 +61,7 @@ export class SustainabilityService {
   async getAllTimeBagsSaved(merchantId: string, establishmentId?: string): Promise<number> {
     const matchStage: Record<string, unknown> = {
       merchantId: new Types.ObjectId(merchantId),
-      status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+      status: { $in: FULFILLED_STATUSES },
       isDeleted: { $ne: true },
     };
     if (establishmentId) {
@@ -163,7 +163,7 @@ export class SustainabilityService {
 
     const matchStage: Record<string, unknown> = {
       merchantId: new Types.ObjectId(merchantId),
-      status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+      status: { $in: FULFILLED_STATUSES },
       isDeleted: { $ne: true },
       createdAt: { $gte: startOfMonth },
     };
@@ -223,7 +223,7 @@ export class SustainabilityService {
   ): Promise<CarbonMetricsResponse> {
     const matchStage: Record<string, unknown> = {
       merchantId: new Types.ObjectId(merchantId),
-      status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+      status: { $in: FULFILLED_STATUSES },
       isDeleted: { $ne: true },
     };
     if (startDate) {
@@ -276,7 +276,7 @@ export class SustainabilityService {
   ): Promise<SocialImpactResponse> {
     const matchStage: Record<string, unknown> = {
       merchantId: new Types.ObjectId(merchantId),
-      status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+      status: { $in: FULFILLED_STATUSES },
       isDeleted: { $ne: true },
     };
     if (startDate) {
