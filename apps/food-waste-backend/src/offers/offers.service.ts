@@ -4552,7 +4552,13 @@ export class OffersService {
   ): Promise<Omit<ZonePricingStats, 'scope'>> {
     const since = OffersService.pricingWindowStart();
 
-    const establishmentMatch: Record<string, unknown> = { 'est.address.city': city };
+    // The owner's other points are the owner, not peers: matched by the point's
+    // owner, so an offer a location manager created before offers were stored
+    // under the owner (merchantId = the manager) stays out too.
+    const establishmentMatch: Record<string, unknown> = {
+      'est.address.city': city,
+      'est.ownerId': { $ne: merchantOid },
+    };
     if (type) {
       establishmentMatch['est.type'] = type;
     }
@@ -4573,7 +4579,7 @@ export class OffersService {
           localField: 'establishmentId',
           foreignField: '_id',
           as: 'est',
-          pipeline: [{ $project: { 'address.city': 1, type: 1 } }],
+          pipeline: [{ $project: { 'address.city': 1, type: 1, ownerId: 1 } }],
         },
       },
       { $unwind: { path: '$est', preserveNullAndEmptyArrays: false } },
@@ -4601,7 +4607,8 @@ export class OffersService {
               ],
             },
           },
-          merchants: { $addToSet: '$merchantId' },
+          // A company counts once, however many of its points or managers posted.
+          merchants: { $addToSet: '$est.ownerId' },
         },
       },
       {

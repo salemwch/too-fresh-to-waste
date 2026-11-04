@@ -266,6 +266,110 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
     });
   });
 
+  // ─── Pricing suggestions: the zone of the manager's own point ─────────────
+
+  /**
+   * The zone figures compare a point with other companies' points in its
+   * city. A manager gets the zone of their own point, never another point's
+   * (Monastir's manager never sees Sousse's zone), and the owner's other
+   * points are never peers: not the ones stored under the owner, nor the
+   * offers a manager created before the 2026-11 fix, stored with the
+   * manager's id as `merchantId`.
+   */
+  describe("GET /offers/pricing-suggestions: the zone of the manager's own point", () => {
+    /** Another company's bakery in each city: the peers. */
+    const peerSousse = { point: new Types.ObjectId(), owner: new Types.ObjectId(), price: 5 };
+    const peerMonastir = { point: new Types.ObjectId(), owner: new Types.ObjectId(), price: 9 };
+    /** A second point of the owner in Sousse; its offers were stored under its manager. */
+    const ownerSecondSousse = new Types.ObjectId();
+    const legacyManager = new Types.ObjectId();
+
+    beforeAll(async () => {
+      const bakery = (_id: Types.ObjectId, ownerId: Types.ObjectId, city: string) => ({
+        _id,
+        ownerId,
+        name: `Boulangerie ${city} ${_id.toString().slice(-4)}`,
+        address: { street: '2 rue Test', city },
+        status: EstablishmentStatus.ACTIVE,
+        isActive: true,
+        isDeleted: false,
+        subscriptionStatus: 'paid',
+        type: 'bakery',
+      });
+      await connection
+        .collection('establishments')
+        .insertMany([
+          bakery(peerSousse.point, peerSousse.owner, 'Sousse'),
+          bakery(peerMonastir.point, peerMonastir.owner, 'Monastir'),
+          bakery(ownerSecondSousse, f.owner, 'Sousse'),
+        ]);
+    });
+
+    beforeEach(async () => {
+      const priced = (price: number) => ({
+        pricing: {
+          originalPrice: 20,
+          discountedPrice: price,
+          discountPercentage: 50,
+          currency: 'TND',
+        },
+      });
+      await offerModel.collection.insertMany([
+        offer(new Types.ObjectId(), peerSousse.point, peerSousse.owner, priced(peerSousse.price)),
+        // The same peer company once more, stored under its manager: still one company.
+        offer(
+          new Types.ObjectId(),
+          peerSousse.point,
+          new Types.ObjectId(),
+          priced(peerSousse.price),
+        ),
+        offer(
+          new Types.ObjectId(),
+          peerMonastir.point,
+          peerMonastir.owner,
+          priced(peerMonastir.price),
+        ),
+        // The owner's second Sousse point, under the owner and under a manager id.
+        offer(new Types.ObjectId(), ownerSecondSousse, f.owner, priced(1)),
+        offer(new Types.ObjectId(), ownerSecondSousse, legacyManager, priced(1)),
+      ] as never[]);
+    });
+
+    const zoneOf = async (user: string) => {
+      const res = await httpCall(base, 'GET', '/offers/pricing-suggestions', user);
+      expect(res.status).toBe(200);
+      return (res.body['data'] as { zoneStats: Json })['zoneStats'];
+    };
+
+    it("the manager of Sousse is compared with Sousse's other companies only", async () => {
+      expect(await zoneOf(actors.ownPointManager)).toMatchObject({
+        avgDiscountedPrice: peerSousse.price,
+        totalMerchants: 1,
+      });
+    });
+
+    it("the manager of Monastir gets Monastir's zone, never Sousse's", async () => {
+      expect(await zoneOf(actors.otherPointManager)).toMatchObject({
+        avgDiscountedPrice: peerMonastir.price,
+        totalMerchants: 1,
+      });
+    });
+
+    it("the owner's history leaves out the offers stored under a manager id at another point", async () => {
+      const res = await httpCall(
+        base,
+        'GET',
+        '/offers/pricing-suggestions',
+        actors.ownPointManager,
+      );
+
+      // Sousse's own two offers, not the second Sousse point's.
+      expect((res.body['data'] as { merchantStats: Json })['merchantStats']).toMatchObject({
+        totalOffers: 2,
+      });
+    });
+  });
+
   // ─── An assignment that no longer holds ───────────────────────────────────
 
   /**
