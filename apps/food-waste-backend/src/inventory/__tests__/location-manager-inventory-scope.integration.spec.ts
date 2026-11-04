@@ -545,6 +545,50 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
       expect(res.status).toBe(404);
       expect(await stock(items.sousse)).toEqual(before);
     });
+
+    it('an existing item named by an uppercase id is found and restocked', async () => {
+      const res = await httpCall(base, 'POST', '/inventory/bulk-update', actors.owner, {
+        ...bulk([]),
+        inventoryItemIds: [items.sousse.toString().toUpperCase(), items.monastir.toString()],
+      });
+
+      expect(res.status).toBeLessThan(300);
+      expect((await stock(items.sousse))['currentStock']).toBe(9);
+      expect((await stock(items.monastir))['currentStock']).toBe(9);
+    });
+
+    it('an item that vanishes after the check rolls the whole list back: Sousse is not written', async () => {
+      const before = await stock(items.sousse);
+      const original = inventoryModel.findByIdAndUpdate.bind(inventoryModel);
+      let vanished = false;
+      // The first write deletes Monastir (outside the request), as a
+      // concurrent delete between the check and the second write would.
+      const spy = jest.spyOn(inventoryModel, 'findByIdAndUpdate').mockImplementation((async (
+        ...args: Parameters<typeof original>
+      ) => {
+        if (!vanished) {
+          vanished = true;
+          await inventoryModel.collection.deleteOne({ _id: items.monastir } as never);
+        }
+        const result = await original(...args);
+        return result;
+      }) as never);
+      try {
+        const res = await httpCall(
+          base,
+          'POST',
+          '/inventory/bulk-update',
+          actors.owner,
+          bulk([items.sousse, items.monastir]),
+        );
+
+        expect(vanished).toBe(true);
+        expect(res.status).toBe(404);
+        expect(await stock(items.sousse)).toEqual(before);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 
   it('a consumer still reserves stock at any point (unchanged: not scoped to an establishment)', async () => {
