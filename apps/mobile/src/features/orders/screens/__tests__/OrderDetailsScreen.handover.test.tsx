@@ -236,6 +236,26 @@ describe('the delivery code card', () => {
     expect(screen.queryByTestId('confirm-pickup-section')).toBeNull();
   });
 
+  // Before the driver has it, the order can still expire (the server's sweep
+  // has just not run yet): the code is dead, so it is not offered beside
+  // "order expired".
+  it.each([OrderStatus.CONFIRMED, OrderStatus.DRIVER_ASSIGNED])(
+    'is withdrawn past expiresAt while %s',
+    async status => {
+      await renderWith(
+        makeOrder({
+          status,
+          deliveryMode: 'delivery',
+          deliveryCode: CODE,
+          expiresAt: iso(Date.now() - HOUR),
+        }),
+      );
+
+      expect(deliveryCodeShown()).toBe(false);
+      expect(screen.getByTestId('confirm-pickup-section')).toBeTruthy();
+    },
+  );
+
   it('keeps an old order six-digit code', async () => {
     await renderWith(
       makeOrder({

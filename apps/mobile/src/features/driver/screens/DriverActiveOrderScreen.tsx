@@ -279,8 +279,9 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
 
   const clearDeliveryError = useCallback(() => setDeliveryError(null), []);
 
+  // Only the "Delivered" button calls this, and it is disabled until the code
+  // is complete (`canDeliver`), so no second check here.
   const handleDeliver = useCallback(() => {
-    if (!isCompleteHandoverCode(deliveryCode)) return;
     setDeliveryError(null);
     deliver(
       { orderId, deliveryCode },
