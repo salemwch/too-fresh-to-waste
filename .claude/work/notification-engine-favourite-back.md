@@ -734,7 +734,7 @@ In build order; each lists what it depends on.
       a favourite removal never counted as an opt-out; a consent revoke at 23 h
       counted, at 25 h not; held / skipped / failed / unknown / holdout outside
       every rate.
-- [ ] **11. Mobile, Android** (2, 4, 10; the sheet's build waits for the owner's
+- [x] **11. Mobile, Android** (2, 4, 10; the sheet's build waits for the owner's
       concept pick). Consent client, sheet, permission flow, `osPermission`
       reporting, Settings switch and OS-off notice, registry tap routing, open
       report, "It went fast", the Offers channel, en / fr / ar keys. Acceptance:
@@ -747,7 +747,9 @@ In build order; each lists what it depends on.
       release bundle, knip, backend favourites + notifications unit and
       real-MongoDB specs, shared tests. Left: the owner's Android device pass
       (en / fr / ar, largest text) and `check:fresh-install`; the box stays open
-      until then.
+      until then. Owner 2026-11-06: the latest version is uploaded to the Play
+      Store and works correctly; the box is closed on that report (which items
+      of the pass it covered was not itemised).
 - [x] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
       error states, bound validation, en / fr / ar keys. Acceptance: an
       out-of-bounds value refused with a translated message; "not enough data
@@ -758,7 +760,18 @@ In build order; each lists what it depends on.
       one fix wave (lens files in `.superpowers/sdd/2026-11-02-...-web-admin/`).
       Not done: a browser pass in fr / ar against the live API (open questions
       42-44 hold what the wave left).
-- [ ] **13. Verification** (all). Everything in "## Gate", in order.
+- [ ] **13. Verification** (all). Everything in "## Gate", in order. 2026-11-06,
+      in worktree `C:\WFA-verify` on master `e21c83da`: the chain green (backend
+      `check:all`, `test:db:local` 155/155 suites; mobile types, lint,
+      `check:deps`, 361 suites, release bundle; web types, 192 suites,
+      `check:design`, `check:bundle`); the chain stopped at the first red step
+      when mobile tests failed mid-wave, so the runner proof holds. Step 1:
+      `db:migrate` created all 13 engine indexes; `verify:indexes:strict`
+      reports 0 missing and fails on 3 non-engine mismatches (open question 47).
+      Step 3: four lenses, one fix wave (Decisions, 2026-11-06). Step 4: closed
+      on the owner's report (task 11). **Open: step 2**, the mutation run was
+      stopped by the machine running low on memory (six Stryker workers at ~2.7
+      GB each) before it reported; rerun with fewer workers.
 
 ## Decisions
 
@@ -1393,6 +1406,45 @@ In build order; each lists what it depends on.
   gone either way). Not covered by any automated run: the Playwright specs
   (`test:visual`, local only), which are the only check on the dialog's logical
   placement and on Back / Forward in a real browser.
+- 2026-11-06, task 13 lenses. Every plan had its review except the
+  no-visible-wait commits (`9aff6e20`, `75563242`: the consent and Settings
+  optimistic saves, the skeletons, pull to refresh), so the four lenses ran on
+  those. One fix wave, each fix red first and hand-mutated:
+  - Consent writes share one mutation scope (PUTs in the order given),
+    `retry: 0`. A rollback, or the server's answer, is written only while the
+    cache still holds what the answer wrote (by reference), so a sign-out's
+    `queryClient.clear()` stays empty and a later answer is never overwritten; a
+    read landing during the PUT gives way to the server's answer. Rejected:
+    timestamps or snapshot ids (the scope already orders the writes).
+  - `OWN_ERROR_UI_META` turns off the global mutation toast for a caller that
+    says its own failure (two toasts before). It also drops the offline banner
+    for that save; the caller's toast replaces it.
+  - A PUT answer without `favoriteBack` is a failed save (one
+    `requireFavoriteBack` for the read and the write).
+  - The sheet's "yes" still runs the phone steps at once (owner rule, no visible
+    wait); a failed save closes the sheet instead of leaving a "You're signed
+    up" face, and the toast shows after the sheet is gone. The OS permission is
+    still asked and reported after a failed save: the report states the phone's
+    real permission and the intent was yes. This retires the old "no request on
+    a failed yes" assertions on purpose.
+  - Settings: the switch stays disabled while its save runs (Heroes Wall
+    pattern, now tested); Android's dialog is asked at once beside the PUT, not
+    after it; no toast or mirror after unmount; the OS-off notice waits for the
+    save. One reveal clock (`useSkeletonReveal(since)`) so the switch skeleton
+    never blinks back to blank; the reveal is spread on each skeleton's root.
+  - Offline with nothing cached, Settings and Favorites show their error state
+    with Retry (a paused query is neither loading nor failed in v5); Favorites
+    no longer says "No favorites".
+  - `spinnerAllowlist.test.ts` also counts `loading` on `*Button`, `Avatar` and
+    `Card`; 23 files pinned (open question 48).
+  - A failed "Not now" stays only logged (the server asks again); the comments
+    and `performance.md` that claimed a toast now say so.
+  - Not fixed: a 403 `NOTIFICATION_CONSENT_CONSUMERS_ONLY` has no branch (both
+    callers render for consumers only; the generic failure toast is right).
+  - The spec's `NotificationPolicy` is not one class: eligibility and the send
+    key live in `notification-engine.service.ts`, caps in
+    `promotional-cap.service.ts`, quiet hours in `quiet-hours.ts`. Step 2
+    mutates those three, `orderable.util.ts` and `wave-planner.ts`.
 
 ## Open questions
 
@@ -1400,10 +1452,12 @@ In build order; each lists what it depends on.
    offer, or un-hiding an offer count as a comeback? Today: no.
 2. Non-blocking: a "new offer from a shop you saved" message needs shop
    favourites, which neither app writes today.
-3. Blocking for release, not for development: a native speaker reviews the
-   Arabic copy.
-4. Blocking for an iOS release only: iOS needs its own device gate (APNs,
-   permission prompt, the sheet); the AASA Team ID is still a placeholder.
+3. RESOLVED 2026-11-06 (owner: the Arabic notification copy is done). Was:
+   blocking for release, a native speaker reviews the Arabic copy.
+4. DEFERRED 2026-11-06 (owner: skip iOS for now; nothing in this file blocks on
+   it). Was: blocking for an iOS release only: iOS needs its own device gate
+   (APNs, permission prompt, the sheet); the AASA Team ID is still a
+   placeholder.
 5. Non-blocking: the legacy `channelId: 'food_waste_notifications'` (falls back
    to the default channel) is left for the first legacy migration.
 6. Non-blocking: FCM delivery receipts (BigQuery export) are not used, so
@@ -1577,3 +1631,17 @@ In build order; each lists what it depends on.
     refused unknown params with `forbidNonWhitelisted`. Decide whether the
     per-route pipes stay (the comment in `common/pipes/validation-pipes.ts` now
     says what happens).
+47. Non-blocking for this branch, backend: `verify:indexes:strict` on the local
+    database fails on 3 indexes outside the engine, which the release step also
+    lists as "needs a migration": `reviews.orderId_1` (schema sparse, database
+    unique), `users.phoneNumber_1` (schema sparse, database unique sparse),
+    `users.email_1` (schema unique partial on `deletedAt: null`, database
+    unique). Whether production has the same is not checked; the owner clears
+    the production database at launch, which builds them from the schema.
+48. Owner (non-blocking): 12 button spinners are pinned as "Outside the rule" in
+    `spinnerAllowlist.test.ts`, among them the consent "Yes, tell me" (it covers
+    only the phone's own steps now) and sign-out. Keep each with a reason, or
+    replace it.
+49. Non-blocking: `favoriteBack.answerFailedLater` points at the Settings
+    switch, which is disabled while the master push switch is off; the copy does
+    not say to turn that on first.

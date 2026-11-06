@@ -114,6 +114,13 @@ once (optimistic) and saves in the background.
   moved up one unit to match. `logoParity.test.ts` fails if they differ in
   anything but the paint colour. The round launcher icon (`ic_launcher_round`,
   still the React Native template robot) is left as is on the owner's word.
+- 2026-11-06: the four review lenses ran on `9aff6e20` and `75563242`, and their
+  findings are fixed in one wave. The list and the reasons are in
+  `notification-engine-favourite-back.md` Decisions, 2026-11-06. Two decisions
+  above changed. Optimistic writes are now guarded against sign-out and against
+  a later answer, and Settings asks for Android's permission at once. The
+  allowlist also counts `loading` props. Code and review are complete; the
+  device pass below is still open.
 
 ## Open questions
 

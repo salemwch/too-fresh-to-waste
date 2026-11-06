@@ -50,7 +50,12 @@ whatever is left follows DESIGN.md §15.3. In order of preference:
    switch, a favourite) writes the cache in `onMutate`, closes or flips at once,
    saves in the background, rolls back in `onError` and says so in a toast -
    `useDecideFavoriteBack`, `useLeaderboardConsent`. **Never** for money, stock,
-   orders or claims.
+   orders or claims. A switch ignores a second tap while its save runs (it is
+   disabled, so a rollback cannot race). A rollback is written only while the
+   cache still holds this answer, and the server's answer never lands in a cache
+   sign-out cleared or over a later answer. A mutation that says its own failure
+   sets `meta: OWN_ERROR_UI_META`, so the global handler does not toast first. A
+   dismissal ("Not now") that fails is only logged.
 3. **Under 300 ms, nothing.** `LOADING_STATE_DELAY_MS`: skeletons spread
    `useSkeletonReveal()` on their root (place held, opacity 0, silent to a
    screen reader); background work uses `BusyIndicator`.
@@ -64,8 +69,11 @@ whatever is left follows DESIGN.md §15.3. In order of preference:
 What keeps its spinner: a button's own feedback after a tap that moves money,
 stock or an order, or sends a code (pay, place order, claim, pick up, deliver,
 accept, unassign, send code, change password), and "use my location" (a GPS fix
-cannot be prefetched). Adding any other `<ActivityIndicator>` needs a reason in
-a comment.
+cannot be prefetched). Adding any other `<ActivityIndicator>`, or a `loading`
+prop on a `*Button`, `Avatar` or `Card`, needs a reason in a comment;
+`spinnerAllowlist.test.ts` pins each file and its count. Offline, a paused query
+with nothing cached shows the screen's error state with Retry, never its empty
+state or an endless skeleton.
 
 ---
 
