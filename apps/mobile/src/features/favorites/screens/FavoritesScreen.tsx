@@ -264,11 +264,23 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
   const [establishmentType, setEstablishmentType] = useState<string | undefined>(undefined);
 
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, error, refetch } =
-    useFavoritesInfinite({
-      isActive: true,
-      ...(establishmentType !== undefined && { establishmentType }),
-    });
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+    isPaused,
+    error,
+    refetch,
+  } = useFavoritesInfinite({
+    isActive: true,
+    ...(establishmentType !== undefined && { establishmentType }),
+  });
+  // Offline with nothing cached the read pauses (no error, not loading): say
+  // it could not load, with Retry, never "No favorites". Cached data stays.
+  const offlineEmpty = isPaused && data === undefined;
+  const failed = error != null || offlineEmpty;
 
   const favorites = useMemo(() => data?.pages.flatMap(page => page.favorites) ?? [], [data]);
 
@@ -417,14 +429,14 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
           </View>
         )}
 
-        {error && !isLoading && (
+        {failed && !isLoading && (
           <Card style={styles.errorCard}>
             <Icon name='alert-circle-outline' family='Ionicons' size={48} color={COLORS.danger} />
             <Text variant='sectionTitle' style={styles.errorTitle}>
               {t('favorites.failedToLoad')}
             </Text>
             <Text variant='body.small' style={styles.errorSubtext}>
-              {t('favorites.failedMessage')}
+              {t(offlineEmpty ? 'favorites.checkConnection' : 'favorites.failedMessage')}
             </Text>
             <Button variant='primary' size='md' onPress={handleRetry}>
               {t('common.tryAgain')}
@@ -432,7 +444,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
           </Card>
         )}
 
-        {!isLoading && !error && !hasFavorites && (
+        {!isLoading && !failed && !hasFavorites && (
           <View style={styles.emptyState}>
             <LinearGradient
               colors={[COLORS.brandSoftStart, COLORS.brandSoftEnd]}
@@ -478,7 +490,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
           </View>
         )}
 
-        {!isLoading && !error && hasFavorites && (
+        {!isLoading && !failed && hasFavorites && (
           <View style={styles.favoritesSection}>
             <FlashList
               data={groupedFavorites}

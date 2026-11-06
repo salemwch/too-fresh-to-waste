@@ -10,12 +10,17 @@
  * `useSkeletonReveal()` gives the props to spread on a skeleton's own root
  * (no extra view, so a full-screen root keeps its flex); `<SkeletonReveal>`
  * wraps one that cannot take them.
+ *
+ * `since` (a `Date.now()` value) counts the window from when the wait began
+ * rather than from this mount: a skeleton that takes over from another one
+ * mid-wait shows at once if the wait is already past the window, so the slot
+ * never goes blank again.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { useShowAfterDelay } from '@/hooks/useShowAfterDelay';
+import { LOADING_STATE_DELAY_MS, useShowAfterDelay } from '@/hooks/useShowAfterDelay';
 
 const styles = StyleSheet.create({
   hidden: { opacity: 0 },
@@ -39,9 +44,25 @@ const SHOWN: SkeletonRevealProps = {
   importantForAccessibility: 'auto',
 };
 
+const pastWindow = (since: number) => Date.now() - since >= LOADING_STATE_DELAY_MS;
+
+/** True once the wait that began at `since` passes the window; false while `since` is absent. */
+function useShownSince(since: number | undefined): boolean {
+  const [shown, setShown] = useState(() => since !== undefined && pastWindow(since));
+  useEffect(() => {
+    if (since === undefined || shown) return undefined;
+    const left = LOADING_STATE_DELAY_MS - (Date.now() - since);
+    const timer = setTimeout(() => setShown(true), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [since, shown]);
+  return shown;
+}
+
 /** Hidden until the wait passes the §15.3 window; stable objects, no allocation per render. */
-export function useSkeletonReveal(): SkeletonRevealProps {
-  return useShowAfterDelay(true) ? SHOWN : HIDDEN;
+export function useSkeletonReveal(since?: number): SkeletonRevealProps {
+  const afterMount = useShowAfterDelay(true);
+  const afterSince = useShownSince(since);
+  return afterMount || afterSince ? SHOWN : HIDDEN;
 }
 
 export interface SkeletonRevealWrapperProps {

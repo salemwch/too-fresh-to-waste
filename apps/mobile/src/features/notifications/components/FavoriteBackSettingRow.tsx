@@ -5,15 +5,23 @@
  * missing key is not `false`). Toggling records the consent with source
  * `settings`; the server sets the offers category in the same write. The
  * switch moves at once and goes back with a toast if the write fails. It stays
- * disabled while the master switch is off, as before.
+ * disabled while the master switch is off, and while its own write is in
+ * flight: one tap at a time, so a rollback never lands over a later answer
+ * (the Heroes Wall pattern). Nothing reaches the screen or the parent once the
+ * row has gone.
  *
- * The consent read has its own states: a switch skeleton past 300 ms, "Retry"
- * when it failed with nothing known, so the switch never shows a wrong value.
+ * The consent read has its own states: a switch skeleton past 300 ms (counted
+ * from `loadingSince` when Settings passes it, so taking over from its rows
+ * skeleton never hides the slot again), "Retry" when it failed, or is paused
+ * offline, with nothing known, so the switch never shows a wrong value.
  *
- * Turning it on while Android can still show its dialog asks Android, then
- * reports the answer to the server.
+ * Turning it on while Android can still show its dialog asks Android at once,
+ * beside the save (the dialog never waits on the network), then reports the
+ * answer to the server. A failed save goes back and toasts once the dialog
+ * has closed, never under it.
  *
- * With the consent granted and notifications off for the app: the notice,
+ * With the consent granted (saved: not while the write is in flight) and
+ * notifications off for the app: the notice,
  * with "Allow notifications" (asks Android) while Android can still ask, or
  * "Open settings" when only the phone's settings can change it. Re-checked on
  * focus, on resume and after each ask. A device without notification
@@ -28,7 +36,7 @@
  * resume; a failed read shows nothing (never claims "off"). Nothing on iOS.
  */
 
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 
@@ -65,10 +73,15 @@ export interface FavoriteBackSettingRowProps {
   busy: boolean;
   /** The server set the offers category with the consent: Settings mirrors it. */
   onOffersPushChange: (push: boolean) => void;
+  /**
+   * When Settings started waiting (`Date.now()`): the switch skeleton reveals
+   * 300 ms after it, not 300 ms after this row mounts.
+   */
+  loadingSince?: number;
 }
 
 export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
-  ({ pushEnabled, offersPush, busy, onOffersPushChange }) => {
+  ({ pushEnabled, offersPush, busy, onOffersPushChange, loadingSince }) => {
     const { t } = useTranslation();
     const theme = useTheme();
     const isConsumer = useAppSelector(s => s.auth.user?.role) === UserRole.CONSUMER;
@@ -86,6 +99,15 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
     const appAllowed = permission?.access === 'allowed';
     const offersChannel = useOffersChannelState(isConsumer && granted && appAllowed);
 
+    /** A write that lands after the row has gone tells nobody. */
+    const mountedRef = useRef(true);
+    useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+      };
+    }, []);
+
     /** Android's dialog, then the answer to the server and on screen. */
     const askAndReport = useCallback(async () => {
       await askNotificationPermission();
@@ -93,23 +115,32 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
       refreshPermission();
     }, [refreshPermission]);
 
+    /** Asks only while Android still can; settles once the dialog has closed. Never rejects. */
+    const askIfAskable = useCallback(async () => {
+      const now = await readNotificationPermission();
+      if (now?.access === 'askable') await askAndReport();
+    }, [askAndReport]);
+
     const handleChange = useCallback(
       (value: boolean) => {
         setChosen(value);
+        // The dialog does not wait on the network: asked now, beside the save.
+        const asked = value ? askIfAskable() : Promise.resolve();
         decide({ decision: value ? 'granted' : 'revoked', source: 'settings' })
-          .then(async () => {
-            onOffersPushChange(value);
-            if (!value) return;
-            const now = await readNotificationPermission();
-            if (now?.access === 'askable') await askAndReport();
+          .then(() => {
+            if (mountedRef.current) onOffersPushChange(value);
           })
-          .catch((error: unknown) => {
+          .catch(async (error: unknown) => {
             Logger.error('Failed to update the saved-offer alerts', undefined, error as Error);
-            showErrorToast(t('favoriteBack.answerFailed'));
+            // Never under the dialog: the toast waits until it has closed.
+            await asked;
+            if (mountedRef.current) showErrorToast(t('favoriteBack.answerFailed'));
           })
-          .finally(() => setChosen(null));
+          .finally(() => {
+            if (mountedRef.current) setChosen(null);
+          });
       },
-      [decide, onOffersPushChange, askAndReport, t],
+      [decide, onOffersPushChange, askIfAskable, t],
     );
 
     const handleAllow = useCallback(() => {
@@ -133,9 +164,10 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
 
     if (!isConsumer) return null;
 
-    // The permission is read only while the consent is granted (null otherwise).
+    // The permission is read only while the consent is granted (null otherwise);
+    // while the write is in flight that consent is not saved yet: no notice.
     const osOff =
-      permission?.access === 'askable' || permission?.access === 'blocked'
+      !isPending && (permission?.access === 'askable' || permission?.access === 'blocked')
         ? permission.access
         : null;
     // Read only while the permission says allowed (app-wide off is the notice
@@ -157,14 +189,19 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
           ios_backgroundColor={theme.colors.outlineVariant}
         />
       );
-    } else if (consent.isError) {
+    } else if (consent.isError || consent.isPaused) {
       control = (
         <Button testID='favorite-back-retry' variant='text' size='sm' onPress={handleRetry}>
           {t('common.retry')}
         </Button>
       );
     } else {
-      control = <SkeletonSwitch testID='favorite-back-loading' />;
+      control = (
+        <SkeletonSwitch
+          testID='favorite-back-loading'
+          {...(loadingSince !== undefined && { since: loadingSince })}
+        />
+      );
     }
 
     return (

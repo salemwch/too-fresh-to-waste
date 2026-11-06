@@ -18,6 +18,10 @@ jest.mock('@/services/apiClient', () => ({
   unwrapBackendResponse: (r: { data: { data: unknown } }) => r.data.data,
 }));
 
+import { createAppQueryClient } from '@/lib/react-query/queryClient';
+import { ErrorHandler } from '@/utils/errorHandler';
+import { Logger } from '@/utils/logger';
+
 import { consentTextVersion } from '../../services/consentService';
 import {
   CONSENTS_KEY,
@@ -227,6 +231,265 @@ describe('useDecideFavoriteBack', () => {
     expect(client.getQueryData(CONSENTS_KEY)).toEqual({
       favoriteBack: { status: 'granted', promptEligible: false },
     });
+  });
+});
+
+/** A PUT the test answers when it chooses. */
+function heldPut() {
+  let resolve!: (v: unknown) => void;
+  let reject!: (e: Error) => void;
+  mockPut.mockReturnValueOnce(
+    new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    }),
+  );
+  return { resolve: (v: unknown) => resolve(v), reject: (e: Error) => reject(e) };
+}
+
+describe('useDecideFavoriteBack: the rollback and the order of answers', () => {
+  const unknown = { favoriteBack: { status: 'unknown', promptEligible: true } };
+
+  it('after a sign-out (the cache cleared), a failed answer leaves the cache empty for the next account', async () => {
+    client.setQueryData(CONSENTS_KEY, unknown);
+    const put = heldPut();
+    const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current
+        .mutateAsync({ decision: 'granted', source: 'first_save_sheet' })
+        .catch(() => undefined);
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+
+    // Logout aborts the PUT after clearing the client.
+    client.clear();
+    await act(async () => {
+      put.reject(new Error('canceled'));
+      await done;
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toBeUndefined();
+  });
+
+  it('two answers where the first fails: the cache ends on the second', async () => {
+    client.setQueryData(CONSENTS_KEY, unknown);
+    const first = heldPut();
+    heldPut();
+    const { result } = renderHook(
+      () => ({ sheet: useDecideFavoriteBack(), settings: useDecideFavoriteBack() }),
+      { wrapper },
+    );
+
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current.sheet
+        .mutateAsync({ decision: 'granted', source: 'first_save_sheet' })
+        .catch(() => undefined);
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    act(() => {
+      result.current.settings.mutate({ decision: 'revoked', source: 'settings' });
+    });
+    await waitFor(() =>
+      expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+        favoriteBack: { status: 'revoked', promptEligible: false },
+      }),
+    );
+
+    await act(async () => {
+      first.reject(new Error('500'));
+      await done;
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+      favoriteBack: { status: 'revoked', promptEligible: false },
+    });
+  });
+
+  it("after a sign-out (the cache cleared), a saved answer does not seed the old account's consent", async () => {
+    client.setQueryData(CONSENTS_KEY, unknown);
+    const put = heldPut();
+    const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current.mutateAsync({ decision: 'granted', source: 'first_save_sheet' });
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+
+    client.clear();
+    await act(async () => {
+      put.resolve(envelope({ status: 'granted', promptEligible: false }));
+      await done;
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toBeUndefined();
+  });
+
+  it("a read landing while the answer is saved (a focus refetch) gives way to the server's answer", async () => {
+    client.setQueryData(CONSENTS_KEY, unknown);
+    const put = heldPut();
+    const { result } = renderHook(
+      () => ({ decide: useDecideFavoriteBack(), read: useFavoriteBackConsent() }),
+      { wrapper },
+    );
+
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current.decide.mutateAsync({ decision: 'granted', source: 'settings' });
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    mockGet.mockResolvedValueOnce(envelope({ status: 'unknown', promptEligible: true }));
+    await act(async () => {
+      await result.current.read.refetch();
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual(unknown);
+
+    await act(async () => {
+      put.resolve(envelope({ status: 'granted', promptEligible: false }));
+      await done;
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+      favoriteBack: { status: 'granted', promptEligible: false },
+    });
+  });
+
+  it("an earlier answer saved while a later one is pending keeps the later one's value until it lands", async () => {
+    client.setQueryData(CONSENTS_KEY, unknown);
+    const first = heldPut();
+    const second = heldPut();
+    const { result } = renderHook(
+      () => ({ sheet: useDecideFavoriteBack(), settings: useDecideFavoriteBack() }),
+      { wrapper },
+    );
+
+    let firstDone!: Promise<unknown>;
+    act(() => {
+      firstDone = result.current.sheet.mutateAsync({
+        decision: 'granted',
+        source: 'first_save_sheet',
+      });
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    let secondDone!: Promise<unknown>;
+    act(() => {
+      secondDone = result.current.settings.mutateAsync({ decision: 'revoked', source: 'settings' });
+    });
+    const revokedShown = { favoriteBack: { status: 'revoked', promptEligible: false } };
+    await waitFor(() => expect(client.getQueryData(CONSENTS_KEY)).toEqual(revokedShown));
+
+    await act(async () => {
+      first.resolve(envelope({ status: 'granted', promptEligible: false }));
+      await firstDone;
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual(revokedShown);
+
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      second.resolve(envelope({ status: 'revoked', promptEligible: true }));
+      await secondDone;
+    });
+    // The server's own answer now, not the optimistic one.
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+      favoriteBack: { status: 'revoked', promptEligible: true },
+    });
+  });
+
+  it('a later answer waits for the earlier one: a "granted" never lands after a later "revoked"', async () => {
+    client.setQueryData(CONSENTS_KEY, unknown);
+    const first = heldPut();
+    const { result } = renderHook(
+      () => ({ sheet: useDecideFavoriteBack(), settings: useDecideFavoriteBack() }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.sheet.mutate({ decision: 'granted', source: 'first_save_sheet' });
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    mockPut.mockResolvedValueOnce(envelope({ status: 'revoked', promptEligible: false }));
+    act(() => {
+      result.current.settings.mutate({ decision: 'revoked', source: 'settings' });
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(mockPut).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      first.resolve(envelope({ status: 'granted', promptEligible: false }));
+    });
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(2));
+    expect(mockPut.mock.calls.map(call => (call[1] as { decision: string }).decision)).toEqual([
+      'granted',
+      'revoked',
+    ]);
+    await waitFor(() =>
+      expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+        favoriteBack: { status: 'revoked', promptEligible: false },
+      }),
+    );
+  });
+
+  it('is sent once, never retried, even where the client retries mutations', async () => {
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: 1, retryDelay: 0 } },
+    });
+    mockPut.mockRejectedValue(new Error('500'));
+    const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({ decision: 'granted', source: 'first_save_sheet' }),
+      ).rejects.toBeDefined();
+    });
+    expect(mockPut).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no favoriteBack', { data: { data: {} } }],
+    ['favoriteBack null', { data: { data: { favoriteBack: null } } }],
+    ['no body', { data: { data: null } }],
+  ])(
+    'an answer with %s is a failed save: rejected, and the earlier consent is back',
+    async (_label, reply) => {
+      client.setQueryData(CONSENTS_KEY, unknown);
+      mockPut.mockResolvedValue(reply);
+      const { result } = renderHook(
+        () => ({ decide: useDecideFavoriteBack(), read: useFavoriteBackConsent(false) }),
+        { wrapper },
+      );
+
+      await act(async () => {
+        await expect(
+          result.current.decide.mutateAsync({ decision: 'granted', source: 'first_save_sheet' }),
+        ).rejects.toThrow('The consents answer has no favoriteBack');
+      });
+      expect(client.getQueryData(CONSENTS_KEY)).toEqual(unknown);
+      expect(result.current.read.data).toEqual(unknown.favoriteBack);
+    },
+  );
+});
+
+describe('useDecideFavoriteBack on the app query client', () => {
+  it("a failed answer gets no generic error toast: the caller's own message is the only one", async () => {
+    client = createAppQueryClient();
+    const handle = jest.spyOn(ErrorHandler, 'handle').mockResolvedValue(undefined);
+    const logged = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    try {
+      mockPut.mockRejectedValue(new Error('500'));
+      const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+      await act(async () => {
+        await expect(
+          result.current.mutateAsync({ decision: 'granted', source: 'settings' }),
+        ).rejects.toBeDefined();
+      });
+      expect(handle).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledWith('Mutation error', expect.anything(), expect.anything());
+    } finally {
+      handle.mockRestore();
+      logged.mockRestore();
+    }
   });
 });
 

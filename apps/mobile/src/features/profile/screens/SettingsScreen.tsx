@@ -33,6 +33,9 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 
 const { base: sp } = spacingTokens;
 
+/** The Notifications card: its rows, the failed (or offline) message, or the wait. */
+type CardState = 'ready' | 'failed' | 'waiting';
+
 type SettingsScreenNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Settings'>;
 
 interface SettingsScreenProps {
@@ -160,6 +163,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
 
   // ── Derived values ──────────────────────────────────────────────────────────
   const pushEnabled = preferences?.globalPushEnabled ?? false;
+  // Failed, or paused offline (the default networkMode waits for a connection,
+  // which would hold the skeleton with no way out): the message and Retry.
+  const preferencesFailed =
+    (preferencesQuery.isError && !preferencesQuery.isFetching) || preferencesQuery.isPaused;
+  const cardState: CardState =
+    preferences !== undefined ? 'ready' : preferencesFailed ? 'failed' : 'waiting';
+
+  /*
+   * When the card began its current wait (the rows skeleton mounts then).
+   * The saved-offers switch skeleton counts its 300 ms from it, so taking
+   * over from the rows mid-wait never hides the slot again. A new wait (after
+   * the failed state) starts a new count; the rows landing keep it.
+   */
+  const [wait, setWait] = useState(() => ({ state: cardState, since: Date.now() }));
+  if (wait.state !== cardState) {
+    setWait({ state: cardState, since: cardState === 'waiting' ? Date.now() : wait.since });
+  }
+  const loadingSince = wait.since;
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
@@ -200,9 +221,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
                 offersPush={preferences.channels?.offers?.push}
                 busy={isUpdatingPush}
                 onOffersPushChange={handleOffersPushChange}
+                loadingSince={loadingSince}
               />
             </>
-          ) : preferencesQuery.isError && !preferencesQuery.isFetching ? (
+          ) : preferencesFailed ? (
             <View testID='settings-notifications-error' style={styles.errorRow}>
               <Text
                 variant='body.medium'

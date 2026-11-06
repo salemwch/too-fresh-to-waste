@@ -545,6 +545,128 @@ describe('"Yes, tell me"', () => {
     expect(mockErrorToast).not.toHaveBeenCalled();
   });
 
+  describe('a "yes" that is not saved: closes first, then says so', () => {
+    /** Whether the sheet was still up at each toast (a toast under it would be hidden). */
+    let sheetUpAtToast: boolean[];
+    beforeEach(() => {
+      sheetUpAtToast = [];
+      mockErrorToast.mockImplementation(() => {
+        sheetUpAtToast.push(
+          screen.queryByTestId('favorite-back-sheet', { includeHiddenElements: true }) !== null,
+        );
+      });
+    });
+
+    async function expectClosedThenToast(): Promise<void> {
+      await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(copy.answerFailedLater));
+      expect(mockErrorToast).toHaveBeenCalledTimes(1);
+      expect(sheetUpAtToast).toEqual([false]);
+      // Never left on "You're signed up" for a choice that was not saved.
+      expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull();
+      expect(screen.queryByText(copy.sheet.title)).toBeNull();
+    }
+
+    const pause = () =>
+      act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+      });
+
+    it('a phone already blocking, the save failing while the phone steps run', async () => {
+      await openSheet(KNOWN_BLOCKED['Android 12, notifications off']);
+      const realCheck = mockCheck.getMockImplementation()!;
+      let release!: () => void;
+      const stepsHeld = new Promise<void>(resolve => (release = resolve));
+      mockCheck.mockImplementationOnce(async (...args: unknown[]) => {
+        await stepsHeld;
+        return realCheck(...args);
+      });
+      mockPut.mockRejectedValueOnce(new Error('500'));
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+
+      await settle(() => expect(mockPut).toHaveBeenCalledTimes(1));
+      await pause();
+      expect(mockErrorToast).not.toHaveBeenCalled();
+
+      await act(async () => release());
+      await expectClosedThenToast();
+      // The report states the phone's real permission whatever the save did.
+      expect(mockReport).toHaveBeenCalledTimes(1);
+    });
+
+    it("the channel off, the save failing while Android's dialog is up", async () => {
+      await openSheet({
+        state: 'notAsked',
+        answer: 'allow',
+        offersChannel: { importance: 'none' },
+      });
+      phone.holdDialog = true;
+      mockPut.mockRejectedValueOnce(new Error('500'));
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+
+      await settle(() => expect(mockRequest).toHaveBeenCalledTimes(1));
+      await settle(() => expect(mockPut).toHaveBeenCalledTimes(1));
+      await pause();
+      expect(mockErrorToast).not.toHaveBeenCalled();
+
+      await act(async () => phone.closeDialog());
+      await expectClosedThenToast();
+      expect(screen.queryByText(copy.channelOff.body)).toBeNull();
+      expect(mockReport).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, PhoneOptions, string]>([
+      ['the blocked face', { api: 31, state: 'refusedForGood' }, copy.osOff.body],
+      [
+        'the channel face',
+        { state: 'granted', offersChannel: { importance: 'none' } },
+        copy.channelOff.body,
+      ],
+    ])('the save failing later, while %s is showing', async (_label, options, body) => {
+      await openSheet(options);
+      let fail!: (e: Error) => void;
+      mockPut.mockReturnValueOnce(new Promise((_r, reject) => (fail = reject)));
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await screen.findByText(body);
+      expect(mockErrorToast).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fail(new Error('500'));
+      });
+      await expectClosedThenToast();
+      expect(screen.queryByText(body)).toBeNull();
+    });
+
+    it('shows no toast when signed out after the sheet closed', async () => {
+      await openSheet({ state: 'granted' });
+      let fail!: (e: Error) => void;
+      mockPut.mockReturnValueOnce(new Promise((_r, reject) => (fail = reject)));
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+      screen.unmount();
+
+      await act(async () => {
+        fail(new Error('canceled'));
+      });
+      await pause();
+      expect(mockErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('shows no toast when signed out while a face is showing', async () => {
+      await openSheet({ api: 31, state: 'refusedForGood' });
+      let fail!: (e: Error) => void;
+      mockPut.mockReturnValueOnce(new Promise((_r, reject) => (fail = reject)));
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await screen.findByText(copy.osOff.body);
+      screen.unmount();
+
+      await act(async () => {
+        fail(new Error('canceled'));
+      });
+      await pause();
+      expect(mockErrorToast).not.toHaveBeenCalled();
+    });
+  });
+
   it('sends one answer however often it is pressed while saving', async () => {
     await openSheet({ state: 'granted' });
     let release!: (v: unknown) => void;
