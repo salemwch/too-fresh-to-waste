@@ -47,6 +47,7 @@ import {
 import { CreateOfferDto } from './DTO/create-offer.dto';
 import { assertCanPublish } from './utils/publish-gate.util';
 import { OfferCardDto } from './DTO/offer-list.dto';
+import type { MyOffersFilters } from './DTO/my-offers-query.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto, OfferSortField } from './DTO/search-offers.dto';
 import { UpdateOfferDto } from './DTO/update-offer.dto';
@@ -868,6 +869,14 @@ export class OffersService {
       }
     } else {
       sort['createdAt'] = -1;
+    }
+    // The merchant's own list pages through offers that can share a creation
+    // time or a price, so `_id` breaks the tie and no offer shows on two pages
+    // or on none. It costs a sort bounded by one merchant's offers (47 ms at
+    // 5,000, `.claude/work/merchant-offer-shortcuts.md`); the public feed keeps
+    // its index-ordered sort.
+    if (workedOnEstablishments !== undefined) {
+      sort['_id'] = Object.values(sort)[0] ?? -1;
     }
 
     // A query naming no merchant, shop, status or scope is the consumer feed:
@@ -1913,7 +1922,7 @@ export class OffersService {
     viewer: OfferViewer,
     page: number,
     limit: number,
-    status?: OfferStatus,
+    filters: MyOffersFilters,
     establishmentId?: string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
     let shops: string[] = [];
@@ -1929,12 +1938,18 @@ export class OffersService {
     if (shops.length === 0) {
       return { data: [], total: 0 };
     }
-    const filters: SearchOffersDto = {
+    // Only these filters reach `findAll`; the shops above are the scope, so
+    // nothing a caller sends can widen it. A sort order alone orders by
+    // creation time, rather than being dropped by `findAll`'s default.
+    const search: SearchOffersDto = {
       page,
       limit,
-      ...(status !== null && status !== undefined ? { status } : {}),
+      ...filters,
+      ...(filters.sortOrder !== undefined && filters.sortBy === undefined
+        ? { sortBy: OfferSortField.CREATED_AT }
+        : {}),
     };
-    const result = await this.findAll(page, limit, filters, viewer, shops);
+    const result = await this.findAll(page, limit, search, viewer, shops);
     return result;
   }
 

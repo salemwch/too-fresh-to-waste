@@ -14948,6 +14948,14 @@ export interface operations {
         limit: number;
         /** @description Filter by offer status */
         status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        /** @description Words to find in the title or description, in any order */
+        search?: string;
+        type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+        /** @description Newest first when omitted */
+        sortBy?:
+          'createdAt' | 'pricing.discountedPrice' | 'pricing.discountPercentage' | 'availableUntil';
+        /** @description Descending when omitted; alone, it orders by creation time */
+        sortOrder?: 'asc' | 'desc';
         /** @description Filter by establishment ID (enterprise owners only; ignored for location managers) */
         establishmentId?: string;
       };
