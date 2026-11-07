@@ -1,8 +1,9 @@
-import { type LucideIcon, ArrowRight, History, TrendingUp, TrendingDown } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { type LucideIcon, ArrowRight, TrendingUp, TrendingDown } from 'lucide-react';
 import { Skeleton } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
+
+import { StaleLine } from './stale-line';
 
 interface AdminStatCardProps {
   label: string;
@@ -149,19 +150,5 @@ export function AdminStatCard({
     </Link>
   ) : (
     <div className={className}>{body}</div>
-  );
-}
-
-/**
- * Its own component so that only a stale card reads translations. The label
- * is `adminDashboard.stale`, a namespace the admin layout gives every page.
- */
-function StaleLine() {
-  const t = useTranslations('adminDashboard');
-  return (
-    <span className='text-muted-foreground flex items-center gap-xs text-xs'>
-      <History aria-hidden='true' className='size-3 shrink-0' />
-      {t('stale')}
-    </span>
   );
 }

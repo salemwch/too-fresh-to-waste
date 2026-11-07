@@ -8,12 +8,16 @@ import { Link } from '@/i18n/routing';
 import { useFormat } from '@/lib/use-format';
 import type { WasteReductionMetrics } from '@/types/admin';
 
+import { StaleLine } from './stale-line';
+
 interface WasteImpactBannerProps {
   /** The period's figures; `undefined` while they load. */
   impact: WasteReductionMetrics | undefined;
   /** The selected period, as the period selector names it. */
   periodLabel: string;
   loading?: boolean;
+  /** The last refresh failed: the figures shown are the previous ones. */
+  stale?: boolean;
   /** Only for a role that may open Analytics; the link is left out otherwise. */
   analyticsHref?: string;
 }
@@ -34,6 +38,7 @@ export function WasteImpactBanner({
   impact,
   periodLabel,
   loading,
+  stale,
   analyticsHref,
 }: WasteImpactBannerProps) {
   const t = useTranslations('adminDashboard.impact');
@@ -46,6 +51,7 @@ export function WasteImpactBanner({
           {t('title')}
         </h2>
         <p className='mt-xxs text-sm text-muted-foreground'>{t('subtitle')}</p>
+        {stale && !loading && <StaleLine />}
       </div>
       <span className='rounded-full bg-primary/10 px-sm py-xs text-sm font-semibold text-primary'>
         {periodLabel}

@@ -458,6 +458,7 @@ export default function AdminDashboardPage() {
             impact={impact}
             periodLabel={t(`period.${period}`)}
             loading={analytics.isLoading}
+            stale={analytics.isRefetchError}
             {...(canOpenAnalytics ? { analyticsHref: ANALYTICS_PATH } : {})}
           />
         </div>

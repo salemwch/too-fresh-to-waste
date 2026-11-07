@@ -356,9 +356,14 @@ describe('A figure whose refresh failed', () => {
 
     await act(() => client.refetchQueries());
 
-    // GMV, orders and commission: the one query behind them failed. Merchants did not.
-    await waitFor(() => expect(screen.getAllByText(stale)).toHaveLength(3));
+    // GMV, orders, commission and the impact card: the one query behind them
+    // failed. Merchants did not.
+    await waitFor(() => expect(screen.getAllByText(stale)).toHaveLength(4));
     expect(within(card).getByText('4')).toBeInTheDocument();
+    const impact = screen.getByRole('region', { name: en.adminDashboard.impact.title });
+    expect(within(impact).getByText(stale)).toBeInTheDocument();
+    // The last figures stay, so the admin still reads them, marked.
+    expect(within(impact).getByText('≈ 175 km not driven')).toBeInTheDocument();
     expect(screen.queryByText(en.adminDashboard.errors.metricsTitle)).toBeNull();
   });
 
