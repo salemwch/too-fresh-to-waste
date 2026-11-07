@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/mobile
@@ -103,47 +103,47 @@ state or lock it.
 
 Backend
 
-- [ ] New orders get a 4-digit code, leading zeros included
+- [x] New orders get a 4-digit code, leading zeros included
       (`randomInt(0, 10000)`, padded); every check accepts 4 or 6 digits so an
       open 6-digit order still confirms.
-- [ ] confirm-pickup: consumer, merchant, location_manager, admin only; driver
+- [x] confirm-pickup: consumer, merchant, location_manager, admin only; driver
       and moderator 403 before anything is read. Ownership first; a stranger
       gets 403 without learning lock, status or expiry and never counts an
       attempt.
-- [ ] Failed attempts counted atomically (`$inc`), lock at 5, for pickup and
+- [x] Failed attempts counted atomically (`$inc`), lock at 5, for pickup and
       delivery alike.
-- [ ] Consumer order responses carry the code for their own delivery orders
+- [x] Consumer order responses carry the code for their own delivery orders
       only; never for a pickup.
-- [ ] Driver responses never carry the code (any status).
-- [ ] `POST /drivers/orders/:id/deliver` requires the code: wrong code -> 400
+- [x] Driver responses never carry the code (any status).
+- [x] `POST /drivers/orders/:id/deliver` requires the code: wrong code -> 400
       and an attempt counted, 5 -> locked (support unlocks, as pickup); right
       code -> DELIVERED in today's `onDelivered` transaction, once.
-- [ ] A delivered cash order sets `paymentStatus` PAID in the same transaction,
+- [x] A delivered cash order sets `paymentStatus` PAID in the same transaction,
       as a cash pickup does.
 - [x] Every delivered-path gap from the audit fixed (finding 7): each
       hand-written list imports one shared constant (`FULFILLED_STATUSES`, or a
       sibling for "fulfilled and paid"), with a spec per reader proving a
       delivered order counts.
-- [ ] Real-MongoDB HTTP specs, red first: role x owner x right / wrong code for
+- [x] Real-MongoDB HTTP specs, red first: role x owner x right / wrong code for
       pickup and delivery; strangers never lock; drivers never see a code;
       consumer sees only their delivery's code.
 
 Mobile
 
-- [ ] `ConfirmPickupSection`: 4 digits (6 accepted for an open old order); copy
+- [x] `ConfirmPickupSection`: 4 digits (6 accepted for an open old order); copy
       in en / fr / ar.
-- [ ] Consumer order details and order-success modal, delivery: the code shown
+- [x] Consumer order details and order-success modal, delivery: the code shown
       large, "Give this code to your driver when he arrives".
-- [ ] Driver: once the order is out for delivery, the active-order screen itself
+- [x] Driver: once the order is out for delivery, the active-order screen itself
       shows the code field (4 digits; 6 for an old order) and the "Delivered"
       button under it; no sheet, no cash field (`ConfirmCashSheet` goes). Wrong
       / locked errors shown under the field, translated.
-- [ ] Consumer: the code is a card on the order screen itself, no extra step.
+- [x] Consumer: the code is a card on the order screen itself, no extra step.
       Owner rule 2026-11-04: fewest screens.
 
 Web
 
-- [ ] Merchant `PickupCodeBlock` and the landing sample show 4 digits.
+- [x] Merchant `PickupCodeBlock` and the landing sample show 4 digits.
 
 ## Decisions
 
@@ -230,6 +230,15 @@ Web
   an outsider which ids exist. Moderators get 403 on inventory (least privilege;
   not moderation work). Web: a location manager reaches Payments; the plan
   button is hidden for them (subscription payment is the owner's).
+- 2026-11-07: every task checked against the code and ticked (all were done; the
+  boxes had not been updated). master merged in (79f510a8, not rebased: the
+  branch was pushed); three conflicts, each two additions side by side, kept
+  both, migrations in date order. The merge left master's spinner allowlist
+  entry for `ConfirmCashSheet`, which this branch deleted; removed (2b44c77e).
+- 2026-11-07 (owner asked for the five Dependabot alerts after the PR): folded
+  into this PR rather than a second one, as a second PR or a push to this one is
+  another full CI run (lockfile changes run everything). Details in
+  `docs/decisions/dependency-history.md` (2026-11-07).
 
 ## API contract (fixed before the work is split)
 
@@ -323,9 +332,12 @@ Web
   merchant and to an admin only.
 - Fixed 2026-11-05 (b6b90e0e): the merchant's code block told them to write the
   code on the bag, on delivery orders too, where the driver would read it.
-- Gates still to run on the whole branch: full `test:db:local`, mobile full
-  suite after adb02e03, web `check:bundle`, mobile `check:release-bundle`,
-  device pass en / fr / ar.
+- Gates on the whole branch, run 2026-11-07 after the merge of master: backend
+  `check:all`, full `test:db:local` (176 suites, 4588 tests), mobile full suite
+  (7519), web tests, both type-checks, web `check:design` and `check:bundle`,
+  mobile `check:release-bundle`: all green. Still the owner's: the device pass
+  en / fr / ar (driver code at the door, consumer code card, merchant code
+  block).
 - Noticed during the reports part, outside this scope (not started):
   - admin `getMostPopularCategories` looks up `$offerId` on orders (the field is
     `items.offerId`): category revenue is always 0.
