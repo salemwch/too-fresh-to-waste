@@ -1,5 +1,7 @@
 import { UserRole, UserStatus } from '@foodwaste/shared';
-import { Types } from 'mongoose';
+import { type PipelineStage, Types } from 'mongoose';
+
+import { isObjectIdHex } from '../../common/utils/mongo.utils';
 
 /**
  * Whether an access token still authenticates, decided against the account on
@@ -14,7 +16,7 @@ import { Types } from 'mongoose';
  */
 
 /** Account fields read for the check: the minimum, so the lookup stays cheap. */
-export const ACCESS_TOKEN_SUBJECT_FIELDS =
+const ACCESS_TOKEN_SUBJECT_FIELDS =
   'email role status tokenRevocationVersion organizationId assignedEstablishmentId';
 
 export interface AccessTokenSubject {
@@ -25,7 +27,65 @@ export interface AccessTokenSubject {
   // Absent on documents written before a field existed (lean reads skip defaults).
   tokenRevocationVersion?: number | null | undefined;
   organizationId?: Types.ObjectId | null | undefined;
+  /** Only while it holds (`toAccessTokenSubject`): absent otherwise. */
   assignedEstablishmentId?: Types.ObjectId | null | undefined;
+}
+
+/** A row of `accessTokenSubjectPipeline`: the account and its assigned point, if still open. */
+export interface AccessTokenSubjectRow extends AccessTokenSubject {
+  assignedPoint?: Array<{ organizationId?: Types.ObjectId | null }>;
+}
+
+/**
+ * The accounts named by `userIds`, soft-deleted ones left out, each with the
+ * point it is assigned to when that point still exists and is not deleted:
+ * one query for one request or for every open socket at once. An id that is
+ * not 24 hex characters names no account.
+ *
+ * A paused point (suspended, inactive, plan lapsed) is still found: its
+ * manager keeps access to it, as its owner does.
+ */
+export function accessTokenSubjectPipeline(userIds: readonly string[]): PipelineStage[] {
+  const ids = userIds.filter(isObjectIdHex).map(id => new Types.ObjectId(id));
+  const project: Record<string, 1> = {};
+  for (const field of ACCESS_TOKEN_SUBJECT_FIELDS.split(' ')) {
+    project[field] = 1;
+  }
+  return [
+    { $match: { _id: { $in: ids }, deletedAt: null } },
+    { $project: project },
+    {
+      $lookup: {
+        // The establishments collection; the lookup reads it by `_id` only.
+        from: 'establishments',
+        localField: 'assignedEstablishmentId',
+        foreignField: '_id',
+        pipeline: [{ $match: { isDeleted: { $ne: true } } }, { $project: { organizationId: 1 } }],
+        as: 'assignedPoint',
+      },
+    },
+  ];
+}
+
+/**
+ * The subject a row describes. The assignment counts only when its point was
+ * found (exists, not deleted) and belongs to the account's own company;
+ * otherwise the account has no assignment - fail closed, never an error, so a
+ * manager whose point was closed or moved to another company runs nothing.
+ * Two missing companies are not one company.
+ */
+export function toAccessTokenSubject(row: AccessTokenSubjectRow): AccessTokenSubject {
+  const { assignedPoint, assignedEstablishmentId, ...account } = row;
+  const pointCompany = assignedPoint?.[0]?.organizationId;
+  const holds =
+    assignedEstablishmentId !== null &&
+    assignedEstablishmentId !== undefined &&
+    account.organizationId !== null &&
+    account.organizationId !== undefined &&
+    pointCompany !== null &&
+    pointCompany !== undefined &&
+    String(pointCompany) === String(account.organizationId);
+  return holds ? { ...account, assignedEstablishmentId } : account;
 }
 
 export interface AuthenticatedAccount {

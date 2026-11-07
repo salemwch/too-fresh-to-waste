@@ -4,6 +4,7 @@ import {
   adminNavGroups,
   filterNavGroupsByRole,
   isNavPathAllowedForRole,
+  merchantNavItems,
 } from '../navigation.config';
 
 import type { NavGroup } from '../navigation.config';
@@ -212,5 +213,54 @@ describe('the real admin navigation', () => {
     expect(isNavPathAllowedForRole(adminNavGroups, '/admin/dashboard', UserRole.MODERATOR)).toBe(
       true,
     );
+  });
+});
+
+describe('the real merchant navigation', () => {
+  /*
+   * A location manager runs one point with the merchant's features on that
+   * point only. The named list is the ceiling: widening it is a deliberate
+   * edit here, made when the backend scopes the section's routes to the
+   * manager's point. `payments` joined once GET /payments/my-wallet,
+   * /my-commission, /my-merchant-payments and /stats answered a manager for
+   * their own point; before that the link was hidden from a page that worked.
+   */
+  const merchantGroups: NavGroup[] = [{ groupKey: 'merchant', items: merchantNavItems }];
+  const keysFor = (role: UserRole) =>
+    filterNavGroupsByRole(merchantGroups, role).flatMap(g => g.items.map(i => i.titleKey));
+
+  it('gives a location manager exactly the sections of their point', () => {
+    expect(keysFor(UserRole.LOCATION_MANAGER).sort()).toEqual([
+      'analytics',
+      'community',
+      'dashboard',
+      'esg',
+      'establishment',
+      'gifts',
+      'leaderboard',
+      'offers',
+      'orders',
+      'payments',
+      'reviews',
+      'settings',
+    ]);
+  });
+
+  it('lets a location manager open Payments, by the link and by the typed URL', () => {
+    expect(keysFor(UserRole.LOCATION_MANAGER)).toContain('payments');
+    expect(
+      isNavPathAllowedForRole(merchantGroups, '/merchant/payments', UserRole.LOCATION_MANAGER),
+    ).toBe(true);
+  });
+
+  it('keeps the company-wide organization page with the owner', () => {
+    expect(keysFor(UserRole.LOCATION_MANAGER)).not.toContain('organization');
+    expect(
+      isNavPathAllowedForRole(merchantGroups, '/merchant/organization', UserRole.LOCATION_MANAGER),
+    ).toBe(false);
+  });
+
+  it('keeps every destination for the owner', () => {
+    expect(keysFor(UserRole.MERCHANT)).toHaveLength(merchantNavItems.length);
   });
 });

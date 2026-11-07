@@ -14,9 +14,11 @@ import { Model, Types, isValidObjectId } from 'mongoose';
 import { OrderStatus } from '@foodwaste/shared';
 
 import { DEFAULT_DRIVER_MAX_RADIUS_METERS } from '../common/constants/dispatch.constant';
+import { CacheService } from '../common/services/cache.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { TimezoneUtil } from '../common/utils/timezone.util';
-import { buildOrderCompletedEvent } from '../orders/utils/order-completed-event.util';
+import { buildOrderCompletedEvent, idOf } from '../orders/utils/order-completed-event.util';
+import { invalidateOrderStatsCaches } from '../orders/utils/order-stats-cache.util';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
@@ -74,6 +76,7 @@ export class DriversService {
     private readonly driverNotifications: DriverNotificationsService,
     private readonly driverCash: DriverCashService,
     private readonly eventBus: EventBusService,
+    private readonly cacheService: CacheService,
   ) {}
 
   private static readonly CUSTOMER_POPULATE = {
@@ -265,9 +268,24 @@ export class DriversService {
     }
 
     await this.scheduleDeliveryTimeout(order._id.toString(), driverId);
+    await this.clearOrderStats(order);
     void this.driverNotifications.notifyCustomerDriverAssigned(order);
 
     return order;
+  }
+
+  /**
+   * After any status move: clears the cached order figures of the order's
+   * merchant, its customer and its point's managers (`invalidateOrderStatsCaches`;
+   * a cache outage is logged there, never thrown).
+   */
+  private async clearOrderStats(order: OrderDocument): Promise<void> {
+    await invalidateOrderStatsCaches(
+      this.cacheService,
+      idOf(order.merchantId),
+      idOf(order.customerId),
+      idOf(order.establishmentId),
+    );
   }
 
   /**
@@ -282,6 +300,7 @@ export class DriversService {
     this.assertOrderId(orderId);
     await this.driverCash.onMerchantPickup(orderId, driverId);
     const order = await this.populatedOrder(orderId);
+    await this.clearOrderStats(order);
 
     void this.driverNotifications.notifyCustomerOrderPickedUp(order);
     return order;
@@ -290,20 +309,28 @@ export class DriversService {
   /**
    * OUT_FOR_DELIVERY → DELIVERED. Terminal success state.
    *
-   * `collectedCash` is what the driver confirms the customer paid at the door
-   * (0 for an online-paid order). Recorded in the same transaction as the
-   * status - see DriverCashService.onDelivered.
+   * `deliveryCode` is the code the customer shows the driver at the door; only
+   * the right one delivers. The full amount due is recorded as collected in
+   * the same transaction as the status - see DriverCashService.onDelivered.
+   *
+   * A repeat by this driver with the right code returns the order and does
+   * nothing else: the timeout, the notification and `order.completed` belong to
+   * the call that delivered it.
    */
   async markDelivered(
     orderId: string,
     driverId: string,
-    collectedCash?: number,
+    deliveryCode: string,
   ): Promise<OrderDocument> {
     this.assertOrderId(orderId);
-    await this.driverCash.onDelivered(orderId, driverId, collectedCash);
+    const deliveredNow = await this.driverCash.onDelivered(orderId, driverId, deliveryCode);
     const order = await this.populatedOrder(orderId);
+    if (!deliveredNow) {
+      return order;
+    }
 
     await this.cancelDeliveryTimeout(orderId);
+    await this.clearOrderStats(order);
     void this.driverNotifications.notifyCustomerOrderDelivered(order);
     await this.emitCompleted(order);
 
@@ -347,6 +374,7 @@ export class DriversService {
     await this.driverCash.onFailed(orderId, driverId, input);
     await this.cancelDeliveryTimeout(orderId);
     const order = await this.populatedOrder(orderId);
+    await this.clearOrderStats(order);
     return order;
   }
 
@@ -540,6 +568,9 @@ export class DriversService {
       )
       .populate(DriversService.CUSTOMER_POPULATE);
 
+    if (order) {
+      await this.clearOrderStats(order);
+    }
     return order;
   }
 

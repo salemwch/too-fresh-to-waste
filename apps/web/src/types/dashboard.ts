@@ -161,9 +161,18 @@ export interface MerchantOrder {
    * owed".
    */
   earnings?: { amount: number | null; verifying: boolean };
+  /**
+   * Sent on the order view and on list rows. Absent only on an order from before
+   * delivery existed, which is a pickup (the schema default): read it as
+   * `=== 'delivery'`.
+   */
+  deliveryMode?: 'pickup' | 'delivery';
+  /** Five wrong codes: no code closes this order until it is unlocked. */
+  pickupLocked?: boolean;
   pickupDetails: {
     timeSlot?: string;
     scheduledDate?: string;
+    /** The order's handover code: 4 digits, or 6 for an order placed before the change. */
     pickupCode?: string;
     instructions?: string;
   };

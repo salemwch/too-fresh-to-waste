@@ -288,7 +288,7 @@ export class EstablishmentsController {
 
   @Get(':id/stats')
   async getStats(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    await this.establishmentsService.assertCanManage(id, req.user);
+    await this.establishmentsService.assertCanManage(id, req.user, 'point');
     const stats = await this.establishmentsService.getStats(id);
 
     return {
@@ -341,7 +341,7 @@ export class EstablishmentsController {
       // caller may change this establishment, so nobody stores files
       // against one that is not theirs.
       if (uploadedFiles.length > 0) {
-        await this.establishmentsService.assertCanManage(id, req.user);
+        await this.establishmentsService.assertCanManage(id, req.user, 'point');
         const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
           folder: 'establishments',
           makePublic: true,

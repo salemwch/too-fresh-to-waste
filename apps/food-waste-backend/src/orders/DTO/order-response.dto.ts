@@ -153,6 +153,11 @@ class BaseOrderResponseDto {
   @Expose() orderNumber!: string;
   @Expose() status!: string;
   @Expose() paymentStatus!: string;
+  /**
+   * True once wrong codes locked the order. The only part of the lock any view
+   * shows: never the attempts, the reason or the time.
+   */
+  @Expose() pickupLocked?: boolean;
 
   @Expose()
   @Type(() => PopulatedUserResponseDto)
@@ -215,6 +220,13 @@ export class ConsumerOrderResponseDto extends BaseOrderResponseDto {
     payUrl: string;
     expiresAt: string;
   };
+
+  /**
+   * The code the customer gives the driver at the door. Present only on the
+   * caller's own delivery order, never on a pickup (`deliveryCodeFor`,
+   * orders/utils/consumer-order-view.ts, sets it before this DTO is built).
+   */
+  @Expose() deliveryCode?: string;
 }
 
 export class MerchantOrderResponseDto extends BaseOrderResponseDto {

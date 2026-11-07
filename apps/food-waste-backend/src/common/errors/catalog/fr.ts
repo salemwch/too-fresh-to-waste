@@ -168,6 +168,10 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Si le commerçant est en faute, rendez-lui la nourriture et récupérez le paiement.',
   DRIVER_ALREADY_COLLECTED:
     'Vous avez déjà récupéré et payé cette commande. Signalez plutôt un problème, pour que la nourriture et l’argent soient comptabilisés.',
+  DELIVERY_CODE_INVALID:
+    'Ce code n’est pas le bon. Demandez au client le code affiché sur sa commande.',
+  DELIVERY_LOCKED:
+    'Cette livraison est bloquée après trop de codes erronés. Contactez le support pour la débloquer.',
   DRIVER_OFFLINE: 'Passez en ligne pour accepter des commandes.',
   DOCUMENT_ID_REQUIRED: 'Précisez de quel document supplémentaire il s’agit.',
   DOCUMENT_TYPE_INVALID: 'Ce type de document n’est pas valide.',

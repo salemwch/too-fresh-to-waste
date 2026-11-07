@@ -168,6 +168,9 @@ export const EN = {
     'When the merchant is at fault, return the food to the merchant and take the payment back.',
   DRIVER_ALREADY_COLLECTED:
     'You have already collected and paid for this order. Report a problem instead, so the food and the money are accounted for.',
+  DELIVERY_CODE_INVALID: 'This code is not right. Ask the customer for the code on their order.',
+  DELIVERY_LOCKED:
+    'This delivery is locked after too many wrong codes. Contact support to unlock it.',
   DRIVER_OFFLINE: 'Go online to accept orders.',
   DOCUMENT_ID_REQUIRED: 'Choose which additional document you mean.',
   DOCUMENT_TYPE_INVALID: 'This document type is not valid.',

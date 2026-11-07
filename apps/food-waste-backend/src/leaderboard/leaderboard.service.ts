@@ -2,7 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { OrderStatus, PaymentStatus } from '@foodwaste/shared';
+import { PaymentStatus } from '@foodwaste/shared';
+import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 
@@ -31,14 +32,14 @@ export class LeaderboardService {
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
   ) {}
 
-  /** Sum of items.quantity across picked-up orders = bags saved for one merchant */
+  /** Bags saved for one merchant: items.quantity over fulfilled, paid orders */
   async getMealsSaved(merchantId: string): Promise<number> {
     const result = await this.orderModel
       .aggregate([
         {
           $match: {
             merchantId: new Types.ObjectId(merchantId),
-            status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+            status: { $in: FULFILLED_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
           },
@@ -51,7 +52,7 @@ export class LeaderboardService {
     return (result[0] as { total?: number } | undefined)?.total ?? 0;
   }
 
-  /** Aggregate: bags saved per establishment (sum of items.quantity, only picked-up orders) */
+  /** Aggregate: bags saved per establishment (sum of items.quantity, fulfilled paid orders only) */
   private async allEstablishmentScores(): Promise<
     { establishmentId: string; merchantId: string; mealsSaved: number }[]
   > {
@@ -59,7 +60,7 @@ export class LeaderboardService {
       .aggregate([
         {
           $match: {
-            status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+            status: { $in: FULFILLED_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
             establishmentId: { $exists: true, $ne: null },
@@ -144,7 +145,7 @@ export class LeaderboardService {
       .aggregate<LeaderboardAgg>([
         {
           $match: {
-            status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+            status: { $in: FULFILLED_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
             establishmentId: { $exists: true, $ne: null },

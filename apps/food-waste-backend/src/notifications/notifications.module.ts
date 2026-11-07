@@ -5,10 +5,6 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { CommonModule } from '../common/common.module';
-import {
-  DriverDeliveryCash,
-  DriverDeliveryCashSchema,
-} from '../drivers/schemas/driver-delivery-cash.schema';
 import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 import { Favorite, FavoriteSchema } from '../favorites/schemas/favorite.schema';
 import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
@@ -97,8 +93,6 @@ import { TemplateService } from './services/template.service';
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: Favorite.name, schema: FavoriteSchema },
       { name: Order.name, schema: OrderSchema },
-      // What a driver collected at the door: a cash delivery's payment (PaidCompletionCheck).
-      { name: DriverDeliveryCash.name, schema: DriverDeliveryCashSchema },
     ]),
   ],
   controllers: [

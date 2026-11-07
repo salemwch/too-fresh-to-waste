@@ -32,7 +32,8 @@ loyalty rewards, gamification, and automatic donation calculations.
 - ✅ Order creation with atomic inventory reservation
 - ✅ TGTG payment flow: PENDING → RESERVED → PICKED_UP (escrow model)
 - ✅ Time-based cancellation policy (1-hour protection window)
-- ✅ Pickup verification with QR code + 6-digit code
+- ✅ Handover verification: a 4-digit code (6 on an older order), the QR code
+  for a merchant
 - ✅ Brute-force protection (5 failed attempts → lockout)
 - ✅ Automatic order expiration with refund processing
 - ✅ Loyalty points awarding (10 points per bag)
@@ -166,9 +167,13 @@ Legacy Support:
 
 **TGTG Payment Release Flow:**
 
-1. Validate pickup code or QR code (6-digit numeric code)
+1. Refuse anyone who may not hand the order over, before answering anything
+   about it: the consumer who ordered, its merchant, the location manager of its
+   shop or an admin
 2. Check order status (RESERVED, READY_FOR_PICKUP, or CONFIRMED)
-3. Verify merchant ownership
+3. Check the credential of the caller's role: the pickup code (4 digits, 6 on an
+   older order) for a consumer, a location manager and an admin; the QR code for
+   a merchant. The other field is ignored
 4. **Transaction Steps:**
    - Update order status to PICKED_UP
    - Update inventory: `reservedQuantity → soldQuantity`
@@ -184,8 +189,10 @@ Legacy Support:
 **Security:**
 
 - Rate limited: 5 attempts per 60 seconds (PickupThrottlerGuard)
-- Failed attempts tracked (order.service.ts:1292)
-- Lockout after 5 failed attempts (pickupLocked flag)
+- Failed attempts counted atomically
+  (`orders/utils/failed-code-attempt.util.ts`)
+- Lockout after 5 failed attempts (pickupLocked flag); the attempt that reaches
+  it answers 403 `PICKUP_LOCKED` itself
 
 ---
 
@@ -257,20 +264,14 @@ async create(createOrderDto: CreateOrderDto, customerId: string): Promise<OrderD
 - Limit: 5 attempts per 60 seconds
 - Scope: Per-order, per-user, per-IP
 
-**Lockout Mechanism:** `order.service.ts:1292`
+**Lockout Mechanism:** `recordFailedCodeAttempt`
+(`orders/utils/failed-code-attempt.util.ts`), shared by the pickup code and the
+delivery code: one update pipeline increments the counter and locks on the
+fifth, so concurrent wrong codes are counted exactly.
 
-```typescript
-private async trackFailedPickupAttempt(orderId: string, userId: string): Promise<void> {
-  const newAttemptCount = (order.failedPickupAttempts || 0) + 1;
-  const shouldLock = newAttemptCount >= MAX_FAILED_PICKUP_ATTEMPTS; // 5
-
-  if (shouldLock) {
-    // Lock order, log security event, require manual unlock
-  }
-}
-```
-
-**Unlock Endpoint:** `PATCH /orders/:id/unlock-pickup` (Merchant/Admin only)
+**Unlock Endpoint:** `PATCH /orders/:id/unlock-pickup`, for a pickup or a
+delivery: an admin on any order, a merchant on their own, a location manager on
+their establishment's.
 
 ### 3. Loyalty & Gamification Integration
 
@@ -345,11 +346,11 @@ private generateQRCode(): string {
 }
 ```
 
-**Pickup Code** (order.service.ts:473):
+**Handover Code** (`OrdersService.generatePickupCode`):
 
 ```typescript
 private generatePickupCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit
+  return crypto.randomInt(0, 10000).toString().padStart(4, '0'); // 4 digits, 0000-9999
 }
 ```
 
@@ -434,7 +435,7 @@ private isValidStatusTransition(oldStatus: OrderStatus, newStatus: OrderStatus):
     scheduledDate: Date,
     actualPickupTime?: Date,
     qrCode: string,              // Unique 40-char hex
-    pickupCode: string,          // 6-digit code
+    pickupCode: string,          // 4 digits; 6 on an order placed before the change
     instructions?: string
   },
   pricing: {

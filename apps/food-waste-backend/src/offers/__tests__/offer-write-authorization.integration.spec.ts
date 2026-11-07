@@ -96,6 +96,8 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
   const manager = new Types.ObjectId();
   const establishmentA = new Types.ObjectId();
   const establishmentB = new Types.ObjectId();
+  /** The owner's second point, as a company with several points has. */
+  const establishmentA2 = new Types.ObjectId();
   const pendingEstablishment = new Types.ObjectId();
 
   const ids = {
@@ -179,6 +181,7 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
     await establishmentModel.collection.insertMany([
       establishment(establishmentA, owner, EstablishmentStatus.ACTIVE),
       establishment(establishmentB, otherMerchant, EstablishmentStatus.ACTIVE),
+      establishment(establishmentA2, owner, EstablishmentStatus.ACTIVE),
       establishment(pendingEstablishment, owner, EstablishmentStatus.PENDING),
     ] as never[]);
   }, 60_000);
@@ -359,9 +362,8 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       name: 'PATCH /offers/:id/confirm-sale',
       send: json('PATCH', '/confirm-sale', { quantity: 1 }),
       target: 'reserved',
-      writers: [ADMIN, OWNER],
-      // The route is MERCHANT/ADMIN only: location managers are refused by role.
-      outsiders: [...everyOutsider, MANAGER, MODERATOR],
+      writers: [ADMIN, OWNER, MANAGER],
+      outsiders: [...everyOutsider, MODERATOR],
     },
   ];
 
@@ -744,6 +746,31 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       );
       expect(r).toEqual({ status: 200, code: undefined });
       expect(await statusOf(ids.strangerActive)).toBe(OfferStatus.CANCELLED);
+    });
+  });
+
+  describe('an offer stays in its establishment', () => {
+    it.each([
+      ["the assigned manager, to the owner's other point", () => MANAGER, () => establishmentA2],
+      ['the owner, to their other point', () => OWNER, () => establishmentA2],
+      ["the owner, to another merchant's shop", () => OWNER, () => establishmentB],
+      ['an admin', () => ADMIN, () => establishmentB],
+    ])('%s cannot move it: 400, nothing written', async (_label, who, to) => {
+      for (const id of [ids.active, ids.draft]) {
+        const before = await stored(id);
+
+        const r = await answer(
+          json('PATCH', '', { establishmentId: to().toHexString() }),
+          id,
+          who(),
+        );
+
+        expect({ id: id.toHexString(), status: r.status }).toEqual({
+          id: id.toHexString(),
+          status: 400,
+        });
+        expect(await stored(id)).toEqual(before);
+      }
     });
   });
 

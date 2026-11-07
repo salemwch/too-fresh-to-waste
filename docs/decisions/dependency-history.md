@@ -893,3 +893,57 @@ ran through reassure-measure 1.6.1.
 `pnpm audit --audit-level=high` exits 0 after both (1 low, 11 moderate remain).
 The install hit the Windows `_tmp_` ENOENT on reassure-measure; the Never rule's
 fix (delete that package's folder, reinstall) cleared it.
+
+## qs 6.16.1, seroval 1.6.11, glob 13.0.7; glob 9 / 10 and deepmerge accepted (2026-11-07)
+
+The five open Dependabot alerts on master (#298-#303).
+
+**qs.** GHSA-6pq8-jhm2-2vcw (`stringify` with `arrayFormat: 'comma'` throws on
+an element with a non-callable own `toString`), patched in 6.16.1. It ships at
+runtime: Express 5 and body-parser 2 in the backend. The root override `qs`
+moved from `^6.16.0` to `^6.16.1`, inside the major; the lockfile resolves
+6.17.1. No app declares qs.
+
+**seroval.** GHSA-f86p-h4j2-7qgj (typed array constructor name) and
+GHSA-9wx9-5pv9-3349 (`<` in a RegExp source), both fixed by 1.6.11. Its one
+consumer is solid-js 1.9.16 (`~1.6.8`) under web's
+`@tanstack/react-query-devtools`. New override `seroval@^1` -> `~1.6.11`
+(resolves 1.6.12). A tilde, not a caret: `^1.6.11` resolved 1.7.10, outside the
+`~1.6.8` solid-js declares for seroval and for its paired `seroval-plugins`
+(still 1.6.8), so the pair would have split across minors.
+
+**glob 13.** GHSA-3g3m-2fjr-6pw4 (an aborted async walk keeps reading
+directories). The advisory names 14.0.2 as the first fix; 13.0.7 (published
+2026-11-06, `v13-legacy` tag) is the same fix backported. Checked by diffing the
+13.0.6 and 13.0.7 tarballs: only `walker.js` (each abort branch now
+`return cb()`), its maps and minified bundles, and the `publishConfig` tag
+changed. Consumers: `@sentry/bundler-plugin-core` (web build) and
+`@sentry/bundler-plugins` (mobile build). New override `glob@^13` -> `^13.0.7`;
+`react-email>glob` moved from `^13.0.6` to `^13.0.7` with it.
+
+**glob 9 and 10 accepted.** Same GHSA, no fix inside either major. glob 9.3.5 is
+`babel-plugin-module-resolver` 5.0.3 (the latest; mobile Babel config). It calls
+`glob.default.hasMagic` and `glob.default.sync` only, with no signal, so the
+abort path cannot run. Forcing glob 13 on it was rejected: glob 13 has no
+`default` export, so `_glob.default.hasMagic` would throw inside every mobile
+build and test. glob 10.5.0 is `rimraf` 5 (the `clean` scripts), which calls
+glob only for `--glob`, never passed here. Re-check when module-resolver
+publishes a release on glob >= 13.0.7, or if a `clean` script gains `--glob`.
+
+**deepmerge accepted.** GHSA-gcqx-w48m-w2h4 (prototype poisoning in
+`mergeObject`), no patched version exists. Backend: `@react-email/render` ->
+`html-to-text`, which merges conversion options only, and only for
+`render(..., { plainText: true })`; no backend `render` call passes it, so it
+never runs, and its options would be ours, not request data. Mobile:
+`@react-native-community/cli` and `@svgr/plugin-svgo`, build tooling merging
+config files. Re-check if a backend email starts rendering plain text, or when
+deepmerge publishes a fix.
+
+Both accepted GHSAs went into `pnpm.auditConfig.ignoreGhsas`, and their
+Dependabot alerts are dismissed with a pointer to this entry once this merges.
+Ignoring GHSA-3g3m-2fjr-6pw4 also hides it for glob 13; the `glob@^13` override
+is what keeps 13 at the fixed 13.0.7.
+
+`pnpm audit --audit-level=high` exits 0 after this (1 low and 6 moderate, 2 of
+them the ignored ones above). Not in this change: minimatch GHSA-g3hv-75wg-m249
+(moderate), which predates it and is not among these Dependabot alerts.

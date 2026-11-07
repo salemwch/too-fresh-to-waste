@@ -59,37 +59,48 @@ interface StatusConfig {
   text: string;
 }
 
-const STATUS_CONFIG: Record<string, StatusConfig> = {
-  [OrderStatus.PENDING]: { bg: '#FEF3C7', text: '#92400E' },
-  [OrderStatus.RESERVED]: { bg: '#DBEAFE', text: '#1E40AF' },
-  [OrderStatus.CONFIRMED]: { bg: '#DBEAFE', text: '#1E40AF' },
-  [OrderStatus.READY_FOR_PICKUP]: { bg: '#D1FAE5', text: '#065F46' },
-  [OrderStatus.PICKED_UP]: { bg: '#D1FAE5', text: '#065F46' },
-  [OrderStatus.COMPLETED]: { bg: '#D1FAE5', text: '#065F46' },
-  [OrderStatus.PENDING_PAYMENT]: { bg: '#FEF3C7', text: '#92400E' },
-  [OrderStatus.CANCELLED]: { bg: '#FEE2E2', text: '#991B1B' },
-  [OrderStatus.EXPIRED]: {
-    bg: colorTokens.base.neutral[100],
-    text: colorTokens.base.neutral[700],
-  },
-  [OrderStatus.REFUNDED]: {
-    bg: colorTokens.base.neutral[100],
-    text: colorTokens.base.neutral[700],
-  },
-};
-
-const DEFAULT_STATUS: StatusConfig = {
+/* One tint per meaning, so a status joins a meaning instead of restating a pair. */
+const WAITING_TINT: StatusConfig = { bg: '#FEF3C7', text: '#92400E' };
+const IN_PROGRESS_TINT: StatusConfig = { bg: '#DBEAFE', text: '#1E40AF' };
+const SUCCESS_TINT: StatusConfig = { bg: '#D1FAE5', text: '#065F46' };
+const CLOSED_TINT: StatusConfig = { bg: '#FEE2E2', text: '#991B1B' };
+const NEUTRAL_TINT: StatusConfig = {
   bg: colorTokens.base.neutral[100],
   text: colorTokens.base.neutral[700],
 };
+
+/**
+ * Every status, so one added to the shared enum does not compile until it has
+ * a tint. The delivery chain reads like the pickup one: a driver on the way is
+ * progress (blue, like confirmed), and delivered is the customer having the
+ * food (green, like picked up).
+ */
+const STATUS_CONFIG: Readonly<Record<OrderStatus, StatusConfig>> = Object.freeze({
+  [OrderStatus.PENDING]: WAITING_TINT,
+  [OrderStatus.PENDING_PAYMENT]: WAITING_TINT,
+  [OrderStatus.RESERVED]: IN_PROGRESS_TINT,
+  [OrderStatus.CONFIRMED]: IN_PROGRESS_TINT,
+  [OrderStatus.DRIVER_ASSIGNED]: IN_PROGRESS_TINT,
+  [OrderStatus.OUT_FOR_DELIVERY]: IN_PROGRESS_TINT,
+  [OrderStatus.READY_FOR_PICKUP]: SUCCESS_TINT,
+  [OrderStatus.PICKED_UP]: SUCCESS_TINT,
+  [OrderStatus.DELIVERED]: SUCCESS_TINT,
+  [OrderStatus.COMPLETED]: SUCCESS_TINT,
+  [OrderStatus.CANCELLED]: CLOSED_TINT,
+  [OrderStatus.EXPIRED]: NEUTRAL_TINT,
+  [OrderStatus.REFUNDED]: NEUTRAL_TINT,
+});
+
+/** A status this build does not know (a newer backend). */
+const DEFAULT_STATUS: StatusConfig = NEUTRAL_TINT;
 /*
  * Status tints stay literal - audit M18. The theme's own on*Container /
  * *Container pairs fail AA on four of eight combinations, so migrating these
  * would swap a hardcoded palette for a measurably worse tokenised one. They are
  * light-only, which is why this card is theme-aware and its badges are not yet.
  */
-const SUCCESS_SOFT = '#D1FAE5';
-const SUCCESS_TEXT = '#065F46';
+const SUCCESS_SOFT = SUCCESS_TINT.bg;
+const SUCCESS_TEXT = SUCCESS_TINT.text;
 const SHADOW = '#000';
 
 // ---------------------------------------------------------------------------
@@ -199,6 +210,7 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
   const { t, i18n } = useTranslation();
   const rawPress = useCallback(() => onPress(order), [onPress, order]);
   const { guardedPress: handlePress } = usePressGuard(rawPress, 400);
+  // `?? DEFAULT_STATUS`: a newer backend can send a status this build lacks.
   const statusConfig = STATUS_CONFIG[order.status] ?? DEFAULT_STATUS;
   // The label is translated (same keys as the OrderDetails badge); the tints
   // stay in STATUS_CONFIG (audit M18, see below).

@@ -11,6 +11,7 @@ import { DriversService } from './drivers.service';
 import { DELIVERY_TIMEOUT_QUEUE } from './processors/delivery-timeout.constants';
 import { DriverProfile } from './schemas/driver-profile.schema';
 import { DriverCashService } from './services/driver-cash.service';
+import { CacheService } from '../common/services/cache.service';
 import { DriverNotificationsService } from './services/driver-notifications.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 
@@ -90,7 +91,7 @@ describe('DriversService', () => {
 
     mockDriverCash = {
       onMerchantPickup: jest.fn().mockResolvedValue({ order: {}, instruction: {} }),
-      onDelivered: jest.fn().mockResolvedValue({}),
+      onDelivered: jest.fn().mockResolvedValue(true),
       onFailed: jest.fn().mockResolvedValue({}),
       reconciliation: jest.fn().mockResolvedValue({ drivers: [] }),
     };
@@ -124,6 +125,7 @@ describe('DriversService', () => {
         { provide: DriverNotificationsService, useValue: mockNotifications },
         { provide: DriverCashService, useValue: mockDriverCash },
         { provide: EventBusService, useValue: mockEventBus },
+        { provide: CacheService, useValue: { delByPrefix: jest.fn().mockResolvedValue(0) } },
         {
           provide: ConfigService,
           useValue: {
@@ -252,30 +254,36 @@ describe('DriversService', () => {
   });
 
   describe('markDelivered', () => {
-    it('records the collected cash, cancels the timeout job and notifies', async () => {
+    it('delivers with the customer code, cancels the timeout job and notifies', async () => {
       const mockOrder = { _id: ORDER_ID, status: OrderStatus.DELIVERED };
       resolvePopulatedWith(mockOrder);
 
-      const result = await service.markDelivered(ORDER_ID, DRIVER_ID, 14);
+      const result = await service.markDelivered(ORDER_ID, DRIVER_ID, '0427');
 
-      expect(mockDriverCash.onDelivered).toHaveBeenCalledWith(ORDER_ID, DRIVER_ID, 14);
+      expect(mockDriverCash.onDelivered).toHaveBeenCalledWith(ORDER_ID, DRIVER_ID, '0427');
       expect(result).toEqual(mockOrder);
       expect(mockQueue.getJob).toHaveBeenCalledWith(ORDER_ID);
       expect(mockNotifications.notifyCustomerOrderDelivered).toHaveBeenCalledWith(mockOrder);
     });
 
-    it('passes an absent amount through as absent, never as zero', async () => {
-      resolvePopulatedWith({ _id: ORDER_ID });
+    it('a repeat by this driver returns the order and repeats nothing', async () => {
+      const mockOrder = { _id: ORDER_ID, status: OrderStatus.DELIVERED };
+      resolvePopulatedWith(mockOrder);
+      mockDriverCash.onDelivered.mockResolvedValue(false);
 
-      await service.markDelivered(ORDER_ID, DRIVER_ID);
+      await expect(service.markDelivered(ORDER_ID, DRIVER_ID, '0427')).resolves.toEqual(mockOrder);
 
-      expect(mockDriverCash.onDelivered).toHaveBeenCalledWith(ORDER_ID, DRIVER_ID, undefined);
+      expect(mockQueue.getJob).not.toHaveBeenCalled();
+      expect(mockNotifications.notifyCustomerOrderDelivered).not.toHaveBeenCalled();
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
     });
 
     it('propagates NotFoundException when the order was never picked up', async () => {
       mockDriverCash.onDelivered.mockRejectedValue(new NotFoundException());
 
-      await expect(service.markDelivered(ORDER_ID, DRIVER_ID)).rejects.toThrow(NotFoundException);
+      await expect(service.markDelivered(ORDER_ID, DRIVER_ID, '0427')).rejects.toThrow(
+        NotFoundException,
+      );
       expect(mockQueue.getJob).not.toHaveBeenCalled();
       // A delivery that did not happen is not a completed sale.
       expect(mockEventBus.emit).not.toHaveBeenCalled();
@@ -298,7 +306,7 @@ describe('DriversService', () => {
         deliveredAt,
       });
 
-      await service.markDelivered(ORDER_ID, DRIVER_ID, 15);
+      await service.markDelivered(ORDER_ID, DRIVER_ID, '0427');
 
       expect(mockEventBus.emit).toHaveBeenCalledWith(
         'order.completed',
@@ -321,7 +329,7 @@ describe('DriversService', () => {
       resolvePopulatedWith(mockOrder);
       mockEventBus.emit.mockRejectedValue(new Error('broker down'));
 
-      await expect(service.markDelivered(ORDER_ID, DRIVER_ID, 0)).resolves.toEqual(mockOrder);
+      await expect(service.markDelivered(ORDER_ID, DRIVER_ID, '0427')).resolves.toEqual(mockOrder);
     });
   });
 

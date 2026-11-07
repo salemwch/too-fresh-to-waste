@@ -7,7 +7,7 @@ import {
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
 import { Offer, OfferDocument } from '../../offers/schemas/offer.schema';
-import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { Review, ReviewDocument, ReviewStatus } from '../../reviews/schemas/review.schema';
 import { wholeStarExpression } from '../../reviews/utils/whole-star';
 import { User, UserDocument } from '../../users/schemas/user.schema';
@@ -135,23 +135,6 @@ interface CategoryStatsAggregationResult {
 }
 
 type RevenueByEstablishmentAggregationResult = EstablishmentRevenue;
-
-/**
- * Statuses that mean an order actually produced revenue.
- *
- * Filtering on `COMPLETED` alone - which this service used to do - matches
- * almost nothing: a pickup order ends at `PICKED_UP` and a delivery order at
- * `DELIVERED`, so the entire delivery chain and most of the pickup chain were
- * excluded from every revenue figure on the admin dashboard.
- *
- * Mirrors `completedStatuses` in `analytics/services/analytics.service.ts`,
- * which is the merchant-facing equivalent and was already correct.
- */
-const REVENUE_STATUSES = [
-  OrderStatus.PICKED_UP,
-  OrderStatus.COMPLETED,
-  OrderStatus.DELIVERED,
-] as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -422,7 +405,7 @@ export class AdminAnalyticsService {
                 total: { $sum: 1 },
                 completed: {
                   $sum: {
-                    $cond: [{ $eq: ['$status', 'completed'] }, 1, 0],
+                    $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, 1, 0],
                   },
                 },
               },
@@ -450,7 +433,7 @@ export class AdminAnalyticsService {
 
     return {
       totalOrders: this.getAggregateCount(analyticsResult?.totalOrders),
-      completedOrders: statusResults['completed'] ?? 0,
+      completedOrders: completionData?.completed ?? 0,
       cancelledOrders: statusResults['cancelled'] ?? 0,
       pendingOrders: statusResults['pending'] ?? 0,
       ordersByStatus: statusResults,
@@ -643,7 +626,7 @@ export class AdminAnalyticsService {
         $gte: period.startDate,
         $lte: period.endDate,
       },
-      status: { $in: REVENUE_STATUSES },
+      status: { $in: FULFILLED_STATUSES },
     };
 
     const pipeline = [
@@ -898,7 +881,7 @@ export class AdminAnalyticsService {
    * It summed `pricing.total` over every order an establishment ever had,
    * expired and cancelled ones included, whatever the period: production's
    * only merchant "sold" 54 TND against 39 TND of platform revenue for all
-   * time. Revenue now counts REVENUE_STATUSES in the period, as every other
+   * time. Revenue now counts FULFILLED_STATUSES in the period, as every other
    * revenue figure does, so the ranking adds up to `revenue.totalRevenue`.
    * `totalOrders` is every order placed in the period and `completionRate` the
    * share of them that earned. An establishment with no order in the period is
@@ -908,7 +891,7 @@ export class AdminAnalyticsService {
     period: AnalyticsPeriod,
     limit: number,
   ): Promise<EstablishmentPerformance[]> {
-    const earned = { $in: ['$status', [...REVENUE_STATUSES]] };
+    const earned = { $in: ['$status', [...FULFILLED_STATUSES]] };
     const pipeline: PipelineStage[] = [
       { $match: { createdAt: { $gte: period.startDate, $lte: period.endDate } } },
       {
@@ -1020,7 +1003,7 @@ export class AdminAnalyticsService {
                   $expr: {
                     $and: [
                       { $eq: ['$offerId', '$$offerId'] },
-                      { $in: ['$status', ['picked_up', 'completed', 'delivered']] },
+                      { $in: ['$status', [...FULFILLED_STATUSES]] },
                     ],
                   },
                 },
@@ -1128,9 +1111,7 @@ export class AdminAnalyticsService {
         {
           $match: {
             // Only food that actually reached a customer counts as rescued.
-            status: {
-              $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED, OrderStatus.DELIVERED],
-            },
+            status: { $in: FULFILLED_STATUSES },
             isDeleted: { $ne: true },
             // Attribute by when the rescue happened, not when the offer was listed.
             createdAt: { $gte: period.startDate, $lte: period.endDate },
@@ -1186,7 +1167,7 @@ export class AdminAnalyticsService {
       {
         $match: {
           createdAt: { $gte: startDate, $lte: endDate },
-          status: { $in: REVENUE_STATUSES },
+          status: { $in: FULFILLED_STATUSES },
         },
       },
       {
@@ -1210,7 +1191,7 @@ export class AdminAnalyticsService {
             $gte: period.startDate,
             $lte: period.endDate,
           },
-          status: { $in: REVENUE_STATUSES },
+          status: { $in: FULFILLED_STATUSES },
         },
       },
       {

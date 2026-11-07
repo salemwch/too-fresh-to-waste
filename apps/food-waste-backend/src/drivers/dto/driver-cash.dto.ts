@@ -1,32 +1,41 @@
+import { PICKUP_CODE_PATTERN } from '@foodwaste/shared';
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsIn,
   IsMongoId,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   NotEquals,
 } from 'class-validator';
 
-import { SanitizeText } from '../../common/decorators/sanitize.decorator';
+import { SanitizeNumeric, SanitizeText } from '../../common/decorators/sanitize.decorator';
 
-/** Driver confirms, at the door, what the customer paid. */
+/**
+ * The driver types, at the door, the code the customer shows him. The code is
+ * the proof the food reached the person who ordered it; a delivered order also
+ * records the full amount due as collected (the driver never collects less).
+ */
 export class MarkDeliveredDto {
-  /**
-   * Cash received from the customer, in TND. Send 0 for an online-paid order.
-   * Optional only so an app version that predates it keeps working - such a
-   * delivery is recorded as an unconfirmed collection and flagged.
-   */
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 3 })
-  @Min(0)
-  @Max(100000)
-  collectedCash?: number;
+  /** 4 digits, or 6 for an order placed before the change. */
+  @ApiProperty({
+    type: String,
+    pattern: PICKUP_CODE_PATTERN.source,
+    example: '0427',
+    description: "The customer's order code, typed by the driver at the door.",
+  })
+  @SanitizeNumeric()
+  @IsNotEmpty()
+  @IsString()
+  @Matches(PICKUP_CODE_PATTERN)
+  deliveryCode!: string;
 }
 
 export const DELIVERY_FAILURE_REASONS = [

@@ -35,7 +35,7 @@ import * as QRCode from 'qrcode';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
+import type { AuthUser, AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { QueryComplexityGuard, QueryComplexity } from '../common/guards/query-complexity.guard';
@@ -63,12 +63,14 @@ import {
   OrderQueryDto,
 } from './DTO/create-order.dto';
 import { CheckPaymentDto } from './DTO/check-payment.dto';
+import { ApproveExpirationDto, ApprovePickupExtensionDto } from './DTO/order-approval.dto';
 import { OrderStatsQueryDto } from './DTO/order-stats-query.dto';
 import { ConsumerOrderResponseDto, MerchantOrderResponseDto } from './DTO/order-response.dto';
 import { OrderExceptionFilter } from './filters/order-exception.filter';
 import { PickupThrottlerGuard } from './guards/pickup-throttler.guard';
 import { OrdersService, OrderStatsResponse, CustomerLocationResponse } from './order.service';
 import { OrderStatus } from './schemas/order.schema';
+import { toConsumerOrderView } from './utils/consumer-order-view';
 import { toMerchantOrderView } from './utils/merchant-order-view';
 import { IDEMPOTENCY_KEY_HEADER, parseIdempotencyKey } from './utils/order-idempotency.util';
 
@@ -114,17 +116,34 @@ export class OrdersController {
    * those three roles (`OrdersService.findById`'s `includeCommission`) - so a
    * future opt-in mistake on the read side still cannot leak it on the way
    * out.
+   *
+   * Every other role also loses `pickupDetails.pickupCode`, and the customer
+   * of a delivery order gets its code as `deliveryCode` (toConsumerOrderView).
    */
-  private forRole<T extends object>(role: UserRole, order: T): T {
-    if (role === UserRole.MERCHANT || role === UserRole.LOCATION_MANAGER) {
+  private forRole<T extends object>(user: AuthUser, order: T, shopSide = true): T {
+    if (shopSide && (user.role === UserRole.MERCHANT || user.role === UserRole.LOCATION_MANAGER)) {
       return toMerchantOrderView(order) as T;
     }
-    if (role === UserRole.ADMIN) {
+    if (shopSide && user.role === UserRole.ADMIN) {
       return order;
     }
     const view = { ...(order as Record<string, unknown>) };
     delete view['commission'];
-    return view as T;
+    return toConsumerOrderView(view, user) as T;
+  }
+
+  /**
+   * Whether the caller reads this order from the shop side
+   * (`OrdersService.handlesOrder`: an admin, its merchant, a location manager
+   * of its point). Decided by the relationship, never the role alone: a
+   * merchant or a manager reading an order they placed as a customer gets the
+   * customer's view - no commission, no earnings, no pickup code.
+   */
+  private readsAsShop(
+    user: AuthUser,
+    order: Parameters<typeof OrdersService.handlesOrder>[0],
+  ): boolean {
+    return OrdersService.handlesOrder(order, user.userId, user.role, user.assignedEstablishmentId);
   }
 
   @ApiOperation({
@@ -204,7 +223,7 @@ export class OrdersController {
     if (payUrl) {
       plain['payUrl'] = payUrl;
     }
-    const data = plainToInstance(ConsumerOrderResponseDto, plain, {
+    const data = plainToInstance(ConsumerOrderResponseDto, toConsumerOrderView(plain, req.user), {
       excludeExtraneousValues: true,
     });
     perfLog(m => this.logger.log(m), 'serialization', tSer);
@@ -265,13 +284,14 @@ export class OrdersController {
       filters,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     // This route has no @Roles guard - any authenticated caller reaches it,
     // including MERCHANT (scoped to their own orders by buildQuery) and
-    // LOCATION_MANAGER (buildQuery adds no scope filter for LM today -
-    // tracked in orders-authz). Returns raw lean orders with no DTO, so the
-    // delivery-money strip must happen here.
+    // LOCATION_MANAGER (scoped to their assigned establishment, none without
+    // one). Returns raw lean orders with no DTO, so the delivery-money strip
+    // must happen here.
     const data =
       req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
         ? result.orders.map(o => toMerchantOrderView(o as unknown as Record<string, unknown>))
@@ -401,6 +421,7 @@ export class OrdersController {
       limit,
       effectiveEstablishmentId,
       req.user.role as UserRole,
+      req.user.assignedEstablishmentId,
     );
 
     return {
@@ -667,9 +688,11 @@ export class OrdersController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Payment checked',
-      data: plainToInstance(ConsumerOrderResponseDto, toPlain(order), {
-        excludeExtraneousValues: true,
-      }),
+      data: plainToInstance(
+        ConsumerOrderResponseDto,
+        toConsumerOrderView(toPlain(order) as Record<string, unknown>, req.user),
+        { excludeExtraneousValues: true },
+      ),
     };
   }
 
@@ -691,25 +714,33 @@ export class OrdersController {
     // never as part of the default projection every role's read shares.
     const order = await this.ordersService.findById(id, req.user.userId, req.user.role, {
       includeCommission: isMerchantSide,
+      assignedEstablishmentId: req.user.assignedEstablishmentId,
     });
+    // The view follows who the caller is to this order (`readsAsShop`): a
+    // merchant or manager reading an order they placed gets the customer's.
+    const shopSide = this.readsAsShop(req.user, order);
+    const merchantView =
+      shopSide &&
+      (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER);
 
     // Shared route: MERCHANT/LOCATION_MANAGER get the money-stripped view;
     // ADMIN and the customer keep the full order.
     const plain = toPlain(order) as Record<string, unknown>;
-    const view =
-      req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
-        ? toMerchantOrderView(plain)
-        : plain;
+    if (!shopSide) {
+      delete plain['commission'];
+    }
+    const view = merchantView ? toMerchantOrderView(plain) : plain;
 
-    // "Your earnings" (A2) - same gate as `commission` (isMerchantSide), same
+    // "Your earnings" (A2) - same gate as `commission` (shop side), same
     // case logic as merchant-sales via `orderEarningsFor`, never a second
     // formula. Absent entirely when the order has no commission moment yet.
-    const earnings = isMerchantSide
-      ? orderEarningsFor(
-          view as unknown as Parameters<typeof orderEarningsFor>[0],
-          this.merchantSalesService.cutoff(),
-        )
-      : undefined;
+    const earnings =
+      isMerchantSide && shopSide
+        ? orderEarningsFor(
+            view as unknown as Parameters<typeof orderEarningsFor>[0],
+            this.merchantSalesService.cutoff(),
+          )
+        : undefined;
     const viewWithEarnings = earnings ? { ...view, earnings } : view;
 
     // Three branches, not two: MERCHANT/LOCATION_MANAGER get the honestly
@@ -719,17 +750,19 @@ export class OrdersController {
     // would now also strip delivery money from ADMIN - a regression A7's own
     // fix would otherwise have introduced, caught by
     // `test/security/merchant-order-money.spec.ts`'s "still sends the
-    // delivery fee to ADMIN" row; CONSUMER gets ConsumerOrderResponseDto.
-    const data =
-      req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
-        ? plainToInstance(MerchantOrderResponseDto, viewWithEarnings, {
-            excludeExtraneousValues: true,
-          })
-        : req.user.role === UserRole.ADMIN
-          ? viewWithEarnings
-          : plainToInstance(ConsumerOrderResponseDto, viewWithEarnings, {
-              excludeExtraneousValues: true,
-            });
+    // delivery fee to ADMIN" row; the customer (whatever their role) gets
+    // ConsumerOrderResponseDto.
+    const data = merchantView
+      ? plainToInstance(MerchantOrderResponseDto, viewWithEarnings, {
+          excludeExtraneousValues: true,
+        })
+      : shopSide && req.user.role === UserRole.ADMIN
+        ? viewWithEarnings
+        : plainToInstance(
+            ConsumerOrderResponseDto,
+            toConsumerOrderView(viewWithEarnings, req.user),
+            { excludeExtraneousValues: true },
+          );
 
     return {
       statusCode: HttpStatus.OK,
@@ -749,9 +782,10 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Not a merchant or admin' })
   // Had no role guard: any signed-in user - a consumer on their own order -
-  // could set a status. The service now also limits which statuses.
+  // could set a status. The service now also limits which statuses, and
+  // who handles the order (`OrdersService.handlesOrder`).
   @UseGuards(RolesGuard)
-  @Roles(UserRole.MERCHANT, UserRole.ADMIN)
+  @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
   @Patch(':id/status')
   async updateStatus(
     @ObjectIdParam('id') id: string,
@@ -763,12 +797,13 @@ export class OrdersController {
       updateStatusDto,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order status updated successfully',
-      data: this.forRole(req.user.role, updatedOrder),
+      data: this.forRole(req.user, updatedOrder),
     };
   }
 
@@ -784,19 +819,28 @@ export class OrdersController {
   @ApiOperation({
     summary: 'Confirm order pickup',
     description:
-      'Merchant confirms order pickup using QR code or pickup code. Rate limited to 5 attempts per minute.',
+      'The customer confirms a pickup with the order code (4 digits, 6 for an older order), a location manager of the shop or an admin with the same code, and the merchant with the QR code. pickupCode is always required; only the credential of the role of the caller is checked. Five wrong answers lock the order, and the answer that locks it is the 403. Rate limited to 5 attempts per minute.',
   })
   @ApiParam({ name: 'id', description: 'MongoDB ObjectId of the order' })
   @ApiBody({
     type: ConfirmPickupDto,
-    description: 'Pickup confirmation details (QR code or pickup code)',
+    description: 'pickupCode is always required; a merchant also sends qrCode, their credential',
   })
   @ApiResponse({ status: 200, description: 'Order pickup confirmed successfully' })
   @ApiResponse({ status: 400, description: 'Invalid pickup code' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not a party to this order, or the order is locked after five wrong answers',
+  })
   @ApiResponse({ status: 429, description: 'Too many attempts - rate limit exceeded' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Patch(':id/confirm-pickup')
-  @UseGuards(PickupThrottlerGuard)
+  // Had no role guard: a driver or moderator reached the code check and could
+  // lock someone else's order. The service then checks the caller's tie to
+  // this order before it answers anything about it. AppVersionGuard: an app from
+  // before the 4-digit code gets the update prompt, not a refusal it cannot read.
+  @UseGuards(AppVersionGuard, RolesGuard, PickupThrottlerGuard)
+  @Roles(UserRole.CONSUMER, UserRole.MERCHANT, UserRole.LOCATION_MANAGER, UserRole.ADMIN)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 attempts per 60 seconds
   async confirmPickup(
     @ObjectIdParam('id') id: string,
@@ -808,12 +852,13 @@ export class OrdersController {
       confirmPickupDto,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order pickup confirmed successfully',
-      data: this.forRole(req.user.role, updatedOrder),
+      data: this.forRole(req.user, updatedOrder),
     };
   }
 
@@ -837,12 +882,13 @@ export class OrdersController {
       cancelOrderDto,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order cancelled successfully',
-      data: this.forRole(req.user.role, cancelledOrder),
+      data: this.forRole(req.user, cancelledOrder),
     };
   }
 
@@ -886,7 +932,9 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id/receipt')
   async getOrderReceipt(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
+    const order = await this.ordersService.findById(id, req.user.userId, req.user.role, {
+      assignedEstablishmentId: req.user.assignedEstablishmentId,
+    });
 
     // These fields are populated at runtime; define minimal shapes for type safety
     const establishment = order.establishmentId as { name?: string };
@@ -912,15 +960,16 @@ export class OrdersController {
       paymentStatus: order.paymentStatus,
     };
 
-    // Merchant/admin sees pickup code on receipt; consumer does not
-    if (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.ADMIN) {
+    // The shop side sees the pickup code on the receipt; the consumer does not
+    const shopSide = this.readsAsShop(req.user, order);
+    if (shopSide) {
       receipt['pickupCode'] = order.pickupDetails.pickupCode;
     }
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order receipt retrieved successfully',
-      data: this.forRole(req.user.role, receipt),
+      data: this.forRole(req.user, receipt, shopSide),
     };
   }
 
@@ -934,7 +983,9 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id/qr-code')
   async getOrderQRCode(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
+    const order = await this.ordersService.findById(id, req.user.userId, req.user.role, {
+      assignedEstablishmentId: req.user.assignedEstablishmentId,
+    });
 
     const qrImage = await QRCode.toDataURL(order.pickupDetails.qrCode);
 
@@ -945,8 +996,8 @@ export class OrdersController {
       qrCodeImage: qrImage,
     };
 
-    // Only merchant/admin receives the 6-digit pickup code
-    if (req.user.role === UserRole.MERCHANT || req.user.role === UserRole.ADMIN) {
+    // Only the shop side receives the pickup code
+    if (this.readsAsShop(req.user, order)) {
       responseData['pickupCode'] = order.pickupDetails.pickupCode;
     }
 
@@ -981,52 +1032,65 @@ export class OrdersController {
     };
   }
 
+  @ApiBody({ type: ApproveExpirationDto })
   @Patch('approve-expiration')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async approveExpiration(
-    @Body('orderIds') orderIds: string[],
+    @Body() body: ApproveExpirationDto,
     @Request() req: AuthenticatedRequest,
   ) {
-    const result = await this.ordersService.approveOrdersForExpiration(orderIds, req.user.userId);
+    const result = await this.ordersService.approveOrdersForExpiration(
+      body.orderIds,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
     return {
       statusCode: 200,
       message: 'Orders approved for expiration successfully',
       data: result,
     };
   }
+  @ApiBody({ type: ApprovePickupExtensionDto })
   @Patch(':id/approve-pickup-extension')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async approvePickupExtension(
     @ObjectIdParam('id') orderId: string,
-    @Body('approved') approved: boolean,
+    @Body() body: ApprovePickupExtensionDto,
     @Request() req: AuthenticatedRequest,
   ) {
     const result = await this.ordersService.handlePickupExtensionApproval(
       orderId,
-      approved,
+      body.approved,
       req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
     );
     return result;
   }
 
   /**
-   * Unlock a pickup-locked order
-   *
-   * When an order is locked due to too many failed pickup attempts,
-   * the merchant or admin can unlock it to allow retry.
+   * Unlock an order locked after five wrong codes, pickup or delivery. An admin
+   * on any order, a merchant on their own, a location manager on their
+   * establishment's (`OrdersService.handlesOrder`).
    */
   @Patch(':id/unlock-pickup')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
   async unlockPickup(@ObjectIdParam('id') orderId: string, @Request() req: AuthenticatedRequest) {
-    const order = await this.ordersService.unlockPickup(orderId, req.user.userId, req.user.role);
+    const order = await this.ordersService.unlockPickup(
+      orderId,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
 
     return {
       statusCode: HttpStatus.OK,
       message: 'Order pickup unlocked successfully',
-      data: this.forRole(req.user.role, order),
+      data: this.forRole(req.user, order),
     };
   }
 }

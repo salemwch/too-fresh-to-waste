@@ -9,7 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage, FilterQuery, isValidObjectId } from 'mongoose';
 
-import { toObjectId } from 'src/common/utils/mongo.utils';
+import { objectIdHexOf, refIdOf, toObjectId } from 'src/common/utils/mongo.utils';
 import { RegexSecurityUtil } from 'src/common/utils/regex-security.util';
 
 import { PaymentQueryDto } from './dto/payment-query.dto';
@@ -60,6 +60,24 @@ export class PaymentService {
       ...(establishmentId ? { establishmentId: new Types.ObjectId(establishmentId) } : {}),
     };
 
+    const balance = await this.sumWallets(query);
+    return balance;
+  }
+
+  /**
+   * The wallet of one establishment, whoever owns it: what its location
+   * manager sees (the controller resolves their point first).
+   */
+  async getEstablishmentWallet(
+    establishmentId: string,
+  ): Promise<{ availableBalance: number; pendingBalance: number; currency: string }> {
+    const balance = await this.sumWallets({ establishmentId: new Types.ObjectId(establishmentId) });
+    return balance;
+  }
+
+  private async sumWallets(
+    query: FilterQuery<MerchantWalletDocument>,
+  ): Promise<{ availableBalance: number; pendingBalance: number; currency: string }> {
     const wallets = await this.walletModel.find(query).lean();
 
     // .lean() returns raw BSON - Mongoose schema defaults (availableBalance:
@@ -83,24 +101,23 @@ export class PaymentService {
       limit = 10;
     }
 
+    const scope = this.paymentListScope(userId, userRole);
     const query: FilterQuery<PaymentDocument> = {};
-    if (userRole === UserRole.MERCHANT && userId) {
-      query.merchantId = toObjectId(userId);
-    }
     if (filters.status !== null && filters.status !== undefined) {
       query.status = filters.status;
     }
     if (filters.paymentMethod !== null && filters.paymentMethod !== undefined) {
       query.paymentMethod = filters.paymentMethod;
     }
+    // Stored as ObjectId, and $match does not cast: a string never matched.
     if (filters.customerId) {
-      query.customerId = filters.customerId;
+      query.customerId = toObjectId(filters.customerId);
     }
     if (filters.merchantId) {
-      query.merchantId = filters.merchantId;
+      query.merchantId = toObjectId(filters.merchantId);
     }
     if (filters.establishmentId) {
-      query.establishmentId = filters.establishmentId;
+      query.establishmentId = toObjectId(filters.establishmentId);
     }
 
     // Date filter
@@ -135,6 +152,9 @@ export class PaymentService {
       ]);
     }
 
+    // Last, so no filter above can widen or move it.
+    Object.assign(query, scope);
+
     // Cursor pagination
     if (after) {
       const afterDoc = await this.paymentModel.findById(after).lean<PaymentDocument>();
@@ -168,11 +188,39 @@ export class PaymentService {
   }
 
   /**
-   * A payment, for its customer, its merchant or an admin. The requester is
-   * required: an optional one skipped the check whenever it was left out
-   * (Semgrep wfa-authz-guard-skipped-when-identity-absent).
+   * Whose payments a list may hold: a consumer their own, a merchant their
+   * shops', an admin everyone's. Any other caller, or a consumer or merchant
+   * without an id, is refused rather than handed an unscoped list.
    */
-  async findById(paymentId: string, userId: string, userRole: UserRole): Promise<PaymentDocument> {
+  private paymentListScope(
+    userId: string | undefined,
+    userRole: UserRole | undefined,
+  ): FilterQuery<PaymentDocument> {
+    if (userRole === UserRole.ADMIN) {
+      return {};
+    }
+    if (userId && userRole === UserRole.CONSUMER) {
+      return { customerId: new Types.ObjectId(userId) };
+    }
+    if (userId && userRole === UserRole.MERCHANT) {
+      return { merchantId: new Types.ObjectId(userId) };
+    }
+    throw new ForbiddenException(appError('ACCESS_DENIED'));
+  }
+
+  /**
+   * A payment, for its customer, its merchant, the location manager of the
+   * point it was taken at (`assignedEstablishmentId`, resolved from the
+   * account on every request), or an admin. The requester is required: an
+   * optional one skipped the check whenever it was left out (Semgrep
+   * wfa-authz-guard-skipped-when-identity-absent).
+   */
+  async findById(
+    paymentId: string,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ): Promise<PaymentDocument> {
     // ✅ PERFORMANCE: Single aggregation replaces findById + 4 populates (5 → 1 round-trip)
     const pipeline: PipelineStage[] = [
       { $match: { _id: new Types.ObjectId(paymentId) } },
@@ -191,10 +239,17 @@ export class PaymentService {
 
     // Access control
     if (userRole !== UserRole.ADMIN) {
-      const isCustomer = payment.customerId._id.toString() === userId;
-      const isMerchant = payment.merchantId._id.toString() === userId;
+      // The lookups put each document in place of its id; `refIdOf` reads either.
+      const isCustomer = refIdOf(payment.customerId) === userId;
+      const isMerchant = refIdOf(payment.merchantId) === userId;
+      const point = refIdOf(payment.establishmentId);
+      const isPointManager =
+        userRole === UserRole.LOCATION_MANAGER &&
+        assignedEstablishmentId !== undefined &&
+        point !== undefined &&
+        objectIdHexOf(point) === objectIdHexOf(assignedEstablishmentId);
 
-      if (!isCustomer && !isMerchant) {
+      if (!isCustomer && !isMerchant && !isPointManager) {
         throw new ForbiddenException(appError('ACCESS_DENIED'));
       }
     }

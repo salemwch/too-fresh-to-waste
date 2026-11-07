@@ -17,8 +17,10 @@ import type { AppLocale } from '../common/i18n/request-locale';
 import { PasswordHistoryService } from '../auth/services/password-history.service';
 import { PasswordPolicyService } from '../auth/services/password-policy.service';
 import {
-  ACCESS_TOKEN_SUBJECT_FIELDS,
+  accessTokenSubjectPipeline,
   type AccessTokenSubject,
+  type AccessTokenSubjectRow,
+  toAccessTokenSubject,
 } from '../auth/strategies/access-token-subject';
 import {
   USER_AUDIT_LOG_MAX,
@@ -105,6 +107,24 @@ const INTERNAL_FIELDS = [
 ].join(' ');
 
 const PROFILE_RESPONSE_FIELDS = `${SENSITIVE_FIELDS} ${INTERNAL_FIELDS}`;
+
+/**
+ * The access-token subjects of `userIds` in one query (access-token-subject.ts).
+ * A function of the model alone, so both lookups below share it and a test can
+ * run them on a receiver that holds only `userModel`.
+ */
+async function loadAccessTokenSubjects(
+  userModel: Model<UserDocument>,
+  userIds: readonly string[],
+): Promise<AccessTokenSubject[]> {
+  if (userIds.length === 0) {
+    return [];
+  }
+  const rows = await userModel
+    .aggregate<AccessTokenSubjectRow>(accessTokenSubjectPipeline(userIds))
+    .exec();
+  return rows.map(toAccessTokenSubject);
+}
 
 /** A number's pending code: goes with its verification. */
 const PHONE_CODE_FIELDS: Record<string, 1> = Object.freeze({
@@ -481,31 +501,23 @@ export class UsersService implements IUsersService {
   /**
    * The account an access token names, with only the fields its per-request
    * check reads (see access-token-subject.ts). Soft-deleted accounts are not
-   * found.
+   * found. A location manager's assignment is resolved in the same query: it
+   * counts only while its point is open and in their company
+   * (`toAccessTokenSubject`).
    */
   async findAccessTokenSubject(userId: string): Promise<AccessTokenSubject | null> {
-    const subject = await this.userModel
-      .findOne({ _id: userId, deletedAt: null })
-      .select(ACCESS_TOKEN_SUBJECT_FIELDS)
-      .lean<AccessTokenSubject>()
-      .exec();
-    return subject;
+    const [subject] = await loadAccessTokenSubjects(this.userModel, [userId]);
+    return subject ?? null;
   }
 
   /**
    * Several access-token subjects in one query, for re-checking every open
-   * WebSocket at once. Same fields and same soft-delete rule as
-   * findAccessTokenSubject; a missing id is simply absent from the result.
+   * WebSocket at once. Same fields, same soft-delete rule and same assignment
+   * rule as findAccessTokenSubject; a missing id is simply absent from the
+   * result.
    */
   async findAccessTokenSubjects(userIds: readonly string[]): Promise<AccessTokenSubject[]> {
-    if (userIds.length === 0) {
-      return [];
-    }
-    const subjects = await this.userModel
-      .find({ _id: { $in: userIds }, deletedAt: null })
-      .select(ACCESS_TOKEN_SUBJECT_FIELDS)
-      .lean<AccessTokenSubject[]>()
-      .exec();
+    const subjects = await loadAccessTokenSubjects(this.userModel, userIds);
     return subjects;
   }
 

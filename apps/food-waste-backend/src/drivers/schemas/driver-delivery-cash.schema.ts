@@ -40,13 +40,14 @@ export class DriverDeliveryCash {
   @Prop({ type: Number, required: true, min: 0 })
   expectedCash!: number;
 
-  /** Confirmed by the driver at delivery. `null` until then. */
+  /** The full amount due, recorded when the customer's code delivers the order. `null` until then. */
   @Prop({ type: Number, min: 0, default: null })
   collectedCash!: number | null;
 
   /**
-   * False when the delivery was confirmed by an app that did not send the
-   * amount, and `collectedCash` was taken as `expectedCash`. Always flagged in
+   * True on every delivery closed with the customer's code. False only on a row
+   * from before it, confirmed by an app that did not send the amount, where
+   * `collectedCash` was taken as `expectedCash`. Such rows stay flagged in
    * reconciliation - an assumed collection is not a confirmed one.
    */
   @Prop({ type: Boolean, default: true })

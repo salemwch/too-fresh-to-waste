@@ -79,6 +79,26 @@ describe('HISTORY_STATUSES', () => {
     expect(HISTORY_STATUSES).not.toContain('out_for_delivery');
   });
 
+  // Every status has one tab, written out by hand: a refund is the end of an
+  // order, and leaving it out kept refunded orders in Active with a live code.
+  it.each([
+    ['pending', false],
+    ['pending_payment', false],
+    ['reserved', false],
+    ['confirmed', false],
+    ['ready_for_pickup', false],
+    ['driver_assigned', false],
+    ['out_for_delivery', false],
+    ['picked_up', true],
+    ['delivered', true],
+    ['completed', true],
+    ['cancelled', true],
+    ['expired', true],
+    ['refunded', true],
+  ] as const)('%s in history: %s', (status, inHistory) => {
+    expect(HISTORY_STATUSES.includes(status)).toBe(inHistory);
+  });
+
   it('contains only statuses the backend can actually send', () => {
     const shared = Object.values(SharedOrderStatus) as string[];
     expect(HISTORY_STATUSES.filter(s => !shared.includes(s))).toEqual([]);

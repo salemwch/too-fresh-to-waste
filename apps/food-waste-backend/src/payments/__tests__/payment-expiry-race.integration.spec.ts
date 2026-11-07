@@ -235,6 +235,7 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
         attemptModel as never,
         konnectService as never,
         webhook,
+        { delByPrefix: jest.fn().mockResolvedValue(0) } as never,
       ),
       cronLock: {
         runExclusive: async (_n: string, _t: number, fn: () => Promise<void>) => {

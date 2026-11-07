@@ -1,3 +1,4 @@
+import { UserRole } from '@foodwaste/shared';
 import {
   BadRequestException,
   ForbiddenException,
@@ -15,12 +16,26 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import {
+  resolveLocationManagerPoint,
+  type EstablishmentScopeCaller,
+} from '../../establishments/utils/establishment-scope.util';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { InitiatePaymentResponseDto, SubscriptionStatusResponseDto } from '../dto/subscription.dto';
 import { nextSubscriptionExpiry, toSubscriptionCycle } from '../subscription-period';
 import { KonnectService } from './konnect.service';
 
 import { appError } from '../../common/errors';
+
+type SubscriptionFields = Pick<
+  EstablishmentDocument,
+  | 'subscriptionStatus'
+  | 'subscriptionTier'
+  | 'subscriptionCycle'
+  | 'trialEndsAt'
+  | 'subscriptionExpiresAt'
+>;
+
 const PRICES_MILLIMES: Record<'standard' | 'pro', Record<'monthly' | 'yearly', number>> = {
   standard: {
     monthly: 15_500,
@@ -51,7 +66,40 @@ export class SubscriptionService {
     establishmentId?: string,
   ): Promise<SubscriptionStatusResponseDto> {
     const establishment = await this.findMerchantEstablishment(merchantId, establishmentId);
+    return SubscriptionService.toStatus(establishment);
+  }
 
+  /**
+   * The status for whoever asks: a merchant's own establishment (`getStatus`),
+   * a location manager's assigned point only - a read, never a payment. A
+   * manager naming another point, or with no assignment, is refused (403).
+   */
+  async getStatusFor(
+    caller: EstablishmentScopeCaller,
+    establishmentId?: string,
+  ): Promise<SubscriptionStatusResponseDto> {
+    if (caller.role !== UserRole.LOCATION_MANAGER) {
+      const own = await this.getStatus(caller.userId, establishmentId);
+      return own;
+    }
+    const point = await resolveLocationManagerPoint(
+      this.establishmentModel,
+      caller,
+      establishmentId,
+    );
+    const establishment = await this.establishmentModel
+      .findById(point)
+      .select(
+        'subscriptionStatus subscriptionTier subscriptionCycle trialEndsAt subscriptionExpiresAt',
+      )
+      .lean<SubscriptionFields>();
+    if (!establishment) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    return SubscriptionService.toStatus(establishment);
+  }
+
+  private static toStatus(establishment: SubscriptionFields): SubscriptionStatusResponseDto {
     return {
       subscriptionStatus: establishment.subscriptionStatus,
       ...(establishment.subscriptionTier

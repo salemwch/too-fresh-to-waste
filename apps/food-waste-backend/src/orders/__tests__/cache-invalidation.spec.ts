@@ -27,7 +27,7 @@ const buildService = () => {
 
   const invalidate = (
     service as unknown as {
-      invalidateOrderCaches: (m: string, c: string) => Promise<void>;
+      invalidateOrderCaches: (m: string, c: string, e: string | undefined) => Promise<void>;
     }
   ).invalidateOrderCaches.bind(service);
 
@@ -46,16 +46,17 @@ describe('OrdersService — order cache invalidation', () => {
     process.off('unhandledRejection', unhandled);
   });
 
-  it('purges the stats cache for merchant and customer, and nothing else', async () => {
+  it('purges the stats cache for merchant, customer and establishment, and nothing else', async () => {
     const { cacheService, invalidate } = buildService();
 
-    await invalidate('merchant-1', 'customer-1');
+    await invalidate('merchant-1', 'customer-1', 'establishment-1');
 
     expect(cacheService.delByPrefix).toHaveBeenCalledWith('orders:stats:merchant-1');
     expect(cacheService.delByPrefix).toHaveBeenCalledWith('orders:stats:customer-1');
+    expect(cacheService.delByPrefix).toHaveBeenCalledWith('orders:stats:establishment-1');
     // No `orders:chart:*` purge - fix round 1 removed the chart cache along
     // with the deleted `getRevenueChart` that was its only writer.
-    expect(cacheService.delByPrefix).toHaveBeenCalledTimes(2);
+    expect(cacheService.delByPrefix).toHaveBeenCalledTimes(3);
   });
 
   it('rejects when Redis is down, so the caller must catch', async () => {
@@ -64,7 +65,7 @@ describe('OrdersService — order cache invalidation', () => {
     const { cacheService, invalidate } = buildService();
     cacheService.delByPrefix.mockRejectedValue(new Error('redis down'));
 
-    await expect(invalidate('m', 'c')).rejects.toThrow('redis down');
+    await expect(invalidate('m', 'c', 'e')).rejects.toThrow('redis down');
   });
 
   it('a caught rejection never becomes an unhandled rejection', async () => {
@@ -72,7 +73,7 @@ describe('OrdersService — order cache invalidation', () => {
     const { cacheService, appLogger, invalidate } = buildService();
     cacheService.delByPrefix.mockRejectedValue(new Error('redis down'));
 
-    invalidate('m', 'c').catch((err: Error) => {
+    invalidate('m', 'c', 'e').catch((err: Error) => {
       appLogger.error(`Order cache invalidation failed: ${err.message}`, 'test');
     });
     await flush();
@@ -87,14 +88,14 @@ describe('OrdersService — order cache invalidation', () => {
     const { cacheService, invalidate } = buildService();
     cacheService.delByPrefix.mockRejectedValue(new Error('redis down'));
 
-    const escaped = invalidate('m', 'c');
+    const escaped = invalidate('m', 'c', 'e');
     await expect(escaped).rejects.toThrow();
     // Asserted via rejects (which consumes it) rather than left floating, so
     // this test does not itself trip the unhandledRejection listener.
     expect(unhandled).not.toHaveBeenCalled();
   });
 
-  it('issues both purges concurrently', async () => {
+  it('issues every purge concurrently', async () => {
     const { cacheService, invalidate } = buildService();
     const resolveAll: Array<() => void> = [];
     cacheService.delByPrefix.mockImplementation(async () => {
@@ -106,11 +107,11 @@ describe('OrdersService — order cache invalidation', () => {
       return settled;
     });
 
-    const pending = invalidate('m', 'c');
+    const pending = invalidate('m', 'c', 'e');
     await flush();
 
-    // Both in flight before either resolves - Promise.all, not sequential awaits.
-    expect(cacheService.delByPrefix).toHaveBeenCalledTimes(2);
+    // All in flight before any resolves - Promise.all, not sequential awaits.
+    expect(cacheService.delByPrefix).toHaveBeenCalledTimes(3);
     resolveAll.forEach(r => r());
     await pending;
   });
@@ -120,22 +121,22 @@ describe('OrdersService — order cache invalidation', () => {
     // harmless; the call must not dedupe its way into skipping one.
     const { cacheService, invalidate } = buildService();
 
-    await invalidate('same-id', 'same-id');
+    await invalidate('same-id', 'same-id', 'e');
 
-    expect(cacheService.delByPrefix).toHaveBeenCalledTimes(2);
+    expect(cacheService.delByPrefix).toHaveBeenCalledTimes(3);
   });
 
   it('survives a non-Error rejection value', async () => {
     const { cacheService, invalidate } = buildService();
     cacheService.delByPrefix.mockRejectedValue(undefined);
 
-    await expect(invalidate('m', 'c')).rejects.toBeUndefined();
+    await expect(invalidate('m', 'c', 'e')).rejects.toBeUndefined();
   });
 
   it('resolves quietly when every purge succeeds', async () => {
     const { appLogger, invalidate } = buildService();
 
-    await expect(invalidate('m', 'c')).resolves.toBeUndefined();
+    await expect(invalidate('m', 'c', 'e')).resolves.toBeUndefined();
     expect(appLogger.error).not.toHaveBeenCalled();
   });
 });

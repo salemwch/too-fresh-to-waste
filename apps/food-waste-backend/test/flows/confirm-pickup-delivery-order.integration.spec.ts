@@ -260,7 +260,6 @@ describe('confirmPickup refuses a delivery order - real MongoDB', () => {
       eventBus,
       appLogger: noopLogger(),
       cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
-      MAX_FAILED_PICKUP_ATTEMPTS: 5,
     });
   }, 60_000);
 

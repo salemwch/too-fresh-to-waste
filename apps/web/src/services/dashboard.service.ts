@@ -104,6 +104,15 @@ export const dashboardService = {
   },
 
   /**
+   * PATCH /orders/:id/unlock-pickup
+   * Reopens a code five wrong attempts locked. The merchant on its own order,
+   * a location manager on the assigned location, an admin on any order.
+   */
+  unlockPickup(id: string) {
+    return apiClient.patch<BackendEnvelope<MerchantOrder>>(`${ORDERS_BASE}/${id}/unlock-pickup`);
+  },
+
+  /**
    * GET /offers/my-offers?page=&limit=
    * Paginated list of offers owned by the authenticated merchant
    */

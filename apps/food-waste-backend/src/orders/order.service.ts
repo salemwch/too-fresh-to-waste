@@ -24,7 +24,14 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { Model, Types, ClientSession, FlattenMaps, PipelineStage } from 'mongoose';
 
-import { buildOrderCompletedEvent } from './utils/order-completed-event.util';
+import { buildOrderCompletedEvent, idOf } from './utils/order-completed-event.util';
+import {
+  MAX_FAILED_CODE_ATTEMPTS,
+  isLockedAfterAttempt,
+  recordFailedCodeAttempt,
+} from './utils/failed-code-attempt.util';
+import { invalidateOrderStatsCaches } from './utils/order-stats-cache.util';
+import { DELIVERY_CODE_PROJECTION } from './utils/consumer-order-view';
 import { announceOrderCreated } from './utils/order-created-event.util';
 import { pickupReminderAt } from './services/pickup-reminder.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
@@ -61,6 +68,11 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import {
+  establishmentScopeMatch,
+  resolveEstablishmentScope,
+  type EstablishmentScope,
+} from '../establishments/utils/establishment-scope.util';
 import { NotificationService } from '../notifications/services/notification.service';
 import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
@@ -117,6 +129,12 @@ interface FindByIdOptions {
    * `ORDER_COMMISSION_FIELD` and `canSeeCommission` below.
    */
   includeCommission?: boolean;
+  /**
+   * The requester's point when they are a LOCATION_MANAGER
+   * (`req.user.assignedEstablishmentId`). Without it a location manager
+   * handles no order (`OrdersService.handlesOrder`).
+   */
+  assignedEstablishmentId?: string | undefined;
 }
 
 /**
@@ -135,7 +153,7 @@ function canSeeCommission(role: UserRole | undefined): boolean {
 interface OrderQueryFilter {
   customerId?: Types.ObjectId;
   merchantId?: Types.ObjectId;
-  establishmentId?: Types.ObjectId;
+  establishmentId?: Types.ObjectId | { $in: Types.ObjectId[] };
   status?: OrderStatus;
   createdAt?: {
     $gte?: Date;
@@ -249,12 +267,18 @@ export class OrdersService {
     perfLog(message => this.appLogger.log(message, 'OrderService'), label, startedAt, detail);
   }
 
-  private async invalidateOrderCaches(merchantId: string, customerId: string): Promise<void> {
-    await Promise.all([
-      this.cacheService.delByPrefix(`orders:stats:${merchantId}`),
-      this.cacheService.delByPrefix(`orders:stats:${customerId}`),
-    ]);
+  /**
+   * Clears the stats of the order's merchant, its customer and the location
+   * managers of its establishment (`invalidateOrderStatsCaches`).
+   */
+  private async invalidateOrderCaches(
+    merchantId: string,
+    customerId: string,
+    establishmentId: string | undefined,
+  ): Promise<void> {
+    await invalidateOrderStatsCaches(this.cacheService, merchantId, customerId, establishmentId);
   }
+
   /**
    * Creates an order once per Idempotency-Key.
    *
@@ -663,14 +687,16 @@ export class OrdersService {
       // rejection has to surface: without this catch it reaches the global
       // unhandledRejection handler in main.ts, which swallows it silently, so
       // a Redis outage would leave dashboards stale with no diagnostic trail.
-      this.invalidateOrderCaches(createdOrder.merchantId.toString(), customerId).catch(
-        (err: Error) => {
-          this.appLogger.error(
-            `Order cache invalidation failed for order ${createdOrder.orderNumber}: ${err.message}`,
-            'OrderService.invalidateOrderCaches',
-          );
-        },
-      );
+      this.invalidateOrderCaches(
+        createdOrder.merchantId.toString(),
+        customerId,
+        idOf(createdOrder.establishmentId),
+      ).catch((err: Error) => {
+        this.appLogger.error(
+          `Order cache invalidation failed for order ${createdOrder.orderNumber}: ${err.message}`,
+          'OrderService.invalidateOrderCaches',
+        );
+      });
 
       this.notifyMerchantNewOrder(createdOrder).catch((err: Error) => {
         this.appLogger.error(
@@ -786,8 +812,12 @@ export class OrdersService {
     return crypto.randomBytes(20).toString('hex');
   }
 
+  /**
+   * The order's handover code: 4 digits, leading zeros included (0000-9999).
+   * Five wrong codes lock the order, so a guess has at most 5 in 10,000.
+   */
   private generatePickupCode(): string {
-    return crypto.randomInt(100000, 1000000).toString();
+    return crypto.randomInt(0, 10000).toString().padStart(4, '0');
   }
 
   /**
@@ -937,9 +967,10 @@ export class OrdersService {
   }
 
   /**
-   * The order detail, for its customer, its merchant or an admin. The
-   * requester is required: an optional one skipped the check whenever it was
-   * left out (Semgrep wfa-authz-guard-skipped-when-identity-absent).
+   * The order detail, for its customer or whoever handles it on the shop side
+   * (`handlesOrder`: an admin, its merchant, a location manager of its point).
+   * The requester is required: an optional one skipped the check whenever it
+   * was left out (Semgrep wfa-authz-guard-skipped-when-identity-absent).
    */
   async findById(
     orderId: string,
@@ -949,13 +980,12 @@ export class OrdersService {
   ): Promise<OrderDocument> {
     const order = await this.readOrderDetail(orderId, options);
 
-    if (userRole !== UserRole.ADMIN) {
-      const isCustomer = order.customerId._id.toString() === userId;
-      const isMerchant = order.merchantId._id.toString() === userId;
-
-      if (!isCustomer && !isMerchant) {
-        throw new ForbiddenException(appError('ACCESS_DENIED'));
-      }
+    const isCustomer = idOf(order.customerId) === userId;
+    if (
+      !isCustomer &&
+      !OrdersService.handlesOrder(order, userId, userRole, options?.assignedEstablishmentId)
+    ) {
+      throw new ForbiddenException(appError('ACCESS_DENIED'));
     }
 
     return order;
@@ -1006,19 +1036,25 @@ export class OrdersService {
     filters: OrderQueryDto,
     userId?: string,
     userRole?: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<{ orders: OrderLean[]; total: number }> {
     // ✅ OPTIMIZATION: Limit max page size to prevent DOS
     const safeLimit = Math.min(limit, 100);
     const skip = (page - 1) * safeLimit;
-    const { query, sort } = this.buildQuery(userRole, userId, filters);
+    const managerScope =
+      userRole === UserRole.LOCATION_MANAGER
+        ? await resolveEstablishmentScope(this.establishmentModel, {
+            userId: userId ?? '',
+            role: userRole,
+            assignedEstablishmentId,
+          })
+        : undefined;
+    const { query, sort } = this.buildQuery(userRole, userId, filters, managerScope);
 
     // ✅ PERFORMANCE: Single aggregation replaces find + 3 populates (4 → 1 round-trip)
     // Note: findAll does NOT populate merchantId — preserving this behavior
-    const listFields = ORDER_LIST_FIELDS.split(' ');
-    const projectStage: Record<string, 1> = {};
-    for (const field of listFields) {
-      projectStage[field] = 1;
-    }
+    // buildQuery scopes a CONSUMER to their own orders.
+    const projectStage = this.listProjection(userRole);
 
     // $sort/$skip/$limit BEFORE $lookup — lookups only run on the page slice,
     // not on every matching document (25x fewer lookups on large result sets).
@@ -1041,10 +1077,43 @@ export class OrdersService {
     return { orders: orders as OrderLean[], total };
   }
 
+  /**
+   * The list views' projection, by who reads the list (`buildQuery` has already
+   * scoped the rows to them):
+   * - a customer: each delivery order's code as `deliveryCode`
+   *   (orders/utils/consumer-order-view.ts), never `pickupDetails.pickupCode`;
+   * - a merchant (their own orders), a location manager (their assigned
+   *   establishment's orders) and an admin: `pickupDetails.pickupCode`, which
+   *   the order card shows so the code is one glance away at the counter, as
+   *   it already is on the order detail.
+   */
+  private listProjection(viewerRole?: UserRole): PipelineStage.Project['$project'] {
+    const projectStage: PipelineStage.Project['$project'] = {};
+    for (const field of ORDER_LIST_FIELDS.split(' ')) {
+      projectStage[field] = 1;
+    }
+    if (viewerRole === UserRole.CONSUMER) {
+      projectStage['deliveryCode'] = DELIVERY_CODE_PROJECTION;
+    } else if (
+      viewerRole === UserRole.MERCHANT ||
+      viewerRole === UserRole.LOCATION_MANAGER ||
+      viewerRole === UserRole.ADMIN
+    ) {
+      projectStage['pickupDetails.pickupCode'] = 1;
+    }
+    return projectStage;
+  }
+
+  /**
+   * @param managerScope a location manager's establishments
+   *   (`resolveEstablishmentScope`): their rows are those, whatever
+   *   `filters.establishmentId` names; an empty scope matches nothing.
+   */
   private buildQuery(
     userRole?: UserRole,
     userId?: string,
     filters?: OrderQueryDto,
+    managerScope?: EstablishmentScope,
   ): { query: OrderQueryFilter; sort: OrderSort } {
     const safeFilters = filters ?? {};
     const query: OrderQueryFilter = {};
@@ -1061,9 +1130,11 @@ export class OrdersService {
       }
       query.merchantId = new Types.ObjectId(userId);
     } else if (userRole === UserRole.LOCATION_MANAGER) {
-      // Location managers see orders by establishmentId, not merchantId
-    } else if (userRole !== null && userRole !== undefined && userRole !== UserRole.ADMIN) {
-      throw new Error(`Invalid user role: ${userRole}`);
+      // By establishment, not merchantId: set after the filters, so it wins.
+    } else if (userRole !== UserRole.ADMIN) {
+      // A driver, a moderator or a caller with no role has no order list:
+      // refused (403), never every order and never a 500.
+      throw new ForbiddenException(appError('ACCESS_DENIED'));
     }
 
     // Filters
@@ -1072,6 +1143,9 @@ export class OrdersService {
     }
     if (safeFilters.establishmentId) {
       query.establishmentId = new Types.ObjectId(safeFilters.establishmentId);
+    }
+    if (userRole === UserRole.LOCATION_MANAGER) {
+      Object.assign(query, establishmentScopeMatch(managerScope ?? []));
     }
 
     if (safeFilters.fromDate || safeFilters.toDate) {
@@ -1176,11 +1250,8 @@ export class OrdersService {
       query['createdAt'] = { $lt: new Date(cursor) };
     }
 
-    const listFields = ORDER_LIST_FIELDS.split(' ');
-    const projectStage: Record<string, 1> = {};
-    for (const field of listFields) {
-      projectStage[field] = 1;
-    }
+    // Scoped to the customer above: every row is their own order.
+    const projectStage = this.listProjection(UserRole.CONSUMER);
 
     const pipeline: PipelineStage[] = [
       { $match: query },
@@ -1211,12 +1282,20 @@ export class OrdersService {
     limit: number = 10,
     establishmentId?: string,
     userRole: UserRole = UserRole.MERCHANT,
+    assignedEstablishmentId?: string,
   ): Promise<{ orders: OrderLean[]; total: number }> {
     const filters: OrderQueryDto = {};
     if (establishmentId !== null && establishmentId !== undefined) {
       filters.establishmentId = establishmentId;
     }
-    const result = await this.findAll(page, limit, filters, merchantId, userRole);
+    const result = await this.findAll(
+      page,
+      limit,
+      filters,
+      merchantId,
+      userRole,
+      assignedEstablishmentId,
+    );
     return result;
   }
 
@@ -1225,6 +1304,7 @@ export class OrdersService {
     updateDto: UpdateOrderStatusDto,
     userId: string,
     userRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
     /*
      * A plain status write moves no money, so it may only make the two moves
@@ -1246,18 +1326,21 @@ export class OrdersService {
       throw new BadRequestException(appError('ORDER_STATUS_NOT_SETTABLE', { status: target }));
     }
 
-    const order = await this.findById(orderId, userId, userRole);
+    const order = await this.findById(orderId, userId, userRole, { assignedEstablishmentId });
+    // Only the shop side sets a status: findById also lets the order's own
+    // customer read it, and a merchant or manager may be one.
+    if (!OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId)) {
+      throw new ForbiddenException(appError('ACCESS_DENIED'));
+    }
+    // A delivery order waits in CONFIRMED for a driver, and the driver pool reads
+    // only that status: this write left it out of the pool for good.
+    if (target === OrderStatus.READY_FOR_PICKUP && order.deliveryMode === 'delivery') {
+      throw new BadRequestException(appError('PICKUP_DELIVERY_ORDER'));
+    }
     if (!this.isValidStatusTransition(order.status, updateDto.status as OrderStatus)) {
       throw new BadRequestException(
         appError('ORDER_INVALID_TRANSITION', { from: order.status, to: updateDto.status }),
       );
-    }
-
-    // Role-based permissions
-    if (userRole === UserRole.MERCHANT) {
-      if (order.merchantId._id.toString() !== userId) {
-        throw new ForbiddenException(appError('ACCESS_DENIED'));
-      }
     }
 
     /*
@@ -1302,6 +1385,7 @@ export class OrdersService {
     void this.invalidateOrderCaches(
       order.merchantId._id.toString(),
       order.customerId._id.toString(),
+      idOf(order.establishmentId),
     );
 
     // Access was checked by the findById at the top of this method.
@@ -1340,25 +1424,21 @@ export class OrdersService {
   ];
 
   /**
-   * Maximum failed pickup attempts before lockout
-   */
-  private readonly MAX_FAILED_PICKUP_ATTEMPTS = 5;
-
-  /**
    * Confirms pickup of an order
    *
    * TGTG Model Flow:
    * 1. Validates pickup code/QR
-   * 2. Only merchant can confirm pickup
-   * 3. Updates order status to PICKED_UP
-   * 4. Updates payment status from HELD to EARNED
-   * 5. Creates MerchantPayoutLedger entry (75% merchant / 25% platform)
-   * 6. Updates inventory (reservedQuantity -> soldQuantity)
+   * 2. Updates order status to PICKED_UP
+   * 3. Updates payment status from HELD to EARNED
+   * 4. Creates MerchantPayoutLedger entry (75% merchant / 25% platform)
+   * 5. Updates inventory (reservedQuantity -> soldQuantity)
    *
    * Security:
    * - Rate limited at controller level (5 req/min)
-   * - Failed attempts tracked and order locked after 5 failures
-   * - Only merchant can confirm pickup
+   * - Only the people who may hand the order over get past the first check
+   *   (`assertMayConfirmPickup`); everyone else is refused before the lock,
+   *   status, expiry or delivery mode is revealed, and never counts an attempt
+   * - Failed attempts counted atomically; the order locks after 5
    *
    * Uses MongoDB transaction for atomicity
    */
@@ -1367,9 +1447,14 @@ export class OrdersService {
     confirmDto: ConfirmPickupDto,
     userId: string,
     userRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
-    // No generic check here: the role rules below decide who may confirm.
+    // No generic check here: assertMayConfirmPickup decides who may confirm.
     const order = await this.readOrderDetail(orderId);
+
+    // Ownership first: a stranger learns nothing about the order and never
+    // counts a failed attempt (so can never lock someone else's order).
+    this.assertMayConfirmPickup(order, confirmDto, userId, userRole, assignedEstablishmentId);
 
     // Security: Check if order is locked due to too many failed attempts
     if (order.pickupLocked) {
@@ -1377,12 +1462,7 @@ export class OrdersService {
         `Pickup attempt on locked order ${orderId} by user ${userId}`,
         'OrderService.PickupSecurity',
       );
-      throw new ForbiddenException(
-        appError('PICKUP_LOCKED', undefined, {
-          lockedAt: order.pickupLockedAt,
-          contactSupport: true,
-        }),
-      );
+      throw OrdersService.pickupLockedError(order.pickupLockedAt);
     }
 
     // Check if order is ready for pickup (RESERVED, READY_FOR_PICKUP, or CONFIRMED for backward compat)
@@ -1416,29 +1496,6 @@ export class OrdersService {
       }
     }
 
-    // --- Change E: Role-based enforcement on the pickup-code path ---
-    // ConfirmPickupDto.pickupCode is @IsNotEmpty — it is always present on
-    // every request.  The semantic split is:
-    //   Consumer path  → pickupCode is the real credential (qrCode absent)
-    //   Merchant path  → qrCode is the real credential (pickupCode is forced
-    //                     by the DTO but is not used for merchant auth)
-    if (userRole === UserRole.CONSUMER) {
-      // Only the consumer who owns this order may confirm via pickup code
-      if (order.customerId._id.toString() !== userId) {
-        throw new ForbiddenException(appError('PICKUP_OWNER_ONLY'));
-      }
-    }
-    if (userRole === UserRole.MERCHANT) {
-      // Merchants MUST provide a qrCode — they cannot rely on pickupCode alone
-      if (!confirmDto.qrCode) {
-        throw new ForbiddenException(appError('PICKUP_QR_REQUIRED'));
-      }
-      // And it must belong to this merchant's order
-      if (order.merchantId._id.toString() !== userId) {
-        throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
-      }
-    }
-
     /*
      * A delivery order leaves with its driver (DriverCashService.onMerchantPickup),
      * never across the counter. Closing one here set PICKED_UP without
@@ -1451,10 +1508,9 @@ export class OrdersService {
       throw new BadRequestException(appError('PICKUP_DELIVERY_ORDER'));
     }
 
-    // Validate pickup code or QR code
-    const isValidCode =
-      order.pickupDetails.pickupCode === confirmDto.pickupCode ||
-      (confirmDto.qrCode !== undefined && order.pickupDetails.qrCode === confirmDto.qrCode);
+    // Only this role's own credential counts; the other field is ignored.
+    const credential = OrdersService.pickupCredential(userRole);
+    const isValidCode = order.pickupDetails[credential] === confirmDto[credential];
     // Never log pickupDetails: it holds the pickup code and the QR code, the
     // two credentials that let someone collect this order.
     this.appLogger.log(
@@ -1463,8 +1519,12 @@ export class OrdersService {
     );
 
     if (!isValidCode) {
-      await this.trackFailedPickupAttempt(orderId, userId);
-      throw new BadRequestException(appError('PICKUP_CODE_INVALID'));
+      const locked = await this.trackFailedPickupAttempt(orderId, userId);
+      // The attempt that reaches the lock answers it: a fifth "wrong code" would
+      // send the caller to retry a code that can no longer be tried.
+      throw locked
+        ? OrdersService.pickupLockedError(new Date())
+        : new BadRequestException(appError('PICKUP_CODE_INVALID'));
     }
 
     // Use transaction for atomicity
@@ -1476,18 +1536,6 @@ export class OrdersService {
         //    The filter includes the current valid statuses; if a second
         //    request races in after the first already set PICKED_UP, the
         //    filter will not match and claimed will be null.
-        // Build the code-match clause.  Pre-validation (isValidCode above)
-        // already confirmed at least one code is correct.  The $or here
-        // mirrors that OR so the atomic filter does not reject a valid
-        // request simply because the other code field doesn't match.
-        const codeMatch: Record<string, unknown>[] = [];
-        if (confirmDto.pickupCode) {
-          codeMatch.push({ 'pickupDetails.pickupCode': confirmDto.pickupCode });
-        }
-        if (confirmDto.qrCode) {
-          codeMatch.push({ 'pickupDetails.qrCode': confirmDto.qrCode });
-        }
-
         // Check if payment method is cash-based (needs paymentStatus update on pickup)
         const isCashPayment = ['cash_on_pickup', 'pay_on_delivery'].includes(
           order.paymentDetails?.method ?? '',
@@ -1510,7 +1558,8 @@ export class OrdersService {
             status: {
               $in: [OrderStatus.RESERVED, OrderStatus.READY_FOR_PICKUP, OrderStatus.CONFIRMED],
             },
-            $or: codeMatch,
+            // The same credential the check above read, and only that one.
+            [`pickupDetails.${credential}`]: confirmDto[credential],
             // The lockout holds even if it lands between the check above and here.
             pickupLocked: { $ne: true },
             // So does the delivery refusal: the write, not only the read, decides.
@@ -1530,7 +1579,15 @@ export class OrdersService {
         );
 
         if (!claimed) {
-          throw new BadRequestException(appError('PICKUP_ALREADY_DONE'));
+          // Read in this transaction: the snapshot the claim was refused against.
+          const current = await this.orderModel
+            .findById(orderId)
+            .select('pickupLocked pickupLockedAt')
+            .session(session)
+            .lean();
+          throw current?.pickupLocked
+            ? OrdersService.pickupLockedError(current.pickupLockedAt)
+            : new BadRequestException(appError('PICKUP_ALREADY_DONE'));
         }
 
         // 2. Update inventory (release reserved, add to sold)
@@ -1661,6 +1718,7 @@ export class OrdersService {
       void this.invalidateOrderCaches(
         order.merchantId._id.toString(),
         order.customerId._id.toString(),
+        idOf(order.establishmentId),
       );
 
       // 5. Emit order completed event for cross-module reactions (loyalty, donations, analytics)
@@ -1706,10 +1764,12 @@ export class OrdersService {
     cancelDto: CancelOrderDto,
     userId: string,
     userRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
-    const order = await this.findById(orderId, userId, userRole);
+    const order = await this.findById(orderId, userId, userRole, { assignedEstablishmentId });
     const cancelMerchantId = order.merchantId._id.toString();
     const cancelCustomerId = order.customerId._id.toString();
+    const cancelEstablishmentId = idOf(order.establishmentId);
 
     if (
       [
@@ -1773,7 +1833,7 @@ export class OrdersService {
           transitions = await releaseReservation(this.offerModel, order.items, session);
         });
         this.logSoldOutTransitions(transitions);
-        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
         return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
@@ -1817,7 +1877,7 @@ export class OrdersService {
         });
         this.logSoldOutTransitions(transitions);
         this.announceRefundCase(orderId);
-        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
         return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
@@ -1890,7 +1950,7 @@ export class OrdersService {
         });
 
         this.logSoldOutTransitions(transitions);
-        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+        void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
         return this.readOrderDetail(orderId, {
           includeCommission: canSeeCommission(userRole),
         });
@@ -1926,7 +1986,7 @@ export class OrdersService {
       await session.endSession();
     }
 
-    void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
+    void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId, cancelEstablishmentId);
     return this.readOrderDetail(orderId, {
       includeCommission: canSeeCommission(userRole),
     });
@@ -2002,8 +2062,16 @@ export class OrdersService {
       if (establishmentId) {
         matchCondition['establishmentId'] = new Types.ObjectId(establishmentId);
       }
-    } else if (userRole === UserRole.LOCATION_MANAGER && establishmentId) {
-      matchCondition = { establishmentId: new Types.ObjectId(establishmentId) };
+    } else if (userRole === UserRole.LOCATION_MANAGER) {
+      // `establishmentId` is their assignment (the controller pins it); none
+      // matches nothing, never their own orders as a customer.
+      matchCondition = establishmentScopeMatch(
+        await resolveEstablishmentScope(this.establishmentModel, {
+          userId,
+          role: userRole,
+          assignedEstablishmentId: establishmentId,
+        }),
+      );
     } else {
       matchCondition = { customerId: new Types.ObjectId(userId) };
     }
@@ -2012,7 +2080,11 @@ export class OrdersService {
       matchCondition['createdAt'] = { $gte: startDate };
     }
 
-    const cacheKey = `orders:stats:${userId}:${startDate?.toISOString() ?? 'all'}:${establishmentId ?? 'all'}`;
+    // A location manager's figures are their establishment's, cached under its
+    // id so an order of that point clears them (`invalidateOrderStatsCaches`).
+    const cacheOwner =
+      userRole === UserRole.LOCATION_MANAGER && establishmentId ? establishmentId : userId;
+    const cacheKey = `orders:stats:${cacheOwner}:${startDate?.toISOString() ?? 'all'}:${establishmentId ?? 'all'}`;
 
     const cached = await this.cacheService.getOrSet<OrderStatsResponse>(
       cacheKey,
@@ -2096,11 +2168,18 @@ export class OrdersService {
     startDate?: Date,
     assignedEstablishmentId?: string,
   ): Promise<CustomerLocationResponse[]> {
+    // A location manager: their assigned establishment; none matches nothing.
     const matchCondition: Record<string, unknown> =
       userRole === UserRole.MERCHANT
         ? { merchantId: new Types.ObjectId(userId) }
-        : userRole === UserRole.LOCATION_MANAGER && assignedEstablishmentId
-          ? { establishmentId: new Types.ObjectId(assignedEstablishmentId) }
+        : userRole === UserRole.LOCATION_MANAGER
+          ? establishmentScopeMatch(
+              await resolveEstablishmentScope(this.establishmentModel, {
+                userId,
+                role: userRole,
+                assignedEstablishmentId,
+              }),
+            )
           : {};
 
     if (startDate) {
@@ -2170,7 +2249,8 @@ export class OrdersService {
         const session = await this.orderModel.db.startSession();
         try {
           let transitions: SoldOutTransition[] = [];
-          let claimed = false;
+          let claimed: Pick<OrderDocument, 'merchantId' | 'customerId' | 'establishmentId'> | null =
+            null;
           await session.withTransaction(async () => {
             const expired = await this.orderModel.findOneAndUpdate(
               { _id: order._id, ...expirable },
@@ -2179,16 +2259,27 @@ export class OrdersService {
                 expiredAt: now,
                 cancellationReason: 'Order expired automatically',
               },
-              { session, projection: { items: 1 } },
+              {
+                session,
+                projection: { items: 1, merchantId: 1, customerId: 1, establishmentId: 1 },
+              },
             );
-            claimed = expired !== null;
+            claimed = expired;
             transitions = expired
               ? await releaseReservation(this.offerModel, expired.items, session)
               : [];
           });
           this.logSoldOutTransitions(transitions);
-          if (claimed) {
+          if (claimed !== null) {
             updatedCount++;
+            // After the commit: the figures of everyone the order counted for.
+            const { merchantId, customerId, establishmentId } = claimed;
+            await invalidateOrderStatsCaches(
+              this.cacheService,
+              idOf(merchantId),
+              idOf(customerId),
+              idOf(establishmentId),
+            );
           }
         } catch (error) {
           this.appLogger.error(
@@ -2517,24 +2608,52 @@ export class OrdersService {
 
     return { orderItems, subtotal, totalDiscountAmount, updates, earliestOfferExpiry };
   }
-  async approveOrdersForExpiration(orderIds: string[], merchantId: string) {
+  /**
+   * Marks the named orders the caller handles (`handlesOrder`) as approved for
+   * expiry. One the caller does not handle is left out, exactly like one that
+   * does not exist, so the answer tells nothing about other shops' orders. A
+   * location manager with no point handles no order at all and is refused
+   * before anything is read.
+   */
+  async approveOrdersForExpiration(
+    orderIds: string[],
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ) {
+    if (userRole === UserRole.LOCATION_MANAGER && assignedEstablishmentId === undefined) {
+      throw new ForbiddenException(appError('ORDER_NOT_YOURS'));
+    }
+
+    const named = await this.orderModel
+      .find({ _id: { $in: orderIds.map(id => new Types.ObjectId(id)) } })
+      .select('merchantId establishmentId')
+      .lean<Array<Pick<OrderDocument, '_id' | 'merchantId' | 'establishmentId'>>>();
+    const handled = named
+      .filter(order => OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId))
+      .map(order => order._id);
+
     const result = await this.orderModel.updateMany(
-      {
-        _id: { $in: orderIds.map(id => new Types.ObjectId(id)) },
-        merchantId: new Types.ObjectId(merchantId),
-        status: { $ne: OrderStatus.EXPIRED },
-      },
+      { _id: { $in: handled }, status: { $ne: OrderStatus.EXPIRED } },
       { merchantApprovedExpiration: true },
     );
 
     return result;
   }
-  async handlePickupExtensionApproval(orderId: string, approved: boolean, merchantId: string) {
+
+  /** Whoever handles the order (`handlesOrder`) answers its customer's request for more time. */
+  async handlePickupExtensionApproval(
+    orderId: string,
+    approved: boolean,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ) {
     const order = await this.orderModel.findById(orderId);
     if (!order) {
       throw new NotFoundException(appError('ORDER_NOT_FOUND'));
     }
-    if (order.merchantId.toString() !== merchantId) {
+    if (!OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId)) {
       throw new ForbiddenException(appError('ORDER_NOT_YOURS'));
     }
     if (order.pickupExtensionRequest === null || order.pickupExtensionRequest === undefined) {
@@ -2557,66 +2676,139 @@ export class OrdersService {
   // =============================================================================
 
   /**
-   * Tracks a failed pickup attempt and locks the order if threshold exceeded
-   *
-   * @param orderId - Order ID
-   * @param userId - User who made the attempt
+   * What each role proves a handover with. A consumer types the pickup code the
+   * merchant shows them; a QR they send proves nothing, because they hold their
+   * own QR (`ConsumerPickupDetailsDto`, `GET :id/qr-code`). A merchant sees the
+   * pickup code, so theirs is the customer's QR. A location manager and an admin
+   * use the pickup code. The check and the atomic claim both read this.
    */
-  private async trackFailedPickupAttempt(orderId: string, userId: string): Promise<void> {
-    const order = await this.orderModel.findById(orderId);
-    if (!order) {
-      return;
-    }
+  private static pickupCredential(role: UserRole): 'pickupCode' | 'qrCode' {
+    return role === UserRole.MERCHANT ? 'qrCode' : 'pickupCode';
+  }
 
-    const newAttemptCount = (order.failedPickupAttempts || 0) + 1;
-    const shouldLock = newAttemptCount >= this.MAX_FAILED_PICKUP_ATTEMPTS;
-
-    await this.orderModel.findByIdAndUpdate(orderId, {
-      failedPickupAttempts: newAttemptCount,
-      lastFailedPickupAt: new Date(),
-      ...(shouldLock && {
-        pickupLocked: true,
-        pickupLockedAt: new Date(),
-        pickupLockedReason: `Locked after ${newAttemptCount} failed pickup code attempts`,
-      }),
-    });
-
-    // Log security event
-    if (shouldLock) {
-      this.appLogger.warn(
-        `Order ${orderId} LOCKED: ${newAttemptCount} failed pickup attempts by user ${userId}`,
-        'OrderService.PickupSecurity',
-      );
-    } else {
-      this.appLogger.log(
-        `Failed pickup attempt ${newAttemptCount}/${this.MAX_FAILED_PICKUP_ATTEMPTS} for order ${orderId} by user ${userId}`,
-        'OrderService.PickupSecurity',
-      );
+  /**
+   * Whether this caller works on the shop side of this order: an admin on any
+   * order, a merchant on their own, a location manager on their assigned
+   * establishment's. No other role does. Every shop-side read and action on
+   * one order asks this (detail, receipt, QR code, cancel, pickup extension,
+   * expiry approval, confirm-pickup, unlock), each with its own refusal.
+   */
+  static handlesOrder(
+    order: Pick<OrderDocument, 'merchantId' | 'establishmentId'>,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ): boolean {
+    switch (userRole) {
+      case UserRole.ADMIN:
+        return true;
+      case UserRole.MERCHANT:
+        return idOf(order.merchantId) === userId;
+      case UserRole.LOCATION_MANAGER:
+        return (
+          assignedEstablishmentId !== undefined &&
+          idOf(order.establishmentId) === assignedEstablishmentId
+        );
+      default:
+        return false;
     }
   }
 
   /**
-   * Unlocks a pickup-locked order (admin/merchant action)
+   * Who may confirm a pickup: the consumer who placed the order, or whoever
+   * handles it on the shop side (`handlesOrder`; a merchant must also send the
+   * order's QR code). The route already admits only those four roles; any other
+   * role is refused here as well.
    *
-   * @param orderId - Order ID to unlock
-   * @param unlockedBy - User ID of admin/merchant unlocking
-   * @param unlockerRole - Role of the caller, used only to decide whether the
-   *   re-read order includes `commission` (see `canSeeCommission`). The
-   *   route itself is already guarded to MERCHANT / ADMIN / LOCATION_MANAGER.
-   * @returns Updated order
+   * Runs before anything else about the order is answered: a stranger gets 403
+   * without learning its lock, status, expiry or delivery mode, and never
+   * counts a failed attempt.
+   */
+  private assertMayConfirmPickup(
+    order: OrderDocument,
+    confirmDto: ConfirmPickupDto,
+    userId: string,
+    userRole: UserRole,
+    assignedEstablishmentId?: string,
+  ): void {
+    switch (userRole) {
+      case UserRole.CONSUMER:
+        if (idOf(order.customerId) !== userId) {
+          throw new ForbiddenException(appError('PICKUP_OWNER_ONLY'));
+        }
+        return;
+      case UserRole.MERCHANT:
+      case UserRole.LOCATION_MANAGER:
+      case UserRole.ADMIN:
+        if (!OrdersService.handlesOrder(order, userId, userRole, assignedEstablishmentId)) {
+          throw new ForbiddenException(appError('PICKUP_MERCHANT_ONLY'));
+        }
+        if (OrdersService.pickupCredential(userRole) === 'qrCode' && !confirmDto.qrCode) {
+          throw new ForbiddenException(appError('PICKUP_QR_REQUIRED'));
+        }
+        return;
+      default:
+        throw new ForbiddenException(appError('FORBIDDEN'));
+    }
+  }
+
+  private static pickupLockedError(lockedAt: Date | undefined): ForbiddenException {
+    return new ForbiddenException(
+      appError('PICKUP_LOCKED', undefined, { lockedAt, contactSupport: true }),
+    );
+  }
+
+  /**
+   * Counts one wrong pickup code (atomically, see recordFailedCodeAttempt) and
+   * logs it, never with the code itself. Returns whether the order is now locked.
+   */
+  private async trackFailedPickupAttempt(orderId: string, userId: string): Promise<boolean> {
+    const counted = await recordFailedCodeAttempt(this.orderModel, orderId);
+    if (!counted) {
+      return isLockedAfterAttempt(counted);
+    }
+
+    if (counted.locked) {
+      this.appLogger.warn(
+        `Order ${orderId} LOCKED: ${counted.attempts} failed pickup attempts by user ${userId}`,
+        'OrderService.PickupSecurity',
+      );
+    } else {
+      this.appLogger.log(
+        `Failed pickup attempt ${counted.attempts}/${MAX_FAILED_CODE_ATTEMPTS} for order ${orderId} by user ${userId}`,
+        'OrderService.PickupSecurity',
+      );
+    }
+    return isLockedAfterAttempt(counted);
+  }
+
+  /**
+   * Unlocks an order locked by wrong codes, pickup or delivery alike: the lock
+   * and its counter are one on both (`recordFailedCodeAttempt`).
+   *
+   * Whoever handles the order may (`handlesOrder`): an admin on any order,
+   * which is how support clears a locked delivery; a merchant on their own; a
+   * location manager on their assigned establishment's. Asked before the lock
+   * is read, so nobody else learns whether an order is locked.
+   *
+   * @returns Updated order, with `commission` when the role may see it
    */
   async unlockPickup(
     orderId: string,
     unlockedBy: string,
-    unlockerRole?: UserRole,
+    unlockerRole: UserRole,
+    assignedEstablishmentId?: string,
   ): Promise<OrderDocument> {
-    const order = await this.orderModel.findById(orderId);
+    const order = await this.orderModel
+      .findById(orderId)
+      .select('merchantId establishmentId pickupLocked')
+      .lean<Pick<OrderDocument, 'merchantId' | 'establishmentId' | 'pickupLocked'>>();
 
     if (!order) {
       throw new NotFoundException(appError('ORDER_NOT_FOUND'));
     }
 
-    if (order.merchantId.toString() !== unlockedBy) {
+    if (!OrdersService.handlesOrder(order, unlockedBy, unlockerRole, assignedEstablishmentId)) {
       throw new ForbiddenException(appError('ORDER_NOT_YOURS'));
     }
 
@@ -2666,7 +2858,7 @@ export class OrdersService {
         customerId: new Types.ObjectId(userId),
         status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE },
       })
-      .select('_id')
+      .select('_id establishmentId')
       .lean();
 
     if (candidates.length === 0) {
@@ -2680,6 +2872,7 @@ export class OrdersService {
     // One transaction per order: a failure rolls back that order only, and
     // is reported after the others have been handled.
     const merchantIds = new Set<string>();
+    const establishmentIds = new Set<string>();
     const failures: string[] = [];
     // Only this call's own claims: a concurrent call's cancellations are its.
     let cancelled = 0;
@@ -2689,6 +2882,10 @@ export class OrdersService {
         if (merchantId) {
           cancelled++;
           merchantIds.add(merchantId);
+          const establishmentId = idOf(candidate.establishmentId);
+          if (establishmentId) {
+            establishmentIds.add(establishmentId);
+          }
         }
       } catch (error) {
         failures.push(candidate._id.toString());
@@ -2709,12 +2906,11 @@ export class OrdersService {
     // Not awaited - the cancellations already committed - but caught, so a
     // Redis outage is logged rather than swallowed by the global
     // unhandledRejection handler in main.ts.
-    Promise.all(
-      [`orders:stats:${userId}`, ...[...merchantIds].map(mid => `orders:stats:${mid}`)].map(
-        async prefix => {
-          await this.cacheService.delByPrefix(prefix);
-        },
-      ),
+    invalidateOrderStatsCaches(
+      this.cacheService,
+      userId,
+      ...merchantIds,
+      ...establishmentIds,
     ).catch((err: unknown) => {
       this.appLogger.error(
         `Cache invalidation failed after cancelling orders for user ${userId}: ${String(err)}`,

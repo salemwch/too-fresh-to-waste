@@ -1,6 +1,7 @@
 /**
  * OrderSuccessModal Component
- * Order confirmation modal with pickup code entry.
+ * Order confirmation modal: the pickup code entry for a pickup order, the
+ * code to give the driver for a delivery order.
  *
  * - No green header / success icon / celebratory text
  * - Compact layout that fits without scrolling
@@ -9,7 +10,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { readingGradient } from '@/utils/rtl';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { View, StyleSheet, Modal, Pressable, TextInput, Platform, ScrollView } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -21,15 +22,23 @@ import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { typographyTokens } from '@/design-system/tokens/typography';
 import { NotificationAccessCard } from '@/features/notifications/components/NotificationAccessCard';
-import { serverNowMs } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
+import { isCompleteHandoverCode, toHandoverCodeInput } from '@/utils/handoverCode';
+
+import { DeliveryCodeFigure } from './DeliveryCodeCard';
 
 import { ordersService } from '../services/ordersService';
 import { isPickupError } from '../types/order.types';
 
 import { getEstablishmentName } from '../types/order.types';
 import { orderDetailQueryKey } from '../utils/orderQueryKeys';
-import { canConfirmPickup, getPickupErrorKey, type InlinePickupError } from '../utils/orderStatus';
+import {
+  canConfirmPickup,
+  getPickupErrorKey,
+  isOrderExpired,
+  visibleDeliveryCode,
+  type InlinePickupError,
+} from '../utils/orderStatus';
 
 import type { Order } from '../types/order.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -107,14 +116,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
     [activeOrderId],
   );
 
-  // Time-based expiry check
-  const isOrderExpired = useMemo(() => {
-    if (!order) return false;
-    if (order.expiresAt) {
-      return serverNowMs() > new Date(order.expiresAt).getTime();
-    }
-    return false;
-  }, [order]);
+  // The order screen's rule: an order handed over, closed, out with the driver
+  // or waiting for its payment is not expired by the clock.
+  const orderIsExpired = order != null && isOrderExpired(order);
 
   const confirmMutation = useMutation({
     mutationFn: (pickupCode: string) => ordersService.confirmPickup(order!._id, { pickupCode }),
@@ -152,7 +156,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
     (text: string) => {
       updatePickupState(state => ({
         ...state,
-        code: text,
+        // ASCII digits only: an Arabic keyboard's digits count as the same code.
+        code: toHandoverCodeInput(text),
         pickupError: null,
       }));
     },
@@ -161,6 +166,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
 
   // Never on a delivery order: the driver hands it over (orderStatus).
   const offersPickupCode = order != null && canConfirmPickup(order.status, order.deliveryMode);
+  // A delivery order instead shows the code the customer gives the driver.
+  const deliveryCode = order != null ? visibleDeliveryCode(order) : null;
+  // Four digits, or six for an order placed before the change.
+  const canSubmitCode = isCompleteHandoverCode(code) && !confirmMutation.isPending;
 
   const showLoading = loading || !order;
   const currency = order?.pricing?.currency ?? 'TND';
@@ -312,7 +321,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         {t('orders.pickupConfirmed')}
                       </Text>
                     </View>
-                  ) : isOrderExpired ? (
+                  ) : orderIsExpired ? (
                     <View style={styles.expiredRow}>
                       <Icon
                         name='timer-outline'
@@ -325,7 +334,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           {t('orders.orderExpired')}
                         </Text>
                         <Text variant='body.small' style={styles.expiredSubtitle}>
-                          {t('orders.pickupWindowEnded')}
+                          {t(
+                            order.deliveryMode === 'delivery'
+                              ? 'orders.orderExpiredDeliveryMessage'
+                              : 'orders.pickupWindowEnded',
+                          )}
                         </Text>
                       </View>
                     </View>
@@ -351,7 +364,6 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         value={code}
                         onChangeText={handleCodeChange}
                         keyboardType='numeric'
-                        maxLength={6}
                         placeholder={t('orders.codePlaceholderDashes')}
                         placeholderTextColor={TEXT_TERTIARY}
                         autoFocus={false}
@@ -382,11 +394,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                       <Pressable
                         accessibilityRole='button'
                         onPress={handleConfirmPickup}
-                        disabled={code.length !== 6 || confirmMutation.isPending}
+                        disabled={!canSubmitCode}
                         style={[
                           styles.confirmPickupButton,
-                          (code.length !== 6 || confirmMutation.isPending) &&
-                            styles.confirmPickupButtonDisabled,
+                          !canSubmitCode && styles.confirmPickupButtonDisabled,
                         ]}
                       >
                         <Text variant='button' style={styles.confirmPickupButtonText}>
@@ -395,6 +406,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                             : t('orders.confirmPickupButton')}
                         </Text>
                       </Pressable>
+                    </View>
+                  ) : deliveryCode !== null ? (
+                    <View style={styles.section}>
+                      <DeliveryCodeFigure code={deliveryCode} />
                     </View>
                   ) : null}
 

@@ -14,7 +14,8 @@ import { DEFAULT_CURRENCY, PointReasonCode } from '@foodwaste/shared';
 
 import { DONATION_CONSTANTS } from '../donations/interfaces/donation.interface';
 import { LeaderboardCacheService } from '../leaderboard/leaderboard-cache.service';
-import { Order, OrderDocument, OrderStatus } from '../orders/schemas/order.schema';
+import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
+import { Order, OrderDocument } from '../orders/schemas/order.schema';
 
 import {
   LEADERBOARD_PARTICIPANT_FILTER,
@@ -234,7 +235,7 @@ export class LoyaltyService {
       {
         $match: {
           customerId: new Types.ObjectId(userId),
-          status: { $in: [OrderStatus.PICKED_UP, OrderStatus.COMPLETED] },
+          status: { $in: FULFILLED_STATUSES },
         },
       },
       { $unwind: '$items' },

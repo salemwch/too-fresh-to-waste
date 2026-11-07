@@ -39,10 +39,12 @@ const PALETTE_FILES = [
  * to neutral[700]. They had been held back because neutral[600] failed AA on
  * the *-50 screen background; moving light onSurfaceVariant to neutral[700]
  * for the same reason gave them a passing target (5.92, from 4.55/4.62).
+ * 2026-11-04: 256, after the order badge tints became one constant per meaning
+ * and the delivered card reused the received card's colours.
  *
  * Lower this when you clear some. Never raise it.
  */
-const MAX_RAW_COLORS = 285;
+const MAX_RAW_COLORS = 256;
 
 const HEX_LITERAL = /'#[0-9a-fA-F]{3,8}'/gu;
 

@@ -209,6 +209,7 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
         attemptModel as never,
         konnectService as never,
         service,
+        { delByPrefix: jest.fn().mockResolvedValue(0) } as never,
       ),
       cronLock: {
         runExclusive: async (_n: string, _t: number, fn: () => Promise<void>) => {

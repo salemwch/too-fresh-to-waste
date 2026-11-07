@@ -26,6 +26,7 @@ import {
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
 import {
+  assertInEstablishmentScope,
   establishmentScopeMatch,
   resolveEstablishmentScope,
   type EstablishmentScope,
@@ -552,6 +553,7 @@ export class ReviewsService {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
       await this.assertMaySeeReview(review, viewer);
+      await this.assertManagerOnOwnPoint(review, viewer);
 
       const userObjectId = new Types.ObjectId(userId);
 
@@ -582,7 +584,7 @@ export class ReviewsService {
       return review;
     } catch (error) {
       this.logger.error(`Failed to handle review interaction:`, error);
-      if (error instanceof NotFoundException) {
+      if (error instanceof NotFoundException || error instanceof ForbiddenException) {
         throw error;
       }
       throw new InternalServerErrorException(appError('REVIEW_FAILED'));
@@ -601,6 +603,7 @@ export class ReviewsService {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
       await this.assertMaySeeReview(review, viewer);
+      await this.assertManagerOnOwnPoint(review, viewer);
       const existingReport = review.reports.find(report => report.reportedBy.toString() === userId);
       if (existingReport) {
         throw new ConflictException(appError('REVIEW_ALREADY_REPORTED'));
@@ -635,7 +638,11 @@ export class ReviewsService {
       return { message: 'Review reported successfully' };
     } catch (error) {
       this.logger.error(`Failed to report review ${reviewId}:`, error);
-      if (error instanceof NotFoundException || error instanceof ConflictException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ConflictException ||
+        error instanceof ForbiddenException
+      ) {
         throw error;
       }
       throw new InternalServerErrorException(appError('REVIEW_FAILED'));
@@ -1223,6 +1230,7 @@ export class ReviewsService {
       throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
     }
     await this.assertMaySeeReview(review, viewer);
+    await this.assertManagerOnOwnPoint(review, viewer);
     try {
       await this.reviewModel.findByIdAndUpdate(reviewId, {
         $inc: { 'metrics.shareCount': 1 },
@@ -1401,6 +1409,20 @@ export class ReviewsService {
     if (!mayRead) {
       throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
     }
+  }
+
+  /**
+   * A location manager votes on, reports and shares the reviews of their own
+   * point only (403 on another point's, and on every review with no point).
+   * Other roles are not held to an establishment here: a merchant acts on
+   * any review they can see, as before.
+   */
+  private async assertManagerOnOwnPoint(review: ReviewRefs, viewer: ReviewViewer): Promise<void> {
+    if (viewer.role !== UserRole.LOCATION_MANAGER) {
+      return;
+    }
+    const scope = await resolveEstablishmentScope(this.establishmentModel, viewer);
+    assertInEstablishmentScope(scope, review.establishmentId);
   }
 
   /**

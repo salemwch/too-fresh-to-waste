@@ -18,7 +18,8 @@ import {
 import type { SalesPeriod } from '../../merchant-sales/merchant-sales.period';
 import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
 import { Offer, OfferDocument } from '../../offers/schemas/offer.schema';
-import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
+import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { Payment, PaymentDocument, PaymentStatus } from '../../payments/schemas/payment.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import {
@@ -663,7 +664,6 @@ export class AnalyticsService {
     report = true,
   ) {
     const matchPipeline = AnalyticsUtil.createMatchPipeline(filters);
-    const completedStatuses = [OrderStatus.PICKED_UP, OrderStatus.COMPLETED, OrderStatus.DELIVERED];
 
     const [orderResult, earnings] = await Promise.all([
       this.orderModel.aggregate<OrderMetricsAggregationResult>([
@@ -673,7 +673,7 @@ export class AnalyticsService {
             _id: null,
             totalOrders: { $sum: 1 },
             completedOrders: {
-              $sum: { $cond: [{ $in: ['$status', completedStatuses] }, 1, 0] },
+              $sum: { $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, 1, 0] },
             },
           },
         },
@@ -765,7 +765,7 @@ export class AnalyticsService {
         ...matchPipeline,
         {
           $match: {
-            status: { $in: ['picked_up', 'completed'] }, // Only completed orders
+            status: { $in: FULFILLED_STATUSES }, // Only orders that reached the customer
             paymentStatus: 'paid',
           },
         },

@@ -5420,7 +5420,7 @@
     },
     "/api/v1/orders/{id}/confirm-pickup": {
       "patch": {
-        "description": "Merchant confirms order pickup using QR code or pickup code. Rate limited to 5 attempts per minute.",
+        "description": "The customer confirms a pickup with the order code (4 digits, 6 for an older order), a location manager of the shop or an admin with the same code, and the merchant with the QR code. pickupCode is always required; only the credential of the role of the caller is checked. Five wrong answers lock the order, and the answer that locks it is the 403. Rate limited to 5 attempts per minute.",
         "operationId": "OrdersController_confirmPickup_api/v1",
         "parameters": [
           {
@@ -5435,7 +5435,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "Pickup confirmation details (QR code or pickup code)",
+          "description": "pickupCode is always required; a merchant also sends qrCode, their credential",
           "content": {
             "application/json": {
               "schema": {
@@ -5453,6 +5453,9 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Not a party to this order, or the order is locked after five wrong answers"
           },
           "429": {
             "description": "Too many attempts - rate limit exceeded"
@@ -17084,7 +17087,7 @@
           }
         },
         "responses": {
-          "201": {
+          "200": {
             "description": ""
           }
         },
@@ -26162,7 +26165,15 @@
       },
       "MarkDeliveredDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "deliveryCode": {
+            "type": "string",
+            "pattern": "^(?:[0-9]{4}|[0-9]{6})$",
+            "example": "0427",
+            "description": "The customer's order code, typed by the driver at the door."
+          }
+        },
+        "required": ["deliveryCode"]
       },
       "FailDeliveryDto": {
         "type": "object",

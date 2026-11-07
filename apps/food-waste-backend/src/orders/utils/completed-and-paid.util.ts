@@ -9,12 +9,6 @@ export interface PaidCompletionFacts {
   paymentDetails?: { method?: string | null } | null;
 }
 
-/** What the driver recorded at the door for a delivery paid in cash (`DriverDeliveryCash`). */
-export interface DoorCollectionFacts {
-  collectedCash?: number | null;
-  shortfall?: number | null;
-}
-
 /** Paid through the payment gateway (Konnect), not in cash. */
 export const isOnlinePaymentOrder = (order: PaidCompletionFacts): boolean =>
   order.paymentProvider === 'konnect' || order.paymentDetails?.method === 'online';
@@ -29,30 +23,19 @@ const PICKUP_COMPLETED: readonly string[] = [OrderStatus.PICKED_UP, OrderStatus.
  * - Completed: a pickup at the pickup-code confirmation
  *   (`OrdersService.confirmPickup`, PICKED_UP or COMPLETED); a delivery at
  *   DELIVERED (`DriverCashService.onDelivered`).
- * - Paid, online: `paymentStatus` PAID, which only the verified confirmation
- *   writes (`KonnectOrderService.handleOrderWebhook`).
- * - Paid, cash at the counter: `paymentStatus` PAID, which the pickup-code
- *   confirmation writes in the same update as the status.
- * - Paid, cash at the door: the driver recorded the collection in the
- *   DELIVERED transaction, in full (`shortfall` 0). A short collection is not
- *   counted: whether a partly paid order is a successful purchase is the
- *   owner's call (fix-p report), and none is credited until it is made.
+ * - Paid: `paymentStatus` PAID, however it was paid. Online, only the verified
+ *   confirmation writes it (`KonnectOrderService.handleOrderWebhook`). In cash,
+ *   the handover writes it in the same update as the status: the pickup-code
+ *   confirmation at the counter, the door code at the door. A driver always
+ *   collects the full amount, and delivered = paid (owner, 2026-11-04); older
+ *   deliveries were brought into line by migration 20261104-01.
  *
- * Anything else (refunded, cancelled, expired, still open, a delivery with no
- * collection record) is not.
+ * Anything else (refunded, cancelled, expired, still open) is not.
  */
-export function isCompletedAndPaid(
-  order: PaidCompletionFacts,
-  door: DoorCollectionFacts | null,
-): boolean {
-  if (order.deliveryMode === 'delivery') {
-    if (order.status !== OrderStatus.DELIVERED) {
-      return false;
-    }
-    if (isOnlinePaymentOrder(order)) {
-      return order.paymentStatus === PaymentStatus.PAID;
-    }
-    return door !== null && typeof door.collectedCash === 'number' && door.shortfall === 0;
-  }
-  return PICKUP_COMPLETED.includes(order.status) && order.paymentStatus === PaymentStatus.PAID;
+export function isCompletedAndPaid(order: PaidCompletionFacts): boolean {
+  const completed =
+    order.deliveryMode === 'delivery'
+      ? order.status === OrderStatus.DELIVERED
+      : PICKUP_COMPLETED.includes(order.status);
+  return completed && order.paymentStatus === PaymentStatus.PAID;
 }

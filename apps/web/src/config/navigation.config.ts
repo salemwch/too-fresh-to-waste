@@ -175,7 +175,9 @@ export const merchantNavItems: NavItem[] = [
     titleKey: 'payments',
     href: '/merchant/payments',
     icon: Wallet,
-    roles: [UserRole.MERCHANT],
+    // A location manager reads the wallet, commission and sales of their own
+    // point: every route the page calls is scoped to it server-side.
+    roles: [UserRole.MERCHANT, UserRole.LOCATION_MANAGER],
   },
   {
     titleKey: 'settings',

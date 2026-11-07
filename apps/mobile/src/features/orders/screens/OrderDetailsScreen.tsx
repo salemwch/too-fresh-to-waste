@@ -3,7 +3,8 @@
  * Displays a full order fetched from the API and provides the confirm-pickup flow.
  *
  * Data flow:
- *   useQueryWithFocus → ordersService.getOrderById → Order
+ *   useQueryWithFocus → ordersService.getOrderById → Order, every 30 s while a
+ *                        driver has the order (`orderRefetchIntervalMs`)
  *   useMutation        → ordersService.confirmPickup → invalidate order query
  *
  * The screen owns data fetching, the confirm-pickup mutation, payment retry and
@@ -11,6 +12,7 @@
  *
  *   components/OrderDetailCards    header, items, pricing, pickup details
  *   components/ConfirmPickupSection  code entry + confirmed/expired states
+ *   components/DeliveryCodeCard      delivery: the code the customer gives the driver
  *   components/OrderSupportSection   cancel (30-min online window) + report a problem
  *   components/PaymentStatusCard     online payment: waiting, confirming, not finished, not completed
  *   hooks/usePaymentConfirmation     checks the payment with the server (Konnect) until it settles
@@ -40,6 +42,7 @@ import { useQueryWithFocus } from '@/lib/react-query';
 import { analytics } from '@/utils/analytics';
 
 import { ConfirmPickupSection } from '../components/ConfirmPickupSection';
+import { DeliveryCodeCard } from '../components/DeliveryCodeCard';
 import {
   OrderHeader,
   OrderItemsCard,
@@ -63,8 +66,11 @@ import {
   canConfirmPickup,
   canReviewOrder,
   getEstablishmentId,
+  isDeliveryCodeLocked,
   isOrderExpired,
-  isPickedUp,
+  orderRefetchIntervalMs,
+  receivedConfirmationKey,
+  visibleDeliveryCode,
 } from '../utils/orderStatus';
 
 import type { Order, PickupErrorCode } from '../types/order.types';
@@ -108,6 +114,12 @@ interface OrderDetailsScreenProps {
 
 const SUCCESS_COLOR = colorTokens.base.success[500];
 
+/** The status comes from the cache, so the interval follows the order as it moves. */
+const ORDER_QUERY_OPTIONS = {
+  refetchInterval: (query: { state: { data?: Order | undefined } }) =>
+    orderRefetchIntervalMs(query.state.data?.status),
+};
+
 export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigation, route }) => {
   // Content runs under the absolutely-positioned tab bar, so the list has to
   // pad itself or its last row can never be scrolled clear of the shape.
@@ -128,7 +140,11 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
     isLoading: isLoadingOrder,
     error: orderError,
     refetch: refetchOrder,
-  } = useQueryWithFocus<Order>(queryKey, () => ordersService.getOrderById(orderId));
+  } = useQueryWithFocus<Order>(
+    queryKey,
+    () => ordersService.getOrderById(orderId),
+    ORDER_QUERY_OPTIONS,
+  );
 
   // Confirms an online payment with the server until it settles (see the hook).
   const { session: paymentSession, onReturn: onPaymentReturn } = usePaymentConfirmation({
@@ -223,7 +239,15 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
       void queryClient.invalidateQueries({ queryKey: SOCIAL_POST_BOX_KEY });
     },
     onError: error => {
-      if (isPickupError(error)) {
+      if (isPickupError(error) && error.code === 'PICKUP_LOCKED') {
+        // The attempt that locks answers before any reload: the section reads
+        // the lock from the order, which outlasts this visit and which the
+        // unlock clears. An inline error would outlive the unlock.
+        queryClient.setQueryData<Order>(queryKey, cached =>
+          cached ? { ...cached, pickupLocked: true } : cached,
+        );
+        void queryClient.invalidateQueries({ queryKey });
+      } else if (isPickupError(error)) {
         setPickupError(error.code);
       } else {
         // Generic wrong code — show inline "invalid" message
@@ -262,7 +286,8 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   // Derived state
   // ---------------------------------------------------------------------------
 
-  const orderIsPickedUp = order != null && isPickedUp(order.status);
+  // Handed over: at the counter ("Pickup confirmed!") or at the door ("Delivered!").
+  const receivedKey = order != null ? receivedConfirmationKey(order.status) : null;
   // Picked up or delivered: the order reached the customer (orderStatus).
   const orderCanBeReviewed = order != null && canReviewOrder(order.status);
 
@@ -273,6 +298,12 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   const orderIsExpired = order != null && !orderClosedUnpaid && isOrderExpired(order);
 
   const canConfirm = order != null && canConfirmPickup(order.status, order.deliveryMode);
+
+  // A delivery order: the code the customer gives the driver at the door, in
+  // place of the code entry a pickup shows. Never beside "order expired".
+  const deliveryCode = order != null && !orderIsExpired ? visibleDeliveryCode(order) : null;
+  // Five wrong codes at the door: the card says so instead, until support unlocks it.
+  const deliveryLocked = order != null && !orderIsExpired && isDeliveryCodeLocked(order);
 
   const donationAmount = order?.donationAmount ?? 0;
   const currency = order?.pricing?.currency ?? 'TND';
@@ -426,11 +457,17 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
             errorCode={pickupError}
             isConfirmed={confirmMutation.isSuccess}
             isExpired={orderIsExpired}
+            isLocked={order.pickupLocked === true}
+            isDelivery={order.deliveryMode === 'delivery'}
           />
         )}
 
-        {/* Already picked up – show static success when arriving at screen after pickup */}
-        {orderIsPickedUp && !confirmMutation.isSuccess && (
+        {/* Delivery: the customer gives this code to the driver at the door */}
+        {deliveryCode !== null && <DeliveryCodeCard code={deliveryCode} />}
+        {deliveryLocked && <DeliveryCodeCard locked />}
+
+        {/* Already handed over - static success when arriving at the screen afterwards */}
+        {receivedKey !== null && !confirmMutation.isSuccess && (
           <Card style={styles.card}>
             <View style={styles.successRow}>
               <Icon
@@ -440,7 +477,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
                 color={theme.colors.base?.success?.[500] ?? colorTokens.base.success[500]}
               />
               <Text variant='cardTitle' style={styles.successText}>
-                {t('orders.pickupConfirmed')}
+                {t(receivedKey)}
               </Text>
             </View>
           </Card>

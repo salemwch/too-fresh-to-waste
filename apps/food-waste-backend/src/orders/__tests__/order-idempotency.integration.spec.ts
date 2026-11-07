@@ -13,6 +13,7 @@
 import { ConflictException } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
@@ -32,6 +33,8 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
   let connection: Connection;
   let orderModel: Model<OrderDocument>;
   let offerModel: Model<OfferDocument>;
+  /** The cache the order stats read through, in memory: what a new order clears is read back. */
+  const cache = createMemoryStatsCache();
   let orders: OrdersService;
 
   const noop = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
@@ -66,7 +69,7 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
       configService: { get: (_key: string, fallback?: unknown) => fallback },
       appLogger: noop(),
       logger: noop(),
-      cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+      cacheService: cache,
       eventEmitter: { emit: jest.fn() },
       // Side channels, not under test.
       notifyMerchantNewOrder: jest.fn().mockResolvedValue(undefined),
@@ -152,6 +155,28 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
     ((await offerModel.collection.findOne({ _id: offerId }))?.['reservedQuantity'] as number) ?? -1;
 
   const key = () => `key-${new Types.ObjectId().toString()}`;
+
+  // ─── Cached figures ───────────────────────────────────────────────────────
+
+  it('a new order clears the cached figures of its merchant, its point and its customer', async () => {
+    const [who, where] = [await customer(), await shop()];
+    const offer = await bag(where, 5);
+    const merchant = (await connection.collection('establishments').findOne({ _id: where }))?.[
+      'ownerId'
+    ] as Types.ObjectId;
+    const otherPoint = new Types.ObjectId();
+    cache.seedStats(merchant, where, who, otherPoint);
+
+    await orders.createIdempotent(request(offer, where), who, undefined);
+
+    await cache.settled([merchant, where, who]);
+    expect([cache.hasStats(merchant), cache.hasStats(where), cache.hasStats(who)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(cache.hasStats(otherPoint)).toBe(true);
+  });
 
   // ─── The number gate ──────────────────────────────────────────────────────
 

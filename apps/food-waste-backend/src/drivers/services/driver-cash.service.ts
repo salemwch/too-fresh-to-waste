@@ -1,14 +1,31 @@
 import { randomUUID } from 'crypto';
 
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types, isValidObjectId } from 'mongoose';
 
 import { Offer, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { isOnlinePaymentOrder } from '../../orders/utils/completed-and-paid.util';
+import {
+  isLockedAfterAttempt,
+  MAX_FAILED_CODE_ATTEMPTS,
+  recordFailedCodeAttempt,
+} from '../../orders/utils/failed-code-attempt.util';
 import { moveReservedToSold, releaseReservation } from '../../orders/utils/offer-inventory.util';
 import { CommissionService } from '../../payments/services/commission.service';
 import { Payment, PaymentDocument, PaymentStatus } from '../../payments/schemas/payment.schema';
-import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import {
+  Order,
+  OrderDocument,
+  OrderStatus,
+  PaymentStatus as OrderPaymentStatus,
+} from '../../orders/schemas/order.schema';
 import {
   DriverCashHandover,
   DriverCashHandoverDocument,
@@ -126,14 +143,15 @@ export class DriverCashService {
 
   /**
    * Who collects at the door. Stored at creation for new orders
-   * (`paymentControl`); the fallback reads the stored method only for a
+   * (`paymentControl`); the fallback reads how the order was paid only for a
    * delivery created before that field existed, where it is the same record.
+   * An online order is never one a driver collects, so never PAID at the door.
    */
   private deliveryMethod(order: OrderDocument): DeliveryPaymentMethod {
     if (order.paymentControl) {
       return order.paymentControl.collector === 'PAYMENT_GATEWAY' ? 'online' : 'pay_on_delivery';
     }
-    return order.paymentProvider === 'konnect' ? 'online' : 'pay_on_delivery';
+    return isOnlinePaymentOrder(order) ? 'online' : 'pay_on_delivery';
   }
 
   // ─── 1. Merchant pickup: decide, freeze, pay the merchant ─────────────────
@@ -222,31 +240,102 @@ export class DriverCashService {
     return result;
   }
 
-  // ─── 2. Delivery: record what the customer paid ───────────────────────────
+  // ─── 2. Delivery: the customer's code at the door ─────────────────────────
+
+  /** The order as this driver's deliver call may read it; another driver's is null. */
+  private async readOwnDelivery(orderId: string, driverId: string): Promise<OrderDocument | null> {
+    const order = await this.orderModel
+      .findOne({ _id: new Types.ObjectId(orderId), driverId: new Types.ObjectId(driverId) })
+      .select(
+        'status pickupLocked pickupDetails.pickupCode paymentControl paymentProvider paymentDetails.method',
+      )
+      .lean<OrderDocument>();
+    return order;
+  }
+
+  /** This driver's right code on an order already delivered: their own retry. */
+  private static isRepeatedDelivery(order: OrderDocument | null, deliveryCode: string): boolean {
+    return (
+      order?.status === OrderStatus.DELIVERED && order.pickupDetails.pickupCode === deliveryCode
+    );
+  }
 
   /**
-   * OUT_FOR_DELIVERY -> DELIVERED, with the cash the driver confirms. An app
-   * that does not send the amount is accepted for compatibility, but the
-   * record says so (`collectionConfirmedByDriver: false`) and reconciliation
-   * flags it - an assumed collection is not money TFTW has.
+   * The answers before the claim, in the order a caller may learn them: an
+   * order that is not this driver's, or not out for delivery, is "not yours"
+   * (another driver learns nothing, and nothing is counted); a locked order is
+   * DELIVERY_LOCKED; a wrong code counts one attempt (five lock the order,
+   * shared with the pickup code) and is DELIVERY_CODE_INVALID, except the
+   * attempt that reaches the lock, which answers DELIVERY_LOCKED itself.
    */
-  async onDelivered(
+  private async assertDeliveryCode(
+    order: OrderDocument | null,
     orderId: string,
     driverId: string,
-    collectedCash?: number,
-  ): Promise<OrderDocument> {
-    const order = await this.inTransaction(async session => {
+    deliveryCode: string,
+  ): Promise<DeliveryPaymentMethod> {
+    if (order?.status !== OrderStatus.OUT_FOR_DELIVERY) {
+      throw new NotFoundException(appError('DRIVER_ORDER_NOT_YOURS'));
+    }
+    if (order.pickupLocked) {
+      throw new ForbiddenException(appError('DELIVERY_LOCKED'));
+    }
+    // Never logged: the code is what proves the customer received the order.
+    if (order.pickupDetails.pickupCode !== deliveryCode) {
+      const counted = await recordFailedCodeAttempt(this.orderModel, orderId);
+      const tally = counted
+        ? ` (${counted.attempts}/${MAX_FAILED_CODE_ATTEMPTS}${counted.locked ? ', locked' : ''})`
+        : '';
+      this.logger.warn(`Wrong delivery code for order ${orderId} by driver ${driverId}${tally}`);
+      throw isLockedAfterAttempt(counted)
+        ? new ForbiddenException(appError('DELIVERY_LOCKED'))
+        : new BadRequestException(appError('DELIVERY_CODE_INVALID'));
+    }
+    return this.deliveryMethod(order);
+  }
+
+  /**
+   * OUT_FOR_DELIVERY -> DELIVERED, only with the code the customer shows the
+   * driver at the door (owner rule, 2026-11-04). The driver always collects
+   * the full amount due, so the collection is recorded as exactly that,
+   * confirmed; a cash order is PAID in the same order update, as a cash pickup
+   * is in `OrdersService.confirmPickup`.
+   *
+   * Idempotent for this driver with the right code: a lost response or a double
+   * tap gets a success, and everything the delivery does happens once. The
+   * claim's filter holds the code, the lock and the status together, so what
+   * lands after the checks still wins, and a call that loses the claim wrote
+   * nothing and answers for what the order is now.
+   *
+   * @returns true when this call delivered the order, false when it already was.
+   */
+  async onDelivered(orderId: string, driverId: string, deliveryCode: string): Promise<boolean> {
+    const current = await this.readOwnDelivery(orderId, driverId);
+    if (DriverCashService.isRepeatedDelivery(current, deliveryCode)) {
+      return false;
+    }
+    const method = await this.assertDeliveryCode(current, orderId, driverId, deliveryCode);
+
+    const deliveredNow = await this.inTransaction(async session => {
       const delivered = await this.orderModel.findOneAndUpdate(
         {
           _id: new Types.ObjectId(orderId),
           driverId: new Types.ObjectId(driverId),
           status: OrderStatus.OUT_FOR_DELIVERY,
+          'pickupDetails.pickupCode': deliveryCode,
+          pickupLocked: { $ne: true },
         },
-        { $set: { status: OrderStatus.DELIVERED, deliveredAt: new Date() } },
+        {
+          $set: {
+            status: OrderStatus.DELIVERED,
+            deliveredAt: new Date(),
+            ...(method === 'pay_on_delivery' && { paymentStatus: OrderPaymentStatus.PAID }),
+          },
+        },
         { new: true, session },
       );
       if (!delivered) {
-        throw new NotFoundException(appError('DRIVER_ORDER_NOT_YOURS'));
+        return false;
       }
 
       // The sale is complete: what the order reserved is now sold, once -
@@ -261,12 +350,13 @@ export class DriverCashService {
         // Picked up before driver cash existed: nothing to reconcile.
         this.logger.warn(`No driver cash record for delivered order ${orderId}`);
       } else {
-        const confirmed = collectedCash !== undefined;
+        // The full amount due, confirmed: a delivered order is the proof the
+        // customer paid it at the door (0 for an online order).
         let resolved;
         try {
           resolved = recordCollection(
             record.toObject() as DeliveryCashFigures,
-            confirmed ? collectedCash : record.expectedCash,
+            record.expectedCash,
           );
         } catch (error) {
           throw new BadRequestException(appError('DRIVER_CASH_MISMATCH'), { cause: error });
@@ -276,7 +366,7 @@ export class DriverCashService {
           {
             $set: {
               collectedCash: resolved.collectedCash,
-              collectionConfirmedByDriver: confirmed,
+              collectionConfirmedByDriver: true,
               shortfall: resolved.shortfall,
               dueToTftw: resolved.dueToTftw,
               outstandingCash: resolved.outstandingCash,
@@ -296,10 +386,21 @@ export class DriverCashService {
         { session },
       );
 
-      return delivered;
+      return true;
     });
 
-    return order;
+    if (deliveredNow) {
+      return true;
+    }
+
+    // The claim lost: another call delivered it, a lock landed, or it moved on.
+    const now = await this.readOwnDelivery(orderId, driverId);
+    if (DriverCashService.isRepeatedDelivery(now, deliveryCode)) {
+      return false;
+    }
+    throw now?.pickupLocked
+      ? new ForbiddenException(appError('DELIVERY_LOCKED'))
+      : new NotFoundException(appError('DRIVER_ORDER_NOT_YOURS'));
   }
 
   // ─── 3. Failed delivery ───────────────────────────────────────────────────

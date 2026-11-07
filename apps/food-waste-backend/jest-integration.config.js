@@ -20,7 +20,8 @@ module.exports = {
   // Real aggregations over a real replica set; the unit-suite 10s is too tight.
   testTimeout: 60_000,
   coverageThreshold: undefined,
-  // Its own floor: the unit config's would fail every run here. Measured
-  // 2026-10-14: 817 tests in 40 suites. See min-tests-reporter.js.
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 944 }]],
+  // Its own floor: the unit config's would fail every run here. Counted
+  // 2026-11-04: 4071 tests in 163 suites, none skipped by design. See
+  // min-tests-reporter.js.
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 4071 }]],
 };

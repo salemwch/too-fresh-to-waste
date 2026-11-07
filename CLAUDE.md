@@ -174,6 +174,13 @@ working habits that keep it there:
 | Web UI change            | `pnpm --filter @foodwaste/web check:design`                              |
 | Web import or dependency | `pnpm --filter @foodwaste/web check:bundle` (~4 min, per-route JS)       |
 | Mobile UI change         | `pnpm --filter @foodwaste/mobile test` (422 style snapshots)             |
+| Any web release          | `pnpm --filter @foodwaste/web test:visual` by hand (see below)           |
+
+**Real-browser tests are a manual release gate.** Nothing runs `test:visual`
+automatically (neither pre-push nor any CI workflow), so it is run by hand
+before every web release until CI runs it. It builds and starts the production
+app itself. It covers Back / Forward over a dirty form (Chromium only,
+`DESIGN.md` §19-E52) and the dialog layout in Arabic.
 
 `check:ts` covers `scripts/` as well as `src/` and `test/`.
 

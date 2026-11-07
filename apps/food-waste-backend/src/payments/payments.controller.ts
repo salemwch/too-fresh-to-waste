@@ -165,16 +165,18 @@ export class PaymentController {
   @ApiResponse({ status: 403, description: 'Not your establishment' })
   @Get('my-commission/:establishmentId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MERCHANT)
+  // A location manager reads their assigned point's (owner decision
+  // 2026-11-05: they see their point's money, they do not pay).
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async getMyCommission(
     @Request() req: AuthenticatedRequest,
     @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    const data = await this.merchantCommissionService.getStatement(
+    const data = await this.merchantCommissionService.getStatementFor(
+      req.user,
       establishmentId,
-      req.user.userId,
       parseStatementDate(from),
       parseStatementDate(to),
     );
@@ -198,15 +200,16 @@ export class PaymentController {
   @ApiResponse({ status: 200, description: 'Commission statement retrieved' })
   @Get('my-commission')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MERCHANT)
+  // A location manager: their assigned point's, the only location they have.
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async getMyCommissionAllLocations(
     @Request() req: AuthenticatedRequest,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    const data = await this.merchantCommissionService.getStatement(
+    const data = await this.merchantCommissionService.getStatementFor(
+      req.user,
       undefined,
-      req.user.userId,
       parseStatementDate(from),
       parseStatementDate(to),
     );
@@ -231,14 +234,25 @@ export class PaymentController {
   })
   @ApiResponse({ status: 200, description: 'Wallet balance retrieved successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized - Merchant access required' })
+  @ApiResponse({
+    status: 403,
+    description: 'A location manager naming another point, or with none',
+  })
   @Get('my-wallet')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.MERCHANT)
+  // A location manager reads their assigned point's wallet; naming another
+  // point, or having none, is refused (403).
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async getMyWallet(
     @Request() req: AuthenticatedRequest,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
-    const wallet = await this.paymentService.getMyWallet(req.user.userId, establishmentId);
+    const wallet =
+      req.user.role === UserRole.LOCATION_MANAGER
+        ? await this.paymentService.getEstablishmentWallet(
+            await this.merchantCommissionService.managerPoint(req.user, establishmentId),
+          )
+        : await this.paymentService.getMyWallet(req.user.userId, establishmentId);
 
     return {
       statusCode: HttpStatus.OK,
@@ -350,7 +364,12 @@ export class PaymentController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id')
   async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const payment = await this.paymentService.findById(id, req.user.userId, req.user.role);
+    const payment = await this.paymentService.findById(
+      id,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
 
     return {
       statusCode: HttpStatus.OK,

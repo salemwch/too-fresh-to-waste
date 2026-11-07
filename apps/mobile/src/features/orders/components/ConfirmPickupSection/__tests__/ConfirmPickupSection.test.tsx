@@ -42,7 +42,9 @@ jest.mock('@/design-system/components/atoms', () => {
   };
 });
 
+import ar from '@/i18n/locales/ar.json';
 import en from '@/i18n/locales/en.json';
+import fr from '@/i18n/locales/fr.json';
 
 import { ConfirmPickupSection } from '../ConfirmPickupSection';
 
@@ -57,12 +59,17 @@ const defaults = {
   errorCode: null,
   isConfirmed: false,
   isExpired: false,
+  isLocked: false,
+  isDelivery: false,
 };
 
 const setup = (over: Partial<React.ComponentProps<typeof ConfirmPickupSection>> = {}) =>
   render(<ConfirmPickupSection {...defaults} {...over} />);
 
-const VALID_CODE = '123456';
+/** A new order's code: four digits. */
+const VALID_CODE = '0427';
+/** An order placed before the change keeps its six-digit code. */
+const OLD_ORDER_CODE = '123456';
 
 /** The input, found by its accessibility label. */
 const inputOf = (r: ReturnType<typeof setup>) =>
@@ -101,6 +108,78 @@ describe('ConfirmPickupSection', () => {
     it('shows the input in the default state', () => {
       expect(setup().getByTestId('confirm-button')).toBeTruthy();
     });
+
+    /*
+     * Every combination of the three flags, written out by hand: which one
+     * state shows, and whether the field is offered at all. Confirmed outranks
+     * everything; a dead order is expired before it is locked; only an open,
+     * unlocked order takes a code.
+     */
+    describe.each([
+      [{ isConfirmed: false, isExpired: false, isLocked: false }, 'input'],
+      [{ isConfirmed: false, isExpired: false, isLocked: true }, 'locked'],
+      [{ isConfirmed: false, isExpired: true, isLocked: false }, 'expired'],
+      [{ isConfirmed: false, isExpired: true, isLocked: true }, 'expired'],
+      [{ isConfirmed: true, isExpired: false, isLocked: false }, 'confirmed'],
+      [{ isConfirmed: true, isExpired: false, isLocked: true }, 'confirmed'],
+      [{ isConfirmed: true, isExpired: true, isLocked: false }, 'confirmed'],
+      [{ isConfirmed: true, isExpired: true, isLocked: true }, 'confirmed'],
+    ] as const)('%j', (flags, state) => {
+      it(`shows ${state}`, () => {
+        const r = setup(flags);
+
+        expect(r.queryByTestId('confirm-button') !== null).toBe(state === 'input');
+        expect(r.queryByText(L['codeLockedTitle'] as string) !== null).toBe(state === 'locked');
+        expect(r.queryByText(L['orderExpired'] as string) !== null).toBe(state === 'expired');
+        expect(r.queryByText(L['pickupConfirmed'] as string) !== null).toBe(state === 'confirmed');
+      });
+    });
+  });
+
+  // No field, no button, and the way out: the shop can unlock it at the counter.
+  describe('a locked order', () => {
+    it.each([
+      ['en', en],
+      ['fr', fr],
+      ['ar', ar],
+    ] as const)('says who can unlock it, with the copy for %s', (_locale, bundle) => {
+      expect(bundle.orders.codeLockedTitle).toEqual(expect.any(String));
+      expect(bundle.orders.codeLockedPickupBody).toEqual(expect.any(String));
+    });
+
+    it('offers no field to type into', () => {
+      const r = setup({ isLocked: true });
+
+      expect(r.queryByLabelText(L['a11yPickupCodeInput'] as string)).toBeNull();
+      expect(r.getByText(L['codeLockedPickupBody'] as string)).toBeTruthy();
+    });
+  });
+
+  // The expired card must speak of the order it is on. Nobody picks up a
+  // delivery, so "pickup window" and "pickup code" are wrong there.
+  describe('the expired copy', () => {
+    it('speaks of the pickup on a pickup order', () => {
+      const r = setup({ isExpired: true, isDelivery: false });
+
+      expect(r.getByText(L['orderExpiredMessage'] as string)).toBeTruthy();
+      expect(r.queryByText(L['orderExpiredDeliveryMessage'] as string)).toBeNull();
+    });
+
+    it('speaks of the delivery on a delivery order', () => {
+      const r = setup({ isExpired: true, isDelivery: true });
+
+      expect(r.getByText(L['orderExpiredDeliveryMessage'] as string)).toBeTruthy();
+      expect(r.queryByText(L['orderExpiredMessage'] as string)).toBeNull();
+    });
+
+    it.each([
+      ['en', en, /pickup/iu],
+      ['fr', fr, /retrait/iu],
+      ['ar', ar, /الاستلام/u],
+    ] as const)('never names the pickup on a delivery, in %s', (_locale, bundle, pickupWord) => {
+      expect(bundle.orders.orderExpiredDeliveryMessage).toEqual(expect.any(String));
+      expect(bundle.orders.orderExpiredDeliveryMessage).not.toMatch(pickupWord);
+    });
   });
 
   describe('the submit gate', () => {
@@ -108,18 +187,34 @@ describe('ConfirmPickupSection', () => {
       expect(isDisabled(setup())).toBe(true);
     });
 
-    it.each(['1', '12345'])('is disabled for the short code %p', code => {
+    // Five digits is neither a new code nor an old one.
+    it.each(['1', '123', '12345'])('is disabled for the incomplete code %p', code => {
       const r = setup();
       fireEvent.changeText(inputOf(r), code);
 
       expect(isDisabled(r)).toBe(true);
     });
 
-    it('is enabled at exactly six digits', () => {
+    it.each([
+      ['four digits (a new order)', VALID_CODE],
+      ['six digits (an order placed before the change)', OLD_ORDER_CODE],
+    ])('is enabled at %s', (_label, code) => {
       const r = setup();
-      fireEvent.changeText(inputOf(r), VALID_CODE);
+      fireEvent.changeText(inputOf(r), code);
 
       expect(isDisabled(r)).toBe(false);
+    });
+
+    // An Arabic keyboard types its own digits; the server reads ASCII.
+    it('submits a code typed in Arabic-Indic digits as ASCII', () => {
+      const onConfirm = jest.fn();
+      const r = setup({ onConfirm });
+
+      fireEvent.changeText(inputOf(r), '٠٤٢٧');
+      expect(inputOf(r).props['value']).toBe('0427');
+      fireEvent.press(r.getByTestId('confirm-button'));
+
+      expect(onConfirm).toHaveBeenCalledWith('0427');
     });
 
     // Otherwise a double tap sends the same code twice.
@@ -152,8 +247,25 @@ describe('ConfirmPickupSection', () => {
   });
 
   describe('the input itself', () => {
-    it('caps entry at six characters', () => {
-      expect(inputOf(setup()).props['maxLength']).toBe(6);
+    // The cap lives in `toHandoverCodeInput`, after normalising. A native
+    // maxLength cuts the raw text first, so "١٢٣ ٤٥٦" (seven characters, six
+    // digits) would lose its last digit before the app ever saw it.
+    it('has no raw character cap on the field', () => {
+      expect(inputOf(setup()).props['maxLength']).toBeUndefined();
+    });
+
+    it.each([
+      ['١٢٣ ٤٥٦', '123456', false],
+      ['12 34 56', '123456', false],
+      ['٠٤ ٢٧', '0427', false],
+      ['1234567', '123456', false],
+      ['12 34 5', '12345', true],
+    ])('a paste of %p keeps %p', (pasted, kept, disabled) => {
+      const r = setup();
+      fireEvent.changeText(inputOf(r), pasted);
+
+      expect(inputOf(r).props['value']).toBe(kept);
+      expect(isDisabled(r)).toBe(disabled);
     });
 
     it('asks for the numeric keyboard', () => {
@@ -224,5 +336,29 @@ describe('ConfirmPickupSection', () => {
 
   it('shows the whole code: no Android padding clips it, and the box grows with the font', () => {
     expectUnclippedCodeField(inputOf(setup()), { growsWithFont: true });
+  });
+});
+
+/*
+ * New codes are four digits. Copy that still asked for six would send a
+ * customer looking for two digits the merchant does not have.
+ */
+describe.each([
+  ['en', en],
+  ['fr', fr],
+  ['ar', ar],
+] as const)('the code copy says four digits (%s)', (_locale, bundle) => {
+  const orders = bundle.orders as Record<string, string>;
+
+  it.each(['confirmPickupHint', 'pickupCodeHintModal', 'a11yPickupCodeHint'])('%s', key => {
+    expect(orders[key]).toMatch(/4/u);
+    expect(orders[key]).not.toMatch(/6/u);
+  });
+
+  it.each([
+    ['pickupCodePlaceholder', '•'],
+    ['codePlaceholderDashes', '-'],
+  ])('%s holds four places', (key, mark) => {
+    expect((orders[key] ?? '').split(mark).length - 1).toBe(4);
   });
 });

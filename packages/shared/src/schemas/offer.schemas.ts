@@ -100,9 +100,15 @@ export type CreateOfferInput = z.infer<typeof CreateOfferSchema>;
 // Update Offer (all fields optional + status)
 // ============================================================================
 
-export const UpdateOfferSchema = CreateOfferSchema.partial().extend({
-  status: z.nativeEnum(OfferStatus).optional(),
-});
+/**
+ * An offer stays at the point it was created at: `establishmentId` is not an
+ * update field (the backend's UpdateOfferDto refuses it with 400).
+ */
+export const UpdateOfferSchema = CreateOfferSchema.omit({ establishmentId: true })
+  .partial()
+  .extend({
+    status: z.nativeEnum(OfferStatus).optional(),
+  });
 
 export type UpdateOfferInput = z.infer<typeof UpdateOfferSchema>;
 

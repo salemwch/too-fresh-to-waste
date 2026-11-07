@@ -14,6 +14,7 @@ import { KonnectOrderService } from '../services/konnect-order.service';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 
 import { PaymentExpiryTask } from './payment-expiry.task';
+import { CacheService } from '../../common/services/cache.service';
 import { UnpaidOrderService } from '../services/unpaid-order.service';
 
 import type { TestingModule } from '@nestjs/testing';
@@ -91,6 +92,7 @@ describe('PaymentExpiryTask', () => {
         { provide: getModelToken(PaymentAttempt.name), useValue: attemptModel },
         { provide: KonnectService, useValue: konnectService },
         { provide: KonnectOrderService, useValue: konnectOrderService },
+        { provide: CacheService, useValue: { delByPrefix: jest.fn().mockResolvedValue(0) } },
         { provide: SentryService, useValue: { captureMessage: jest.fn() } },
         // The real close: claim, attempts, stock release (on the mocks above).
         UnpaidOrderService,

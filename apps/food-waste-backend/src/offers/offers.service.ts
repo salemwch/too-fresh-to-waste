@@ -29,6 +29,7 @@ import { RegexSecurityUtil, type WordCondition } from '../common/utils/regex-sec
 import { TimezoneUtil } from '../common/utils/timezone.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
+import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
   EstablishmentDocument,
@@ -165,6 +166,9 @@ interface ZonePricingStats {
   totalMerchants: number;
   scope: PricingZoneScope;
 }
+
+/** The one point pricing suggestions are about, for a location manager. */
+type PricingEstablishment = Pick<EstablishmentDocument, '_id' | 'address' | 'type'>;
 /**
  * Base offer properties required by presenter (minimum interface)
  * Ensures type safety while allowing flexibility for different query types
@@ -757,7 +761,7 @@ export class OffersService {
     userRole?: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    await this.validateEstablishmentOwnerOnly(
+    const establishment = await this.validateEstablishmentOwnerOnly(
       createOfferDto.establishmentId,
       merchantId,
       userRole,
@@ -792,7 +796,9 @@ export class OffersService {
       ...createOfferDto,
       pricing: validatedPricing,
       establishmentId: new Types.ObjectId(createOfferDto.establishmentId),
-      merchantId: new Types.ObjectId(merchantId),
+      // The establishment's owner, also when their location manager creates
+      // it: the owner's pricing history and the offer page read `merchantId`.
+      merchantId: establishment.ownerId,
       availableFrom,
       availableUntil,
       // Explicit override — must come AFTER the spread so the merchant's
@@ -4180,12 +4186,40 @@ export class OffersService {
     return Math.round(value * 10) / 10;
   }
 
-  async getPricingSuggestions(merchantId: string): Promise<PricingSuggestions> {
+  /**
+   * Pricing suggestions for the points the caller works on: a merchant's own
+   * history across their establishments; a location manager's, their
+   * assigned point only, compared with the peers of that point (the owner's
+   * other points are the same merchant, so never peers). A manager with no
+   * assignment is refused; one whose point is gone gets its 404.
+   */
+  async pricingSuggestionsFor(actor: OfferViewer): Promise<PricingSuggestions> {
+    if (actor.role !== UserRole.LOCATION_MANAGER) {
+      const own = await this.getPricingSuggestions(actor.userId);
+      return own;
+    }
+    const scope = await resolveEstablishmentScope(
+      this.establishmentsService.establishmentModel,
+      actor,
+    );
+    const [assigned] = scope ?? [];
+    if (assigned === undefined) {
+      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+    }
+    const establishment = await this.establishmentsService.findById(assigned);
+    const forPoint = await this.getPricingSuggestions(String(establishment.ownerId), establishment);
+    return forPoint;
+  }
+
+  async getPricingSuggestions(
+    merchantId: string,
+    establishment?: PricingEstablishment,
+  ): Promise<PricingSuggestions> {
     const merchantOid = new Types.ObjectId(merchantId);
 
     const [merchantStats, zoneStats] = await Promise.all([
-      this.getMerchantPricingStats(merchantOid),
-      this.getZonePricingStats(merchantOid),
+      this.getMerchantPricingStats(merchantOid, establishment?._id),
+      this.getZonePricingStats(merchantOid, establishment),
     ]);
 
     const insights = this.buildPricingInsights(merchantStats, zoneStats);
@@ -4335,6 +4369,7 @@ export class OffersService {
 
   private async getMerchantPricingStats(
     merchantOid: Types.ObjectId,
+    establishmentOid?: Types.ObjectId,
   ): Promise<MerchantPricingStats> {
     const since = OffersService.pricingWindowStart();
 
@@ -4342,7 +4377,10 @@ export class OffersService {
     const pipeline: PipelineStage[] = [
       {
         $match: {
-          merchantId: merchantOid,
+          // One point: every offer of that point, whoever created it.
+          ...(establishmentOid
+            ? { establishmentId: establishmentOid }
+            : { merchantId: merchantOid }),
           createdAt: { $gte: since },
           status: { $in: OffersService.PRICING_PUBLISHED_STATUSES },
         },
@@ -4473,9 +4511,13 @@ export class OffersService {
    * is too thin to mean anything, and report which of the two happened so the
    * UI can say so instead of presenting a number with no provenance.
    */
-  private async getZonePricingStats(merchantOid: Types.ObjectId): Promise<ZonePricingStats> {
-    const estResult = await this.establishmentsService.findByOwnerId(merchantOid.toString());
-    const establishment = estResult?.establishments?.[0];
+  private async getZonePricingStats(
+    merchantOid: Types.ObjectId,
+    point?: PricingEstablishment,
+  ): Promise<ZonePricingStats> {
+    const establishment =
+      point ??
+      (await this.establishmentsService.findByOwnerId(merchantOid.toString()))?.establishments?.[0];
     const city = establishment?.address?.city;
     const type = establishment?.type;
 
@@ -4510,7 +4552,13 @@ export class OffersService {
   ): Promise<Omit<ZonePricingStats, 'scope'>> {
     const since = OffersService.pricingWindowStart();
 
-    const establishmentMatch: Record<string, unknown> = { 'est.address.city': city };
+    // The owner's other points are the owner, not peers: matched by the point's
+    // owner, so an offer a location manager created before offers were stored
+    // under the owner (merchantId = the manager) stays out too.
+    const establishmentMatch: Record<string, unknown> = {
+      'est.address.city': city,
+      'est.ownerId': { $ne: merchantOid },
+    };
     if (type) {
       establishmentMatch['est.type'] = type;
     }
@@ -4531,7 +4579,7 @@ export class OffersService {
           localField: 'establishmentId',
           foreignField: '_id',
           as: 'est',
-          pipeline: [{ $project: { 'address.city': 1, type: 1 } }],
+          pipeline: [{ $project: { 'address.city': 1, type: 1, ownerId: 1 } }],
         },
       },
       { $unwind: { path: '$est', preserveNullAndEmptyArrays: false } },
@@ -4559,7 +4607,8 @@ export class OffersService {
               ],
             },
           },
-          merchants: { $addToSet: '$merchantId' },
+          // A company counts once, however many of its points or managers posted.
+          merchants: { $addToSet: '$est.ownerId' },
         },
       },
       {

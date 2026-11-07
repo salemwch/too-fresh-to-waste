@@ -59,5 +59,5 @@ module.exports = {
    * change that removes tests on purpose. See
    * packages/jest-config/min-tests-reporter.js.
    */
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 5017 }]],
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 5383 }]],
 };

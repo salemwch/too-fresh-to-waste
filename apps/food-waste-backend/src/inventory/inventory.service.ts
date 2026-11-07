@@ -1,10 +1,11 @@
+import { UserRole } from '@foodwaste/shared';
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
-import { Model, Types, PipelineStage, FlattenMaps } from 'mongoose';
+import { Model, Types, PipelineStage, FlattenMaps, type ClientSession } from 'mongoose';
 
 import {
   CreateInventoryItemDto,
@@ -12,6 +13,7 @@ import {
   ReserveStockDto,
   ReleaseStockDto,
   BulkUpdateStockDto,
+  ConfirmSaleDto,
   InventoryFiltersDto,
 } from './dto/inventory.dto';
 import {
@@ -24,6 +26,24 @@ import {
 } from './schemas/inventory-item.schema';
 
 import { appError } from '../common/errors';
+import { refIdOf } from '../common/utils/mongo.utils';
+import { Offer, type OfferDocument } from '../offers/schemas/offer.schema';
+import { Order, type OrderDocument } from '../orders/schemas/order.schema';
+import {
+  Establishment,
+  type EstablishmentDocument,
+} from '../establishments/schemas/establishment.schema';
+import {
+  assertInEstablishmentScope,
+  establishmentScopeMatch,
+  resolveRequiredEstablishmentScope,
+  type EstablishmentScope,
+  type EstablishmentScopeCaller,
+} from '../establishments/utils/establishment-scope.util';
+
+/** Who is asking: the fields of `req.user` that decide whose stock they run. */
+export type InventoryCaller = EstablishmentScopeCaller;
+
 interface InventoryAnalyticsResult extends Record<string, unknown> {
   totalItems: number;
   totalStock: number;
@@ -47,12 +67,94 @@ export class InventoryService {
   constructor(
     @InjectModel(InventoryItem.name) private readonly inventoryModel: Model<InventoryItemDocument>,
     private readonly cronLock: CronLockService,
+    @InjectModel(Establishment.name)
+    private readonly establishmentModel: Model<EstablishmentDocument>,
+    @InjectModel(Offer.name) private readonly offerModel: Model<OfferDocument>,
+    @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
   ) {}
+
+  /**
+   * The establishments whose stock the caller runs (`resolveEstablishmentScope`):
+   * an administrator every one, a merchant the ones they own, a location
+   * manager the one they are assigned to. A manager with no assignment, and
+   * a request naming an establishment outside the scope, get a 403
+   * (`resolveRequiredEstablishmentScope`), never an empty or replaced answer.
+   */
+  private async stockScope(
+    caller: InventoryCaller,
+    requestedEstablishmentId?: string,
+  ): Promise<EstablishmentScope> {
+    const scope = await resolveRequiredEstablishmentScope(
+      this.establishmentModel,
+      caller,
+      requestedEstablishmentId,
+    );
+    return scope;
+  }
+
+  /** The item, once the caller is known to run its establishment's stock (else 403). */
+  private async itemInScope(id: string, caller: InventoryCaller): Promise<InventoryItemDocument> {
+    const item = await this.getInventoryItemRaw(id);
+    assertInEstablishmentScope(await this.stockScope(caller), item.establishmentId);
+    return item;
+  }
+
+  /**
+   * An item is stock of a real establishment (404) for one of that
+   * establishment's own offers: an unknown offer is 404, an offer of another
+   * point 400. Checked before anything is written.
+   */
+  private async assertOfferOfEstablishment(
+    offerId: string,
+    establishmentId: string,
+  ): Promise<void> {
+    const [establishment, offer] = await Promise.all([
+      this.establishmentModel.exists({ _id: new Types.ObjectId(establishmentId) }).exec(),
+      this.offerModel
+        .findById(new Types.ObjectId(offerId))
+        .select('establishmentId')
+        .lean<{ establishmentId?: Types.ObjectId }>()
+        .exec(),
+    ]);
+    if (!establishment) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    if (refIdOf(offer.establishmentId) !== String(establishment._id)) {
+      throw new BadRequestException(appError('OFFER_NOT_YOURS'));
+    }
+  }
+
+  /**
+   * A sale is confirmed for an order of the item's own establishment: an
+   * unknown order is 404, an order of another point 400.
+   */
+  private async assertOrderOfEstablishment(
+    orderId: string,
+    establishmentId: Types.ObjectId,
+  ): Promise<void> {
+    const order = await this.orderModel
+      .findById(new Types.ObjectId(orderId))
+      .select('establishmentId')
+      .lean<{ establishmentId?: Types.ObjectId }>()
+      .exec();
+    if (!order) {
+      throw new NotFoundException(appError('ORDER_NOT_FOUND'));
+    }
+    if (refIdOf(order.establishmentId) !== String(establishmentId)) {
+      throw new BadRequestException(appError('ORDER_NOT_YOURS'));
+    }
+  }
 
   async createInventoryItem(
     createDto: CreateInventoryItemDto,
-    userId?: string,
+    caller: InventoryCaller,
   ): Promise<InventoryItemDocument> {
+    assertInEstablishmentScope(await this.stockScope(caller), createDto.establishmentId);
+    await this.assertOfferOfEstablishment(createDto.offerId, createDto.establishmentId);
+    const { userId } = caller;
     try {
       const inventoryItem = new this.inventoryModel({
         ...createDto,
@@ -87,18 +189,19 @@ export class InventoryService {
     }
   }
 
-  async getInventoryItems(filters: InventoryFiltersDto): Promise<{
+  async getInventoryItems(
+    filters: InventoryFiltersDto,
+    caller: InventoryCaller,
+  ): Promise<{
     items: InventoryItemLean[];
     total: number;
     page: number;
     totalPages: number;
   }> {
+    // Naming an establishment outside the caller's is refused, never replaced.
+    const scope = await this.stockScope(caller, filters.establishmentId);
     try {
-      const matchConditions: Record<string, unknown> = {};
-
-      if (filters.establishmentId) {
-        matchConditions['establishmentId'] = new Types.ObjectId(filters.establishmentId);
-      }
+      const matchConditions: Record<string, unknown> = { ...establishmentScopeMatch(scope) };
 
       if (filters.status !== undefined) {
         matchConditions['status'] = filters.status;
@@ -165,16 +268,24 @@ export class InventoryService {
   /**
    * Get inventory item with populated offer/establishment (for API responses).
    */
-  async getInventoryItem(id: string): Promise<InventoryItemLean> {
+  async getInventoryItem(id: string, caller: InventoryCaller): Promise<InventoryItemLean> {
     const result = await this.findByIdWithLookups(id);
+    // `establishmentId` is the looked-up establishment here; refIdOf reads its _id.
+    assertInEstablishmentScope(await this.stockScope(caller), result.establishmentId);
     return result;
   }
 
   /**
    * Internal: get raw document for mutation validation (no joins needed).
    */
-  private async getInventoryItemRaw(id: string): Promise<InventoryItemDocument> {
-    const item = await this.inventoryModel.findById(id).exec();
+  private async getInventoryItemRaw(
+    id: string,
+    session?: ClientSession,
+  ): Promise<InventoryItemDocument> {
+    const item = await this.inventoryModel
+      .findById(id)
+      .session(session ?? null)
+      .exec();
 
     if (!item) {
       throw new NotFoundException(appError('INVENTORY_ITEM_NOT_FOUND'));
@@ -186,10 +297,26 @@ export class InventoryService {
   async updateStock(
     id: string,
     updateDto: StockUpdateDto,
-    userId?: string,
+    caller: InventoryCaller,
   ): Promise<InventoryItemLean> {
+    await this.itemInScope(id, caller);
+    await this.writeStock(id, updateDto, caller.userId);
+    const result = await this.findByIdWithLookups(id);
+    return result;
+  }
+
+  /**
+   * The stock move itself, for a caller already known to run this item's
+   * stock; inside `session`'s transaction when one is given.
+   */
+  private async writeStock(
+    id: string,
+    updateDto: StockUpdateDto,
+    userId: string,
+    session?: ClientSession,
+  ): Promise<void> {
     try {
-      const item = await this.getInventoryItemRaw(id);
+      const item = await this.getInventoryItemRaw(id, session);
       const previousQuantity = item.currentStock;
       const newQuantity = Math.max(0, previousQuantity + updateDto.quantity);
 
@@ -214,17 +341,16 @@ export class InventoryService {
           },
           $push: { stockHistory: stockMovement },
         },
-        { new: true },
+        { new: true, session: session ?? null },
       );
 
       if (!mutatedItem) {
         throw new NotFoundException(appError('INVENTORY_ITEM_NOT_FOUND'));
       }
 
-      await this.checkAndCreateAlerts(mutatedItem);
+      await this.checkAndCreateAlerts(mutatedItem, undefined, session);
 
       this.logger.log(`Stock updated for item ${id}: ${previousQuantity} -> ${newQuantity}`);
-      return this.findByIdWithLookups(id);
     } catch (error) {
       this.logger.error(
         `Error updating stock: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -237,10 +363,16 @@ export class InventoryService {
   async reserveStock(
     id: string,
     reserveDto: ReserveStockDto,
-    userId?: string,
+    caller: InventoryCaller,
   ): Promise<InventoryItemLean> {
+    const { userId } = caller;
     try {
-      const item = await this.getInventoryItemRaw(id);
+      // A consumer is not scoped to an establishment here, as before; the
+      // shop side (merchant, location manager, admin) is.
+      const item =
+        caller.role === UserRole.CONSUMER
+          ? await this.getInventoryItemRaw(id)
+          : await this.itemInScope(id, caller);
 
       if (item.availableStock < reserveDto.quantity) {
         throw new BadRequestException(appError('STOCK_INSUFFICIENT'));
@@ -281,10 +413,11 @@ export class InventoryService {
   async releaseStock(
     id: string,
     releaseDto: ReleaseStockDto,
-    userId?: string,
+    caller: InventoryCaller,
   ): Promise<InventoryItemLean> {
+    const { userId } = caller;
     try {
-      const item = await this.getInventoryItemRaw(id);
+      const item = await this.itemInScope(id, caller);
       const normalizedReleaseNotes = releaseDto.notes?.trim();
 
       if (item.reservedStock < releaseDto.quantity) {
@@ -327,12 +460,14 @@ export class InventoryService {
 
   async confirmSale(
     id: string,
-    quantity: number,
-    orderId: string,
-    userId?: string,
+    confirmDto: ConfirmSaleDto,
+    caller: InventoryCaller,
   ): Promise<InventoryItemLean> {
+    const { userId } = caller;
+    const { quantity, orderId } = confirmDto;
     try {
-      const item = await this.getInventoryItemRaw(id);
+      const item = await this.itemInScope(id, caller);
+      await this.assertOrderOfEstablishment(orderId, item.establishmentId);
 
       if (item.reservedStock < quantity) {
         throw new BadRequestException(appError('STOCK_RESERVATION_INVALID'));
@@ -383,42 +518,63 @@ export class InventoryService {
     }
   }
 
+  /**
+   * All or nothing: every item is checked, then written, in one transaction.
+   * One the caller does not run (403), an unknown id (404), or an item that
+   * vanishes between the check and its write (404 on the retry) refuses the
+   * whole list, and nothing of it is written.
+   */
   async bulkUpdateStock(
     bulkUpdateDto: BulkUpdateStockDto,
-    userId?: string,
+    caller: InventoryCaller,
   ): Promise<InventoryItemLean[]> {
+    const scope = await this.stockScope(caller);
+    // An ObjectId prints as lowercase hex: an existing item named in
+    // uppercase is the same item, and must be found as one.
+    const itemIds = bulkUpdateDto.inventoryItemIds.map(id => id.toLowerCase());
+    const move: StockUpdateDto = {
+      quantity: bulkUpdateDto.quantity,
+      reason: bulkUpdateDto.reason,
+      notes: bulkUpdateDto.notes,
+    };
+    const session = await this.inventoryModel.db.startSession();
     try {
-      const results: InventoryItemLean[] = [];
-
-      for (const itemId of bulkUpdateDto.inventoryItemIds) {
-        const updated = await this.updateStock(
-          itemId,
-          {
-            quantity: bulkUpdateDto.quantity,
-            reason: bulkUpdateDto.reason,
-            notes: bulkUpdateDto.notes,
-          },
-          userId,
+      await session.withTransaction(async () => {
+        const found = await this.inventoryModel
+          .find({ _id: { $in: itemIds.map(id => new Types.ObjectId(id)) } })
+          .select('establishmentId')
+          .session(session)
+          .lean<Array<{ _id: Types.ObjectId; establishmentId: Types.ObjectId }>>()
+          .exec();
+        const establishmentOf = new Map(
+          found.map(item => [String(item._id), item.establishmentId]),
         );
-        results.push(updated);
-      }
-
-      this.logger.log(`Bulk update completed for ${results.length} items`);
-      return results;
-    } catch (error) {
-      this.logger.error(
-        `Error in bulk update: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
+        for (const itemId of itemIds) {
+          if (!establishmentOf.has(itemId)) {
+            throw new NotFoundException(appError('INVENTORY_ITEM_NOT_FOUND'));
+          }
+          assertInEstablishmentScope(scope, establishmentOf.get(itemId));
+        }
+        for (const itemId of itemIds) {
+          await this.writeStock(itemId, move, caller.userId, session);
+        }
+      });
+    } finally {
+      await session.endSession();
     }
+
+    const results = await this.findManyWithLookups(itemIds);
+    this.logger.log(`Bulk update completed for ${results.length} items`);
+    return results;
   }
 
-  async getInventoryAnalytics(establishmentId?: string): Promise<Record<string, unknown>> {
+  async getInventoryAnalytics(
+    caller: InventoryCaller,
+    establishmentId?: string,
+  ): Promise<Record<string, unknown>> {
+    const scope = await this.stockScope(caller, establishmentId);
     try {
-      const matchStage = establishmentId
-        ? { $match: { establishmentId: new Types.ObjectId(establishmentId) } }
-        : { $match: {} };
+      const matchStage = { $match: establishmentScopeMatch(scope) };
 
       const analytics = await this.inventoryModel.aggregate<InventoryAnalyticsResult>([
         matchStage,
@@ -612,9 +768,27 @@ export class InventoryService {
     return item;
   }
 
+  /**
+   * `findByIdWithLookups` for a list, in one aggregate: the items in the
+   * order of `ids` (lowercase hex), one entry per id as given.
+   */
+  private async findManyWithLookups(ids: readonly string[]): Promise<InventoryItemLean[]> {
+    const items = await this.inventoryModel.aggregate<InventoryItemLean>([
+      { $match: { _id: { $in: ids.map(id => new Types.ObjectId(id)) } } },
+      ...this.getOfferLookupStages(),
+      ...this.getEstablishmentLookupStages(),
+    ]);
+    const byId = new Map(items.map(item => [String(item._id), item]));
+    return ids.flatMap(id => {
+      const item = byId.get(id);
+      return item ? [item] : [];
+    });
+  }
+
   private async checkAndCreateAlerts(
     item: InventoryItemDocument,
     alertType?: string,
+    session?: ClientSession,
   ): Promise<void> {
     const alerts: StockAlert[] = [];
 
@@ -655,9 +829,11 @@ export class InventoryService {
     }
 
     if (alerts.length > 0) {
-      await this.inventoryModel.findByIdAndUpdate(item._id, {
-        $push: { alerts: { $each: alerts } },
-      });
+      await this.inventoryModel.findByIdAndUpdate(
+        item._id,
+        { $push: { alerts: { $each: alerts } } },
+        { session: session ?? null },
+      );
     }
   }
 }

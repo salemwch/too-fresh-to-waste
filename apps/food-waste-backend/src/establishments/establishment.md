@@ -283,23 +283,23 @@ endpoints require `RolesGuard`.
 
 ### Endpoint Summary
 
-| Method | Endpoint                                     | Roles           | Description                         |
-| ------ | -------------------------------------------- | --------------- | ----------------------------------- |
-| POST   | `/establishments`                            | MERCHANT        | Create new establishment            |
-| GET    | `/establishments`                            | Public          | List all establishments (paginated) |
-| GET    | `/establishments/my-establishment`           | MERCHANT        | Get merchant's establishments       |
-| GET    | `/establishments/nearby`                     | Public          | Geolocation-based search            |
-| GET    | `/establishments/pending`                    | ADMIN           | Pending approval queue              |
-| GET    | `/establishments/:id`                        | Public          | Get establishment details           |
-| GET    | `/establishments/:id/stats`                  | OWNER, ADMIN    | Get establishment statistics        |
-| PATCH  | `/establishments/:id`                        | OWNER, ADMIN    | Update establishment                |
-| PATCH  | `/establishments/:id/status`                 | ADMIN           | Update approval status              |
-| PATCH  | `/establishments/:id/verify`                 | ADMIN           | Approve establishment               |
-| PATCH  | `/establishments/:id/reject`                 | ADMIN           | Reject establishment                |
-| POST   | `/establishments/:id/documents`              | MERCHANT, ADMIN | Upload legal document               |
-| PATCH  | `/establishments/:id/documents/:type/verify` | ADMIN           | Verify document                     |
-| DELETE | `/establishments/:id/documents/:type`        | OWNER, ADMIN    | Delete document                     |
-| DELETE | `/establishments/:id`                        | OWNER, ADMIN    | Soft delete establishment           |
+| Method | Endpoint                                     | Roles                | Description                         |
+| ------ | -------------------------------------------- | -------------------- | ----------------------------------- |
+| POST   | `/establishments`                            | MERCHANT             | Create new establishment            |
+| GET    | `/establishments`                            | Public               | List all establishments (paginated) |
+| GET    | `/establishments/my-establishment`           | MERCHANT             | Get merchant's establishments       |
+| GET    | `/establishments/nearby`                     | Public               | Geolocation-based search            |
+| GET    | `/establishments/pending`                    | ADMIN                | Pending approval queue              |
+| GET    | `/establishments/:id`                        | Public               | Get establishment details           |
+| GET    | `/establishments/:id/stats`                  | OWNER, ADMIN, its LM | Get establishment statistics        |
+| PATCH  | `/establishments/:id`                        | OWNER, ADMIN, its LM | Update establishment                |
+| PATCH  | `/establishments/:id/status`                 | ADMIN                | Update approval status              |
+| PATCH  | `/establishments/:id/verify`                 | ADMIN                | Approve establishment               |
+| PATCH  | `/establishments/:id/reject`                 | ADMIN                | Reject establishment                |
+| POST   | `/establishments/:id/documents`              | MERCHANT, ADMIN      | Upload legal document               |
+| PATCH  | `/establishments/:id/documents/:type/verify` | ADMIN                | Verify document                     |
+| DELETE | `/establishments/:id/documents/:type`        | OWNER, ADMIN         | Delete document                     |
+| DELETE | `/establishments/:id`                        | OWNER, ADMIN         | Soft delete establishment           |
 
 ---
 
@@ -605,7 +605,7 @@ Uses MongoDB `$near` operator with 2dsphere index:
 ### 7. Get Establishment Statistics
 
 **Endpoint:** `GET /establishments/:id/stats` **Roles:** OWNER (of
-establishment), ADMIN
+establishment), ADMIN, the location manager assigned to it
 
 #### Response (200 OK)
 
@@ -637,7 +637,8 @@ Non-owners and non-admins receive:
 ### 8. Update Establishment
 
 **Endpoint:** `PATCH /establishments/:id` **Roles:** OWNER (of establishment),
-ADMIN **Content-Type:** `multipart/form-data`
+ADMIN, the location manager assigned to it (whose `legalDocuments` are ignored:
+the legal identity is the owner's) **Content-Type:** `multipart/form-data`
 
 #### Request Body (Partial Update)
 

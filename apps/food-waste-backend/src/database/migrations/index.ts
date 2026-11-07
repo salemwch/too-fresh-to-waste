@@ -3,6 +3,8 @@ import { reviewPointsBackfill } from './20261024-01-review-points-backfill';
 import { unsetReviewMetadataShares } from './20261025-01-unset-review-metadata-shares';
 import { oneLiveReviewPerOrder } from './20261025-02-one-live-review-per-order';
 import { reviewsBelongToAnOrder } from './20261026-01-reviews-belong-to-an-order';
+import { deliveredCashOrdersPaid } from './20261104-01-delivered-cash-orders-paid';
+import { offerMerchantIsOwner } from './20261104-02-offer-merchant-is-owner';
 import { indexesMatchTheirSchemas } from './20261106-01-indexes-match-their-schemas';
 import type { Migration } from './migration';
 
@@ -24,5 +26,7 @@ export const MIGRATIONS: readonly Migration[] = [
   unsetReviewMetadataShares,
   oneLiveReviewPerOrder,
   reviewsBelongToAnOrder,
+  deliveredCashOrdersPaid,
+  offerMerchantIsOwner,
   indexesMatchTheirSchemas,
 ];
