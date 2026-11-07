@@ -54,10 +54,19 @@ rebuild the card as concept A ("Impact ledger", owner pick 2026-11-07).
 - 2026-11-07: the period pill shows the period's name only; the concept's date
   range is not sent by the API and was left out rather than computed on the
   client.
+- 2026-11-07: the card marks its figures stale on a failed refresh with the KPI
+  cards' `StaleLine`, moved to its own module so both import it. Closes the
+  first open question.
+- 2026-11-07 (reverses the "on purpose" note below it): `/public/impact` and the
+  hero wall now send `bagImpact` figures (CO₂ to one decimal) instead of
+  restating the factors with whole-number rounding, and the marketing pages read
+  them through `fmt.impact`. A hero's 3 bags read 15.8 kg, as on the admin card.
+  Rejected: keeping whole numbers for marketing, which leaves two formulas and
+  two roundings for one figure.
+- 2026-11-07: minimatch GHSA-g3hv-75wg-m249 accepted with reasons in
+  `docs/decisions/dependency-history.md` (no fix inside any major in use).
 
 ## Open questions
 
-- Non-blocking: the card does not mark its figures stale when a refresh fails;
-  the KPI row above it does.
-- Non-blocking: the public hero wall and public stats still round CO₂ to whole
-  numbers on purpose; not touched.
+- None open. (Was: the card had no stale marker; the public hero wall and public
+  stats rounded CO₂ to whole numbers. Both resolved above.)
