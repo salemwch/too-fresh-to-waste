@@ -206,6 +206,30 @@ Web
   only (two rules). `findById` no longer admits any role whose id equals the
   order's `merchantId`; it admits the customer or `handlesOrder`. No
   `assertFetchContract` on these six routes: none documents a 200 body yet.
+- 2026-11-05 (owner): a location manager is a sell point with every feature of
+  an establishment for their own point (offers, orders including ready for
+  pickup, stock, reviews, stats, the point's settings); they cannot create
+  another establishment. Money: they see their point's wallet and the commission
+  it owes; paying the subscription, the legal documents and the team
+  (organizations) stay with the company owner. Rejected: everything (manager
+  pays and uploads documents), nothing (owner only sees money).
+- 2026-11-05 (761e1856..041df6ef): a location manager has the merchant features
+  on their point: offers (created with `merchantId` = the point's owner),
+  inventory (bulk update checks every item before writing), reviews,
+  `PATCH :id/status`, wallet and commission (read), subscription status (read),
+  the point's settings and stats. `legalDocuments` in their PATCH are dropped
+  like the status field. `assertMayManage` takes `'owner' | 'point'` work rather
+  than a second guard. An admin keeps 403 on the manager money and subscription
+  routes (never in their roles). Shared fixture:
+  `test/helpers/location-manager-points.ts`.
+- 2026-11-05 (lens fix wave B, 85a3b947..77d8c72c): inventory create checks the
+  establishment exists (404) and the offer is of that point (400
+  `OFFER_NOT_YOURS`); confirm-sale has a DTO and the order must be of the item's
+  point (400 `ORDER_NOT_YOURS`); bulk stock runs check and writes in one
+  transaction. Check order: scope 403, then 404, then 400, so a 404 never tells
+  an outsider which ids exist. Moderators get 403 on inventory (least privilege;
+  not moderation work). Web: a location manager reaches Payments; the plan
+  button is hidden for them (subscription payment is the owner's).
 
 ## API contract (fixed before the work is split)
 
@@ -330,3 +354,15 @@ Web
   - approve-expiration `orderIds` and pickup-extension `approved` have no DTO: a
     missing `orderIds` answers 500.
   - An admin cannot approve a pickup extension or an expiry (predates this).
+- Noticed in lens fix wave B (not started):
+  - confirmSale / releaseStock read then update: two concurrent calls can both
+    pass the stock check. Needs a conditional `$gte` update.
+  - confirmSale accepts a cancelled order; reserveStock does not check the order
+    is of the point.
+  - Bulk stock with a duplicate id writes twice (predates).
+  - Inventory create accepts a suspended or soft-deleted establishment.
+  - The merchant shell does not gate typed URLs by role
+    (`isNavPathAllowedForRole`): a manager can open `/merchant/organization` by
+    URL (the backend still refuses its calls).
+  - The banner still says "Choose a plan to reactivate" to a manager above the
+    owner note.
