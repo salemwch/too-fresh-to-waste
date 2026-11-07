@@ -327,3 +327,35 @@ export function formatCompact(locale: string, value: number | null | undefined):
   }
   return formatter.format(value);
 }
+
+/**
+ * How many decimals each impact figure shows, on every surface that shows one.
+ *
+ * The dashboard card read CO2 through `formatCompact` and Analytics through
+ * `formatCount`, so the same 15.8 kg read "15.8" on one page and "16" on the
+ * other (2026-11-07). The backend already rounds each figure once (`bagImpact`);
+ * this is the one display rule on top of it, so two pages can only disagree
+ * when their numbers do.
+ */
+export const IMPACT_FRACTION_DIGITS = {
+  bags: 0,
+  foodKg: 1,
+  meals: 0,
+  co2Kg: 1,
+  waterLitres: 0,
+  carKm: 0,
+  treeYears: 2,
+  personDays: 1,
+} as const;
+
+export type ImpactFigure = keyof typeof IMPACT_FRACTION_DIGITS;
+
+/** An impact figure at its display precision, or `MISSING_COUNT` when it is absent. */
+export function formatImpact(
+  locale: string,
+  figure: ImpactFigure,
+  value: number | null | undefined,
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  return formatDecimal(locale, value, IMPACT_FRACTION_DIGITS[figure]);
+}

@@ -7,6 +7,7 @@ import {
   formatDateShortTime,
   formatDateTime,
   formatDecimal,
+  formatImpact,
   formatMoney,
   formatMonthYear,
   formatRelative,
@@ -372,5 +373,46 @@ describe('the locale caches do not leak between locales', () => {
     ]);
 
     expect(results.size).toBe(1);
+  });
+});
+
+describe('formatImpact', () => {
+  // The production figures: 3 bags in a week, as the backend rounds them.
+  it.each([
+    ['bags', 3, '3'],
+    ['foodKg', 4.5, '4.5'],
+    ['meals', 8, '8'],
+    ['co2Kg', 15.8, '15.8'],
+    ['waterLitres', 6750, '6,750'],
+    ['carKm', 131, '131'],
+    ['treeYears', 0.75, '0.75'],
+    ['personDays', 2.7, '2.7'],
+  ] as const)('%s %p reads %p', (figure, value, expected) => {
+    expect(formatImpact('en', figure, value)).toBe(expected);
+  });
+
+  it('caps each figure at its own precision: CO2 never reads as a whole number', () => {
+    // The 2026-11-07 bug: Analytics showed 15.75 kg of CO2 as "16".
+    expect(formatImpact('en', 'co2Kg', 15.75)).toBe('15.8');
+    expect(formatImpact('en', 'waterLitres', 6750.4)).toBe('6,750');
+    expect(formatImpact('en', 'treeYears', 0.754)).toBe('0.75');
+  });
+
+  it('follows the locale', () => {
+    expect(formatImpact('fr', 'co2Kg', 15.8)).toBe('15,8');
+    expect(formatImpact('fr', 'waterLitres', 6750)).not.toBe(
+      formatImpact('en', 'waterLitres', 6750),
+    );
+  });
+
+  it.each([undefined, null, Number.NaN, Number.POSITIVE_INFINITY])(
+    'an absent figure (%p) reads as unknown, never 0',
+    value => {
+      expect(formatImpact('en', 'co2Kg', value)).toBe(MISSING_COUNT);
+    },
+  );
+
+  it('zero is a figure, not a missing one', () => {
+    expect(formatImpact('en', 'foodKg', 0)).toBe('0');
   });
 });
