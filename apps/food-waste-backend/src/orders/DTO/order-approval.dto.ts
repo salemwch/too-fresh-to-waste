@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsMongoId } from 'class-validator';
 
 /** At most this many orders in one expiry approval, as the admin bulk routes allow. */
-export const APPROVE_EXPIRATION_MAX_ORDERS = 100;
+const APPROVE_EXPIRATION_MAX_ORDERS = 100;
 
 /**
  * Body of PATCH /orders/approve-expiration. Read with a bare `@Body('orderIds')`

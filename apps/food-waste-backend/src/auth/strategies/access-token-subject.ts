@@ -16,7 +16,7 @@ import { isObjectIdHex } from '../../common/utils/mongo.utils';
  */
 
 /** Account fields read for the check: the minimum, so the lookup stays cheap. */
-export const ACCESS_TOKEN_SUBJECT_FIELDS =
+const ACCESS_TOKEN_SUBJECT_FIELDS =
   'email role status tokenRevocationVersion organizationId assignedEstablishmentId';
 
 export interface AccessTokenSubject {
