@@ -29,6 +29,7 @@
 
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 
+import { FEATURE_FLAGS_QUERY_KEY } from '@/hooks/useFeatureFlags';
 import { cacheStorage } from '@/storage/mmkv';
 import { Logger } from '@/utils/logger';
 
@@ -62,6 +63,15 @@ const PERSISTABLE_KEY_PREFIXES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whole query keys that may be written to disk where their prefix may not.
+ * `['config', 'features']`: a cold start with no network keeps the last switch
+ * values the server sent (`useFeatureFlags`), not only the built-in defaults.
+ */
+const PERSISTABLE_EXACT_KEYS: ReadonlySet<string> = new Set([
+  JSON.stringify(FEATURE_FLAGS_QUERY_KEY),
+]);
+
+/**
  * Decides whether a single query is written to disk.
  *
  * Errors are never persisted — restoring a failed query would show the user a
@@ -71,7 +81,8 @@ export function shouldPersistQuery(query: Query): boolean {
   if (query.state.status !== 'success') return false;
 
   const [root] = query.queryKey;
-  return typeof root === 'string' && PERSISTABLE_KEY_PREFIXES.has(root);
+  if (typeof root === 'string' && PERSISTABLE_KEY_PREFIXES.has(root)) return true;
+  return PERSISTABLE_EXACT_KEYS.has(JSON.stringify(query.queryKey));
 }
 
 /**

@@ -13,8 +13,17 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
+import en from '@/i18n/locales/en.json';
 
 import { LoginScreen } from '../LoginScreen';
+
+/** Server switches (useFeatureFlags): all on; a test turns one off. */
+const mockFlags = jest
+  .requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+    '@/test-utils/fixtures/featureFlags',
+  )
+  .makeFeatureFlags();
+jest.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlags: () => mockFlags }));
 
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: jest.fn(), hasPlayServices: jest.fn(), signIn: jest.fn() },
@@ -89,5 +98,48 @@ describe('LoginScreen after a failed sign-in', () => {
     await submitLogin();
 
     expect(screen.queryByTestId('account-locked-modal')).toBeNull();
+  });
+});
+
+describe('LoginScreen - Google sign-in switch (FEATURE_GOOGLE_SIGN_IN)', () => {
+  const makeFlags = jest.requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+    '@/test-utils/fixtures/featureFlags',
+  ).makeFeatureFlags;
+  const renderLogin = () =>
+    render(
+      <ThemeProvider defaultTheme='light'>
+        <LoginScreen
+          {...({ navigation: { navigate: jest.fn() } } as unknown as React.ComponentProps<
+            typeof LoginScreen
+          >)}
+        />
+      </ThemeProvider>,
+    );
+
+  afterEach(() => {
+    Object.assign(mockFlags, makeFlags());
+  });
+
+  it('offers Google while it is on', () => {
+    renderLogin();
+
+    expect(screen.getByText(en.auth.continueWithGoogle)).toBeTruthy();
+    expect(screen.getByText(en.auth.orWithEmail)).toBeTruthy();
+  });
+
+  it('hides Google and its divider while it is off, and the email sign-in stays', () => {
+    Object.assign(mockFlags, makeFlags({ googleSignIn: false }));
+    renderLogin();
+
+    expect(screen.queryByText(en.auth.continueWithGoogle)).toBeNull();
+    expect(screen.queryByText(en.auth.orWithEmail)).toBeNull();
+    expect(screen.getByTestId('login-submit-button')).toBeTruthy();
+  });
+
+  it('keeps Google on sign-in when only Google sign-up is off (existing Google customers)', () => {
+    Object.assign(mockFlags, makeFlags({ googleSignup: false }));
+    renderLogin();
+
+    expect(screen.getByText(en.auth.continueWithGoogle)).toBeTruthy();
   });
 });

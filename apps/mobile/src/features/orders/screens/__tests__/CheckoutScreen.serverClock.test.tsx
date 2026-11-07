@@ -82,7 +82,12 @@ jest.mock('@/hooks/useLocation', () => ({
 }));
 
 jest.mock('@/hooks/useFeatureFlags', () => ({
-  useFeatureFlags: () => ({ onlinePayment: true }),
+  useFeatureFlags: () =>
+    jest
+      .requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+        '@/test-utils/fixtures/featureFlags',
+      )
+      .makeFeatureFlags({ onlinePayment: true }),
 }));
 
 jest.mock('@/hooks/usePressGuard', () => ({

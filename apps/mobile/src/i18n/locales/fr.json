@@ -284,7 +284,8 @@
     "passwordSecurityRequirements": "Le mot de passe ne répond pas aux exigences de sécurité. Veuillez vérifier les exigences ci-dessous.",
     "registrationFailed": "L'inscription a échoué. Veuillez réessayer.",
     "dismissError": "Fermer l'erreur",
-    "title": "Créez votre compte"
+    "title": "Créez votre compte",
+    "signupsPaused": "Impossible de créer un compte pour le moment. Veuillez réessayer plus tard. Vous avez déjà un compte ? Vous pouvez toujours vous connecter."
   },
   "forgotPassword": {
     "title": "Mot de passe oublié ?",
@@ -888,7 +889,8 @@
     "onlyBagsLeft_other": "Il ne reste que {{count}} paniers.",
     "takeBagsLeft_one": "Prendre le dernier",
     "takeBagsLeft_many": "Prendre les {{count}} restants",
-    "takeBagsLeft_other": "Prendre les {{count}} restants"
+    "takeBagsLeft_other": "Prendre les {{count}} restants",
+    "deliveryUnavailable": "La livraison n’est pas disponible pour le moment. Vous pouvez toujours retirer votre commande."
   },
   "payment": {
     "securePayment": "Paiement sécurisé",

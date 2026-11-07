@@ -20,6 +20,7 @@ import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestCo
 
 import { environment } from '@/config/environment';
 import { noteUpdateRequired } from '@/features/app-update/updateRequiredSignal';
+import { noteFeatureSwitchRefusal } from '@/hooks/featureSwitchRefusal';
 import { APP_BUILD_HEADERS, APP_USER_AGENT } from '@/native/AppBuild';
 import { getCurrentLanguage } from '@/i18n';
 import { getInFlightRefresh, refreshTokenSafe } from '@/services/authRefresh';
@@ -295,6 +296,8 @@ const createApiClient = (): AxiosInstance => {
       recordServerTime(error.response?.data);
       // 426: the API no longer serves this build; the blocking update screen opens.
       noteUpdateRequired(error);
+      // 403 from a kill switch: the app was offering something that is off.
+      noteFeatureSwitchRefusal(error);
 
       // ✅ FIXED: Typo and arithmetic error (was requestStartStartTime, was using Boolean with arithmetic)
       const duration = Date.now() - (originalRequest?.requestStartTime ?? 0);

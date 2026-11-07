@@ -16,6 +16,7 @@ import { Button, Input, Text } from '@/design-system/components/atoms';
 import { PasswordRuleChips } from '@/design-system/components/molecules';
 import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useIsKeyboardShown } from '@/hooks/useIsKeyboardShown';
 import { Logger } from '@/utils/logger';
 import { resolveAuthError } from '../utils/resolveAuthError';
@@ -227,6 +228,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
     // types (a guard chip) or submits (an error), and that has to stay in view.
   }, [isKeyboardShown, isPasswordFocused, password, passwordError]);
 
+  // Server switches (useFeatureFlags): the API refuses either way; this only
+  // stops offering what is off. Last known value, else on, when unreadable.
+  const { newSignups, googleSignIn, googleSignup } = useFeatureFlags();
+  const offerGoogle = googleSignIn && googleSignup;
+
   /** Stable, so the rule checks are not recomputed on every keystroke elsewhere. */
   const passwordContext = useMemo(() => ({ email, firstName }), [email, firstName]);
 
@@ -273,150 +279,167 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
           </View>
         )}
 
-      {/* Google first: social sign-in is where most consumer sign-ups come from */}
-      <GoogleSignInButton referralCode={referralCode} />
-
-      <View style={styles.divider}>
-        <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-        <Text variant='body.small' color='secondary' style={styles.dividerText}>
-          {t('auth.orWithEmail')}
+      {!newSignups ? (
+        // FEATURE_NEW_SIGNUPS off: no form to fill in for nothing. Signing in still works.
+        <Text variant='body.medium' style={styles.pausedText} testID='register-paused'>
+          {t('register.signupsPaused')}
         </Text>
-        <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-      </View>
+      ) : (
+        <>
+          {offerGoogle ? (
+            <>
+              {/* Google first: social sign-in is where most consumer sign-ups come from */}
+              <GoogleSignInButton referralCode={referralCode} />
 
-      {/* First name only: the last name is not asked (.claude/work/signup-first-name-only.md) */}
-      <Controller
-        control={control}
-        name='firstName'
-        render={({ field: { onChange, onBlur, value } }) => (
-          <Input
-            label={t('register.firstNameLabel')}
-            placeholder={t('register.firstNamePlaceholder')}
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            autoCapitalize='words'
-            autoCorrect={false}
-            autoComplete='given-name'
-            textContentType='givenName'
-            hasError={!!formErrors.firstName}
-            errorText={formErrors.firstName?.message}
-            editable={!isLoading}
-            inputContainerStyle={AUTH_FIELD_STYLE}
-            labelStyle={AUTH_LABEL_STYLE}
-            testID='register-firstName-input'
+              <View style={styles.divider}>
+                <View
+                  style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]}
+                />
+                <Text variant='body.small' color='secondary' style={styles.dividerText}>
+                  {t('auth.orWithEmail')}
+                </Text>
+                <View
+                  style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]}
+                />
+              </View>
+            </>
+          ) : null}
+
+          {/* First name only: the last name is not asked (.claude/work/signup-first-name-only.md) */}
+          <Controller
+            control={control}
+            name='firstName'
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label={t('register.firstNameLabel')}
+                placeholder={t('register.firstNamePlaceholder')}
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                autoCapitalize='words'
+                autoCorrect={false}
+                autoComplete='given-name'
+                textContentType='givenName'
+                hasError={!!formErrors.firstName}
+                errorText={formErrors.firstName?.message}
+                editable={!isLoading}
+                inputContainerStyle={AUTH_FIELD_STYLE}
+                labelStyle={AUTH_LABEL_STYLE}
+                testID='register-firstName-input'
+              />
+            )}
           />
-        )}
-      />
 
-      {/* Email Input */}
-      <Controller
-        control={control}
-        name='email'
-        render={({ field: { onChange, onBlur, value } }) => (
-          <Input
-            label={t('register.emailLabel')}
-            placeholder={t('register.emailPlaceholder')}
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            keyboardType='email-address'
-            autoCapitalize='none'
-            autoCorrect={false}
-            autoComplete='email'
-            textContentType='emailAddress'
-            leftIcon='mail-outline'
-            leftIconFamily='Ionicons'
-            hasError={!!formErrors.email}
-            errorText={formErrors.email?.message}
-            editable={!isLoading}
-            inputContainerStyle={AUTH_FIELD_STYLE}
-            labelStyle={AUTH_LABEL_STYLE}
-            testID='register-email-input'
+          {/* Email Input */}
+          <Controller
+            control={control}
+            name='email'
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label={t('register.emailLabel')}
+                placeholder={t('register.emailPlaceholder')}
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                keyboardType='email-address'
+                autoCapitalize='none'
+                autoCorrect={false}
+                autoComplete='email'
+                textContentType='emailAddress'
+                leftIcon='mail-outline'
+                leftIconFamily='Ionicons'
+                hasError={!!formErrors.email}
+                errorText={formErrors.email?.message}
+                editable={!isLoading}
+                inputContainerStyle={AUTH_FIELD_STYLE}
+                labelStyle={AUTH_LABEL_STYLE}
+                testID='register-email-input'
+              />
+            )}
           />
-        )}
-      />
 
-      {/* Password Input */}
-      <Controller
-        control={control}
-        name='password'
-        render={({ field: { onChange, onBlur, value } }) => (
-          <Input
-            label={t('register.passwordLabel')}
-            placeholder={t('register.passwordPlaceholder')}
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            secureTextEntry={!showPassword}
-            autoCapitalize='none'
-            autoCorrect={false}
-            autoComplete='password-new'
-            textContentType='newPassword'
-            leftIcon='lock-closed-outline'
-            leftIconFamily='Ionicons'
-            rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-            rightIconFamily='Ionicons'
-            onRightIconPress={() => setShowPassword(!showPassword)}
-            onFocusChange={setIsPasswordFocused}
-            hasError={!!formErrors.password}
-            errorText={passwordErrorText}
-            editable={!isLoading}
-            inputContainerStyle={AUTH_FIELD_STYLE}
-            labelStyle={AUTH_LABEL_STYLE}
-            testID='register-password-input'
+          {/* Password Input */}
+          <Controller
+            control={control}
+            name='password'
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label={t('register.passwordLabel')}
+                placeholder={t('register.passwordPlaceholder')}
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                secureTextEntry={!showPassword}
+                autoCapitalize='none'
+                autoCorrect={false}
+                autoComplete='password-new'
+                textContentType='newPassword'
+                leftIcon='lock-closed-outline'
+                leftIconFamily='Ionicons'
+                rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                rightIconFamily='Ionicons'
+                onRightIconPress={() => setShowPassword(!showPassword)}
+                onFocusChange={setIsPasswordFocused}
+                hasError={!!formErrors.password}
+                errorText={passwordErrorText}
+                editable={!isLoading}
+                inputContainerStyle={AUTH_FIELD_STYLE}
+                labelStyle={AUTH_LABEL_STYLE}
+                testID='register-password-input'
+              />
+            )}
           />
-        )}
-      />
 
-      {/* Password rules under the field, replacing the pop-up panel (§19-E40) */}
-      <PasswordRuleChips
-        password={password}
-        context={passwordContext}
-        onValidityChange={setIsPasswordValid}
-        testID='register-password-rules'
-      />
+          {/* Password rules under the field, replacing the pop-up panel (§19-E40) */}
+          <PasswordRuleChips
+            password={password}
+            context={passwordContext}
+            onValidityChange={setIsPasswordValid}
+            testID='register-password-rules'
+          />
 
-      {/* Register Button */}
-      <Button
-        variant='primary'
-        size='lg'
-        onPress={() => {
-          void handleSubmit(onSubmit)();
-        }}
-        loading={isLoading}
-        disabled={isLoading}
-        shape='pill'
-        testID='register-submit-button'
-      >
-        {t('auth.signUp')}
-      </Button>
+          {/* Register Button */}
+          <Button
+            variant='primary'
+            size='lg'
+            onPress={() => {
+              void handleSubmit(onSubmit)();
+            }}
+            loading={isLoading}
+            disabled={isLoading}
+            shape='pill'
+            testID='register-submit-button'
+          >
+            {t('auth.signUp')}
+          </Button>
 
-      {/* Terms and Privacy Policy - Automatic Acceptance */}
-      <Text variant='label.small' color='secondary' style={styles.termsText}>
-        {t('register.termsPrefix')}{' '}
-        <Text
-          variant='label.small'
-          weight='semibold'
-          style={{ color: theme.colors.primary }}
-          onPress={() => {
-            void Linking.openURL('https://toofreshtowaste.com/en/terms-and-conditions');
-          }}
-        >
-          {t('register.terms')}
-        </Text>
-        {' ' + t('register.and') + ' '}
-        <Text
-          variant='label.small'
-          weight='semibold'
-          style={{ color: theme.colors.primary }}
-          onPress={() => {
-            void Linking.openURL('https://toofreshtowaste.com/en/privacy-policy');
-          }}
-        >
-          {t('register.privacyPolicy')}
-        </Text>
-      </Text>
+          {/* Terms and Privacy Policy - Automatic Acceptance */}
+          <Text variant='label.small' color='secondary' style={styles.termsText}>
+            {t('register.termsPrefix')}{' '}
+            <Text
+              variant='label.small'
+              weight='semibold'
+              style={{ color: theme.colors.primary }}
+              onPress={() => {
+                void Linking.openURL('https://toofreshtowaste.com/en/terms-and-conditions');
+              }}
+            >
+              {t('register.terms')}
+            </Text>
+            {' ' + t('register.and') + ' '}
+            <Text
+              variant='label.small'
+              weight='semibold'
+              style={{ color: theme.colors.primary }}
+              onPress={() => {
+                void Linking.openURL('https://toofreshtowaste.com/en/privacy-policy');
+              }}
+            >
+              {t('register.privacyPolicy')}
+            </Text>
+          </Text>
+        </>
+      )}
 
       {/* Login Link */}
       <View style={styles.loginContainer}>
@@ -465,6 +488,10 @@ const styles = StyleSheet.create({
   dividerText: {
     flexShrink: 0,
     marginHorizontal: sp.md,
+  },
+  pausedText: {
+    textAlign: 'center',
+    paddingHorizontal: sp.xs,
   },
   termsText: {
     textAlign: 'center',

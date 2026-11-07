@@ -32,6 +32,16 @@ import { renderCaseAsync } from '@/test-utils/visualMatrix';
  * native module for every suite costs time and buys nothing, whereas
  * react-native-progress genuinely renders (the password-strength bar) and is
  * allowlisted for that reason. */
+/** Server switches (useFeatureFlags): all on, as on a normal day. */
+jest.mock('@/hooks/useFeatureFlags', () => ({
+  useFeatureFlags: () =>
+    jest
+      .requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+        '@/test-utils/fixtures/featureFlags',
+      )
+      .makeFeatureFlags(),
+}));
+
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: jest.fn(), hasPlayServices: jest.fn(), signIn: jest.fn() },
   statusCodes: {},

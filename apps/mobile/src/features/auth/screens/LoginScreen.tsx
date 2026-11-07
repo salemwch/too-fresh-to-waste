@@ -17,6 +17,7 @@ import {
 } from '@/design-system/components/molecules';
 import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { Logger } from '@/utils/logger';
 import { showInfoToast, showSuccessToast } from '@/utils/toast';
@@ -118,6 +119,7 @@ function parseBackendValidationError(error: unknown): Record<string, string> | n
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { googleSignIn } = useFeatureFlags();
   const loginSchema = useMemo(() => createLoginSchema(t), [t]);
   const dispatch = useAppDispatch();
   const isLoading = useAppSelector(selectAuthIsLoading);
@@ -380,16 +382,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
           </View>
         ) : null}
 
-        {/* Google first: social sign-in is where most consumer sign-ups come from */}
-        <GoogleSignInButton />
+        {/* FEATURE_GOOGLE_SIGN_IN off hides it (useFeatureFlags); the API refuses either way. */}
+        {googleSignIn ? (
+          <>
+            {/* Google first: social sign-in is where most consumer sign-ups come from */}
+            <GoogleSignInButton />
 
-        <View style={styles.divider}>
-          <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-          <Text variant='body.small' color='secondary' style={styles.dividerText}>
-            {t('auth.orWithEmail')}
-          </Text>
-          <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-        </View>
+            <View style={styles.divider}>
+              <View
+                style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]}
+              />
+              <Text variant='body.small' color='secondary' style={styles.dividerText}>
+                {t('auth.orWithEmail')}
+              </Text>
+              <View
+                style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]}
+              />
+            </View>
+          </>
+        ) : null}
 
         {/* Global error message from Redux - Displays specific error from backend */}
         {error !== null && error !== undefined && (

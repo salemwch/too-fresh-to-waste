@@ -134,6 +134,8 @@ export const styles = StyleSheet.create({
   },
   sectionLabelArabic: { letterSpacing: 0 },
   tiles: { flexDirection: 'row', gap: sp.sm },
+  // FEATURE_DELIVERY_ORDERS off: one line under the pickup tile.
+  deliveryOff: { marginTop: sp.sm },
 
   // Where: the shop, or the delivery map
   where: { marginTop: sp.sm },

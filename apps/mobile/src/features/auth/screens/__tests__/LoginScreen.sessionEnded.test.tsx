@@ -19,6 +19,14 @@ import { showInfoToast } from '@/utils/toast';
 
 import { LoginScreen } from '../LoginScreen';
 
+/** Server switches (useFeatureFlags): all on; a test turns one off. */
+const mockFlags = jest
+  .requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+    '@/test-utils/fixtures/featureFlags',
+  )
+  .makeFeatureFlags();
+jest.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlags: () => mockFlags }));
+
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: jest.fn(), hasPlayServices: jest.fn(), signIn: jest.fn() },
   statusCodes: {},

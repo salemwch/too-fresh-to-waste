@@ -296,7 +296,8 @@
     "passwordSecurityRequirements": "كلمة المرور لا تستوفي متطلبات الأمان. يرجى التحقق من المتطلبات أدناه.",
     "registrationFailed": "فشل التسجيل. يرجى المحاولة مرة أخرى.",
     "dismissError": "تجاهل الخطأ",
-    "title": "أنشئ حسابك"
+    "title": "أنشئ حسابك",
+    "signupsPaused": "لا يمكن إنشاء حسابات جديدة حاليًا. حاول مرة أخرى لاحقًا. لديك حساب؟ يمكنك تسجيل الدخول."
   },
   "forgotPassword": {
     "title": "نسيت كلمة المرور؟",
@@ -957,7 +958,8 @@
     "takeBagsLeft_two": "خذ الكيسين المتبقيين",
     "takeBagsLeft_few": "خذ الأكياس الـ{{count}} المتبقية",
     "takeBagsLeft_many": "خذ الـ{{count}} كيسًا المتبقية",
-    "takeBagsLeft_other": "خذ الـ{{count}} كيس المتبقية"
+    "takeBagsLeft_other": "خذ الـ{{count}} كيس المتبقية",
+    "deliveryUnavailable": "التوصيل غير متاح حاليًا. يمكنك استلام طلبك من المحل."
   },
   "payment": {
     "securePayment": "دفع آمن",

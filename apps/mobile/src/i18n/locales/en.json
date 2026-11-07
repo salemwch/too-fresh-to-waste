@@ -280,7 +280,8 @@
     "passwordSecurityRequirements": "Password does not meet security requirements. Please check the requirements below.",
     "registrationFailed": "Registration failed. Please try again.",
     "dismissError": "Dismiss error",
-    "title": "Create your account"
+    "title": "Create your account",
+    "signupsPaused": "New accounts can’t be created right now. Please try again later. Already have an account? You can still sign in."
   },
   "forgotPassword": {
     "title": "Forgot Password?",
@@ -865,7 +866,8 @@
     "onlyBagsLeft_one": "Only {{count}} bag is left.",
     "onlyBagsLeft_other": "Only {{count}} bags are left.",
     "takeBagsLeft_one": "Take the last one",
-    "takeBagsLeft_other": "Take the {{count}} left"
+    "takeBagsLeft_other": "Take the {{count}} left",
+    "deliveryUnavailable": "Delivery isn’t available right now. You can still pick up your order."
   },
   "payment": {
     "securePayment": "Secure Payment",

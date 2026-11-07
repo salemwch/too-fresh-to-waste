@@ -77,6 +77,23 @@ describe('shouldPersistQuery', () => {
     });
   });
 
+  describe('whole keys', () => {
+    // The server switches: a cold start offline keeps the last answer.
+    it('persists the feature switches', () => {
+      expect(shouldPersistQuery(makeQuery(['config', 'features'], 'success'))).toBe(true);
+    });
+
+    it('persists nothing else under config (the minimum build is read fresh)', () => {
+      expect(shouldPersistQuery(makeQuery(['config', 'app-version'], 'success'))).toBe(false);
+      expect(shouldPersistQuery(makeQuery(['config'], 'success'))).toBe(false);
+      expect(shouldPersistQuery(makeQuery(['config', 'features', 'x'], 'success'))).toBe(false);
+    });
+
+    it('does not persist a failed switch read', () => {
+      expect(shouldPersistQuery(makeQuery(['config', 'features'], 'error'))).toBe(false);
+    });
+  });
+
   describe('query state', () => {
     // Restoring a failed query would show a stale error for something that may
     // work fine now.

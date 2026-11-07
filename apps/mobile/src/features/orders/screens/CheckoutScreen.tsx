@@ -175,7 +175,8 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const [selectedPayment, setSelectedPayment] = useState<'cash' | 'online'>('cash');
   const [customerNotes] = useState('');
 
-  const { onlinePayment: onlinePaymentEnabled } = useFeatureFlags();
+  const { onlinePayment: onlinePaymentEnabled, deliveryOrders: deliveryEnabled } =
+    useFeatureFlags();
 
   // The flag arrives after first paint and can flip mid-session, so a stale
   // 'online' selection has to be walked back — otherwise the card disappears
@@ -185,6 +186,15 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       setSelectedPayment('cash');
     }
   }, [onlinePaymentEnabled, selectedPayment]);
+
+  // The same for delivery (FEATURE_DELIVERY_ORDERS): switched off mid-session,
+  // or after the API refused a delivery order (the refusal refetches the
+  // flags), a delivery choice goes back to pickup instead of being sent again.
+  useEffect(() => {
+    if (!deliveryEnabled && selectedFulfillment === 'delivery') {
+      setSelectedFulfillment('pickup');
+    }
+  }, [deliveryEnabled, selectedFulfillment]);
 
   const deliveryMode = selectedFulfillment;
   const payingOnline = selectedPayment === 'online' && onlinePaymentEnabled;
@@ -908,18 +918,30 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
               reduceMotion={reduceMotion}
               rtl={isRTL}
             />
-            <CheckoutChoiceTile
-              testID='checkout-delivery'
-              art='scooter'
-              label={t('checkout.delivery')}
-              detail={t('checkout.deliveryShort')}
-              selected={deliveryMode === 'delivery'}
-              onPress={() => chooseFulfillment('delivery')}
-              accessibilityHint={t('checkout.deliveryHint')}
-              reduceMotion={reduceMotion}
-              rtl={isRTL}
-            />
+            {deliveryEnabled ? (
+              <CheckoutChoiceTile
+                testID='checkout-delivery'
+                art='scooter'
+                label={t('checkout.delivery')}
+                detail={t('checkout.deliveryShort')}
+                selected={deliveryMode === 'delivery'}
+                onPress={() => chooseFulfillment('delivery')}
+                accessibilityHint={t('checkout.deliveryHint')}
+                reduceMotion={reduceMotion}
+                rtl={isRTL}
+              />
+            ) : null}
           </View>
+          {deliveryEnabled ? null : (
+            <Text
+              variant='body.small'
+              color='secondary'
+              style={styles.deliveryOff}
+              testID='checkout-delivery-unavailable'
+            >
+              {t('checkout.deliveryUnavailable')}
+            </Text>
+          )}
 
           <View style={styles.where}>
             {deliveryMode === 'pickup' ? (

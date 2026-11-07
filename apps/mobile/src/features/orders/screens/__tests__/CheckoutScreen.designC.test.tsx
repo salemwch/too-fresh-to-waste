@@ -43,6 +43,7 @@ import { calculateDeliveryFee } from '@foodwaste/shared';
 
 import { CheckoutScreen } from '../CheckoutScreen';
 
+import { makeFeatureFlags } from '@/test-utils/fixtures/featureFlags';
 import type { MainStackParamList } from '@/navigation/types';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -152,7 +153,7 @@ jest.mock('@/hooks/useLocation', () => ({
   useLocation: () => ({ coordinates: { latitude: 36.8008, longitude: 10.1817 } }),
 }));
 
-const mockFlags = { onlinePayment: false };
+const mockFlags = makeFeatureFlags();
 
 jest.mock('@/hooks/useFeatureFlags', () => ({
   useFeatureFlags: () => mockFlags,
@@ -289,7 +290,7 @@ const isChecked = (testID: string) =>
 beforeEach(() => {
   mockOffer.current = Promise.resolve(liveOffer());
   mockFix.current = () => new Promise(() => undefined);
-  mockFlags.onlinePayment = false;
+  Object.assign(mockFlags, makeFeatureFlags());
   mockReduceMotion.current = false;
   mockCreateOrder.mockReset();
   mockCreateOrder.mockResolvedValue(undefined);
@@ -561,6 +562,46 @@ describe('checkout design C - delivery', () => {
     expect(screen.getByText(en.checkout.payShopDirectly)).toBeTruthy();
     expect(screen.queryByTestId('checkout-fee-line')).toBeNull();
     expect(screen.getByText(confirmLabel('6.00 TND'))).toBeTruthy();
+  });
+});
+
+describe('checkout - delivery switched off on the server (FEATURE_DELIVERY_ORDERS)', () => {
+  it('offers pickup only, says delivery is not available, and orders as pickup', async () => {
+    mockFlags.deliveryOrders = false;
+    await openCheckout();
+
+    expect(screen.queryByTestId('checkout-delivery')).toBeNull();
+    expect(screen.getByText(en.checkout.deliveryUnavailable)).toBeTruthy();
+    expect(isChecked('checkout-pickup')).toBe(true);
+
+    fireEvent.press(screen.getByText(confirmLabel('6.00 TND')));
+    await waitFor(() => expect(mockCreateOrder).toHaveBeenCalledTimes(1));
+    expect(mockCreateOrder.mock.calls[0]?.[0]).toMatchObject({
+      deliveryMode: 'pickup',
+      paymentMethod: 'cash_on_pickup',
+    });
+  });
+
+  it('walks a delivery choice back to pickup when the switch goes off mid-checkout', async () => {
+    await openCheckout();
+    fireEvent.press(screen.getByTestId('checkout-delivery'));
+    expect(screen.getByText(en.checkout.cashOnDelivery)).toBeTruthy();
+
+    mockFlags.deliveryOrders = false;
+    rerenderCheckout();
+
+    await waitFor(() => expect(isChecked('checkout-pickup')).toBe(true));
+    expect(screen.queryByTestId('checkout-delivery')).toBeNull();
+    expect(screen.queryByTestId('checkout-fee-line')).toBeNull();
+    expect(screen.getByText(en.checkout.payShopDirectly)).toBeTruthy();
+    expect(screen.getByText(confirmLabel('6.00 TND'))).toBeTruthy();
+  });
+
+  it('shows no note while delivery is on', async () => {
+    await openCheckout();
+
+    expect(screen.getByTestId('checkout-delivery')).toBeTruthy();
+    expect(screen.queryByText(en.checkout.deliveryUnavailable)).toBeNull();
   });
 });
 
