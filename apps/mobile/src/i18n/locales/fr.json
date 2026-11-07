@@ -55,10 +55,13 @@
   },
   "update": {
     "forceTitle": "Mise à jour requise",
-    "forceDescription": "Une nouvelle version ({{version}}) est disponible avec des améliorations importantes et des correctifs de sécurité. Veuillez mettre à jour pour continuer à utiliser l'application.",
+    "forceDescription": "Cette version de l’application n’est plus prise en charge. Mettez-la à jour pour continuer à utiliser Too Fresh To Waste.",
     "forceButton": "Mettre à jour",
     "softMessage": "Nouvelle version disponible",
-    "softButton": "Mettre à jour"
+    "softButton": "Mettre à jour",
+    "downloadingMessage": "Téléchargement de la mise à jour…",
+    "readyMessage": "Mise à jour téléchargée",
+    "restartButton": "Redémarrer"
   },
   "tabs": {
     "home": "Accueil",

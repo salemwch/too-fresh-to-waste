@@ -1,6 +1,8 @@
 import axios, { type AxiosError, type AxiosResponse } from 'axios';
 
 import { environment } from '@/config/environment';
+import { noteUpdateRequired } from '@/features/app-update/updateRequiredSignal';
+import { APP_BUILD_HEADERS, APP_USER_AGENT } from '@/native/AppBuild';
 import i18n, { getCurrentLanguage } from '@/i18n';
 import { ErrorHandler, ErrorType } from '@/utils/errorHandler';
 import { Logger, NetworkLogger } from '@/utils/logger';
@@ -118,10 +120,9 @@ class AuthService {
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
-          'X-Platform': 'mobile',
-          'X-App-Version': environment.app.version,
+          ...APP_BUILD_HEADERS,
           'ngrok-skip-browser-warning': 'true',
-          'User-Agent': 'FoodWasteApp/1.0',
+          'User-Agent': APP_USER_AGENT,
           // The backend answers errors in this language. These calls go through
           // bare axios, not apiClient, so they must send it themselves.
           'Accept-Language': getCurrentLanguage(),
@@ -146,6 +147,8 @@ class AuthService {
    * Cognitive Complexity: 3
    */
   private handleRequestError(error: unknown, url: string, duration: number): never {
+    // Sign-in is held to the minimum build too: 426 opens the update screen.
+    noteUpdateRequired(error);
     if (axios.isAxiosError(error)) {
       NetworkLogger.logResponse(url, error.response?.status ?? 0, duration);
 

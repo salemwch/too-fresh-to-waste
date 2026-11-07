@@ -15,6 +15,7 @@
 import axios, { type AxiosResponse } from 'axios';
 
 import { environment } from '@/config/environment';
+import { APP_BUILD_HEADERS } from '@/native/AppBuild';
 import { getCurrentLanguage } from '@/i18n';
 import { apiClient, unwrapBackendResponse } from '@/services/apiClient';
 import { Logger, NetworkLogger } from '@/utils/logger';
@@ -111,8 +112,7 @@ class NearbyOffersService {
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
-          'X-Platform': 'mobile',
-          'X-App-Version': environment.app.version,
+          ...APP_BUILD_HEADERS,
           // Bare axios, not apiClient: the language has to be sent here, or the
           // backend's error message comes back in English.
           'Accept-Language': getCurrentLanguage(),

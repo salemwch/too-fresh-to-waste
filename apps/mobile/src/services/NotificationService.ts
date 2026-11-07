@@ -37,6 +37,7 @@ import { Platform } from 'react-native';
 import { OFFERS_CHANNEL_REPORT_INTERVAL_MS } from '@foodwaste/shared';
 
 import { environment } from '@/config/environment';
+import { APP_BUILD_HEADERS } from '@/native/AppBuild';
 import {
   clearDeviceRegistered,
   isDeviceRegistered,
@@ -196,8 +197,7 @@ class NotificationService {
           headers: {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
-            'X-Platform': 'mobile',
-            'X-App-Version': environment.app.version,
+            ...APP_BUILD_HEADERS,
           },
           timeout: 10_000,
         },
@@ -383,8 +383,7 @@ class NotificationService {
         axios.delete(`${environment.api.baseUrl}/notifications/device-token`, {
           headers: {
             Authorization: `Bearer ${accessToken}`,
-            'X-Platform': 'mobile',
-            'X-App-Version': environment.app.version,
+            ...APP_BUILD_HEADERS,
           },
           data: { deviceToken: fcmToken },
           timeout: DEVICE_CALL_TIMEOUT_MS,

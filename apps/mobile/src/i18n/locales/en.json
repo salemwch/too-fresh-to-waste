@@ -55,10 +55,13 @@
   },
   "update": {
     "forceTitle": "Update Required",
-    "forceDescription": "A new version ({{version}}) is available with important improvements and security fixes. Please update to continue using the app.",
+    "forceDescription": "This version of the app is no longer supported. Update it to keep using Too Fresh To Waste.",
     "forceButton": "Update Now",
     "softMessage": "New version available",
-    "softButton": "Update"
+    "softButton": "Update",
+    "downloadingMessage": "Downloading the update…",
+    "readyMessage": "Update downloaded",
+    "restartButton": "Restart"
   },
   "tabs": {
     "home": "Home",

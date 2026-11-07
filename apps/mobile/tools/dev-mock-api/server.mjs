@@ -455,13 +455,13 @@ const routes = [
     ok({ accessToken: 'dev-access-token', refreshToken: 'dev-refresh-token' })],
   ['GET', /^\/config\/features$/, () => ok({ onlinePayment: true })],
   // Discovered from the UNMATCHED log on the first authenticated boot.
-  /* Field names matter here. `useAppVersionCheck` wraps the *fetch* in
-   * try/catch but not the parse, so a response missing `minVersion` throws
-   * `Cannot read property 'split' of undefined` during render and red-screens
-   * the app. A first draft of this fixture used `minimumVersion` and did
-   * exactly that. */
+  /* Field names matter here. `useAppUpdate` reads `minVersionCode` (anything
+   * else counts as no minimum). Builds from before 2026-11-07 parse
+   * `minVersion` outside their try/catch, so a response missing it throws
+   * `Cannot read property 'split' of undefined` during render: a first draft
+   * of this fixture used `minimumVersion` and red-screened the app. */
   ['GET', /^\/config\/app-version$/, () =>
-    ok({ minVersion: '1.0.0', latestVersion: '1.0.0', updateUrl: 'https://example.invalid' })],
+    ok({ minVersionCode: 0, minVersion: '0.0.0', latestVersion: '0.0.0', updateUrl: 'https://example.invalid' })],
   ['POST', /^\/notifications\/device-token$/, () => ok({ registered: true })],
 
   ['GET', /^\/offers\/?$/, (_m, url) => page(filterByEstablishmentType(url))],

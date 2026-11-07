@@ -25,6 +25,8 @@ class MainApplication : Application(), ReactApplication {
               add(LastKnownLocationPackage())
               add(NotificationChannelsPackage())
               add(LaunchScreenPackage())
+              add(AppBuildPackage())
+              add(InAppUpdatePackage())
             },
     )
   }

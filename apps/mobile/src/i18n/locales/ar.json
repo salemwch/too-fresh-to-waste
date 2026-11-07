@@ -55,10 +55,13 @@
   },
   "update": {
     "forceTitle": "تحديث مطلوب",
-    "forceDescription": "يتوفر إصدار جديد ({{version}}) مع تحسينات مهمة وإصلاحات أمنية. يرجى التحديث لمواصلة استخدام التطبيق.",
+    "forceDescription": "هذا الإصدار من التطبيق لم يعد مدعومًا. حدِّثه لتواصل استخدام Too Fresh To Waste.",
     "forceButton": "تحديث الآن",
     "softMessage": "إصدار جديد متاح",
-    "softButton": "تحديث"
+    "softButton": "تحديث",
+    "downloadingMessage": "جارٍ تنزيل التحديث…",
+    "readyMessage": "تم تنزيل التحديث",
+    "restartButton": "إعادة التشغيل"
   },
   "tabs": {
     "home": "الرئيسية",

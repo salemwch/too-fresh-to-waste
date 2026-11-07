@@ -20,6 +20,7 @@
 import axios, { type AxiosError } from 'axios';
 
 import { environment } from '@/config/environment';
+import { APP_BUILD_HEADERS } from '@/native/AppBuild';
 import { unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 import { Logger } from '@/utils/logger';
 
@@ -87,6 +88,7 @@ class RemoteLocationService {
         timeout: this.timeout,
         headers: {
           'Content-Type': 'application/json',
+          ...APP_BUILD_HEADERS,
         },
       });
 
@@ -146,6 +148,7 @@ class RemoteLocationService {
         timeout: this.timeout,
         headers: {
           'Content-Type': 'application/json',
+          ...APP_BUILD_HEADERS,
         },
       });
 

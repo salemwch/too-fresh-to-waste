@@ -17,6 +17,8 @@ import { ThemedStatusBar } from '@/design-system/components/atoms/ThemedStatusBa
 import { DARK_MODE_ENABLED, ThemeProvider } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { typographyTokens } from '@/design-system/tokens/typography';
+import { softUpdateState } from '@/features/app-update/decideUpdate';
+import { useAppUpdate } from '@/features/app-update/useAppUpdate';
 import { AuthFlowState } from '@/features/auth/types';
 import { authKeys } from '@/features/auth/queryKeys';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
@@ -27,7 +29,6 @@ import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { queueOwnerFor } from '@/services/queueOwner';
 import { store, persistor } from '@/store';
 import { RehydrationGate } from '@/store/rehydrationOrchestrator';
-import { useAppVersionCheck } from '@/hooks/useAppVersionCheck';
 import { useRealtimeSocket } from '@/hooks/useRealtimeSocket';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
@@ -159,7 +160,7 @@ function AppContent(): React.JSX.Element {
   const queryClient = useQueryClient();
   const flowState = useSelector((state: RootState) => state.auth.flowState);
   const userId = useSelector((state: RootState) => state.auth.user?.userId ?? null);
-  const versionCheck = useAppVersionCheck();
+  const appUpdate = useAppUpdate();
 
   // Defer location data + Google Sign-In config to after first interaction.
   // Neither is needed for the first frame — search screen isn't the landing page
@@ -251,9 +252,11 @@ function AppContent(): React.JSX.Element {
   return (
     <>
       <SoftUpdateBanner
-        visible={versionCheck.updateType === 'soft' && !versionCheck.dismissed}
-        updateUrl={versionCheck.updateUrl}
-        onDismiss={versionCheck.dismiss}
+        visible={appUpdate.bannerVisible}
+        state={softUpdateState(appUpdate.decision)}
+        onUpdate={appUpdate.startUpdate}
+        onInstall={appUpdate.installUpdate}
+        onDismiss={appUpdate.dismissBanner}
       />
       <StorageRecoveryBanner />
       {/* Under edge-to-edge, StatusBarModule.setColor and setTranslucent
@@ -269,9 +272,8 @@ function AppContent(): React.JSX.Element {
       <ThemedStatusBar />
       <RootNavigator />
       <ForceUpdateModal
-        visible={versionCheck.updateType === 'force'}
-        updateUrl={versionCheck.updateUrl}
-        latestVersion={versionCheck.latestVersion}
+        visible={appUpdate.decision.kind === 'mandatory'}
+        onUpdate={appUpdate.startUpdate}
       />
       <ToastHost />
     </>
