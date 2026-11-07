@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate: >-
   See "## Gate": one Git Bash chain under `set -euo pipefail` (never PowerShell
@@ -761,7 +761,7 @@ In build order; each lists what it depends on.
       one fix wave (lens files in `.superpowers/sdd/2026-11-02-...-web-admin/`).
       Not done: a browser pass in fr / ar against the live API (open questions
       42-44 hold what the wave left).
-- [ ] **13. Verification** (all). Everything in "## Gate", in order. 2026-11-06,
+- [x] **13. Verification** (all). Everything in "## Gate", in order. 2026-11-06,
       in worktree `C:\WFA-verify` on master `e21c83da`: the chain green (backend
       `check:all`, `test:db:local` 155/155 suites; mobile types, lint,
       `check:deps`, 361 suites, release bundle; web types, 192 suites,
@@ -776,7 +776,7 @@ In build order; each lists what it depends on.
       reports 0 mismatched after migration `20261106-01` (open question 47). The
       mutation rerun was stopped on the owner's word at about 20 minutes, to run
       another day: `--concurrency 2` is one runner and one checker, over 1,037
-      mutants.
+      mutants. 2026-11-07: step 2 waived by the owner for this PR (Decisions).
 
 ## Decisions
 
@@ -1500,6 +1500,16 @@ In build order; each lists what it depends on.
     own. Dev and staging use the native dialog, so no test saw it. A question is
     now a native dialog in every build and nothing runs on a timer. **The build
     on the Play Store still has this until the next release.**
+- 2026-11-07, owner: the mutation step (task 13, step 2) is skipped for this PR.
+  It grades the tests and finds no app bug, each fix of this wave was broken by
+  hand and its test failed, and `testing.md` already makes the whole-file engine
+  run a monthly local job. Cost: no measure of the engine tests' other blind
+  spots until that run. Rejected: holding the delete fix for a run of hours.
+- 2026-11-07, owner: versionCode 110 is in production and was built from
+  `feat/order-handover-code`: its delivery screen needs a code the production
+  API does not have, and it still closes an account with no tap. No real users
+  yet, so the next build is 111 from master once this branch is merged and the
+  API is deployed. Handover ships later, API first.
 
 ## Open questions
 
