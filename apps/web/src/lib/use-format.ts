@@ -1,6 +1,6 @@
 'use client';
 
-import type { DateInput } from './format';
+import type { DateInput, ImpactFigure } from './format';
 import { useMemo } from 'react';
 import { useLocale } from 'next-intl';
 
@@ -13,6 +13,7 @@ import {
   formatDateShortTime,
   formatDateTime,
   formatDecimal,
+  formatImpact,
   formatMoney,
   formatPercent,
   formatRelative,
@@ -80,6 +81,9 @@ export function useFormat() {
       /** A measured quantity with a decimal cap - `1 234,5`. */
       decimal: (value: number, maximumFractionDigits?: number): string =>
         formatDecimal(locale, value, maximumFractionDigits),
+      /** An impact figure (kg, CO2, water...) at the one precision every surface shows it with. */
+      impact: (figure: ImpactFigure, value: number | null | undefined): string =>
+        formatImpact(locale, figure, value),
       /** A fraction as a percentage - `0.314` is `31.4%`. */
       percent: (fraction: number, maximumFractionDigits?: number): string =>
         formatPercent(locale, fraction, maximumFractionDigits),

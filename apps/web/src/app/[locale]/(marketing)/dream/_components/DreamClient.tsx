@@ -29,8 +29,8 @@ function ProofRow() {
   const value = (key: (typeof PROOF)[number]): string => {
     if (!data) return '-';
     if (key === 'bags') return fmt.count(data.bagsRescued);
-    if (key === 'meals') return fmt.count(data.mealsRescued);
-    return `${fmt.count(data.carbonAvoidedKg)} kg`;
+    if (key === 'meals') return fmt.impact('meals', data.mealsRescued);
+    return `${fmt.impact('co2Kg', data.carbonAvoidedKg)} kg`;
   };
 
   return (

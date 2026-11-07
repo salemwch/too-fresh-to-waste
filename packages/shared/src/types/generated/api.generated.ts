@@ -1951,7 +1951,7 @@ export interface paths {
     };
     /**
      * Smart pricing suggestions for merchant
-     * @description Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing.
+     * @description Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing. A location manager gets their assigned point's.
      */
     get: operations['OffersController_getPricingSuggestions_api/v1'];
     put?: never;
@@ -9103,6 +9103,14 @@ export interface components {
     UpdateOrderStatusDto: Record<string, never>;
     ConfirmPickupDto: Record<string, never>;
     CancelOrderDto: Record<string, never>;
+    ApproveExpirationDto: {
+      /** @description The orders to approve for expiry: 1 to 100 order ids. Orders the caller does not handle are left out. */
+      orderIds: string[];
+    };
+    ApprovePickupExtensionDto: {
+      /** @description true grants the customer's request for more time, false declines it. */
+      approved: boolean;
+    };
     InitiateSubscriptionDto: {
       /**
        * @description Subscription tier
@@ -9411,6 +9419,10 @@ export interface components {
       /** @description The shop city of most of their fulfilled orders */
       city: string | null;
       bagsSaved: number;
+      /**
+       * @description kg of CO2 avoided, one decimal (bagImpact)
+       * @example 21
+       */
       carbonAvoidedKg: number;
       /**
        * @description YYYY-MM-DD (UTC)
@@ -10676,6 +10688,21 @@ export interface components {
        * @example 154205
        */
       estimatedValue: number;
+      /**
+       * @description Kilometres an average car (120 g CO2/km) would emit the CO2 avoided over
+       * @example 385500
+       */
+      carKmEquivalent: number;
+      /**
+       * @description Years one tree (21 kg CO2 a year) takes to absorb the CO2 avoided
+       * @example 2202.86
+       */
+      treeYearsEquivalent: number;
+      /**
+       * @description Days the meals saved would feed one person (3 meals a day)
+       * @example 12850
+       */
+      personDaysOfMeals: number;
     };
     OfferAnalyticsResponseDto: {
       /**
@@ -11673,6 +11700,10 @@ export interface components {
         | 'sold_out'
         | 'restocked';
       notes?: string;
+    };
+    ConfirmSaleDto: {
+      quantity: number;
+      orderId: string;
     };
     BulkUpdateStockDto: {
       inventoryItemIds: string[];
@@ -15207,6 +15238,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description A location manager with no assigned point */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   'OffersController_findOne_api/v1': {
@@ -16261,7 +16299,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApproveExpirationDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -16280,7 +16322,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApprovePickupExtensionDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -16444,6 +16490,13 @@ export interface operations {
       };
       /** @description Unauthorized - Merchant access required */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description A location manager naming another point, or with none */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -24222,6 +24275,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description An establishment the caller does not run */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   'InventoryController_createInventoryItem_api/v1': {
@@ -24244,8 +24304,22 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description The offer belongs to another establishment */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description Forbidden - Establishment or Admin role required */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Establishment or offer not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -24266,6 +24340,13 @@ export interface operations {
     responses: {
       /** @description Inventory item retrieved successfully */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An item of an establishment the caller does not run */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -24441,7 +24522,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmSaleDto'];
+      };
+    };
     responses: {
       /** @description Sale confirmed successfully */
       200: {
@@ -24450,14 +24535,14 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Insufficient reserved stock */
+      /** @description Not a whole quantity, insufficient reserved stock, or an order of another point */
       400: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description Inventory item not found */
+      /** @description Inventory item or order not found */
       404: {
         headers: {
           [name: string]: unknown;

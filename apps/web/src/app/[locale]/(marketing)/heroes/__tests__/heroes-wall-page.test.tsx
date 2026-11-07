@@ -14,6 +14,7 @@ import fr from '../../../../../messages/fr.json';
 import type { PublicHero, PublicHeroWall, PublicImpact } from '@/types/public';
 
 import HeroesWallClient from '../_components/HeroesWallClient';
+import { formatImpact } from '@/lib/format';
 
 const heroesQuery = jest.fn();
 const impactQuery = jest.fn();
@@ -146,6 +147,17 @@ describe.each(LOCALES)('Heroes Wall (%s)', (locale, messages) => {
     expect(within(yassine).getByText('48')).toBeInTheDocument();
     expect(yassine.textContent).toMatch(/192/);
     expect(yassine.textContent).toContain(t.card.carbonLabel);
+  });
+
+  it('shows CO2 on a card to one decimal, as the admin card does, never rounded up', () => {
+    // 3 bags: bagImpact gives 15.8 kg, which the wall once showed as 16.
+    const three = hero({ rank: 1, displayName: 'Yassine B.', bagsSaved: 3, carbonAvoidedKg: 15.8 });
+    setQueries({ wall: { heroes: [three], total: 1 } });
+    const { container } = renderIn(locale, messages);
+    const card = wallCards(container)[0] as HTMLElement;
+
+    expect(card.textContent).toContain(formatImpact(locale, 'co2Kg', 15.8));
+    expect(card.textContent).not.toContain(formatImpact(locale, 'co2Kg', 16));
   });
 
   it('colours the badges gold and teal in turn, each with its readable ink', () => {

@@ -10,6 +10,7 @@ import {
   BAG_IMPACT,
   SUSTAINABILITY_FACTORS,
 } from '../../analytics/constants/sustainability.constants';
+import { bagImpact } from '../../analytics/utils/bag-impact.util';
 import type {
   EsgTierResponse,
   EsgTierInfo,
@@ -28,14 +29,10 @@ const ESG_TIERS: { name: string; label: string; badge: string | null; threshold:
   { name: 'Legende', label: 'Légende', badge: null, threshold: 500 },
 ];
 
-// Impact coefficients are shared with admin platform analytics so the two
-// surfaces can never diverge. See BAG_IMPACT for the ADEME methodology notes.
+// Impact figures come from `bagImpact`, shared with admin platform analytics so
+// the two surfaces can never diverge. See BAG_IMPACT for the ADEME methodology.
 const AVG_KG_PER_BAG = BAG_IMPACT.avgKgPerBag;
-const AVG_CARBON_PER_KG = BAG_IMPACT.carbonPerKg;
-const AVG_WATER_PER_KG = BAG_IMPACT.waterPerKg;
-const MEALS_PER_KG = BAG_IMPACT.mealsPerKg;
 const TND_VALUE_PER_KG = BAG_IMPACT.tndValuePerKg;
-const CO2_PER_TREE_YEAR = BAG_IMPACT.co2PerTreeYear;
 
 /**
  * "Since <day>" for a period start, the day read in Tunis. A Tunis midnight is
@@ -186,8 +183,7 @@ export class SustainabilityService {
     const currentMonthBags = (result[0] as { total?: number } | undefined)?.total ?? 0;
     const targetBags = goal.targetBagsPerMonth;
     const progressPercentage = Math.min(Math.round((currentMonthBags / targetBags) * 100), 100);
-    const carbonAvoided = currentMonthBags * AVG_KG_PER_BAG * AVG_CARBON_PER_KG;
-    const treesEquivalent = Math.max(1, Math.round(carbonAvoided / CO2_PER_TREE_YEAR));
+    const treesEquivalent = Math.max(1, Math.round(bagImpact(currentMonthBags).treeYears));
 
     return {
       targetBagsPerMonth: targetBags,
@@ -243,20 +239,22 @@ export class SustainabilityService {
 
     const bagsSaved = (result[0] as { total?: number } | undefined)?.total ?? 0;
     const foodWeightKg = bagsSaved * AVG_KG_PER_BAG;
-    const carbonKgAvoided = Math.round(foodWeightKg * AVG_CARBON_PER_KG * 10) / 10;
-    const waterLitersAvoided = Math.round(foodWeightKg * AVG_WATER_PER_KG);
+    // The admin platform figures derive from the same function and rounding.
+    const impact = bagImpact(bagsSaved);
+    const carbonKgAvoided = impact.co2Kg;
+    const waterLitersAvoided = impact.waterLitres;
     const packagingKgSaved =
       Math.round(foodWeightKg * SUSTAINABILITY_FACTORS.packagingReduction * 10) / 10;
     const energyKwhSaved =
       Math.round(foodWeightKg * SUSTAINABILITY_FACTORS.energySavings * 10) / 10;
-    const carKmEquivalent = Math.round(carbonKgAvoided * (1000 / 120)); // avg car: 120gCO2/km
-    const treesEquivalent = Math.max(1, Math.round(carbonKgAvoided / CO2_PER_TREE_YEAR));
+    const carKmEquivalent = impact.carKm;
+    const treesEquivalent = Math.max(1, Math.round(impact.treeYears));
 
     const periodLabel = sinceLabel(startDate);
 
     return {
       bagsSaved,
-      foodWeightKg: Math.round(foodWeightKg * 10) / 10,
+      foodWeightKg: impact.foodKg,
       carbonKgAvoided,
       waterLitersAvoided,
       packagingKgSaved,
@@ -295,9 +293,10 @@ export class SustainabilityService {
       .exec();
 
     const bagsSaved = (result[0] as { total?: number } | undefined)?.total ?? 0;
-    const foodWeightKg = Math.round(bagsSaved * AVG_KG_PER_BAG * 10) / 10;
-    const mealsDistributed = Math.round(foodWeightKg * MEALS_PER_KG);
-    const peopleServedEstimate = Math.round(mealsDistributed / 3); // 3 meals/day
+    const impact = bagImpact(bagsSaved);
+    const foodWeightKg = impact.foodKg;
+    const mealsDistributed = impact.meals;
+    const peopleServedEstimate = Math.round(mealsDistributed / BAG_IMPACT.mealsPerPersonPerDay);
     const estimatedValueTnd = Math.round(foodWeightKg * TND_VALUE_PER_KG * 10) / 10;
     const periodLabel = sinceLabel(startDate);
 

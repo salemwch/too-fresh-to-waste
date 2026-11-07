@@ -510,6 +510,33 @@ class WasteReductionMetricsResponseDto {
   @IsNumber()
   @Min(0)
   estimatedValue!: number;
+
+  @ApiProperty({
+    description: 'Kilometres an average car (120 g CO2/km) would emit the CO2 avoided over',
+    example: 385_500,
+    minimum: 0,
+  })
+  @IsNumber()
+  @Min(0)
+  carKmEquivalent!: number;
+
+  @ApiProperty({
+    description: 'Years one tree (21 kg CO2 a year) takes to absorb the CO2 avoided',
+    example: 2202.86,
+    minimum: 0,
+  })
+  @IsNumber()
+  @Min(0)
+  treeYearsEquivalent!: number;
+
+  @ApiProperty({
+    description: 'Days the meals saved would feed one person (3 meals a day)',
+    example: 12_850,
+    minimum: 0,
+  })
+  @IsNumber()
+  @Min(0)
+  personDaysOfMeals!: number;
 }
 
 // Offer Analytics Response DTO

@@ -82,6 +82,25 @@ describe('HomeCategoryRail', () => {
       ).toBeTruthy();
     });
 
+    // "Boulangerie" and "Supermarché" broke mid-word in a 96px tile: Android
+    // wraps inside a word that does not fit its line. A test renderer cannot
+    // measure text, so this holds the two decisions that prevent it: one line,
+    // and a tile that grows to its label rather than a width that clips it.
+    it.each(CANONICAL_IDS)('keeps the %s label on one line, the tile as wide as it', id => {
+      const { getByTestId } = renderRail();
+      const chip = getByTestId(`home-category-chip-${id}`);
+      const tileStyle = flattenStyle(chip.props['style']);
+
+      expect(tileStyle['width']).toBeUndefined();
+      expect(tileStyle['maxWidth']).toBeUndefined();
+      // Never narrower than the blob above it.
+      expect(tileStyle['minWidth']).toBe(
+        flattenStyle(getByTestId(`home-category-tile-${id}`).props['style'])['width'],
+      );
+      const label = within(chip).getByText(/./, { exact: false });
+      expect(label.props['numberOfLines']).toBe(1);
+    });
+
     it('labels the rail itself for screen readers', () => {
       const { getByTestId } = renderRail();
       expect(getByTestId('home-category-rail-scroll').props['accessibilityLabel']).toBe(

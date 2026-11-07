@@ -34,7 +34,21 @@ import {
   EstablishmentRevenue,
   AnomalyAlert,
 } from '../interfaces/admin-analytics.interface';
-import { BAG_IMPACT } from '../../analytics/constants/sustainability.constants';
+import { bagImpact } from '../../analytics/utils/bag-impact.util';
+
+/** No food rescued: every impact figure zero. Copied, never mutated. */
+const NO_WASTE_REDUCTION: Readonly<WasteReductionMetrics> = Object.freeze({
+  totalKgSaved: 0,
+  totalMealsSaved: 0,
+  co2ReductionKg: 0,
+  waterLitersSaved: 0,
+  estimatedValue: 0,
+  actualRevenue: 0,
+  totalBagsSaved: 0,
+  carKmEquivalent: 0,
+  treeYearsEquivalent: 0,
+  personDaysOfMeals: 0,
+});
 
 interface CountAggregationResult {
   count: number;
@@ -500,15 +514,7 @@ export class AdminAnalyticsService {
       await this.offerModel.aggregate<OfferAnalyticsAggregationResult>(pipeline);
 
     let mostPopularCategories: CategoryStats[] = [];
-    let wasteReductionImpact: WasteReductionMetrics = {
-      totalKgSaved: 0,
-      totalMealsSaved: 0,
-      co2ReductionKg: 0,
-      waterLitersSaved: 0,
-      estimatedValue: 0,
-      actualRevenue: 0,
-      totalBagsSaved: 0,
-    };
+    let wasteReductionImpact: WasteReductionMetrics = { ...NO_WASTE_REDUCTION };
 
     if (includeDetails) {
       [mostPopularCategories, wasteReductionImpact] = await Promise.all([
@@ -1096,15 +1102,7 @@ export class AdminAnalyticsService {
   private async calculateWasteReductionImpact(
     period: AnalyticsPeriod,
   ): Promise<WasteReductionMetrics> {
-    const empty: WasteReductionMetrics = {
-      totalKgSaved: 0,
-      totalMealsSaved: 0,
-      co2ReductionKg: 0,
-      waterLitersSaved: 0,
-      estimatedValue: 0,
-      actualRevenue: 0,
-      totalBagsSaved: 0,
-    };
+    const empty: WasteReductionMetrics = { ...NO_WASTE_REDUCTION };
 
     try {
       const pipeline: PipelineStage[] = [
@@ -1145,14 +1143,19 @@ export class AdminAnalyticsService {
         return empty;
       }
 
-      const foodWeightKg = totalBagsSaved * BAG_IMPACT.avgKgPerBag;
+      // The merchant carbon report derives from the same function, so the two
+      // surfaces show the same figure for the same orders.
+      const impact = bagImpact(totalBagsSaved);
 
       return {
         totalBagsSaved,
-        totalKgSaved: this.roundTo(foodWeightKg),
-        totalMealsSaved: Math.round(foodWeightKg * BAG_IMPACT.mealsPerKg),
-        co2ReductionKg: this.roundTo(foodWeightKg * BAG_IMPACT.carbonPerKg),
-        waterLitersSaved: Math.round(foodWeightKg * BAG_IMPACT.waterPerKg),
+        totalKgSaved: impact.foodKg,
+        totalMealsSaved: impact.meals,
+        co2ReductionKg: impact.co2Kg,
+        waterLitersSaved: impact.waterLitres,
+        carKmEquivalent: impact.carKm,
+        treeYearsEquivalent: impact.treeYears,
+        personDaysOfMeals: impact.personDaysOfMeals,
         estimatedValue: this.roundTo(result?.estimatedValue ?? 0),
         actualRevenue: this.roundTo(result?.actualRevenue ?? 0),
       };

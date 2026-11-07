@@ -101,6 +101,12 @@ export interface WasteReductionMetrics {
   actualRevenue: number;
   /** Surprise bags rescued — the raw unit all other figures derive from */
   totalBagsSaved: number;
+  /** Kilometres an average car would emit the CO₂ avoided over (120 g/km) */
+  carKmEquivalent: number;
+  /** Years one tree takes to absorb the CO₂ avoided (21 kg a year) */
+  treeYearsEquivalent: number;
+  /** Days the meals would feed one person (3 a day) */
+  personDaysOfMeals: number;
 }
 
 export interface ReviewAnalytics {

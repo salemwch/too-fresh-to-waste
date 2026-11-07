@@ -12,7 +12,8 @@
  *
  * The blob is **white**, so it carries no category colour of its own — the
  * artwork is the only thing distinguishing one tile from the next, and it is
- * sized to fill 66% of the shape to earn that job.
+ * sized to fill 68% of the shape to earn that job, and every artwork stays
+ * inside the outline (`categoryArtworkFit.test.ts`).
  *
  * ── Selection lives on the outline ──────────────────────────────────────────
  * With a white fill there is no background left to tint, so the selected state
@@ -46,6 +47,8 @@ import {
   isCategoryActive,
 } from '@/features/offers/constants/establishmentCategories';
 
+import { BLOB_PATH, BLOB_SIZE, BLOB_VIEWBOX, ICON_SIZE } from './categoryBlob';
+
 import type {
   EstablishmentCategory,
   EstablishmentCategoryId,
@@ -56,34 +59,19 @@ import type { StyleProp, TextStyle } from 'react-native';
 const { base: sp } = spacingTokens;
 
 /**
- * The blob outline, on a 100x100 viewBox rendered into a -4..104 one so the
- * selected stroke is not clipped where the path runs to the edge.
- *
- * Generated from six radii (50, 46, 48, 43, 47, 49) sampled at even angles and
- * smoothed with Catmull-Rom, so the curve is continuous and there are no
- * corners where segments meet. That spread — roughly ±7% — is the setting that
- * reads as organic rather than as a circle: eight sample points at ±5% smoothed
- * back into a circle, and five points at ±15% produced teardrops.
- *
- * One shared path for every category on purpose: eight different blobs would
- * read as eight unrelated stickers rather than one row of controls.
+ * A tile is as wide as its label, never narrower than the blob. A fixed width
+ * broke one-word labels mid-word ("Boulangeri / e", "Supermarch / é"): Android
+ * wraps inside a word that does not fit its line. Sized to the label, every
+ * locale and every font scale keeps the label on one line, and the row scrolls.
  */
-const BLOB_PATH =
-  'M50.0 0.0C61.9 -0.1 78.2 11.2 86.0 21.3C93.8 31.4 99.7 49.4 96.8 60.7C93.9 71.9 79.9 83.5 68.7 88.7C57.5 94.0 40.7 97.0 29.6 92.3C18.5 87.7 4.7 72.6 2.2 60.9C-0.2 49.2 6.9 32.1 14.8 21.9C22.8 11.8 38.1 0.1 50.0 0.0Z';
-
-/** Blob 88px, artwork 60px — the artwork fills 68% of the shape. */
-const BLOB_SIZE = 88;
-const ICON_SIZE = 60;
-/** Wide enough for "Supermarket" and "Wholesaler" without truncating. */
-const ITEM_WIDTH = 96;
+const MIN_ITEM_WIDTH = BLOB_SIZE;
 /**
  * How far the label pill rides up over the blob's bottom edge.
  *
  * The pill overlapping the shape is what ties the two into one object; a label
  * floating below reads as a caption for a separate picture. Negative margin
- * rather than absolute positioning so the pill still contributes its own height
- * to the row — two-line labels ("Supermarket") must push the row taller, not
- * overflow it.
+ * rather than absolute positioning so the pill still contributes its own size
+ * to the tile, which is what lets the label set the tile's width.
  */
 const LABEL_OVERLAP = -16;
 /** Selected outline weight, in viewBox units (100 units = BLOB_SIZE px). */
@@ -159,7 +147,7 @@ const CategoryTileComponent = ({
         <Svg
           width={BLOB_SIZE}
           height={BLOB_SIZE}
-          viewBox='-4 -4 108 108'
+          viewBox={`${BLOB_VIEWBOX.min} ${BLOB_VIEWBOX.min} ${BLOB_VIEWBOX.size} ${BLOB_VIEWBOX.size}`}
           style={StyleSheet.absoluteFill}
         >
           {/*
@@ -213,7 +201,7 @@ const CategoryTileComponent = ({
           variant='label.medium'
           weight={isSelected ? 'bold' : 'semibold'}
           style={isSelected ? selectedLabel : labelStyle}
-          numberOfLines={2}
+          numberOfLines={1}
         >
           {label}
         </Text>
@@ -291,7 +279,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   item: {
-    width: ITEM_WIDTH,
+    minWidth: MIN_ITEM_WIDTH,
     alignItems: 'center',
   },
   blobWrap: {
@@ -312,7 +300,6 @@ const styles = StyleSheet.create({
     backgroundColor: chrome.surface,
     borderWidth: 1.5,
     borderColor: chrome.pillBorder,
-    maxWidth: ITEM_WIDTH,
     alignItems: 'center',
   },
   // label.medium; the selected tile's label one weight up (bold).

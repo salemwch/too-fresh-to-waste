@@ -14,7 +14,7 @@ import { EstablishmentStatus, OrderStatus, UserRole, UserStatus } from '@foodwas
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { GeozoneSchema, GeozoneStatus } from '../../admin/schemas/geozone.schema';
-import { BAG_IMPACT } from '../../analytics/constants/sustainability.constants';
+import { bagImpact } from '../../analytics/utils/bag-impact.util';
 import { PublicService } from '../public.service';
 import {
   DEFAULT_SEASON_BAG_TARGET,
@@ -300,10 +300,14 @@ describe('PublicService — against a real MongoDB', () => {
 
     it('derives CO₂ and meals from the shared ADEME coefficients', async () => {
       const impact = await service.getImpact();
-      const foodKg = 21 * BAG_IMPACT.avgKgPerBag;
-
-      expect(impact.carbonAvoidedKg).toBe(Math.round(foodKg * BAG_IMPACT.carbonPerKg));
-      expect(impact.mealsRescued).toBe(Math.round(foodKg * BAG_IMPACT.mealsPerKg));
+      // 21 bags: 31.5 kg of food, 110.25 kg of CO2. One decimal, as the admin
+      // card shows it; the whole-number rounding here read 110.
+      expect(impact.carbonAvoidedKg).toBe(110.3);
+      expect(impact.mealsRescued).toBe(53);
+      expect(impact).toMatchObject({
+        carbonAvoidedKg: bagImpact(21).co2Kg,
+        mealsRescued: bagImpact(21).meals,
+      });
     });
 
     it('reports how many cities are live', async () => {

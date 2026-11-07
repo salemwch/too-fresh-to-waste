@@ -947,3 +947,43 @@ is what keeps 13 at the fixed 13.0.7.
 `pnpm audit --audit-level=high` exits 0 after this (1 low and 6 moderate, 2 of
 them the ignored ones above). Not in this change: minimatch GHSA-g3hv-75wg-m249
 (moderate), which predates it and is not among these Dependabot alerts.
+
+## minimatch 8 / 9 / 10 accepted: GHSA-g3hv-75wg-m249 has no fix inside a major (2026-11-07)
+
+GHSA-g3hv-75wg-m249 (moderate): a crafted glob pattern with repeated `**/../`
+grows `globParts` in `firstPhasePreProcess()` and then costs quadratic time in
+the second phase, at `optimizationLevel >= 2` (glob's default). It needs the
+attacker to supply the pattern. Vulnerable `>=7.0.0 <11.0.1`; the only fix is
+minimatch 11 (published 2026-10-27, adds a new dependency,
+`@isaacs/nonrecursive-glob-match`), used today only by glob 14 (same day).
+
+Resolved here, by `pnpm why minimatch -P` in each app:
+
+- **backend production: none.** minimatch 9.0.9 is `rimraf` 5 -> glob 10 (the
+  `clean` scripts, dev), which globs only for `--glob`, never passed.
+- **web production: build time only.** minimatch 10.2.6 is `@sentry/nextjs` ->
+  `@sentry/bundler-plugin-core` / `@sentry/webpack-plugin` -> glob 13, run by
+  `next build` to find source maps. The patterns are Sentry's defaults and our
+  `next.config` options.
+- **mobile production: build time only.** minimatch 10.2.6 is
+  `@sentry/react-native` -> `@sentry/bundler-plugins` -> glob 13 (release
+  bundle), same pattern source. minimatch 8.0.7 is
+  `babel-plugin-module-resolver` 5.0.3 -> glob 9, matching the aliases in our
+  Babel config.
+- **lint: dev only.** minimatch 10.2.6 is `@typescript-eslint/typescript-estree`
+  8.x, matching the project globs in our ESLint config.
+
+No path feeds a request, a stored value or a user's input into a glob pattern,
+so the amplification cannot be triggered from outside. Fixing it now means
+forcing minimatch 11 (and glob 14) under consumers declaring `^8`, `^9`, `^10`
+or glob `^9` / `^13`: a cross-major override on releases ten days old, against
+`.claude/rules/dependencies.md` ("stay inside the current major"). None of the
+consumers has moved: the latest `@sentry/bundler-plugin-core` (5.3.0), glob
+13.0.7 (2026-11-06), `typescript-estree` 8.72.1 and module-resolver 5.0.3 all
+still resolve minimatch 10 or older.
+
+Added to `pnpm.auditConfig.ignoreGhsas`. Re-check when any of `@sentry/nextjs`,
+`@sentry/react-native`, `@typescript-eslint/*`, `babel-plugin-module-resolver`
+or `rimraf` releases on minimatch >= 11.0.1 (take it inside its major then), if
+a minimatch 10.x backport appears, or the day any code passes outside input to
+glob or minimatch.

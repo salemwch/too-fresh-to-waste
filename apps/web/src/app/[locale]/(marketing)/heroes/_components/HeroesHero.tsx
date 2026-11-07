@@ -38,7 +38,8 @@ function CommunityTotals() {
   const value = (key: (typeof TOTALS)[number]['key']): string | null => {
     if (!data) return null;
     if (key === 'bags') return fmt.count(data.bagsRescued);
-    if (key === 'carbon') return t('stats.carbonValue', { value: fmt.count(data.carbonAvoidedKg) });
+    if (key === 'carbon')
+      return t('stats.carbonValue', { value: fmt.impact('co2Kg', data.carbonAvoidedKg) });
     return fmt.count(data.people);
   };
 

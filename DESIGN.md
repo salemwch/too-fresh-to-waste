@@ -340,6 +340,13 @@ this correctly (`darkThemeColors.primary = primary[300]`). Measured against
 | `warning`          | `#FFB74D` | 11.28 | 10.59   | PASS    |
 | `info`             | `#64B5F6` | 8.82  | 8.28    | PASS    |
 
+**`brand-green` has no dark value, so it never stands alone on a themed
+surface.** On a card or page that follows the theme, pair it with the dark
+`primary`: `text-brand-green dark:text-primary` (`#54ACB5`, 6.94 on `card`).
+Alone it would keep `#017C6E` on the dark card: 3.59, below the 4.5 text
+minimum. Marketing grounds are fixed, not themed, and keep the §2.2 split. First
+use: the admin impact card (2026-11-07).
+
 **In dark mode every semantic fill takes dark-ink text** (all pairings
 6.5-11.3). This inverts the light rule in §2.4, which is expected: the fills
 lighten, so the ink darkens.

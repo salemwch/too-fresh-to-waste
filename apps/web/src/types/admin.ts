@@ -151,19 +151,12 @@ interface CategoryStats {
   averageDiscount?: number;
 }
 
-interface WasteReductionMetrics {
-  totalKgSaved: number;
-  totalMealsSaved: number;
-  co2ReductionKg: number;
-  /** Litres of water footprint avoided across all merchants (ADEME) */
-  waterLitersSaved: number;
-  /** Surprise bags rescued — the unit all other impact figures derive from */
-  totalBagsSaved: number;
-  /** Retail value of the rescued food (quantity x originalPrice) — the loss avoided */
-  estimatedValue: number;
-  /** What customers actually paid (quantity x unitPrice) */
-  actualRevenue: number;
-}
+/**
+ * The platform impact figures, every one from the backend's `bagImpact` (bags,
+ * kg, meals, CO₂, water, and their everyday equivalents). Generated, not
+ * mirrored: a figure the backend adds or renames reaches the cards' types.
+ */
+export type WasteReductionMetrics = ApiSchemas['WasteReductionMetricsResponseDto'];
 
 interface ReviewAnalytics {
   totalReviews: number;

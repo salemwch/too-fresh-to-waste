@@ -3,7 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
 
-import { BAG_IMPACT } from '../../analytics/constants/sustainability.constants';
+import { bagImpact } from '../../analytics/utils/bag-impact.util';
 import { appError } from '../../common/errors';
 import { CacheService } from '../../common/services/cache.service';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
@@ -312,9 +312,9 @@ export class HeroWallService {
       photoUrl: photoUrlOf(row),
       city: cities.get(String(row.userId)) ?? null,
       bagsSaved: row.bagsSaved,
-      // The /public/impact coefficients, in the same order, so a hero's
-      // figure and the platform figure are computed the same way.
-      carbonAvoidedKg: Math.round(row.bagsSaved * BAG_IMPACT.avgKgPerBag * BAG_IMPACT.carbonPerKg),
+      // bagImpact, as /public/impact uses it, so a hero's figure and the
+      // platform figure are computed and rounded the same way.
+      carbonAvoidedKg: bagImpact(row.bagsSaved).co2Kg,
       heroSince: row.optedInAt.toISOString().slice(0, 10),
     }));
 

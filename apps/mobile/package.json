@@ -56,6 +56,7 @@
     "check:deps": "depcruise src --config scripts/depcruise/structure.js --ignore-known scripts/depcruise/structure.known-violations.json && depcruise src --config scripts/depcruise/runtime.js --ignore-known scripts/depcruise/runtime.known-violations.json",
     "check:deps:baseline": "depcruise src --config scripts/depcruise/structure.js --output-type baseline --output-to scripts/depcruise/structure.known-violations.json && depcruise src --config scripts/depcruise/runtime.js --output-type baseline --output-to scripts/depcruise/runtime.known-violations.json && prettier --write scripts/depcruise/*.known-violations.json",
     "assets:optimize": "node scripts/optimize-assets.js",
+    "assets:categories": "node scripts/generate-category-art.js",
     "icons:generate": "node scripts/generate-app-icons.js",
     "assets:subset-icons": "node scripts/subset-icon-font.js",
     "assets:subset-text-fonts": "node scripts/subset-text-fonts.js",

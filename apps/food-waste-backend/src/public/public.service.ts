@@ -4,7 +4,7 @@ import { EstablishmentStatus, UserRole, UserStatus } from '@foodwaste/shared';
 import { Model, PipelineStage, Types } from 'mongoose';
 
 import { Geozone, GeozoneDocument, GeozoneStatus } from '../admin/schemas/geozone.schema';
-import { BAG_IMPACT } from '../analytics/constants/sustainability.constants';
+import { bagImpact } from '../analytics/utils/bag-impact.util';
 import { CacheService } from '../common/services/cache.service';
 import {
   Establishment,
@@ -135,15 +135,15 @@ export class PublicService {
 
     const bagsRescued = (bagResult[0] as { bags: number } | undefined)?.bags ?? 0;
 
-    // Derived from the bag count with the ADEME coefficients already used by the
-    // merchant carbon report, so the public figure and the PDF cannot disagree.
-    const foodKg = bagsRescued * BAG_IMPACT.avgKgPerBag;
+    // bagImpact, as the admin dashboard and the merchant carbon report use it,
+    // so the public figure, the PDF and the admin card cannot disagree.
+    const impact = bagImpact(bagsRescued);
 
     return {
       bagsRescued,
-      mealsRescued: Math.round(foodKg * BAG_IMPACT.mealsPerKg),
+      mealsRescued: impact.meals,
       partners,
-      carbonAvoidedKg: Math.round(foodKg * BAG_IMPACT.carbonPerKg),
+      carbonAvoidedKg: impact.co2Kg,
       people,
       citiesLive,
       peopleWaiting,

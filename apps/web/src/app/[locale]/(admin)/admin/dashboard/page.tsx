@@ -35,10 +35,15 @@ import {
 } from '@/hooks/use-admin';
 import { EstablishmentStatus } from '@foodwaste/shared';
 
+import { adminNavGroups, isNavPathAllowedForRole } from '@/config/navigation.config';
 import { useCommissionSummary } from '@/hooks/use-commission';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
+import { useAuthStore } from '@/lib/auth';
 import { formatMoney } from '@/lib/format';
 import type { AnalyticsPeriod, EstablishmentSearchParams } from '@/types/admin';
+
+/** The impact card links here only for a role the sidebar would show it to. */
+const ANALYTICS_PATH = '/admin/analytics';
 
 /** A queue's count: the number, `undefined` while it loads, `null` once its request failed. */
 function queueCount<T>(
@@ -353,6 +358,8 @@ export default function AdminDashboardPage() {
   );
 
   const impact = analytics.data?.offers.wasteReductionImpact;
+  const role = useAuthStore(s => s.user?.role);
+  const canOpenAnalytics = isNavPathAllowedForRole(adminNavGroups, ANALYTICS_PATH, role);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -445,24 +452,17 @@ export default function AdminDashboardPage() {
               emptyLabel={t('charts.empty')}
             />
           </div>
+
+          {/* 4. Context: the figures are the selected period's, never "since launch". */}
+          <WasteImpactBanner
+            impact={impact}
+            periodLabel={t(`period.${period}`)}
+            loading={analytics.isLoading}
+            stale={analytics.isRefetchError}
+            {...(canOpenAnalytics ? { analyticsHref: ANALYTICS_PATH } : {})}
+          />
         </div>
       )}
-
-      {/* 4. Context, below the fold. */}
-      <WasteImpactBanner
-        kgSaved={impact?.totalKgSaved ?? 0}
-        mealsSaved={impact?.totalMealsSaved ?? 0}
-        co2Reduced={impact?.co2ReductionKg ?? 0}
-        waterSaved={impact?.waterLitersSaved ?? 0}
-        kgSavedLabel={t('impact.kg')}
-        mealsSavedLabel={t('impact.meals')}
-        co2ReducedLabel={t('impact.co2')}
-        waterSavedLabel={t('impact.water')}
-        title={t('impact.title')}
-        // The figures are the selected period's; this once said "since launch".
-        subtitle={t(`period.${period}`)}
-        loading={analytics.isLoading}
-      />
 
       <section className='border-border bg-card rounded-lg border p-lg'>
         <h2 className='font-semibold'>{t('activity.title')}</h2>
