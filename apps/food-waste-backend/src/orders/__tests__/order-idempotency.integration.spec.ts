@@ -178,6 +178,45 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
     expect(cache.hasStats(otherPoint)).toBe(true);
   });
 
+  // ─── The number gate ──────────────────────────────────────────────────────
+
+  describe('the order gate reads the number, not its verification', () => {
+    const set = async (who: string, update: Record<string, unknown>): Promise<void> => {
+      await connection
+        .collection('users')
+        .updateOne({ _id: new Types.ObjectId(who) }, update as never);
+    };
+
+    it.each([
+      ['cleared', { $unset: { phoneNumber: '' } }],
+      ['null', { $set: { phoneNumber: null } }],
+      ['empty', { $set: { phoneNumber: '' } }],
+    ])('a number %s refuses the order and reserves nothing', async (_case, update) => {
+      const [who, where] = [await customer(), await shop()];
+      const offer = await bag(where, 5);
+      await set(who, update);
+
+      await expect(
+        orders.createIdempotent(request(offer, where), who, undefined),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'PHONE_VERIFICATION_REQUIRED' }),
+      });
+
+      expect(await ordersFor(who)).toBe(0);
+      expect(await reserved(offer)).toBe(0);
+    });
+
+    it('a number never verified, or just changed, still orders: no SMS provider exists', async () => {
+      const [who, where] = [await customer(), await shop()];
+      const offer = await bag(where, 5);
+      await set(who, { $set: { isPhoneVerified: false } });
+
+      await orders.createIdempotent(request(offer, where), who, undefined);
+
+      expect(await ordersFor(who)).toBe(1);
+    });
+  });
+
   // ─── Retries ──────────────────────────────────────────────────────────────
 
   it('without a key, a resubmitted order is a second order with a second reservation', async () => {

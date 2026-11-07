@@ -46,9 +46,16 @@ describe('Account closure and erasure - against a real MongoDB replica set', () 
   const emit = jest.fn();
   const logUserAction = jest.fn();
 
-  /** A user with every kind of personal data the schema can hold. */
+  let phoneSeq = 0;
+
+  /**
+   * A user with every kind of personal data the schema can hold. Verified, so each
+   * needs its own number: the rows of earlier cases stay, and one_verified_phone
+   * refuses a second live holder.
+   */
   const fullUser = async (over: Record<string, unknown> = {}): Promise<Types.ObjectId> => {
     const _id = new Types.ObjectId();
+    phoneSeq += 1;
     const organizationId = new Types.ObjectId();
     await connection.collection('users').insertOne({
       _id,
@@ -58,7 +65,7 @@ describe('Account closure and erasure - against a real MongoDB replica set', () 
       googleId: `g-${_id.toString()}`,
       firstName: 'Amel',
       lastName: 'Ben Salah',
-      phoneNumber: '+21698123456',
+      phoneNumber: `+216980${String(phoneSeq).padStart(5, '0')}`,
       role: 'consumer',
       organizationId,
       status: UserStatus.ACTIVE,
@@ -207,7 +214,7 @@ describe('Account closure and erasure - against a real MongoDB replica set', () 
 
   describe('closing (self delete, admin soft delete)', () => {
     it('closes now and keeps the personal data, so an admin can restore it for 30 days', async () => {
-      const id = await fullUser();
+      const id = await fullUser({ phoneNumber: '+21698123456' });
 
       await users.softDelete(id.toString(), 'Moving abroad', AUDIT);
 

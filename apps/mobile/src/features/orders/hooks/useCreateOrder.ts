@@ -61,6 +61,8 @@ interface PhoneVerificationModalState {
   isVisible: boolean;
   requiresPhoneSetup: boolean;
   requiresPhoneVerification: boolean;
+  /** An order was refused for the number: saving it places that order. */
+  orderWaiting: boolean;
 }
 
 /**
@@ -129,6 +131,7 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
       isVisible: false,
       requiresPhoneSetup: false,
       requiresPhoneVerification: false,
+      orderWaiting: false,
     },
   );
 
@@ -150,6 +153,7 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
       isVisible: true,
       requiresPhoneSetup: true,
       requiresPhoneVerification: false,
+      orderWaiting: false,
     });
   }, []);
 
@@ -161,6 +165,7 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
       isVisible: false,
       requiresPhoneSetup: false,
       requiresPhoneVerification: false,
+      orderWaiting: false,
     });
   }, []);
 
@@ -236,6 +241,7 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
             isVisible: true,
             requiresPhoneSetup: phoneError.requiresPhoneSetup,
             requiresPhoneVerification: phoneError.requiresPhoneVerification,
+            orderWaiting: true,
           });
 
           setState({
@@ -279,9 +285,9 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
    */
   const createOrder = useCallback(
     async (orderData: CreateOrderDto): Promise<(Order & { payUrl?: string }) | null> => {
-      // The confirm button has a press guard, but saving a phone number also
-      // places the order, without it. Joining the request in flight keeps that
-      // to one request whatever triggers it.
+      // The confirm button has a press guard, but saving the number for an
+      // order refused without one places it again, without that guard. Joining
+      // the request in flight keeps that to one request whatever triggers it.
       if (inFlightRef.current) {
         return inFlightRef.current;
       }

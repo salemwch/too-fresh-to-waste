@@ -50,7 +50,12 @@ whatever is left follows DESIGN.md §15.3. In order of preference:
    switch, a favourite) writes the cache in `onMutate`, closes or flips at once,
    saves in the background, rolls back in `onError` and says so in a toast -
    `useDecideFavoriteBack`, `useLeaderboardConsent`. **Never** for money, stock,
-   orders or claims.
+   orders or claims. A switch ignores a second tap while its save runs (it is
+   disabled, so a rollback cannot race). A rollback is written only while the
+   cache still holds this answer, and the server's answer never lands in a cache
+   sign-out cleared or over a later answer. A mutation that says its own failure
+   sets `meta: OWN_ERROR_UI_META`, so the global handler does not toast first. A
+   dismissal ("Not now") that fails is only logged.
 3. **Under 300 ms, nothing.** `LOADING_STATE_DELAY_MS`: skeletons spread
    `useSkeletonReveal()` on their root (place held, opacity 0, silent to a
    screen reader); background work uses `BusyIndicator`.
@@ -61,11 +66,25 @@ whatever is left follows DESIGN.md §15.3. In order of preference:
 6. **Cold start:** the Android launch screen holds until the first screen draws
    (`LaunchScreenModule`); `LaunchView` covers what is left. No spinner.
 
-What keeps its spinner: a button's own feedback after a tap that moves money,
-stock or an order, or sends a code (pay, place order, claim, pick up, deliver,
-accept, unassign, send code, change password), and "use my location" (a GPS fix
-cannot be prefetched). Adding any other `<ActivityIndicator>` needs a reason in
-a comment.
+What keeps its spinner is a button's own feedback after a tap whose answer
+decides what the user sees next, or whose input must survive a refusal:
+
+- moves money, stock or an order (pay, place order, claim, pick up, deliver,
+  accept, unassign, fail a delivery);
+- sends a code or changes a credential;
+- signs in or creates the account;
+- ends the session or the account (sign out, delete);
+- hands the user their data (export);
+- sends what the user wrote or chose (a review, a report, a post link);
+- recovers the app's storage;
+- "use my location" (a GPS fix cannot be prefetched).
+
+A button whose wait is only the phone's own steps, or a retry that the screen's
+skeleton already covers, gets no spinner. Adding any other
+`<ActivityIndicator>`, or a `loading` prop on a `*Button`, `Avatar` or `Card`,
+needs a category in `spinnerAllowlist.test.ts`, which pins each file and its
+count. Offline, a paused query with nothing cached shows the screen's error
+state with Retry, never its empty state or an endless skeleton.
 
 ---
 

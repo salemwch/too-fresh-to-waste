@@ -25,6 +25,7 @@ import { selectAuthUser, updateUser } from '@/features/auth/store/authSlice';
 import { useAppSelector, useAppDispatch } from '@/hooks';
 import { apiClient } from '@/services/apiClient';
 import { Logger } from '@/utils/logger';
+import { toServiceError, type ServiceError } from '@/utils/serviceError';
 import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -135,12 +136,16 @@ export const PhoneVerificationModal: React.FC<PhoneVerificationModalProps> = ({
     setError(null);
 
     try {
-      await apiClient.patch('/users/profile', { phone: phoneNumber });
+      await apiClient.patch('/users/profile', { phone: phoneNumber }).catch((failure: unknown) => {
+        throw toServiceError(failure);
+      });
       dispatch(updateUser({ phoneNumber }));
       await onVerificationComplete();
     } catch (err) {
       Logger.error('[PhoneModal] Failed to save phone', {}, err instanceof Error ? err : undefined);
-      setError(t('orders.phoneSaveFailed'));
+      // A number the server refuses will not pass on a second try: say why.
+      const refusedNumber = err instanceof Error && (err as ServiceError).code === 'INVALID_PHONE';
+      setError(refusedNumber ? err.message : t('orders.phoneSaveFailed'));
     } finally {
       setIsLoading(false);
     }

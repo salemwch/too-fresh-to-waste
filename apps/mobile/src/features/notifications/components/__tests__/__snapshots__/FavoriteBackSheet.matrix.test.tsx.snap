@@ -1864,7 +1864,7 @@ exports[`FavoriteBackSheet ask, phone already decided standard-light-en 1`] = `
 }
 `;
 
-exports[`FavoriteBackSheet ask, saving small-light-fr 1`] = `
+exports[`FavoriteBackSheet ask, the phone's steps after yes run small-light-fr 1`] = `
 {
   "Modal[0]/View[0]": {
     "backgroundColor": "rgba(0, 0, 0, 0.5)",
@@ -1952,17 +1952,22 @@ exports[`FavoriteBackSheet ask, saving small-light-fr 1`] = `
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]": {
     "flexDirection": "row",
   },
-  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/ActivityIndicator[0]": {
-    "@color": "#9E9E9E",
-  },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/Text[1]": {
     "color": "#9E9E9E",
     "fontSize": 14,
     "fontWeight": "600",
     "letterSpacing": 0.25,
     "lineHeight": 20,
-    "marginStart": 8,
     "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]": {
+    "marginEnd": 4,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#9E9E9E",
+    "height": 22,
+    "textAlign": "center",
+    "width": 22,
   },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[1]/View[0]/View[0]": {
     "flexDirection": "row",
@@ -2035,7 +2040,7 @@ exports[`FavoriteBackSheet ask, saving small-light-fr 1`] = `
 }
 `;
 
-exports[`FavoriteBackSheet ask, saving standard-dark-en 1`] = `
+exports[`FavoriteBackSheet ask, the phone's steps after yes run standard-dark-en 1`] = `
 {
   "Modal[0]/View[0]": {
     "backgroundColor": "rgba(0, 0, 0, 0.5)",
@@ -2123,17 +2128,22 @@ exports[`FavoriteBackSheet ask, saving standard-dark-en 1`] = `
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]": {
     "flexDirection": "row",
   },
-  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/ActivityIndicator[0]": {
-    "@color": "#9E9E9E",
-  },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/Text[1]": {
     "color": "#9E9E9E",
     "fontSize": 14,
     "fontWeight": "600",
     "letterSpacing": 0.25,
     "lineHeight": 20,
-    "marginStart": 8,
     "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]": {
+    "marginEnd": 4,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#9E9E9E",
+    "height": 22,
+    "textAlign": "center",
+    "width": 22,
   },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[1]/View[0]/View[0]": {
     "flexDirection": "row",
@@ -2206,7 +2216,7 @@ exports[`FavoriteBackSheet ask, saving standard-dark-en 1`] = `
 }
 `;
 
-exports[`FavoriteBackSheet ask, saving standard-light-ar 1`] = `
+exports[`FavoriteBackSheet ask, the phone's steps after yes run standard-light-ar 1`] = `
 {
   "Modal[0]/View[0]": {
     "backgroundColor": "rgba(0, 0, 0, 0.5)",
@@ -2294,17 +2304,22 @@ exports[`FavoriteBackSheet ask, saving standard-light-ar 1`] = `
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]": {
     "flexDirection": "row",
   },
-  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/ActivityIndicator[0]": {
-    "@color": "#9E9E9E",
-  },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/Text[1]": {
     "color": "#9E9E9E",
     "fontSize": 14,
     "fontWeight": "600",
     "letterSpacing": 0,
     "lineHeight": 20,
-    "marginStart": 8,
     "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]": {
+    "marginEnd": 4,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#9E9E9E",
+    "height": 22,
+    "textAlign": "center",
+    "width": 22,
   },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[1]/View[0]/View[0]": {
     "flexDirection": "row",
@@ -2377,7 +2392,7 @@ exports[`FavoriteBackSheet ask, saving standard-light-ar 1`] = `
 }
 `;
 
-exports[`FavoriteBackSheet ask, saving standard-light-en 1`] = `
+exports[`FavoriteBackSheet ask, the phone's steps after yes run standard-light-en 1`] = `
 {
   "Modal[0]/View[0]": {
     "backgroundColor": "rgba(0, 0, 0, 0.5)",
@@ -2465,17 +2480,22 @@ exports[`FavoriteBackSheet ask, saving standard-light-en 1`] = `
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]": {
     "flexDirection": "row",
   },
-  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/ActivityIndicator[0]": {
-    "@color": "#9E9E9E",
-  },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/Text[1]": {
     "color": "#9E9E9E",
     "fontSize": 14,
     "fontWeight": "600",
     "letterSpacing": 0.25,
     "lineHeight": 20,
-    "marginStart": 8,
     "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]": {
+    "marginEnd": 4,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#9E9E9E",
+    "height": 22,
+    "textAlign": "center",
+    "width": 22,
   },
   "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[1]/View[0]/View[0]": {
     "flexDirection": "row",

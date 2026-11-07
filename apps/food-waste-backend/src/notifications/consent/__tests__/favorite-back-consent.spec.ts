@@ -9,6 +9,7 @@ import {
   CONSENT_SNOOZE_MS,
   CONSENT_TEXT_VERSION_PATTERN,
   favoriteBackConsentOf,
+  masterPushOn,
   offersPushOf,
   promptEligibleOf,
 } from '../favorite-back-consent';
@@ -95,6 +96,20 @@ describe('offersPushOf', () => {
     ['offers', undefined],
   ])('reads %p as %p', (channels, expected) => {
     expect(offersPushOf(channels)).toBe(expected);
+  });
+});
+
+describe('masterPushOn', () => {
+  it.each<[string, ConsentReadable | null | undefined, boolean]>([
+    ['stored true', { globalPushEnabled: true }, true],
+    ['stored false', { globalPushEnabled: false }, false],
+    ['missing', {}, false],
+    ['null', { globalPushEnabled: null }, false],
+    ['truthy but not true', { globalPushEnabled: 'true' }, false],
+    ['no document', null, false],
+    ['undefined', undefined, false],
+  ])('%s', (_case, prefs, expected) => {
+    expect(masterPushOn(prefs)).toBe(expected);
   });
 });
 

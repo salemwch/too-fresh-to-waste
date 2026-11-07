@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import i18n from 'i18next';
 import React from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet } from 'react-native';
 import {
   check,
   checkLocationAccuracy,
@@ -195,9 +195,11 @@ jest.mock('../../components/PhoneVerificationModal', () => ({
 }));
 
 const mockCreateOrder = jest.fn();
-const mockOrderState: { isLoading: boolean; error: string | null } = {
+const mockClosePhoneSheet = jest.fn();
+const mockOrderState: { isLoading: boolean; error: string | null; orderWaiting: boolean } = {
   isLoading: false,
   error: null,
+  orderWaiting: false,
 };
 
 /** What checkout handed the order hook: its callbacks are checkout's own code. */
@@ -215,9 +217,10 @@ jest.mock('../../hooks/useCreateOrder', () => ({
         isVisible: false,
         requiresPhoneSetup: false,
         requiresPhoneVerification: false,
+        orderWaiting: mockOrderState.orderWaiting,
       },
       openPhoneSetupModal: jest.fn(),
-      closePhoneVerificationModal: jest.fn(),
+      closePhoneVerificationModal: mockClosePhoneSheet,
     };
   },
 }));
@@ -292,6 +295,8 @@ beforeEach(() => {
   mockCreateOrder.mockResolvedValue(undefined);
   mockOrderState.isLoading = false;
   mockOrderState.error = null;
+  mockOrderState.orderWaiting = false;
+  mockClosePhoneSheet.mockReset();
   hapticMock.mockClear();
   goBack.mockClear();
   dispatch.mockClear();
@@ -374,6 +379,35 @@ describe('checkout design C - what is being bought', () => {
     }
   });
 
+  it('keeps the connection message and Retry for a retry tapped offline, then loads once online', async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderCheckout();
+      await screen.findByTestId('checkout-load-failed');
+
+      fireEvent.press(screen.getByTestId('checkout-retry'));
+      // Past the skeleton's reveal: a retry that cannot leave the phone never
+      // swaps the message for a loading shape with no way to try again.
+      await act(
+        () => new Promise<void>(resolve => setTimeout(resolve, LOADING_STATE_DELAY_MS + 20)),
+      );
+
+      expect(screen.getByTestId('checkout-load-failed')).toBeTruthy();
+      expect(screen.getByText(en.checkout.loadFailedTitle)).toBeTruthy();
+      expect(screen.getByText(en.checkout.loadFailedBody)).toBeTruthy();
+      expect(screen.getByTestId('checkout-retry')).toBeEnabled();
+      expect(screen.queryByTestId('checkout-skeleton')).toBeNull();
+      expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+      expect(offersService.getOfferById).not.toHaveBeenCalled();
+
+      // The retry is not lost: back online, it goes through.
+      act(() => onlineManager.setOnline(true));
+      expect(await screen.findByTestId('checkout-confirm')).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it('says a failed load failed, not that the offer is gone, and loads it on retry', async () => {
     const offline = Object.assign(new Error('Network Error'), { isNetworkFailure: true });
     mockOffer.current = Promise.reject(offline);
@@ -388,6 +422,27 @@ describe('checkout design C - what is being bought', () => {
     fireEvent.press(screen.getByTestId('checkout-retry'));
 
     expect(await screen.findByTestId('checkout-confirm')).toBeTruthy();
+  });
+
+  it('shows the loading shape for a retry, through the same 300 ms reveal, never a spinner', async () => {
+    const offline = Object.assign(new Error('Network Error'), { isNetworkFailure: true });
+    mockOffer.current = Promise.reject(offline);
+    renderCheckout();
+    await screen.findByTestId('checkout-load-failed');
+
+    mockOffer.current = new Promise(() => undefined);
+    fireEvent.press(screen.getByTestId('checkout-retry'));
+
+    // The failed face goes with the retry's first update; the shape follows past
+    // 300 ms, as on the first load.
+    await waitFor(() => expect(screen.queryByTestId('checkout-load-failed')).not.toBeOnTheScreen());
+    expect(screen.queryByTestId('checkout-retry')).toBeNull();
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+    expect(screen.getByTestId('checkout-skeleton-close')).toBeTruthy();
+    expect(screen.queryByTestId('checkout-skeleton')).toBeNull();
+
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, LOADING_STATE_DELAY_MS + 20)));
+    expect(screen.getByTestId('checkout-skeleton')).toBeTruthy();
   });
 
   it('tries a failed load again by itself before saying it failed', async () => {
@@ -1430,9 +1485,28 @@ describe('checkout - confirming against the offer as it is now', () => {
     expect(offersService.getOfferById).toHaveBeenCalledTimes(1);
   });
 
-  // Phone verification confirms on its own, with no tap on a disabled button:
-  // the stock check in the handler is what stops it.
+  // Asked at checkout entry, nobody has confirmed anything yet: the number is
+  // saved and the review stays on screen.
+  it('places no order when the number was asked for at checkout entry', async () => {
+    mockOffer.current = Promise.resolve(liveOffer({ availableQuantity: 3 }));
+    renderBags(2);
+    await waitFor(() =>
+      expect(client?.getQueryState(offerDetailQueryKey('offer-1'))?.dataUpdateCount).toBe(1),
+    );
+
+    await act(async () => {
+      await mockVerification.current.onVerificationComplete?.();
+    });
+
+    expect(mockClosePhoneSheet).toHaveBeenCalledTimes(1);
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+    expect(screen.getByTestId('checkout-confirm')).toBeTruthy();
+  });
+
+  // An order refused for the number confirms on its own, with no tap on a
+  // disabled button: the stock check in the handler is what stops it.
   it('places no order after phone verification when fewer bags are left', async () => {
+    mockOrderState.orderWaiting = true;
     mockOffer.current = Promise.resolve(liveOffer({ availableQuantity: 1 }));
     renderBags(2);
     await screen.findByTestId('checkout-stock');
@@ -1447,6 +1521,7 @@ describe('checkout - confirming against the offer as it is now', () => {
   });
 
   it('places the order after phone verification when the bags are there', async () => {
+    mockOrderState.orderWaiting = true;
     mockOffer.current = Promise.resolve(liveOffer({ availableQuantity: 3 }));
     renderBags(2);
     await waitFor(() =>

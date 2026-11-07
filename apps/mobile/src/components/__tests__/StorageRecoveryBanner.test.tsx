@@ -208,6 +208,65 @@ describe('StorageRecoveryBanner', () => {
     expect(screen.getByText('Reset saved data')).toBeOnTheScreen();
   });
 
+  describe('while Try again or Reset runs', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+    const busy = (name: string): boolean =>
+      (button(name).props['accessibilityState'] as { busy?: boolean }).busy === true;
+    const expectAllDisabled = () => {
+      for (const name of ['Try again', 'Reset saved data', en.common.close]) {
+        expect(button(name)).toBeDisabled();
+      }
+    };
+
+    it('spins only Try again while a retry runs, and holds every button', async () => {
+      setHealth(recovery('key-missing'));
+      mockRetry.mockReturnValue(new Promise(() => undefined));
+      renderBanner();
+      fireEvent.press(screen.getByText('Details'));
+
+      await act(async () => {
+        fireEvent.press(button('Try again'));
+      });
+
+      expect(busy('Try again')).toBe(true);
+      expect(busy('Reset saved data')).toBe(false);
+      expectAllDisabled();
+    });
+
+    it('never spins Try again for a confirmed reset: Reset spins, every button held', async () => {
+      setHealth(recovery('key-missing'));
+      mockReset.mockReturnValue(new Promise(() => undefined));
+      const alert = jest.spyOn(Alert, 'alert');
+      renderBanner();
+      fireEvent.press(screen.getByText('Details'));
+      fireEvent.press(button('Reset saved data'));
+      const confirm = (alert.mock.calls[0]?.[2] ?? []).find(b => b.style === 'destructive');
+
+      await act(async () => {
+        confirm?.onPress?.();
+      });
+
+      expect(busy('Try again')).toBe(false);
+      expect(busy('Reset saved data')).toBe(true);
+      expectAllDisabled();
+    });
+
+    it('frees every button once the action settles', async () => {
+      setHealth(recovery('key-missing'));
+      mockRetry.mockResolvedValue(recovery('key-missing'));
+      renderBanner();
+      fireEvent.press(screen.getByText('Details'));
+
+      await act(async () => {
+        fireEvent.press(button('Try again'));
+      });
+
+      expect(busy('Try again')).toBe(false);
+      expect(button('Reset saved data')).toBeEnabled();
+      expect(button('Try again')).toBeEnabled();
+    });
+  });
+
   describe('returning to the foreground', () => {
     function captureAppState() {
       const handlers: Array<(state: string) => void> = [];

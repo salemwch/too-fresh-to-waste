@@ -13,6 +13,7 @@ import {
   PUSH_CONSENT_STATUSES,
   type ConsentReadable,
   favoriteBackConsentOf,
+  masterPushOn,
   promptEligibleOf,
 } from '../consent/favorite-back-consent';
 import type { ConsentsResponseDto, UpdateFavoriteBackConsentDto } from '../dto/consent.dto';
@@ -49,11 +50,19 @@ export class NotificationConsentService {
     private readonly eventBus: EventBusService,
   ) {}
 
-  /** A read only: a user with no document gets the defaults and none is created. */
+  /**
+   * A read only: a user with no document gets the defaults and none is
+   * created. The app may ask a customer, with the feature on, who has not
+   * answered and is not inside a "not now", and whose master push switch is on
+   * (`masterPushOn`, the engine's rule): otherwise a "yes" would promise a push
+   * that never comes. No document at all may be asked, as the first write
+   * (`ensurePreferences`) creates it with push on; that write leaves a stored
+   * document alone, so one without the switch is not asked.
+   */
   async read(userId: string, role: string, now: Date = new Date()): Promise<ConsentsResponseDto> {
     const stored = await this.preferencesModel
       .findOne({ userId: new Types.ObjectId(userId) })
-      .select('consents channels')
+      .select('consents channels globalPushEnabled')
       .lean<ConsentReadable>()
       .exec();
     const consent = favoriteBackConsentOf(stored);
@@ -63,6 +72,7 @@ export class NotificationConsentService {
         promptEligible:
           role === UserRole.CONSUMER &&
           isFeatureEnabled(this.config, FeatureFlag.FAVORITE_BACK) &&
+          (stored === null || masterPushOn(stored)) &&
           promptEligibleOf(consent, now),
       },
     };

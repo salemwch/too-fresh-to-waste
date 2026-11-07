@@ -20,8 +20,20 @@
  * channel face with "Open phone settings" (the channel's page), so the sheet
  * never promises alerts the phone hides. Then the permission is reported. A
  * `pending` covers only those phone steps, so the scrim cannot turn a "yes"
- * into "not now" mid-way. A failed PUT (offline too: it fails at once) puts
- * the cached consent back and says so with a toast pointing at Settings.
+ * into "not now" mid-way.
+ *
+ * A failed "yes" PUT (offline too: it fails at once) puts the cached consent
+ * back (the mutation) and is said with a toast pointing at Settings, never
+ * over Android's dialog and never under the sheet, whose faces all say
+ * "You're signed up": failed by the end of the phone steps, or later while the
+ * blocked or channel face shows -> the sheet closes, then the toast; the sheet
+ * already closed -> the toast. Signed out meanwhile (the host unmounted):
+ * nothing. The permission is still asked and reported after a failed "yes":
+ * the report states the phone's real permission, whatever the server holds,
+ * and the user's intent was "yes". The report runs even when the host has
+ * unmounted: NotificationService drops it itself after a sign-out, and a host
+ * unmounted while still signed in must not lose an answer given in Android's
+ * dialog.
  *
  * "Not now", the scrim, Android Back and a swipe down: PUT `not_now` once and
  * close; a failure there is only logged (the server asks again in 30 days, or
@@ -132,7 +144,13 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
     };
   }, [phase, isFetching, isError, data]);
 
-  // Closed after being shown: focus back to the heart.
+  /** The face on screen, for a save that fails after the phone steps. */
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  /** A failed "yes" to say once the sheet is gone: its own toast root goes with it. */
+  const toastOnCloseRef = useRef(false);
+
+  // Closed after being shown: focus back to the heart, then a failed "yes" said.
   const wasShownRef = useRef(false);
   useEffect(() => {
     const visible = isVisible(phase);
@@ -140,11 +158,25 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
       const target = returnFocusRef.current?.current;
       if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
       returnFocusRef.current = undefined;
+      if (toastOnCloseRef.current) {
+        toastOnCloseRef.current = false;
+        showErrorToast(t('favoriteBack.answerFailedLater'));
+      }
     }
     wasShownRef.current = visible;
-  }, [phase]);
+  }, [phase, t]);
 
   const close = useCallback(() => setPhase('idle'), []);
+
+  /** A "yes" that was not saved: the sheet closes first, then the toast. */
+  const sayYesNotSaved = useCallback(() => {
+    if (!isVisible(phaseRef.current)) {
+      showErrorToast(t('favoriteBack.answerFailedLater'));
+      return;
+    }
+    toastOnCloseRef.current = true;
+    close();
+  }, [close, t]);
 
   const handleYes = useCallback(async () => {
     if (answeringRef.current) return;
@@ -153,10 +185,14 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
 
     // Saved in the background: the sheet moves on with the phone's own steps
     // and never waits on the network. A failure is put back in the cache by
-    // the mutation and said here, pointing at Settings (the sheet is gone).
+    // the mutation; it is said once the phone steps are over (never over
+    // Android's dialog), with the sheet closed first.
+    let stepsOver = false;
+    let notSaved = false;
     decide({ decision: 'granted', source: 'first_save_sheet' }).catch((error: unknown) => {
       Logger.warn('[FavoriteBackConsent] Saving "yes" failed', {}, error as Error);
-      if (mountedRef.current) showErrorToast(t('favoriteBack.answerFailedLater'));
+      if (!stepsOver) notSaved = true;
+      else if (mountedRef.current) sayYesNotSaved();
     });
 
     const permission = await readNotificationPermission();
@@ -172,13 +208,16 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
     const channelOff = !blocked && isOffersChannelOff(await readOffersChannel());
 
     answeringRef.current = false;
+    stepsOver = true;
+    // Whatever the save did: see the docblock.
     void reportOsPermissionIfChanged();
     if (!mountedRef.current) return;
     setPending(false);
-    if (blocked) setPhase('blocked');
+    if (notSaved) sayYesNotSaved();
+    else if (blocked) setPhase('blocked');
     else if (channelOff) setPhase('channelOff');
     else close();
-  }, [decide, close, t]);
+  }, [decide, close, sayYesNotSaved]);
 
   const handleNotNow = useCallback(() => {
     if (answeringRef.current) return;

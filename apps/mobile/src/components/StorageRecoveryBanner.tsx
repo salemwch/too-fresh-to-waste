@@ -31,7 +31,9 @@ export const StorageRecoveryBanner = memo(() => {
   const insets = useSafeAreaInsets();
   const [dismissed, setDismissed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Which action runs: each spins its own button, and every button waits for it.
+  const [running, setRunning] = useState<'retry' | 'reset' | null>(null);
+  const busy = running !== null;
 
   const openDetails = useCallback(() => setDetailsOpen(true), []);
   const closeDetails = useCallback(() => setDetailsOpen(false), []);
@@ -64,7 +66,7 @@ export const StorageRecoveryBanner = memo(() => {
   }, [onUnlocked, recoveryReason]);
 
   const handleRetry = useCallback(async () => {
-    setBusy(true);
+    setRunning('retry');
     try {
       const result = await retryStorage();
       if (result.status === 'ready') {
@@ -76,12 +78,12 @@ export const StorageRecoveryBanner = memo(() => {
       Logger.error('[StorageRecovery] Retry failed', {}, error as Error);
       showErrorToast(t('storageRecovery.retryFailed'));
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   }, [onUnlocked, t]);
 
   const runReset = useCallback(async () => {
-    setBusy(true);
+    setRunning('reset');
     try {
       const result = await resetSavedData();
       if (result.status === 'ready') {
@@ -94,7 +96,7 @@ export const StorageRecoveryBanner = memo(() => {
       Logger.error('[StorageRecovery] Reset failed', {}, error as Error);
       showErrorToast(t('storageRecovery.resetFailed'));
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   }, [t]);
 
@@ -191,13 +193,20 @@ export const StorageRecoveryBanner = memo(() => {
               variant='primary'
               size='lg'
               fullWidth
-              loading={busy}
+              loading={running === 'retry'}
               disabled={busy}
               onPress={onRetryPress}
             >
               {t('storageRecovery.retry')}
             </Button>
-            <Button variant='outline' size='lg' fullWidth disabled={busy} onPress={confirmReset}>
+            <Button
+              variant='outline'
+              size='lg'
+              fullWidth
+              loading={running === 'reset'}
+              disabled={busy}
+              onPress={confirmReset}
+            >
               {t('storageRecovery.reset')}
             </Button>
             <Button variant='text' size='lg' fullWidth disabled={busy} onPress={closeDetails}>

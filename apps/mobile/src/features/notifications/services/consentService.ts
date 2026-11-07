@@ -36,6 +36,16 @@ class MalformedConsentsError extends Error {
   }
 }
 
+/**
+ * The consents a read or an answer returned, or a MalformedConsentsError when
+ * the favourite-back consent is missing: the cache never holds a body its
+ * `select` would throw on, and a malformed answer to a PUT is a failed save.
+ */
+function requireFavoriteBack(consents: Consents | null | undefined): Consents {
+  if (consents?.favoriteBack == null) throw new MalformedConsentsError();
+  return consents;
+}
+
 export const consentService = {
   async getConsents(signal?: AbortSignal): Promise<Consents> {
     try {
@@ -43,9 +53,7 @@ export const consentService = {
         '/notifications/consents',
         { ...(signal !== undefined && { signal }) },
       );
-      const consents = unwrapBackendResponse(response);
-      if (consents?.favoriteBack == null) throw new MalformedConsentsError();
-      return consents;
+      return requireFavoriteBack(unwrapBackendResponse(response));
     } catch (error) {
       throw toServiceError(error);
     }
@@ -67,7 +75,7 @@ export const consentService = {
         '/notifications/consents/favorite-back',
         body,
       );
-      return unwrapBackendResponse(response);
+      return requireFavoriteBack(unwrapBackendResponse(response));
     } catch (error) {
       throw toServiceError(error);
     }
