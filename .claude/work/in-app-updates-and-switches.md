@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   PR 1 - pnpm --filter @foodwaste/backend check:all && pnpm --filter
@@ -81,23 +81,23 @@ adjustments of the same day.
 
 ### PR 2 - server switches
 
-- [ ] `FEATURE_DELIVERY_ORDERS`, `FEATURE_GOOGLE_SIGN_IN`,
+- [x] `FEATURE_DELIVERY_ORDERS`, `FEATURE_GOOGLE_SIGN_IN`,
       `FEATURE_GOOGLE_SIGNUP`, `FEATURE_NEW_SIGNUPS` with the kill-switch reader
-- [ ] Sign-ups: `POST auth/register`, `POST users`, Google case 3 (unverified
+- [x] Sign-ups: `POST auth/register`, `POST users`, Google case 3 (unverified
       account taken over) and case 4 (new) refused when sign-ups are off; Google
       cases 3 and 4 also when Google sign-up is off; cases 1-2 stay
-- [ ] Google sign-in off refuses `POST auth/google`, nothing written
-- [ ] Delivery off refuses a new delivery order before stock is reserved;
+- [x] Google sign-in off refuses `POST auth/google`, nothing written
+- [x] Delivery off refuses a new delivery order before stock is reserved;
       existing delivery orders keep tracking, cancel, driver steps, support,
       refund, payment retry
-- [ ] Error codes en / fr / ar; `config/features` reports effective values
-- [ ] Mobile: hide delivery / Google button / sign-up, last known value or shown
+- [x] Error codes en / fr / ar; `config/features` reports effective values
+- [x] Mobile: hide delivery / Google button / sign-up, last known value or shown
       when the list cannot load; a refusal shows its message, refetches flags,
       falls back to pickup
-- [ ] Web merchant sign-up: paused state
-- [ ] A check that lists every user-creation call site and fails on a new public
+- [x] Web merchant sign-up: paused state
+- [x] A check that lists every user-creation call site and fails on a new public
       one that skips the sign-up switches
-- [ ] Tests: missing / empty / true / false / invalid for every switch; existing
+- [x] Tests: missing / empty / true / false / invalid for every switch; existing
       Google-only customer; new registrations on all four paths; invitation and
       admin creation with sign-ups off; existing delivery orders
 
@@ -132,6 +132,39 @@ adjustments of the same day.
 - 2026-11-07: the guard covers sign-in, Google, refresh, `/auth/me`, order
   creation and the two handover steps, not every route. Enough to stop an old
   build (no refresh, no session); docs say exactly that.
+
+- 2026-11-07: both parts go in one PR (CLAUDE.md, one PR per session), not two.
+- 2026-11-07: the switch refusals are 403, not 503 or 400. The app reads 503 as
+  "server down" (offline banner, retry every 10 s) and 400 as a bad request; 403
+  is shown as the server's message and never signs anyone out. Codes:
+  `DELIVERY_UNAVAILABLE`, `GOOGLE_SIGN_IN_UNAVAILABLE`,
+  `GOOGLE_SIGNUP_UNAVAILABLE`, `SIGNUPS_PAUSED`, listed once in
+  `@foodwaste/shared` `FEATURE_SWITCH_ERROR_CODES`.
+- 2026-11-07: `AuthService.register` checks the switch first, before the email
+  lookup, so a closed sign-up never says whether an email is taken. `POST users`
+  uses a guard, which runs before the multipart upload.
+- 2026-11-07: the user-creation check is a source scan
+  (`kill-switch-sites.spec.ts`): every creation call is listed as public (with
+  its gate) or internal (admin, driver, team, invitation, seed, which must never
+  read the switches). Chosen over a runtime registry, which a new call site
+  could skip just as easily.
+- 2026-11-07: invitation and admin creation are proved by the scan (they never
+  read a switch) and by a real-MongoDB write through `UsersService.create` /
+  `createLocationManager` with the switches off; the invitation and team
+  services themselves are not booted in that spec.
+- 2026-11-07: existing delivery orders are proved by the scan (the delivery
+  switch is read once, inside `OrdersService.create`, and by the features
+  endpoint) rather than by driving tracking, cancel, driver steps and refunds
+  with the switch off. Nothing on those paths reads it.
+- 2026-11-07: mobile keeps the last switch values on disk
+  (`['config', 'features']` added to the persisted keys); the minimum build
+  (`['config', 'app-version']`) stays unpersisted. Missing fields from an older
+  API read as on. A 403 with a switch code refetches the switches through a
+  signal (the 426 pattern), so the screen stops offering the feature.
+- 2026-11-07: `auth.service.spec.ts` and `create-order-delivery-address.spec.ts`
+  built their service with a config that answered "mock-secret" for every key
+  (or had none), which a kill switch reads as off. Their mocks now leave
+  `FEATURE_*` unset, as a fresh deploy does.
 
 ## Open questions
 
