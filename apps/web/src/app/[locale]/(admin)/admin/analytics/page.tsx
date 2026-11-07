@@ -3,7 +3,7 @@
 import { useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Leaf, Users, Utensils, Download, Calendar, FileText, Wind } from 'lucide-react';
+import { Leaf, Users, Utensils, Download, Calendar, FileText, Wind, Droplets } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, Button } from '@foodwaste/ui';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
@@ -113,24 +113,38 @@ function AnalyticsContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.wasteSaved'),
-      value: wasteMetrics ? `${fmt.count(wasteMetrics.totalKgSaved)} kg` : '—',
+      // fmt.impact is the dashboard card's rule too, so both pages read one figure.
+      value: wasteMetrics
+        ? t('kpi.valueKg', { value: fmt.impact('foodKg', wasteMetrics.totalKgSaved) })
+        : MISSING_COUNT,
       icon: Leaf,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
     },
     {
       label: t('kpi.co2Reduced'),
-      value: wasteMetrics ? `${fmt.count(wasteMetrics.co2ReductionKg)} kg` : '—',
+      value: wasteMetrics
+        ? t('kpi.valueKg', { value: fmt.impact('co2Kg', wasteMetrics.co2ReductionKg) })
+        : MISSING_COUNT,
       icon: Wind,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
     },
     {
       label: t('kpi.mealsSaved'),
-      value: fmt.count(wasteMetrics?.totalMealsSaved),
+      value: fmt.impact('meals', wasteMetrics?.totalMealsSaved),
       icon: Utensils,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
+    },
+    {
+      label: t('kpi.waterSaved'),
+      value: wasteMetrics
+        ? t('kpi.valueLitres', { value: fmt.impact('waterLitres', wasteMetrics.waterLitersSaved) })
+        : MISSING_COUNT,
+      icon: Droplets,
+      iconBg: 'bg-primary/10',
+      iconColor: 'text-primary',
     },
     {
       label: t('kpi.activeUsers'),
@@ -182,7 +196,7 @@ function AnalyticsContent() {
         exportLabel={t('export')}
       />
 
-      <AdminKpiRow items={kpis} loading={isLoading} stale={isRefetchError} />
+      <AdminKpiRow items={kpis} loading={isLoading} stale={isRefetchError} columns={5} />
 
       <Card className='border-border/60'>
         <CardContent className='p-0'>

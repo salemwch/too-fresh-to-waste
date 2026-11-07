@@ -3740,26 +3740,39 @@
   },
   "apps/web/src/components/dashboard/admin/waste-impact-banner.tsx": {
     "A": {
-      "p:32": 2,
+      "gap:16": 4,
+      "mt:2": 2,
+      "px:8": 1,
+      "py:4": 1,
+      "gap:8": 2,
+      "py:32": 1,
+      "mt:24": 3,
       "gap:24": 2,
-      "gap:40": 4,
-      "space-y:6": 1,
-      "space-y:4": 1,
-      "mt:2": 1,
-      "gap:64": 1,
-      "gap:8": 1
+      "pb:24": 1,
+      "pb:0": 1,
+      "pe:24": 1,
+      "ms:4": 2,
+      "mt:8": 1,
+      "mt:16": 1,
+      "pt:16": 1,
+      "gap:4": 1,
+      "p:24": 1,
+      "p:16": 1,
+      "mt:4": 1,
+      "space-y:8": 1
     },
     "B": {
+      "size:48": 1,
+      "size:16": 1,
       "size:20": 1
     },
     "C": {
-      "h:16": 1,
-      "w:144": 1,
-      "h:12": 2,
-      "w:192": 1,
-      "h:28": 1,
-      "w:64": 1,
-      "w:80": 1
+      "h:48": 1,
+      "w:128": 1,
+      "h:16": 2,
+      "w:112": 1,
+      "w:176": 1,
+      "h:112": 1
     }
   },
   "apps/web/src/components/dashboard/breadcrumbs.tsx": {

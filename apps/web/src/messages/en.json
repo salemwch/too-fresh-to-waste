@@ -3120,7 +3120,10 @@
       "wasteSaved": "Waste Saved",
       "co2Reduced": "CO₂ Reduced",
       "mealsSaved": "Meals Saved",
-      "activeUsers": "Active Users"
+      "waterSaved": "Water Saved",
+      "activeUsers": "Active Users",
+      "valueKg": "{value} kg",
+      "valueLitres": "{value} L"
     },
     "impact": {
       "wasteTrend": "Revenue Trend",
@@ -6562,10 +6565,23 @@
     },
     "impact": {
       "title": "Environmental impact",
-      "kg": "kg food saved",
-      "meals": "meals rescued",
-      "co2": "kg CO2 avoided",
-      "water": "litres water saved"
+      "subtitle": "Food that reached a customer instead of the bin",
+      "foodRescued": "of food rescued",
+      "fromBags": "{count, plural, one {From # bag picked up or delivered.} other {From # bags picked up or delivered.}}",
+      "meals": "Meals",
+      "mealsEquivalent": "≈ {days} days of meals for one person",
+      "co2": "CO₂ avoided",
+      "co2Equivalent": "≈ {km} km not driven",
+      "water": "Water",
+      "waterEquivalent": "to grow and make this food",
+      "trees": "Trees",
+      "treesEquivalent": "tree-years of CO₂ absorbed",
+      "unitKg": "kg",
+      "unitLitres": "L",
+      "paid": "Customers paid <b>{amount}</b> for food that would have been thrown away.",
+      "seeAnalytics": "See Analytics",
+      "emptyTitle": "No food rescued in this period",
+      "emptyBody": "Figures appear once an order is picked up or delivered."
     },
     "activity": {
       "title": "Recent admin activity",

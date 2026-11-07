@@ -3125,7 +3125,10 @@
       "wasteSaved": "Gaspillage évité",
       "co2Reduced": "CO₂ réduit",
       "mealsSaved": "Repas sauvés",
-      "activeUsers": "Utilisateurs actifs"
+      "waterSaved": "Eau économisée",
+      "activeUsers": "Utilisateurs actifs",
+      "valueKg": "{value} kg",
+      "valueLitres": "{value} L"
     },
     "impact": {
       "wasteTrend": "Tendance des revenus",
@@ -6571,10 +6574,23 @@
     },
     "impact": {
       "title": "Impact environnemental",
-      "kg": "kg sauvés",
-      "meals": "repas sauvés",
-      "co2": "kg CO2 évités",
-      "water": "litres d'eau économisés"
+      "subtitle": "Des aliments arrivés chez un client plutôt qu’à la poubelle",
+      "foodRescued": "de nourriture sauvée",
+      "fromBags": "{count, plural, one {Issue de # panier retiré ou livré.} other {Issue de # paniers retirés ou livrés.}}",
+      "meals": "Repas",
+      "mealsEquivalent": "≈ {days} jours de repas pour une personne",
+      "co2": "CO₂ évité",
+      "co2Equivalent": "≈ {km} km non parcourus en voiture",
+      "water": "Eau",
+      "waterEquivalent": "pour produire cette nourriture",
+      "trees": "Arbres",
+      "treesEquivalent": "années-arbre de CO₂ absorbé",
+      "unitKg": "kg",
+      "unitLitres": "L",
+      "paid": "Les clients ont payé <b>{amount}</b> pour des aliments qui auraient été jetés.",
+      "seeAnalytics": "Voir l’analytique",
+      "emptyTitle": "Aucun aliment sauvé sur cette période",
+      "emptyBody": "Les chiffres apparaissent dès qu’une commande est retirée ou livrée."
     },
     "activity": {
       "title": "Activité récente",

@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
 import { apiClient } from '@/lib/api-client';
+import { useAuthStore } from '@/lib/auth';
 import { MISSING_COUNT } from '@/lib/format';
 import en from '@/messages/en.json';
 
@@ -95,11 +96,18 @@ const ANALYTICS = {
   orders: { totalOrders: 4, orderTrends: [] },
   establishments: { activeEstablishments: 0 },
   offers: {
+    // bagImpact(4), as the API sends it.
     wasteReductionImpact: {
+      totalBagsSaved: 4,
       totalKgSaved: 6,
       totalMealsSaved: 10,
       co2ReductionKg: 21,
       waterLitersSaved: 9000,
+      carKmEquivalent: 175,
+      treeYearsEquivalent: 1,
+      personDaysOfMeals: 3.3,
+      estimatedValue: 30,
+      actualRevenue: 29,
     },
   },
 };
@@ -228,11 +236,35 @@ describe('Metrics', () => {
     serve({ ...QUEUES, '/admin/analytics/platform': ANALYTICS });
     renderPage();
 
-    // Title and subtitle share the banner's heading block; the selector says "This week" too.
-    const heading = (await screen.findByText(en.adminDashboard.impact.title)).parentElement;
+    // The card carries its own period pill; the selector says "This week" too.
+    const card = await screen.findByRole('region', { name: en.adminDashboard.impact.title });
+    expect(within(card).getByText(en.adminDashboard.period.week)).toBeInTheDocument();
+  });
+
+  it('shows the impact card only once the figures load, never under the metrics error', async () => {
+    serve({ ...QUEUES, '/admin/analytics/platform': new Error('503') });
+    renderPage();
+
+    expect(await screen.findByText(en.adminDashboard.errors.metricsTitle)).toBeInTheDocument();
     expect(
-      within(heading as HTMLElement).getByText(en.adminDashboard.period.week),
-    ).toBeInTheDocument();
+      screen.queryByRole('region', { name: en.adminDashboard.impact.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['admin', true],
+    ['moderator', false],
+  ] as const)('a %s sees the link to Analytics: %p', async (role, linked) => {
+    useAuthStore.setState({ user: { role } as never });
+    serve({ ...QUEUES, '/admin/analytics/platform': ANALYTICS });
+    renderPage();
+
+    const card = await screen.findByRole('region', { name: en.adminDashboard.impact.title });
+    await within(card).findByText('≈ 175 km not driven');
+    expect(
+      within(card).queryByRole('link', { name: en.adminDashboard.impact.seeAnalytics }) !== null,
+    ).toBe(linked);
+    act(() => useAuthStore.setState({ user: null }));
   });
 });
 
