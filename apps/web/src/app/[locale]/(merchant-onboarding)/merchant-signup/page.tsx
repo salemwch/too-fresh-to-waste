@@ -312,7 +312,7 @@ function MerchantSignupInner() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [formData, isSubmitting, queryClient, register, t]);
+  }, [formData, isSubmitting, queryClient, referralCode, register, t]);
 
   // ── Resend cooldown timer ──
   useEffect(() => {
