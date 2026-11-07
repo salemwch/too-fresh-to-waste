@@ -6,10 +6,10 @@ import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from '
 import { OfferStatus, OfferType } from '../schemas/offer.schema';
 
 /** Longest search a merchant can type; the box sends one or two words. */
-export const MY_OFFERS_SEARCH_MAX_LENGTH = 100;
+const MY_OFFERS_SEARCH_MAX_LENGTH = 100;
 
 /** Most offers one page returns; `findAll` caps its rows at the same number. */
-export const MY_OFFERS_MAX_LIMIT = 100;
+const MY_OFFERS_MAX_LIMIT = 100;
 
 const SORT_ORDERS = ['asc', 'desc'] as const;
 
