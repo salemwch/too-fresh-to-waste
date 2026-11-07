@@ -1,3 +1,5 @@
+import type { ApiSchemas } from '@foodwaste/shared';
+
 import type { BackendEnvelope } from '@/types/dashboard';
 import type {
   JoinWaitlistPayload,
@@ -46,6 +48,14 @@ export const publicService = {
   async getHeroes() {
     const api = await loadClient();
     const response = await api.get<BackendEnvelope<PublicHeroWall>>('/heroes');
+    return response;
+  },
+
+  /** The server switches (`GET /config/features`); the API enforces each one itself. */
+  async getFeatures() {
+    const api = await loadClient();
+    const response =
+      await api.get<BackendEnvelope<ApiSchemas['FeaturesResponseDto']>>('/config/features');
     return response;
   },
 

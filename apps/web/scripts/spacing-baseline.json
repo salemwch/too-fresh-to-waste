@@ -2852,8 +2852,8 @@
   },
   "apps/web/src/app/[locale]/(merchant-onboarding)/merchant-signup/page.tsx": {
     "A": {
-      "space-y:32": 5,
-      "space-y:8": 4,
+      "space-y:32": 6,
+      "space-y:8": 5,
       "me:8": 3,
       "gap:8": 8,
       "px:16": 7,
@@ -2889,17 +2889,17 @@
       "gap:4": 1
     },
     "B": {
-      "square:80": 1,
-      "square:40": 2,
+      "square:80": 2,
+      "square:40": 3,
       "square:16": 14,
       "square:12": 1,
       "square:20": 1
     },
     "C": {
-      "h:80": 1,
-      "w:80": 1,
-      "h:40": 2,
-      "w:40": 2,
+      "h:80": 2,
+      "w:80": 2,
+      "h:40": 3,
+      "w:40": 3,
       "h:44": 9,
       "h:48": 12,
       "h:16": 15,

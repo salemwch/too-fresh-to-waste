@@ -2552,7 +2552,9 @@
     "typeFlowerPlant": "Fleurs & Plantes",
     "typeHotel": "Hôtel",
     "typeOther": "Autre",
-    "emailAlreadyInUse": "Cette adresse e-mail est déjà enregistrée. Veuillez en utiliser une autre."
+    "emailAlreadyInUse": "Cette adresse e-mail est déjà enregistrée. Veuillez en utiliser une autre.",
+    "signupsPausedTitle": "Les inscriptions sont en pause",
+    "signupsPausedDescription": "Impossible de créer un compte pour le moment. Veuillez réessayer plus tard. Si votre commerce a déjà un compte, vous pouvez toujours vous connecter."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "votre demande",
