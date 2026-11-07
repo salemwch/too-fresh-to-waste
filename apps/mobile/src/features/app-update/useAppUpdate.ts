@@ -30,7 +30,7 @@ interface BuildPolicy {
 /** What a failed or malformed read is taken as: no minimum. A 426 still forces. */
 const NO_POLICY: BuildPolicy = Object.freeze({ minVersionCode: 0, updateUrl: DEFAULT_UPDATE_URL });
 
-export const BUILD_POLICY_QUERY_KEY = ['config', 'app-version'] as const;
+const BUILD_POLICY_QUERY_KEY = ['config', 'app-version'] as const;
 
 function toPolicy(data: unknown): BuildPolicy {
   const body = (data ?? {}) as { minVersionCode?: unknown; updateUrl?: unknown };
