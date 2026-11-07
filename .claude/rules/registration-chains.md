@@ -64,6 +64,8 @@ command that proves it.
 | An engine message type (`MESSAGE_CATALOGUE`)           | Its `NOTIFICATION_ROUTES` trigger and every param its `deepLink` sends; default copy in en / fr / ar | `notification-routes.spec.ts`; the copy invariants spec                            |
 | An engine send job or sweep                            | `NotificationsModule` providers; a `CronSchedule` slot and a `CronLockName`                          | `notification-engine-registration.spec.ts`, `cron-schedule.spec.ts`                |
 | An Android channel (`NotificationAndroidChannel`)      | `MainActivity.createNotificationChannel`; its name strings in `values` / `values-fr` / `values-ar`   | mobile `androidNotificationChannels.test.ts` (Kotlin read, not built)              |
+| A mobile request to the API outside `apiClient`        | `...APP_BUILD_HEADERS` in its headers (or a reason in the ratchet)                                   | mobile `appBuildHeaders.ratchet.test.ts`                                           |
+| A mobile native module (`NativeModules[...]`)          | Its package in `MainApplication`, the same `NAME` in Kotlin and JS                                   | `androidAppUpdateChain.test.ts` (AppBuild, InAppUpdate; Kotlin read, not built)    |
 | The brand leaf (`leaf-logo.svg`, `green-logo.svg`)     | Rerun `icons:generate` (every app and web icon)                                                      | `appIcons.test.ts` (hash lock), `logoParity.test.ts`                               |
 
 **What the key checks cannot see.** Web `used-keys.test.ts` checks en, fr and ar
