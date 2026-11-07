@@ -7,7 +7,7 @@ import { useTheme } from '@/design-system/providers';
 import { Text, Icon } from '@/design-system/components/atoms';
 
 /** A newer build on Play, its background download, or the download done. */
-export type SoftUpdateState = 'optional' | 'downloading' | 'ready';
+type SoftUpdateState = 'optional' | 'downloading' | 'ready';
 
 interface SoftUpdateBannerProps {
   visible: boolean;
