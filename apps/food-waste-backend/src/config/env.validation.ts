@@ -324,6 +324,15 @@ export const envValidationSchema = Joi.object({
   // number; an empty value means the default rather than "release now".
   DRIVER_DELIVERY_TIMEOUT_MINUTES: Joi.number().integer().min(1).empty('').default(60),
 
+  // The lowest Android build (Play versionCode) the API serves: below it the
+  // routes that carry AppVersionGuard (sign-in, refresh, me, placing an order,
+  // the handover steps) answer 426 APP_UPDATE_REQUIRED (app-config/app-build.ts).
+  // 0 or empty = no minimum. Raise it only once that build is at 100% on the
+  // production track, or users are told to update to a build Play does not
+  // offer them yet (docs/runbooks/android-release.md). Replaces
+  // MIN_APP_VERSION / LATEST_APP_VERSION, which compared version names.
+  MIN_ANDROID_VERSION_CODE: Joi.number().integer().min(0).max(2100000000).empty('').default(0),
+
   // ── Twilio SMS ───────────────────────────────────────────────────────
   // Required in production only when SMS_ENABLED is true. Demanding them
   // unconditionally is what forced a misconfigured TWILIO_PHONE_NUMBER to stay

@@ -7853,7 +7853,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get app version requirements for update checks */
+    /**
+     * The minimum Android build the API serves
+     * @description The same minimum AppVersionGuard holds mobile requests to. A newer build itself is reported to the app by Google Play, not here.
+     */
     get: operations['AppConfigController_getAppVersion_api/v1'];
     put?: never;
     post?: never;
@@ -11969,6 +11972,28 @@ export interface components {
        * @enum {boolean}
        */
       received: true;
+    };
+    AppVersionResponseDto: {
+      /**
+       * @description The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED.
+       * @example 42
+       */
+      minVersionCode: number;
+      /**
+       * @description Where to update when Play in-app updates are not available
+       * @example https://play.google.com/store/apps/details?id=com.toofreshtowaste.app
+       */
+      updateUrl: string;
+      /**
+       * @description Read only by builds from before 2026-11-07, which compare their version name: "1.0.1" while a minimum is set (every such build calls itself 1.0.0), else "0.0.0".
+       * @example 0.0.0
+       */
+      minVersion: string;
+      /**
+       * @description Read only by builds from before 2026-11-07; the same value as minVersion.
+       * @example 0.0.0
+       */
+      latestVersion: string;
     };
   };
   responses: never;
@@ -25963,7 +25988,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AppVersionResponseDto'];
+        };
       };
     };
   };

@@ -9,65 +9,55 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 
+import { minAndroidVersionCode, parseVersionCode } from '../../app-config/app-build';
 import { appError } from '../errors';
+
+/**
+ * Holds a mobile request to the minimum Android build (`app-config/app-build.ts`).
+ *
+ * - Not mobile (`X-Platform` other than `mobile`): passes.
+ * - Neither `X-App-Build` nor `X-App-Version`: 400 `APP_UPDATE_REQUIRED`. No
+ *   build of the app ever sent a request like that.
+ * - `X-App-OS: ios`: not held to the Android minimum. No iOS build has shipped;
+ *   one gets its own minimum when it does.
+ * - Otherwise the build is `X-App-Build`, and a request without a readable one
+ *   is a build from before 2026-11-07 (they send only `X-App-Version`), read as
+ *   0 - below any minimum that is set, served while none is.
+ * - Below the minimum: 426 `APP_UPDATE_REQUIRED` with `minVersionCode`.
+ */
 @Injectable()
 export class AppVersionGuard implements CanActivate {
   private readonly logger = new Logger(AppVersionGuard.name);
-  private readonly minVersion: string;
 
-  constructor(private readonly configService: ConfigService) {
-    this.minVersion = this.configService.get<string>('MIN_APP_VERSION', '0.0.0');
-  }
+  constructor(private readonly configService: ConfigService) {}
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
-    const platform = req.headers['x-platform'] as string | undefined;
 
-    if (platform !== 'mobile') {
+    if (req.headers['x-platform'] !== 'mobile') {
       return true;
     }
 
-    const clientVersion = req.headers['x-app-version'] as string | undefined;
-
-    if (!clientVersion) {
-      this.logger.warn(`Mobile request without X-App-Version from ${req.ip}`);
+    const buildHeader = req.headers['x-app-build'];
+    if (buildHeader === undefined && req.headers['x-app-version'] === undefined) {
+      this.logger.warn(`Mobile request without X-App-Build or X-App-Version from ${req.ip}`);
       throw new BadRequestException(appError('APP_UPDATE_REQUIRED'));
     }
 
-    if (this.isVersionBelow(clientVersion, this.minVersion)) {
+    if (req.headers['x-app-os'] === 'ios') {
+      return true;
+    }
+
+    const minVersionCode = minAndroidVersionCode(this.configService);
+    const versionCode = parseVersionCode(buildHeader) ?? 0;
+
+    if (versionCode < minVersionCode) {
       this.logger.warn(
-        `Outdated app version ${clientVersion} (min: ${this.minVersion}) from ${req.ip}`,
+        `Outdated Android build ${versionCode} (min: ${minVersionCode}) from ${req.ip}`,
       );
-      throw new HttpException(
-        appError('APP_UPDATE_REQUIRED', undefined, { minVersion: this.minVersion }),
-        426,
-      );
+      throw new HttpException(appError('APP_UPDATE_REQUIRED', undefined, { minVersionCode }), 426);
     }
 
     return true;
-  }
-
-  private isVersionBelow(version: string, minVersion: string): boolean {
-    const parse = (v: string): number[] =>
-      v
-        .split('.')
-        .map(n => parseInt(n, 10))
-        .map(n => (Number.isNaN(n) ? 0 : n));
-
-    const current = parse(version);
-    const minimum = parse(minVersion);
-    const maxLen = Math.max(current.length, minimum.length);
-
-    for (let i = 0; i < maxLen; i++) {
-      const c = current[i] ?? 0;
-      const m = minimum[i] ?? 0;
-      if (c < m) {
-        return true;
-      }
-      if (c > m) {
-        return false;
-      }
-    }
-    return false;
   }
 }
