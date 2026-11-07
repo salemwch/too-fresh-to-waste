@@ -21,6 +21,8 @@ coverage/
 **/coverage/
 
 # Generated files
+# Rewritten by `next dev` on every start; formatting it only re-dirties the tree
+apps/web/AGENTS.md
 *.min.js
 *.min.css
 **/*.d.ts
