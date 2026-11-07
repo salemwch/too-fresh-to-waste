@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 /**
@@ -25,4 +26,51 @@ export type FeatureFlagKey = (typeof FeatureFlag)[keyof typeof FeatureFlag];
  */
 export function isFeatureEnabled(config: ConfigService, flag: FeatureFlagKey): boolean {
   return config.get<string>(flag, 'false') === 'true';
+}
+
+/**
+ * Kill switches: features that are on unless someone turns them off during an
+ * incident. The opposite default to `FeatureFlag`, so they have their own set.
+ */
+export const KillSwitch = {
+  /** New delivery orders. Existing delivery orders keep their whole lifecycle. */
+  DELIVERY_ORDERS: 'FEATURE_DELIVERY_ORDERS',
+  /** Every Google sign-in, existing accounts included. */
+  GOOGLE_SIGN_IN: 'FEATURE_GOOGLE_SIGN_IN',
+  /** New accounts made through Google; existing Google accounts still sign in. */
+  GOOGLE_SIGNUP: 'FEATURE_GOOGLE_SIGNUP',
+  /** Every public sign-up (email and Google). Admin and invitation creation stay. */
+  NEW_SIGNUPS: 'FEATURE_NEW_SIGNUPS',
+} as const;
+
+export type KillSwitchKey = (typeof KillSwitch)[keyof typeof KillSwitch];
+
+const killSwitchLogger = new Logger('KillSwitch');
+const warnedValues = new Set<string>();
+
+/**
+ * Missing or empty = on; "true" = on; "false" = off (both trimmed, any case).
+ * Any other value = off, with one warning per switch and value: a typo is
+ * someone trying to turn the feature off, and refusing to boot over it would
+ * keep the old process serving with the feature still on.
+ *
+ * Read on every call, never cached, like `isFeatureEnabled`.
+ */
+export function isKillSwitchOn(config: ConfigService, key: KillSwitchKey): boolean {
+  const raw = config.get<unknown>(key);
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  const value = String(raw).trim().toLowerCase();
+  if (value === '' || value === 'true') {
+    return true;
+  }
+  if (value !== 'false') {
+    const seen = `${key}=${value}`;
+    if (!warnedValues.has(seen)) {
+      warnedValues.add(seen);
+      killSwitchLogger.warn(`${key} is "${String(raw)}", read as off (use "true" or "false")`);
+    }
+  }
+  return false;
 }

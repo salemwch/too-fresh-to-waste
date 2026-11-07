@@ -19,6 +19,9 @@
 import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 import { environment } from '@/config/environment';
+import { noteUpdateRequired } from '@/features/app-update/updateRequiredSignal';
+import { noteFeatureSwitchRefusal } from '@/hooks/featureSwitchRefusal';
+import { APP_BUILD_HEADERS, APP_USER_AGENT } from '@/native/AppBuild';
 import { getCurrentLanguage } from '@/i18n';
 import { getInFlightRefresh, refreshTokenSafe } from '@/services/authRefresh';
 import {
@@ -170,9 +173,8 @@ const createApiClient = (): AxiosInstance => {
     headers: {
       'Content-Type': 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
-      'X-Platform': 'mobile',
-      'X-App-Version': environment.app.version,
-      'User-Agent': `FoodWasteApp/${environment.app.version}`,
+      ...APP_BUILD_HEADERS,
+      'User-Agent': APP_USER_AGENT,
     },
   });
 
@@ -292,6 +294,10 @@ const createApiClient = (): AxiosInstance => {
 
       // Error envelopes carry the server's timestamp too.
       recordServerTime(error.response?.data);
+      // 426: the API no longer serves this build; the blocking update screen opens.
+      noteUpdateRequired(error);
+      // 403 from a kill switch: the app was offering something that is off.
+      noteFeatureSwitchRefusal(error);
 
       // ✅ FIXED: Typo and arithmetic error (was requestStartStartTime, was using Boolean with arithmetic)
       const duration = Date.now() - (originalRequest?.requestStartTime ?? 0);

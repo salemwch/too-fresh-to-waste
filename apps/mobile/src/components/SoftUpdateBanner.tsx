@@ -1,61 +1,81 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, Pressable, Linking } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/design-system/providers';
 import { Text, Icon } from '@/design-system/components/atoms';
 
+/** A newer build on Play, its background download, or the download done. */
+type SoftUpdateState = 'optional' | 'downloading' | 'ready';
+
 interface SoftUpdateBannerProps {
   visible: boolean;
-  updateUrl: string;
+  state: SoftUpdateState;
+  /** optional: starts the background download. */
+  onUpdate: () => void;
+  /** ready: installs it (Play restarts the app). */
+  onInstall: () => void;
   onDismiss: () => void;
 }
 
-export const SoftUpdateBanner = memo<SoftUpdateBannerProps>(({ visible, updateUrl, onDismiss }) => {
-  const theme = useTheme();
-  const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
+const MESSAGE_KEY = {
+  optional: 'update.softMessage',
+  downloading: 'update.downloadingMessage',
+  ready: 'update.readyMessage',
+} as const;
 
-  const handleUpdate = useCallback(() => {
-    Linking.openURL(updateUrl);
-  }, [updateUrl]);
+export const SoftUpdateBanner = memo<SoftUpdateBannerProps>(
+  ({ visible, state, onUpdate, onInstall, onDismiss }) => {
+    const theme = useTheme();
+    const { t } = useTranslation();
+    const insets = useSafeAreaInsets();
 
-  if (!visible) return null;
+    if (!visible) return null;
 
-  return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: theme.colors.primaryContainer,
-          paddingTop: insets.top + 4,
-        },
-      ]}
-    >
-      <View style={styles.content}>
-        <Icon name='arrow-up-circle' family='Ionicons' size='sm' color={theme.colors.primary} />
-        <Text variant='body.small' weight='medium' style={styles.text} numberOfLines={1}>
-          {t('update.softMessage')}
-        </Text>
-        <Pressable onPress={handleUpdate} hitSlop={8} accessibilityRole='button'>
-          <Text variant='label.medium' weight='semibold' color='primary'>
-            {t('update.softButton')}
+    const action =
+      state === 'optional'
+        ? { label: t('update.softButton'), onPress: onUpdate }
+        : state === 'ready'
+          ? { label: t('update.restartButton'), onPress: onInstall }
+          : null;
+
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.colors.primaryContainer,
+            paddingTop: insets.top + 4,
+          },
+        ]}
+      >
+        <View style={styles.content}>
+          <Icon name='arrow-up-circle' family='Ionicons' size='sm' color={theme.colors.primary} />
+          <Text variant='body.small' weight='medium' style={styles.text} numberOfLines={1}>
+            {t(MESSAGE_KEY[state])}
           </Text>
-        </Pressable>
-        <Pressable
-          onPress={onDismiss}
-          hitSlop={8}
-          accessibilityRole='button'
-          accessibilityLabel={t('errors.a11yDismissUpdate')}
-          accessibilityHint={t('common.a11yDismissBannerHint')}
-        >
-          <Icon name='close' family='Ionicons' size='sm' color={theme.colors.onSurfaceVariant} />
-        </Pressable>
+          {action ? (
+            <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole='button'>
+              <Text variant='label.medium' weight='semibold' color='primary'>
+                {action.label}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={8}
+            accessibilityRole='button'
+            accessibilityLabel={t('errors.a11yDismissUpdate')}
+            accessibilityHint={t('common.a11yDismissBannerHint')}
+          >
+            <Icon name='close' family='Ionicons' size='sm' color={theme.colors.onSurfaceVariant} />
+          </Pressable>
+        </View>
       </View>
-    </View>
-  );
-});
+    );
+  },
+);
 
 SoftUpdateBanner.displayName = 'SoftUpdateBanner';
 

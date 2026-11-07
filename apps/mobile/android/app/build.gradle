@@ -452,6 +452,12 @@ dependencies {
     // Source: https://developer.android.com/jetpack/androidx/releases/profileinstaller
     implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
 
+    // Google Play in-app updates (InAppUpdateModule): the immediate flow for a
+    // build below the API's minimum, the flexible one for a newer build.
+    // 2.1.0, the current release on Google Maven.
+    // Source: https://developer.android.com/guide/playcore/in-app-updates/kotlin-java
+    implementation 'com.google.android.play:app-update:2.1.0'
+
     baselineProfile project(':baselineprofile')
 }
 

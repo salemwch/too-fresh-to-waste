@@ -1,6 +1,6 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, Modal, Linking } from 'react-native';
+import { View, StyleSheet, Modal } from 'react-native';
 
 import { useTheme } from '@/design-system/providers';
 import { Button, Text, Icon } from '@/design-system/components/atoms';
@@ -10,59 +10,51 @@ const { base: sp } = spacingTokens;
 
 interface ForceUpdateModalProps {
   visible: boolean;
-  updateUrl: string;
-  latestVersion: string;
+  /** Play's immediate update, or the Store page where Play cannot run it. */
+  onUpdate: () => void;
 }
 
-export const ForceUpdateModal = memo<ForceUpdateModalProps>(
-  ({ visible, updateUrl, latestVersion }) => {
-    const theme = useTheme();
-    const { t } = useTranslation();
+export const ForceUpdateModal = memo<ForceUpdateModalProps>(({ visible, onUpdate }) => {
+  const theme = useTheme();
+  const { t } = useTranslation();
 
-    const handleUpdate = useCallback(() => {
-      Linking.openURL(updateUrl);
-    }, [updateUrl]);
-
-    return (
-      <Modal visible={visible} transparent animationType='fade' statusBarTranslucent>
-        <View style={[styles.overlay, { backgroundColor: theme.colors.overlay.dark }]}>
-          <View
-            style={[
-              styles.container,
-              {
-                backgroundColor: theme.colors.surface,
-                shadowColor: theme.colors.onSurface,
-              },
-            ]}
-          >
-            <View
-              style={[styles.iconContainer, { backgroundColor: theme.colors.primaryContainer }]}
-            >
-              <Icon
-                name='arrow-up-circle-outline'
-                family='Ionicons'
-                size='xl'
-                color={theme.colors.primary}
-              />
-            </View>
-
-            <Text variant='screenTitle' align='center' style={styles.title}>
-              {t('update.forceTitle')}
-            </Text>
-
-            <Text variant='body.medium' color='secondary' align='center' style={styles.description}>
-              {t('update.forceDescription', { version: latestVersion })}
-            </Text>
-
-            <Button variant='primary' size='lg' onPress={handleUpdate} style={styles.button}>
-              {t('update.forceButton')}
-            </Button>
+  return (
+    <Modal visible={visible} transparent animationType='fade' statusBarTranslucent>
+      <View style={[styles.overlay, { backgroundColor: theme.colors.overlay.dark }]}>
+        <View
+          style={[
+            styles.container,
+            {
+              backgroundColor: theme.colors.surface,
+              shadowColor: theme.colors.onSurface,
+            },
+          ]}
+        >
+          <View style={[styles.iconContainer, { backgroundColor: theme.colors.primaryContainer }]}>
+            <Icon
+              name='arrow-up-circle-outline'
+              family='Ionicons'
+              size='xl'
+              color={theme.colors.primary}
+            />
           </View>
+
+          <Text variant='screenTitle' align='center' style={styles.title}>
+            {t('update.forceTitle')}
+          </Text>
+
+          <Text variant='body.medium' color='secondary' align='center' style={styles.description}>
+            {t('update.forceDescription')}
+          </Text>
+
+          <Button variant='primary' size='lg' onPress={onUpdate} style={styles.button}>
+            {t('update.forceButton')}
+          </Button>
         </View>
-      </Modal>
-    );
-  },
-);
+      </View>
+    </Modal>
+  );
+});
 
 ForceUpdateModal.displayName = 'ForceUpdateModal';
 

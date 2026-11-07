@@ -28,6 +28,20 @@ The Sentry release of a build is
 `com.toofreshtowaste.app@<versionName>+<versionCode>` (the SDK's default), so a
 reused code would also merge two builds' crashes.
 
+## Release numbering
+
+Every release has two numbers. The installed app reports both, read from the
+package itself (`AppBuildModule`), on every request (`X-App-Version`,
+`X-App-Build`).
+
+| Number        | Rule                                                                                                                                                            | Used for                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `versionCode` | One more than the highest code ever uploaded, on any track. Never reused, never lowered                                                                         | Play's ordering, in-app updates, and the API's minimum build (`MIN_ANDROID_VERSION_CODE`) |
+| `versionName` | `major.minor.patch`, raised in every release commit: patch for fixes only, minor for a new feature, major for a change users must relearn. Never the same twice | What users and Sentry see                                                                 |
+
+Only the `versionCode` decides anything. The server never compares names: until
+2026-11-07 every build reported the name "1.0.0".
+
 ## 1. Verify the commit
 
 From the repository root, on the commit you will ship:
@@ -100,6 +114,35 @@ Raise the rollout in the Play Console (10% -> 50% -> 100%) while the crash-free
 rate in Sentry holds for that release. To stop a bad rollout, **halt** it in the
 Play Console; a halted release can be fixed only by a new, higher `versionCode`
 ([rollback.md](rollback.md) covers the API side).
+
+## Making an update mandatory
+
+An Android build below `MIN_ANDROID_VERSION_CODE` is refused (426
+`APP_UPDATE_REQUIRED`) on the routes that carry `AppVersionGuard`: sign-in,
+Google sign-in, session refresh, `/auth/me`, placing an order, and the pickup
+and delivery handover steps. A refused session cannot refresh, so the build
+stops working within one access-token lifetime. The app shows its blocking
+update screen on the first refusal: Google Play's own update, or the Store page
+where Play cannot run it.
+
+1. Wait until the build that must be the minimum is at **100%** on the
+   production track. Below that, some users would be told to update to a build
+   Play does not offer them yet, and would be locked out.
+2. In Render, set `MIN_ANDROID_VERSION_CODE` to that build's `versionCode` and
+   let the API restart. `GET /api/v1/config/app-version` then answers it as
+   `minVersionCode`.
+3. Builds from before 2026-11-07 send no build number and count as 0, so any
+   minimum stops them too, through the update screen they already have.
+4. To lift it, set the variable to `0` (or remove it).
+
+An optional update needs nothing: Play tells the app a newer build exists, and
+the app offers to download it in the background.
+
+Test an update flow on a device through internal app sharing: install the lower
+build from its sharing link, upload a higher `versionCode`, open that link but
+do not install from the Play page, then open the app
+(https://developer.android.com/guide/playcore/in-app-updates/test). The account
+must own the app (installed from Play at least once).
 
 ## After the release
 

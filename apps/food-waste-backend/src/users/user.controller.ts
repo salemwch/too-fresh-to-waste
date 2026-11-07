@@ -30,6 +30,7 @@ import { Public } from 'src/common/decorators/public.decorator';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { SignupOpenGuard } from '../common/guards/signup-open.guard';
 import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { SupabaseStorageService } from '../common/services/supabase-storage.service';
@@ -60,6 +61,7 @@ export class UsersController {
 
   @Post()
   @Public()
+  @UseGuards(SignupOpenGuard)
   @ApiOperation({
     summary: '👤 Create New User Account',
     description:

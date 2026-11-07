@@ -18,6 +18,14 @@ import en from '@/i18n/locales/en.json';
 
 import { RegisterScreen } from '../RegisterScreen';
 
+/** Server switches (useFeatureFlags): all on; a test turns one off. */
+const mockFlags = jest
+  .requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+    '@/test-utils/fixtures/featureFlags',
+  )
+  .makeFeatureFlags();
+jest.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlags: () => mockFlags }));
+
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: jest.fn(), hasPlayServices: jest.fn(), signIn: jest.fn() },
   statusCodes: {},
@@ -238,5 +246,49 @@ describe('RegisterScreen design B - keyboard', () => {
 
     expect(view.queryByTestId('register-layout-headline')).toBeNull();
     visible.mockRestore();
+  });
+});
+
+describe('RegisterScreen - server switches', () => {
+  const makeFlags = jest.requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+    '@/test-utils/fixtures/featureFlags',
+  ).makeFeatureFlags;
+
+  afterEach(() => {
+    Object.assign(mockFlags, makeFlags());
+  });
+
+  it('offers Google and the email form while everything is on', () => {
+    const { view } = renderScreen();
+
+    expect(view.getByText(en.auth.continueWithGoogle)).toBeTruthy();
+    expect(view.getByText(en.auth.orWithEmail)).toBeTruthy();
+    expect(view.getByTestId('register-submit-button')).toBeTruthy();
+    expect(view.queryByTestId('register-paused')).toBeNull();
+  });
+
+  it('says sign-up is paused, with no form, and still leads to sign-in (FEATURE_NEW_SIGNUPS)', () => {
+    Object.assign(mockFlags, makeFlags({ newSignups: false, googleSignup: false }));
+    const { view, navigation } = renderScreen();
+
+    expect(view.getByText(en.register.signupsPaused)).toBeTruthy();
+    expect(view.queryByTestId('register-submit-button')).toBeNull();
+    expect(view.queryByTestId('register-email-input')).toBeNull();
+    expect(view.queryByText(en.auth.continueWithGoogle)).toBeNull();
+
+    fireEvent.press(view.getByText(en.auth.signIn));
+    expect(navigation.navigate.mock.calls.length + navigation.replace.mock.calls.length).toBe(1);
+  });
+
+  it.each([
+    ['Google sign-up', { googleSignup: false }],
+    ['Google sign-in', { googleSignIn: false }],
+  ])('hides Google and its divider, keeping the email form, when %s is off', (_label, off) => {
+    Object.assign(mockFlags, makeFlags(off));
+    const { view } = renderScreen();
+
+    expect(view.queryByText(en.auth.continueWithGoogle)).toBeNull();
+    expect(view.queryByText(en.auth.orWithEmail)).toBeNull();
+    expect(view.getByTestId('register-submit-button')).toBeTruthy();
   });
 });

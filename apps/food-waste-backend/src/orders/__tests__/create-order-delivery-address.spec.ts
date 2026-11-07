@@ -19,7 +19,9 @@ import type { CreateOrderDto } from '../DTO/create-order.dto';
 const buildService = () => {
   const startSession = jest.fn().mockRejectedValue(new Error('reached the database'));
   const service = Object.create(OrdersService.prototype) as OrdersService;
-  Object.assign(service, { orderModel: { db: { startSession } } });
+  // No switch set, as on a fresh deploy: delivery orders are on.
+  const configService = { get: (_key: string, fallback?: unknown) => fallback };
+  Object.assign(service, { orderModel: { db: { startSession } }, configService });
   return { service, startSession };
 };
 

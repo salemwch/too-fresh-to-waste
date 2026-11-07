@@ -19,6 +19,7 @@
  */
 import { UserRole } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import * as argon2 from 'argon2';
@@ -105,6 +106,8 @@ describe('One account per verified phone number (HTTP, real MongoDB)', () => {
         },
         { provide: EventBusService, useValue: { emit: jest.fn().mockResolvedValue(undefined) } },
         { provide: SupabaseStorageService, useValue: {} },
+        // POST /users is guarded by SignupOpenGuard; no FEATURE_* set = sign-ups open.
+        { provide: ConfigService, useValue: new ConfigService({}) },
       ],
     })
       .overrideGuard(JwtAuthGuard)

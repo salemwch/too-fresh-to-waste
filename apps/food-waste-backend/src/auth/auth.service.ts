@@ -44,6 +44,7 @@ import {
   type LiveSession,
 } from './services/token.service';
 
+import { assertSignupOpen } from '../app-config/signup-policy';
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
 import { deviceInfoFrom } from './utils/device-info';
@@ -172,6 +173,9 @@ export class AuthService {
   }
 
   async register(registerDto: RegisterDto, language?: AppLocale): Promise<RegisterResponse> {
+    // Before the email lookup, so a closed sign-up never says whether an email is taken.
+    assertSignupOpen(this.configService, 'email');
+
     // Check if email already exists
     const existingUser = await this.usersService.findByEmail(registerDto.email);
     if (existingUser) {

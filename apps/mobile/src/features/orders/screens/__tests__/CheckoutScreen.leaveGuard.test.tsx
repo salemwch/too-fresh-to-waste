@@ -93,7 +93,12 @@ jest.mock('@/hooks/useLocation', () => ({
 }));
 
 jest.mock('@/hooks/useFeatureFlags', () => ({
-  useFeatureFlags: () => ({ onlinePayment: false }),
+  useFeatureFlags: () =>
+    jest
+      .requireActual<typeof import('@/test-utils/fixtures/featureFlags')>(
+        '@/test-utils/fixtures/featureFlags',
+      )
+      .makeFeatureFlags(),
 }));
 
 /** The order request's state, and a way to make checkout read it again. */

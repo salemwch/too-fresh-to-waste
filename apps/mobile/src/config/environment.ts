@@ -3,7 +3,6 @@ import { Config } from 'react-native-config';
 interface EnvironmentConfig {
   readonly app: {
     readonly name: string;
-    readonly version: string;
     readonly bundleIdentifier: string;
   };
   readonly environment: 'development' | 'staging' | 'production';
@@ -106,7 +105,6 @@ const createEnvironmentConfig = (): EnvironmentConfig => {
   return {
     app: {
       name: getString(Config['APP_NAME'], 'Too Fresh To Waste'),
-      version: getString(Config['APP_VERSION'], '1.0.0'),
       bundleIdentifier: getString(Config['BUNDLE_IDENTIFIER'], 'com.toofreshtowaste.app'),
     },
     environment: env,

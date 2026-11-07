@@ -104,6 +104,11 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   GOOGLE_TOKEN_INVALID: 'La connexion Google n’a pas pu être vérifiée. Veuillez réessayer.',
   GOOGLE_EMAIL_UNVERIFIED: 'L’adresse e-mail de votre compte Google n’est pas vérifiée.',
   GOOGLE_EMAIL_MISSING: 'Votre compte Google n’a pas d’adresse e-mail.',
+  GOOGLE_SIGN_IN_UNAVAILABLE:
+    'La connexion avec Google n’est pas disponible pour le moment. Veuillez réessayer plus tard.',
+  GOOGLE_SIGNUP_UNAVAILABLE:
+    'Impossible de créer un compte avec Google pour le moment. Veuillez vous inscrire avec votre e-mail.',
+  SIGNUPS_PAUSED: 'Impossible de créer un compte pour le moment. Veuillez réessayer plus tard.',
   ACCOUNT_DELETE_FAILED: 'Impossible de supprimer votre compte. Veuillez réessayer.',
   MFA_FAILED: 'La vérification en deux étapes n’a pas abouti. Veuillez réessayer.',
   MFA_NOT_ENABLED: 'La vérification en deux étapes n’est pas activée pour ce compte.',
@@ -469,6 +474,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Ce moyen de paiement n’est pas disponible. Payez en espèces ou en ligne.',
   ONLINE_PAYMENT_UNAVAILABLE:
     'Le paiement en ligne n’est pas disponible pour le moment. Veuillez payer en espèces.',
+  DELIVERY_UNAVAILABLE:
+    'La livraison n’est pas disponible pour le moment. Vous pouvez toujours retirer votre commande.',
   ESTABLISHMENT_CREATE_FAILED: 'Impossible de créer l’établissement. Veuillez réessayer.',
   USER_LOAD_FAILED: 'Impossible de charger ce compte. Veuillez réessayer.',
   PROFILE_UPDATE_FAILED: 'Impossible de mettre à jour le profil. Veuillez réessayer.',

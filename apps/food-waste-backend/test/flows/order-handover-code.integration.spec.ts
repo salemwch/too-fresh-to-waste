@@ -95,7 +95,8 @@ const WRONG = '1111';
 const SUBTOTAL = 10;
 const DELIVERY_FEE = 4;
 const HOUR = 60 * 60 * 1000;
-const MIN_APP_VERSION = '2.0.0';
+/** The first build with the 4-digit code, as MIN_ANDROID_VERSION_CODE would be set. */
+const MIN_BUILD = 40;
 /** A lock as the attempt counter leaves it, with everything that must stay private. */
 const LOCK = {
   pickupLocked: true,
@@ -465,7 +466,7 @@ describe('order handover code - HTTP, real MongoDB', () => {
       // The real guard, so the routes that carry it are proved to carry it. It
       // only reads mobile requests, and only the version tests below send one.
       .overrideGuard(AppVersionGuard)
-      .useValue(new AppVersionGuard({ get: () => MIN_APP_VERSION } as never))
+      .useValue(new AppVersionGuard({ get: () => MIN_BUILD } as never))
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -1515,8 +1516,16 @@ describe('order handover code - HTTP, real MongoDB', () => {
   // ─── An app too old for the handover code ─────────────────────────────────
 
   describe('AppVersionGuard on the two handover routes', () => {
-    const OLD = { 'x-platform': 'mobile', 'x-app-version': '1.9.9' };
-    const CURRENT = { 'x-platform': 'mobile', 'x-app-version': MIN_APP_VERSION };
+    const OLD = {
+      'x-platform': 'mobile',
+      'x-app-version': '1.0.0',
+      'x-app-build': String(MIN_BUILD - 1),
+    };
+    const CURRENT = {
+      'x-platform': 'mobile',
+      'x-app-version': '1.0.0',
+      'x-app-build': String(MIN_BUILD),
+    };
     const NO_VERSION = { 'x-platform': 'mobile' };
 
     it('PATCH confirm-pickup: an old app is told to update, nothing moved or counted', async () => {

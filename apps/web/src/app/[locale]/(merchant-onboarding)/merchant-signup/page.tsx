@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Store,
   ArrowLeft,
@@ -35,6 +36,7 @@ import { Link } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
+import { FEATURE_FLAGS_QUERY_KEY, useSignupsOpen } from '@/hooks/use-feature-flags';
 import { BusinessSearchAutocomplete } from '@/components/merchant-signup/business-search-autocomplete';
 import { PasswordStrengthIndicator } from '@/components/auth/password-strength-indicator';
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
@@ -162,6 +164,10 @@ const INITIAL_FORM_DATA: FormData = {
 function MerchantSignupInner() {
   const t = useTranslations('merchantSignup');
   const { register } = useAuth();
+  // FEATURE_NEW_SIGNUPS: the API refuses a closed sign-up either way; this
+  // only stops asking for four steps of details that cannot be used.
+  const signupsOpen = useSignupsOpen();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const referralCode = searchParams.get('ref');
@@ -290,7 +296,12 @@ function MerchantSignupInner() {
       const info = readApiError(
         (error as { response?: { data?: unknown } } | null)?.response?.data,
       );
-      if (info.code === 'PHONE_ALREADY_REGISTERED') {
+      if (info.code === 'SIGNUPS_PAUSED') {
+        // Switched off since the page loaded: read the switch again, and the
+        // paused message replaces the form.
+        void queryClient.invalidateQueries({ queryKey: FEATURE_FLAGS_QUERY_KEY });
+        setSubmitError(info.message ?? t('errorGeneric'));
+      } else if (info.code === 'PHONE_ALREADY_REGISTERED') {
         setPhoneError(info.message ?? t('errorGeneric'));
       } else if (info.code === 'EMAIL_ALREADY_REGISTERED' || info.code === 'USER_ALREADY_EXISTS') {
         setEmailError(t('emailAlreadyInUse'));
@@ -301,7 +312,7 @@ function MerchantSignupInner() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [formData, isSubmitting, register, t]);
+  }, [formData, isSubmitting, queryClient, referralCode, register, t]);
 
   // ── Resend cooldown timer ──
   useEffect(() => {
@@ -326,6 +337,32 @@ function MerchantSignupInner() {
       setIsResending(false);
     }
   }, [cooldown, isResending, registeredEmail, t]);
+
+  // ── Sign-ups paused (FEATURE_NEW_SIGNUPS off): replaces the form ──
+  const renderSignupsPaused = () => (
+    <div className='flex flex-col items-center text-center space-y-xl' data-testid='signups-paused'>
+      <div className='flex h-20 w-20 items-center justify-center rounded-full bg-muted'>
+        <CircleAlert className='h-10 w-10 text-muted-foreground' aria-hidden='true' />
+      </div>
+      <div className='space-y-sm'>
+        <h2
+          className='text-xl font-bold text-foreground sm:text-2xl lg:text-3xl'
+          style={{ fontFamily: 'var(--font-serif)' }}
+        >
+          {t('signupsPausedTitle')}
+        </h2>
+        <p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>
+          {t('signupsPausedDescription')}
+        </p>
+      </div>
+      <p className='text-center text-sm text-muted-foreground sm:text-base'>
+        {t('hasAccount')}{' '}
+        <Link href='/login' className='font-medium text-primary hover:text-primary/80'>
+          {t('loginLink')}
+        </Link>
+      </p>
+    </div>
+  );
 
   // ── "Check Your Inbox" UI (replaces form after successful registration) ──
   const renderCheckInbox = () => (
@@ -774,6 +811,8 @@ function MerchantSignupInner() {
           {registeredEmail ? (
             /* ── "Check Your Inbox" replaces the form ── */
             renderCheckInbox()
+          ) : !signupsOpen ? (
+            renderSignupsPaused()
           ) : (
             <>
               {/* Back chevron — router.back() on step 1, previous step on steps 2/3 */}

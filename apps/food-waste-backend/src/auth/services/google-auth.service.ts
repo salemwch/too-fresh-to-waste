@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OAuth2Client, TokenPayload } from 'google-auth-library';
 
@@ -11,6 +11,9 @@ import { UserDocument } from 'src/users/schemas/user.schema';
 import { UsersService } from 'src/users/user.service';
 
 import { AuthTokens, UserResponse } from '../auth.service';
+
+import { isKillSwitchOn, KillSwitch } from '../../app-config/feature-flags';
+import { assertSignupOpen } from '../../app-config/signup-policy';
 
 import {
   JWT_EXPIRES_IN_DEFAULT,
@@ -51,6 +54,11 @@ export class GoogleAuthService {
     requestInfo: { ipAddress: string; userAgent: string },
     referralCode?: string,
   ): Promise<GoogleSignInResult> {
+    // 0. FEATURE_GOOGLE_SIGN_IN off: refused before the token is even verified.
+    if (!isKillSwitchOn(this.configService, KillSwitch.GOOGLE_SIGN_IN)) {
+      throw new ForbiddenException(appError('GOOGLE_SIGN_IN_UNAVAILABLE'));
+    }
+
     // 1. Verify token with Google
     let googlePayload: TokenPayload | undefined;
 
@@ -110,7 +118,9 @@ export class GoogleAuthService {
             appError('ACCOUNT_INACTIVE', undefined, { type: 'ACCOUNT_INACTIVE' }),
           );
         } else {
-          // Case 3: squatted unverified account — recover
+          // Case 3: squatted unverified account — recover. That account was
+          // never active, so recovering it is a sign-up.
+          assertSignupOpen(this.configService, 'google');
           user = await this.usersService.linkGoogleToSquattedAccount(
             existing._id.toString(),
             googleId,
@@ -118,6 +128,7 @@ export class GoogleAuthService {
         }
       } else {
         // Case 4: no account — create new
+        assertSignupOpen(this.configService, 'google');
         user = await this.usersService.createGoogleUser({
           googleId,
           email,

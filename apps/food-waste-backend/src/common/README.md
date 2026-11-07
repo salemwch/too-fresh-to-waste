@@ -41,15 +41,15 @@ proof.
 
 ## Guards, pipes, decorators
 
-| Piece                              | File                               | What it does                                                                                                                                |
-| ---------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ProSubscriptionGuard`             | `guards/pro-subscription.guard.ts` | 403 `PRO_PLAN_REQUIRED` unless the establishment's `subscriptionTier` is `pro`; `@SkipProGuard()` opts a route out                          |
-| `AppVersionGuard`                  | `guards/app-version.guard.ts`      | mobile requests (`X-Platform: mobile`) need `X-App-Version`; below `MIN_APP_VERSION` answers 426 `APP_UPDATE_REQUIRED`; used on auth routes |
-| `UserThrottlerGuard`               | `guards/user-throttler.guard.ts`   | rate limit keyed by signed-in user, falling back to the address                                                                             |
-| `QueryComplexityGuard`             | `guards/query-complexity.guard.ts` | bounds `$or`/`$and` nesting, `$in` size and pipeline size                                                                                   |
-| `@ObjectIdParam`, `@ObjectIdQuery` | `pipes/object-id.pipe.ts`          | 400 `INVALID_ID` for anything that is not 24 hex characters (not Mongoose's laxer check); `optional` lets a missing query pass              |
-| Parameter validation pipes         | `pipes/validation-pipes.ts`        | the only allowed `@Body()` / `@Query()` pipes, so the global whitelist is never dropped (Semgrep rule)                                      |
-| Decorators                         | `decorators/`                      | `@Public`, `@Roles`, `@GetUser`, `@CurrentUser`, `@Sanitize`, `@CheckOwnership`, `@SkipProGuard`                                            |
+| Piece                              | File                               | What it does                                                                                                                                                                                                    |
+| ---------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ProSubscriptionGuard`             | `guards/pro-subscription.guard.ts` | 403 `PRO_PLAN_REQUIRED` unless the establishment's `subscriptionTier` is `pro`; `@SkipProGuard()` opts a route out                                                                                              |
+| `AppVersionGuard`                  | `guards/app-version.guard.ts`      | mobile requests (`X-Platform: mobile`) below `MIN_ANDROID_VERSION_CODE` (`X-App-Build`; none = a pre-2026-11-07 build = 0) answer 426 `APP_UPDATE_REQUIRED`; neither build header = 400; `X-App-OS: ios` exempt |
+| `UserThrottlerGuard`               | `guards/user-throttler.guard.ts`   | rate limit keyed by signed-in user, falling back to the address                                                                                                                                                 |
+| `QueryComplexityGuard`             | `guards/query-complexity.guard.ts` | bounds `$or`/`$and` nesting, `$in` size and pipeline size                                                                                                                                                       |
+| `@ObjectIdParam`, `@ObjectIdQuery` | `pipes/object-id.pipe.ts`          | 400 `INVALID_ID` for anything that is not 24 hex characters (not Mongoose's laxer check); `optional` lets a missing query pass                                                                                  |
+| Parameter validation pipes         | `pipes/validation-pipes.ts`        | the only allowed `@Body()` / `@Query()` pipes, so the global whitelist is never dropped (Semgrep rule)                                                                                                          |
+| Decorators                         | `decorators/`                      | `@Public`, `@Roles`, `@GetUser`, `@CurrentUser`, `@Sanitize`, `@CheckOwnership`, `@SkipProGuard`                                                                                                                |
 
 Specs: `guards/query-complexity.guard.spec.ts`,
 `guards/user-throttler.guard.spec.ts`, `pipes/__tests__/object-id-http.spec.ts`,
@@ -128,7 +128,7 @@ Specs: `services/__tests__/cron-lock.service.spec.ts`,
 
 Names only (read here, defaults live with each reader):
 
-- `NODE_ENV`, `PROCESS_ROLE`, `MIN_APP_VERSION` (default `0.0.0`)
+- `NODE_ENV`, `PROCESS_ROLE`, `MIN_ANDROID_VERSION_CODE` (default `0`)
 - `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILES_SAMPLE_RATE`
 - `LOG_LEVEL`, `LOGS_DIR`, `PERF_LOGGING`, `SLOW_QUERY_THRESHOLD_MS`,
   `ENABLE_QUERY_MONITORING`

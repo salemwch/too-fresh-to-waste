@@ -2552,7 +2552,9 @@
     "typeFlowerPlant": "أزهار ونباتات",
     "typeHotel": "فندق",
     "typeOther": "أخرى",
-    "emailAlreadyInUse": "هذا البريد الإلكتروني مسجل بالفعل. يرجى استخدام بريد آخر."
+    "emailAlreadyInUse": "هذا البريد الإلكتروني مسجل بالفعل. يرجى استخدام بريد آخر.",
+    "signupsPausedTitle": "التسجيل متوقف مؤقتًا",
+    "signupsPausedDescription": "لا يمكن إنشاء حسابات جديدة حاليًا. حاول مرة أخرى لاحقًا. إذا كان لمحلّك حساب، يمكنك تسجيل الدخول."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "طلبك",

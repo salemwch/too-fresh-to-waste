@@ -4,6 +4,7 @@
  * logical end of the field. Its own button had no name, no pressed state and
  * a physical `right-3.5` that sat on the wrong side in Arabic.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
@@ -23,6 +24,10 @@ jest.mock('@/i18n/routing', () => ({
 }));
 jest.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ register: jest.fn() }) }));
 jest.mock('@/services/auth.service', () => ({ authService: {} }));
+jest.mock('@/hooks/use-feature-flags', () => ({
+  FEATURE_FLAGS_QUERY_KEY: ['config', 'features'],
+  useSignupsOpen: () => true,
+}));
 jest.mock('@/components/merchant-signup/business-search-autocomplete', () => ({
   BusinessSearchAutocomplete: ({ onSelect }: { onSelect: (details: unknown) => void }) => (
     <button
@@ -46,9 +51,11 @@ const m = en.merchantSignup;
 
 function reachPasswordStep() {
   render(
-    <NextIntlClientProvider locale='en' messages={en}>
-      <MerchantSignupPage />
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale='en' messages={en}>
+        <MerchantSignupPage />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'pick business' }));
   fireEvent.click(screen.getByRole('button', { name: m.next }));

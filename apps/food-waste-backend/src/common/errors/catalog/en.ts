@@ -108,6 +108,11 @@ export const EN = {
   GOOGLE_TOKEN_INVALID: 'Google sign-in could not be verified. Please try again.',
   GOOGLE_EMAIL_UNVERIFIED: 'Your Google account email is not verified.',
   GOOGLE_EMAIL_MISSING: 'Your Google account has no email address.',
+  GOOGLE_SIGN_IN_UNAVAILABLE:
+    'Signing in with Google is not available right now. Please try again later.',
+  GOOGLE_SIGNUP_UNAVAILABLE:
+    'New accounts cannot be created with Google right now. Please sign up with your email.',
+  SIGNUPS_PAUSED: 'New accounts cannot be created right now. Please try again later.',
   ACCOUNT_DELETE_FAILED: 'Could not delete your account. Please try again.',
   MFA_FAILED: 'Two-step verification could not be completed. Please try again.',
   MFA_NOT_ENABLED: 'Two-step verification is not turned on for this account.',
@@ -447,6 +452,7 @@ export const EN = {
   ORDER_ISSUE_DESCRIPTION_REQUIRED: 'Describe the problem in at least {min} characters.',
   PAYMENT_METHOD_UNSUPPORTED: 'This payment method is not available. Please pay in cash or online.',
   ONLINE_PAYMENT_UNAVAILABLE: 'Online payment is not available right now. Please pay in cash.',
+  DELIVERY_UNAVAILABLE: 'Delivery is not available right now. You can still pick up your order.',
   ESTABLISHMENT_CREATE_FAILED: 'Could not create the establishment. Please try again.',
   USER_LOAD_FAILED: 'Could not load this account. Please try again.',
   PROFILE_UPDATE_FAILED: 'Could not update the profile. Please try again.',

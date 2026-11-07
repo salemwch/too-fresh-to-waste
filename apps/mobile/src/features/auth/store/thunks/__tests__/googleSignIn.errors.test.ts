@@ -39,6 +39,16 @@ describe('googleSignInAsync failure message', () => {
     expect(await failureMessage({ errorCode: 'GOOGLE_EMAIL_UNVERIFIED', message })).toBe(message);
   });
 
+  // The switch messages contain words the old text matches look for ("not
+  // active", "invalid"): the code must win, so the user reads what to do.
+  it.each([
+    ['GOOGLE_SIGN_IN_UNAVAILABLE', 'Google sign-in is not active right now, invalid token flow.'],
+    ['GOOGLE_SIGNUP_UNAVAILABLE', 'Impossible de créer un compte avec Google pour le moment.'],
+    ['SIGNUPS_PAUSED', 'لا يمكن إنشاء حسابات جديدة حاليًا.'],
+  ])("%s -> the backend's translated message, never a text match", async (errorCode, message) => {
+    expect(await failureMessage({ errorCode, message })).toBe(message);
+  });
+
   it('an older backend with no code still matches its English text', async () => {
     expect(await failureMessage(new Error('Account locked. Too many attempts.'))).toBe(
       'auth.errorTooManyAttempts',

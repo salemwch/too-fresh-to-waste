@@ -8,6 +8,7 @@
 
 import { createAsyncThunk } from '@reduxjs/toolkit';
 
+import { isFeatureSwitchCode } from '@/hooks/featureSwitchRefusal';
 import { SecureStorage } from '@/services/SecureStorage';
 import { backgroundStorage } from '@/utils/backgroundStorage';
 import { Logger } from '@/utils/logger';
@@ -181,6 +182,11 @@ export const googleSignInAsync = createAsyncThunk(
 
       if (byCode !== undefined) {
         messageKey = byCode;
+      } else if (isFeatureSwitchCode(errorCode) && rawMessage !== '') {
+        // Google sign-in or sign-up switched off: the server's message is in
+        // the app's language and says what to do instead. Checked before the
+        // text matches, which could catch a word of it in some language.
+        messageKey = rawMessage;
       } else if (
         lower.includes('suspended') ||
         lower.includes('no longer active') ||
