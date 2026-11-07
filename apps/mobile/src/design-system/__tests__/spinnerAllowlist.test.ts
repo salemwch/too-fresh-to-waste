@@ -65,7 +65,6 @@ const ALLOWED: Readonly<Record<string, number>> = {
 /** `loading` on a button (or Avatar / Card), by category. */
 const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   // Moves money, stock or an order.
-  'features/driver/components/ConfirmCashSheet.tsx': 1, // cash collected
   // "Report a problem" fails the delivery (`failDelivery`) and books the
   // float's loss; the sheet stays open with the answers on a refusal.
   'features/driver/components/ReportProblemSheet.tsx': 1,
