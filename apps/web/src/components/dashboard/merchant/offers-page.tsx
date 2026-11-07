@@ -1,6 +1,5 @@
 'use client';
 
-import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Plus,
@@ -36,6 +35,8 @@ import { LocationSwitcher } from '@/components/dashboard/organization/location-s
 import { EditOfferModal } from '@/components/dashboard/merchant/edit-offer-modal';
 import { deriveUntilFromOffer } from '@/components/dashboard/merchant/reactivate-window';
 import type { ReactivateOfferPayload, MerchantOffer } from '@/types/dashboard';
+import type { MerchantOfferFilters } from '@/services/dashboard.service';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { serverMessage } from '@/lib/server-message';
 import { actionErrorToast } from '@/lib/action-error-toast';
 
@@ -67,12 +68,44 @@ const TYPE_FILTER_KEYS = [
 
 const REACTIVATE_DISCOUNT_OPTIONS = [40, 50, 55, 60, 65, 70, 80, 90] as const;
 
+type TypeFilterValue = (typeof TYPE_FILTER_KEYS)[number]['value'];
+
 const SORT_KEYS = [
   { value: 'newest', i18nKey: 'newest' },
   { value: 'oldest', i18nKey: 'oldest' },
   { value: 'price_asc', i18nKey: 'priceAsc' },
   { value: 'price_desc', i18nKey: 'priceDesc' },
 ] as const;
+type SortKey = (typeof SORT_KEYS)[number]['value'];
+
+/** What each sort option asks the server for; newest first is its default. */
+const SORT_PARAMS: Record<SortKey, Pick<MerchantOfferFilters, 'sortBy' | 'sortOrder'>> = {
+  newest: {},
+  oldest: { sortBy: 'createdAt', sortOrder: 'asc' },
+  price_asc: { sortBy: 'pricing.discountedPrice', sortOrder: 'asc' },
+  price_desc: { sortBy: 'pricing.discountedPrice', sortOrder: 'desc' },
+};
+
+/** The search is sent once the merchant stops typing for this long. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * Longest search the server takes (`maxLength` of `my-offers` `search` in
+ * packages/shared/openapi.json; `offers-page-search.test.tsx` holds the two
+ * equal). Longer would be refused with a 400.
+ */
+const SEARCH_MAX_LENGTH = 100;
+
+const NO_OFFERS: MerchantOffer[] = [];
+
+/** The `<select>` value back to its option, or the default when it is not one. */
+function optionValue<T extends string>(
+  options: readonly { value: T }[],
+  value: string,
+  fallback: T,
+): T {
+  return options.find(o => o.value === value)?.value ?? fallback;
+}
 
 // ─── Pickup time helpers (mirrored from surprise-bag-panel) ──────────────────
 
@@ -585,9 +618,20 @@ export function MerchantOffersView() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('all');
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [sort, setSort] = useState('newest');
+  const [typeFilter, setTypeFilter] = useState<TypeFilterValue>('');
+  const [sort, setSort] = useState<SortKey>('newest');
   const [page, setPage] = useState(1);
+  const typedSearch = search.trim();
+  const debouncedSearch = useDebouncedValue(typedSearch, SEARCH_DEBOUNCE_MS);
+  // Typing is sent once it settles; clearing the box applies at once.
+  const settledSearch = typedSearch === '' ? '' : debouncedSearch;
+  // A new search starts from page 1 when it is sent, not on each keystroke,
+  // so the old search is never fetched again for page 1 in between.
+  const [searchedFor, setSearchedFor] = useState(settledSearch);
+  if (searchedFor !== settledSearch) {
+    setSearchedFor(settledSearch);
+    setPage(1);
+  }
   const [reactivateTarget, setReactivateTarget] = useState<MerchantOffer | null>(null);
   const [editTarget, setEditTarget] = useState<MerchantOffer | null>(null);
 
@@ -610,7 +654,15 @@ export function MerchantOffersView() {
 
   // ── Data ────────────────────────────────────────────────────────────────────
   const statusParam = activeTab === 'all' ? undefined : activeTab;
-  const offersQuery = useMerchantOffersFiltered(page, PAGE_SIZE, statusParam);
+  const offerFilters = useMemo<MerchantOfferFilters>(
+    () => ({
+      ...(settledSearch ? { search: settledSearch } : {}),
+      ...(typeFilter ? { type: typeFilter } : {}),
+      ...SORT_PARAMS[sort],
+    }),
+    [settledSearch, typeFilter, sort],
+  );
+  const offersQuery = useMerchantOffersFiltered(page, PAGE_SIZE, statusParam, offerFilters);
   const { refetch: refetchOffers } = offersQuery;
   const retryOffers = useCallback(() => {
     void refetchOffers();
@@ -638,43 +690,27 @@ export function MerchantOffersView() {
     [showActionError],
   );
 
-  // ── Client-side filter + sort (applied on top of the server-paginated list) ─
-  const displayedOffers = useMemo(() => {
-    let list = offersQuery.data?.offers ?? [];
-
-    if (search.trim()) {
-      list = list.filter(o => matchesSearch(o.title, search));
-    }
-
-    if (typeFilter) {
-      list = list.filter(o => o.type === typeFilter);
-    }
-
-    switch (sort) {
-      case 'oldest':
-        list = [...list].sort(
-          (a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime(),
-        );
-        break;
-      case 'price_asc':
-        list = [...list].sort((a, b) => a.pricing.discountedPrice - b.pricing.discountedPrice);
-        break;
-      case 'price_desc':
-        list = [...list].sort((a, b) => b.pricing.discountedPrice - a.pricing.discountedPrice);
-        break;
-      default: // 'newest' — backend already returns newest-first
-        break;
-    }
-
-    return list;
-  }, [offersQuery.data?.offers, search, typeFilter, sort]);
+  // The server searches, filters and sorts every offer of the shop; this page
+  // shows what it returns as it is.
+  const displayedOffers = offersQuery.data?.offers ?? NO_OFFERS;
 
   const meta = offersQuery.data?.meta;
-  const hasFilters = !!search || !!typeFilter;
+  const hasFilters = typedSearch !== '' || typeFilter !== '';
+  // While another search, filter, page or shop loads, the previous rows stay
+  // on screen: they cannot be acted on or paged from, as they may no longer
+  // be what the merchant asked for.
+  const showsPreviousList = offersQuery.isPlaceholderData;
+  // A page past the end (another shop picked, the last offer of the last
+  // page removed) moves back to the last page that exists.
+  const lastPage = meta ? Math.max(1, meta.totalPages) : undefined;
+  if (lastPage !== undefined && !showsPreviousList && page > lastPage) {
+    setPage(lastPage);
+  }
 
   const handleClearFilters = useCallback(() => {
     setSearch('');
     setTypeFilter('');
+    setPage(1);
   }, []);
 
   const handleTabChange = useCallback((tab: TabKey) => {
@@ -855,10 +891,8 @@ export function MerchantOffersView() {
               type='text'
               placeholder={t('merchantOffers.searchPlaceholder')}
               value={search}
-              onChange={e => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              maxLength={SEARCH_MAX_LENGTH}
+              onChange={e => setSearch(e.target.value)}
               className='w-full h-7 rounded-full border border-slate-200 bg-white ps-4xl pe-4xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50'
             />
             {search && (
@@ -875,7 +909,7 @@ export function MerchantOffersView() {
           <select
             value={typeFilter}
             onChange={e => {
-              setTypeFilter(e.target.value);
+              setTypeFilter(optionValue(TYPE_FILTER_KEYS, e.target.value, ''));
               setPage(1);
             }}
             className='h-7 rounded-full border border-slate-200 bg-white px-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/30'
@@ -889,7 +923,10 @@ export function MerchantOffersView() {
 
           <select
             value={sort}
-            onChange={e => setSort(e.target.value)}
+            onChange={e => {
+              setSort(optionValue(SORT_KEYS, e.target.value, 'newest'));
+              setPage(1);
+            }}
             className='h-7 rounded-full border border-slate-200 bg-white px-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/30'
           >
             {SORT_KEYS.map(o => (
@@ -947,7 +984,7 @@ export function MerchantOffersView() {
                 key={offer.id}
                 offer={offer}
                 isEstablishmentApproved={isEstablishmentApproved}
-                isPending={anyPending}
+                isPending={anyPending || showsPreviousList}
                 onPublish={() =>
                   updateStatus.mutate({ offerId: offer.id, status: 'active' }, actionCallbacks)
                 }
@@ -978,7 +1015,8 @@ export function MerchantOffersView() {
             <div className='flex gap-xs'>
               <button
                 type='button'
-                disabled={!meta.hasPrev}
+                aria-label={tCommon('table.previousPage')}
+                disabled={!meta.hasPrev || showsPreviousList}
                 onClick={() => setPage(p => p - 1)}
                 className='h-8 w-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors'
               >
@@ -986,7 +1024,8 @@ export function MerchantOffersView() {
               </button>
               <button
                 type='button'
-                disabled={!meta.hasNext}
+                aria-label={tCommon('table.nextPage')}
+                disabled={!meta.hasNext || showsPreviousList}
                 onClick={() => setPage(p => p + 1)}
                 className='h-8 w-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors'
               >

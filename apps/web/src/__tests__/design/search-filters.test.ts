@@ -26,7 +26,9 @@ const SITES: Record<string, string[]> = {
   'components/dashboard/merchant/inventory/inventory-page.tsx': [
     'matchesSearch(item.name, search)',
   ],
-  'components/dashboard/merchant/offers-page.tsx': ['matchesSearch(o.title, search)'],
+  // The merchant offers page searches on the server since 2026-11-08
+  // (`GET /offers/my-offers?search=`, the backend's words search), so it has
+  // no in-memory filter left to check here.
   'components/dashboard/merchant/orders/orders-page.tsx': [
     'matchesSearchFields(',
     'getCustomerName(o.customerId)',

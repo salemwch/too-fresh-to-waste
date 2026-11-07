@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { dashboardService } from '@/services/dashboard.service';
+import type { MerchantOfferFilters } from '@/services/dashboard.service';
 import { useAuthStore } from '@/lib/auth';
 import type {
   OrderStatsResponse,
@@ -42,8 +43,18 @@ export const dashboardKeys = {
   merchantOrders: (page = 1, limit = 50) =>
     [...dashboardKeys.all, 'merchant-orders', page, limit] as const,
   orderDetail: (id: string) => [...dashboardKeys.all, 'order', id] as const,
-  offers: (page: number, limit: number, status?: string) =>
-    [...dashboardKeys.all, 'offers', page, limit, status] as const,
+  offers: (page: number, limit: number, status?: string, filters: MerchantOfferFilters = {}) =>
+    [
+      ...dashboardKeys.all,
+      'offers',
+      page,
+      limit,
+      status,
+      filters.search ?? '',
+      filters.type ?? '',
+      filters.sortBy ?? '',
+      filters.sortOrder ?? '',
+    ] as const,
   offersStatusCount: (status: string, estId?: string) =>
     [...dashboardKeys.all, 'offers-count', status, estId ?? 'all'] as const,
   activeOfferCount: (estId?: string) =>
@@ -156,15 +167,23 @@ export function useMyEstablishments() {
   });
 }
 
+const NO_OFFER_FILTERS: MerchantOfferFilters = Object.freeze({});
+
 /**
- * Merchant offers with status filter — used by the Offers management page.
- * Backend: GET /offers/my-offers?page=&limit=&status=
+ * Merchant offers with status filter, search, type and sort — used by the
+ * Offers management page. All of them run on the server, across every page.
+ * Backend: GET /offers/my-offers?page=&limit=&status=&search=&type=&sortBy=&sortOrder=
  */
-export function useMerchantOffersFiltered(page = 1, limit = 10, status?: string) {
+export function useMerchantOffersFiltered(
+  page = 1,
+  limit = 10,
+  status?: string,
+  filters: MerchantOfferFilters = NO_OFFER_FILTERS,
+) {
   const activeEstablishmentId = useAuthStore(s => s.activeEstablishmentId);
   return useQuery({
     queryKey: [
-      ...dashboardKeys.offers(page, limit, status),
+      ...dashboardKeys.offers(page, limit, status, filters),
       activeEstablishmentId ?? 'all',
     ] as const,
     queryFn: async (): Promise<MerchantOffersResult> => {
@@ -173,6 +192,7 @@ export function useMerchantOffersFiltered(page = 1, limit = 10, status?: string)
         limit,
         status,
         activeEstablishmentId ?? undefined,
+        filters,
       );
       return {
         offers: response.data.data,

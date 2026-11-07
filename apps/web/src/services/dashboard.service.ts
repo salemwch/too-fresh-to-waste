@@ -1,3 +1,5 @@
+import type { paths } from '@foodwaste/shared';
+
 import { apiClient } from '@/lib/api-client';
 import type {
   BackendEnvelope,
@@ -29,6 +31,15 @@ import type {
   FundLedgerResponse,
 } from '@/types/dashboard';
 import type { MerchantSalesChart, MerchantSalesSummary, SalesPeriod } from '@/types/payments';
+
+/**
+ * The search, type and sort the merchant Offers page sends, typed from the
+ * route's OpenAPI query so a renamed or dropped parameter fails here.
+ */
+export type MerchantOfferFilters = Pick<
+  NonNullable<paths['/api/v1/offers/my-offers']['get']['parameters']['query']>,
+  'search' | 'type' | 'sortBy' | 'sortOrder'
+>;
 
 const ORDERS_BASE = '/orders';
 const OFFERS_BASE = '/offers';
@@ -113,16 +124,27 @@ export const dashboardService = {
   },
 
   /**
-   * GET /offers/my-offers?page=&limit=
-   * Paginated list of offers owned by the authenticated merchant
+   * GET /offers/my-offers?page=&limit=&status=&search=&type=&sortBy=&sortOrder=
+   * Paginated list of offers owned by the authenticated merchant. The search,
+   * type and sort run on the server, across every page.
    */
-  getMerchantOffers(page = 1, limit = 10, status?: string, establishmentId?: string) {
+  getMerchantOffers(
+    page = 1,
+    limit = 10,
+    status?: string,
+    establishmentId?: string,
+    filters: MerchantOfferFilters = {},
+  ) {
     return apiClient.get<BackendEnvelope<MerchantOffer[]>>(`${OFFERS_BASE}/my-offers`, {
       params: {
         page,
         limit,
         ...(status ? { status } : {}),
         ...(establishmentId && establishmentId !== 'all' ? { establishmentId } : {}),
+        ...(filters.search ? { search: filters.search } : {}),
+        ...(filters.type ? { type: filters.type } : {}),
+        ...(filters.sortBy ? { sortBy: filters.sortBy } : {}),
+        ...(filters.sortOrder ? { sortOrder: filters.sortOrder } : {}),
       },
     });
   },
