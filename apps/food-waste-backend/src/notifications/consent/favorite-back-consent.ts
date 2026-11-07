@@ -41,6 +41,7 @@ interface FavoriteBackConsent {
 export interface ConsentReadable {
   consents?: unknown;
   channels?: unknown;
+  globalPushEnabled?: unknown;
 }
 
 const UNKNOWN: FavoriteBackConsent = Object.freeze({ status: 'unknown' });
@@ -64,6 +65,14 @@ export function offersPushOf(channels: unknown): boolean | undefined {
     channels instanceof Map ? channels.get('offers') : asRecord(channels)?.['offers'];
   const push = asRecord(offers)?.['push'];
   return typeof push === 'boolean' ? push : undefined;
+}
+
+/**
+ * The master push switch, one rule for the engine and the consent read: on
+ * only when stored as exactly `true`. Missing, null or no document is not on.
+ */
+export function masterPushOn(prefs: ConsentReadable | null | undefined): boolean {
+  return prefs?.globalPushEnabled === true;
 }
 
 export function favoriteBackConsentOf(

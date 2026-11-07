@@ -93,7 +93,7 @@ async function releaseLock(db: mongo.Db, owner: string): Promise<void> {
   await db.collection<LockDoc>(LOCK_COLLECTION).deleteOne({ _id: LOCK_ID, owner });
 }
 
-async function liveIndexes(db: mongo.Db, collection: string): Promise<LiveIndex[]> {
+export async function liveIndexes(db: mongo.Db, collection: string): Promise<LiveIndex[]> {
   try {
     const indexes = await db.collection(collection).indexes();
     return indexes as unknown as LiveIndex[];

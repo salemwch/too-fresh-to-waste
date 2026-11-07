@@ -3,7 +3,13 @@
  * builds now, which it refuses to build automatically (too large), and which
  * exist with options the schema no longer matches.
  */
-import { planIndexes, type DeclaredIndex, type LiveIndex } from '../index-plan';
+import {
+  declaredIndexNamed,
+  hasDeclaredOptions,
+  planIndexes,
+  type DeclaredIndex,
+  type LiveIndex,
+} from '../index-plan';
 
 const ID: LiveIndex = { name: '_id_', key: { _id: 1 } };
 const LIMIT = 100_000;
@@ -87,5 +93,106 @@ describe('planIndexes', () => {
     );
 
     expect(plan.create).toHaveLength(1);
+  });
+
+  it('pairs two declarations of one key with the live indexes of their names, in any listed order', () => {
+    // reviews: a sparse lookup and a partial unique rule on orderId. A rebuild
+    // lists them in the other order; pairing by key alone swapped them.
+    const declared: DeclaredIndex[] = [
+      [{ orderId: 1 }, { sparse: true }],
+      [
+        { orderId: 1 },
+        { name: 'one_live', unique: true, partialFilterExpression: { isDeleted: false } },
+      ],
+    ];
+    const live: LiveIndex[] = [
+      ID,
+      {
+        name: 'one_live',
+        key: { orderId: 1 },
+        unique: true,
+        partialFilterExpression: { isDeleted: false },
+      },
+      { name: 'orderId_1', key: { orderId: 1 }, sparse: true },
+    ];
+
+    expect(planIndexes(declared, live, 10, LIMIT)).toEqual({
+      create: [],
+      blocked: [],
+      mismatched: [],
+    });
+  });
+
+  it('a declaration paired by key does not take the live index another declaration names', () => {
+    const declared: DeclaredIndex[] = [
+      [{ a: 1 }, { name: 'first' }],
+      [{ a: 1 }, { name: 'second', unique: true }],
+    ];
+    const live: LiveIndex[] = [
+      ID,
+      { name: 'second', key: { a: 1 }, unique: true },
+      { name: 'other', key: { a: 1 } },
+    ];
+
+    expect(planIndexes(declared, live, 10, LIMIT).mismatched).toEqual([]);
+  });
+
+  it('still pairs by key when no live index carries the declared name', () => {
+    const live: LiveIndex[] = [ID, { name: 'custom', key: { a: 1 }, unique: true }];
+
+    const plan = planIndexes([[{ a: 1 }, {}]], live, 10, LIMIT);
+
+    expect(plan.create).toEqual([]);
+    expect(plan.mismatched).toEqual(['custom: schema {a:1}, database {a:1} [unique]']);
+  });
+});
+
+describe('declaredIndexNamed', () => {
+  const declared: DeclaredIndex[] = [
+    [
+      { a: 1, b: -1 },
+      { sparse: true, _autoIndex: true },
+    ],
+    [{ a: 1 }, { name: 'named', unique: true }],
+  ];
+
+  it('finds an index by the name MongoDB gives it by default, without Mongoose keys', () => {
+    expect(declaredIndexNamed(declared, 'a_1_b_-1')).toEqual({
+      key: { a: 1, b: -1 },
+      options: { sparse: true },
+    });
+  });
+
+  it('finds an index by its explicit name, and not by the default one', () => {
+    expect(declaredIndexNamed(declared, 'named')?.options).toEqual({ name: 'named', unique: true });
+    expect(declaredIndexNamed(declared, 'a_1')).toBeUndefined();
+  });
+
+  it('finds an index declared without options', () => {
+    expect(declaredIndexNamed([[{ c: 1 }, undefined]], 'c_1')).toEqual({
+      key: { c: 1 },
+      options: {},
+    });
+  });
+});
+
+describe('hasDeclaredOptions', () => {
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, boolean]>([
+    ['the same options: has them', { unique: true }, { unique: true, v: 2 }, true],
+    [
+      'a uniqueness the schema does not ask for: has not',
+      { sparse: true },
+      { unique: true, sparse: true },
+      false,
+    ],
+    ['a missing partial filter: has not', { partialFilterExpression: { d: null } }, {}, false],
+    [
+      'a different partial filter: has not',
+      { partialFilterExpression: { d: null } },
+      { partialFilterExpression: { d: 1 } },
+      false,
+    ],
+  ])('%s', (_case, declaredOptions, live, expected) => {
+    expect(hasDeclaredOptions(declaredOptions, live)).toBe(expected);
   });
 });

@@ -24,79 +24,24 @@
 
 import mongoose from 'mongoose';
 import * as dotenv from 'dotenv';
+import {
+  canonicalKey,
+  describeOptions,
+  optionsDiffer,
+  pairWithLive,
+  significantOptions,
+  type DeclaredIndex,
+  type IndexKey,
+  type SignificantOptions,
+} from '../src/database/index-plan';
+
 import { redactDatabaseUrl, registerAllModels, resolveDatabaseUrl } from './lib/schema-registry';
 
 dotenv.config();
 
-/** Options that change what an index does. Anything else is cosmetic. */
-interface SignificantOptions {
-  unique: boolean;
-  sparse: boolean;
-  expireAfterSeconds: number | undefined;
-  partialFilterExpression: string | undefined;
-}
-
 interface Drift {
   kind: 'MISSING' | 'EXTRA' | 'MISMATCHED';
   detail: string;
-}
-
-type IndexKey = Record<string, number | string>;
-
-/** Canonical string for a key pattern. Field order is significant and preserved. */
-function canonicalKey(key: IndexKey): string {
-  return Object.entries(key)
-    .map(([field, value]) => `${field}:${value}`)
-    .join(',');
-}
-
-function significantOptions(source: Record<string, unknown>): SignificantOptions {
-  const partial = source['partialFilterExpression'];
-
-  return {
-    unique: source['unique'] === true,
-    sparse: source['sparse'] === true,
-    expireAfterSeconds:
-      typeof source['expireAfterSeconds'] === 'number' ? source['expireAfterSeconds'] : undefined,
-    partialFilterExpression:
-      partial === undefined || partial === null ? undefined : JSON.stringify(partial),
-  };
-}
-
-function describeOptions(o: SignificantOptions): string {
-  const parts: string[] = [];
-  if (o.unique) {
-    parts.push('unique');
-  }
-  if (o.sparse) {
-    parts.push('sparse');
-  }
-  if (o.expireAfterSeconds !== undefined) {
-    parts.push(`ttl=${o.expireAfterSeconds}s`);
-  }
-  if (o.partialFilterExpression !== undefined) {
-    parts.push(`partial=${o.partialFilterExpression}`);
-  }
-  return parts.length > 0 ? parts.join(' ') : 'none';
-}
-
-function optionsDiffer(a: SignificantOptions, b: SignificantOptions): boolean {
-  return (
-    a.unique !== b.unique ||
-    a.sparse !== b.sparse ||
-    a.expireAfterSeconds !== b.expireAfterSeconds ||
-    a.partialFilterExpression !== b.partialFilterExpression
-  );
-}
-
-/**
- * A text index cannot be compared by key pattern: MongoDB stores it as
- * `{ _fts: 'text', _ftsx: 1 }` regardless of which fields were indexed, and a
- * collection may hold only one. Matching by "is a text index" is therefore both
- * necessary and sufficient.
- */
-function isTextIndex(key: IndexKey): boolean {
-  return Object.values(key).includes('text') || '_fts' in key;
 }
 
 interface LiveIndex {
@@ -157,17 +102,14 @@ async function main(): Promise<void> {
         }));
 
       const drift: Drift[] = [];
+      // Paired as the release step pairs them (src/database/index-plan.ts).
+      const pairs = pairWithLive(declared as unknown as DeclaredIndex[], live);
 
-      for (const [fields, rawOptions] of declared) {
+      for (const [i, [fields, rawOptions]] of declared.entries()) {
         const key = fields as IndexKey;
         const wanted = significantOptions((rawOptions ?? {}) as Record<string, unknown>);
-        const wantedText = isTextIndex(key);
 
-        const found = live.find(
-          l =>
-            !l.matched &&
-            (wantedText ? isTextIndex(l.key) : canonicalKey(l.key) === canonicalKey(key)),
-        );
+        const found = pairs[i];
 
         if (found === undefined) {
           drift.push({

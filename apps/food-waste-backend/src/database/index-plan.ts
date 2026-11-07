@@ -9,7 +9,7 @@
  * partial filter).
  */
 
-type IndexKey = Record<string, number | string>;
+export type IndexKey = Record<string, number | string>;
 
 /** A declared index as Mongoose returns it from `schema.indexes()`. */
 export type DeclaredIndex = [IndexKey, Record<string, unknown> | undefined];
@@ -36,20 +36,22 @@ export interface IndexPlan {
   mismatched: string[];
 }
 
-interface SignificantOptions {
+/** Options that change what an index does. Anything else is cosmetic. */
+export interface SignificantOptions {
   unique: boolean;
   sparse: boolean;
   expireAfterSeconds: number | undefined;
   partialFilterExpression: string | undefined;
 }
 
-function canonicalKey(key: IndexKey): string {
+/** Canonical string for a key pattern. Field order is significant and preserved. */
+export function canonicalKey(key: IndexKey): string {
   return Object.entries(key)
     .map(([field, value]) => `${field}:${value}`)
     .join(',');
 }
 
-function significantOptions(source: Record<string, unknown>): SignificantOptions {
+export function significantOptions(source: Record<string, unknown>): SignificantOptions {
   const partial = source['partialFilterExpression'];
   return {
     unique: source['unique'] === true,
@@ -61,17 +63,27 @@ function significantOptions(source: Record<string, unknown>): SignificantOptions
   };
 }
 
-function describe(key: IndexKey, o: SignificantOptions): string {
-  const parts = [
+function optionParts(o: SignificantOptions): string[] {
+  return [
     o.unique ? 'unique' : '',
     o.sparse ? 'sparse' : '',
     o.expireAfterSeconds !== undefined ? `ttl=${o.expireAfterSeconds}s` : '',
     o.partialFilterExpression !== undefined ? `partial=${o.partialFilterExpression}` : '',
   ].filter(Boolean);
+}
+
+/** The options alone, as the audit prints them: `unique sparse ...`, or `none`. */
+export function describeOptions(o: SignificantOptions): string {
+  const parts = optionParts(o);
+  return parts.length > 0 ? parts.join(' ') : 'none';
+}
+
+function describe(key: IndexKey, o: SignificantOptions): string {
+  const parts = optionParts(o);
   return `{${canonicalKey(key)}}${parts.length > 0 ? ` [${parts.join(' ')}]` : ''}`;
 }
 
-function differ(a: SignificantOptions, b: SignificantOptions): boolean {
+export function optionsDiffer(a: SignificantOptions, b: SignificantOptions): boolean {
   return (
     a.unique !== b.unique ||
     a.sparse !== b.sparse ||
@@ -90,6 +102,68 @@ function createOptions(raw: Record<string, unknown> | undefined): Record<string,
   return Object.fromEntries(Object.entries(raw ?? {}).filter(([k]) => !k.startsWith('_')));
 }
 
+/** The name MongoDB gives an index created without one: `field_value` pairs joined by `_`. */
+function defaultIndexName(key: IndexKey): string {
+  return Object.entries(key)
+    .map(([field, value]) => `${field}_${value}`)
+    .join('_');
+}
+
+/** A declared index's explicit name, or the one MongoDB gives it by default. */
+function declaredName(key: IndexKey, options: Record<string, unknown> | undefined): string {
+  const explicit = options?.['name'];
+  return typeof explicit === 'string' ? explicit : defaultIndexName(key);
+}
+
+/**
+ * The live index each declared one is, in declaration order (undefined when
+ * the database has none). First the live index of the same key that carries
+ * the declared name, then, for the declarations left, the first live index of
+ * the same key; each live index is paired once. Pairing by key alone swapped
+ * two declarations of one key (reviews: the sparse `orderId_1` and the unique
+ * `one_live_review_per_order`) whenever the database listed them in the other
+ * order, and reported both as mismatched.
+ */
+export function pairWithLive<T extends { name: string; key: IndexKey }>(
+  declared: readonly DeclaredIndex[],
+  live: readonly T[],
+): (T | undefined)[] {
+  const remaining = [...live];
+  const take = (matches: (index: T) => boolean): T | undefined => {
+    const position = remaining.findIndex(matches);
+    return position === -1 ? undefined : remaining.splice(position, 1)[0];
+  };
+  const sameKey =
+    (key: IndexKey) =>
+    (index: T): boolean =>
+      isText(key) ? isText(index.key) : canonicalKey(index.key) === canonicalKey(key);
+  const byName = declared.map(([key, options]) =>
+    take(index => index.name === declaredName(key, options) && sameKey(key)(index)),
+  );
+  return declared.map(([key], i) => byName[i] ?? take(sameKey(key)));
+}
+
+/**
+ * The index a schema declares under `name` (its explicit name, or the one
+ * MongoDB gives it by default), as createIndex takes it; undefined when the
+ * schema declares no such index.
+ */
+export function declaredIndexNamed(
+  declared: readonly DeclaredIndex[],
+  name: string,
+): { key: IndexKey; options: Record<string, unknown> } | undefined {
+  const found = declared.find(([key, options]) => declaredName(key, options) === name);
+  return found ? { key: found[0], options: createOptions(found[1]) } : undefined;
+}
+
+/** Whether a live index has the options a declared one asks for, by the rules above. */
+export function hasDeclaredOptions(
+  declaredOptions: Record<string, unknown>,
+  live: Record<string, unknown>,
+): boolean {
+  return !optionsDiffer(significantOptions(declaredOptions), significantOptions(live));
+}
+
 /**
  * @param documents estimated documents in the collection (0 when it does not exist yet)
  * @param maxDocsToBuild above this, a missing index is blocked instead of built
@@ -101,15 +175,16 @@ export function planIndexes(
   maxDocsToBuild: number,
 ): IndexPlan {
   const plan: IndexPlan = { create: [], blocked: [], mismatched: [] };
-  const unmatched = live.filter(index => index.name !== '_id_');
+  const pairs = pairWithLive(
+    declared,
+    live.filter(index => index.name !== '_id_'),
+  );
 
-  for (const [key, rawOptions] of declared) {
+  for (const [i, [key, rawOptions]] of declared.entries()) {
     const wanted = significantOptions(rawOptions ?? {});
-    const position = unmatched.findIndex(index =>
-      isText(key) ? isText(index.key) : canonicalKey(index.key) === canonicalKey(key),
-    );
+    const found = pairs[i];
 
-    if (position === -1) {
+    if (found === undefined) {
       const planned = {
         key,
         options: createOptions(rawOptions),
@@ -119,11 +194,10 @@ export function planIndexes(
       continue;
     }
 
-    const [found] = unmatched.splice(position, 1);
     const has = significantOptions(found as Record<string, unknown>);
-    if (differ(wanted, has)) {
+    if (optionsDiffer(wanted, has)) {
       plan.mismatched.push(
-        `${String(found?.name)}: schema ${describe(key, wanted)}, database ${describe(key, has)}`,
+        `${found.name}: schema ${describe(key, wanted)}, database ${describe(key, has)}`,
       );
     }
   }

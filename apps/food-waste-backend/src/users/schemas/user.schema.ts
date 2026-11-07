@@ -782,10 +782,33 @@ UserSchema.index({ phoneNumber: 1 }, { sparse: true });
 /**
  * Compound Index - Phone Verification Status
  * - Optimizes queries checking phone number AND verification status
- * - Critical for preventing duplicate verified phone numbers
+ * - Lookup only: `ONE_VERIFIED_PHONE_INDEX` holds the one-account rule
  * - Supports queries: find({ phoneNumber: '...', isPhoneVerified: true })
  */
 UserSchema.index({ phoneNumber: 1, isPhoneVerified: 1 }, { sparse: true });
+
+/**
+ * One account per verified phone number (owner, 2026-11-07). The database holds
+ * the rule; the writers in UsersService check first so the caller gets
+ * PHONE_ALREADY_REGISTERED. Unverified numbers may repeat, so typing someone
+ * else's number cannot block them, and a closed account frees its number, as
+ * email does. `$type: 'string'`: a verified flag with no number is not a claim
+ * on a number, and would otherwise collide with every other such row on the
+ * null key.
+ */
+export const ONE_VERIFIED_PHONE_INDEX = {
+  fields: { phoneNumber: 1 },
+  options: {
+    name: 'one_verified_phone',
+    unique: true,
+    partialFilterExpression: {
+      phoneNumber: { $type: 'string' },
+      isPhoneVerified: true,
+      deletedAt: null,
+    },
+  },
+} as const;
+UserSchema.index(ONE_VERIFIED_PHONE_INDEX.fields, ONE_VERIFIED_PHONE_INDEX.options);
 
 /**
  * Phone Verification Expiration Index
@@ -801,9 +824,8 @@ UserSchema.index({ phoneVerificationExpires: 1 }, { sparse: true });
  * - Deleted users (deletedAt = Date) are excluded from the constraint,
  *   allowing re-registration with the same email as a brand-new account
  *
- * IMPORTANT: Mongoose cannot overwrite an existing unique index.
- * You MUST drop the old index manually in MongoDB Shell before deploying:
- *   db.users.dropIndex("email_1")
+ * A database holding the older `email_1` (unique over every account) is
+ * rebuilt to this one by migration 20261106-01, uniqueness held throughout.
  */
 UserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
 
