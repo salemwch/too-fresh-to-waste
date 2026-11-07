@@ -66,14 +66,25 @@ whatever is left follows DESIGN.md §15.3. In order of preference:
 6. **Cold start:** the Android launch screen holds until the first screen draws
    (`LaunchScreenModule`); `LaunchView` covers what is left. No spinner.
 
-What keeps its spinner: a button's own feedback after a tap that moves money,
-stock or an order, or sends a code (pay, place order, claim, pick up, deliver,
-accept, unassign, send code, change password), and "use my location" (a GPS fix
-cannot be prefetched). Adding any other `<ActivityIndicator>`, or a `loading`
-prop on a `*Button`, `Avatar` or `Card`, needs a reason in a comment;
-`spinnerAllowlist.test.ts` pins each file and its count. Offline, a paused query
-with nothing cached shows the screen's error state with Retry, never its empty
-state or an endless skeleton.
+What keeps its spinner is a button's own feedback after a tap whose answer
+decides what the user sees next, or whose input must survive a refusal:
+
+- moves money, stock or an order (pay, place order, claim, pick up, deliver,
+  accept, unassign, fail a delivery);
+- sends a code or changes a credential;
+- signs in or creates the account;
+- ends the session or the account (sign out, delete);
+- hands the user their data (export);
+- sends what the user wrote or chose (a review, a report, a post link);
+- recovers the app's storage;
+- "use my location" (a GPS fix cannot be prefetched).
+
+A button whose wait is only the phone's own steps, or a retry that the screen's
+skeleton already covers, gets no spinner. Adding any other
+`<ActivityIndicator>`, or a `loading` prop on a `*Button`, `Avatar` or `Card`,
+needs a category in `spinnerAllowlist.test.ts`, which pins each file and its
+count. Offline, a paused query with nothing cached shows the screen's error
+state with Retry, never its empty state or an endless skeleton.
 
 ---
 

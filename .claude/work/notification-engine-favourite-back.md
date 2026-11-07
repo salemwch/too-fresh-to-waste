@@ -398,8 +398,9 @@ Four layers, all must allow the send:
   status `unknown`: it holds across reinstalls and devices (not MMKV).
   `GET /notifications/consents` returns
   `{ favoriteBack: { status, promptEligible } }`, with `promptEligible` =
-  `unknown` and not snoozed and not `legacy_off`. The sheet is not shown when
-  that read fails: no prompt rather than a wrong one.
+  `unknown` and not snoozed and not `legacy_off` and the master push switch not
+  off (no document, or `globalPushEnabled === true`). The sheet is not shown
+  when that read fails: no prompt rather than a wrong one.
 - **OS permission off while consent is granted**: consent stays `granted`; the
   app never changes consent from OS state. Settings shows "Notifications are off
   for this app in your phone settings" with "Open settings"
@@ -771,7 +772,11 @@ In build order; each lists what it depends on.
       Step 3: four lenses, one fix wave (Decisions, 2026-11-06). Step 4: closed
       on the owner's report (task 11). **Open: step 2**, the mutation run was
       stopped by the machine running low on memory (six Stryker workers at ~2.7
-      GB each) before it reported; rerun with fewer workers.
+      GB each) before it reported; rerun with fewer workers. 2026-11-07: strict
+      reports 0 mismatched after migration `20261106-01` (open question 47). The
+      mutation rerun was stopped on the owner's word at about 20 minutes, to run
+      another day: `--concurrency 2` is one runner and one checker, over 1,037
+      mutants.
 
 ## Decisions
 
@@ -1445,6 +1450,56 @@ In build order; each lists what it depends on.
     key live in `notification-engine.service.ts`, caps in
     `promotional-cap.service.ts`, quiet hours in `quiet-hours.ts`. Step 2
     mutates those three, `orderable.util.ts` and `wave-planner.ts`.
+- 2026-11-07, owner, on open questions 47-49 ("fix those"):
+  - **47, cause:** `scripts/mongo-init.js` (Docker only; production never ran
+    it) created its own indexes, three of which contradicted the schemas. The
+    block is gone: the schemas are the only source. Migration `20261106-01`
+    converges a database that has the stale shape and leaves a right one
+    untouched. Uniqueness holds at every step: email goes through a bridge index
+    `{email, deletedAt}`, because MongoDB refuses a second `{email}` index with
+    the same filter; the review rule is built before `orderId_1` is dropped.
+    Rejected: a reset of local databases (leaves any other stale copy failing).
+    The audit and the release step now pair by name, then by key, and share one
+    set of helpers in `index-plan.ts`.
+  - **Phone (found by 47, owner decision):** one account per **verified**
+    number. Unverified numbers may repeat, so typing someone's number cannot
+    block them; a number change clears "verified". Rejected: unique always
+    (anyone can block a number), not unique (the schema's old comment claimed a
+    rule nothing held). Enforced by the partial unique `one_verified_phone`; the
+    migration keeps the flag on the oldest account of a duplicate and unverifies
+    the rest, keeping their numbers. Numbers are validated and written as E.164
+    on PATCH. A restore whose number was verified meanwhile comes back
+    unverified.
+  - **Owner, same day: no SMS provider yet.** The number is only collected;
+    orders need a number, not a verified one. `SMS_ENABLED` stays false, so the
+    index is dormant until a contract exists, and repeats pass everywhere today.
+  - **Owner, same day: a number asked for at checkout entry only saves it** and
+    stays on checkout (`orderWaiting`). Before, saving it placed the order with
+    nothing reviewed: the mount prompt (`3d1e3987`) reused the callback written
+    for an order refused for the number. That refused order still goes through
+    on save, since its confirm was tapped. Rejected: keeping the auto-placement.
+  - The sheet shows the server's reason for a refused number. The error copy's
+    example `+21612345678` is itself invalid in Tunisia, so it is now
+    `+21620123456` (catalog and mobile, en / fr / ar). The API docs' example in
+    `user.controller.ts` and `openapi.json` still has the old one (question 51).
+  - **48:** no button spinner is outside the rule. "Yes, tell me" and Checkout's
+    retry lost theirs (the first waits only on the phone, the second is the
+    skeleton); the rest keep theirs under a named category in
+    `spinnerAllowlist.test.ts`, and `performance.md` lists the categories. A
+    refused account deletion now says so; Retry and Reset have their own busy
+    state.
+  - **49, cause:** the sheet was offered with the master push switch off, where
+    the engine sends nothing, so "yes" promised alerts that never come. One rule
+    now (`masterPushOn`) for the consent read and the recipient check. Rejected:
+    only rewording the toast (the promise would stay false); "yes" turning the
+    master on (it would re-enable every other category).
+  - **Found while settling 48, not in any lens:** in a production build
+    `showAlert` showed a toast and ran the first non-cancel button 4 s later, so
+    the "Delete account?" confirmation closed the account with no tap (an admin
+    can restore it for 30 days), and MFA's "cancel?" went back to Login on its
+    own. Dev and staging use the native dialog, so no test saw it. A question is
+    now a native dialog in every build and nothing runs on a timer. **The build
+    on the Play Store still has this until the next release.**
 
 ## Open questions
 
@@ -1631,17 +1686,38 @@ In build order; each lists what it depends on.
     refused unknown params with `forbidNonWhitelisted`. Decide whether the
     per-route pipes stay (the comment in `common/pipes/validation-pipes.ts` now
     says what happens).
-47. Non-blocking for this branch, backend: `verify:indexes:strict` on the local
-    database fails on 3 indexes outside the engine, which the release step also
-    lists as "needs a migration": `reviews.orderId_1` (schema sparse, database
-    unique), `users.phoneNumber_1` (schema sparse, database unique sparse),
-    `users.email_1` (schema unique partial on `deletedAt: null`, database
-    unique). Whether production has the same is not checked; the owner clears
-    the production database at launch, which builds them from the schema.
-48. Owner (non-blocking): 12 button spinners are pinned as "Outside the rule" in
-    `spinnerAllowlist.test.ts`, among them the consent "Yes, tell me" (it covers
-    only the phone's own steps now) and sign-out. Keep each with a reason, or
-    replace it.
-49. Non-blocking: `favoriteBack.answerFailedLater` points at the Settings
-    switch, which is disabled while the master push switch is off; the copy does
-    not say to turn that on first.
+47. RESOLVED 2026-11-07 (Decisions). Was: non-blocking for this branch, backend:
+    `verify:indexes:strict` on the local database fails on 3 indexes outside the
+    engine, which the release step also lists as "needs a migration":
+    `reviews.orderId_1` (schema sparse, database unique), `users.phoneNumber_1`
+    (schema sparse, database unique sparse), `users.email_1` (schema unique
+    partial on `deletedAt: null`, database unique). Whether production has the
+    same is not checked; the owner clears the production database at launch,
+    which builds them from the schema.
+48. RESOLVED 2026-11-07 (Decisions). Was: owner (non-blocking): 12 button
+    spinners are pinned as "Outside the rule" in `spinnerAllowlist.test.ts`,
+    among them the consent "Yes, tell me" (it covers only the phone's own steps
+    now) and sign-out. Keep each with a reason, or replace it.
+49. RESOLVED 2026-11-07 (Decisions). Was: non-blocking:
+    `favoriteBack.answerFailedLater` points at the Settings switch, which is
+    disabled while the master push switch is off; the copy does not say to turn
+    that on first.
+50. Owner, auth (non-blocking): sign out waits on `POST /auth/logout`, whose
+    answer cannot change the outcome. It could run in the background like the
+    device unlink, and the button would need no spinner.
+51. Non-blocking: the API docs' phone example (`user.controller.ts`,
+    `packages/shared/openapi.json`) is the invalid `+21612345678`. Fix it with
+    the next `packages/` change, which runs the whole CI anyway.
+52. For the SMS contract (non-blocking until then): the sheet sends no code and
+    the order gate needs a number, not a verified one; revisit both. Verified
+    numbers not in E.164 are invisible to the holder check
+    (`normalize-phone-numbers.ts` exists); `sendPhoneVerificationCode` writes
+    the number before sending, so a failed send leaves it changed and
+    unverified; suspended and blocked accounts keep their verified number.
+53. Non-blocking: driver and location-manager numbers are not normalised to
+    E.164, and the admin `phone` alias on `PATCH /users/:id` is silently
+    dropped.
+54. Non-blocking: `OrderSuccessModal` shows its loading state only for a
+    verified phone (`CheckoutScreen.tsx`), so with no SMS nobody sees it; the
+    confirm button still spins. `checkout-design-c.md` records the back-swipe
+    gap that follows.
