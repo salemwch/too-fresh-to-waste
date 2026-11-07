@@ -4294,12 +4294,15 @@
     },
     "/api/v1/offers/pricing-suggestions": {
       "get": {
-        "description": "Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing.",
+        "description": "Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing. A location manager gets their assigned point's.",
         "operationId": "OffersController_getPricingSuggestions_api/v1",
         "parameters": [],
         "responses": {
           "200": {
             "description": "Pricing suggestions retrieved"
+          },
+          "403": {
+            "description": "A location manager with no assigned point"
           }
         },
         "summary": "Smart pricing suggestions for merchant",
@@ -5632,6 +5635,16 @@
       "patch": {
         "operationId": "OrdersController_approveExpiration_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveExpirationDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -5658,6 +5671,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePickupExtensionDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -5911,6 +5934,9 @@
           },
           "401": {
             "description": "Unauthorized - Merchant access required"
+          },
+          "403": {
+            "description": "A location manager naming another point, or with none"
           }
         },
         "security": [
@@ -17291,8 +17317,14 @@
           "201": {
             "description": "Inventory item created successfully"
           },
+          "400": {
+            "description": "The offer belongs to another establishment"
+          },
           "403": {
             "description": "Forbidden - Establishment or Admin role required"
+          },
+          "404": {
+            "description": "Establishment or offer not found"
           }
         },
         "security": [
@@ -17386,6 +17418,9 @@
         "responses": {
           "200": {
             "description": "Inventory items retrieved successfully"
+          },
+          "403": {
+            "description": "An establishment the caller does not run"
           }
         },
         "security": [
@@ -17413,6 +17448,9 @@
         "responses": {
           "200": {
             "description": "Inventory item retrieved successfully"
+          },
+          "403": {
+            "description": "An item of an establishment the caller does not run"
           },
           "404": {
             "description": "Inventory item not found"
@@ -17610,15 +17648,25 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmSaleDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Sale confirmed successfully"
           },
           "400": {
-            "description": "Insufficient reserved stock"
+            "description": "Not a whole quantity, insufficient reserved stock, or an order of another point"
           },
           "404": {
-            "description": "Inventory item not found"
+            "description": "Inventory item or order not found"
           }
         },
         "security": [
@@ -21942,6 +21990,29 @@
         "type": "object",
         "properties": {}
       },
+      "ApproveExpirationDto": {
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "description": "The orders to approve for expiry: 1 to 100 order ids. Orders the caller does not handle are left out.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["orderIds"]
+      },
+      "ApprovePickupExtensionDto": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "true grants the customer's request for more time, false declines it."
+          }
+        },
+        "required": ["approved"]
+      },
       "InitiateSubscriptionDto": {
         "type": "object",
         "properties": {
@@ -24646,6 +24717,24 @@
             "description": "Retail value of the saved food (loss avoided), in TND",
             "example": 154205,
             "minimum": 0
+          },
+          "carKmEquivalent": {
+            "type": "number",
+            "description": "Kilometres an average car (120 g CO2/km) would emit the CO2 avoided over",
+            "example": 385500,
+            "minimum": 0
+          },
+          "treeYearsEquivalent": {
+            "type": "number",
+            "description": "Years one tree (21 kg CO2 a year) takes to absorb the CO2 avoided",
+            "example": 2202.86,
+            "minimum": 0
+          },
+          "personDaysOfMeals": {
+            "type": "number",
+            "description": "Days the meals saved would feed one person (3 meals a day)",
+            "example": 12850,
+            "minimum": 0
           }
         },
         "required": [
@@ -24655,7 +24744,10 @@
           "waterLitersSaved",
           "totalBagsSaved",
           "actualRevenue",
-          "estimatedValue"
+          "estimatedValue",
+          "carKmEquivalent",
+          "treeYearsEquivalent",
+          "personDaysOfMeals"
         ]
       },
       "OfferAnalyticsResponseDto": {
@@ -26384,6 +26476,19 @@
           }
         },
         "required": ["quantity", "reason"]
+      },
+      "ConfirmSaleDto": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "minimum": 1
+          },
+          "orderId": {
+            "type": "string"
+          }
+        },
+        "required": ["quantity", "orderId"]
       },
       "BulkUpdateStockDto": {
         "type": "object",

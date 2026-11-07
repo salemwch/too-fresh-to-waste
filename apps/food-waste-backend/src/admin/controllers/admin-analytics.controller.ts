@@ -348,15 +348,9 @@ export class AdminAnalyticsController {
           ...(cat.averagePrice !== undefined && { averagePrice: cat.averagePrice }),
           ...(cat.averageDiscount !== undefined && { averageDiscount: cat.averageDiscount }),
         })),
-        wasteReductionImpact: {
-          totalKgSaved: analytics.offers.wasteReductionImpact.totalKgSaved,
-          totalMealsSaved: analytics.offers.wasteReductionImpact.totalMealsSaved,
-          co2ReductionKg: analytics.offers.wasteReductionImpact.co2ReductionKg,
-          waterLitersSaved: analytics.offers.wasteReductionImpact.waterLitersSaved,
-          totalBagsSaved: analytics.offers.wasteReductionImpact.totalBagsSaved,
-          estimatedValue: analytics.offers.wasteReductionImpact.estimatedValue,
-          actualRevenue: analytics.offers.wasteReductionImpact.actualRevenue,
-        },
+        // Same fields as the service's WasteReductionMetrics: copied whole, so a
+        // figure added there cannot be left out of the response again.
+        wasteReductionImpact: { ...analytics.offers.wasteReductionImpact },
       },
       reviews: {
         totalReviews: analytics.reviews.totalReviews,
