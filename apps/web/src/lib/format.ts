@@ -337,7 +337,7 @@ export function formatCompact(locale: string, value: number | null | undefined):
  * this is the one display rule on top of it, so two pages can only disagree
  * when their numbers do.
  */
-export const IMPACT_FRACTION_DIGITS = {
+const IMPACT_FRACTION_DIGITS = {
   bags: 0,
   foodKg: 1,
   meals: 0,
