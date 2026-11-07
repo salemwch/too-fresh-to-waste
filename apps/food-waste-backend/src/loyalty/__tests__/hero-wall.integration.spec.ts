@@ -37,7 +37,7 @@ import { Test } from '@nestjs/testing';
 import { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
-import { BAG_IMPACT } from '../../analytics/constants/sustainability.constants';
+import { bagImpact } from '../../analytics/utils/bag-impact.util';
 import { RefreshToken, RefreshTokenSchema } from '../../auth/schemas/refresh-token.schema';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -439,7 +439,7 @@ describe('Heroes Wall - consent and the public wall', () => {
         photoUrl: null,
         city: null,
         bagsSaved: 4,
-        carbonAvoidedKg: Math.round(4 * BAG_IMPACT.avgKgPerBag * BAG_IMPACT.carbonPerKg),
+        carbonAvoidedKg: bagImpact(4).co2Kg,
         // 22:30 UTC on the 4th: the UTC date, whatever the server's zone.
         heroSince: '2026-03-04',
       });

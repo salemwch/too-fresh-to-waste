@@ -9419,6 +9419,10 @@ export interface components {
       /** @description The shop city of most of their fulfilled orders */
       city: string | null;
       bagsSaved: number;
+      /**
+       * @description kg of CO2 avoided, one decimal (bagImpact)
+       * @example 21
+       */
       carbonAvoidedKg: number;
       /**
        * @description YYYY-MM-DD (UTC)

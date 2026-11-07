@@ -22580,7 +22580,9 @@
             "type": "number"
           },
           "carbonAvoidedKg": {
-            "type": "number"
+            "type": "number",
+            "example": 21,
+            "description": "kg of CO2 avoided, one decimal (bagImpact)"
           },
           "heroSince": {
             "type": "string",

@@ -100,7 +100,7 @@ export const HeroCard = memo(function HeroCard({ hero }: HeroCardProps) {
                   {t('carbonLabel')}
                 </dt>
                 <dd className='order-1 text-md font-bold tabular-nums text-primary-500'>
-                  {t('carbonValue', { kg: fmt.count(hero.carbonAvoidedKg) })}
+                  {t('carbonValue', { kg: fmt.impact('co2Kg', hero.carbonAvoidedKg) })}
                 </dd>
               </div>
             </div>
