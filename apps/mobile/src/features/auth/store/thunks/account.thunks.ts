@@ -28,7 +28,8 @@ export const deleteAccountAsync = createAsyncThunk(
     const accessToken = await SecureStorage.getAccessToken();
 
     if (accessToken == null || accessToken === '') {
-      return rejectWithValue({ message: 'No access token available' });
+      // A key, not a sentence: the screen shows this message (resolveAuthError).
+      return rejectWithValue({ message: 'errors.generic' });
     }
 
     try {

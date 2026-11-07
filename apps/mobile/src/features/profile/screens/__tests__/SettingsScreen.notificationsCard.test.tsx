@@ -7,15 +7,20 @@
  *   freshness window;
  * - failed read: a translated message with Retry, and Retry reads again;
  * - the Profile prefetch and Settings share one request;
- * - a failed master switch write goes back and says so.
+ * - a failed master switch write goes back and says so;
+ * - offline with nothing cached: the message and Retry, never a skeleton that
+ *   cannot end; with the rows cached, the rows;
+ * - the skeleton slot stays shown once revealed, when the saved-offers switch
+ *   skeleton takes over from the rows skeleton.
  *
  * The phone is `fakeNotificationPhone` on iOS, so the Switch reads `value`.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import React from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 
 import { ThemeProvider } from '@/design-system/providers';
 import i18n from '@/i18n';
@@ -284,5 +289,125 @@ describe('master switch write', () => {
     await settle(() => expect((master().props as { value: boolean }).value).toBe(false));
     expect(mockPatch).toHaveBeenCalledWith(PREFERENCES_URL, { globalPushEnabled: false });
     expect(mockShowErrorToast).not.toHaveBeenCalled();
+  });
+});
+
+/** Shown when neither it nor an ancestor is at opacity 0 or hidden from a screen reader. */
+function isShown(element: ReactTestInstance): boolean {
+  for (let node: ReactTestInstance | null = element; node !== null; node = node.parent) {
+    const props = node.props as {
+      style?: Parameters<typeof StyleSheet.flatten>[0];
+      accessibilityElementsHidden?: boolean;
+    };
+    if (StyleSheet.flatten(props.style)?.opacity === 0) return false;
+    if (props.accessibilityElementsHidden === true) return false;
+  }
+  return true;
+}
+
+const hidden = { includeHiddenElements: true } as const;
+
+describe('offline: the read pauses until a connection returns', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('nothing cached: the message and Retry, not a skeleton that never ends', async () => {
+    onlineManager.setOnline(false);
+    renderSettings();
+
+    await settle(() => expect(screen.getByText(en.settings.notificationsLoadFailed)).toBeTruthy());
+    expect(screen.getByTestId('settings-notifications-retry')).toBeTruthy();
+    expect(screen.queryByTestId('settings-notifications-skeleton', hidden)).toBeNull();
+    expect(preferencesReads()).toBe(0);
+
+    // Retry while still offline stays on the message.
+    fireEvent.press(screen.getByTestId('settings-notifications-retry'));
+    await settle(() => expect(screen.getByText(en.settings.notificationsLoadFailed)).toBeTruthy());
+
+    act(() => onlineManager.setOnline(true));
+    await settle(() => expect(master()).toBeTruthy());
+    expect(screen.queryByText(en.settings.notificationsLoadFailed)).toBeNull();
+  });
+
+  it('rows cached: the rows, not the message', async () => {
+    renderSettings();
+    await settle(() => expect(screen.getByTestId('favorite-back-switch')).toBeTruthy());
+    screen.unmount();
+
+    onlineManager.setOnline(false);
+    renderSettings();
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    expect(master()).toBeTruthy();
+    expect(screen.getByTestId('favorite-back-switch')).toBeTruthy();
+    expect(screen.queryByText(en.settings.notificationsLoadFailed)).toBeNull();
+  });
+});
+
+describe('the skeleton slot, over a wait with two reads (fake clock)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    jest.useRealTimers();
+  });
+
+  /** The Notifications card's slot: the rows skeleton, then the switch skeleton, then the switch. */
+  const slotShown = (): boolean => {
+    const skeleton =
+      screen.queryByTestId('settings-notifications-skeleton', hidden) ??
+      screen.queryByTestId('favorite-back-loading', hidden);
+    if (skeleton !== null) return isShown(skeleton);
+    return screen.queryByTestId('favorite-back-switch') !== null;
+  };
+
+  async function tick(ms: number) {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+      await Promise.resolve();
+    });
+  }
+
+  it.each([400, 200])(
+    'preferences at %i ms, consent at 900 ms: shown from 300 ms on, never blank again',
+    async preferencesAt => {
+      let answerPreferences!: (v: unknown) => void;
+      let answerConsent!: (v: unknown) => void;
+      preferences = () => new Promise(resolve => (answerPreferences = resolve));
+      mockGet.mockImplementation((url: string) =>
+        url === PREFERENCES_URL ? preferences() : new Promise(resolve => (answerConsent = resolve)),
+      );
+      renderSettings();
+
+      const timeline: [number, boolean][] = [];
+      for (let at = 0; at <= 1200; at += 50) {
+        if (at > 0) await tick(50);
+        if (at === preferencesAt) await act(async () => answerPreferences(reply(PREFS)));
+        if (at === 900) await act(async () => answerConsent(consentReply));
+        // The answer's render, before any later timer: the first frame after a hand-over.
+        await tick(0);
+        timeline.push([at, slotShown()]);
+      }
+
+      const firstShown = timeline.find(([, shown]) => shown)?.[0];
+      expect(firstShown).toBe(300);
+      expect(timeline.filter(([at, shown]) => at >= 300 && !shown)).toEqual([]);
+      expect(screen.getByTestId('favorite-back-switch')).toBeTruthy();
+    },
+  );
+
+  it('a new wait after the offline message counts its own 300 ms', async () => {
+    onlineManager.setOnline(false);
+    renderSettings();
+    await tick(1000);
+    expect(screen.getByText(en.settings.notificationsLoadFailed)).toBeTruthy();
+
+    preferences = () => new Promise(() => undefined);
+    await act(async () => onlineManager.setOnline(true));
+    await tick(0);
+    expect(screen.getByTestId('settings-notifications-skeleton', hidden)).toBeTruthy();
+    expect(slotShown()).toBe(false);
+
+    await tick(LOADING_STATE_DELAY_MS);
+    expect(slotShown()).toBe(true);
   });
 });

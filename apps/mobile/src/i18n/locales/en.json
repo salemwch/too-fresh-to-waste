@@ -922,7 +922,7 @@
     "firstNamePlaceholder": "Enter your first name",
     "lastNamePlaceholder": "Enter your last name",
     "emailPlaceholder": "Email address",
-    "phonePlaceholder": "+21612345678",
+    "phonePlaceholder": "+21620123456",
     "streetPlaceholder": "123 Main Street",
     "cityPlaceholder": "Tunis",
     "postalPlaceholder": "1000",
@@ -989,6 +989,7 @@
     "exportFailedTitle": "Could not export your data",
     "exportFailedBody": "Check your connection and try again.",
     "exportTooLargeBody": "Your data is too large to share from the app. Contact support and we will send it to you.",
+    "deleteFailedTitle": "Could not delete your account",
     "saveChanges": "Save changes",
     "changePhoto": "Change photo",
     "uploading": "Uploading...",
@@ -2050,7 +2051,7 @@
     "minChars": "Must be at least {{min}} characters",
     "maxChars": "Must be at most {{max}} characters",
     "nameLetters": "Use letters only. Spaces, hyphens and apostrophes are allowed.",
-    "phoneInvalid": "Enter a valid phone number, e.g. +21612345678",
+    "phoneInvalid": "Enter a valid phone number, e.g. +21620123456",
     "postalCodeDigits": "Postal code must be {{min}} to {{max}} digits"
   },
   "biometric": {

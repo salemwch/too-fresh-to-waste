@@ -5,7 +5,8 @@
  * adapts to the environment:
  * - Development: Shows native Alert dialogs (for debugging)
  * - Staging: Shows native Alert dialogs (for testing)
- * - Production: Shows non-intrusive Toast notifications
+ * - Production: Shows non-intrusive Toast notifications for a message; a
+ *   question (a button with an action) is always a native dialog
  *
  * Benefits:
  * - Consistent API across all environments
@@ -65,9 +66,6 @@ interface AlertOptions {
 
   /** Callback when alert is dismissed (Android only, ignored in production) */
   onDismiss?: () => void;
-
-  /** Duration for Toast in production (ms, default: 4000) */
-  duration?: number;
 }
 
 const invokeAlertAction = (
@@ -109,7 +107,7 @@ const invokeAlertAction = (
  * // Alert with type (affects Toast color in production)
  * showAlert('Error', 'Failed to save', undefined, { type: 'error' });
  *
- * // Alert with buttons (only first button works in production)
+ * // A question: a native dialog in every build; nothing runs without a tap
  * showAlert('Confirm', 'Delete this item?', [
  *   { text: 'Cancel', style: 'cancel' },
  *   { text: 'Delete', style: 'destructive', onPress: handleDelete }
@@ -122,12 +120,12 @@ export function showAlert(
   buttons?: AlertButton[],
   options?: AlertOptions,
 ): void {
-  const { type = 'info', cancelable, onDismiss, duration = 4000 } = options ?? {};
+  const { type = 'info', cancelable, onDismiss } = options ?? {};
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // DEVELOPMENT / STAGING: Show native Alert dialog
-  // ──────────────────────────────────────────────────────────────────────────
-  if (!environment.isProduction) {
+  // A question (a button with an action) is a native dialog in every build:
+  // it waits for the tap. Development and staging show every alert natively.
+  const asks = buttons?.some(btn => btn.onPress !== undefined) ?? false;
+  if (asks || !environment.isProduction) {
     const alertButtons = buttons?.map(btn => ({
       text: btn.text ?? 'OK',
       onPress: invokeAlertAction(btn.onPress, 'button callback'),
@@ -144,9 +142,8 @@ export function showAlert(
     return;
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // PRODUCTION: Show non-intrusive Toast
-  // ──────────────────────────────────────────────────────────────────────────
+  // PRODUCTION, a message without actions: a non-intrusive toast. Nothing runs
+  // later: a toast is not an answer.
 
   Logger.info('[Alert] Showing production toast', { title, message, type });
 
@@ -174,23 +171,6 @@ export function showAlert(
       showInfoToast(toastMessage, toastDescription);
       break;
   }
-
-  // Execute primary button action if provided
-  // In production, we auto-execute the first non-cancel button
-  if (buttons && buttons.length > 0) {
-    const primaryButton = buttons.find(btn => btn.style !== 'cancel') ?? buttons[0];
-
-    // Execute onPress after a short delay (simulates user dismissing Toast)
-    if (primaryButton?.onPress) {
-      setTimeout(() => {
-        try {
-          void primaryButton.onPress?.();
-        } catch (error) {
-          Logger.error('[Alert] Error executing button callback', {}, error as Error);
-        }
-      }, duration);
-    }
-  }
 }
 
 // ============================================================================
@@ -205,11 +185,8 @@ export function showAlert(
  * showSuccessAlert('Profile Updated', 'Your changes have been saved');
  * ```
  */
-export function showSuccessAlert(title: string, message?: string, duration?: number): void {
-  showAlert(title, message, undefined, {
-    type: 'success',
-    ...(duration !== undefined && { duration }),
-  });
+export function showSuccessAlert(title: string, message?: string): void {
+  showAlert(title, message, undefined, { type: 'success' });
 }
 
 /**
@@ -220,9 +197,6 @@ export function showSuccessAlert(title: string, message?: string, duration?: num
  * showErrorAlert('Failed to Save', 'Please try again later');
  * ```
  */
-export function showErrorAlert(title: string, message?: string, duration?: number): void {
-  showAlert(title, message, undefined, {
-    type: 'error',
-    ...(duration !== undefined && { duration }),
-  });
+export function showErrorAlert(title: string, message?: string): void {
+  showAlert(title, message, undefined, { type: 'error' });
 }

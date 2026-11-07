@@ -162,6 +162,24 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
 
       expect(await view()).toEqual({ favoriteBack: { status: 'revoked', promptEligible: false } });
     });
+
+    // One rule with the engine (masterPushOn): it sends nothing unless the
+    // master push switch is stored on, so a "yes" otherwise would promise a
+    // push that never comes. Only no document at all may be asked: the first
+    // write (ensurePreferences) creates it with push on. A stored document with
+    // no switch keeps none, as that write leaves an existing document alone.
+    it.each<[string, Json, boolean]>([
+      ['off: never invites', { globalPushEnabled: false }, false],
+      ['on: invites', { globalPushEnabled: true }, true],
+      ['missing on a stored document: never invites', {}, false],
+      ['null on a stored document: never invites', { globalPushEnabled: null }, false],
+    ])('master push switch %s', async (_case, master, eligible) => {
+      await prefs().insertOne({ userId: caller, channels: { offers: { push: true } }, ...master });
+
+      expect(await view()).toEqual({
+        favoriteBack: { status: 'unknown', promptEligible: eligible },
+      });
+    });
   });
 
   describe('PUT /notifications/consents/favorite-back', () => {
@@ -238,6 +256,7 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
       const ended = new Date(Date.now() - 1000);
       await prefs().insertOne({
         userId: caller,
+        globalPushEnabled: true,
         channels: { offers: { push: true } },
         consents: { favoriteBack: { status: 'unknown', snoozedUntil: ended } },
         consentHistory: [],
@@ -265,6 +284,7 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
       async (_label, favoriteBack) => {
         await prefs().insertOne({
           userId: caller,
+          globalPushEnabled: true,
           channels: { offers: { push: true } },
           consents: { favoriteBack },
         });

@@ -11,6 +11,7 @@ import {
   QueryClientProvider,
   focusManager,
   notifyManager,
+  onlineManager,
 } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
@@ -107,6 +108,22 @@ let phone: FakePhone;
 const reply = (status: string) => ({
   data: { data: { favoriteBack: { status, promptEligible: false } } },
 });
+
+/** A PUT the test answers when it chooses. */
+interface Deferred {
+  promise: Promise<unknown>;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+}
+function deferred(): Deferred {
+  let resolve!: Deferred['resolve'];
+  let reject!: Deferred['reject'];
+  const promise = new Promise<unknown>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 let appStateListeners: ((s: AppStateStatus) => void)[] = [];
 let client: QueryClient;
@@ -259,6 +276,34 @@ describe('the consent read', () => {
     fireEvent.press(screen.getByTestId('favorite-back-retry'));
     await settle(() => expect(switchProps().value).toBe(true));
   });
+
+  describe('offline (the read pauses until a connection returns)', () => {
+    afterEach(() => onlineManager.setOnline(true));
+
+    it('nothing known: Retry, not a skeleton that never ends; the switch once back online', async () => {
+      onlineManager.setOnline(false);
+      renderRow();
+      await settle(() => expect(screen.getByTestId('favorite-back-retry')).toBeTruthy());
+      expect(
+        screen.queryByTestId('favorite-back-loading', { includeHiddenElements: true }),
+      ).toBeNull();
+      expect(mockGet).not.toHaveBeenCalled();
+
+      act(() => onlineManager.setOnline(true));
+      await settle(() => expect(switchProps().value).toBe(true));
+    });
+
+    it('a consent already known stays on screen', async () => {
+      renderRow();
+      await settle(() => expect(switchProps().value).toBe(true));
+      act(() => onlineManager.setOnline(false));
+      await act(async () => {
+        await client.refetchQueries();
+      });
+      expect(switchProps().value).toBe(true);
+      expect(screen.queryByTestId('favorite-back-retry')).toBeNull();
+    });
+  });
 });
 
 describe('toggling', () => {
@@ -305,6 +350,54 @@ describe('toggling', () => {
     await settle(() => expect(switchProps().value).toBe(false));
     expect(onOffersPushChange).not.toHaveBeenCalled();
   });
+
+  /*
+   * One tap at a time (the Heroes Wall pattern): a second tap while the PUT
+   * is in flight could land its rollback over the first one's answer.
+   */
+  it.each([
+    ['lands', (a: Deferred) => a.resolve(reply('granted'))],
+    ['fails', (a: Deferred) => a.reject(new Error('500'))],
+  ] as const)(
+    'is disabled while the answer is saving, and enabled again once it %s',
+    async (_l, settleAnswer) => {
+      mockGet.mockResolvedValue(reply('revoked'));
+      const answer = deferred();
+      mockPut.mockReturnValue(answer.promise);
+      renderRow({ offersPush: false });
+      await settle(() => expect(switchProps().disabled).toBe(false));
+
+      fireEvent(theSwitch(), 'valueChange', true);
+      await settle(() => expect(mockPut).toHaveBeenCalledTimes(1));
+      expect(switchProps().disabled).toBe(true);
+
+      await act(async () => settleAnswer(answer));
+      await settle(() => expect(switchProps().disabled).toBe(false));
+    },
+  );
+
+  it.each([
+    ['lands', (a: Deferred) => a.resolve(reply('revoked'))],
+    ['fails', (a: Deferred) => a.reject(new Error('500'))],
+  ] as const)(
+    'an answer that %s after the row has gone tells nobody (no toast, no mirror)',
+    async (_l, settleAnswer) => {
+      const answer = deferred();
+      mockPut.mockReturnValue(answer.promise);
+      const { unmount } = renderRow();
+      await settle(() => expect(switchProps().value).toBe(true));
+
+      fireEvent(theSwitch(), 'valueChange', false);
+      await settle(() => expect(mockPut).toHaveBeenCalledTimes(1));
+      unmount();
+      await act(async () => settleAnswer(answer));
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+      });
+      expect(mockErrorToast).not.toHaveBeenCalled();
+      expect(onOffersPushChange).not.toHaveBeenCalled();
+    },
+  );
 });
 
 /** Phones that block with no dialog left: only the phone's settings help. */
@@ -360,15 +453,81 @@ describe('turning it on while notifications are off for the app', () => {
     expect(mockReport).not.toHaveBeenCalled();
   });
 
-  it('does not ask when the write failed', async () => {
-    phone = givenPhone({ state: 'notAsked' });
+  it.each(Object.keys(ASKABLE))(
+    'asks at once, beside the save, not after the network answers (%s)',
+    async label => {
+      phone = givenPhone({ ...ASKABLE[label]!, answer: 'allow' });
+      const answer = deferred();
+      mockPut.mockReturnValue(answer.promise);
+      renderRow({ offersPush: false });
+      await settle(() => expect(switchProps().value).toBe(false));
+
+      fireEvent(theSwitch(), 'valueChange', true);
+      await settle(() => expect(phone.dialogs).toBe(1));
+      await settle(() => expect(mockReport).toHaveBeenCalledTimes(1));
+      expect(onOffersPushChange).not.toHaveBeenCalled(); // the PUT is still out
+
+      await act(async () => answer.resolve(reply('granted')));
+      await settle(() => expect(onOffersPushChange).toHaveBeenCalledWith(true));
+      expect(phone.dialogs).toBe(1);
+    },
+  );
+
+  it('a failed save still asked; the toast comes once, after the dialog has closed', async () => {
+    phone = givenPhone({ state: 'notAsked', answer: 'allow' });
+    phone.holdDialog = true;
     mockPut.mockRejectedValue(new Error('500'));
     renderRow({ offersPush: false });
     await settle(() => expect(switchProps().value).toBe(false));
+
     fireEvent(theSwitch(), 'valueChange', true);
-    await settle(() => expect(mockErrorToast).toHaveBeenCalled());
-    expect(phone.dialogs).toBe(0);
+    await settle(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    // The PUT has failed; the dialog is still open: no toast under it.
+    expect(mockErrorToast).not.toHaveBeenCalled();
+
+    await act(async () => phone.closeDialog());
+    await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(en.favoriteBack.answerFailed));
+    await settle(() => expect(switchProps().value).toBe(false));
+    expect(mockErrorToast).toHaveBeenCalledTimes(1);
+    expect(phone.dialogs).toBe(1);
+    expect(mockReport).toHaveBeenCalledTimes(1);
+    expect(onOffersPushChange).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['Android can still ask', { state: 'notAsked' }],
+    ['the phone blocks', { os: 'ios', state: 'refusedForGood' }],
+  ] as [string, PhoneOptions][])(
+    'no notice while the answer is saving: the consent is not saved yet (%s)',
+    async (_l, options) => {
+      phone = givenPhone({ ...options, answer: 'deny' });
+      phone.holdDialog = true;
+      const answer = deferred();
+      mockPut.mockReturnValue(answer.promise);
+      renderRow({ offersPush: false });
+      await settle(() => expect(switchProps().value).toBe(false));
+      const readsBefore = mockCheck.mock.calls.length;
+
+      fireEvent(theSwitch(), 'valueChange', true);
+      // The cached consent turns granted at once, so the row reads the permission now.
+      await settle(() => expect(mockCheck.mock.calls.length).toBeGreaterThan(readsBefore + 1));
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+      });
+      expect(osOffNotice()).toBeNull();
+      expect(screen.queryByTestId('favorite-back-settings-allow')).toBeNull();
+      expect(screen.queryByTestId('favorite-back-settings-open')).toBeNull();
+
+      await act(async () => {
+        phone.closeDialog();
+        answer.resolve(reply('granted'));
+      });
+      await settle(() => expect(osOffNotice()).toBeTruthy());
+    },
+  );
 
   it('turning it off asks nothing', async () => {
     phone = givenPhone({ state: 'notAsked' });

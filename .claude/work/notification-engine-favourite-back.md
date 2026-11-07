@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate: >-
   See "## Gate": one Git Bash chain under `set -euo pipefail` (never PowerShell
@@ -398,8 +398,9 @@ Four layers, all must allow the send:
   status `unknown`: it holds across reinstalls and devices (not MMKV).
   `GET /notifications/consents` returns
   `{ favoriteBack: { status, promptEligible } }`, with `promptEligible` =
-  `unknown` and not snoozed and not `legacy_off`. The sheet is not shown when
-  that read fails: no prompt rather than a wrong one.
+  `unknown` and not snoozed and not `legacy_off` and the master push switch not
+  off (no document, or `globalPushEnabled === true`). The sheet is not shown
+  when that read fails: no prompt rather than a wrong one.
 - **OS permission off while consent is granted**: consent stays `granted`; the
   app never changes consent from OS state. Settings shows "Notifications are off
   for this app in your phone settings" with "Open settings"
@@ -734,7 +735,7 @@ In build order; each lists what it depends on.
       a favourite removal never counted as an opt-out; a consent revoke at 23 h
       counted, at 25 h not; held / skipped / failed / unknown / holdout outside
       every rate.
-- [ ] **11. Mobile, Android** (2, 4, 10; the sheet's build waits for the owner's
+- [x] **11. Mobile, Android** (2, 4, 10; the sheet's build waits for the owner's
       concept pick). Consent client, sheet, permission flow, `osPermission`
       reporting, Settings switch and OS-off notice, registry tap routing, open
       report, "It went fast", the Offers channel, en / fr / ar keys. Acceptance:
@@ -747,7 +748,9 @@ In build order; each lists what it depends on.
       release bundle, knip, backend favourites + notifications unit and
       real-MongoDB specs, shared tests. Left: the owner's Android device pass
       (en / fr / ar, largest text) and `check:fresh-install`; the box stays open
-      until then.
+      until then. Owner 2026-11-06: the latest version is uploaded to the Play
+      Store and works correctly; the box is closed on that report (which items
+      of the pass it covered was not itemised).
 - [x] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
       error states, bound validation, en / fr / ar keys. Acceptance: an
       out-of-bounds value refused with a translated message; "not enough data
@@ -758,7 +761,22 @@ In build order; each lists what it depends on.
       one fix wave (lens files in `.superpowers/sdd/2026-11-02-...-web-admin/`).
       Not done: a browser pass in fr / ar against the live API (open questions
       42-44 hold what the wave left).
-- [ ] **13. Verification** (all). Everything in "## Gate", in order.
+- [x] **13. Verification** (all). Everything in "## Gate", in order. 2026-11-06,
+      in worktree `C:\WFA-verify` on master `e21c83da`: the chain green (backend
+      `check:all`, `test:db:local` 155/155 suites; mobile types, lint,
+      `check:deps`, 361 suites, release bundle; web types, 192 suites,
+      `check:design`, `check:bundle`); the chain stopped at the first red step
+      when mobile tests failed mid-wave, so the runner proof holds. Step 1:
+      `db:migrate` created all 13 engine indexes; `verify:indexes:strict`
+      reports 0 missing and fails on 3 non-engine mismatches (open question 47).
+      Step 3: four lenses, one fix wave (Decisions, 2026-11-06). Step 4: closed
+      on the owner's report (task 11). **Open: step 2**, the mutation run was
+      stopped by the machine running low on memory (six Stryker workers at ~2.7
+      GB each) before it reported; rerun with fewer workers. 2026-11-07: strict
+      reports 0 mismatched after migration `20261106-01` (open question 47). The
+      mutation rerun was stopped on the owner's word at about 20 minutes, to run
+      another day: `--concurrency 2` is one runner and one checker, over 1,037
+      mutants. 2026-11-07: step 2 waived by the owner for this PR (Decisions).
 
 ## Decisions
 
@@ -1393,6 +1411,105 @@ In build order; each lists what it depends on.
   gone either way). Not covered by any automated run: the Playwright specs
   (`test:visual`, local only), which are the only check on the dialog's logical
   placement and on Back / Forward in a real browser.
+- 2026-11-06, task 13 lenses. Every plan had its review except the
+  no-visible-wait commits (`9aff6e20`, `75563242`: the consent and Settings
+  optimistic saves, the skeletons, pull to refresh), so the four lenses ran on
+  those. One fix wave, each fix red first and hand-mutated:
+  - Consent writes share one mutation scope (PUTs in the order given),
+    `retry: 0`. A rollback, or the server's answer, is written only while the
+    cache still holds what the answer wrote (by reference), so a sign-out's
+    `queryClient.clear()` stays empty and a later answer is never overwritten; a
+    read landing during the PUT gives way to the server's answer. Rejected:
+    timestamps or snapshot ids (the scope already orders the writes).
+  - `OWN_ERROR_UI_META` turns off the global mutation toast for a caller that
+    says its own failure (two toasts before). It also drops the offline banner
+    for that save; the caller's toast replaces it.
+  - A PUT answer without `favoriteBack` is a failed save (one
+    `requireFavoriteBack` for the read and the write).
+  - The sheet's "yes" still runs the phone steps at once (owner rule, no visible
+    wait); a failed save closes the sheet instead of leaving a "You're signed
+    up" face, and the toast shows after the sheet is gone. The OS permission is
+    still asked and reported after a failed save: the report states the phone's
+    real permission and the intent was yes. This retires the old "no request on
+    a failed yes" assertions on purpose.
+  - Settings: the switch stays disabled while its save runs (Heroes Wall
+    pattern, now tested); Android's dialog is asked at once beside the PUT, not
+    after it; no toast or mirror after unmount; the OS-off notice waits for the
+    save. One reveal clock (`useSkeletonReveal(since)`) so the switch skeleton
+    never blinks back to blank; the reveal is spread on each skeleton's root.
+  - Offline with nothing cached, Settings and Favorites show their error state
+    with Retry (a paused query is neither loading nor failed in v5); Favorites
+    no longer says "No favorites".
+  - `spinnerAllowlist.test.ts` also counts `loading` on `*Button`, `Avatar` and
+    `Card`; 23 files pinned (open question 48).
+  - A failed "Not now" stays only logged (the server asks again); the comments
+    and `performance.md` that claimed a toast now say so.
+  - Not fixed: a 403 `NOTIFICATION_CONSENT_CONSUMERS_ONLY` has no branch (both
+    callers render for consumers only; the generic failure toast is right).
+  - The spec's `NotificationPolicy` is not one class: eligibility and the send
+    key live in `notification-engine.service.ts`, caps in
+    `promotional-cap.service.ts`, quiet hours in `quiet-hours.ts`. Step 2
+    mutates those three, `orderable.util.ts` and `wave-planner.ts`.
+- 2026-11-07, owner, on open questions 47-49 ("fix those"):
+  - **47, cause:** `scripts/mongo-init.js` (Docker only; production never ran
+    it) created its own indexes, three of which contradicted the schemas. The
+    block is gone: the schemas are the only source. Migration `20261106-01`
+    converges a database that has the stale shape and leaves a right one
+    untouched. Uniqueness holds at every step: email goes through a bridge index
+    `{email, deletedAt}`, because MongoDB refuses a second `{email}` index with
+    the same filter; the review rule is built before `orderId_1` is dropped.
+    Rejected: a reset of local databases (leaves any other stale copy failing).
+    The audit and the release step now pair by name, then by key, and share one
+    set of helpers in `index-plan.ts`.
+  - **Phone (found by 47, owner decision):** one account per **verified**
+    number. Unverified numbers may repeat, so typing someone's number cannot
+    block them; a number change clears "verified". Rejected: unique always
+    (anyone can block a number), not unique (the schema's old comment claimed a
+    rule nothing held). Enforced by the partial unique `one_verified_phone`; the
+    migration keeps the flag on the oldest account of a duplicate and unverifies
+    the rest, keeping their numbers. Numbers are validated and written as E.164
+    on PATCH. A restore whose number was verified meanwhile comes back
+    unverified.
+  - **Owner, same day: no SMS provider yet.** The number is only collected;
+    orders need a number, not a verified one. `SMS_ENABLED` stays false, so the
+    index is dormant until a contract exists, and repeats pass everywhere today.
+  - **Owner, same day: a number asked for at checkout entry only saves it** and
+    stays on checkout (`orderWaiting`). Before, saving it placed the order with
+    nothing reviewed: the mount prompt (`3d1e3987`) reused the callback written
+    for an order refused for the number. That refused order still goes through
+    on save, since its confirm was tapped. Rejected: keeping the auto-placement.
+  - The sheet shows the server's reason for a refused number. The error copy's
+    example `+21612345678` is itself invalid in Tunisia, so it is now
+    `+21620123456` (catalog and mobile, en / fr / ar). The API docs' example in
+    `user.controller.ts` and `openapi.json` still has the old one (question 51).
+  - **48:** no button spinner is outside the rule. "Yes, tell me" and Checkout's
+    retry lost theirs (the first waits only on the phone, the second is the
+    skeleton); the rest keep theirs under a named category in
+    `spinnerAllowlist.test.ts`, and `performance.md` lists the categories. A
+    refused account deletion now says so; Retry and Reset have their own busy
+    state.
+  - **49, cause:** the sheet was offered with the master push switch off, where
+    the engine sends nothing, so "yes" promised alerts that never come. One rule
+    now (`masterPushOn`) for the consent read and the recipient check. Rejected:
+    only rewording the toast (the promise would stay false); "yes" turning the
+    master on (it would re-enable every other category).
+  - **Found while settling 48, not in any lens:** in a production build
+    `showAlert` showed a toast and ran the first non-cancel button 4 s later, so
+    the "Delete account?" confirmation closed the account with no tap (an admin
+    can restore it for 30 days), and MFA's "cancel?" went back to Login on its
+    own. Dev and staging use the native dialog, so no test saw it. A question is
+    now a native dialog in every build and nothing runs on a timer. **The build
+    on the Play Store still has this until the next release.**
+- 2026-11-07, owner: the mutation step (task 13, step 2) is skipped for this PR.
+  It grades the tests and finds no app bug, each fix of this wave was broken by
+  hand and its test failed, and `testing.md` already makes the whole-file engine
+  run a monthly local job. Cost: no measure of the engine tests' other blind
+  spots until that run. Rejected: holding the delete fix for a run of hours.
+- 2026-11-07, owner: versionCode 110 is in production and was built from
+  `feat/order-handover-code`: its delivery screen needs a code the production
+  API does not have, and it still closes an account with no tap. No real users
+  yet, so the next build is 111 from master once this branch is merged and the
+  API is deployed. Handover ships later, API first.
 
 ## Open questions
 
@@ -1400,10 +1517,12 @@ In build order; each lists what it depends on.
    offer, or un-hiding an offer count as a comeback? Today: no.
 2. Non-blocking: a "new offer from a shop you saved" message needs shop
    favourites, which neither app writes today.
-3. Blocking for release, not for development: a native speaker reviews the
-   Arabic copy.
-4. Blocking for an iOS release only: iOS needs its own device gate (APNs,
-   permission prompt, the sheet); the AASA Team ID is still a placeholder.
+3. RESOLVED 2026-11-06 (owner: the Arabic notification copy is done). Was:
+   blocking for release, a native speaker reviews the Arabic copy.
+4. DEFERRED 2026-11-06 (owner: skip iOS for now; nothing in this file blocks on
+   it). Was: blocking for an iOS release only: iOS needs its own device gate
+   (APNs, permission prompt, the sheet); the AASA Team ID is still a
+   placeholder.
 5. Non-blocking: the legacy `channelId: 'food_waste_notifications'` (falls back
    to the default channel) is left for the first legacy migration.
 6. Non-blocking: FCM delivery receipts (BigQuery export) are not used, so
@@ -1577,3 +1696,38 @@ In build order; each lists what it depends on.
     refused unknown params with `forbidNonWhitelisted`. Decide whether the
     per-route pipes stay (the comment in `common/pipes/validation-pipes.ts` now
     says what happens).
+47. RESOLVED 2026-11-07 (Decisions). Was: non-blocking for this branch, backend:
+    `verify:indexes:strict` on the local database fails on 3 indexes outside the
+    engine, which the release step also lists as "needs a migration":
+    `reviews.orderId_1` (schema sparse, database unique), `users.phoneNumber_1`
+    (schema sparse, database unique sparse), `users.email_1` (schema unique
+    partial on `deletedAt: null`, database unique). Whether production has the
+    same is not checked; the owner clears the production database at launch,
+    which builds them from the schema.
+48. RESOLVED 2026-11-07 (Decisions). Was: owner (non-blocking): 12 button
+    spinners are pinned as "Outside the rule" in `spinnerAllowlist.test.ts`,
+    among them the consent "Yes, tell me" (it covers only the phone's own steps
+    now) and sign-out. Keep each with a reason, or replace it.
+49. RESOLVED 2026-11-07 (Decisions). Was: non-blocking:
+    `favoriteBack.answerFailedLater` points at the Settings switch, which is
+    disabled while the master push switch is off; the copy does not say to turn
+    that on first.
+50. Owner, auth (non-blocking): sign out waits on `POST /auth/logout`, whose
+    answer cannot change the outcome. It could run in the background like the
+    device unlink, and the button would need no spinner.
+51. Non-blocking: the API docs' phone example (`user.controller.ts`,
+    `packages/shared/openapi.json`) is the invalid `+21612345678`. Fix it with
+    the next `packages/` change, which runs the whole CI anyway.
+52. For the SMS contract (non-blocking until then): the sheet sends no code and
+    the order gate needs a number, not a verified one; revisit both. Verified
+    numbers not in E.164 are invisible to the holder check
+    (`normalize-phone-numbers.ts` exists); `sendPhoneVerificationCode` writes
+    the number before sending, so a failed send leaves it changed and
+    unverified; suspended and blocked accounts keep their verified number.
+53. Non-blocking: driver and location-manager numbers are not normalised to
+    E.164, and the admin `phone` alias on `PATCH /users/:id` is silently
+    dropped.
+54. Non-blocking: `OrderSuccessModal` shows its loading state only for a
+    verified phone (`CheckoutScreen.tsx`), so with no SMS nobody sees it; the
+    confirm button still spins. `checkout-design-c.md` records the back-swipe
+    gap that follows.

@@ -17,6 +17,7 @@ import { User, UserDocument } from '../../../../users/schemas/user.schema';
 import {
   type ConsentReadable,
   favoriteBackConsentOf,
+  masterPushOn,
   offersPushOf,
 } from '../../../consent/favorite-back-consent';
 import { noticeLocale } from '../../../i18n/notification-copy';
@@ -72,7 +73,6 @@ export const openOrderOn = (offerId: Types.ObjectId): Record<string, unknown> =>
 
 /** The preference document fields the person rules read, lean; anything may be missing or malformed. */
 export interface PushPreferences extends ConsentReadable {
-  globalPushEnabled?: unknown;
   deviceTokens?: unknown;
   deviceState?: unknown;
 }
@@ -93,10 +93,10 @@ export function preferenceBlockOf(
   if (favoriteBackConsentOf(prefs).status !== 'granted') {
     return 'no_consent';
   }
-  if (prefs?.globalPushEnabled !== true) {
+  if (!masterPushOn(prefs)) {
     return 'push_disabled';
   }
-  if (offersPushOf(prefs.channels) === false) {
+  if (offersPushOf(prefs?.channels) === false) {
     return 'category_off';
   }
   return null;

@@ -16,6 +16,7 @@ import { ErrorHandler, reportableError } from '@/utils/errorHandler';
 import { Logger } from '@/utils/logger';
 
 import { Freshness } from './freshness';
+import { showsOwnErrorUi } from './mutationMeta';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object';
@@ -84,76 +85,90 @@ const DEFAULT_QUERY_OPTIONS = {
  * Query Cache
  * Centralized cache with error handling and logging
  */
-const queryCache = new QueryCache({
-  onError: (error, query) => {
-    Logger.error(
-      'Query error',
-      {
+const createQueryCache = (): QueryCache =>
+  new QueryCache({
+    onError: (error, query) => {
+      Logger.error(
+        'Query error',
+        {
+          queryKey: query.queryKey,
+          queryHash: query.queryHash,
+        },
+        reportableError(error),
+      );
+
+      // Handle specific error types
+      void ErrorHandler.handle(error, {
+        context: 'TanStack Query',
         queryKey: query.queryKey,
-        queryHash: query.queryHash,
-      },
-      reportableError(error),
-    );
+      });
+    },
 
-    // Handle specific error types
-    void ErrorHandler.handle(error, {
-      context: 'TanStack Query',
-      queryKey: query.queryKey,
-    });
-  },
-
-  // NOTE: no onSuccess / onSettled here, deliberately.
-  //
-  // These fire for EVERY query in the app, and both logged the same resolution
-  // — two log entries per query, each allocating a context object and a
-  // timestamp on the JS thread. On a screen resolving ten queries that is
-  // twenty allocations before a single pixel changes.
-  //
-  // They also told us nothing actionable: a successful query is the expected
-  // case, and Sentry already receives breadcrumbs on the paths that matter via
-  // Logger.error below. Failures are still captured — onError is what carries
-  // diagnostic value, so it stays.
-});
+    // NOTE: no onSuccess / onSettled here, deliberately.
+    //
+    // These fire for EVERY query in the app, and both logged the same resolution
+    // - two log entries per query, each allocating a context object and a
+    // timestamp on the JS thread. On a screen resolving ten queries that is
+    // twenty allocations before a single pixel changes.
+    //
+    // They also told us nothing actionable: a successful query is the expected
+    // case, and Sentry already receives breadcrumbs on the paths that matter via
+    // Logger.error below. Failures are still captured - onError is what carries
+    // diagnostic value, so it stays.
+  });
 
 /**
  * Mutation Cache
  * Centralized mutation cache with error handling and logging
  */
-const mutationCache = new MutationCache({
-  onError: (error, _variables, _context, mutation) => {
-    Logger.error(
-      'Mutation error',
-      {
+const createMutationCache = (): MutationCache =>
+  new MutationCache({
+    onError: (error, _variables, _context, mutation) => {
+      Logger.error(
+        'Mutation error',
+        {
+          mutationKey: mutation.options.mutationKey,
+        },
+        reportableError(error),
+      );
+
+      // A caller that shows its own message for this failure opts out of the
+      // generic toast (OWN_ERROR_UI_META): one failure, one message.
+      if (showsOwnErrorUi(mutation.meta)) return;
+
+      // Handle mutation errors
+      void ErrorHandler.handle(error, {
+        context: 'TanStack Mutation',
         mutationKey: mutation.options.mutationKey,
-      },
-      reportableError(error),
-    );
+      });
+    },
 
-    // Handle mutation errors
-    void ErrorHandler.handle(error, {
-      context: 'TanStack Mutation',
-      mutationKey: mutation.options.mutationKey,
-    });
-  },
+    // Mutations are far rarer than queries, so `onSuccess` is affordable here and
+    // genuinely useful - it marks the user-intent boundary in a Sentry trail.
+    // `onSettled` is dropped: it duplicated onSuccess/onError with no new signal.
+    onSuccess: (_data, _variables, _context, mutation) => {
+      Logger.info('Mutation success', {
+        mutationKey: mutation.options.mutationKey,
+      });
+    },
+  });
 
-  // Mutations are far rarer than queries, so `onSuccess` is affordable here and
-  // genuinely useful — it marks the user-intent boundary in a Sentry trail.
-  // `onSettled` is dropped: it duplicated onSuccess/onError with no new signal.
-  onSuccess: (_data, _variables, _context, mutation) => {
-    Logger.info('Mutation success', {
-      mutationKey: mutation.options.mutationKey,
-    });
-  },
-});
+/**
+ * A query client with the app's caches and defaults. The app holds one
+ * (`queryClient`); a test builds its own, so it runs the app's real error
+ * handling without sharing the app's cache.
+ */
+export const createAppQueryClient = (): QueryClient =>
+  new QueryClient({
+    queryCache: createQueryCache(),
+    mutationCache: createMutationCache(),
+    defaultOptions: DEFAULT_QUERY_OPTIONS,
+  });
 
 /**
  * Create Query Client with mobile-optimized settings
  */
-export const queryClient = new QueryClient({
-  queryCache,
-  mutationCache,
-  defaultOptions: DEFAULT_QUERY_OPTIONS,
-});
+export const queryClient = createAppQueryClient();
 
 /**
  * Query Client Configuration Summary:

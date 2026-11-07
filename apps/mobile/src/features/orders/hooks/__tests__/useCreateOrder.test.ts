@@ -99,7 +99,42 @@ describe('useCreateOrder — phone verification interception', () => {
       isVisible: true,
       requiresPhoneSetup: true,
       requiresPhoneVerification: false,
+      orderWaiting: true,
     });
+  });
+
+  it('asks for the number at checkout entry with no order waiting on it', () => {
+    const { result } = renderHook(() => useCreateOrder());
+
+    act(() => {
+      result.current.openPhoneSetupModal();
+    });
+
+    expect(result.current.phoneVerificationModal).toEqual({
+      isVisible: true,
+      requiresPhoneSetup: true,
+      requiresPhoneVerification: false,
+      orderWaiting: false,
+    });
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
+  it('forgets the waiting order when the sheet closes', async () => {
+    mockCreateOrder.mockRejectedValue({
+      code: 'PHONE_VERIFICATION_REQUIRED',
+      requiresPhoneSetup: true,
+      requiresPhoneVerification: false,
+    });
+    const { result } = renderHook(() => useCreateOrder());
+    await act(async () => {
+      await result.current.createOrder(DTO);
+    });
+
+    act(() => {
+      result.current.closePhoneVerificationModal();
+    });
+
+    expect(result.current.phoneVerificationModal.orderWaiting).toBe(false);
   });
 
   it('retryOrderCreation re-submits the stored order data after verification', async () => {

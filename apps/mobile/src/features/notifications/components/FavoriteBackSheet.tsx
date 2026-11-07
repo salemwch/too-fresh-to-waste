@@ -15,8 +15,9 @@
  *
  * DESIGN.md §13.5: a bottom sheet, `xl` top corners, black/50 scrim,
  * `accessibilityViewIsModal`, focus moved to the title. The scrim, Android
- * Back and a swipe down on the handle all call `onDismiss`, except while an
- * answer is being saved. The body scrolls, so the largest font never clips.
+ * Back and a swipe down on the handle all call `onDismiss`, except while the
+ * phone's steps after "Yes" run. The body scrolls, so the largest font never
+ * clips.
  */
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -82,7 +83,12 @@ export interface FavoriteBackSheetProps {
   face: FavoriteBackSheetFace;
   /** Android's dialog will follow "Yes": shows the "Next, your phone will ask" line. */
   canAsk: boolean;
-  /** An answer is being saved: the buttons wait and the sheet cannot be dismissed. */
+  /**
+   * The phone's own steps after "Yes" run (permission read, Android's dialog,
+   * channel read): both buttons are disabled and the sheet cannot be
+   * dismissed. No spinner: the steps are the phone's, and the save runs in
+   * the background (`FavoriteBackConsentHost`).
+   */
   pending: boolean;
   onYes: () => void;
   onNotNow: () => void;
@@ -204,7 +210,6 @@ export const FavoriteBackSheet = memo<FavoriteBackSheetProps>(
                       fullWidth
                       leftIcon='notifications-outline'
                       leftIconFamily='Ionicons'
-                      loading={pending}
                       disabled={pending}
                       onPress={onYes}
                     >

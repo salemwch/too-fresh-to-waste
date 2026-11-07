@@ -106,6 +106,26 @@ const INTERNAL_FIELDS = [
 
 const PROFILE_RESPONSE_FIELDS = `${SENSITIVE_FIELDS} ${INTERNAL_FIELDS}`;
 
+/** A number's pending code: goes with its verification. */
+const PHONE_CODE_FIELDS: Record<string, 1> = Object.freeze({
+  phoneVerificationCode: 1,
+  phoneVerificationExpires: 1,
+  phoneVerificationAttempts: 1,
+});
+
+/** The account holding this number under ONE_VERIFIED_PHONE_INDEX: verified and not closed. */
+const verifiedHolderOf = (normalizedPhone: string): Record<string, unknown> => ({
+  phoneNumber: normalizedPhone,
+  isPhoneVerified: true,
+  deletedAt: null,
+});
+
+/** E11000 on the phone number, as opposed to the email. */
+const isDuplicatePhone = (error: unknown): boolean => {
+  const mongoError = error as { code?: number; keyPattern?: Record<string, unknown> };
+  return mongoError.code === 11000 && mongoError.keyPattern?.['phoneNumber'] !== undefined;
+};
+
 @Injectable()
 export class UsersService implements IUsersService {
   private readonly logger = new Logger(UsersService.name);
@@ -226,17 +246,8 @@ export class UsersService implements IUsersService {
       // 3. Normalize phone number to E.164 format if provided
       let normalizedPhone: string | undefined;
       if (createUserDto.phoneNumber) {
-        const phoneValidation = this.phoneNumberService.validatePhoneNumber(
-          createUserDto.phoneNumber,
-          'TN', // Tunisia as default country
-        );
-
-        if (!phoneValidation.isValid) {
-          throw new BadRequestException(appError('INVALID_PHONE'));
-        }
-
         // Store in E.164 format for consistency
-        normalizedPhone = phoneValidation.details?.formatted.e164;
+        normalizedPhone = this.e164Of(createUserDto.phoneNumber);
 
         this.logger.log(
           `Phone number normalized: ${createUserDto.phoneNumber} -> ${normalizedPhone}`,
@@ -265,12 +276,8 @@ export class UsersService implements IUsersService {
           email: normalizedEmail,
           deletedAt: null,
         }),
-        normalizedPhone
-          ? this.userModel.findOne({
-              phoneNumber: normalizedPhone,
-              deletedAt: null,
-            })
-          : null,
+        // Only a verified live holder: an unverified number may repeat.
+        normalizedPhone ? this.userModel.findOne(verifiedHolderOf(normalizedPhone)) : null,
       ]);
 
       if (existingEmailUser) {
@@ -384,12 +391,8 @@ export class UsersService implements IUsersService {
         ) {
           throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
         }
-        if (
-          mongoError.keyPattern?.['phoneNumber'] !== null &&
-          mongoError.keyPattern?.['phoneNumber'] !== undefined
-        ) {
-          throw new ConflictException(appError('PHONE_ALREADY_REGISTERED'));
-        }
+        // No phone case: a new account is unverified, so one_verified_phone
+        // cannot refuse it; a verified holder was already refused above.
         throw new ConflictException(appError('USER_ALREADY_EXISTS'));
       }
 
@@ -638,15 +641,18 @@ export class UsersService implements IUsersService {
         throw new NotFoundException(appError('USER_NOT_FOUND'));
       }
 
-      // 2. Check if phone is already verified
-      if (user.isPhoneVerified && user.phoneNumber === phoneNumber) {
+      // 2. Normalize and validate phone number
+      const normalizedPhone = this.e164Of(phoneNumber);
+
+      // 3. Check if phone is already verified, in whatever format it was typed
+      if (user.isPhoneVerified && user.phoneNumber === normalizedPhone) {
         return {
           success: false,
           message: 'Phone number is already verified',
         };
       }
 
-      // 3. Rate limiting: Check recent verification attempts
+      // 4. Rate limiting: Check recent verification attempts
       const recentAttempts =
         user.auditLog?.filter(
           log =>
@@ -663,29 +669,9 @@ export class UsersService implements IUsersService {
         };
       }
 
-      // 4. Normalize and validate phone number
-      const phoneValidation = this.phoneNumberService.validatePhoneNumber(phoneNumber, 'TN');
-      if (!phoneValidation.isValid) {
-        throw new BadRequestException(appError('INVALID_PHONE'));
-      }
-
-      const normalizedPhone = phoneValidation.details?.formatted.e164;
-      if (!normalizedPhone) {
-        throw new BadRequestException(appError('INVALID_PHONE'));
-      }
-
-      // 5. Check if phone number is already used by another user
-      if (user.phoneNumber !== normalizedPhone) {
-        const existingUser = await this.userModel.findOne({
-          phoneNumber: normalizedPhone,
-          deletedAt: null,
-          _id: { $ne: userId },
-        });
-
-        if (existingUser) {
-          throw new ConflictException(appError('PHONE_ALREADY_REGISTERED'));
-        }
-      }
+      // 5. Only another account's verified number blocks this; checked for the
+      // stored number too, as someone may have verified it since it was typed.
+      await this.assertNoVerifiedHolder(normalizedPhone, userId);
 
       // 6. Generate secure 6-digit verification code
       const verificationCode = this.generateVerificationCode();
@@ -701,9 +687,12 @@ export class UsersService implements IUsersService {
       // 8. Calculate expiration time
       const codeExpiresAt = new Date(Date.now() + this.PHONE_VERIFICATION_CODE_EXPIRY);
 
-      // 9. Store hashed code and expiration in database
+      // 9. Store hashed code and expiration in database. Never verified here:
+      // step 3 returned for the verified number, so this is another number, or
+      // one still unconfirmed.
       await this.userModel.findByIdAndUpdate(userId, {
         phoneNumber: normalizedPhone,
+        isPhoneVerified: false,
         phoneVerificationCode: hashedCode,
         phoneVerificationExpires: codeExpiresAt,
         phoneVerificationAttempts: 0, // Reset attempts on new code
@@ -791,8 +780,9 @@ export class UsersService implements IUsersService {
         throw new NotFoundException(appError('USER_NOT_FOUND'));
       }
 
-      // 2. Check if phone is already verified
-      if (user.isPhoneVerified && user.phoneNumber === phoneNumber) {
+      // 2. Check if phone is already verified, in whatever format it was typed
+      const normalizedPhone = this.e164Of(phoneNumber);
+      if (user.isPhoneVerified && user.phoneNumber === normalizedPhone) {
         return {
           success: false,
           message: 'Phone number is already verified',
@@ -800,12 +790,6 @@ export class UsersService implements IUsersService {
       }
 
       // 3. Validate that phone number matches
-      const phoneValidation = this.phoneNumberService.validatePhoneNumber(phoneNumber, 'TN');
-      if (!phoneValidation.isValid) {
-        throw new BadRequestException(appError('INVALID_PHONE'));
-      }
-
-      const normalizedPhone = phoneValidation.details?.formatted.e164;
       if (user.phoneNumber !== normalizedPhone) {
         throw new BadRequestException(appError('PHONE_MISMATCH'));
       }
@@ -889,32 +873,43 @@ export class UsersService implements IUsersService {
         };
       }
 
-      // 9. Code is valid - mark phone as verified
-      await this.userModel.findByIdAndUpdate(userId, {
-        $set: { isPhoneVerified: true, phoneVerificationAttempts: 0 },
-        $unset: { phoneVerificationCode: 1, phoneVerificationExpires: 1 },
-        ...(auditData
-          ? {
-              $push: {
-                auditLog: {
-                  $each: [
-                    {
-                      action: 'PHONE_VERIFIED',
-                      timestamp: new Date(),
-                      ipAddress: auditData.ipAddress,
-                      userAgent: auditData.userAgent,
-                      details: {
-                        phoneNumberMasked: this.maskPhoneNumber(normalizedPhone),
-                        method: 'sms_code',
+      // 9. Code is valid - mark phone as verified, unless another account got
+      // there first. That read only gives the answer early: of two at once, the
+      // unique index lets one in. The write holds only if the number is still
+      // the one this code was sent to.
+      await this.assertNoVerifiedHolder(normalizedPhone, userId);
+      const verified = await this.userModel.findOneAndUpdate(
+        { _id: userId, phoneNumber: normalizedPhone },
+        {
+          $set: { isPhoneVerified: true, phoneVerificationAttempts: 0 },
+          $unset: { phoneVerificationCode: 1, phoneVerificationExpires: 1 },
+          ...(auditData
+            ? {
+                $push: {
+                  auditLog: {
+                    $each: [
+                      {
+                        action: 'PHONE_VERIFIED',
+                        timestamp: new Date(),
+                        ipAddress: auditData.ipAddress,
+                        userAgent: auditData.userAgent,
+                        details: {
+                          phoneNumberMasked: this.maskPhoneNumber(normalizedPhone),
+                          method: 'sms_code',
+                        },
                       },
-                    },
-                  ],
-                  $slice: -USER_AUDIT_LOG_MAX,
+                    ],
+                    $slice: -USER_AUDIT_LOG_MAX,
+                  },
                 },
-              },
-            }
-          : {}),
-      });
+              }
+            : {}),
+        },
+        { projection: { _id: 1 } },
+      );
+      if (!verified) {
+        throw new BadRequestException(appError('PHONE_MISMATCH'));
+      }
 
       this.logger.log(
         `Phone number verified successfully for user ${userId}: ${this.maskPhoneNumber(normalizedPhone)}`,
@@ -925,7 +920,14 @@ export class UsersService implements IUsersService {
         message: 'Phone number verified successfully',
       };
     } catch (error) {
-      if (error instanceof BadRequestException || error instanceof NotFoundException) {
+      if (isDuplicatePhone(error)) {
+        throw new ConflictException(appError('PHONE_ALREADY_REGISTERED'));
+      }
+      if (
+        error instanceof BadRequestException ||
+        error instanceof NotFoundException ||
+        error instanceof ConflictException
+      ) {
         throw error;
       }
 
@@ -1071,8 +1073,10 @@ export class UsersService implements IUsersService {
     // Flatten nested `address` into dot-notation so MongoDB only
     // updates the provided fields and preserves existing ones
     // (e.g. address.coordinates kept intact when only street/city change).
-    const { address, ...rest } = updateUserDto;
+    const { address, phoneNumber, ...rest } = updateUserDto;
     const updatePayload: Record<string, unknown> = { ...rest };
+    const phone = await this.phoneChangeOf(id, phoneNumber);
+    Object.assign(updatePayload, phone.set);
 
     if (address) {
       if (address.street !== undefined) {
@@ -1093,7 +1097,10 @@ export class UsersService implements IUsersService {
     }
 
     // Sanitize empty coordinates that break the 2dsphere index
-    const updateOps: Record<string, unknown> = { $set: updatePayload };
+    const updateOps: Record<string, unknown> = {
+      $set: updatePayload,
+      ...(phone.unset ? { $unset: { ...phone.unset } } : {}),
+    };
     if (
       updatePayload['address.coordinates'] === null ||
       updatePayload['address.coordinates'] === undefined
@@ -1101,16 +1108,90 @@ export class UsersService implements IUsersService {
       await this.sanitizeEmptyGeoCoordinates(id, updateOps);
     }
 
-    const user = await this.userModel
-      .findByIdAndUpdate(id, updateOps, { new: true })
-      .select(PROFILE_RESPONSE_FIELDS)
-      .exec();
+    let user: UserDocument | null;
+    try {
+      user = await this.userModel
+        .findByIdAndUpdate(id, updateOps, { new: true })
+        .select(PROFILE_RESPONSE_FIELDS)
+        .exec();
+    } catch (error) {
+      // Only a verified number kept while its format is corrected can get here.
+      if (isDuplicatePhone(error)) {
+        throw new ConflictException(appError('PHONE_ALREADY_REGISTERED'));
+      }
+      throw error;
+    }
 
     if (!user) {
       throw new NotFoundException(appError('USER_NOT_FOUND'));
     }
 
     return user;
+  }
+
+  /**
+   * What a write naming `phoneNumber` does to the account (nothing when it names
+   * none). Null clears the number and its verification: the order gate then asks
+   * for a number again. The number it already holds, in any format, keeps its
+   * verification. Any other is stored as E.164 and is unverified, its pending
+   * code gone, until confirmed by SMS; a number another live account verified is
+   * refused, as at sign-up.
+   */
+  private async phoneChangeOf(
+    id: string,
+    phoneNumber: string | null | undefined,
+  ): Promise<{ set?: Record<string, unknown>; unset?: Record<string, 1> }> {
+    if (phoneNumber === undefined) {
+      return {};
+    }
+    if (phoneNumber === null) {
+      return {
+        set: { isPhoneVerified: false },
+        unset: { phoneNumber: 1, ...PHONE_CODE_FIELDS },
+      };
+    }
+    const normalized = this.e164Of(phoneNumber);
+    const current = await this.userModel.findById(id).select('phoneNumber').lean().exec();
+    if (!current) {
+      throw new NotFoundException(appError('USER_NOT_FOUND'));
+    }
+    if (current.phoneNumber && this.isSameNumber(current.phoneNumber, normalized)) {
+      return { set: { phoneNumber: normalized } };
+    }
+    await this.assertNoVerifiedHolder(normalized, id);
+    return {
+      set: { phoneNumber: normalized, isPhoneVerified: false },
+      unset: PHONE_CODE_FIELDS,
+    };
+  }
+
+  /** The number in E.164, the one form stored and compared. */
+  private e164Of(phoneNumber: string): string {
+    const validation = this.phoneNumberService.validatePhoneNumber(phoneNumber, 'TN');
+    const e164 = validation.isValid ? validation.details?.formatted.e164 : undefined;
+    if (!e164) {
+      throw new BadRequestException(appError('INVALID_PHONE'));
+    }
+    return e164;
+  }
+
+  /** A stored number that is not a valid one (written before validation) is no match. */
+  private isSameNumber(stored: string, normalized: string): boolean {
+    const validation = this.phoneNumberService.validatePhoneNumber(stored, 'TN');
+    return validation.isValid && validation.details?.formatted.e164 === normalized;
+  }
+
+  private async assertNoVerifiedHolder(
+    normalizedPhone: string,
+    exceptUserId: string,
+  ): Promise<void> {
+    const holder = await this.userModel.exists({
+      ...verifiedHolderOf(normalizedPhone),
+      _id: { $ne: new Types.ObjectId(exceptUserId) },
+    });
+    if (holder) {
+      throw new ConflictException(appError('PHONE_ALREADY_REGISTERED'));
+    }
   }
 
   /**
@@ -1572,7 +1653,9 @@ export class UsersService implements IUsersService {
    * - anonymised: nothing left to restore (`USER_ANONYMIZED`);
    * - closed longer ago: its data is due to be erased (`USER_RESTORE_WINDOW_ENDED`),
    *   even if the daily task has not run yet;
-   * - its email registered again meanwhile: 409 `EMAIL_ALREADY_REGISTERED`.
+   * - its email registered again meanwhile: 409 `EMAIL_ALREADY_REGISTERED`;
+   * - its number verified by another account meanwhile: restored, unverified,
+   *   the number kept. The unique index says so, not a read beforehand.
    * Any closed account (`deletedAt` set) qualifies whatever its status, as
    * before: rows closed by older code carry other statuses.
    */
@@ -1598,7 +1681,7 @@ export class UsersService implements IUsersService {
 
     let restoredUser: UserDocument | null;
     try {
-      restoredUser = await this.restoreRow(id, windowStart, auditData, adminContext);
+      restoredUser = await this.restoreRowOrUnverified(id, windowStart, auditData, adminContext);
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {
         throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
@@ -1628,11 +1711,30 @@ export class UsersService implements IUsersService {
     return restoredUser;
   }
 
-  private async restoreRow(
+  private async restoreRowOrUnverified(
     id: string,
     windowStart: Date,
     auditData: { ipAddress: string; userAgent: string },
     adminContext?: { adminId: string; adminEmail: string },
+  ): Promise<UserDocument | null> {
+    try {
+      const restored = await this.restoreRow(id, windowStart, auditData, adminContext, false);
+      return restored;
+    } catch (error) {
+      if (!isDuplicatePhone(error)) {
+        throw error;
+      }
+      const restored = await this.restoreRow(id, windowStart, auditData, adminContext, true);
+      return restored;
+    }
+  }
+
+  private async restoreRow(
+    id: string,
+    windowStart: Date,
+    auditData: { ipAddress: string; userAgent: string },
+    adminContext: { adminId: string; adminEmail: string } | undefined,
+    numberTaken: boolean,
   ): Promise<UserDocument | null> {
     const restored = await this.userModel
       .findOneAndUpdate(
@@ -1643,8 +1745,12 @@ export class UsersService implements IUsersService {
           isAnonymized: { $ne: true },
         },
         {
-          $set: { status: UserStatus.ACTIVE, deletedAt: null },
-          $unset: { deletionReason: '' },
+          $set: {
+            status: UserStatus.ACTIVE,
+            deletedAt: null,
+            ...(numberTaken ? { isPhoneVerified: false } : {}),
+          },
+          $unset: { deletionReason: '', ...(numberTaken ? PHONE_CODE_FIELDS : {}) },
           $push: {
             auditLog: {
               $each: [
@@ -1653,7 +1759,11 @@ export class UsersService implements IUsersService {
                   timestamp: new Date(),
                   ipAddress: auditData.ipAddress,
                   userAgent: auditData.userAgent,
-                  details: { method: 'admin_restore', adminId: adminContext?.adminId },
+                  details: {
+                    method: 'admin_restore',
+                    adminId: adminContext?.adminId,
+                    ...(numberTaken ? { phoneVerificationCleared: true } : {}),
+                  },
                 },
               ],
               $slice: -USER_AUDIT_LOG_MAX,
