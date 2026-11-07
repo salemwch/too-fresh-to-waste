@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   PR 1 - pnpm --filter @foodwaste/backend check:all && pnpm --filter

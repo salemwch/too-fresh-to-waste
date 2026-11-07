@@ -3991,8 +3991,52 @@
             "in": "query",
             "description": "Filter by offer status",
             "schema": {
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"],
+              "type": "string",
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Words to find in the title or description, in any order",
+            "schema": {
+              "maxLength": 100,
               "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "description": "Newest first when omitted",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "pricing.discountedPrice",
+                "pricing.discountPercentage",
+                "availableUntil"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "description": "Descending when omitted; alone, it orders by creation time",
+            "schema": {
+              "type": "string",
+              "enum": ["asc", "desc"]
             }
           },
           {

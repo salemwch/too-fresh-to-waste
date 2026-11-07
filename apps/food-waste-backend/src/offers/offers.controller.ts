@@ -31,6 +31,7 @@ import { SupabaseStorageService } from '../common/services/supabase-storage.serv
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
 
 import { CreateOfferDto } from './DTO/create-offer.dto';
+import { MyOffersQueryDto } from './DTO/my-offers-query.dto';
 import { ExpiringOffersPageDto, OfferCardDto } from './DTO/offer-list.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto } from './DTO/search-offers.dto';
@@ -468,12 +469,6 @@ export class OffersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiQuery({
-    name: 'status',
-    required: false,
-    enum: OfferStatus,
-    description: 'Filter by offer status',
-  })
-  @ApiQuery({
     name: 'establishmentId',
     required: false,
     type: String,
@@ -489,16 +484,23 @@ export class OffersController {
     @GetUser() user: SafeUserResponse, // Required: merchant must be authenticated
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-    @Query('status') status?: OfferStatus,
+    @Query(strictValidation()) query: MyOffersQueryDto,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
     // Every offer of the shops the caller works on, whoever created it: the
-    // shops a merchant owns, the shop a location manager is assigned to.
+    // shops a merchant owns, the shop a location manager is assigned to. The
+    // search and filters narrow inside those shops only.
     const result = await this.offersService.findMyOffers(
       user,
       page,
       limit,
-      status,
+      {
+        ...(query.status !== undefined ? { status: query.status } : {}),
+        ...(query.search !== undefined ? { search: query.search } : {}),
+        ...(query.type !== undefined ? { type: query.type } : {}),
+        ...(query.sortBy !== undefined ? { sortBy: query.sortBy } : {}),
+        ...(query.sortOrder !== undefined ? { sortOrder: query.sortOrder } : {}),
+      },
       establishmentId,
     );
 
