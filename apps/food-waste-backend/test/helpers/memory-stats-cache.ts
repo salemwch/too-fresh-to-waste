@@ -32,8 +32,7 @@ export interface MemoryStatsCache {
 export function createMemoryStatsCache(): MemoryStatsCache {
   const store = new Map<string, unknown>();
   const keyOf = (id: Id): string => `orders:stats:${id.toString()}`;
-  const hasStats = (id: Id): boolean =>
-    [...store.keys()].some(key => key.startsWith(keyOf(id)));
+  const hasStats = (id: Id): boolean => [...store.keys()].some(key => key.startsWith(keyOf(id)));
   return {
     store,
     getOrSet: async <T>(key: string, factory: () => Promise<T>): Promise<T> => {

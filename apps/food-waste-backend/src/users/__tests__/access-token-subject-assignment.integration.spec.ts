@@ -100,20 +100,18 @@ describe("the access-token subject carries a manager's point only while it holds
       organizationId: org,
       ...extra,
     });
-    await connection
-      .collection('users')
-      .insertMany([
-        ...Object.values(MANAGERS).map(m => manager(m.id, { assignedEstablishmentId: m.point })),
-        manager(companyless, {
-          organizationId: undefined,
-          assignedEstablishmentId: POINTS.noCompany._id,
-        }),
-        manager(unassigned, {}),
-        manager(deletedManager, {
-          assignedEstablishmentId: POINTS.open._id,
-          deletedAt: new Date(),
-        }),
-      ]);
+    await connection.collection('users').insertMany([
+      ...Object.values(MANAGERS).map(m => manager(m.id, { assignedEstablishmentId: m.point })),
+      manager(companyless, {
+        organizationId: undefined,
+        assignedEstablishmentId: POINTS.noCompany._id,
+      }),
+      manager(unassigned, {}),
+      manager(deletedManager, {
+        assignedEstablishmentId: POINTS.open._id,
+        deletedAt: new Date(),
+      }),
+    ]);
     await connection
       .collection('users')
       .updateOne({ _id: companyless }, { $unset: { organizationId: '' } });

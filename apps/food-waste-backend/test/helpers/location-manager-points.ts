@@ -65,7 +65,13 @@ export async function seedPoints(
   extra: Record<string, unknown> = {},
 ): Promise<void> {
   await connection.collection('users').insertMany([
-    { _id: f.owner, role: 'merchant', firstName: 'Karim', lastName: 'Owner', email: 'owner@test.tn' },
+    {
+      _id: f.owner,
+      role: 'merchant',
+      firstName: 'Karim',
+      lastName: 'Owner',
+      email: 'owner@test.tn',
+    },
     { _id: f.otherOwner, role: 'merchant', firstName: 'Bilel', email: 'other@test.tn' },
     { _id: f.otherMerchant, role: 'merchant', firstName: 'Sami', email: 'stranger@test.tn' },
     { _id: f.unassignedManager, role: 'location_manager', firstName: 'Mehdi', email: 'm0@test.tn' },
