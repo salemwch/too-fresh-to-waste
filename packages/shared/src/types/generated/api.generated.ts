@@ -7875,7 +7875,7 @@ export interface paths {
     };
     /**
      * Runtime feature flags
-     * @description Lets a shipped client turn a feature off without a store release. Clients must treat an unreachable endpoint as "off" for anything that takes money.
+     * @description Lets a shipped client hide a feature without a store release. The server enforces every switch itself. Clients treat an unreachable endpoint as "off" for anything that takes money, and use their last known value (else "on") for the kill switches.
      */
     get: operations['AppConfigController_getFeatures_api/v1'];
     put?: never;
@@ -11994,6 +11994,18 @@ export interface components {
        * @example 0.0.0
        */
       latestVersion: string;
+    };
+    FeaturesResponseDto: {
+      /** @description Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly "true". */
+      onlinePayment: boolean;
+      /** @description New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected. */
+      deliveryOrders: boolean;
+      /** @description Every Google sign-in (FEATURE_GOOGLE_SIGN_IN). */
+      googleSignIn: boolean;
+      /** @description New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off. */
+      googleSignup: boolean;
+      /** @description Public sign-up by email and Google (FEATURE_NEW_SIGNUPS). */
+      newSignups: boolean;
     };
   };
   responses: never;
@@ -26007,7 +26019,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['FeaturesResponseDto'];
+        };
       };
     };
   };

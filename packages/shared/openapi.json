@@ -19528,12 +19528,19 @@
     },
     "/api/v1/config/features": {
       "get": {
-        "description": "Lets a shipped client turn a feature off without a store release. Clients must treat an unreachable endpoint as \"off\" for anything that takes money.",
+        "description": "Lets a shipped client hide a feature without a store release. The server enforces every switch itself. Clients treat an unreachable endpoint as \"off\" for anything that takes money, and use their last known value (else \"on\") for the kill switches.",
         "operationId": "AppConfigController_getFeatures_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Runtime feature flags",
@@ -27239,6 +27246,38 @@
           }
         },
         "required": ["minVersionCode", "updateUrl", "minVersion", "latestVersion"]
+      },
+      "FeaturesResponseDto": {
+        "type": "object",
+        "properties": {
+          "onlinePayment": {
+            "type": "boolean",
+            "description": "Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly \"true\"."
+          },
+          "deliveryOrders": {
+            "type": "boolean",
+            "description": "New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected."
+          },
+          "googleSignIn": {
+            "type": "boolean",
+            "description": "Every Google sign-in (FEATURE_GOOGLE_SIGN_IN)."
+          },
+          "googleSignup": {
+            "type": "boolean",
+            "description": "New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off."
+          },
+          "newSignups": {
+            "type": "boolean",
+            "description": "Public sign-up by email and Google (FEATURE_NEW_SIGNUPS)."
+          }
+        },
+        "required": [
+          "onlinePayment",
+          "deliveryOrders",
+          "googleSignIn",
+          "googleSignup",
+          "newSignups"
+        ]
       }
     }
   }

@@ -23,6 +23,7 @@ export * from './constants/http.constants';
 export * from './constants/notification-routes.constants';
 export * from './constants/notification-channels.constants';
 export * from './constants/notification-engine.constants';
+export * from './constants/feature-switch.constants';
 
 // Utils — pure domain utilities shared across apps
 export * from './utils/deliveryFee';

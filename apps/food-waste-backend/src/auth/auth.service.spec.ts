@@ -209,8 +209,13 @@ describe('AuthService', () => {
     passwordPolicyService = module.get<PasswordPolicyService>(PasswordPolicyService);
     tokenService = module.get<TokenService>(TokenService);
 
-    // Default mock implementations
-    jest.spyOn(configService, 'get').mockReturnValue('mock-secret');
+    // Default mock implementations. FEATURE_* switches stay unset, as in a
+    // fresh deploy: a kill switch reads any other value as off.
+    jest
+      .spyOn(configService, 'get')
+      .mockImplementation((key: string) =>
+        key.startsWith('FEATURE_') ? undefined : 'mock-secret',
+      );
   });
 
   afterEach(() => {

@@ -96,6 +96,10 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   GOOGLE_TOKEN_INVALID: 'تعذّر التحقق من تسجيل الدخول عبر Google. حاول مجددًا.',
   GOOGLE_EMAIL_UNVERIFIED: 'البريد الإلكتروني لحساب Google غير مُفعّل.',
   GOOGLE_EMAIL_MISSING: 'حساب Google الخاص بك لا يحتوي على بريد إلكتروني.',
+  GOOGLE_SIGN_IN_UNAVAILABLE: 'تسجيل الدخول عبر Google غير متاح حاليًا. حاول مرة أخرى لاحقًا.',
+  GOOGLE_SIGNUP_UNAVAILABLE:
+    'لا يمكن إنشاء حساب عبر Google حاليًا. يُرجى التسجيل ببريدك الإلكتروني.',
+  SIGNUPS_PAUSED: 'لا يمكن إنشاء حسابات جديدة حاليًا. حاول مرة أخرى لاحقًا.',
   ACCOUNT_DELETE_FAILED: 'تعذّر حذف حسابك. حاول مرة أخرى.',
   MFA_FAILED: 'تعذّر إكمال التحقق بخطوتين. حاول مرة أخرى.',
   MFA_NOT_ENABLED: 'التحقق بخطوتين غير مُفعّل لهذا الحساب.',
@@ -414,6 +418,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   ORDER_ISSUE_DESCRIPTION_REQUIRED: 'صف المشكلة في {min} أحرف على الأقل.',
   PAYMENT_METHOD_UNSUPPORTED: 'طريقة الدفع هذه غير متاحة. ادفع نقدًا أو عبر الإنترنت.',
   ONLINE_PAYMENT_UNAVAILABLE: 'الدفع عبر الإنترنت غير متاح حاليًا. يُرجى الدفع نقدًا.',
+  DELIVERY_UNAVAILABLE: 'التوصيل غير متاح حاليًا. يمكنك استلام طلبك من المحل.',
   ESTABLISHMENT_CREATE_FAILED: 'تعذّر إنشاء المحل. حاول مرة أخرى.',
   USER_LOAD_FAILED: 'تعذّر تحميل هذا الحساب. حاول مرة أخرى.',
   PROFILE_UPDATE_FAILED: 'تعذّر تحديث الملف الشخصي. حاول مرة أخرى.',

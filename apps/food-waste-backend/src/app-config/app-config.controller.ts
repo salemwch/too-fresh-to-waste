@@ -6,7 +6,9 @@ import { Public } from '../common/decorators/public.decorator';
 
 import { LEGACY_FORCE_VERSION_NAME, LEGACY_NO_MINIMUM, minAndroidVersionCode } from './app-build';
 import { AppVersionResponseDto } from './dto/app-version.dto';
-import { FeatureFlag, isFeatureEnabled } from './feature-flags';
+import { FeaturesResponseDto } from './dto/features.dto';
+import { FeatureFlag, isFeatureEnabled, isKillSwitchOn, KillSwitch } from './feature-flags';
+import { signupRefusal } from './signup-policy';
 
 @ApiTags('Config')
 @Controller('config')
@@ -49,15 +51,21 @@ export class AppConfigController {
   @ApiOperation({
     summary: 'Runtime feature flags',
     description:
-      'Lets a shipped client turn a feature off without a store release. Clients must ' +
-      'treat an unreachable endpoint as "off" for anything that takes money.',
+      'Lets a shipped client hide a feature without a store release. The server enforces ' +
+      'every switch itself. Clients treat an unreachable endpoint as "off" for anything that ' +
+      'takes money, and use their last known value (else "on") for the kill switches.',
   })
-  getFeatures() {
+  @ApiOkResponse({ type: FeaturesResponseDto })
+  getFeatures(): { status: string; message: string; data: FeaturesResponseDto } {
     return {
       status: 'success',
       message: 'Feature flags retrieved',
       data: {
         onlinePayment: isFeatureEnabled(this.configService, FeatureFlag.ONLINE_PAYMENT),
+        deliveryOrders: isKillSwitchOn(this.configService, KillSwitch.DELIVERY_ORDERS),
+        googleSignIn: isKillSwitchOn(this.configService, KillSwitch.GOOGLE_SIGN_IN),
+        googleSignup: signupRefusal(this.configService, 'google') === null,
+        newSignups: signupRefusal(this.configService, 'email') === null,
       },
     };
   }

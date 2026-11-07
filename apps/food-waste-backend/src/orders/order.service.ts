@@ -109,7 +109,12 @@ import {
 } from './schemas/order.schema';
 
 import { appError } from '../common/errors';
-import { FeatureFlag, isFeatureEnabled } from '../app-config/feature-flags';
+import {
+  FeatureFlag,
+  isFeatureEnabled,
+  isKillSwitchOn,
+  KillSwitch,
+} from '../app-config/feature-flags';
 /**
  * Lean result type for Order documents
  * Use this for results from .lean() queries to maintain type safety
@@ -394,6 +399,19 @@ export class OrdersService {
       !isFeatureEnabled(this.configService, FeatureFlag.ONLINE_PAYMENT)
     ) {
       throw new BadRequestException(appError('ONLINE_PAYMENT_UNAVAILABLE'));
+    }
+
+    /*
+     * FEATURE_DELIVERY_ORDERS off stops new delivery orders only, before
+     * anything is reserved. Delivery orders already placed keep their whole
+     * lifecycle, and a retried request for one (createIdempotent) is answered
+     * with that order without coming here.
+     */
+    if (
+      createOrderDto.deliveryMode === 'delivery' &&
+      !isKillSwitchOn(this.configService, KillSwitch.DELIVERY_ORDERS)
+    ) {
+      throw new ForbiddenException(appError('DELIVERY_UNAVAILABLE'));
     }
 
     /*
