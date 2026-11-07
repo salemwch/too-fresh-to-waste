@@ -14,7 +14,7 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-import { AccessibilityInfo, Linking, Modal } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Linking, Modal } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
@@ -776,9 +776,8 @@ describe('a tap of the same frame', () => {
   });
 });
 
-describe('the sheet while an answer is being saved', () => {
-  it('cannot be dismissed by the scrim or Android Back', () => {
-    const onDismiss = jest.fn();
+describe("the sheet while the phone's steps after yes run", () => {
+  const renderPending = (onYes = jest.fn(), onDismiss = jest.fn()) => {
     const noop = () => undefined;
     render(
       <ThemeProvider defaultTheme='light'>
@@ -787,7 +786,7 @@ describe('the sheet while an answer is being saved', () => {
           face='ask'
           canAsk={false}
           pending
-          onYes={noop}
+          onYes={onYes}
           onNotNow={noop}
           onDismiss={onDismiss}
           onOpenSettings={noop}
@@ -795,6 +794,23 @@ describe('the sheet while an answer is being saved', () => {
         />
       </ThemeProvider>,
     );
+    return { onYes, onDismiss };
+  };
+
+  it('ignores a second "Yes" and draws no spinner: the save runs in the background', () => {
+    const { onYes } = renderPending();
+    const yes = screen.getByTestId('favorite-back-yes', { includeHiddenElements: true });
+    fireEvent.press(yes);
+    expect(onYes).not.toHaveBeenCalled();
+    expect(yes.props['accessibilityState']).toEqual(
+      expect.objectContaining({ disabled: true, busy: false }),
+    );
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+    expect(screen.getByText(copy.sheet.yes, { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('cannot be dismissed by the scrim or Android Back', () => {
+    const { onDismiss } = renderPending();
     fireEvent.press(scrim());
     act(() => {
       (screen.UNSAFE_getByType(Modal).props as { onRequestClose: () => void }).onRequestClose();

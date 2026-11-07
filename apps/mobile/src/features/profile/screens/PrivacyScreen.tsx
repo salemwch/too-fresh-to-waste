@@ -13,6 +13,7 @@ import { colorTokens } from '@/design-system/tokens/colors';
 
 const BORDER = colorTokens.base.neutral[200];
 import { deleteAccountAsync } from '@/features/auth/store/authSlice';
+import { resolveAuthError } from '@/features/auth/utils/resolveAuthError';
 import { PrivacyConsentModal } from '@/features/leaderboard/components/PrivacyConsentModal';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
 import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
@@ -88,7 +89,20 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
           text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
-            dispatch(deleteAccountAsync()).catch(() => undefined);
+            // A refused deletion leaves the user signed in here: say so, as a
+            // failed export does. The reason is the server's sentence (sent in
+            // the reader's language) or the app's own key, resolved here.
+            dispatch(deleteAccountAsync())
+              .unwrap()
+              .catch((failure: unknown) => {
+                const reason = (failure as { message?: string } | undefined)?.message;
+                showAlert(
+                  t('profile.deleteFailedTitle'),
+                  resolveAuthError(t, reason) ?? t('errors.generic'),
+                  undefined,
+                  { type: 'error' },
+                );
+              });
           },
         },
       ],

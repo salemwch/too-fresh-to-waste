@@ -1018,7 +1018,7 @@
     "firstNamePlaceholder": "أدخل اسمك",
     "lastNamePlaceholder": "أدخل لقبك",
     "emailPlaceholder": "البريد الإلكتروني",
-    "phonePlaceholder": "+21612345678",
+    "phonePlaceholder": "+21620123456",
     "streetPlaceholder": "123 الشارع الرئيسي",
     "cityPlaceholder": "تونس",
     "postalPlaceholder": "1000",
@@ -1085,6 +1085,7 @@
     "exportFailedTitle": "تعذّر تصدير بياناتك",
     "exportFailedBody": "تحقق من اتصالك وحاول مرة أخرى.",
     "exportTooLargeBody": "بياناتك كبيرة جدًا لمشاركتها من التطبيق. تواصل مع الدعم وسنرسلها إليك.",
+    "deleteFailedTitle": "تعذّر حذف حسابك",
     "saveChanges": "حفظ التغييرات",
     "changePhoto": "تغيير الصورة",
     "uploading": "جارٍ الرفع...",
@@ -2366,7 +2367,7 @@
     "minChars": "{{min}} أحرف على الأقل",
     "maxChars": "{{max}} حرفًا كحد أقصى",
     "nameLetters": "استعمل الحروف فقط. المسافات والشرطات والفواصل العليا مسموح بها.",
-    "phoneInvalid": "أدخل رقم هاتف صالحًا، مثل ⁦+21612345678⁩",
+    "phoneInvalid": "أدخل رقم هاتف صالحًا، مثل ⁦+21620123456⁩",
     "postalCodeDigits": "يجب أن يتكون الرمز البريدي من {{min}} إلى {{max}} أرقام"
   },
   "biometric": {

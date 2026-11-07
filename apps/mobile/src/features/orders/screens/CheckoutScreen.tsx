@@ -216,7 +216,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     data: offer,
     error: offerError,
     refetch: refetchOffer,
-    isFetching: isFetchingOffer,
     isFetchedAfterMount: offerFetchedHere,
     isPaused: offerLoadPaused,
   } = useOffer(offerId, { refetchOnMount: 'always' });
@@ -554,9 +553,14 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
    * Re-runs the full handleConfirmOrder instead of retrying the stored payload,
    * because its pickupDate goes stale while the user enters a phone and an OTP.
    */
+  // The number asked for at checkout entry only saves it: nobody has confirmed
+  // the bags, the pickup or the payment yet. An order refused for the number
+  // was confirmed, so saving the number places it.
+  const { orderWaiting } = phoneVerificationModal;
   const handleVerificationComplete = useCallback(async () => {
+    closePhoneVerificationModal();
+    if (!orderWaiting) return;
     try {
-      closePhoneVerificationModal();
       await handleConfirmOrder();
     } catch (error) {
       Logger.error(
@@ -566,7 +570,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       );
       setValidationError(t('checkout.orderFailed'));
     }
-  }, [closePhoneVerificationModal, handleConfirmOrder, t]);
+  }, [closePhoneVerificationModal, handleConfirmOrder, orderWaiting, t]);
 
   /**
    * The customer left the Konnect page: success page, fail page, or closed it.
@@ -710,8 +714,11 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const offerGone = offerError != null && isOfferGone(offerError) && !orderUnderway;
 
   if (!offer || offerGone) {
-    // Loading, including the automatic retries of a load that may pass. A
-    // load waiting for a connection (paused offline) has not got through.
+    // Loading, including the automatic retries of a load that may pass and a
+    // tap on Retry: a refetch with no offer cached clears the error (TanStack
+    // Query's `fetchState`), so the retry draws this same skeleton and its
+    // 300 ms reveal, never a spinner on the button. A load waiting for a
+    // connection (paused offline) has not got through.
     if (!offerGone && offerError == null && !offerLoadPaused) {
       return <SkeletonCheckoutScreen onClose={close} />;
     }
@@ -742,13 +749,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           </Button>
         ) : (
           <>
-            <Button
-              variant='primary'
-              size='md'
-              onPress={retryOffer}
-              loading={isFetchingOffer}
-              testID='checkout-retry'
-            >
+            <Button variant='primary' size='md' onPress={retryOffer} testID='checkout-retry'>
               {t('common.retry')}
             </Button>
             <Button variant='text' size='md' onPress={close}>

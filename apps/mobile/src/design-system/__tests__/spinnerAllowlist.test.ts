@@ -3,11 +3,22 @@
  * "No visible wait"): a wait is read ahead, answered at once, or shown as a
  * skeleton past 300 ms, never a spinner.
  *
- * The spinners left are a button's own feedback after a tap that moves money,
- * stock or an order, or sends a code, and the GPS waits. Each file and how
- * many it renders is listed here, so a new spinner anywhere else fails the
- * suite. Add one only with the reason beside its entry. When one goes, lower
- * its count or drop the entry.
+ * A spinner stays only as a button's own feedback after a tap that can fail
+ * and whose answer decides what the user sees next, or whose input must
+ * survive a failure. A wait that is local and negligible, or that an existing
+ * pattern already covers (a skeleton, an answer at once), has none. The
+ * categories, each named above its entries below:
+ * - moves money, stock or an order;
+ * - sends a code or changes a credential;
+ * - signs in or creates the account;
+ * - ends the session or the account;
+ * - hands the user their data;
+ * - sends what the user wrote or chose;
+ * - recovers the app's storage;
+ * - "use my location" (a GPS fix cannot be read ahead).
+ * Each file and how many it renders is listed here, so a new spinner anywhere
+ * else fails the suite. Add one only under a category, with its reason beside
+ * the entry. When one goes, lower its count or drop the entry.
  *
  * Two ways to draw one, counted apart:
  * - `<ActivityIndicator>` written out;
@@ -24,8 +35,9 @@ import ts from 'typescript';
 const SRC = join(__dirname, '..', '..');
 const RULE =
   '.claude/rules/performance.md "No visible wait": a wait is read ahead, answered at once, ' +
-  'or a skeleton past 300 ms. A spinner stays only on a tap that moves money, stock or an ' +
-  'order, or sends a code; add one here only with its reason.';
+  'or a skeleton past 300 ms. A spinner stays only on a tap that can fail and whose answer ' +
+  'decides the next screen, or whose input must survive a failure; add one here only under ' +
+  'a category, with its reason.';
 
 const ALLOWED: Readonly<Record<string, number>> = {
   // The primitives: BusyIndicator is the delayed background indicator itself;
@@ -50,14 +62,13 @@ const ALLOWED: Readonly<Record<string, number>> = {
   'features/search/components/LocationFilterModal/LocationFilterModal.tsx': 1,
 };
 
-/**
- * `loading` on a button (or Avatar / Card): pinned as found on 2026-11-06.
- * The entries under "Outside the rule" predate this check and are not in the
- * rule's list; each needs a reason or a way out of the spinner.
- */
+/** `loading` on a button (or Avatar / Card), by category. */
 const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   // Moves money, stock or an order.
   'features/driver/components/ConfirmCashSheet.tsx': 1, // cash collected
+  // "Report a problem" fails the delivery (`failDelivery`) and books the
+  // float's loss; the sheet stays open with the answers on a refusal.
+  'features/driver/components/ReportProblemSheet.tsx': 1,
   'features/orders/components/ConfirmPickupSection/ConfirmPickupSection.tsx': 1, // pick up
   'features/orders/components/OrderSupportSection.tsx': 1, // cancel the order
   'features/orders/components/PaymentStatusCard.tsx': 1, // open the payment page
@@ -69,19 +80,35 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   'features/auth/screens/VerifyEmailScreen.tsx': 2, // resend the code
   'features/auth/screens/VerifyPhoneScreen.tsx': 3, // send, verify, resend the code
   'features/profile/screens/SecurityScreen.tsx': 1, // change the password
-  // Outside the rule.
-  'components/StorageRecoveryBanner.tsx': 1, // retry the storage
+  // Signs in or creates the account: the answer picks the next screen (MFA,
+  // verify the email, locked, a field error, the app), and what was typed
+  // stays on the form after a failure.
   'features/auth/screens/LoginScreen.tsx': 1, // sign in (MorphingButton)
   'features/auth/screens/RegisterScreen.tsx': 1, // create the account
-  'features/driver/components/ReportProblemSheet.tsx': 1, // send a report
-  'features/loyalty/components/SocialPostLinkBox.tsx': 1, // submit the post link
-  'features/notifications/components/FavoriteBackSheet.tsx': 1, // "Yes, tell me"
+  // Ends the session or the account: the auth screens come only once the
+  // work is done. Sign out awaits POST /auth/logout and the Keychain clear
+  // before the flow state flips; delete awaits DELETE /auth/me, and a refused
+  // deletion leaves the user signed in.
+  'features/profile/screens/ProfileScreen.tsx': 1, // sign out
+  // Delete the account, and "export my data" (next category): two entries.
+  'features/profile/screens/PrivacyScreen.tsx': 2,
+  // Hands the user their data: "export my data" (PrivacyScreen, counted
+  // above) waits for the server's export, and its answer is the share sheet,
+  // or a message that it failed or is too large to share.
+  // Sends what the user wrote or chose: a refusal keeps it on screen to send
+  // again.
+  // Stars and tags (a review has no free text); the answer closes the sheet
+  // or says why not inline, and a review earns points.
   'features/orders/components/AfterPickupSheet.tsx': 1, // send the review
   'features/orders/components/ReviewModal.tsx': 1, // send the review
-  'features/orders/screens/CheckoutScreen.tsx': 1, // retry loading the offer
-  'features/orders/screens/ReportProblemScreen.tsx': 1, // send the report
-  'features/profile/screens/PrivacyScreen.tsx': 2, // export my data, delete the account
-  'features/profile/screens/ProfileScreen.tsx': 1, // sign out
+  'features/orders/screens/ReportProblemScreen.tsx': 1, // the problem report, its text and photo
+  'features/loyalty/components/SocialPostLinkBox.tsx': 1, // the post link, which earns points
+  // Recovers the app's storage: "Try again" awaits the keystore (read, maybe
+  // a key write), the store opens and the migration, which is not reliably
+  // under 300 ms, and the answer decides whether the app leaves recovery.
+  // "Reset saved data", once confirmed, empties the stores and does the same
+  // open. Each spins only for its own action.
+  'components/StorageRecoveryBanner.tsx': 2, // try again, reset saved data
 };
 
 const SPINNER = /<ActivityIndicator\b/gu;
