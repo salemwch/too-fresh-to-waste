@@ -6576,7 +6576,7 @@
       "title": "Impact environnemental",
       "subtitle": "Des aliments arrivés chez un client plutôt qu’à la poubelle",
       "foodRescued": "de nourriture sauvée",
-      "fromBags": "{count, plural, one {Issue de # panier retiré ou livré.} other {Issue de # paniers retirés ou livrés.}}",
+      "fromBags": "{count, plural, one {Issue de <b># panier</b> retiré ou livré.} other {Issue de <b># paniers</b> retirés ou livrés.}}",
       "meals": "Repas",
       "mealsEquivalent": "≈ {days} jours de repas pour une personne",
       "co2": "CO₂ évité",

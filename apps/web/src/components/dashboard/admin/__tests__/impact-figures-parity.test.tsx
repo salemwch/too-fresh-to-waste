@@ -146,7 +146,9 @@ describe('the card states', () => {
     expect(cardTile(card, copy.trees)).toBe('0.75');
     expect(within(card).getByText('≈ 131 km not driven')).toBeInTheDocument();
     expect(within(card).getByText('≈ 2.7 days of meals for one person')).toBeInTheDocument();
-    expect(within(card).getByText('From 3 bags picked up or delivered.')).toBeInTheDocument();
+    expect(card).toHaveTextContent('From 3 bags picked up or delivered.');
+    // The bag count is the emphasised part, in the light-ground green.
+    expect(within(card).getByText('3 bags')).toHaveClass('text-brand-green', 'dark:text-primary');
     expect(within(card).getByText('This week')).toBeInTheDocument();
     expect(card).toHaveTextContent('Customers paid TND 12.500 for food');
   });

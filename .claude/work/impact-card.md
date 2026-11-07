@@ -65,6 +65,11 @@ rebuild the card as concept A ("Impact ledger", owner pick 2026-11-07).
   two roundings for one figure.
 - 2026-11-07: minimatch GHSA-g3hv-75wg-m249 accepted with reasons in
   `docs/decisions/dependency-history.md` (no fix inside any major in use).
+- 2026-11-07 (corrects the dark-mode decision above): 2.08 is `#017C6E` on the
+  marketing teal ground; on the dashboard's dark card it measures 3.59, still
+  below AA text. Owner asked for the concept's green: tile labels, the bag count
+  and the Analytics link are now `text-brand-green dark:text-primary`, recorded
+  as a system rule in DESIGN.md §2.6.
 
 ## Open questions
 

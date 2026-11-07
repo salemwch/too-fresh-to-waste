@@ -23,6 +23,8 @@ interface WasteImpactBannerProps {
 }
 
 const TITLE_ID = 'waste-impact-title';
+/** DESIGN.md §2.6: `brand-green` on the light ground, the dark `primary` on the dark one. */
+const GREEN_TEXT = 'text-brand-green dark:text-primary';
 const SKELETON_TILES = [0, 1, 2, 3] as const;
 
 /**
@@ -82,7 +84,12 @@ export function WasteImpactBanner({
             <p className='mt-sm text-base text-muted-foreground'>{t('foodRescued')}</p>
             {impact && (
               <p className='mt-md text-sm text-foreground'>
-                {t('fromBags', { count: impact.totalBagsSaved })}
+                {t.rich('fromBags', {
+                  count: impact.totalBagsSaved,
+                  b: chunks => (
+                    <b className={`font-semibold tabular-nums ${GREEN_TEXT}`}>{chunks}</b>
+                  ),
+                })}
               </p>
             )}
           </div>
@@ -131,7 +138,7 @@ export function WasteImpactBanner({
           {analyticsHref && (
             <Link
               href={analyticsHref}
-              className='inline-flex items-center gap-xs font-semibold text-primary hover:underline'
+              className={`inline-flex items-center gap-xs font-semibold hover:underline ${GREEN_TEXT}`}
             >
               {t('seeAnalytics')}
               <ArrowRight className='size-4 rtl:rotate-180' aria-hidden='true' />
@@ -163,7 +170,7 @@ interface ImpactTileProps {
 function ImpactTile({ icon: Icon, label, value, unit, equivalent }: ImpactTileProps) {
   return (
     <div className='rounded-md border border-border p-md'>
-      <p className='flex items-center gap-sm text-sm font-semibold text-primary'>
+      <p className={`flex items-center gap-sm text-sm font-semibold ${GREEN_TEXT}`}>
         <Icon className='size-5 shrink-0' aria-hidden='true' />
         {label}
       </p>

@@ -6567,7 +6567,7 @@
       "title": "Environmental impact",
       "subtitle": "Food that reached a customer instead of the bin",
       "foodRescued": "of food rescued",
-      "fromBags": "{count, plural, one {From # bag picked up or delivered.} other {From # bags picked up or delivered.}}",
+      "fromBags": "{count, plural, one {From <b># bag</b> picked up or delivered.} other {From <b># bags</b> picked up or delivered.}}",
       "meals": "Meals",
       "mealsEquivalent": "≈ {days} days of meals for one person",
       "co2": "CO₂ avoided",
