@@ -5,9 +5,12 @@
  *
  * Both used to be read live from the offer, so a new photo changed past order
  * cards. Orders placed before the copy have neither field and still read the
- * live offer (`.claude/work/merchant-offer-shortcuts.md`, PR B). The
- * sustainability figures do not read the weight copy yet: that moved to the
- * historical sustainability PR with the other impact inputs.
+ * live offer (`.claude/work/merchant-offer-shortcuts.md`, PR B).
+ *
+ * The line also carries its environmental impact (`items.impact`), so the
+ * merchant's sustainability figures stay what they were when the order was
+ * placed whatever the offer becomes
+ * (`.claude/work/historical-sustainability-integrity.md`).
  *
  * Both reach the client: the customer's and the merchant's order list and
  * detail send them over HTTP (the order card's image reads
@@ -15,7 +18,8 @@
  *
  * Real: OrdersService.create (transaction, stock, order), OrdersController's
  * list and detail routes with RolesGuard, the response DTOs, the app's
- * validation pipe, filter and envelope. Stand-ins: the JWT guard (`x-test-user`), the rate limiters,
+ * validation pipe, filter and envelope, AnalyticsService's sustainability
+ * aggregation. Stand-ins: the JWT guard (`x-test-user`), the rate limiters,
  * the payment services, the event bus, notifications, caches and logging.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/orders/__tests__/order-item-offer-copy
@@ -27,6 +31,8 @@ import mongoose, { type Connection, type Model, Types } from 'mongoose';
 
 import { asUser, headerAuthGuard } from '../../../test/helpers/location-manager-points';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { AnalyticsService } from '../../analytics/services/analytics.service';
+import { itemImpactOf } from '../../analytics/utils/item-impact.util';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -45,18 +51,34 @@ import type { CreateOrderDto } from '../DTO/create-order.dto';
 import { PickupThrottlerGuard } from '../guards/pickup-throttler.guard';
 import { OrdersController } from '../order.controller';
 import { OrdersService } from '../order.service';
-import { OrderSchema, type OrderDocument } from '../schemas/order.schema';
+import { OrderSchema, OrderStatus, type OrderDocument } from '../schemas/order.schema';
 
 const HOUR = 3_600_000;
 const SLOT = { startTime: '17:00', endTime: '18:00' };
 
 type Json = Record<string, unknown>;
 
+interface Figures {
+  foodSaved: number;
+  carbonReduced: number;
+  waterSaved: number;
+  totalOrders: number;
+}
+
+interface PrivateMetrics {
+  calculateSustainabilityMetrics: (f: {
+    dateRange: { startDate: Date; endDate: Date };
+    establishmentIds: string[];
+    granularity: { period: string };
+  }) => Promise<Figures>;
+}
+
 describe('an order line keeps the offer image and weight it was placed with (real MongoDB)', () => {
   let connection: Connection;
   let orderModel: Model<OrderDocument>;
   let offerModel: Model<OfferDocument>;
   let orders: OrdersService;
+  let analytics: PrivateMetrics;
   const noop = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
 
   beforeAll(async () => {
@@ -92,6 +114,14 @@ describe('an order line keeps the offer image and weight it was placed with (rea
       notifyMerchantNewOrder: jest.fn().mockResolvedValue(undefined),
       schedulePickupReminder: jest.fn().mockResolvedValue(undefined),
     });
+    const service = Object.create(AnalyticsService.prototype) as AnalyticsService;
+    Object.assign(service, {
+      orderModel,
+      cacheEnabled: false,
+      logger: noop(),
+      eventEmitter: { emit: jest.fn() },
+    });
+    analytics = service as unknown as PrivateMetrics;
   }, 60_000);
 
   afterAll(async () => {
@@ -296,6 +326,59 @@ describe('an order line keeps the offer image and weight it was placed with (rea
         offerImage: 'https://img.test/copied.jpg',
         estimatedWeight: '1.5 kg',
       });
+    });
+  });
+
+  describe('the impact is fixed when the order is placed', () => {
+    const MEAT_BAG = {
+      title: 'Panier boucherie',
+      description: 'Viandes du jour, environ 2 kg.',
+      type: 'surprise_bag',
+      categories: ['Meat'],
+    };
+
+    const figuresOf = async (establishmentId: Types.ObjectId): Promise<Figures> => {
+      const result = await analytics.calculateSustainabilityMetrics.call(analytics, {
+        dateRange: {
+          startDate: new Date(Date.now() - 24 * HOUR),
+          endDate: new Date(Date.now() + 24 * HOUR),
+        },
+        establishmentIds: [establishmentId.toHexString()],
+        granularity: { period: 'day' },
+      });
+      expect(result.totalOrders).toBe(1);
+      return result;
+    };
+
+    it('the line stores the order-time impact of the offer', async () => {
+      const where = await shop();
+      const order = await place(await bag(where, MEAT_BAG), where);
+
+      expect((await storedItem(order._id))['impact']).toEqual(itemImpactOf(MEAT_BAG));
+      expect(itemImpactOf(MEAT_BAG)).toMatchObject({ kgPerUnit: 2, weightSource: 'description' });
+    });
+
+    it('editing the offer afterwards leaves kg, CO2 and water as they were', async () => {
+      const where = await shop();
+      const offerId = await bag(where, MEAT_BAG);
+      const order = await place(offerId, where);
+      await orderModel.collection.updateOne({ _id: order._id } as never, {
+        $set: { status: OrderStatus.PICKED_UP, paymentStatus: 'paid' },
+      });
+      const before = await figuresOf(where);
+
+      await offerModel.collection.updateOne({ _id: offerId } as never, {
+        $set: {
+          title: 'Panier 10 kg',
+          description: 'Fruits, environ 8 kg.',
+          estimatedWeight: '9 kg',
+          type: 'meal_deal',
+          categories: ['Fruit'],
+        },
+      });
+
+      expect(before.foodSaved).toBeCloseTo(2, 2);
+      expect(await figuresOf(where)).toEqual(before);
     });
   });
 });

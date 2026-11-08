@@ -109,43 +109,8 @@ export const SUSTAINABILITY_FACTORS = {
   energySavings: 4.2,
 } as const;
 
-// Weight estimation rules for offers without explicit weight data
+// Reading a weight the merchant wrote in an offer's text
 export const WEIGHT_ESTIMATION_RULES = {
-  // Base weight estimation from categories
-  getCategoryWeight: (categories: string[]): number => {
-    if (categories.length === 0) {
-      return FOOD_IMPACT_COEFFICIENTS.default.avgWeight;
-    }
-
-    let totalWeight = 0;
-    let matchedCategories = 0;
-
-    for (const category of categories) {
-      const normalizedCategory = category.toLowerCase().trim();
-
-      // Find matching coefficient category
-      for (const [key, value] of Object.entries(FOOD_IMPACT_COEFFICIENTS)) {
-        if (key === 'default') {
-          continue;
-        }
-
-        if (
-          normalizedCategory.includes(key) ||
-          normalizedCategory.includes(key.slice(0, -1)) || // Handle plurals
-          key.includes(normalizedCategory)
-        ) {
-          totalWeight += value.avgWeight;
-          matchedCategories++;
-          break;
-        }
-      }
-    }
-
-    return matchedCategories > 0
-      ? totalWeight / matchedCategories
-      : FOOD_IMPACT_COEFFICIENTS.default.avgWeight;
-  },
-
   // Parse weight from description or estimated weight field
   parseWeightFromText: (text: string): number | null => {
     if (!text) {
@@ -195,14 +160,21 @@ export const BAG_IMPACT = {
   mealsPerPersonPerDay: 3,
 } as const;
 
+/**
+ * The rules `itemImpactOf` applies (analytics/utils/item-impact.util.ts),
+ * stored on every order line's `items.impact`. Raise it with any change to
+ * those rules or to the coefficients above: lines already stored keep the
+ * figures they were written with unless a migration deliberately restates them.
+ */
+export const IMPACT_METHOD_VERSION = 1;
+
 // Cache TTL for sustainability calculations (5 minutes)
 export const SUSTAINABILITY_CACHE_TTL = 5 * 60 * 1000;
 
 /**
  * A weight written in an offer's text, read by
- * `WEIGHT_ESTIMATION_RULES.parseWeightFromText` and, through its `source`, by
- * the sustainability aggregation (`$regexFind`, MongoDB's PCRE, option `i`):
- * one pattern, valid in both. No `g` flag, so `exec` keeps no state.
+ * `WEIGHT_ESTIMATION_RULES.parseWeightFromText` when an order line's impact is
+ * captured (`itemImpactOf`). No `g` flag, so `exec` keeps no state.
  *
  * Captures: 1 an optional pack count ("6 x" in "6 x 80 g"), 2 the figure, `.`
  * `,` or `٫` as the decimal mark ("1,5"), 3 the unit. Digits may be ASCII or

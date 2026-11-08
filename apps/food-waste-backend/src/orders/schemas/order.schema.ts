@@ -5,8 +5,13 @@ import {
   PICKUP_CODE_PATTERN,
 } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Query, Types } from 'mongoose';
+import { Document, Query, Schema as MongooseSchema, Types } from 'mongoose';
 
+import {
+  IMPACT_BASES,
+  IMPACT_WEIGHT_SOURCES,
+  type ItemImpact,
+} from '../../analytics/utils/item-impact.util';
 import { applySoftDeleteFilter } from '../../common/utils/soft-delete-aggregate.util';
 import { pickupSlotInstant } from '../utils/pickup-time.util';
 
@@ -68,12 +73,33 @@ export interface OrderItem {
   offerImage?: string;
   /**
    * The offer's estimated weight when the order was placed, '' when it had
-   * none, absent for an order placed before the copy. Nothing reads it yet:
-   * the sustainability figures still read the live offer until
-   * `.claude/work/historical-sustainability-integrity.md` lands.
+   * none, absent for an order placed before the copy. Display, and an input
+   * of the impact backfill.
    */
   estimatedWeight?: string;
+  /**
+   * The environmental impact inputs fixed when the order was placed
+   * (`itemImpactOf`); the sustainability figures read only these. Absent on a
+   * line written before the capture and not yet backfilled.
+   */
+  impact?: ItemImpact;
 }
+
+/** `items.impact`: every field typed explicitly, no `_id`, never defaulted as a whole. */
+const ItemImpactSchema = new MongooseSchema<ItemImpact>(
+  {
+    methodVersion: { type: Number, required: true },
+    kgPerUnit: { type: Number, required: true, min: 0 },
+    weightSource: { type: String, required: true, enum: IMPACT_WEIGHT_SOURCES },
+    offerType: { type: String, default: '' },
+    category: { type: String, default: '' },
+    multiplier: { type: Number, required: true, min: 0 },
+    carbonPerKg: { type: Number, required: true, min: 0 },
+    waterPerKg: { type: Number, required: true, min: 0 },
+    basis: { type: String, required: true, enum: IMPACT_BASES },
+  },
+  { _id: false },
+);
 
 export interface PickupDetails {
   timeSlot: {
@@ -136,6 +162,7 @@ export class Order {
         // so a missing field still means "placed before the copy".
         offerImage: { type: String },
         estimatedWeight: { type: String },
+        impact: { type: ItemImpactSchema },
       },
     ],
   })

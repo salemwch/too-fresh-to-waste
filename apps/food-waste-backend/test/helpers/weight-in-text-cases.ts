@@ -1,9 +1,8 @@
 /**
  * What merchants write in an offer's title or description, and the kg per
- * bag it names (`null`: no weight, a count or no unit). One table for both
- * readers of `WEIGHT_IN_TEXT`: the aggregation
- * (`sustainability-weight-source.integration.spec.ts`) and
- * `WEIGHT_ESTIMATION_RULES.parseWeightFromText` (`weight-in-text.spec.ts`).
+ * bag it names (`null`: no weight, a count or no unit). Held by
+ * `WEIGHT_ESTIMATION_RULES.parseWeightFromText` (`weight-in-text.spec.ts`) and
+ * by `itemImpactOf`, which reads a weight through it (`item-impact.util.spec.ts`).
  */
 export const WEIGHT_IN_TEXT_CASES: readonly (readonly [string, string, number | null])[] = [
   ['a count before a word starting with "g"', 'Panier de 12 galettes', null],
@@ -38,4 +37,7 @@ export const WEIGHT_IN_TEXT_CASES: readonly (readonly [string, string, number | 
   ['a full stop after the unit', 'Viennoiseries, environ 750 g.', 0.75],
   ['a closing bracket after the unit', 'Panier (1 kg)', 1],
   ['upper case', 'PANIER 1.5 KG', 1.5],
+  // French typography puts a no-break space between a figure and its unit.
+  ['a no-break space before the unit', 'Panier 2\u00a0kg', 2],
+  ['a narrow no-break space before the unit', 'Panier 1,5\u202fkg', 1.5],
 ];

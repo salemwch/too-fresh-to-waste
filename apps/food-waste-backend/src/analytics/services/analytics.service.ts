@@ -23,10 +23,7 @@ import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { Payment, PaymentDocument, PaymentStatus } from '../../payments/schemas/payment.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import {
-  FOOD_IMPACT_COEFFICIENTS,
-  OFFER_TYPE_MULTIPLIERS,
   SUSTAINABILITY_FACTORS,
-  WEIGHT_ESTIMATION_RULES,
   CALCULATION_THRESHOLDS,
   SUSTAINABILITY_CACHE_TTL,
 } from '../constants/sustainability.constants';
@@ -51,7 +48,7 @@ import { resolveEstablishmentScope } from '../../establishments/utils/establishm
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { AnalyticsCache, AnalyticsCacheDocument } from '../schemas/analytics-cache.schema';
 import { AnalyticsUtil } from '../utils/analytics.util';
-import { weightInTextKg } from '../utils/weight-in-text.expression';
+import { itemImpactOf } from '../utils/item-impact.util';
 
 import { appError } from '../../common/errors';
 interface TotalUsersAggregationResult {
@@ -101,7 +98,14 @@ interface SustainabilityAggregationResult {
   totalWaterSaved: number;
   totalPackagingSaved: number;
   totalEnergySaved: number;
+  linesWithoutImpact: number;
 }
+
+/**
+ * How a line with no `items.impact` is counted: an offer with no weight, type
+ * or category. Derived from the one calculation so it cannot drift from it.
+ */
+const LINE_WITHOUT_IMPACT = itemImpactOf({});
 
 interface CacheCategoryAggregationResult {
   _id: string | null;
@@ -140,7 +144,6 @@ export class AnalyticsService {
   ) {
     this.cacheEnabled = this.configService.get<boolean>('ANALYTICS_CACHE_ENABLED', true);
     void this._convertAggregationToInterface;
-    void this._estimateWeightWithRules;
   }
 
   // ==================== Authorization Scoping ====================
@@ -758,7 +761,7 @@ export class AnalyticsService {
         }
       }
 
-      // Create aggregation pipeline for completed orders with offers data
+      // Fulfilled, paid orders in the filters' range and shops
       const matchPipeline = AnalyticsUtil.createMatchPipeline(filters);
 
       // Build comprehensive aggregation pipeline
@@ -770,347 +773,34 @@ export class AnalyticsService {
             paymentStatus: 'paid',
           },
         },
-        // Unwind order items to process each item separately
+        // Each line counted from the impact fixed when the order was placed
+        // (`items.impact`, `itemImpactOf`): never re-read from the live offer,
+        // so editing an offer does not restate a past order. A line with no
+        // impact (written by the previous version during a deploy or a
+        // rollback, after the backfill ran) counts as an offer with no weight,
+        // type or category, and is counted in `linesWithoutImpact`.
         { $unwind: '$items' },
-        // Lookup offer details for each item
-        {
-          $lookup: {
-            from: 'offers',
-            localField: 'items.offerId',
-            foreignField: '_id',
-            as: 'offerDetails',
-            pipeline: [
-              {
-                $project: {
-                  categories: 1,
-                  type: 1,
-                  estimatedWeight: 1,
-                  description: 1,
-                  title: 1,
-                },
-              },
-            ],
-          },
-        },
-        { $unwind: { path: '$offerDetails', preserveNullAndEmptyArrays: true } },
-        // Project calculated fields for sustainability metrics
         {
           $project: {
             orderId: '$_id',
-            quantity: '$items.quantity',
-            totalPrice: '$items.totalPrice',
-            originalPrice: '$items.originalPrice',
-            discountAmount: '$items.discountAmount',
-            categories: { $ifNull: ['$offerDetails.categories', []] },
-            offerType: { $ifNull: ['$offerDetails.type', 'specific_items'] },
-            estimatedWeight: { $ifNull: ['$offerDetails.estimatedWeight', ''] },
-            description: { $ifNull: ['$offerDetails.description', ''] },
-            title: { $ifNull: ['$offerDetails.title', ''] },
-            createdAt: 1,
-          },
-        },
-        // Add calculated sustainability fields with enhanced weight estimation
-        {
-          $addFields: {
-            // The weight of one unit and where it came from: `{ kg, stated }`.
-            // `stated` is a figure the merchant wrote (weight field,
-            // description, title) and kept by the sanity range; otherwise
-            // the category estimate. Only an estimate takes the type
-            // multiplier below.
-            itemWeight: {
-              $let: {
-                vars: {
-                  // Get category-based weight estimation
-                  categoryWeight: {
-                    $cond: {
-                      if: { $gt: [{ $size: '$categories' }, 0] },
-                      then: {
-                        $switch: {
-                          branches: [
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /meat|beef|pork|chicken|lamb/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.meat.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /fish|seafood|salmon|tuna/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.fish.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /dairy|milk|cheese|yogurt/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.dairy.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /egg/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.eggs.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /bread|bakery/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.bread.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /rice|grain|cereal/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.rice.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /pasta/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.pasta.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /vegetable|salad|greens/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.vegetables.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /fruit|apple|banana|orange/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.fruits.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /prepared|meal|dinner|lunch/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.prepared_meals.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /dessert|cake|pastry|sweet/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.desserts.avgWeight,
-                            },
-                            {
-                              case: {
-                                $regexMatch: {
-                                  input: { $arrayElemAt: ['$categories', 0] },
-                                  regex: /beverage|drink|coffee|tea|juice/i,
-                                },
-                              },
-                              then: FOOD_IMPACT_COEFFICIENTS.beverages.avgWeight,
-                            },
-                          ],
-                          default: FOOD_IMPACT_COEFFICIENTS.default.avgWeight,
-                        },
-                      },
-                      else: FOOD_IMPACT_COEFFICIENTS.default.avgWeight,
-                    },
-                  },
-                },
-                in: {
-                  // Priority order: estimatedWeight > description > title > category
-                  $let: {
-                    vars: {
-                      weightFromEstimated: weightInTextKg('$estimatedWeight'),
-                      weightFromDescription: weightInTextKg('$description'),
-                      weightFromTitle: weightInTextKg('$title'),
-                    },
-                    in: {
-                      // The first figure written down, kept only inside the
-                      // sanity range; otherwise the category estimate.
-                      $let: {
-                        vars: {
-                          statedWeight: {
-                            $cond: {
-                              if: { $ne: ['$$weightFromEstimated', null] },
-                              then: '$$weightFromEstimated',
-                              else: {
-                                $cond: {
-                                  if: { $ne: ['$$weightFromDescription', null] },
-                                  then: '$$weightFromDescription',
-                                  else: '$$weightFromTitle',
-                                },
-                              },
-                            },
-                          },
-                        },
-                        in: {
-                          // No figure (null) fails the range test by itself:
-                          // MongoDB orders null below every number.
-                          $cond: {
-                            if: {
-                              $and: [
-                                {
-                                  $gte: [
-                                    '$$statedWeight',
-                                    CALCULATION_THRESHOLDS.minReasonableWeightPerItem,
-                                  ],
-                                },
-                                {
-                                  $lte: [
-                                    '$$statedWeight',
-                                    CALCULATION_THRESHOLDS.maxReasonableWeightPerItem,
-                                  ],
-                                },
-                              ],
-                            },
-                            then: { kg: '$$statedWeight', stated: true },
-                            else: { kg: '$$categoryWeight', stated: false },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        // The type multiplier turns a category's one-item estimate into a bag.
-        // A stated weight is already the weight of one unit (one bag), so it
-        // is never multiplied: 1.5 kg x 2 bags is 3 kg.
-        {
-          $addFields: {
-            offerMultiplier: {
-              $cond: {
-                if: '$itemWeight.stated',
-                then: 1,
-                else: {
-                  $switch: {
-                    branches: [
-                      {
-                        case: { $eq: ['$offerType', 'surprise_bag'] },
-                        then: OFFER_TYPE_MULTIPLIERS.surprise_bag,
-                      },
-                      {
-                        case: { $eq: ['$offerType', 'meal_deal'] },
-                        then: OFFER_TYPE_MULTIPLIERS.meal_deal,
-                      },
-                      {
-                        case: { $eq: ['$offerType', 'specific_items'] },
-                        then: OFFER_TYPE_MULTIPLIERS.specific_items,
-                      },
-                    ],
-                    default: OFFER_TYPE_MULTIPLIERS.specific_items,
-                  },
-                },
-              },
-            },
-          },
-        },
-        // Calculate final metrics
-        {
-          $addFields: {
+            noImpact: { $eq: [{ $ifNull: ['$items.impact', null] }, null] },
             totalWeight: {
-              $multiply: ['$itemWeight.kg', '$quantity', '$offerMultiplier'],
+              $multiply: [
+                { $ifNull: ['$items.impact.kgPerUnit', LINE_WITHOUT_IMPACT.kgPerUnit] },
+                '$items.quantity',
+                { $ifNull: ['$items.impact.multiplier', LINE_WITHOUT_IMPACT.multiplier] },
+              ],
             },
-            // Get impact coefficients based on primary category
-            impactCoefficients: {
-              $let: {
-                vars: {
-                  primaryCategory: { $arrayElemAt: ['$categories', 0] },
-                },
-                in: {
-                  $switch: {
-                    branches: [
-                      {
-                        case: {
-                          $regexMatch: {
-                            input: '$$primaryCategory',
-                            regex: /meat|beef|pork|chicken|lamb/i,
-                          },
-                        },
-                        then: {
-                          carbon: FOOD_IMPACT_COEFFICIENTS.meat.carbonFootprint,
-                          water: FOOD_IMPACT_COEFFICIENTS.meat.waterFootprint,
-                        },
-                      },
-                      {
-                        case: {
-                          $regexMatch: { input: '$$primaryCategory', regex: /fish|seafood/i },
-                        },
-                        then: {
-                          carbon: FOOD_IMPACT_COEFFICIENTS.fish.carbonFootprint,
-                          water: FOOD_IMPACT_COEFFICIENTS.fish.waterFootprint,
-                        },
-                      },
-                      {
-                        case: {
-                          $regexMatch: { input: '$$primaryCategory', regex: /dairy|milk|cheese/i },
-                        },
-                        then: {
-                          carbon: FOOD_IMPACT_COEFFICIENTS.dairy.carbonFootprint,
-                          water: FOOD_IMPACT_COEFFICIENTS.dairy.waterFootprint,
-                        },
-                      },
-                      {
-                        case: {
-                          $regexMatch: { input: '$$primaryCategory', regex: /vegetable|salad/i },
-                        },
-                        then: {
-                          carbon: FOOD_IMPACT_COEFFICIENTS.vegetables.carbonFootprint,
-                          water: FOOD_IMPACT_COEFFICIENTS.vegetables.waterFootprint,
-                        },
-                      },
-                      {
-                        case: { $regexMatch: { input: '$$primaryCategory', regex: /fruit/i } },
-                        then: {
-                          carbon: FOOD_IMPACT_COEFFICIENTS.fruits.carbonFootprint,
-                          water: FOOD_IMPACT_COEFFICIENTS.fruits.waterFootprint,
-                        },
-                      },
-                    ],
-                    default: {
-                      carbon: FOOD_IMPACT_COEFFICIENTS.default.carbonFootprint,
-                      water: FOOD_IMPACT_COEFFICIENTS.default.waterFootprint,
-                    },
-                  },
-                },
-              },
+            carbonPerKg: {
+              $ifNull: ['$items.impact.carbonPerKg', LINE_WITHOUT_IMPACT.carbonPerKg],
             },
+            waterPerKg: { $ifNull: ['$items.impact.waterPerKg', LINE_WITHOUT_IMPACT.waterPerKg] },
           },
         },
-        // Calculate individual environmental impacts
         {
           $addFields: {
-            carbonImpact: { $multiply: ['$totalWeight', '$impactCoefficients.carbon'] },
-            waterImpact: { $multiply: ['$totalWeight', '$impactCoefficients.water'] },
+            carbonImpact: { $multiply: ['$totalWeight', '$carbonPerKg'] },
+            waterImpact: { $multiply: ['$totalWeight', '$waterPerKg'] },
             packagingImpact: {
               $multiply: ['$totalWeight', SUSTAINABILITY_FACTORS.packagingReduction],
             },
@@ -1126,6 +816,7 @@ export class AnalyticsService {
             waterImpact: { $sum: '$waterImpact' },
             packagingImpact: { $sum: '$packagingImpact' },
             energyImpact: { $sum: '$energyImpact' },
+            linesWithoutImpact: { $sum: { $cond: ['$noImpact', 1, 0] } },
           },
         },
         // Final aggregation
@@ -1138,6 +829,7 @@ export class AnalyticsService {
             totalWaterSaved: { $sum: '$waterImpact' },
             totalPackagingSaved: { $sum: '$packagingImpact' },
             totalEnergySaved: { $sum: '$energyImpact' },
+            linesWithoutImpact: { $sum: '$linesWithoutImpact' },
           },
         },
       ];
@@ -1148,6 +840,15 @@ export class AnalyticsService {
 
       // Process results with fallbacks and threshold validation
       const totalOrders = result?.totalOrders ?? 0;
+      const linesWithoutImpact = result?.linesWithoutImpact ?? 0;
+      if (linesWithoutImpact > 0) {
+        // Expected only for orders the previous version wrote during a deploy
+        // or a rollback, until the backfill is registered again under a new
+        // id. Anything else means a write path skips itemImpactOf.
+        this.logger.warn(
+          `Sustainability: ${linesWithoutImpact} order line(s) without a captured impact counted with the default estimate`,
+        );
+      }
 
       // Apply minimum calculation thresholds
       if (totalOrders < CALCULATION_THRESHOLDS.minOrdersForCalculation) {
@@ -1248,36 +949,9 @@ export class AnalyticsService {
       granularity: filters.granularity,
     };
 
-    return this.generateCacheKey('sustainability_metrics', cacheData);
-  }
-
-  /**
-   * Helper method that utilizes WEIGHT_ESTIMATION_RULES for server-side weight estimation
-   * Used for validation and debugging purposes
-   */
-  private _estimateWeightWithRules(
-    estimatedWeight: string,
-    description: string,
-    title: string,
-    categories: string[],
-  ): number {
-    // Try parsing from estimatedWeight field first
-    let weight = WEIGHT_ESTIMATION_RULES.parseWeightFromText(estimatedWeight);
-
-    weight ??= WEIGHT_ESTIMATION_RULES.parseWeightFromText(description);
-    weight ??= WEIGHT_ESTIMATION_RULES.parseWeightFromText(title);
-    weight ??= WEIGHT_ESTIMATION_RULES.getCategoryWeight(categories);
-
-    // Apply threshold validation
-    if (
-      weight < CALCULATION_THRESHOLDS.minReasonableWeightPerItem ||
-      weight > CALCULATION_THRESHOLDS.maxReasonableWeightPerItem
-    ) {
-      // Return category-based weight if parsed weight is unreasonable
-      return WEIGHT_ESTIMATION_RULES.getCategoryWeight(categories);
-    }
-
-    return weight;
+    // Named apart from the figures the live-offer pipeline cached, so the
+    // two versions never serve each other's results during a deploy.
+    return this.generateCacheKey('sustainability_metrics:stored_impact', cacheData);
   }
 
   private serializeForCache(data: unknown): Record<string, unknown> {
