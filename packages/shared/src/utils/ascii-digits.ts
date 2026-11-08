@@ -13,11 +13,12 @@ export const ARABIC_DIGIT_PAIRS: ReadonlyArray<readonly [string, string]> = Obje
 /** Decimal marks read as `.`: the comma (French) and the Arabic `٫` (U+066B). */
 export const DECIMAL_MARKS: readonly string[] = Object.freeze([',', '٫']);
 
-const ASCII_OF: ReadonlyMap<string, string> = new Map(ARABIC_DIGIT_PAIRS);
-
 /** Arabic-Indic digits to ASCII; everything else kept. */
 export function toAsciiDigits(text: string): string {
-  return text.replace(/[٠-٩۰-۹]/gu, ch => ASCII_OF.get(ch) ?? ch);
+  return text.replace(/[٠-٩۰-۹]/gu, ch => {
+    const code = ch.charCodeAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
 }
 
 /**
