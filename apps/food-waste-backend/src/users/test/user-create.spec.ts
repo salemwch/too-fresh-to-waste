@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import * as argon2 from 'argon2';
+import { mongo } from 'mongoose';
 
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -15,6 +16,7 @@ import { UsersService } from '../user.service';
 import type { CreateUserDto } from '../DTO/create-user.dto';
 import type { UserDocument } from '../schemas/user.schema';
 import type { TestingModule } from '@nestjs/testing';
+import type { ClientSession } from 'mongoose';
 
 import { appError } from '../../common/errors';
 import { maskEmail } from '../../common/utils/mask-email';
@@ -498,6 +500,54 @@ describe('UsersService - create method', () => {
         `User creation failed for email: ${maskEmail(createUserDto.email)}`,
         expect.any(String),
       );
+    });
+
+    describe('inside a caller transaction (merchant sign-up)', () => {
+      const session = { id: 'merchant-signup-session' } as unknown as ClientSession;
+      const writeConflict = (): Error =>
+        new mongo.MongoServerError({
+          message: 'WriteConflict',
+          code: 112,
+          errorLabels: ['TransientTransactionError'],
+        });
+
+      beforeEach(() => {
+        // A query read in the session: findOne(...).session(session).
+        mockUserModel.findOne.mockImplementation(() => ({
+          session: jest.fn().mockResolvedValue(null),
+        }));
+      });
+
+      it('saves the user in the caller session', async () => {
+        const save = jest.fn().mockResolvedValue({ email: mockValidCreateUserDto.email });
+        mockUserModel.mockImplementationOnce(() => ({ save }));
+
+        await service.create({ ...mockValidCreateUserDto }, undefined, session);
+
+        expect(save).toHaveBeenCalledWith({ session });
+      });
+
+      it('hands a write conflict back as is, so withTransaction can retry it', async () => {
+        const conflict = writeConflict();
+        mockUserModel.mockImplementationOnce(() => ({
+          save: jest.fn().mockRejectedValue(conflict),
+        }));
+
+        await expect(
+          service.create({ ...mockValidCreateUserDto }, undefined, session),
+        ).rejects.toBe(conflict);
+      });
+
+      it('still translates a write conflict when there is no caller session', async () => {
+        mockUserModel.findOne.mockResolvedValue(null);
+        mockUserModel.mockImplementationOnce(() => ({
+          save: jest.fn().mockRejectedValue(writeConflict()),
+        }));
+
+        await expect(service.create({ ...mockValidCreateUserDto })).rejects.toThrow(
+          new BadRequestException(appError('ACCOUNT_CREATE_FAILED')),
+        );
+      });
     });
 
     it('should_RethrowValidationErrors_When_ConflictExceptionOccurs', async () => {

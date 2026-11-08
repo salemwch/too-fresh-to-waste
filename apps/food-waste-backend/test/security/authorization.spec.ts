@@ -50,6 +50,9 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'POST /auth/refresh': 'Rotates tokens; authenticated by the refresh cookie, not JwtAuthGuard.',
   'POST /auth/logout': 'Must succeed even with an expired access token.',
   'POST /auth/google': 'OAuth callback; authenticated by the provider assertion.',
+  'GET /auth/google/nonce': 'Pre-session: the nonce Sign In With Google signs. Throttled.',
+  'POST /auth/google/merchant-signup':
+    'Merchant account creation; authenticated by the Google assertion and its nonce. Throttled.',
   'POST /auth/mfa/verify': 'Second factor — the session does not exist yet.',
   'POST /auth/forgot-password': 'Pre-session by definition. Throttled.',
   'POST /auth/reset-password': 'Authenticated by the emailed token. Throttled.',
@@ -100,6 +103,7 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'POST /geolocation/reverse-geocode': 'Proxies the geocoding provider.',
   'GET /geolocation/location/autocomplete': 'Address autocomplete during signup.',
   'GET /geolocation/location/details': 'Address details during signup.',
+  'GET /geolocation/place-phone': 'The listing phone during merchant signup. Throttled.',
 
   // — Provider callbacks ————————————————————————————————————
   // Konnect calls these server-to-server; there is no session to present and
