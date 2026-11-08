@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -88,7 +88,54 @@ impact inputs on each order line when the order is created, and read only those.
 - Data: forward-only. If the backfill must be undone, a new migration unsets
   `items.impact` where `basis: 'current_offer'`; order-time lines are kept.
 
+## Tasks & Acceptance
+
+- [x] `itemImpactOf` (`analytics/utils/item-impact.util.ts`),
+      `IMPACT_METHOD_VERSION = 1` in the constants; unit table over every
+      OfferType x source x range (`item-impact.util.spec.ts`, incl.
+      `WEIGHT_IN_TEXT_CASES`).
+- [x] `items.impact` sub-schema (`order.schema.ts`, explicit types,
+      `_id: false`).
+- [x] Written at creation (`OrdersService.validateAndBuildOrderItems`, the only
+      order write path; projection adds `description type categories`).
+- [x] Pipeline reads only `items.impact`; no offer `$lookup`; a line without
+      impact counts as `itemImpactOf({})` and is logged
+      (`sustainability-stored-impact.integration.spec.ts`).
+- [x] Offer edited after the order: kg, CO2, water unchanged
+      (`order-item-offer-copy.integration.spec.ts`, real
+      `OrdersService.create`).
+- [x] Migration `20261108-01-backfill-order-item-impact` + registry; replica-set
+      spec: fills only missing lines, rerun writes nothing, interrupted + rerun
+      equals a clean run past one batch, `updatedAt` kept.
+- [x] Owner: `db:migrate:status` against production (read-only), 2026-11-08:
+      host `toofreshtowaste.puzhwhb.mongodb.net/toofreshtowaste` (Atlas), would
+      run only `20261108-01-backfill-order-item-impact`, 0 indexes, ready.
+- [ ] Next release: register the same backfill under a new id to catch lines
+      written by the old version during this deploy.
+
 ## Decisions
+
+- 2026-11-08: the two category tables of the old pipeline (12 groups for the
+  weight estimate, 5 narrower ones for carbon/water) are ported as they were,
+  not unified, so no figure moves on capture. Unifying them is a methodology
+  change: a new `methodVersion`, owner's call.
+- 2026-11-08: `category` stores the offer's first category as written (the
+  input), not the matched coefficient key; the coefficients themselves are
+  stored beside it.
+- 2026-11-08: a line with no impact counts as `itemImpactOf({})` (0.4 kg, one
+  item, default footprint), derived from the one calculation, never from the
+  live offer. Rejected: falling back to the old live read (keeps the drift this
+  PR removes).
+- 2026-11-08: `weightInTextKg` (the aggregation's copy of the text parse) and
+  the dead `_estimateWeightWithRules` are deleted: nothing reads offer text in
+  an aggregation any more.
+  `.claude/work/patches/sustainability-weight-copy-read/` removed: superseded by
+  `items.impact`, its three tests are cases in the order-copy and stored-impact
+  specs.
+- 2026-11-08: backfilled lines keep the calculation's coefficients and
+  multiplier but are marked `weightSource: 'legacy_estimate'`,
+  `basis: 'current_offer'` (as planned); how the weight was read is not kept for
+  them.
 
 ## Open questions
 
@@ -105,3 +152,35 @@ impact inputs on each order line when the order is created, and read only those.
   past order of an offer with a parsed weight shows less (÷2.5 surprise bag,
   ÷1.8 meal deal). That is the authorized correction, not drift; the backfill
   here records it per line.
+- 2026-11-08, review wave (four lenses, one fix pass):
+  - Text read with a no-break space ("2 kg", French typography) now counts as
+    stated. MongoDB's `\s` did not match it, JavaScript's does; the JS reading
+    is the one `parseWeightFromText` always had and is the correct one, so it
+    stays, pinned in `WEIGHT_IN_TEXT_CASES`. Backfilled lines with such text
+    move from estimate x multiplier to the stated weight. Rejected: narrowing
+    `\s` to ASCII for strict parity (keeps a misreading).
+  - "No figure moves" is only true on capture. The backfill also moves lines
+    whose offer was edited (the order-time title / weight copy now wins) or
+    deleted (the order's title is read), as "Recovering original offer data"
+    intended.
+  - The plan's "all fields optional" is the subdocument: `items.impact` itself
+    is optional; inside it the calculation's fields are `required`, since only
+    `itemImpactOf` writes it.
+  - Backfill reads `impact: null` as missing, and an offer id that is not an
+    ObjectId as a gone offer. Its write guard is
+    `items.N.impact: { $not: { $type: 'object' } }`, not `null`: a null match on
+    a positional path also matches through the array, which replaced an impact
+    written between the read and the write (caught by the new spec case).
+  - Sustainability cache key renamed (`sustainability_metrics:stored_impact`) so
+    the old and new versions never serve each other's cached figures.
+  - `WEIGHT_ESTIMATION_RULES.getCategoryWeight` deleted (its only caller was the
+    dead `_estimateWeightWithRules`). The unknown-type multiplier is
+    `OFFER_TYPE_MULTIPLIERS.specific_items`, not a literal 1. The
+    `OFFER_WEIGHT_KG` / `formatOfferWeight` "form range counts as stated"
+    contract moved to `item-impact.util.spec.ts`.
+  - The "Resolved in PR B" open question's mention of
+    `utils/weight-in-text.expression.ts` is superseded: that file is deleted, no
+    aggregation reads offer text.
+  - Not changed, by construction: partial or non-numeric `items.impact`
+    (schema-required, written only by `itemImpactOf`), non-string offer text
+    (schema `String`), `parcels_bag` estimate at x1 (same as before).

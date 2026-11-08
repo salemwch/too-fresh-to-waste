@@ -2,8 +2,8 @@ import { WEIGHT_ESTIMATION_RULES } from '../../constants/sustainability.constant
 import { WEIGHT_IN_TEXT_CASES } from '../../../../test/helpers/weight-in-text-cases';
 
 /**
- * The TypeScript reading of a weight in an offer's text. The aggregation reads
- * the same pattern; both are held to one table (`test/helpers/weight-in-text-cases.ts`).
+ * Reading a weight in an offer's text, held to one table
+ * (`test/helpers/weight-in-text-cases.ts`) with `itemImpactOf`.
  */
 describe('WEIGHT_ESTIMATION_RULES.parseWeightFromText', () => {
   it.each(WEIGHT_IN_TEXT_CASES)('%s: %j', (_case, text, kg) => {

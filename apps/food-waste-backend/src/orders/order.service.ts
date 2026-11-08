@@ -108,6 +108,7 @@ import {
   PaymentStatus as OrderPaymentStatus,
   type OrderItem,
 } from './schemas/order.schema';
+import { itemImpactOf } from '../analytics/utils/item-impact.util';
 import { offerCopiesOf } from './utils/order-item-copies.util';
 
 import { appError } from '../common/errors';
@@ -2490,7 +2491,7 @@ export class OrdersService {
         availableUntil: { $gte: pickupDate },
       })
       .select(
-        '_id title pricing totalQuantity reservedQuantity soldQuantity pickupTimeSlots availableUntil images estimatedWeight',
+        '_id title description type categories pricing totalQuantity reservedQuantity soldQuantity pickupTimeSlots availableUntil images estimatedWeight',
       )
       .session(session)
       .exec();
@@ -2601,6 +2602,7 @@ export class OrdersService {
         originalPrice: offer.pricing.originalPrice,
         discountAmount: itemDiscount,
         ...offerCopiesOf(offer),
+        impact: itemImpactOf(offer),
       });
 
       updates.push({
