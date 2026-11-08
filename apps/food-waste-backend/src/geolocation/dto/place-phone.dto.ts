@@ -6,7 +6,7 @@ import { IsString, Matches } from 'class-validator';
  * made of), at most 300 characters. Anything else never reaches Google, and
  * nothing in it can change the request path.
  */
-export const GOOGLE_PLACE_ID_PATTERN = /^[A-Za-z0-9_-]{1,300}$/;
+const GOOGLE_PLACE_ID_PATTERN = /^[A-Za-z0-9_-]{1,300}$/;
 
 /** `GET /geolocation/place-phone?placeId=`. */
 export class PlacePhoneQueryDto {
