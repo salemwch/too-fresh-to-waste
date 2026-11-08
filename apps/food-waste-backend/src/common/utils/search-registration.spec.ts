@@ -43,10 +43,6 @@ const ALLOWED: Record<string, { forms: string[]; why: string }> = {
     forms: ['an inline regex escape'],
     why: 'escapes user details for an in-memory password-strength check, not a query',
   },
-  'analytics/services/analytics.service.ts': {
-    forms: ['$regexMatch'],
-    why: 'constant food-category patterns, no user input',
-  },
   'search/services/search-suggestion.service.ts': {
     forms: ['$regexMatch'],
     why: 'ranks by a pattern from buildWordPattern, the safe builder',
