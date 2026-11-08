@@ -43,6 +43,7 @@ import { UsersService } from '../../users/user.service';
 import { AuthService } from '../auth.service';
 import { AuthSecurityService, pairAttemptKey } from '../services/auth-security.service';
 import { CaptchaService } from '../services/captcha.service';
+import { MerchantAccountService } from '../services/merchant-account.service';
 import { PasswordPolicyService } from '../services/password-policy.service';
 import { TokenService } from '../services/token.service';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
@@ -129,6 +130,7 @@ describe('login attempt limit (real Redis)', () => {
         { provide: PasswordPolicyService, useValue: {} },
         { provide: PhoneNumberService, useValue: {} },
         { provide: CaptchaService, useValue: {} },
+        { provide: MerchantAccountService, useValue: {} },
       ],
     }).compile();
 

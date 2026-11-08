@@ -70,6 +70,7 @@ import { AuthSecurityService } from '../services/auth-security.service';
 import { CaptchaService } from '../services/captcha.service';
 import { CsrfService } from '../services/csrf.service';
 import { GoogleAuthService } from '../services/google-auth.service';
+import { MerchantAccountService } from '../services/merchant-account.service';
 import { MfaService } from '../services/mfa.service';
 import { PasswordHistoryService } from '../services/password-history.service';
 import { PasswordPolicyService } from '../services/password-policy.service';
@@ -393,6 +394,7 @@ describe.each(ACCESS_TOKEN_MODES)(
             { provide: CsrfService, useValue: sideChannel() },
             { provide: MfaService, useValue: sideChannel() },
             { provide: GoogleAuthService, useValue: sideChannel() },
+            { provide: MerchantAccountService, useValue: sideChannel() },
             { provide: SupabaseStorageService, useValue: sideChannel() },
           ],
         }).compile();

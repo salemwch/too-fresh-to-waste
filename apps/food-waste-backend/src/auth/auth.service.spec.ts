@@ -14,6 +14,7 @@ import { AuthService } from './auth.service';
 import { getDummyPasswordHash } from './utils/password-hash';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
+import { MerchantAccountService } from './services/merchant-account.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import { TokenService } from './services/token.service';
 
@@ -31,6 +32,9 @@ jest.mock('argon2', () => ({
   hash: jest.fn().mockResolvedValue('$argon2id$v=19$m=65536,t=3,p=1$dummy$dummy'),
   argon2id: 2,
 }));
+
+/** The session the merchant transaction hands the user write (a stand-in). */
+const MOCK_SESSION = { id: 'mock-session' };
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -150,6 +154,7 @@ describe('AuthService', () => {
               isValid: true,
               details: { formatted: { e164: phone } },
             })),
+            normalizePhoneNumber: jest.fn().mockImplementation((phone: string) => phone),
           },
         },
         {
@@ -196,6 +201,17 @@ describe('AuthService', () => {
           provide: EventBusService,
           useValue: {
             emit: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: MerchantAccountService,
+          useValue: {
+            assertPlaceFree: jest.fn().mockResolvedValue(undefined),
+            // Runs the caller's user write in a stand-in session, as the real one does.
+            commit: jest.fn(async (writeUser: (session: unknown) => Promise<unknown>) => {
+              const user = await writeUser(MOCK_SESSION);
+              return { user, establishment: {} };
+            }),
           },
         },
       ],
@@ -252,7 +268,17 @@ describe('AuthService', () => {
 
       it('should_RegisterUserWithMerchantRole_When_RoleProvided', async () => {
         // Arrange
-        const merchantRegisterDto: RegisterDto = { ...mockRegisterDto, role: UserRole.MERCHANT };
+        const merchantRegisterDto: RegisterDto = {
+          ...mockRegisterDto,
+          role: UserRole.MERCHANT,
+          businessInfo: {
+            name: 'Cafe De Tunis',
+            googlePlaceId: 'ChIJZa7pLMDy4RIRkHFwgn4ruUc',
+            latitude: 36.8065,
+            longitude: 10.1815,
+            formattedAddress: 'Avenue Habib Bourguiba, Tunis 1000, Tunisia',
+          },
+        };
         const merchantUser = createMockUser({ role: UserRole.MERCHANT });
         jest.spyOn(usersService, 'findByEmail').mockResolvedValue(null as unknown as UserDocument);
         jest.spyOn(passwordPolicyService, 'validatePasswordStrength').mockImplementation();
@@ -266,10 +292,16 @@ describe('AuthService', () => {
 
         // Assert
         expect(result.success).toBe(true);
+        // In the merchant transaction, with the business left out of the user.
         expect(usersService.create).toHaveBeenCalledWith(
           expect.objectContaining({
             role: UserRole.MERCHANT,
           }),
+          undefined,
+          MOCK_SESSION,
+        );
+        expect(jest.mocked(usersService.create).mock.calls[0]?.[0]).not.toHaveProperty(
+          'businessInfo',
         );
       });
 

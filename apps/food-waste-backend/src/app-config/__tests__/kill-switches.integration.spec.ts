@@ -43,6 +43,8 @@ import { AuthSecurityService } from '../../auth/services/auth-security.service';
 import { CaptchaService } from '../../auth/services/captcha.service';
 import { CsrfService } from '../../auth/services/csrf.service';
 import { GoogleAuthService } from '../../auth/services/google-auth.service';
+import { GoogleNonceService } from '../../auth/services/google-nonce.service';
+import { MerchantAccountService } from '../../auth/services/merchant-account.service';
 import { MfaService } from '../../auth/services/mfa.service';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -251,6 +253,10 @@ describe('Kill switches on the real sign-up and Google paths', () => {
         { provide: CsrfService, useValue: sideChannel() },
         { provide: MfaService, useValue: sideChannel() },
         GoogleAuthService,
+        // Mobile-shaped tokens (no nonce): the nonce store is never read.
+        GoogleNonceService,
+        // Merchant sign-up and its switches: merchant-signup.integration.spec.ts.
+        { provide: MerchantAccountService, useValue: sideChannel() },
         { provide: SupabaseStorageService, useValue: sideChannel({ uploadFile }) },
       ],
     }).compile();

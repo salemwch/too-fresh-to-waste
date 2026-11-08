@@ -99,6 +99,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   GOOGLE_SIGN_IN_UNAVAILABLE: 'تسجيل الدخول عبر Google غير متاح حاليًا. حاول مرة أخرى لاحقًا.',
   GOOGLE_SIGNUP_UNAVAILABLE:
     'لا يمكن إنشاء حساب عبر Google حاليًا. يُرجى التسجيل ببريدك الإلكتروني.',
+  GOOGLE_ACCOUNT_EXISTS: 'حساب Google هذا مرتبط بحساب موجود بالفعل. سجّل الدخول عبر Google.',
   SIGNUPS_PAUSED: 'لا يمكن إنشاء حسابات جديدة حاليًا. حاول مرة أخرى لاحقًا.',
   ACCOUNT_DELETE_FAILED: 'تعذّر حذف حسابك. حاول مرة أخرى.',
   MFA_FAILED: 'تعذّر إكمال التحقق بخطوتين. حاول مرة أخرى.',

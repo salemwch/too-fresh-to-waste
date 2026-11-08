@@ -63,3 +63,19 @@ export function isDuplicateKeyError(error: unknown): boolean {
     (error as { code?: number }).code === 11000
   );
 }
+
+/**
+ * True when the driver labels an error `TransientTransactionError` (a write
+ * conflict, a primary step-down): the whole transaction may be retried, and
+ * `session.withTransaction` does so only when it sees the error as is.
+ */
+export function isTransientTransactionError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('hasErrorLabel' in error)) {
+    return false;
+  }
+  const { hasErrorLabel } = error as { hasErrorLabel: unknown };
+  return (
+    typeof hasErrorLabel === 'function' &&
+    (hasErrorLabel as (label: string) => boolean).call(error, 'TransientTransactionError') === true
+  );
+}

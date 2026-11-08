@@ -1,4 +1,4 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
+import { UserRole, UserStatus, type BusinessInfo } from '@foodwaste/shared';
 import {
   Injectable,
   UnauthorizedException,
@@ -27,6 +27,8 @@ import {
   isPublicRegistrationRole,
   resolvePublicRegistrationRole,
 } from 'src/users/constants/public-registration-roles.constant';
+import type { CreateUserData } from 'src/users/interfaces/users-service.interface';
+import type { UserDocument } from 'src/users/schemas/user.schema';
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
@@ -37,6 +39,7 @@ import { accessTokenSignOptions } from './utils/access-token-keys';
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
+import { MerchantAccountService } from './services/merchant-account.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import {
   TokenService,
@@ -48,6 +51,7 @@ import { assertSignupOpen } from '../app-config/signup-policy';
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
 import { deviceInfoFrom } from './utils/device-info';
+import { signupPhoneE164 } from './utils/signup-phone';
 import { loginFailureReason, type LoginFailureReason } from './utils/login-failure';
 import {
   getDummyPasswordHash,
@@ -160,6 +164,7 @@ export class AuthService {
     private readonly authSecurityService: AuthSecurityService,
     private readonly captchaService: CaptchaService,
     private readonly eventBus: EventBusService,
+    private readonly merchantAccounts: MerchantAccountService,
   ) {
     void this.captchaService;
     void this._generateTokens;
@@ -182,25 +187,10 @@ export class AuthService {
       throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
     }
 
-    // Normalize and validate phone number if provided
-    let normalizedPhone: string | undefined;
-    if (registerDto.phoneNumber) {
-      const phoneValidation = this.phoneNumberService.validatePhoneNumber(
-        registerDto.phoneNumber,
-        'TN', // Tunisia as default country
-      );
-
-      if (!phoneValidation.isValid) {
-        throw new BadRequestException(appError('INVALID_PHONE'));
-      }
-
-      // Store in E.164 format for consistency
-      normalizedPhone = phoneValidation.details?.formatted.e164;
-
-      this.logger.log(
-        `Phone number normalized during registration: ${registerDto.phoneNumber} -> ${normalizedPhone}`,
-      );
-    }
+    // Stored in E.164; a national number is read as Tunisian.
+    const normalizedPhone = registerDto.phoneNumber
+      ? signupPhoneE164(this.phoneNumberService, registerDto.phoneNumber)
+      : undefined;
 
     // Validate password against security policy
     this.passwordPolicyService.validatePasswordStrength(registerDto.password, {
@@ -217,15 +207,20 @@ export class AuthService {
     const role = resolvePublicRegistrationRole(registerDto.role);
 
     // Create user with normalized phone number + persist referral code on the document
-    const user = await this.usersService.create({
-      ...registerDto,
+    const { businessInfo, ...account } = registerDto;
+    const userData: CreateUserData = {
+      ...account,
       ...(normalizedPhone !== undefined ? { phoneNumber: normalizedPhone } : {}),
       ...(registerDto.referralCode ? { referredByCode: registerDto.referralCode } : {}),
       role,
       emailVerificationToken,
       emailVerificationExpires,
       ...(language !== undefined ? { language } : {}),
-    });
+    };
+    const user =
+      role === UserRole.MERCHANT
+        ? await this.registerMerchant(userData, businessInfo, normalizedPhone)
+        : await this.usersService.create(userData);
 
     try {
       await this.emailService.sendVerificationEmail(user, emailVerificationToken);
@@ -247,7 +242,7 @@ export class AuthService {
           user.email,
           role,
           new Date(),
-          registerDto.businessInfo,
+          businessInfo,
           normalizedPhone,
           registerDto.referralCode,
         ),
@@ -268,6 +263,31 @@ export class AuthService {
         'Registration successful. Please check your email to verify your account before logging in.',
       user: safeUser,
     };
+  }
+
+  /**
+   * A merchant and its PENDING establishment, in one transaction. The
+   * business and a phone are required (RegisterDto already refuses a request
+   * without them); a place an approved establishment holds is refused before
+   * anything is written.
+   */
+  private async registerMerchant(
+    userData: CreateUserData,
+    businessInfo: BusinessInfo | undefined,
+    phoneNumber: string | undefined,
+  ): Promise<UserDocument> {
+    if (businessInfo === undefined || phoneNumber === undefined) {
+      throw new BadRequestException(appError('VALIDATION_FAILED'));
+    }
+    await this.merchantAccounts.assertPlaceFree(businessInfo.googlePlaceId);
+    const { user } = await this.merchantAccounts.commit(
+      async session => {
+        const user = await this.usersService.create(userData, undefined, session);
+        return user;
+      },
+      { businessInfo, contact: { email: userData.email, phoneNumber } },
+    );
+    return user;
   }
 
   async verifyEmail(

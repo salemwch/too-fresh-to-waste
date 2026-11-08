@@ -7,6 +7,7 @@ import { PassportModule } from '@nestjs/passport';
 
 import { CommonModule } from 'src/common/common.module';
 import { EmailModule } from 'src/email/email.module';
+import { EstablishmentsModule } from 'src/establishments/establishments.module';
 import { UsersModule } from 'src/users/user.module';
 
 import { AdminAuthController } from './admin-auth.controller';
@@ -31,6 +32,8 @@ import { PasswordHistoryService } from './services/password-history.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import { SessionRevocationService } from './services/session-revocation.service';
 import { GoogleAuthService } from './services/google-auth.service';
+import { GoogleNonceService } from './services/google-nonce.service';
+import { MerchantAccountService } from './services/merchant-account.service';
 import { TokenService } from './services/token.service';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategie';
 import { JwtStrategy } from './strategies/jwt.strategie';
@@ -44,6 +47,8 @@ import type { StringValue } from 'ms';
     PassportModule,
     EmailModule,
     CommonModule,
+    // Merchant sign-up writes the establishment with the user (MerchantAccountService).
+    EstablishmentsModule,
     HttpModule, // PRODUCTION-READY IMPROVEMENT: For CAPTCHA verification
     MongooseModule.forFeature([{ name: RefreshToken.name, schema: RefreshTokenSchema }]),
     JwtModule.registerAsync({
@@ -105,6 +110,10 @@ import type { StringValue } from 'ms';
 
     // Google Sign-In
     GoogleAuthService,
+    GoogleNonceService,
+
+    // Merchant sign-up: user + PENDING establishment in one transaction
+    MerchantAccountService,
 
     // Scheduled Tasks
     AuthCleanupTask,

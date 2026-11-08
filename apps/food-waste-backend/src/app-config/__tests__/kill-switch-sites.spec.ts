@@ -30,7 +30,7 @@ const FILES = sourceFiles(SRC).map(path => ({
 
 /** A call that writes a new user document. */
 const CREATION_CALL =
-  /\b(?:usersService\.create|userModel\.create|new this\.userModel|usersService\.createGoogleUser|usersService\.linkGoogleToSquattedAccount|usersService\.createLocationManager|authService\.register)\(/g;
+  /\b(?:usersService\.create|userModel\.create|new this\.userModel|usersService\.createGoogleUser|usersService\.linkGoogleToSquattedAccount|usersService\.createGoogleMerchant|usersService\.takeOverPendingMerchant|usersService\.createLocationManager|authService\.register)\(/g;
 
 /** The first statement of AuthService.register, before the email lookup. */
 const REGISTER_GATE =
@@ -58,6 +58,16 @@ const SITES: Record<string, Site> = {
     kind: 'public',
     gate: /assertSignupOpen\(this\.configService, 'google'\)/,
   },
+  // POST /auth/google/merchant-signup: a new merchant, or the take-over of a
+  // never-verified one (a sign-up too, as for the consumer case above).
+  'auth/services/google-auth.service.ts usersService.createGoogleMerchant(': {
+    kind: 'public',
+    gate: /assertSignupOpen\(this\.configService, 'google'\)/,
+  },
+  'auth/services/google-auth.service.ts usersService.takeOverPendingMerchant(': {
+    kind: 'public',
+    gate: /assertSignupOpen\(this\.configService, 'google'\)/,
+  },
   'admin/services/driver-management.service.ts userModel.create(': {
     kind: 'internal',
     why: 'an administrator onboards a driver',
@@ -76,7 +86,7 @@ const SITES: Record<string, Site> = {
   },
   'users/user.service.ts new this.userModel(': {
     kind: 'internal',
-    why: 'inside UsersService.create / createGoogleUser / createLocationManager, gated by their callers',
+    why: 'inside UsersService.create / saveGoogleUser / createLocationManager, gated by their callers',
   },
 };
 

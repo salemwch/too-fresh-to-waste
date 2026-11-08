@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as argon2 from 'argon2';
-import { Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../common/i18n/request-locale';
 
@@ -31,6 +31,8 @@ import { AdminUserDeletedEvent, AdminUserRestoredEvent } from '../common/events/
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../common/services/phone-number.service';
 import { CryptoUtil } from '../common/utils/crypto.util';
+import { maskEmail } from '../common/utils/mask-email';
+import { isTransientTransactionError } from '../common/utils/mongo.utils';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 import { SmsNotificationService } from '../notifications/services/sms-notification.service';
 
@@ -146,6 +148,24 @@ const isDuplicatePhone = (error: unknown): boolean => {
   return mongoError.code === 11000 && mongoError.keyPattern?.['phoneNumber'] !== undefined;
 };
 
+/** A query run in the caller's transaction when there is one, as is otherwise. */
+function inSession<Q extends { session(session: ClientSession): Q }>(
+  query: Q,
+  session: ClientSession | undefined,
+): Q {
+  return session ? query.session(session) : query;
+}
+
+/** What Google tells us about a person signing up with it. */
+export interface GoogleUserData {
+  googleId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  picture?: string;
+  referredByCode?: string;
+}
+
 @Injectable()
 export class UsersService implements IUsersService {
   private readonly logger = new Logger(UsersService.name);
@@ -239,9 +259,15 @@ export class UsersService implements IUsersService {
       .exec();
   }
 
+  /**
+   * `session`: the caller's transaction (a merchant sign-up writes the user and
+   * its establishment together). Its transient errors are rethrown untouched,
+   * so `withTransaction` can retry them.
+   */
   async create(
     createUserDto: CreateUserData,
     auditData?: { ipAddress: string; userAgent: string },
+    session?: ClientSession,
   ): Promise<UserDocument> {
     // 1. Input validation for required fields
     if (!createUserDto?.email || createUserDto.email.trim() === '') {
@@ -292,12 +318,11 @@ export class UsersService implements IUsersService {
 
       // 5. Check for existing user with normalized email OR phone number
       const [existingEmailUser, existingPhoneUser] = await Promise.all([
-        this.userModel.findOne({
-          email: normalizedEmail,
-          deletedAt: null,
-        }),
+        inSession(this.userModel.findOne({ email: normalizedEmail, deletedAt: null }), session),
         // Only a verified live holder: an unverified number may repeat.
-        normalizedPhone ? this.userModel.findOne(verifiedHolderOf(normalizedPhone)) : null,
+        normalizedPhone
+          ? inSession(this.userModel.findOne(verifiedHolderOf(normalizedPhone)), session)
+          : null,
       ]);
 
       if (existingEmailUser) {
@@ -395,13 +420,18 @@ export class UsersService implements IUsersService {
       });
 
       // 10. Save user (database unique constraint handles race condition)
-      const savedUser = await user.save();
+      const savedUser = await (session ? user.save({ session }) : user.save());
       this.logger.log(
-        `User created successfully: ${savedUser.email}${normalizedPhone ? ` with phone ${normalizedPhone}` : ''} (password strength: ${passwordValidation.score})`,
+        `User created successfully: ${maskEmail(savedUser.email)} (password strength: ${passwordValidation.score})`,
       );
 
       return savedUser;
     } catch (error: unknown) {
+      // A write conflict inside the caller's transaction: withTransaction
+      // retries it, which a translated error would prevent.
+      if (session && isTransientTransactionError(error)) {
+        throw error;
+      }
       // Handle mongoose duplicate key error (race condition safety)
       const mongoError = error as { code?: number; keyPattern?: Record<string, unknown> };
       if (mongoError.code === 11000) {
@@ -424,7 +454,7 @@ export class UsersService implements IUsersService {
 
       // For other errors, log the full error but throw a sanitized version
       this.logger.error(
-        `User creation failed for email: ${createUserDto.email}`,
+        `User creation failed for email: ${maskEmail(createUserDto.email)}`,
         (error instanceof Error ? error.stack : undefined) ?? 'No stack trace available',
       );
       throw new BadRequestException(appError('ACCOUNT_CREATE_FAILED'));
@@ -2313,11 +2343,55 @@ export class UsersService implements IUsersService {
   }
 
   async linkGoogleToSquattedAccount(userId: string, googleId: string): Promise<UserDocument> {
+    const updated = await this.takeOverUnverified({ _id: userId }, googleId);
+    if (!updated) {
+      throw new NotFoundException(appError('USER_NOT_FOUND'));
+    }
+    return updated;
+  }
+
+  /**
+   * Google merchant sign-up taking over a merchant row that registered by
+   * email and never verified it (Google proves the address). Inside the
+   * sign-up transaction. Null when the row is no longer a PENDING, unverified
+   * merchant (verified or changed meanwhile): the caller refuses and aborts.
+   */
+  async takeOverPendingMerchant(
+    userId: string,
+    googleId: string,
+    phoneNumber: string,
+    session: ClientSession,
+  ): Promise<UserDocument | null> {
+    const updated = await this.takeOverUnverified(
+      {
+        _id: userId,
+        role: UserRole.MERCHANT,
+        status: UserStatus.PENDING,
+        isEmailVerified: false,
+      },
+      googleId,
+      { phoneNumber },
+      session,
+    );
+    return updated;
+  }
+
+  /**
+   * The one take-over write: Google linked, the address verified, the account
+   * ACTIVE, the squatter's password gone and every session it opened ended.
+   */
+  private async takeOverUnverified(
+    filter: FilterQuery<UserDocument>,
+    googleId: string,
+    extra: Partial<Pick<User, 'phoneNumber'>> = {},
+    session?: ClientSession,
+  ): Promise<UserDocument | null> {
     const updated = await this.userModel
-      .findByIdAndUpdate(
-        userId,
+      .findOneAndUpdate(
+        { ...filter, deletedAt: null },
         {
           $set: {
+            ...extra,
             googleId,
             authProvider: 'google',
             isEmailVerified: true,
@@ -2329,23 +2403,35 @@ export class UsersService implements IUsersService {
           $inc: { tokenRevocationVersion: 1 },
           $unset: { password: '' },
         },
-        { new: true },
+        { new: true, ...(session ? { session } : {}) },
       )
       .exec();
-    if (!updated) {
-      throw new NotFoundException(appError('USER_NOT_FOUND'));
-    }
     return updated;
   }
 
-  async createGoogleUser(data: {
-    googleId: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    picture?: string;
-    referredByCode?: string;
-  }): Promise<UserDocument> {
+  async createGoogleUser(data: GoogleUserData): Promise<UserDocument> {
+    const saved = await this.saveGoogleUser(data, UserRole.CONSUMER);
+    return saved;
+  }
+
+  /**
+   * A merchant who signed up with Google, inside the sign-up transaction that
+   * also writes its establishment. ACTIVE and verified: Google proved the
+   * email; the establishment still waits for the admin review.
+   */
+  async createGoogleMerchant(
+    data: GoogleUserData & { phoneNumber: string },
+    session: ClientSession,
+  ): Promise<UserDocument> {
+    const saved = await this.saveGoogleUser(data, UserRole.MERCHANT, session);
+    return saved;
+  }
+
+  private async saveGoogleUser(
+    data: GoogleUserData & { phoneNumber?: string },
+    role: UserRole.CONSUMER | UserRole.MERCHANT,
+    session?: ClientSession,
+  ): Promise<UserDocument> {
     const doc = new this.userModel({
       googleId: data.googleId,
       email: data.email.trim().toLowerCase(),
@@ -2353,13 +2439,14 @@ export class UsersService implements IUsersService {
       lastName: data.lastName,
       ...(data.picture ? { profileImage: data.picture } : {}),
       ...(data.referredByCode ? { referredByCode: data.referredByCode } : {}),
+      ...(data.phoneNumber ? { phoneNumber: data.phoneNumber } : {}),
       authProvider: 'google',
-      role: UserRole.CONSUMER,
+      role,
       status: UserStatus.ACTIVE,
       isEmailVerified: true,
       isPhoneVerified: false,
     });
-    const saved = await doc.save();
+    const saved = await (session ? doc.save({ session }) : doc.save());
     return saved;
   }
 

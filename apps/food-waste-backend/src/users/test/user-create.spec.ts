@@ -17,6 +17,7 @@ import type { UserDocument } from '../schemas/user.schema';
 import type { TestingModule } from '@nestjs/testing';
 
 import { appError } from '../../common/errors';
+import { maskEmail } from '../../common/utils/mask-email';
 // Mock argon2 module
 jest.mock('argon2');
 const mockedArgon2 = argon2 as jest.Mocked<typeof argon2>;
@@ -201,7 +202,9 @@ describe('UsersService - create method', () => {
         parallelism: 1,
       });
       expect(loggerSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`User created successfully: ${createUserDto.email.toLowerCase()}`),
+        expect.stringContaining(
+          `User created successfully: ${maskEmail(createUserDto.email.toLowerCase())}`,
+        ),
       );
     });
 
@@ -475,7 +478,7 @@ describe('UsersService - create method', () => {
         new BadRequestException(appError('ACCOUNT_CREATE_FAILED')),
       );
       expect(errorSpy).toHaveBeenCalledWith(
-        `User creation failed for email: ${createUserDto.email}`,
+        `User creation failed for email: ${maskEmail(createUserDto.email)}`,
         expect.any(String),
       );
     });
@@ -492,7 +495,7 @@ describe('UsersService - create method', () => {
         new BadRequestException(appError('ACCOUNT_CREATE_FAILED')),
       );
       expect(errorSpy).toHaveBeenCalledWith(
-        `User creation failed for email: ${createUserDto.email}`,
+        `User creation failed for email: ${maskEmail(createUserDto.email)}`,
         expect.any(String),
       );
     });
@@ -607,7 +610,9 @@ describe('UsersService - create method', () => {
 
       // Assert
       expect(loggerSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`User created successfully: ${createUserDto.email.toLowerCase()}`),
+        expect.stringContaining(
+          `User created successfully: ${maskEmail(createUserDto.email.toLowerCase())}`,
+        ),
       );
     });
   });

@@ -16,7 +16,9 @@
  * - The user.* handlers of UserLifecycleEventsListener, UserPrivacyEventsListener
  *   and UserSecurityEventsListener, deleted in 286c604f: no module registered
  *   those listeners, so neither twin ever ran. `user.registered` keeps its
- *   handlers in loyalty and establishments (below). These have none:
+ *   handler in loyalty (below); the establishments one, which created a
+ *   merchant's establishment, was removed on 2026-11-08: sign-up now writes
+ *   the user and the establishment in one transaction (MerchantAccountService). These have none:
  *   `user.email.verified`, `user.phone.verified`, `user.status.changed`,
  *   `user.data_deletion.requested`, `user.data_deletion.completed`,
  *   `user.account.restored`, `user.profile.updated`,
@@ -43,8 +45,6 @@ import { AdminUserEventsListener as AuthAdminUserEventsListener } from '../../sr
 import { DonationsModule } from '../../src/donations/donations.module';
 import { AdminUserEventsListener as DonationsAdminUserEventsListener } from '../../src/donations/listeners/admin-user-events.listener';
 import { OrderEventsListener as DonationsOrderEventsListener } from '../../src/donations/listeners/order-events.listener';
-import { EstablishmentsModule } from '../../src/establishments/establishments.module';
-import { UserRegistrationListener } from '../../src/establishments/listeners/user-registration.listener';
 import { FavoritesModule } from '../../src/favorites/favorites.module';
 import { AdminUserEventsListener as FavoritesAdminUserEventsListener } from '../../src/favorites/listeners/admin-user-events.listener';
 import { ReviewEventListener } from '../../src/listeners/review-event.listener';
@@ -97,12 +97,6 @@ const CASES: readonly ParityCase[] = [
     listener: DonationsOrderEventsListener,
     module: DonationsModule,
     events: ['order.completed', 'order.refunded'],
-  },
-  {
-    name: 'establishments UserRegistrationListener',
-    listener: UserRegistrationListener,
-    module: EstablishmentsModule,
-    events: ['user.registered'],
   },
   {
     name: 'favorites AdminUserEventsListener',

@@ -150,7 +150,10 @@ export class Establishment {
   @Prop({
     required: true,
     lowercase: true,
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email'],
+    // Any top-level domain (a DNS label is at most 63 characters): `{2,3}`
+    // refused "shop.store" or "cafe.online", and a merchant sign-up writes the
+    // signed-up email here inside its transaction, so the whole sign-up failed.
+    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,63})+$/, 'Please enter a valid email'],
   })
   email!: string;
 
