@@ -167,6 +167,58 @@ successfully" } \`\`\`
 
 ---
 
+#### Merchant sign-up (POST /register with `role: "merchant"`)
+
+`phoneNumber` and `businessInfo` are required. The user and its PENDING
+establishment are written in one transaction (`MerchantAccountService`); a place
+an approved establishment already holds answers 409
+`LOCATION_ALREADY_REGISTERED` before anything is written.
+
+---
+
+#### GET /google/nonce
+
+**Description:** A single-use nonce for Sign In With Google on the web: 32
+random bytes, stored hashed in Redis for one hour, also set as the HttpOnly
+`g_nonce` cookie (path `/api/v1/auth`). A Google token that carries a nonce is
+accepted once, and only with the matching cookie.
+
+**Rate Limit:** 30 requests / 10 minutes
+
+**Response (200 OK):** `{ "nonce": "<base64url>" }`
+
+---
+
+#### POST /google with `signInOnly: true`
+
+The web login page sends `signInOnly: true`: an email with no account, or only
+an unverified one, answers 404 `GOOGLE_ACCOUNT_NOT_FOUND` before any write
+instead of creating or recovering an account. Existing Google accounts and
+verified email accounts sign in as without the flag. The mobile app omits it.
+
+---
+
+#### POST /google/merchant-signup
+
+**Description:** Creates a merchant account and its PENDING establishment from a
+Google ID token (nonce required) in one request. Every refusal is answered
+before any write, in this order: Google sign-in or sign-up switched off,
+`INVALID_PHONE`, `LOCATION_ALREADY_REGISTERED` (these leave the nonce usable, so
+the corrected resubmit reuses the same token), then invalid token or nonce (401
+`GOOGLE_TOKEN_INVALID`; verifying consumes the nonce), `GOOGLE_ACCOUNT_EXISTS`,
+`EMAIL_ALREADY_REGISTERED`. A never-verified PENDING merchant with the same
+email is taken over: its old sessions end and its PENDING establishment takes
+the new business.
+
+**Rate Limit:** 10 requests / 10 minutes
+
+**Request:** `{ "idToken", "phoneNumber", "businessInfo", "referralCode"? }`
+
+**Response (200 OK):** same `data` as `POST /google`:
+`{ success, user, tokens, sessionId?, deviceInfo? }`, plus the auth cookies.
+
+---
+
 ### Protected Endpoints (Authentication Required)
 
 #### POST /refresh

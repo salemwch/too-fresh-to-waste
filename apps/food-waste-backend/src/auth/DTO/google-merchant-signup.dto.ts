@@ -17,8 +17,8 @@ import { BusinessInfoDto } from './register.dto';
 /**
  * `POST /auth/google/merchant-signup`: the Google identity and the business in
  * one request, so nothing is written until both are known. The phone is
- * checked by the service, in the agreed order (400 `INVALID_PHONE` after the
- * account checks), not here.
+ * checked by the service (400 `INVALID_PHONE`, before the token is verified so
+ * the nonce survives a typo), with the same normalizer as `POST /auth/register`.
  */
 export class GoogleMerchantSignupDto {
   @ApiProperty({

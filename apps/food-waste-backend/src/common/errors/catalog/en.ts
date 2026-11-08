@@ -114,6 +114,7 @@ export const EN = {
     'New accounts cannot be created with Google right now. Please sign up with your email.',
   GOOGLE_ACCOUNT_EXISTS:
     'This Google account already has an account here. Sign in with Google instead.',
+  GOOGLE_ACCOUNT_NOT_FOUND: 'There is no account for this Google address yet. Sign up first.',
   SIGNUPS_PAUSED: 'New accounts cannot be created right now. Please try again later.',
   ACCOUNT_DELETE_FAILED: 'Could not delete your account. Please try again.',
   MFA_FAILED: 'Two-step verification could not be completed. Please try again.',

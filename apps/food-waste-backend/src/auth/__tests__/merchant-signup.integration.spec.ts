@@ -529,6 +529,122 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
     });
   });
 
+  describe('POST /auth/google with signInOnly (the web login page)', () => {
+    /** Someone typed this email at sign-up and never verified it. */
+    const aSquattedConsumer = async (): Promise<{ email: string; id: Types.ObjectId }> => {
+      const email = freshEmail();
+      const user = await userModel.create({
+        email,
+        password: 'not-a-real-hash',
+        firstName: 'Squatter',
+        role: UserRole.CONSUMER,
+        status: UserStatus.PENDING,
+        isEmailVerified: false,
+        authProvider: 'local',
+        tokenRevocationVersion: 2,
+      });
+      return { email, id: user._id };
+    };
+
+    it('refuses an email with no account (404 GOOGLE_ACCOUNT_NOT_FOUND) and creates nothing', async () => {
+      const email = freshEmail();
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await call(
+        'POST',
+        '/auth/google',
+        { idToken: googleToken({ email, nonce }), signInOnly: true },
+        cookie,
+      );
+
+      expect(reply.status).toBe(404);
+      expect(reply.body['code']).toBe('GOOGLE_ACCOUNT_NOT_FOUND');
+      expect(await usersWith(email)).toBe(0);
+      expect(reply.cookies.some(c => c.startsWith('access_token='))).toBe(false);
+      expect(emit).not.toHaveBeenCalledWith('user.registered', expect.anything());
+    });
+
+    it('refuses to recover an unverified squatted account and leaves the row as it was', async () => {
+      const { email, id } = await aSquattedConsumer();
+      const before = await userModel.findById(id).select('+password').lean();
+
+      const reply = await call('POST', '/auth/google', {
+        idToken: googleToken({ email }),
+        signInOnly: true,
+      });
+
+      expect(reply.status).toBe(404);
+      expect(reply.body['code']).toBe('GOOGLE_ACCOUNT_NOT_FOUND');
+      const after = await userModel.findById(id).select('+password').lean();
+      expect(after).toEqual(before);
+      expect(after?.googleId).toBeUndefined();
+      expect(after?.status).toBe(UserStatus.PENDING);
+    });
+
+    it('signs in an existing Google account', async () => {
+      const email = freshEmail();
+      const sub = freshSub();
+      const created = await call('POST', '/auth/google', { idToken: googleToken({ email, sub }) });
+      expect(created.status).toBe(200);
+
+      const reply = await call('POST', '/auth/google', {
+        idToken: googleToken({ email, sub }),
+        signInOnly: true,
+      });
+
+      expect(reply.status).toBe(200);
+      expect(((reply.body['data'] as Json)['user'] as Json)['email']).toBe(email);
+      expect(reply.cookies.some(c => c.startsWith('access_token='))).toBe(true);
+      expect(await usersWith(email)).toBe(1);
+    });
+
+    it('links a verified email account and signs in, as without the flag', async () => {
+      const email = freshEmail();
+      const sub = freshSub();
+      const user = await userModel.create({
+        email,
+        password: 'not-a-real-hash',
+        firstName: 'Verified',
+        role: UserRole.CONSUMER,
+        status: UserStatus.ACTIVE,
+        isEmailVerified: true,
+        authProvider: 'local',
+      });
+
+      const reply = await call('POST', '/auth/google', {
+        idToken: googleToken({ email, sub }),
+        signInOnly: true,
+      });
+
+      expect(reply.status).toBe(200);
+      expect((await userModel.findById(user._id).lean())?.googleId).toBe(sub);
+    });
+
+    it('still creates a consumer for an unknown email when signInOnly is false', async () => {
+      const email = freshEmail();
+
+      const reply = await call('POST', '/auth/google', {
+        idToken: googleToken({ email }),
+        signInOnly: false,
+      });
+
+      expect(reply.status).toBe(200);
+      expect((await userModel.findOne({ email }).lean())?.role).toBe(UserRole.CONSUMER);
+    });
+
+    it('refuses a signInOnly that is not a boolean (400) and creates nothing', async () => {
+      const email = freshEmail();
+
+      const reply = await call('POST', '/auth/google', {
+        idToken: googleToken({ email }),
+        signInOnly: 'yes',
+      });
+
+      expect(reply.status).toBe(400);
+      expect(await usersWith(email)).toBe(0);
+    });
+  });
+
   // ─── POST /auth/google/merchant-signup ─────────────────────────────────────
 
   describe('POST /auth/google/merchant-signup: success', () => {
@@ -643,16 +759,25 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(await nonceIsLive(other.nonce)).toBe(false);
     });
 
-    it('refuses a reused nonce: a refused submit consumed it', async () => {
-      const takenPlace = await aTakenPlace();
-      const { email, body, cookie } = await aValidSignup({
-        businessInfo: businessInfo(takenPlace),
+    it('refuses a reused nonce: a submit refused after the token was verified consumed it', async () => {
+      const { email, body, cookie } = await aValidSignup();
+      // A verified account holds the email: refused after the identity check.
+      await userModel.create({
+        email,
+        password: 'not-a-real-hash',
+        firstName: 'Holder',
+        role: UserRole.CONSUMER,
+        status: UserStatus.ACTIVE,
+        isEmailVerified: true,
+        authProvider: 'local',
       });
 
       const first = await merchantSignup(body, cookie);
       expect(first.status).toBe(409);
+      expect(first.body['code']).toBe('EMAIL_ALREADY_REGISTERED');
 
-      const again = await merchantSignup({ ...body, businessInfo: businessInfo() }, cookie);
+      await userModel.deleteOne({ email });
+      const again = await merchantSignup(body, cookie);
       expect(again.status).toBe(401);
       expect(again.body['code']).toBe('GOOGLE_TOKEN_INVALID');
       expect(await usersWith(email)).toBe(0);
@@ -821,6 +946,48 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(reply.body['code']).toBe('LOCATION_ALREADY_REGISTERED');
       expect(await usersWith(email)).toBe(0);
       expect(await establishmentsAt(takenPlace)).toBe(1);
+    });
+
+    // The two input checks run before the token is verified, so fixing the
+    // field needs no second trip through Google.
+    it('INVALID_PHONE keeps the nonce: the corrected resubmit with the same token and cookie signs up', async () => {
+      const { email, nonce, cookie, body } = await aValidSignup({ phoneNumber: '12' });
+
+      const refused = await merchantSignup(body, cookie);
+      expect(refused.status).toBe(400);
+      expect(refused.body['code']).toBe('INVALID_PHONE');
+      expect(await nonceIsLive(nonce)).toBe(true);
+
+      const fixed = await merchantSignup({ ...body, phoneNumber: '20 123 456' }, cookie);
+
+      expect(fixed.status).toBe(200);
+      expect(await usersWith(email)).toBe(1);
+      expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(1);
+      expect(await nonceIsLive(nonce)).toBe(false);
+    });
+
+    it('LOCATION_ALREADY_REGISTERED keeps the nonce: the resubmit with a free place and the same token signs up', async () => {
+      const takenPlace = await aTakenPlace();
+      const { email, nonce, cookie, body } = await aValidSignup({
+        businessInfo: businessInfo(takenPlace),
+      });
+
+      const refused = await merchantSignup(body, cookie);
+      expect(refused.status).toBe(409);
+      expect(refused.body['code']).toBe('LOCATION_ALREADY_REGISTERED');
+      expect(await nonceIsLive(nonce)).toBe(true);
+
+      const freePlace = freshPlaceId();
+      const fixed = await merchantSignup(
+        { ...body, businessInfo: businessInfo(freePlace) },
+        cookie,
+      );
+
+      expect(fixed.status).toBe(200);
+      expect(await usersWith(email)).toBe(1);
+      expect(await establishmentsAt(freePlace)).toBe(1);
+      expect(await establishmentsAt(takenPlace)).toBe(1);
+      expect(await nonceIsLive(nonce)).toBe(false);
     });
 
     it.each([

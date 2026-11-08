@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
@@ -96,6 +97,7 @@ export class GoogleAuthService {
     requestInfo: RequestInfo,
     referralCode?: string,
     nonceCookie?: string,
+    signInOnly = false,
   ): Promise<GoogleSignInResult> {
     // 0. FEATURE_GOOGLE_SIGN_IN off: refused before the token is even verified.
     this.assertGoogleSignInOn();
@@ -133,6 +135,7 @@ export class GoogleAuthService {
         } else {
           // Case 3: squatted unverified account — recover. That account was
           // never active, so recovering it is a sign-up.
+          this.assertMaySignUp(signInOnly);
           assertSignupOpen(this.configService, 'google');
           user = await this.usersService.linkGoogleToSquattedAccount(
             existing._id.toString(),
@@ -141,6 +144,7 @@ export class GoogleAuthService {
         }
       } else {
         // Case 4: no account — create new
+        this.assertMaySignUp(signInOnly);
         assertSignupOpen(this.configService, 'google');
         user = await this.usersService.createGoogleUser({
           googleId,
@@ -162,6 +166,18 @@ export class GoogleAuthService {
   }
 
   /**
+   * The web login page asks to sign in only: a business owner who never signed
+   * up must not leave it holding a consumer account (Google could then never
+   * be used for a merchant sign-up). Nothing is revealed: the verified ID
+   * token already proves the caller owns the address.
+   */
+  private assertMaySignUp(signInOnly: boolean): void {
+    if (signInOnly) {
+      throw new NotFoundException(appError('GOOGLE_ACCOUNT_NOT_FOUND'));
+    }
+  }
+
+  /**
    * A merchant signs up with Google and describes the business in the same
    * request. Every refusal comes before any write, in the agreed order
    * (`.claude/work/merchant-social-signup.md`, "Server order"); the user and
@@ -175,6 +191,12 @@ export class GoogleAuthService {
     this.assertGoogleSignInOn();
     assertSignupOpen(this.configService, 'google');
 
+    // The two input checks need no identity and run before the token is
+    // verified: verifying consumes the single-use nonce, and a typo'd phone or
+    // a taken place must be fixable without a second trip through Google.
+    const phoneNumber = signupPhoneE164(this.phoneNumberService, dto.phoneNumber);
+    await this.merchantAccounts.assertPlaceFree(dto.businessInfo.googlePlaceId);
+
     const identity = await this.verifyIdentity(dto.idToken, nonceCookie, 'required');
 
     if (await this.usersService.findByGoogleId(identity.googleId)) {
@@ -183,9 +205,6 @@ export class GoogleAuthService {
 
     const existing = await this.usersService.findByEmail(identity.email);
     const takeOver = existing ? await this.takeOverTarget(existing) : undefined;
-
-    const phoneNumber = signupPhoneE164(this.phoneNumberService, dto.phoneNumber);
-    await this.merchantAccounts.assertPlaceFree(dto.businessInfo.googlePlaceId);
 
     const { user } = await this.merchantAccounts.commit(
       async session => {

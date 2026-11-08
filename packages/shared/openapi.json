@@ -20057,6 +20057,10 @@
           "referralCode": {
             "type": "string",
             "description": "Referral code from invite link"
+          },
+          "signInOnly": {
+            "type": "boolean",
+            "description": "Sign in only (the web login page): an email with no account, or only an unverified one, answers 404 GOOGLE_ACCOUNT_NOT_FOUND instead of creating or recovering an account. Omitted by the mobile app."
           }
         },
         "required": ["idToken"]

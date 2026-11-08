@@ -414,6 +414,7 @@ export class AuthController {
       requestInfo,
       dto.referralCode,
       this.googleNonceCookie(req),
+      dto.signInOnly === true,
     );
 
     const reply = await this.completeGoogleSignIn(result, req, res, requestInfo);
