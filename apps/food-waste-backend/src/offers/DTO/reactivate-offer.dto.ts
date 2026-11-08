@@ -11,6 +11,7 @@ import {
   Max,
   IsString,
   IsObject,
+  IsTimeZone,
 } from 'class-validator';
 
 import type { ReactivateOfferInput } from '@foodwaste/shared';
@@ -97,6 +98,8 @@ export class ReactivateOfferDto implements ReactivateOfferInput {
 
   @IsOptional()
   @IsString()
+  // An unknown zone answers 400 here; Luxon would throw on it later (a 500).
+  @IsTimeZone()
   @ApiProperty({
     description: 'IANA timezone (e.g., "Africa/Tunis")',
     example: 'Africa/Tunis',

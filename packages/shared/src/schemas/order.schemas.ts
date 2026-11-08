@@ -175,6 +175,10 @@ export const OrderItemResponseSchema = z.object({
   totalPrice: z.number(),
   originalPrice: z.number(),
   discountAmount: z.number(),
+  /** The offer's first image when the order was placed; absent on older orders. */
+  offerImage: z.string().optional(),
+  /** The offer's estimated weight when the order was placed ('' for none); absent on older orders. */
+  estimatedWeight: z.string().optional(),
 });
 
 export const PricingResponseSchema = z.object({

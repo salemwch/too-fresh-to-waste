@@ -60,6 +60,19 @@ export interface OrderItem {
   totalPrice: number;
   originalPrice: number;
   discountAmount: number;
+  /**
+   * The offer's first image when the order was placed; absent when it had
+   * none, or for an order placed before the copy (readers fall back to the
+   * live offer). Display only.
+   */
+  offerImage?: string;
+  /**
+   * The offer's estimated weight when the order was placed, '' when it had
+   * none, absent for an order placed before the copy. Nothing reads it yet:
+   * the sustainability figures still read the live offer until
+   * `.claude/work/historical-sustainability-integrity.md` lands.
+   */
+  estimatedWeight?: string;
 }
 
 export interface PickupDetails {
@@ -119,6 +132,10 @@ export class Order {
         totalPrice: { type: Number, required: true, min: 0 },
         originalPrice: { type: Number, required: true, min: 0 },
         discountAmount: { type: Number, required: true, min: 0 },
+        // Copied from the offer at creation (see OrderItem); never defaulted,
+        // so a missing field still means "placed before the copy".
+        offerImage: { type: String },
+        estimatedWeight: { type: String },
       },
     ],
   })

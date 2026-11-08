@@ -1,3 +1,4 @@
+import type { ApiSchemas } from '@foodwaste/shared';
 import type { SalesPeriod } from '@/types/payments';
 
 // ─── Backend response envelope ──────────────────────────────────────────────
@@ -361,6 +362,8 @@ export interface CreateSurpriseBagPayload {
     discountedPrice: number;
   };
   totalQuantity: number;
+  /** Weight per bag as "<number> kg"; omitted when the merchant leaves it empty. */
+  estimatedWeight?: string;
   availableFrom: string;
   availableUntil: string;
   pickupTimeSlots: SurpriseBagPickupSlot[];
@@ -398,6 +401,12 @@ export interface MerchantOffer {
   pickupTimeSlots?: Array<{ startTime: string; endTime: string }>;
   isPickupToday?: boolean;
   isPickupTomorrow?: boolean;
+  /**
+   * Weight of one bag as stored ("1.5 kg"); absent when none was given. Typed
+   * from the generated card so a renamed field fails to compile here instead
+   * of opening the edit box empty.
+   */
+  estimatedWeight?: NonNullable<ApiSchemas['OfferCardDto']['estimatedWeight']>;
   status: string;
   isActive?: boolean;
   isFeatured: boolean;
@@ -409,6 +418,23 @@ export interface MerchantOffer {
   };
   ctaState: 'available' | 'low_stock' | 'sold_out';
   createdAt?: string;
+}
+
+/**
+ * One offer of `GET /offers/my-offers/shortcuts`: a usual offer, or one of
+ * yesterday's. `repeatable` is `yes` when it can be put on sale again now, or
+ * says why not: still on sale (`on_sale`), or orders still being collected
+ * (`collecting`). The server judges it the way reactivation does.
+ */
+export type OfferShortcut = ApiSchemas['OfferShortcutDto'];
+
+/** At most 4 usual offers, and yesterday's: at most 50, `truncated` beyond. */
+export type OfferShortcuts = ApiSchemas['OfferShortcutsDto'];
+
+/** What reconciliation reads back from `GET /offers/:id` (the raw offer document). */
+export interface OfferWindowReadback {
+  status: string;
+  availableUntil: string;
 }
 
 export interface ReactivateOfferPayload {
@@ -434,6 +460,8 @@ export interface UpdateOfferPayload {
   title?: string;
   totalQuantity?: number;
   pricing?: { originalPrice: number; discountedPrice: number };
+  /** "1.5 kg", or '' to clear the weight. */
+  estimatedWeight?: string;
 }
 
 // ─── Donation Pool ──────────────────────────────────────────────────────────

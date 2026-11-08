@@ -4,9 +4,13 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Pencil } from 'lucide-react';
 
+import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
+
 import { cn } from '@/lib/utils';
 
 import type { MerchantOffer, UpdateOfferPayload } from '@/types/dashboard';
+
+import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH, weightInputOf } from './offer-weight';
 
 /**
  * Correct an offer that is already published.
@@ -16,8 +20,9 @@ import type { MerchantOffer, UpdateOfferPayload } from '@/types/dashboard';
  * losing its place in the listings. This opens on the offer's current values, so
  * the common case is changing one field and saving.
  *
- * Deliberately narrower than the create panel: title, price, discount and
- * quantity. Not description — the offers list does not return it, so the field
+ * Deliberately narrower than the create panel: title, price, discount,
+ * quantity and the weight per bag (the list sends the stored weight, so the box
+ * opens on it). Not description — the offers list does not return it, so the field
  * would open empty and saving would wipe the real one. Not the pickup window
  * either — moving that on a live offer changes when a customer who already
  * reserved has to turn up, which belongs to the reactivate flow. Images have
@@ -54,6 +59,9 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
   // Kept as the raw string so a half-typed "12." does not snap back to 12 mid-edit.
   const [rawOriginalPrice, setRawOriginalPrice] = useState(offer.pricing.originalPrice.toFixed(3));
   const [discount, setDiscount] = useState<number>(() => currentDiscount(offer));
+  const initialWeight = weightInputOf(offer.estimatedWeight);
+  const [rawWeight, setRawWeight] = useState(initialWeight);
+  const [weightInvalid, setWeightInvalid] = useState(false);
 
   // Escape closes it, which is what anyone expects of a dialog and what the
   // backdrop's click handler cannot offer a keyboard user.
@@ -87,6 +95,17 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
       nextDiscounted !== offer.pricing.discountedPrice
     ) {
       payload.pricing = { originalPrice: nextOriginal, discountedPrice: nextDiscounted };
+    }
+
+    // Read only when the box changed: an older free-text weight the merchant
+    // did not touch is not refused, and not sent back.
+    if (rawWeight.trim() !== initialWeight.trim()) {
+      const weightKg = parseWeightInput(rawWeight);
+      if (Number.isNaN(weightKg)) {
+        setWeightInvalid(true);
+        return;
+      }
+      payload.estimatedWeight = weightKg === null ? '' : formatOfferWeight(weightKg);
     }
 
     onConfirm(payload);
@@ -165,6 +184,42 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
                 className={field}
               />
             </div>
+          </div>
+
+          <div className='space-y-1.5'>
+            <label htmlFor='edit-offer-weight' className={cn(label, 'flex items-center gap-1.5')}>
+              {t('surpriseBag.weight')}
+              <span className='text-[11px] font-normal text-slate-400'>
+                {t('surpriseBag.weightOptional')}
+              </span>
+            </label>
+            <input
+              id='edit-offer-weight'
+              type='text'
+              inputMode='decimal'
+              value={rawWeight}
+              onChange={e => {
+                setRawWeight(e.target.value);
+                setWeightInvalid(false);
+              }}
+              maxLength={WEIGHT_INPUT_MAX_LENGTH}
+              placeholder={t('surpriseBag.weightPlaceholder')}
+              aria-invalid={weightInvalid}
+              aria-describedby='edit-offer-weight-help'
+              className={cn(field, weightInvalid && 'border-destructive focus:ring-destructive/30')}
+            />
+            <p
+              id='edit-offer-weight-help'
+              className={cn('text-[11px]', weightInvalid ? 'text-destructive' : 'text-slate-400')}
+              {...(weightInvalid ? { role: 'alert' } : {})}
+            >
+              {weightInvalid
+                ? t('surpriseBag.errors.weightInvalid', {
+                    min: OFFER_WEIGHT_KG.min,
+                    max: OFFER_WEIGHT_KG.max,
+                  })
+                : t('surpriseBag.weightHelp')}
+            </p>
           </div>
 
           <div className='space-y-1.5'>

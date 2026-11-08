@@ -169,3 +169,36 @@ export function ruleFor(status: unknown): OfferStatusRule {
   const known = Object.values(OfferStatus).find(value => value === status);
   return known === undefined ? UNKNOWN_STATUS_RULE : OFFER_STATUS_RULES[known];
 }
+
+/**
+ * Where an offer stands for `PATCH /offers/:id/reactivate` (new window,
+ * counts reset) at `now`, the one judgement that route's guard
+ * (`OffersService.assertMayReactivate`) and the merchant's shortcut lists
+ * (`repeatableOf`) both read, so the two cannot drift:
+ *
+ * - `not_reactivatable`: the status machine refuses it, judged
+ *   (`judgedStatus`): a draft, or an offer still on sale in its window;
+ * - `reserved`: reactivatable, but a customer still holds a reservation on
+ *   it (its orders have not ended yet);
+ * - `ready`: reactivatable now.
+ *
+ * Who may reactivate (only an administrator lifts a suspension) is the
+ * route's own check, beside this one.
+ */
+export type ReactivationState = 'not_reactivatable' | 'reserved' | 'ready';
+
+export interface ReactivationRefs {
+  status?: unknown;
+  availableUntil?: unknown;
+  reservedQuantity?: unknown;
+}
+
+export function reactivationStateOf(offer: ReactivationRefs, now: Date): ReactivationState {
+  if (!ruleFor(judgedStatus(offer.status, windowOpenAt(offer.availableUntil, now))).reactivatable) {
+    return 'not_reactivatable';
+  }
+  if (Number(offer.reservedQuantity ?? 0) > 0) {
+    return 'reserved';
+  }
+  return 'ready';
+}

@@ -166,6 +166,18 @@ export class OfferCardDto implements OfferCard {
   @IsOptional()
   @IsBoolean()
   isPickupTomorrow?: boolean | undefined;
+
+  @ApiProperty({
+    type: String,
+    required: false,
+    example: '1.5 kg',
+    description:
+      'Weight of one unit as the merchant stated it; absent when none. Sent by the lists ' +
+      'that read the whole offer (GET /offers/my-offers), so the edit form opens on it.',
+  })
+  @IsOptional()
+  @IsString()
+  estimatedWeight?: string | undefined;
 }
 
 /**

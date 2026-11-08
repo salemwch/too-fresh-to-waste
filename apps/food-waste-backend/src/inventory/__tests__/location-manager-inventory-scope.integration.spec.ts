@@ -101,9 +101,25 @@ describe('stock is run by whoever works on its point - HTTP, real MongoDB', () =
       { _id: offers.sousse, establishmentId: f.sousse, name: 'Panier Sousse' },
       { _id: offers.monastir, establishmentId: f.monastir, name: 'Panier Monastir' },
     ]);
+    // The order schema's indexes are built before the insert, not raced by it,
+    // so each fixture order carries its own value of every non-partial unique
+    // key (`orderNumber`, `pickupDetails.qrCode`).
+    await orderModel.init();
     await connection.collection('orders').insertMany([
-      { _id: orders.sousse, establishmentId: f.sousse, status: 'confirmed' },
-      { _id: orders.monastir, establishmentId: f.monastir, status: 'confirmed' },
+      {
+        _id: orders.sousse,
+        orderNumber: 'ORD-LM-SOUSSE',
+        pickupDetails: { qrCode: 'QR-LM-SOUSSE' },
+        establishmentId: f.sousse,
+        status: 'confirmed',
+      },
+      {
+        _id: orders.monastir,
+        orderNumber: 'ORD-LM-MONASTIR',
+        pickupDetails: { qrCode: 'QR-LM-MONASTIR' },
+        establishmentId: f.monastir,
+        status: 'confirmed',
+      },
     ]);
 
     const service = Object.create(InventoryService.prototype) as InventoryService;

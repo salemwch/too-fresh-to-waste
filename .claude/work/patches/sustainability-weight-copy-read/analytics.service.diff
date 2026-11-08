@@ -1,0 +1,27 @@
+diff --git a/apps/food-waste-backend/src/analytics/services/analytics.service.ts b/apps/food-waste-backend/src/analytics/services/analytics.service.ts
+index 4310850f..abc9cd9c 100644
+--- a/apps/food-waste-backend/src/analytics/services/analytics.service.ts
++++ b/apps/food-waste-backend/src/analytics/services/analytics.service.ts
+@@ -802,7 +802,21 @@ export class AnalyticsService {
+             discountAmount: '$items.discountAmount',
+             categories: { $ifNull: ['$offerDetails.categories', []] },
+             offerType: { $ifNull: ['$offerDetails.type', 'specific_items'] },
+-            estimatedWeight: { $ifNull: ['$offerDetails.estimatedWeight', ''] },
++            // The weight copied onto the order line when it was placed; an
++            // order placed before the copy (field missing) reads the live
++            // offer's. Only the weight is copied: `description`, `title`,
++            // `categories` and `type` here are still the live offer's. When the
++            // copy is '' or names no figure, the weight falls back to them
++            // (description, then title, then category; category too when the
++            // figure is out of range), and `type` sets an estimate's multiplier,
++            // so an edit of those can still restate an order's kg saved.
++            estimatedWeight: {
++              $cond: [
++                { $ne: [{ $type: '$items.estimatedWeight' }, 'missing'] },
++                '$items.estimatedWeight',
++                { $ifNull: ['$offerDetails.estimatedWeight', ''] },
++              ],
++            },
+             description: { $ifNull: ['$offerDetails.description', ''] },
+             title: { $ifNull: ['$offerDetails.title', ''] },
+             createdAt: 1,

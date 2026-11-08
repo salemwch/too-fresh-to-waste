@@ -14,10 +14,12 @@ import {
   MinLength,
   MaxLength,
   ArrayMinSize,
+  IsTimeZone,
 } from 'class-validator';
 
 import type { CreateOfferInput } from '@foodwaste/shared';
 
+import { IsOfferWeight } from '../../common/validators/is-offer-weight.validator';
 import { OfferType } from '../schemas/offer.schema';
 
 function getTransformValue(params: TransformFnParams): unknown {
@@ -258,9 +260,17 @@ export class CreateOfferDto implements CreateOfferInput {
   @IsString({ each: true })
   tags?: string[] | undefined;
 
+  @ApiProperty({
+    type: String,
+    required: false,
+    example: '1.5 kg',
+    description:
+      'Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; ' +
+      'an empty string clears it. Counted as stated in the sustainability figures.',
+  })
   @IsOptional()
   @IsString()
-  @MaxLength(50)
+  @IsOfferWeight()
   estimatedWeight?: string | undefined;
 
   @IsOptional()
@@ -283,6 +293,8 @@ export class CreateOfferDto implements CreateOfferInput {
 
   @IsOptional()
   @IsString()
+  // An unknown zone answers 400 here; Luxon would throw on it later (a 500).
+  @IsTimeZone()
   @ApiProperty({
     description:
       'IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.',

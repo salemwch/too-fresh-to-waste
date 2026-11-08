@@ -15,6 +15,7 @@ import {
 } from '@foodwaste/shared';
 
 import { locales, type Locale } from '@/i18n/config';
+import { addDays, tunisNow } from '@/lib/tunis-clock';
 import type { CopyViolation, EngineSettings } from '@/types/notification-engine';
 
 /** Below this many sent pushes a rate says nothing yet (spec, "A/B and holdout"). */
@@ -24,42 +25,16 @@ export const MIN_SENT_FOR_RATES = 100;
 export const STATS_RANGE_DAYS = Object.freeze([7, 30, 90] as const);
 export type StatsRangeDays = (typeof STATS_RANGE_DAYS)[number];
 
-const TUNIS_DAY = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'Africa/Tunis',
-  calendar: 'gregory',
-  numberingSystem: 'latn',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-});
-
-/**
- * The Tunis calendar date of `now`, as numbers. Read from the parts, never
- * from the formatted string: its order and separators come from the runtime's
- * ICU data.
- */
-function tunisDateOf(now: Date): { year: number; month: number; day: number } {
-  const parts = TUNIS_DAY.formatToParts(now);
-  const part = (type: Intl.DateTimeFormatPartTypes): number =>
-    Number(parts.find(p => p.type === type)?.value);
-  return { year: part('year'), month: part('month'), day: part('day') };
-}
-
-/** `YYYY-MM-DD` of a UTC midnight; `Date.UTC` carries an out-of-range day into the month before. */
-const isoDay = (year: number, month: number, day: number): string =>
-  new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
-
 /** Today on the Tunis calendar, `YYYY-MM-DD`: the day the backend's stats rows are keyed by. */
 export function tunisDay(now: Date): string {
-  const { year, month, day } = tunisDateOf(now);
-  return isoDay(year, month, day);
+  return tunisNow(now).day;
 }
 
 /** The last `days` Tunis days, both ends included, as the stats route takes them. */
 export function tunisDayRange(days: number, now: Date): { from: string; to: string } {
   const span = Math.min(Math.max(Math.trunc(days), 1), ENGINE_STATS_MAX_RANGE_DAYS);
-  const { year, month, day } = tunisDateOf(now);
-  return { from: isoDay(year, month, day - (span - 1)), to: isoDay(year, month, day) };
+  const today = tunisDay(now);
+  return { from: addDays(today, -(span - 1)), to: today };
 }
 
 /** A rate to show, or null while fewer than `MIN_SENT_FOR_RATES` pushes were sent. */

@@ -114,6 +114,10 @@ export class OfferPresenter {
       // Pickup categorization
       isPickupToday: offer.isPickupToday,
       isPickupTomorrow: offer.isPickupTomorrow,
+      // The merchant's stated weight; an empty or missing one is left out.
+      ...(typeof offer.estimatedWeight === 'string' && offer.estimatedWeight !== ''
+        ? { estimatedWeight: offer.estimatedWeight }
+        : {}),
     };
   }
 

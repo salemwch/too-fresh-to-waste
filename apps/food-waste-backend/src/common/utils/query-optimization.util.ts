@@ -166,6 +166,10 @@ export const ORDER_LIST_FIELDS = [
   'items.totalPrice',
   'items.originalPrice',
   'items.discountAmount',
+  // Copied from the offer when the order was placed: the card's image reads
+  // `offerImage` before the live offer's (`getOfferImage`, @foodwaste/shared).
+  'items.offerImage',
+  'items.estimatedWeight',
   'pickupDetails.timeSlot',
   'pickupDetails.scheduledDate',
   'expiresAt',

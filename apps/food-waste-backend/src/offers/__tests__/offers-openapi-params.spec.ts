@@ -10,7 +10,6 @@
  * builds it (`main.ts`: URI versioning under `api/v`, default version 1).
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -28,7 +27,10 @@ interface Parameter {
 }
 type Paths = Record<string, Record<string, { parameters?: Parameter[] }>>;
 
-const OPENAPI = join(__dirname, '../../../../../packages/shared/openapi.json');
+// Resolved through the workspace package, as `test/helpers/api-contract.ts` does:
+// a path counted up from `__dirname` points elsewhere from a copy of the
+// sources (StrykerJS runs them from `.stryker-tmp`).
+const OPENAPI = require.resolve('@foodwaste/shared/openapi.json');
 
 /** A route's parameters, by place and name, independent of declaration order. */
 function byName(parameters: Parameter[] = []): Record<string, Parameter> {

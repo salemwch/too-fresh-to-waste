@@ -22,6 +22,8 @@
  * natural language: callers match those literally (see `searchTokens`).
  */
 
+import { ARABIC_DIGIT_PAIRS } from './ascii-digits';
+
 /**
  * Characters that may sit between two letters without changing the word, as
  * the body of a regex character class: whitespace, apostrophes, hyphen and
@@ -92,7 +94,9 @@ const ARABIC_AND_DIGITS: Readonly<Record<string, string>> = {
   ...Object.fromEntries(
     Array.from({ length: 10 }, (_, d) => [
       String(d),
-      `${String.fromCharCode(0x0660 + d)}${String.fromCharCode(0x06f0 + d)}`,
+      ARABIC_DIGIT_PAIRS.filter(([, ascii]) => ascii === String(d))
+        .map(([arabic]) => arabic)
+        .join(''),
     ]),
   ),
 };

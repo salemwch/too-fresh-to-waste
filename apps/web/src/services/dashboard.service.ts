@@ -9,6 +9,8 @@ import type {
   BusinessMetricsRequest,
   QuickStatsResponse,
   MerchantOffer,
+  OfferShortcuts,
+  OfferWindowReadback,
   MyEstablishment,
   CreateSurpriseBagPayload,
   CreatedOfferResponse,
@@ -147,6 +149,26 @@ export const dashboardService = {
         ...(filters.sortOrder ? { sortOrder: filters.sortOrder } : {}),
       },
     });
+  },
+
+  /**
+   * GET /offers/my-offers/shortcuts?establishmentId=
+   * The shop's usual offers and yesterday's, for the Offers page shortcuts.
+   * No shop (or "all") asks for every shop the merchant may manage.
+   */
+  getOfferShortcuts(establishmentId?: string) {
+    return apiClient.get<BackendEnvelope<OfferShortcuts>>(`${OFFERS_BASE}/my-offers/shortcuts`, {
+      params: establishmentId && establishmentId !== 'all' ? { establishmentId } : {},
+    });
+  },
+
+  /**
+   * GET /offers/:id
+   * One offer as stored. Read back after a reactivation whose answer was lost,
+   * to learn whether it went through.
+   */
+  getOffer(offerId: string) {
+    return apiClient.get<BackendEnvelope<OfferWindowReadback>>(`${OFFERS_BASE}/${offerId}`);
   },
 
   /**

@@ -51,6 +51,7 @@ import { resolveEstablishmentScope } from '../../establishments/utils/establishm
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { AnalyticsCache, AnalyticsCacheDocument } from '../schemas/analytics-cache.schema';
 import { AnalyticsUtil } from '../utils/analytics.util';
+import { weightInTextKg } from '../utils/weight-in-text.expression';
 
 import { appError } from '../../common/errors';
 interface TotalUsersAggregationResult {
@@ -811,31 +812,14 @@ export class AnalyticsService {
         // Add calculated sustainability fields with enhanced weight estimation
         {
           $addFields: {
-            // Calculate estimated weight per item using enhanced estimation rules
-            estimatedItemWeight: {
+            // The weight of one unit and where it came from: `{ kg, stated }`.
+            // `stated` is a figure the merchant wrote (weight field,
+            // description, title) and kept by the sanity range; otherwise
+            // the category estimate. Only an estimate takes the type
+            // multiplier below.
+            itemWeight: {
               $let: {
                 vars: {
-                  // Try to parse weight from estimatedWeight field
-                  parsedWeight: {
-                    $regexFind: {
-                      input: '$estimatedWeight',
-                      regex: /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i,
-                    },
-                  },
-                  // Try to parse weight from description
-                  parsedDescriptionWeight: {
-                    $regexFind: {
-                      input: '$description',
-                      regex: /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i,
-                    },
-                  },
-                  // Try to parse weight from title
-                  parsedTitleWeight: {
-                    $regexFind: {
-                      input: '$title',
-                      regex: /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i,
-                    },
-                  },
                   // Get category-based weight estimation
                   categoryWeight: {
                     $cond: {
@@ -963,91 +947,16 @@ export class AnalyticsService {
                   // Priority order: estimatedWeight > description > title > category
                   $let: {
                     vars: {
-                      weightFromEstimated: {
-                        $cond: {
-                          if: { $ne: ['$$parsedWeight', null] },
-                          then: {
-                            $let: {
-                              vars: {
-                                weightValue: {
-                                  $toDouble: { $arrayElemAt: ['$$parsedWeight.captures', 0] },
-                                },
-                                unit: {
-                                  $toLower: { $arrayElemAt: ['$$parsedWeight.captures', 1] },
-                                },
-                              },
-                              in: {
-                                $cond: {
-                                  if: { $regexMatch: { input: '$$unit', regex: /^g/ } },
-                                  then: { $divide: ['$$weightValue', 1000] },
-                                  else: '$$weightValue',
-                                },
-                              },
-                            },
-                          },
-                          else: null,
-                        },
-                      },
-                      weightFromDescription: {
-                        $cond: {
-                          if: { $ne: ['$$parsedDescriptionWeight', null] },
-                          then: {
-                            $let: {
-                              vars: {
-                                weightValue: {
-                                  $toDouble: {
-                                    $arrayElemAt: ['$$parsedDescriptionWeight.captures', 0],
-                                  },
-                                },
-                                unit: {
-                                  $toLower: {
-                                    $arrayElemAt: ['$$parsedDescriptionWeight.captures', 1],
-                                  },
-                                },
-                              },
-                              in: {
-                                $cond: {
-                                  if: { $regexMatch: { input: '$$unit', regex: /^g/ } },
-                                  then: { $divide: ['$$weightValue', 1000] },
-                                  else: '$$weightValue',
-                                },
-                              },
-                            },
-                          },
-                          else: null,
-                        },
-                      },
-                      weightFromTitle: {
-                        $cond: {
-                          if: { $ne: ['$$parsedTitleWeight', null] },
-                          then: {
-                            $let: {
-                              vars: {
-                                weightValue: {
-                                  $toDouble: { $arrayElemAt: ['$$parsedTitleWeight.captures', 0] },
-                                },
-                                unit: {
-                                  $toLower: { $arrayElemAt: ['$$parsedTitleWeight.captures', 1] },
-                                },
-                              },
-                              in: {
-                                $cond: {
-                                  if: { $regexMatch: { input: '$$unit', regex: /^g/ } },
-                                  then: { $divide: ['$$weightValue', 1000] },
-                                  else: '$$weightValue',
-                                },
-                              },
-                            },
-                          },
-                          else: null,
-                        },
-                      },
+                      weightFromEstimated: weightInTextKg('$estimatedWeight'),
+                      weightFromDescription: weightInTextKg('$description'),
+                      weightFromTitle: weightInTextKg('$title'),
                     },
                     in: {
-                      // Use first available weight, apply thresholds for sanity checking
+                      // The first figure written down, kept only inside the
+                      // sanity range; otherwise the category estimate.
                       $let: {
                         vars: {
-                          rawWeight: {
+                          statedWeight: {
                             $cond: {
                               if: { $ne: ['$$weightFromEstimated', null] },
                               then: '$$weightFromEstimated',
@@ -1055,39 +964,34 @@ export class AnalyticsService {
                                 $cond: {
                                   if: { $ne: ['$$weightFromDescription', null] },
                                   then: '$$weightFromDescription',
-                                  else: {
-                                    $cond: {
-                                      if: { $ne: ['$$weightFromTitle', null] },
-                                      then: '$$weightFromTitle',
-                                      else: '$$categoryWeight',
-                                    },
-                                  },
+                                  else: '$$weightFromTitle',
                                 },
                               },
                             },
                           },
                         },
                         in: {
-                          // Apply threshold validation
+                          // No figure (null) fails the range test by itself:
+                          // MongoDB orders null below every number.
                           $cond: {
                             if: {
                               $and: [
                                 {
                                   $gte: [
-                                    '$$rawWeight',
+                                    '$$statedWeight',
                                     CALCULATION_THRESHOLDS.minReasonableWeightPerItem,
                                   ],
                                 },
                                 {
                                   $lte: [
-                                    '$$rawWeight',
+                                    '$$statedWeight',
                                     CALCULATION_THRESHOLDS.maxReasonableWeightPerItem,
                                   ],
                                 },
                               ],
                             },
-                            then: '$$rawWeight',
-                            else: '$$categoryWeight', // Fallback to category weight if parsed weight is unreasonable
+                            then: { kg: '$$statedWeight', stated: true },
+                            else: { kg: '$$categoryWeight', stated: false },
                           },
                         },
                       },
@@ -1098,26 +1002,34 @@ export class AnalyticsService {
             },
           },
         },
-        // Add offer type multiplier
+        // The type multiplier turns a category's one-item estimate into a bag.
+        // A stated weight is already the weight of one unit (one bag), so it
+        // is never multiplied: 1.5 kg x 2 bags is 3 kg.
         {
           $addFields: {
             offerMultiplier: {
-              $switch: {
-                branches: [
-                  {
-                    case: { $eq: ['$offerType', 'surprise_bag'] },
-                    then: OFFER_TYPE_MULTIPLIERS.surprise_bag,
+              $cond: {
+                if: '$itemWeight.stated',
+                then: 1,
+                else: {
+                  $switch: {
+                    branches: [
+                      {
+                        case: { $eq: ['$offerType', 'surprise_bag'] },
+                        then: OFFER_TYPE_MULTIPLIERS.surprise_bag,
+                      },
+                      {
+                        case: { $eq: ['$offerType', 'meal_deal'] },
+                        then: OFFER_TYPE_MULTIPLIERS.meal_deal,
+                      },
+                      {
+                        case: { $eq: ['$offerType', 'specific_items'] },
+                        then: OFFER_TYPE_MULTIPLIERS.specific_items,
+                      },
+                    ],
+                    default: OFFER_TYPE_MULTIPLIERS.specific_items,
                   },
-                  {
-                    case: { $eq: ['$offerType', 'meal_deal'] },
-                    then: OFFER_TYPE_MULTIPLIERS.meal_deal,
-                  },
-                  {
-                    case: { $eq: ['$offerType', 'specific_items'] },
-                    then: OFFER_TYPE_MULTIPLIERS.specific_items,
-                  },
-                ],
-                default: OFFER_TYPE_MULTIPLIERS.specific_items,
+                },
               },
             },
           },
@@ -1126,7 +1038,7 @@ export class AnalyticsService {
         {
           $addFields: {
             totalWeight: {
-              $multiply: ['$estimatedItemWeight', '$quantity', '$offerMultiplier'],
+              $multiply: ['$itemWeight.kg', '$quantity', '$offerMultiplier'],
             },
             // Get impact coefficients based on primary category
             impactCoefficients: {

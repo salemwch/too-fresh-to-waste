@@ -52,3 +52,24 @@ it('an empty search is not sent (the route would search for nothing)', async () 
   await dashboardService.getMerchantOffers(1, 10, undefined, 'all', { search: '' });
   expect(sentParams()).toEqual({ page: 1, limit: 10 });
 });
+
+describe('GET /offers/my-offers/shortcuts', () => {
+  it('names the shop the merchant picked', async () => {
+    await dashboardService.getOfferShortcuts('est-1');
+    expect(get).toHaveBeenCalledWith('/offers/my-offers/shortcuts', expect.anything());
+    expect(sentParams()).toEqual({ establishmentId: 'est-1' });
+  });
+
+  it.each([undefined, 'all'])(
+    'names no shop for %p (every shop the merchant manages)',
+    async id => {
+      await dashboardService.getOfferShortcuts(id);
+      expect(sentParams()).toEqual({});
+    },
+  );
+});
+
+it('reads one offer back from GET /offers/:id', async () => {
+  await dashboardService.getOffer('offer-9');
+  expect(get).toHaveBeenCalledWith('/offers/offer-9');
+});

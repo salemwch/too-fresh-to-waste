@@ -3913,9 +3913,9 @@
       "mt:2": 1,
       "py:24": 1,
       "space-y:24": 1,
-      "space-y:6": 4,
+      "space-y:6": 5,
       "gap:16": 1,
-      "gap:6": 1,
+      "gap:6": 2,
       "px:10": 1,
       "py:4": 1,
       "py:10": 3,
@@ -4135,62 +4135,47 @@
   "apps/web/src/components/dashboard/merchant/offers-page.tsx": {
     "A": {
       "px:24": 3,
-      "py:16": 4,
-      "gap:8": 6,
-      "mt:2": 5,
+      "py:16": 2,
+      "gap:8": 2,
+      "mt:2": 3,
       "mt:8": 1,
       "py:64": 1,
       "mb:24": 1,
-      "mt:4": 3,
+      "mt:4": 2,
       "mt:24": 1,
-      "p:24": 1,
-      "px:32": 4,
-      "p:6": 1,
-      "space-y:10": 1,
-      "mb:4": 6,
-      "py:4": 4,
-      "mt:6": 1,
-      "px:4": 3,
-      "gap:16": 4,
-      "px:10": 3,
-      "py:6": 2,
-      "space-y:6": 1,
-      "space-y:4": 3,
-      "gap:4": 5,
-      "px:8": 4,
-      "pt:8": 1,
-      "pb:16": 1,
       "space-y:32": 1,
       "gap:24": 1,
       "gap:6": 3,
       "px:16": 3,
+      "py:4": 1,
       "mb:8": 1,
+      "gap:16": 3,
       "py:8": 1,
       "pb:4": 1,
+      "gap:4": 2,
+      "px:10": 1,
+      "px:4": 1,
       "ps:64": 1,
       "pe:64": 1,
       "space-y:16": 2,
+      "px:32": 1,
       "py:40": 1,
       "mt:16": 1,
       "pt:4": 1
     },
     "B": {
-      "square:16": 6,
+      "square:16": 5,
       "square:48": 1,
-      "square:28": 2,
       "square:12": 1,
       "square:10": 1,
       "square:14": 3,
       "square:32": 2
     },
     "C": {
-      "h:16": 6,
-      "w:16": 6,
-      "h:48": 3,
+      "h:16": 5,
+      "w:16": 5,
+      "h:48": 1,
       "w:48": 1,
-      "h:28": 10,
-      "w:28": 2,
-      "w:64": 1,
       "h:12": 1,
       "w:12": 1,
       "h:24": 1,
@@ -4198,12 +4183,12 @@
       "w:10": 1,
       "h:14": 3,
       "w:14": 3,
+      "h:28": 3,
       "h:112": 1,
       "h:32": 2,
       "w:32": 2
     },
     "D": {
-      "inset:0": 2,
       "left:16": 1,
       "top:4": 2,
       "translate-y:4": 2,
@@ -4459,6 +4444,72 @@
       "inset:0": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/reactivate-modal.tsx": {
+    "A": {
+      "p:24": 1,
+      "px:32": 3,
+      "py:16": 2,
+      "mt:2": 2,
+      "p:6": 1,
+      "space-y:10": 1,
+      "mb:4": 6,
+      "gap:8": 4,
+      "py:4": 3,
+      "mt:6": 1,
+      "px:4": 2,
+      "gap:16": 1,
+      "px:10": 2,
+      "py:6": 2,
+      "mt:4": 1,
+      "space-y:6": 1,
+      "space-y:4": 3,
+      "gap:4": 3,
+      "px:8": 4,
+      "pt:8": 1,
+      "pb:16": 1
+    },
+    "B": {
+      "square:16": 1,
+      "square:28": 2
+    },
+    "C": {
+      "h:16": 1,
+      "w:16": 1,
+      "h:28": 7,
+      "w:28": 2,
+      "w:64": 1,
+      "h:48": 2
+    },
+    "D": {
+      "inset:0": 2
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/repeat-yesterday-modal.tsx": {
+    "A": {
+      "space-y:8": 1,
+      "p:16": 1,
+      "mt:4": 10,
+      "space-y:2": 1,
+      "p:8": 2,
+      "gap:8": 4,
+      "mt:2": 2,
+      "gap:4": 5,
+      "px:4": 3,
+      "py:2": 3
+    },
+    "B": {
+      "square:16": 1,
+      "square:12": 3
+    },
+    "C": {
+      "h:16": 1,
+      "w:16": 1,
+      "min-w:0": 1,
+      "w:64": 1,
+      "h:12": 3,
+      "w:12": 3
+    }
+  },
   "apps/web/src/components/dashboard/merchant/reporting-bar.tsx": {
     "A": {
       "mt:4": 1,
@@ -4653,11 +4704,11 @@
       "p:6": 1,
       "px:24": 1,
       "space-y:24": 1,
-      "space-y:4": 10,
-      "px:16": 5,
-      "py:8": 3,
+      "space-y:4": 11,
+      "px:16": 6,
+      "py:8": 4,
       "gap:16": 1,
-      "gap:6": 5,
+      "gap:6": 6,
       "px:8": 8,
       "space-y:16": 1,
       "gap:4": 3,
@@ -4738,6 +4789,32 @@
     "B": {
       "size:14": 1,
       "size:20": 3
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/usual-offers-row.tsx": {
+    "A": {
+      "gap:16": 3,
+      "px:24": 1,
+      "py:16": 1,
+      "mt:4": 1,
+      "mt:8": 1,
+      "space-y:16": 1,
+      "mt:2": 1,
+      "gap:2": 1,
+      "gap:8": 2,
+      "p:16": 1
+    },
+    "B": {
+      "square:48": 1,
+      "square:20": 1
+    },
+    "C": {
+      "h:112": 1,
+      "h:48": 1,
+      "w:48": 1,
+      "h:20": 1,
+      "w:20": 1,
+      "min-w:0": 1
     }
   },
   "apps/web/src/components/dashboard/mobile-nav.tsx": {

@@ -299,6 +299,31 @@ describe('GET /offers/:id shows drafts and merchant contact only to whom they be
     });
   });
 
+  /**
+   * The merchant web's Repeat reconciles a reactivation it could not confirm
+   * by reading the offer back here, as its owner: `data.status` and
+   * `data.availableUntil`, at the top level of `data`.
+   */
+  describe('the owner reads back the status and the window end', () => {
+    it.each([
+      [OfferStatus.ACTIVE, 4 * HOUR_MS],
+      [OfferStatus.EXPIRED, -HOUR_MS],
+    ])('of a %s offer', async (status, untilFromNow) => {
+      const id = publishedAs(status);
+      const until = new Date(Math.floor(Date.now() / 1000) * 1000 + untilFromNow);
+      await offerModel.collection.updateOne({ _id: id } as never, {
+        $set: { availableUntil: until },
+      });
+
+      const { status: http, json } = await view(id, as(UserRole.MERCHANT, merchantA));
+
+      expect(http).toBe(200);
+      const data = json['data'] as Json;
+      expect(data['status']).toBe(status);
+      expect(data['availableUntil']).toBe(until.toISOString());
+    });
+  });
+
   describe("the creator's personal contact", () => {
     const merchantOf = (json: Json): Json => (json['data'] as Json)['merchantId'] as Json;
 

@@ -2,6 +2,7 @@
  * Sustainability calculation constants and formulas for environmental impact metrics
  * Based on industry research and FAO guidelines for food waste environmental impact
  */
+import { toAsciiDigits, toAsciiNumber } from '@foodwaste/shared';
 
 // Food category environmental impact coefficients (per kg)
 export const FOOD_IMPACT_COEFFICIENTS = {
@@ -81,7 +82,9 @@ export const FOOD_IMPACT_COEFFICIENTS = {
   },
 } as const;
 
-// Offer type multipliers for portion estimation
+// Offer type multipliers for portion estimation: they scale a category's one-item
+// estimate up to a bag. Never applied to a weight the merchant stated (weight
+// field, description or title), which is already the weight of one unit.
 export const OFFER_TYPE_MULTIPLIERS = {
   surprise_bag: 2.5, // Surprise bags typically contain multiple items
   specific_items: 1.0, // Single item basis
@@ -149,18 +152,15 @@ export const WEIGHT_ESTIMATION_RULES = {
       return null;
     }
 
-    const weightRegex = /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i;
-    const match = text.match(weightRegex);
-
-    if (match) {
-      const value = parseFloat(match[1] ?? '0');
-      const unit = (match[2] ?? 'kg').toLowerCase();
-
-      // Convert to kg
-      return unit.startsWith('g') ? value / 1000 : value;
+    const match = WEIGHT_IN_TEXT.exec(text);
+    if (!match) {
+      return null;
     }
-
-    return null;
+    const count = match[1] === undefined ? 1 : Number(toAsciiDigits(match[1]));
+    const value = Number(toAsciiNumber(match[2] ?? ''));
+    const unit = (match[3] ?? '').toLowerCase();
+    const kg = GRAM_UNIT_INITIALS.includes(unit.charAt(0)) ? value / 1000 : value;
+    return count * kg;
   },
 } as const;
 
@@ -197,6 +197,27 @@ export const BAG_IMPACT = {
 
 // Cache TTL for sustainability calculations (5 minutes)
 export const SUSTAINABILITY_CACHE_TTL = 5 * 60 * 1000;
+
+/**
+ * A weight written in an offer's text, read by
+ * `WEIGHT_ESTIMATION_RULES.parseWeightFromText` and, through its `source`, by
+ * the sustainability aggregation (`$regexFind`, MongoDB's PCRE, option `i`):
+ * one pattern, valid in both. No `g` flag, so `exec` keeps no state.
+ *
+ * Captures: 1 an optional pack count ("6 x" in "6 x 80 g"), 2 the figure, `.`
+ * `,` or `٫` as the decimal mark ("1,5"), 3 the unit. Digits may be ASCII or
+ * Arabic-Indic ("٢ كغ"); read them through `toAsciiDigits` /
+ * `toAsciiNumber`. Units in French, English and Arabic (كغ, كلغ, كيلو,
+ * كيلوغرام; غ, غرام, جرام); a unit starting with one of
+ * `GRAM_UNIT_INITIALS` is grams. The unit must end the word (no letter or
+ * digit after it), so "12 galettes", "3 gâteaux" or "2 غداء" are counts, not
+ * grams. Case-insensitive.
+ */
+export const WEIGHT_IN_TEXT =
+  /(?:([0-9٠-٩۰-۹]{1,3})\s*[x×*]\s*)?([0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?)\s*(kilogrammes?|kilograms?|kilos?|kgs?|grammes?|grams?|gr|g|كيلوغرامات|كيلوغرام|كيلوجرامات|كيلوجرام|كيلو|كلغ|كغ|غرامات|غرام|جرامات|جرام|غ)(?![\p{L}\p{N}])/iu;
+
+/** First letter of a gram unit in `WEIGHT_IN_TEXT`; every other unit is kg. */
+export const GRAM_UNIT_INITIALS: readonly string[] = ['g', 'غ', 'ج'];
 
 // Minimum thresholds for meaningful calculations
 export const CALCULATION_THRESHOLDS = {

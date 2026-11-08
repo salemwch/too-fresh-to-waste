@@ -16,6 +16,7 @@ import {
   CtaState,
   OfferSortField,
 } from '../enums';
+import { isOfferWeight, OFFER_WEIGHT_KG } from '../utils/offer-weight';
 
 // ============================================================================
 // Nested schemas
@@ -84,7 +85,13 @@ export const CreateOfferSchema = z.object({
     .array(OfferPickupTimeSlotSchema)
     .min(1, 'At least one pickup time slot required'),
   tags: z.array(z.string()).optional(),
-  estimatedWeight: z.string().max(50).optional(),
+  estimatedWeight: z
+    .string()
+    .refine(
+      isOfferWeight,
+      `Weight must be like "1.5 kg", from ${OFFER_WEIGHT_KG.min} to ${OFFER_WEIGHT_KG.max} kg`,
+    )
+    .optional(),
   isRecurring: z.boolean().optional(),
   recurringDays: RecurringDaysSchema.optional(),
   specialInstructions: z.string().max(500).optional(),
@@ -197,6 +204,7 @@ export const OfferCardSchema = z.object({
   featuredAt: z.string().optional(),
   isPickupToday: z.boolean().optional(),
   isPickupTomorrow: z.boolean().optional(),
+  estimatedWeight: z.string().optional(),
 });
 
 export type OfferCard = z.infer<typeof OfferCardSchema>;

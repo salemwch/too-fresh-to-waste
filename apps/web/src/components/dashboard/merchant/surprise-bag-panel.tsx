@@ -13,10 +13,14 @@ import {
   ImagePlus,
   Flame,
 } from 'lucide-react';
+import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import { useMyEstablishment, useCreateSurpriseBag } from '@/hooks/use-merchant-dashboard';
 import type { CreateSurpriseBagPayload, OfferBagType } from '@/types/dashboard';
+import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
 import { PriceGuidance } from './price-guidance';
+import { UNTIL_TIMES, availableFromTimes } from './reactivate-window';
+import { TUNIS_TIME_ZONE, clockTime, tunisNow, tunisWallTime } from '@/lib/tunis-clock';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -30,7 +34,6 @@ const MAX_PRICE = 100;
 const DISCOUNT_OPTIONS = [40, 50, 60, 70, 80, 90] as const;
 const DEFAULT_PRICE = 10;
 const DEFAULT_DISCOUNT = 50;
-const TIMEZONE = 'Africa/Tunis';
 
 /**
  * Every label in this panel is resolved through next-intl. The messages carry
@@ -41,16 +44,6 @@ type Translate = (key: string, values?: Record<string, string | number>) => stri
 
 const BAG_TYPE_OPTIONS: OfferBagType[] = ['surprise_bag', 'specific_items', 'meal_deal'];
 
-/** 30-minute intervals: 00:00 … 23:30 */
-const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
-  const h = Math.floor(i / 2);
-  const m = (i % 2) * 30;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-});
-
-/** Until options: 00:30 … 23:30, then 00:00 (midnight = end of day) */
-const UNTIL_OPTIONS = [...TIME_OPTIONS.slice(1), '00:00'];
-
 const PICKUP_PRESETS = [
   { key: 'lunch', from: '12:00', until: '14:00' },
   { key: 'dinner', from: '18:00', until: '21:00' },
@@ -59,27 +52,23 @@ const PICKUP_PRESETS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Formats a Date as "HH:MM". Used for display only. */
-function formatHHMM(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/*
+ * Every "now" and "today" below is the Tunisia clock (`lib/tunis-clock`), not
+ * the browser's: the windows are sent as Tunisia wall times with
+ * `timezone: 'Africa/Tunis'`, and the server converts them (Luxon). "Right
+ * now" is sent as the real instant, which the server takes as it is.
+ */
+
+/** The Tunisia time of day at `now`, "HH:MM": the display and the slot start. */
+function tunisClockTime(now: Date = new Date()): string {
+  return clockTime(tunisNow(now).minutes);
 }
 
-/**
- * Returns current local time as an ISO string WITHOUT a Z/offset suffix.
- * e.g. "2026-02-20T23:14:35" (Tunisia local time)
- *
- * This is intentional: TimezoneUtil.toUTC on the backend strips any Z suffix
- * before parsing, so sending a Z-suffixed UTC string would be misinterpreted
- * as local time and end up 1 hour behind. Sending a bare local string ensures
- * the backend correctly converts Tunisia local → UTC.
- */
-function nowAsLocalISO(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-    `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  );
+/** Minutes since midnight of a From value; 'now' is the Tunisia clock at `now`. */
+function fromMinutesOf(from: string, now: Date = new Date()): number {
+  if (from === 'now') return tunisNow(now).minutes;
+  const [h = 0, m = 0] = from.split(':').map(Number);
+  return h * 60 + m;
 }
 
 /**
@@ -88,36 +77,19 @@ function nowAsLocalISO(): string {
  * a few minutes before a slot (e.g. 22:05 → still sees 22:30, not 23:00).
  * The special sentinel 'now' is prepended so merchants can start immediately.
  */
-function getAvailableFromTimes(day: 'today' | 'tomorrow'): string[] {
-  if (day === 'tomorrow') return TIME_OPTIONS;
-  const now = new Date();
-  const nowMins = now.getHours() * 60 + now.getMinutes() + 10; // 10-min buffer
-  return TIME_OPTIONS.filter(t => {
-    const [h = 0, m = 0] = t.split(':').map(Number);
-    return h * 60 + m > nowMins;
-  });
+function getAvailableFromTimes(day: 'today' | 'tomorrow'): readonly string[] {
+  return availableFromTimes(day, 10);
 }
 
 /** Returns Until options that are strictly after the selected From time.
  *  '00:00' is treated as midnight (24:00) so it always appears when valid. */
 function getAvailableUntilTimes(from: string): string[] {
-  const now = new Date();
-  const fH = from === 'now' ? now.getHours() : Number.parseInt(from.split(':')[0] ?? '0', 10);
-  const fM = from === 'now' ? now.getMinutes() : Number.parseInt(from.split(':')[1] ?? '0', 10);
-  const fromMins = fH * 60 + fM;
-  return UNTIL_OPTIONS.filter(t => {
+  const fromMins = fromMinutesOf(from);
+  return UNTIL_TIMES.filter(t => {
     const [h = 0, m = 0] = t.split(':').map(Number);
     const tMins = h === 0 && m === 0 ? 24 * 60 : h * 60 + m;
     return tMins > fromMins;
   });
-}
-
-function toISO(day: 'today' | 'tomorrow', hour: number, minute = 0, overflow = false) {
-  const d = new Date();
-  if (day === 'tomorrow') d.setDate(d.getDate() + 1);
-  if (overflow) d.setDate(d.getDate() + 1); // midnight "00:00" means next-day 00:00
-  d.setHours(hour, minute, 0, 0);
-  return d.toISOString();
 }
 
 /**
@@ -149,6 +121,7 @@ function validatePublishForm({
   discount,
   title,
   description,
+  weightKg,
 }: {
   t: Translate;
   establishment: { _id?: string } | null | undefined;
@@ -158,6 +131,7 @@ function validatePublishForm({
   discount: number;
   title: string;
   description: string;
+  weightKg: number | null;
 }): string | null {
   if (!establishment?._id) return t('errors.establishmentMissing');
   if (!pickupFrom || !pickupUntil) return t('errors.pickupWindowMissing');
@@ -169,6 +143,8 @@ function validatePublishForm({
   // rather than a 400.
   if (description.trim().length < MIN_DESCRIPTION_CHARS)
     return t('errors.descriptionTooShort', { min: MIN_DESCRIPTION_CHARS });
+  if (Number.isNaN(weightKg))
+    return t('errors.weightInvalid', { min: OFFER_WEIGHT_KG.min, max: OFFER_WEIGHT_KG.max });
   return null;
 }
 
@@ -193,6 +169,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
   // Once the merchant edits the text we stop regenerating it. Without this,
   // switching type or renaming would silently discard what they wrote.
   const [descriptionTouched, setDescriptionTouched] = useState(false);
+  const [rawWeight, setRawWeight] = useState('');
   const [rawPrice, setRawPrice] = useState(DEFAULT_PRICE.toFixed(3));
   const [discount, setDiscount] = useState<number>(DEFAULT_DISCOUNT);
   const [pickupDay, setPickupDay] = useState<'today' | 'tomorrow'>('today');
@@ -272,16 +249,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     setLastFrom(pickupFrom);
     const available = getAvailableUntilTimes(pickupFrom);
     if (!available.includes(pickupUntil)) {
-      const now = new Date();
-      const fH =
-        pickupFrom === 'now'
-          ? now.getHours()
-          : Number.parseInt(pickupFrom.split(':')[0] ?? '0', 10);
-      const fM =
-        pickupFrom === 'now'
-          ? now.getMinutes()
-          : Number.parseInt(pickupFrom.split(':')[1] ?? '0', 10);
-      const fromMins = fH * 60 + fM;
+      const fromMins = fromMinutesOf(pickupFrom);
       const oneHourSlot = available.find(slot => {
         const [h = 0, m = 0] = slot.split(':').map(Number);
         return (h === 0 && m === 0 ? 1440 : h * 60 + m) >= fromMins + 60;
@@ -343,6 +311,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
       setBagType('surprise_bag');
       setDescription(autoDescription(t, 'surprise_bag', defaultTitle, 1));
       setDescriptionTouched(false);
+      setRawWeight('');
       setRawPrice(DEFAULT_PRICE.toFixed(3));
       setDiscount(DEFAULT_DISCOUNT);
       setPickupDay('today');
@@ -414,6 +383,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     setErrorMsg('');
     setSuccessMsg('');
 
+    const weightKg = parseWeightInput(rawWeight);
     const validationError = validatePublishForm({
       t,
       establishment,
@@ -423,25 +393,18 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
       discount,
       title,
       description,
+      weightKg,
     });
     if (validationError) {
       setErrorMsg(validationError);
       return;
     }
 
-    // Resolve actual from hours/minutes — 'now' uses the real current time
+    // One instant for the whole payload: 'now' is the Tunisia clock at it.
     const nowSnapshot = new Date();
-    const fromH =
-      pickupFrom === 'now'
-        ? nowSnapshot.getHours()
-        : Number.parseInt(pickupFrom.split(':')[0] ?? '0', 10);
-    const fromM =
-      pickupFrom === 'now'
-        ? nowSnapshot.getMinutes()
-        : Number.parseInt(pickupFrom.split(':')[1] ?? '0', 10);
+    const fromMins = fromMinutesOf(pickupFrom, nowSnapshot);
 
     const [untilH = 0, untilM = 0] = pickupUntil.split(':').map(Number);
-    const fromMins = fromH * 60 + fromM;
     // Treat until "00:00" as 24:00 (midnight end-of-day) for comparison
     const untilMins = untilH === 0 && untilM === 0 ? 24 * 60 : untilH * 60 + untilM;
 
@@ -450,14 +413,14 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
       return;
     }
     // Skip past-time check for 'now' — current time is always valid
-    const currentMins = nowSnapshot.getHours() * 60 + nowSnapshot.getMinutes();
+    const currentMins = tunisNow(nowSnapshot).minutes;
     if (pickupDay === 'today' && pickupFrom !== 'now' && fromMins <= currentMins) {
       setErrorMsg(t('errors.startPassed'));
       return;
     }
 
     const untilOverflow = untilH === 0 && untilM === 0; // midnight rolls to next day
-    const resolvedFromLabel = pickupFrom === 'now' ? formatHHMM(nowSnapshot) : pickupFrom;
+    const resolvedFromLabel = pickupFrom === 'now' ? tunisClockTime(nowSnapshot) : pickupFrom;
 
     const payload: CreateSurpriseBagPayload = {
       title: title.trim(),
@@ -469,12 +432,17 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
         discountedPrice: Number.parseFloat(discountedPrice.toFixed(3)),
       },
       totalQuantity: quantity,
-      availableFrom: pickupFrom === 'now' ? nowAsLocalISO() : toISO(pickupDay, fromH, fromM),
-      availableUntil: toISO(pickupDay, untilH, untilM, untilOverflow),
+      // "1.5 kg": the form the server's weight reader parses (number + unit).
+      ...(weightKg === null ? {} : { estimatedWeight: formatOfferWeight(weightKg) }),
+      availableFrom:
+        pickupFrom === 'now'
+          ? nowSnapshot.toISOString()
+          : tunisWallTime(pickupDay, pickupFrom, false, nowSnapshot),
+      availableUntil: tunisWallTime(pickupDay, pickupUntil, untilOverflow, nowSnapshot),
       pickupTimeSlots: [{ startTime: resolvedFromLabel, endTime: pickupUntil }],
       isPickupToday: pickupDay === 'today',
       isPickupTomorrow: pickupDay === 'tomorrow',
-      timezone: TIMEZONE,
+      timezone: TUNIS_TIME_ZONE,
     };
 
     try {
@@ -494,6 +462,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     discount,
     title,
     description,
+    rawWeight,
     quantity,
     bagType,
     pickupDay,
@@ -666,6 +635,31 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Weight per bag - optional */}
+          <div className='space-y-xs'>
+            <label
+              htmlFor='offer-weight'
+              className='flex items-center gap-1.5 text-xs font-semibold text-slate-700'
+            >
+              {t(`weight`)}
+              <span className='text-[11px] font-normal text-slate-400'>{t(`weightOptional`)}</span>
+            </label>
+            <input
+              id='offer-weight'
+              type='text'
+              inputMode='decimal'
+              value={rawWeight}
+              onChange={e => setRawWeight(e.target.value)}
+              maxLength={WEIGHT_INPUT_MAX_LENGTH}
+              aria-describedby='offer-weight-help'
+              className='w-full rounded-lg border border-slate-200 bg-slate-50 px-md py-sm text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors'
+              placeholder={t(`weightPlaceholder`)}
+            />
+            <p id='offer-weight-help' className='text-[11px] text-slate-400'>
+              {t(`weightHelp`)}
+            </p>
           </div>
 
           {/* Divider */}
@@ -882,7 +876,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
               <p className='text-[11px] font-medium text-slate-600 tabular-nums'>
                 {t('summary', {
                   day: t(pickupDay),
-                  from: pickupFrom === 'now' ? `⚡ ${formatHHMM(new Date())}` : pickupFrom,
+                  from: pickupFrom === 'now' ? `⚡ ${tunisClockTime()}` : pickupFrom,
                   until: pickupUntil === '00:00' ? t('midnight') : pickupUntil,
                 })}
               </p>
@@ -892,9 +886,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
             {pickupDay === 'today' &&
               pickupFrom !== 'now' &&
               (() => {
-                const [h = 0, m = 0] = pickupFrom.split(':').map(Number);
-                const now = new Date();
-                return h * 60 + m <= now.getHours() * 60 + now.getMinutes();
+                return fromMinutesOf(pickupFrom) <= tunisNow().minutes;
               })() && (
                 <p className='flex items-center gap-1.5 text-[11px] text-amber-600'>
                   <CircleAlert className='h-3.5 w-3.5 shrink-0' />
