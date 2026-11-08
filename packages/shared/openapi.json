@@ -4043,7 +4043,7 @@
             "name": "establishmentId",
             "required": false,
             "in": "query",
-            "description": "Filter by establishment ID (enterprise owners only; ignored for location managers)",
+            "description": "Narrow to one of your shops; a shop you do not work on gives an empty list",
             "schema": {
               "type": "string"
             }
@@ -4059,6 +4059,35 @@
                   "items": {
                     "$ref": "#/components/schemas/OfferCardDto"
                   }
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Offers Management"]
+      }
+    },
+    "/api/v1/offers/my-offers/shortcuts": {
+      "get": {
+        "operationId": "OffersController_getMyOfferShortcuts_api/v1",
+        "parameters": [
+          {
+            "name": "establishmentId",
+            "required": false,
+            "in": "query",
+            "description": "Narrow to one of your shops; a shop you do not work on gives empty lists",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usual offers and the offers that ran on the previous Tunisia day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferShortcutsDto"
                 }
               }
             }
@@ -21763,6 +21792,11 @@
             "maxItems": 5,
             "example": ["image1.jpg", "image2.jpg"]
           },
+          "estimatedWeight": {
+            "type": "string",
+            "example": "1.5 kg",
+            "description": "Weight of one unit (one bag), \"<kg> kg\" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures."
+          },
           "timezone": {
             "type": "string",
             "description": "IANA timezone (e.g., \"Africa/Tunis\", \"Europe/Paris\"). If not provided, defaults to Africa/Tunis.",
@@ -21919,6 +21953,11 @@
           "isPickupTomorrow": {
             "type": "boolean",
             "description": "In the \"Pickup Tomorrow\" section"
+          },
+          "estimatedWeight": {
+            "type": "string",
+            "example": "1.5 kg",
+            "description": "Weight of one unit as the merchant stated it; absent when none. Sent by the lists that read the whole offer (GET /offers/my-offers), so the edit form opens on it."
           }
         },
         "required": [
@@ -21934,6 +21973,114 @@
           "status",
           "isFeatured"
         ]
+      },
+      "OfferShortcutEstablishmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Empty when the shop is no longer listed"
+          }
+        },
+        "required": ["id", "name"]
+      },
+      "OfferShortcutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "image": {
+            "type": "string",
+            "description": "First image only"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferCardPricingDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "description": "Bags of the last window"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferCardPickupSlotDto"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+          },
+          "comebackCount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Times it came back on sale"
+          },
+          "establishment": {
+            "$ref": "#/components/schemas/OfferShortcutEstablishmentDto"
+          },
+          "repeatable": {
+            "type": "string",
+            "enum": ["yes", "on_sale", "collecting"],
+            "description": "yes: may be reactivated now; on_sale: still on sale in its window; collecting: a customer still holds a reservation"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type",
+          "pricing",
+          "totalQuantity",
+          "availableFrom",
+          "availableUntil",
+          "pickupTimeSlots",
+          "status",
+          "comebackCount",
+          "establishment",
+          "repeatable"
+        ]
+      },
+      "OfferShortcutsDto": {
+        "type": "object",
+        "properties": {
+          "usual": {
+            "description": "At most 4, most reused first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferShortcutDto"
+            }
+          },
+          "yesterday": {
+            "description": "Windows that overlapped the previous Tunisia day, earliest first; at most 50",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferShortcutDto"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than 50 offers ran yesterday"
+          }
+        },
+        "required": ["usual", "yesterday", "truncated"]
       },
       "ExpiringOffersPageDto": {
         "type": "object",

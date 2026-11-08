@@ -1780,6 +1780,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/offers/my-offers/shortcuts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['OffersController_getMyOfferShortcuts_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/offers/establishment/{establishmentId}': {
     parameters: {
       query?: never;
@@ -8964,6 +8980,11 @@ export interface components {
        */
       images?: string[];
       /**
+       * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
+       * @example 1.5 kg
+       */
+      estimatedWeight?: string;
+      /**
        * @description IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.
        * @default Africa/Tunis
        * @example Africa/Tunis
@@ -9043,6 +9064,50 @@ export interface components {
       isPickupToday?: boolean;
       /** @description In the "Pickup Tomorrow" section */
       isPickupTomorrow?: boolean;
+      /**
+       * @description Weight of one unit as the merchant stated it; absent when none. Sent by the lists that read the whole offer (GET /offers/my-offers), so the edit form opens on it.
+       * @example 1.5 kg
+       */
+      estimatedWeight?: string;
+    };
+    OfferShortcutEstablishmentDto: {
+      id: string;
+      /** @description Empty when the shop is no longer listed */
+      name: string;
+    };
+    OfferShortcutDto: {
+      id: string;
+      title: string;
+      /** @enum {string} */
+      type: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      /** @description First image only */
+      image?: string;
+      pricing: components['schemas']['OfferCardPricingDto'];
+      /** @description Bags of the last window */
+      totalQuantity: number;
+      /** Format: date-time */
+      availableFrom: string;
+      /** Format: date-time */
+      availableUntil: string;
+      pickupTimeSlots: components['schemas']['OfferCardPickupSlotDto'][];
+      /** @enum {string} */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+      /** @description Times it came back on sale */
+      comebackCount: number;
+      establishment: components['schemas']['OfferShortcutEstablishmentDto'];
+      /**
+       * @description yes: may be reactivated now; on_sale: still on sale in its window; collecting: a customer still holds a reservation
+       * @enum {string}
+       */
+      repeatable: 'yes' | 'on_sale' | 'collecting';
+    };
+    OfferShortcutsDto: {
+      /** @description At most 4, most reused first */
+      usual: components['schemas']['OfferShortcutDto'][];
+      /** @description Windows that overlapped the previous Tunisia day, earliest first; at most 50 */
+      yesterday: components['schemas']['OfferShortcutDto'][];
+      /** @description More than 50 offers ran yesterday */
+      truncated: boolean;
     };
     ExpiringOffersPageDto: {
       data: components['schemas']['OfferCardDto'][];
@@ -14956,7 +15021,7 @@ export interface operations {
           'createdAt' | 'pricing.discountedPrice' | 'pricing.discountPercentage' | 'availableUntil';
         /** @description Descending when omitted; alone, it orders by creation time */
         sortOrder?: 'asc' | 'desc';
-        /** @description Filter by establishment ID (enterprise owners only; ignored for location managers) */
+        /** @description Narrow to one of your shops; a shop you do not work on gives an empty list */
         establishmentId?: string;
       };
       header?: never;
@@ -14972,6 +15037,29 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OfferCardDto'][];
+        };
+      };
+    };
+  };
+  'OffersController_getMyOfferShortcuts_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Narrow to one of your shops; a shop you do not work on gives empty lists */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Usual offers and the offers that ran on the previous Tunisia day */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfferShortcutsDto'];
         };
       };
     };
