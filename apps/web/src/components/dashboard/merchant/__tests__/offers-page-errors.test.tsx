@@ -31,6 +31,7 @@ jest.mock('@/services/dashboard.service', () => ({
     deleteOffer: jest.fn(),
     reactivateOffer: jest.fn(),
     updateOffer: jest.fn(),
+    getOfferShortcuts: jest.fn(),
   },
 }));
 // The hooks module reads the service when it loads, before this file's own
@@ -43,7 +44,8 @@ const mockDashboard = (
       | 'updateOfferStatus'
       | 'deleteOffer'
       | 'reactivateOffer'
-      | 'updateOffer',
+      | 'updateOffer'
+      | 'getOfferShortcuts',
       jest.Mock
     >;
   }
@@ -155,6 +157,9 @@ beforeEach(() => {
   });
   mockDashboard.getMyEstablishment.mockResolvedValue({
     data: { data: [{ _id: 'est-1', status: 'active', subscriptionStatus: 'paid' }] },
+  });
+  mockDashboard.getOfferShortcuts.mockResolvedValue({
+    data: { data: { usual: [], yesterday: [], truncated: false } },
   });
 });
 

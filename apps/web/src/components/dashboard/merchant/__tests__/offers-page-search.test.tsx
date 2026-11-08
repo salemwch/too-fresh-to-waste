@@ -26,11 +26,15 @@ jest.mock('@/services/dashboard.service', () => ({
   dashboardService: {
     getMerchantOffers: jest.fn(),
     getMyEstablishment: jest.fn(),
+    getOfferShortcuts: jest.fn(),
   },
 }));
 const mockDashboard = (
   jest.requireMock('@/services/dashboard.service') as {
-    dashboardService: Record<'getMerchantOffers' | 'getMyEstablishment', jest.Mock>;
+    dashboardService: Record<
+      'getMerchantOffers' | 'getMyEstablishment' | 'getOfferShortcuts',
+      jest.Mock
+    >;
   }
 ).dashboardService;
 
@@ -108,6 +112,9 @@ beforeEach(() => {
   );
   mockDashboard.getMyEstablishment.mockResolvedValue({
     data: { data: [{ _id: 'est-1', status: 'active', subscriptionStatus: 'paid' }] },
+  });
+  mockDashboard.getOfferShortcuts.mockResolvedValue({
+    data: { data: { usual: [], yesterday: [], truncated: false } },
   });
 });
 

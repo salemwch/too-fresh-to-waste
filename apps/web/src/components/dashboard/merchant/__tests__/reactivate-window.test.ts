@@ -1,4 +1,4 @@
-import { deriveUntilFromOffer } from '../reactivate-window';
+import { MIN_WINDOW_MINUTES, deriveUntilFromOffer, untilTooSoon } from '../reactivate-window';
 
 import type { MerchantOffer } from '@/types/dashboard';
 
@@ -36,10 +36,33 @@ function offerWithSlot(startTime?: string, endTime?: string): MerchantOffer {
   } as MerchantOffer;
 }
 
-/** A local wall-clock time, since the function reads getHours/getMinutes. */
+/**
+ * The instant it is `hours:minutes` in Tunis on 31 July 2026. The function
+ * reads the Tunisia clock, and Tunisia is UTC+1 all year.
+ */
 function at(hours: number, minutes: number): Date {
-  return new Date(2026, 6, 31, hours, minutes, 0, 0);
+  return new Date(Date.UTC(2026, 6, 31, hours - 1, minutes, 0, 0));
 }
+
+describe('deriveUntilFromOffer reads the Tunisia clock, not the browser one', () => {
+  it('runs in a zone other than Tunis (Jest pins UTC)', () => {
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).not.toBe('Africa/Tunis');
+  });
+
+  it('at 20:59 Tunis (19:59 in the browser) pushes a 21:00 close out to 21:30', () => {
+    // The browser clock would see an hour left and keep 21:00.
+    expect(deriveUntilFromOffer(offerWithSlot('18:00', '21:00'), at(20, 59))).toBe('21:30');
+  });
+
+  it('at 00:30 Tunis (still 23:30 the day before in the browser) keeps a 10:00 close', () => {
+    // The browser clock would see 10:00 as passed and propose 00:00 (23:30 + 2h).
+    expect(deriveUntilFromOffer(offerWithSlot('08:00', '10:00'), at(0, 30))).toBe('10:00');
+  });
+
+  it('at 23:59 Tunis the floor crosses midnight', () => {
+    expect(deriveUntilFromOffer(offerWithSlot('20:00', '23:00'), at(23, 59))).toBe('00:00');
+  });
+});
 
 describe('deriveUntilFromOffer', () => {
   describe('the original closing time is still ahead today', () => {
@@ -223,5 +246,30 @@ describe('deriveUntilFromOffer', () => {
       const now = at(18, 37);
       expect(deriveUntilFromOffer(offer, now)).toBe(deriveUntilFromOffer(offer, now));
     });
+  });
+});
+
+describe('untilTooSoon: a closing time must be at least MIN_WINDOW_MINUTES ahead when it is sent', () => {
+  it.each([
+    ['exactly the floor ahead is enough', '14:00', at(13, 30), false],
+    ['one minute short of the floor is too soon', '14:00', at(13, 31), true],
+    ['an hour ahead is fine', '14:00', at(13, 0), false],
+    ['already passed', '14:00', at(14, 10), true],
+    ['the closing minute itself', '14:00', at(14, 0), true],
+    ['midnight at 23:30 is exactly the floor', '00:00', at(23, 30), false],
+    ['midnight at 23:45 is too soon', '00:00', at(23, 45), true],
+    ['midnight in the morning is far ahead', '00:00', at(9, 0), false],
+    ['not a time at all', 'soon', at(9, 0), true],
+  ] as const)('%s', (_name, until, now, expected) => {
+    expect(untilTooSoon(until, now)).toBe(expected);
+  });
+
+  it('the floor is the half-hour the picker proposes', () => {
+    expect(MIN_WINDOW_MINUTES).toBe(30);
+  });
+
+  it('reads the Tunisia clock: 13:45 in Tunis is 12:45 in the browser (UTC)', () => {
+    // The browser clock would see 75 minutes left.
+    expect(untilTooSoon('14:00', at(13, 45))).toBe(true);
   });
 });

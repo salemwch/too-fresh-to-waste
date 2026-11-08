@@ -7,17 +7,12 @@
  * Same rules as the driver app's `features/driver/utils/deliveryCash.ts`.
  */
 
-const normaliseDigits = (text: string): string =>
-  text.replace(/[٠-٩۰-۹]/gu, ch => {
-    const code = ch.charCodeAt(0);
-    const zero = code >= 0x06f0 ? 0x06f0 : 0x0660;
-    return String(code - zero);
-  });
+import { toAsciiNumber } from './ascii-digits';
 
 const AMOUNT = /^\d+(?:\.\d{1,3})?$/u;
 
 export function parseCashAmount(text: string): number | null {
-  const normalised = normaliseDigits(text.trim()).replace(/[,٫]/gu, '.');
+  const normalised = toAsciiNumber(text.trim());
   if (!AMOUNT.test(normalised)) {
     return null;
   }

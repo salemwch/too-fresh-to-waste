@@ -9,6 +9,7 @@ import type {
   MerchantOrder,
   OrderStatus,
   MerchantOffer,
+  OfferShortcuts,
   PaginationMeta,
   MyEstablishment,
   CreateSurpriseBagPayload,
@@ -55,6 +56,9 @@ export const dashboardKeys = {
       filters.sortBy ?? '',
       filters.sortOrder ?? '',
     ] as const,
+  /** Under `all`, so every offer change (`invalidateOfferCaches`) refreshes the shortcuts too. */
+  offerShortcuts: (estId?: string) =>
+    [...dashboardKeys.all, 'offer-shortcuts', estId ?? 'all'] as const,
   offersStatusCount: (status: string, estId?: string) =>
     [...dashboardKeys.all, 'offers-count', status, estId ?? 'all'] as const,
   activeOfferCount: (estId?: string) =>
@@ -205,6 +209,23 @@ export function useMerchantOffersFiltered(
 }
 
 /**
+ * The Offers page shortcuts for the shop picked in the switcher (every shop
+ * for "all"): the usual offers, and yesterday's for "Repeat yesterday".
+ * Backend: GET /offers/my-offers/shortcuts?establishmentId=
+ */
+export function useOfferShortcuts() {
+  const estId = useAuthStore(s => s.activeEstablishmentId);
+  return useQuery({
+    queryKey: dashboardKeys.offerShortcuts(estId ?? undefined),
+    queryFn: async (): Promise<OfferShortcuts> => {
+      const response = await dashboardService.getOfferShortcuts(estId ?? undefined);
+      return response.data.data;
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
  * Count of offers for a given status — lightweight (limit=1, reads meta.total).
  * Used by the stats bar on the Offers page.
  */
@@ -242,8 +263,8 @@ export function useCreateSurpriseBag() {
   });
 }
 
-/** Invalidates all offer-related cache keys. */
-function invalidateOfferCaches(queryClient: ReturnType<typeof useQueryClient>) {
+/** Invalidates all offer-related cache keys, the shortcuts among them. */
+export function invalidateOfferCaches(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
 }
 
