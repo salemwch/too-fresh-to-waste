@@ -1,9 +1,10 @@
 ---
-status: ready-for-dev
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
-  type-check && pnpm --filter @foodwaste/web check:design
+  type-check && pnpm --filter @foodwaste/web test && pnpm --filter
+  @foodwaste/web check:design && pnpm --filter @foodwaste/web check:bundle
 ---
 
 ## Intent
@@ -63,8 +64,84 @@ Social merchants get no "Change password": the profile and security pages say
 
 ## Tasks & Acceptance
 
-Phase 1 (Google + email) is planned in its own session and branch, from this
-file.
+Phase 1 (Google + email), branch `feat/merchant-google-signup`, web only (the
+mobile app has no merchant sign-up). The manual "not listed" business is the
+next PR.
+
+### Contract
+
+- `GET /auth/google/nonce` (public, throttled) -> `{ nonce }`: 32 random bytes,
+  base64url. Stored single-use in Redis (`google-nonce:<sha256(nonce)>`, TTL 10
+  min) and set as an HttpOnly, Secure, SameSite=Lax cookie `g_nonce` (same
+  options as the auth cookies, path `/api/v1/auth`).
+- A Google ID token that carries a `nonce` claim is accepted only when the claim
+  equals the `g_nonce` cookie AND the Redis entry is consumed (GETDEL) in this
+  request. Missing / mismatched / reused -> 401 `GOOGLE_TOKEN_INVALID`. A token
+  with no `nonce` claim (the mobile app today) keeps today's behaviour on
+  `POST /auth/google`; `POST /auth/google/merchant-signup` requires the nonce.
+- `POST /auth/google/merchant-signup` (public, AppVersionGuard + throttle 10 /
+  10 min) body `{ idToken, phoneNumber, businessInfo, referralCode? }`
+  (`businessInfo` = the existing `BusinessInfoDto`; `phoneNumber` required) ->
+  same body and cookies as `POST /auth/google`.
+- `GET /geolocation/place-phone?placeId=` (public, throttle 20 / hour / IP) ->
+  `{ phoneNumber: string | null }` in E.164. Places API (New) Place Details with
+  field mask `nationalPhoneNumber,internationalPhoneNumber` and **no session
+  token** (an Enterprise field on the session-closing call bills the whole
+  session at Enterprise + Atmosphere). No persistent cache (Google Maps Platform
+  terms allow caching place ids only). Google failure ->
+  `{ phoneNumber: null }`.
+- `POST /auth/register` with `role: merchant`: `businessInfo` and `phoneNumber`
+  required; the user and the `PENDING` establishment are created in one
+  transaction; `LOCATION_ALREADY_REGISTERED` is answered before any write. The
+  `user.registered` listener no longer creates establishments (loyalty keeps
+  listening). The `+21600000000` fallback is gone.
+
+### Server order for the Google merchant sign-up
+
+Every refusal happens before any write. `GOOGLE_SIGN_IN` kill switch ->
+`assertSignupOpen('google')` -> verify token (audience, `email_verified`, email
+present, nonce) -> googleId already on an account: 409 `GOOGLE_ACCOUNT_EXISTS`
+-> email on an account: verified, or any role other than merchant: 409
+`EMAIL_ALREADY_REGISTERED`; unverified merchant: taken over (below) -> phone
+normalised, else 400 `INVALID_PHONE` -> place taken: 409
+`LOCATION_ALREADY_REGISTERED` -> transaction: user (merchant, google, ACTIVE,
+verified) + establishment (`PENDING`) -> after commit: `user.registered`,
+`establishment.created`, tokens, cookies, last login. E11000 inside the
+transaction -> 409 with the matching code.
+
+Take-over of an unverified merchant (same as consumer case 3): link googleId,
+verified, ACTIVE, `$unset` password, bump `tokenRevocationVersion` +
+`lastTokenInvalidation`; its establishment, if still `PENDING`, takes the newly
+chosen business; an establishment in any other status -> 409
+`EMAIL_ALREADY_REGISTERED`, nothing written.
+
+### Tasks
+
+- [ ] Backend: shared Google token verification + session issue (no copy between
+      `signIn` and the merchant sign-up)
+- [ ] Backend: nonce endpoint + verification; replay of a consumed nonce is 401
+- [ ] Backend: `POST /auth/google/merchant-signup` per the order above; HTTP
+      specs on a replica set, red first, each refusal asserts nothing written
+- [ ] Backend: merchant `POST /auth/register` transactional, phone required,
+      listener creation removed
+- [ ] Backend: `GET /geolocation/place-phone`
+- [ ] Backend: error codes en / fr / ar, response DTOs, `openapi.json`,
+      `assertFetchContract`, `kill-switch-sites.spec.ts` lists the new site
+- [ ] Web: `GoogleSignInButton` (GIS script, FedCM, nonce from the API, locale
+      en / fr / ar), hidden when `googleSignIn` or `googleSignup` is off
+- [ ] Web: merchant sign-up identity step; Google path business -> type (+ phone
+      only when the listing has none); email path unchanged plus required phone
+      prefilled from the listing; expired token re-prompts and resubmits
+- [ ] Web: `/login` Continue with Google
+- [ ] Web: CSP `accounts.google.com/gsi/` (script, frame, connect, style),
+      `identity-credentials-get=(self "https://accounts.google.com")`, COOP
+      `same-origin-allow-popups`; CSP test updated
+- [ ] Web: merchant profile + security pages hide password change for non-local
+      accounts
+- [ ] Web: keys in en / fr / ar; tests for both paths, errors, flags, RTL
+- [ ] Owner: Authorized JavaScript origins on the web OAuth client;
+      `NEXT_PUBLIC_GOOGLE_CLIENT_ID` = backend `GOOGLE_CLIENT_ID` on Vercel;
+      optional Places quota cap
 
 ## Decisions
 
@@ -88,6 +165,29 @@ file.
 - 2026-11-03 (owner) - Providers in order: Google + email first, then Facebook,
   then Apple. Facebook needs a Meta app and its review for the email permission;
   Apple needs an Apple Developer account (Services ID, key, domain check).
+
+- 2026-11-08 (owner) - Phase 1 flow: Continue with Google -> find the business
+  -> type -> phone only if the listing has none -> account created. The email
+  path stays ("Use my email instead"). The phone comes from the Places listing.
+- 2026-11-08 (owner) - The manual "not listed" business is the next PR.
+- 2026-11-08 (owner) - An unverified merchant row with the Google email is taken
+  over (Google proves the email). Rejected: refusing it (the merchant is stuck
+  until they find the old verification email).
+- 2026-11-08 (owner) - The email path shares the same transactional create.
+  Found: the listener swallowed `LOCATION_ALREADY_REGISTERED`, leaving a
+  merchant with no establishment, and stored `+21600000000` without a phone.
+- 2026-11-08 - The listing phone is its own Place Details call (Enterprise SKU,
+  1,000 free / month then $20 / 1,000), not added to the shared details call: an
+  Enterprise field there would bill every consumer address search's session at
+  Enterprise + Atmosphere.
+- 2026-11-08 (owner: "best practice also for security") - Web Google tokens
+  carry a server-issued single-use nonce bound to an HttpOnly cookie, so a
+  leaked ID token cannot be replayed within its hour. Mobile tokens (no nonce
+  claim) keep today's path on `POST /auth/google`.
+- 2026-11-08 - Sign In With Google uses FedCM (the browser-mediated path Google
+  recommends); COOP `same-origin-allow-popups` keeps the popup fallback for
+  browsers without FedCM. Rejected: `@react-oauth/google` (a dependency for one
+  script tag).
 
 ## Open questions
 
