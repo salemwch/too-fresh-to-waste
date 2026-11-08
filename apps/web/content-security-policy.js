@@ -22,6 +22,11 @@
  *   .claude/work/audit-remaining-2026-10-14.md.
  */
 
+// Sign In With Google (Google Identity Services).
+const GSI_CLIENT = 'https://accounts.google.com/gsi/client';
+const GSI_STYLE = 'https://accounts.google.com/gsi/style';
+const GSI_FRAMES = 'https://accounts.google.com/gsi/';
+
 /**
  * @param {{ isDev: boolean, apiOrigin: string, wsOrigin: string }} options
  * @returns {string}
@@ -36,9 +41,12 @@ function buildContentSecurityPolicy({ isDev, apiOrigin, wsOrigin }) {
   return [
     "default-src 'self'",
     // maps.googleapis.com loads the Maps JavaScript API for the admin dispatch
-    // map; it then pulls its modules from maps.gstatic.com.
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://maps.googleapis.com https://maps.gstatic.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    // map; it then pulls its modules from maps.gstatic.com. accounts.google.com
+    // is Sign In With Google on /login and /merchant-signup, with exactly the
+    // paths Google lists
+    // (https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid#content_security_policy).
+    `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://maps.googleapis.com https://maps.gstatic.com ${GSI_CLIENT}`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${GSI_STYLE}`,
     // Map tiles are images from several Google hosts; marker and control
     // sprites come from gstatic. The backend origin serves uploaded images.
     [
@@ -51,8 +59,11 @@ function buildContentSecurityPolicy({ isDev, apiOrigin, wsOrigin }) {
     // The Maps JS API fetches tile metadata and place data over XHR.
     [
       "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://maps.googleapis.com",
+      GSI_FRAMES,
       ...backend,
     ].join(' '),
+    // The Google button renders in an iframe from accounts.google.com.
+    `frame-src ${GSI_FRAMES}`,
     // blob: workers, e.g. Sentry's worker-based envelope transport.
     "worker-src 'self' blob:",
     "frame-ancestors 'none'",

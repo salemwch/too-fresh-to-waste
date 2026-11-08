@@ -59,6 +59,16 @@ describe('buildContentSecurityPolicy', () => {
     );
   });
 
+  it('allows Sign In With Google on exactly the paths Google lists, and no wider', () => {
+    const policy = buildContentSecurityPolicy(PROD);
+
+    expect(directive(policy, 'script-src')).toContain('https://accounts.google.com/gsi/client');
+    expect(directive(policy, 'style-src')).toContain('https://accounts.google.com/gsi/style');
+    expect(directive(policy, 'connect-src')).toContain('https://accounts.google.com/gsi/');
+    expect(directive(policy, 'frame-src')).toEqual(['https://accounts.google.com/gsi/']);
+    expect(policy).not.toMatch(/https:\/\/accounts\.google\.com(?!\/gsi\/)/);
+  });
+
   it('keeps the protections that do not depend on the environment', () => {
     const policy = buildContentSecurityPolicy(PROD);
 
@@ -130,5 +140,21 @@ describe('the header next.config.js emits in production', () => {
     });
 
     expect(csp).toBe(buildContentSecurityPolicy(PROD));
+  });
+
+  it('lets the Google sign-in pop-up keep its opener, and keeps FedCM blocked', async () => {
+    process.env = { ...env, NODE_ENV: 'production', NEXT_PUBLIC_API_URL: '/api/v1' };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const config = require('../../../next.config.js') as {
+      headers: () => Promise<{ source: string; headers: { key: string; value: string }[] }[]>;
+    };
+    const headers = (await config.headers()).flatMap(rule => rule.headers);
+    const value = (key: string) => headers.find(h => h.key === key)?.value;
+
+    // Plain same-origin severs the pop-up the Google button opens.
+    expect(value('Cross-Origin-Opener-Policy')).toBe('same-origin-allow-popups');
+    // The button runs in its default, non-FedCM mode; FedCM stays off so the
+    // passive Chrome Android prompt (6f04aa14) cannot come back.
+    expect(value('Permissions-Policy')).toContain('identity-credentials-get=()');
   });
 });

@@ -127,15 +127,14 @@ chosen business; an establishment in any other status -> 409
 - [ ] Backend: `GET /geolocation/place-phone`
 - [ ] Backend: error codes en / fr / ar, response DTOs, `openapi.json`,
       `assertFetchContract`, `kill-switch-sites.spec.ts` lists the new site
-- [ ] Web: `GoogleSignInButton` (GIS script, FedCM, nonce from the API, locale
-      en / fr / ar), hidden when `googleSignIn` or `googleSignup` is off
+- [ ] Web: `GoogleSignInButton` (GIS script, pop-up mode, nonce from the API,
+      locale en / fr / ar), hidden when `googleSignIn` or `googleSignup` is off
 - [ ] Web: merchant sign-up identity step; Google path business -> type (+ phone
       only when the listing has none); email path unchanged plus required phone
       prefilled from the listing; expired token re-prompts and resubmits
 - [ ] Web: `/login` Continue with Google
-- [ ] Web: CSP `accounts.google.com/gsi/` (script, frame, connect, style),
-      `identity-credentials-get=(self "https://accounts.google.com")`, COOP
-      `same-origin-allow-popups`; CSP test updated
+- [x] Web: CSP `accounts.google.com/gsi/` (script, frame, connect, style), COOP
+      `same-origin-allow-popups`, FedCM left blocked; CSP test updated
 - [ ] Web: merchant profile + security pages hide password change for non-local
       accounts
 - [ ] Web: keys in en / fr / ar; tests for both paths, errors, flags, RTL
@@ -188,6 +187,16 @@ chosen business; an establishment in any other status -> 409
   recommends); COOP `same-origin-allow-popups` keeps the popup fallback for
   browsers without FedCM. Rejected: `@react-oauth/google` (a dependency for one
   script tag).
+- 2026-11-08 - Reverses the FedCM half of the line above. The button's FedCM
+  mode is opt-in (`use_fedcm_for_button` defaults to `false`; the non-FedCM
+  button keeps working, per Google's fedcm-migration guide), and
+  `identity-credentials-get=()` was added on purpose in `6f04aa14` to stop a
+  passive Chrome Android FedCM prompt on every page. So the button runs in its
+  default pop-up mode, Permissions-Policy is unchanged, and the only header
+  changes are the CSP `accounts.google.com/gsi/` entries and COOP
+  `same-origin-allow-popups` (site-wide: COOP is per document, and `/login` is
+  reached by client-side navigation). Pinned in
+  `content-security-policy.test.ts`.
 
 ## Open questions
 
