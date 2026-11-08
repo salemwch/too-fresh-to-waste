@@ -13,19 +13,10 @@
  * kept them would never enable its button for an Arabic-speaking user.
  */
 
-import { PICKUP_CODE_PATTERN } from '@foodwaste/shared';
+import { PICKUP_CODE_PATTERN, toAsciiDigits } from '@foodwaste/shared';
 
 /** The cap: the longest code still in use (an old order's six). */
 const HANDOVER_CODE_MAX_LENGTH = 6;
-
-/** Arabic-Indic and Eastern Arabic-Indic digits to ASCII; everything else kept. */
-export function toAsciiDigits(text: string): string {
-  return text.replace(/[٠-٩۰-۹]/gu, ch => {
-    const code = ch.charCodeAt(0);
-    const zero = code >= 0x06f0 ? 0x06f0 : 0x0660;
-    return String(code - zero);
-  });
-}
 
 /**
  * What a code field keeps of what was typed or pasted: ASCII digits only, at

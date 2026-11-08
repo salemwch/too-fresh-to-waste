@@ -2,6 +2,7 @@
  * Sustainability calculation constants and formulas for environmental impact metrics
  * Based on industry research and FAO guidelines for food waste environmental impact
  */
+import { toAsciiDigits, toAsciiNumber } from '@foodwaste/shared';
 
 // Food category environmental impact coefficients (per kg)
 export const FOOD_IMPACT_COEFFICIENTS = {
@@ -155,9 +156,10 @@ export const WEIGHT_ESTIMATION_RULES = {
     if (!match) {
       return null;
     }
-    const count = match[1] === undefined ? 1 : Number(match[1]);
-    const value = Number((match[2] ?? '').replace(',', '.'));
-    const kg = (match[3] ?? '').toLowerCase().startsWith('g') ? value / 1000 : value;
+    const count = match[1] === undefined ? 1 : Number(toAsciiDigits(match[1]));
+    const value = Number(toAsciiNumber(match[2] ?? ''));
+    const unit = (match[3] ?? '').toLowerCase();
+    const kg = GRAM_UNIT_INITIALS.includes(unit.charAt(0)) ? value / 1000 : value;
     return count * kg;
   },
 } as const;
@@ -203,12 +205,19 @@ export const SUSTAINABILITY_CACHE_TTL = 5 * 60 * 1000;
  * one pattern, valid in both. No `g` flag, so `exec` keeps no state.
  *
  * Captures: 1 an optional pack count ("6 x" in "6 x 80 g"), 2 the figure, `.`
- * or `,` as the decimal mark ("1,5"), 3 the unit; a unit starting with "g" is
- * grams. The unit must end the word (no letter or digit after it), so "12
- * galettes" or "3 gâteaux" are counts, not grams. Case-insensitive.
+ * `,` or `٫` as the decimal mark ("1,5"), 3 the unit. Digits may be ASCII or
+ * Arabic-Indic ("٢ كغ"); read them through `toAsciiDigits` /
+ * `toAsciiNumber`. Units in French, English and Arabic (كغ, كلغ, كيلو,
+ * كيلوغرام; غ, غرام, جرام); a unit starting with one of
+ * `GRAM_UNIT_INITIALS` is grams. The unit must end the word (no letter or
+ * digit after it), so "12 galettes", "3 gâteaux" or "2 غداء" are counts, not
+ * grams. Case-insensitive.
  */
 export const WEIGHT_IN_TEXT =
-  /(?:(\d{1,3})\s*[x×*]\s*)?(\d+(?:[.,]\d+)?)\s*(kilogrammes?|kilograms?|kilos?|kgs?|grammes?|grams?|gr|g)(?![\p{L}\p{N}])/iu;
+  /(?:([0-9٠-٩۰-۹]{1,3})\s*[x×*]\s*)?([0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?)\s*(kilogrammes?|kilograms?|kilos?|kgs?|grammes?|grams?|gr|g|كيلوغرامات|كيلوغرام|كيلوجرامات|كيلوجرام|كيلو|كلغ|كغ|غرامات|غرام|جرامات|جرام|غ)(?![\p{L}\p{N}])/iu;
+
+/** First letter of a gram unit in `WEIGHT_IN_TEXT`; every other unit is kg. */
+export const GRAM_UNIT_INITIALS: readonly string[] = ['g', 'غ', 'ج'];
 
 // Minimum thresholds for meaningful calculations
 export const CALCULATION_THRESHOLDS = {

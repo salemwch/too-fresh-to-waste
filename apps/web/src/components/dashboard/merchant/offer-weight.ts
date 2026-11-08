@@ -1,5 +1,4 @@
-import { OFFER_WEIGHT_KG, offerWeightKgOf } from '@foodwaste/shared';
-import { toAsciiNumber } from '@/lib/ascii-digits';
+import { OFFER_WEIGHT_KG, offerWeightKgOf, toAsciiNumber } from '@foodwaste/shared';
 
 /**
  * The weight-per-bag box of the create panel and the edit dialog. The rule

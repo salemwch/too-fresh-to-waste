@@ -7,7 +7,7 @@
  * Same rules as the driver app's `features/driver/utils/deliveryCash.ts`.
  */
 
-import { toAsciiNumber } from './ascii-digits';
+import { toAsciiNumber } from '@foodwaste/shared';
 
 const AMOUNT = /^\d+(?:\.\d{1,3})?$/u;
 

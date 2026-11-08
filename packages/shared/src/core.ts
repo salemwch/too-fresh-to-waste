@@ -32,6 +32,7 @@ export * from './utils/order-issue.utils';
 export * from './utils/format.utils';
 export * from './utils/offer-price-cases';
 export * from './utils/offer-weight';
+export * from './utils/ascii-digits';
 export * from './utils/date.utils';
 export * from './utils/api.utils';
 export * from './utils/api-error';

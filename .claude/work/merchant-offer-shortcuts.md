@@ -526,6 +526,14 @@ offers.
   `db:migrate:status` runs against production first. Rejected: inside PR B (one
   oversized PR, migration tied to PR B's deploy), and new orders only (past
   orders keep drifting).
+- 2026-11-08, owner: Arabic titles are read too (reverses "Arabic unit words are
+  still not read" above). `WEIGHT_IN_TEXT` takes Arabic-Indic digits, `٫`, and
+  كغ / كلغ / كيلو / كيلوغرام / غ / غرام / جرام; held to the same case table on a
+  real MongoDB. The digit conversion now lives once in
+  `packages/shared/src/utils/ascii-digits.ts` (`toAsciiDigits`, `toAsciiNumber`,
+  and the pair table the aggregation walks), replacing the web
+  `lib/ascii-digits.ts`, the mobile copy in `utils/handoverCode.ts`, and the
+  hand-built digit list in the shared search folding.
 
 ## Open questions
 

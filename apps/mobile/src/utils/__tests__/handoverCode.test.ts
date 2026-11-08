@@ -4,19 +4,7 @@
  * digits, which must count as the same code.
  */
 
-import { isCompleteHandoverCode, toAsciiDigits, toHandoverCodeInput } from '../handoverCode';
-
-describe('toAsciiDigits', () => {
-  it.each([
-    ['٠١٢٣٤٥٦٧٨٩', '0123456789'],
-    ['۰۱۲۳۴۵۶۷۸۹', '0123456789'],
-    ['0427', '0427'],
-    ['٠4٢7', '0427'],
-    ['', ''],
-  ])('%p -> %p', (input, expected) => {
-    expect(toAsciiDigits(input)).toBe(expected);
-  });
-});
+import { isCompleteHandoverCode, toHandoverCodeInput } from '../handoverCode';
 
 describe('toHandoverCodeInput', () => {
   it.each([
