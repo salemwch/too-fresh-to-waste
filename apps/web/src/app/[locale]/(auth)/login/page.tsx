@@ -9,12 +9,13 @@ import { Button, Input } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
 import Image from 'next/image';
 import { Mail, Lock, LoaderCircle } from 'lucide-react';
-import { UserRole, apiErrorCode } from '@foodwaste/shared';
+import { apiErrorCode } from '@foodwaste/shared';
 import { loginErrorMessage } from '@/lib/login-error';
-import { safeCallbackPath } from '@/lib/login-callback';
+import { signedInDestination } from '@/lib/login-callback';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout';
 import { AuthFormError } from '@/components/auth/auth-form-error';
+import { GoogleLogin } from '@/components/auth/google-login';
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
 
@@ -71,30 +72,11 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       const result = await login({ email, password, rememberMe: false });
-      // Read on submit, not while rendering, so the form stays in the server
-      // HTML (see UrlNotice).
-      const callbackUrl = safeCallbackPath(
-        new URLSearchParams(window.location.search).get('callbackUrl'),
-        window.location.origin,
-      );
-
       // Hard navigation (not router.push) — guarantees cookies from
       // Set-Cookie are fully committed before the next page request
       // hits middleware. router.push() is an RSC fetch that races
       // with cookie processing → 401 on /auth/me.
-      let destination: string;
-      if (callbackUrl) {
-        destination = callbackUrl;
-      } else if (result.user.role === UserRole.ADMIN || result.user.role === UserRole.MODERATOR) {
-        destination = `/${locale}/admin/dashboard`;
-      } else if (
-        result.user.role === UserRole.MERCHANT ||
-        result.user.role === UserRole.LOCATION_MANAGER
-      ) {
-        destination = `/${locale}/merchant/dashboard`;
-      } else {
-        destination = `/${locale}`;
-      }
+      const destination = signedInDestination(result.user.role, locale);
       // Still submitting until the browser unloads the page: re-enabling the
       // form here let a second click send it again during the navigation.
       window.location.href = destination;
@@ -217,6 +199,11 @@ export default function LoginPage() {
           {isSubmitting && <LoaderCircle className='me-sm h-4 w-4 animate-spin' />}
           {t('loginButton')}
         </Button>
+      </form>
+
+      <div className='space-y-lg sm:space-y-xl'>
+        {/* Outside the form: Google's button is not part of the password submit. */}
+        <GoogleLogin disabled={isSubmitting} onBusyChange={setIsSubmitting} />
 
         {/* Sign up food business */}
         <Button
@@ -228,7 +215,7 @@ export default function LoginPage() {
         >
           {t('signUpBusiness')}
         </Button>
-      </form>
+      </div>
     </AuthSplitLayout>
   );
 }

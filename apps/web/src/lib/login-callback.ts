@@ -1,3 +1,5 @@
+import { UserRole } from '@foodwaste/shared';
+
 /**
  * Where to send a user after sign-in, from the login page's `callbackUrl`
  * query value: the path on this site, or null when the value is absent,
@@ -18,4 +20,23 @@ export function safeCallbackPath(raw: string | null, origin: string): string | n
   }
   if (url.origin !== origin) return null;
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * Where a successful sign-in lands: the page's own `callbackUrl` when it names
+ * a path on this site, else the role's home. Read at the moment of sign-in, so
+ * the login page never reads the URL while rendering (it prerenders).
+ * Password and Google sign-in both go through here.
+ */
+export function signedInDestination(role: string, locale: string): string {
+  const callbackUrl = safeCallbackPath(
+    new URLSearchParams(window.location.search).get('callbackUrl'),
+    window.location.origin,
+  );
+  if (callbackUrl) return callbackUrl;
+  if (role === UserRole.ADMIN || role === UserRole.MODERATOR) return `/${locale}/admin/dashboard`;
+  if (role === UserRole.MERCHANT || role === UserRole.LOCATION_MANAGER) {
+    return `/${locale}/merchant/dashboard`;
+  }
+  return `/${locale}`;
 }
