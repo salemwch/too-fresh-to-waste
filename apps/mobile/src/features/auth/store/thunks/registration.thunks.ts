@@ -10,7 +10,6 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 
 import { SecureStorage } from '@/services/SecureStorage';
 import { backgroundStorage } from '@/utils/backgroundStorage';
-import { ErrorHandler } from '@/utils/errorHandler';
 import { Logger } from '@/utils/logger';
 
 import { authService } from '../../services/authService';
@@ -91,6 +90,23 @@ export const verifyEmailAsync = createAsyncThunk(
   },
 );
 
+/**
+ * Backend code -> i18n key for a failed two-step code. The screen branches on
+ * the code (an expired challenge offers a new sign-in), so it travels with the
+ * key as `type`, as loginAsync's does.
+ *
+ * VERIFICATION_SESSION_EXPIRED covers an expired, used or locked challenge:
+ * no code can fix it, the user must sign in again.
+ */
+const MFA_VERIFY_ERROR_KEYS: Readonly<Record<string, string>> = {
+  VERIFICATION_SESSION_EXPIRED: 'mfa.errorSessionExpired',
+  VERIFICATION_CODE_INVALID: 'mfa.invalidVerification',
+  SERVICE_UNAVAILABLE: 'auth.errorServerUnavailable',
+  TOO_MANY_REQUESTS: 'auth.errorTooManyAttempts',
+  TIMEOUT: 'auth.errorServerSlow',
+  OFFLINE: 'auth.errorNoConnection',
+};
+
 export const verifyMFAAsync = createAsyncThunk(
   'auth/verifyMFA',
   async (request: MFAVerificationRequest, { rejectWithValue }) => {
@@ -113,22 +129,26 @@ export const verifyMFAAsync = createAsyncThunk(
       Logger.info('MFA verified', { userId: response.user.userId });
       return response;
     } catch (error) {
+      // No ErrorHandler.handle here: it toasted a generic copy on top of the
+      // screen's own alert, which says what to do.
       Logger.error('MFA verification failed', {}, error as Error);
-      void ErrorHandler.handle(error as Error, { operation: 'verifyMFA' });
 
-      // Extract message from AppError or Error
-      let errorMessage = 'MFA verification failed';
+      let rawMessage = '';
+      let errorCode = '';
       if (error !== null && error !== undefined && typeof error === 'object') {
         const errObj = error as Record<string, unknown>;
-        if (typeof errObj['message'] === 'string') {
-          errorMessage = errObj['message'];
-        }
-      } else if (error instanceof Error) {
-        errorMessage = error.message;
+        if (typeof errObj['message'] === 'string') rawMessage = errObj['message'];
+        if (typeof errObj['errorCode'] === 'string') errorCode = errObj['errorCode'];
       }
 
+      // A key, or the backend's own sentence (already in the app's language)
+      // for a code with no key here; resolveAuthError renders either.
+      const byCode = errorCode !== '' ? MFA_VERIFY_ERROR_KEYS[errorCode] : undefined;
+      const message = byCode ?? (rawMessage !== '' ? rawMessage : 'mfa.invalidVerification');
+
       return rejectWithValue({
-        message: errorMessage,
+        message,
+        ...(errorCode !== '' ? { type: errorCode } : {}),
       });
     }
   },

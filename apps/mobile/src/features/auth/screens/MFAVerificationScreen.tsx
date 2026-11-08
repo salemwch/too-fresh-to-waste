@@ -21,7 +21,12 @@ import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { showAlert, showSuccessAlert, showErrorAlert } from '@/utils/alert';
 
-import { verifyMFAAsync, selectAuthIsLoading, selectAuthError } from '../store/authSlice';
+import {
+  clearError,
+  verifyMFAAsync,
+  selectAuthIsLoading,
+  selectAuthError,
+} from '../store/authSlice';
 import { resolveAuthError } from '../utils/resolveAuthError';
 
 import type {
@@ -87,8 +92,33 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         ).unwrap();
 
         showSuccessAlert(t('mfa.successTitle'), t('mfa.successMessage'));
-      } catch {
-        const errorMessage = t('mfa.invalidVerification');
+      } catch (err: unknown) {
+        // verifyMFAAsync rejects with a key (or the backend's own sentence)
+        // and the backend code as `type`.
+        const failure = (err ?? {}) as { message?: unknown; type?: unknown };
+        const errorMessage =
+          resolveAuthError(t, typeof failure.message === 'string' ? failure.message : undefined) ??
+          t('mfa.invalidVerification');
+
+        if (failure.type === 'VERIFICATION_SESSION_EXPIRED') {
+          // Expired, used or locked: no code can fix it, so the only way on
+          // is a new sign-in, offered without the "are you sure" step.
+          showAlert(
+            t('mfa.verifyFailedTitle'),
+            errorMessage,
+            [
+              {
+                text: t('mfa.signInAgain'),
+                onPress: () => {
+                  dispatch(clearError());
+                  navigation.navigate('Login');
+                },
+              },
+            ],
+            { type: 'error', cancelable: false },
+          );
+          return;
+        }
 
         showErrorAlert(t('mfa.verifyFailedTitle'), errorMessage);
 
@@ -97,7 +127,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         inputRefs.current[0]?.focus();
       }
     },
-    [code, dispatch, mfaToken, t],
+    [code, dispatch, mfaToken, navigation, t],
   );
 
   /**

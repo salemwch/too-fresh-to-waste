@@ -37,6 +37,7 @@ import {
 import type { User } from '../types';
 import type { RootState } from '@/store';
 
+import { isMfaChallenge } from '../utils/mfaChallenge';
 import { isRegisterFieldError, type RegisterFailure } from '../utils/registerErrors';
 const authSlice = createSlice({
   name: 'auth',
@@ -152,6 +153,15 @@ const authSlice = createSlice({
 
     builder.addCase(googleSignInAsync.fulfilled, (state, action) => {
       state.error = undefined;
+
+      if (isMfaChallenge(action.payload)) {
+        // Two-step code pending: not signed in, no user kept. The challenge
+        // travels in MFAVerification's route params only, never in this
+        // persisted slice.
+        state.flowState = AuthFlowState.MFA_REQUIRED;
+        return;
+      }
+
       state.user = action.payload.user;
       state.isAuthenticated = true;
       state.lastLoginTime = new Date().toISOString();
@@ -277,9 +287,7 @@ const authSlice = createSlice({
       state.isLoading = false;
       const payload = action.payload as { message?: string } | undefined;
       state.error =
-        payload?.message != null && payload.message !== ''
-          ? payload.message
-          : 'MFA verification failed';
+        payload?.message != null && payload.message !== '' ? payload.message : 'errors.generic';
       // Keep in MFA_REQUIRED state so user can retry
     });
 

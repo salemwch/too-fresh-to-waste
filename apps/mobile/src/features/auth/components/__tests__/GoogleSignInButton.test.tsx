@@ -53,6 +53,10 @@ jest.mock('../../store/authSlice', () => ({
 const mockUnwrap = jest.fn();
 const mockDispatch = jest.fn(() => ({ unwrap: mockUnwrap }));
 jest.mock('@/hooks/redux', () => ({ useAppDispatch: () => mockDispatch }));
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ navigate: mockNavigate }),
+}));
 
 const mockSignIn = GoogleSignin.signIn as jest.Mock;
 const mockSignOut = GoogleSignin.signOut as jest.Mock;
@@ -171,6 +175,43 @@ describe('GoogleSignInButton', () => {
     expect(mockGoogleSignInAsync).toHaveBeenCalledWith({ idToken: 'id-token' });
     expect(mockDispatch).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(en.auth.googleSignInFailed)).toBeNull();
+  });
+
+  it('opens the two-step code screen when the account asks for one, with no welcome', async () => {
+    mockSignIn.mockResolvedValue({ data: { idToken: 'id-token' } });
+    // The thunk hands back the challenge only when the mfaToken is usable.
+    mockUnwrap.mockResolvedValue({
+      success: true,
+      requiresMFA: true,
+      mfaToken: 'opaque-mfa',
+      user: { userId: 'u-42', role: 'consumer' },
+    });
+    renderButton();
+
+    pressButton();
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('MFAVerification', {
+        mfaToken: 'opaque-mfa',
+        userId: 'u-42',
+      });
+    });
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(showSuccessToast).not.toHaveBeenCalled();
+    expect(screen.queryByText(en.auth.googleSignInFailed)).toBeNull();
+  });
+
+  it('does not navigate after a normal sign-in', async () => {
+    mockSignIn.mockResolvedValue({ data: { idToken: 'id-token' } });
+    mockUnwrap.mockResolvedValue({ success: true, user: { userId: 'u-42' } });
+    renderButton();
+
+    pressButton();
+
+    await waitFor(() => {
+      expect(showSuccessToast).toHaveBeenCalledTimes(1);
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('passes the referral code through when there is one', async () => {

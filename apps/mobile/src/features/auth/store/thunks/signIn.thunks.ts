@@ -14,6 +14,7 @@ import { backgroundStorage } from '@/utils/backgroundStorage';
 import { Logger } from '@/utils/logger';
 
 import { authService } from '../../services/authService';
+import { isMfaChallenge } from '../../utils/mfaChallenge';
 import { assertMobileRole } from '../authState';
 
 import type { LoginRequest } from '../../types';
@@ -121,6 +122,9 @@ const GOOGLE_SIGN_IN_ERROR_KEYS: Readonly<Record<string, string>> = {
   LOGIN_TEMPORARILY_BLOCKED: 'auth.errorTooManyAttempts',
   TOO_MANY_REQUESTS: 'auth.errorTooManyAttempts',
   GOOGLE_TOKEN_INVALID: 'auth.errorGoogleTokenInvalid',
+  // Admin, moderator, driver, location manager: Google sign-in is refused so
+  // it cannot stand in for the password (owner decision 2026-11-09).
+  GOOGLE_SIGN_IN_STAFF: 'auth.errorGoogleStaff',
   TIMEOUT: 'auth.errorServerSlow',
   OFFLINE: 'auth.errorNoConnection',
 };
@@ -135,6 +139,16 @@ export const googleSignInAsync = createAsyncThunk(
       const response = await authService.googleSignIn(idToken, referralCode);
 
       assertMobileRole(response.user?.role);
+
+      // An account with a two-step code gets a challenge, not a session: no
+      // tokens to store, no user data, nothing that reads as signed in. The
+      // button opens MFAVerification with it, as LoginScreen does. A challenge
+      // with no usable token fails closed instead of reading the missing tokens.
+      if (response.requiresMFA === true) {
+        if (isMfaChallenge(response)) return response;
+        Logger.error('Google Sign-In: MFA challenge without a token', {});
+        return rejectWithValue({ message: 'auth.googleSignInFailed' });
+      }
 
       // CRITICAL: await token write before returning.
       // The session middleware starts immediately when AUTHENTICATED fires and

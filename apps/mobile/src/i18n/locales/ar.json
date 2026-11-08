@@ -184,6 +184,7 @@
     "errorTooManyAttempts": "محاولات كثيرة جداً. يرجى المحاولة لاحقاً.",
     "errorEmailAlreadyExists": "يوجد حساب بهذا البريد الإلكتروني بالفعل. جرّب تسجيل الدخول بالبريد الإلكتروني.",
     "errorGoogleTokenInvalid": "تعذّر التحقق من تسجيل الدخول عبر Google. يرجى المحاولة مرة أخرى.",
+    "errorGoogleStaff": "تسجّل حسابات الموظفين الدخول بالبريد الإلكتروني وكلمة المرور.",
     "locked": {
       "titleLocked": "الحساب مقفل مؤقتًا",
       "titleUnlocked": "تم فتح الحساب",
@@ -400,6 +401,8 @@
     "invalidCode": "يرجى إدخال جميع الأرقام الستة.",
     "invalidCodeTitle": "رمز غير صالح",
     "invalidVerification": "رمز التحقق غير صالح. يرجى المحاولة مرة أخرى.",
+    "errorSessionExpired": "لم يعد تسجيل الدخول هذا صالحًا. يرجى تسجيل الدخول مرة أخرى.",
+    "signInAgain": "تسجيل الدخول مجددًا",
     "verifyFailedTitle": "فشل التحقق",
     "successMessage": "تمت المصادقة بنجاح!",
     "successTitle": "تم بنجاح",

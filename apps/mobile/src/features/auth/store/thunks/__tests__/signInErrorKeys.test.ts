@@ -21,16 +21,22 @@ import fr from '@/i18n/locales/fr.json';
  * shipped exactly this way.
  */
 
-const THUNK_PATH = join(__dirname, '..', 'signIn.thunks.ts');
+// registration.thunks.ts holds the two-step code thunk, whose failures are
+// keys too (MFA_VERIFY_ERROR_KEYS).
+const THUNK_PATHS = [
+  join(__dirname, '..', 'signIn.thunks.ts'),
+  join(__dirname, '..', 'registration.thunks.ts'),
+];
 
 /**
- * Matches the quoted `auth.*` literals the thunk assigns as messages.
+ * Matches the quoted `auth.*` and `mfa.*` literals the thunks assign as
+ * messages.
  *
- * Deliberately narrow: only the `auth` namespace, only inside single quotes,
- * which is how every key in this file is written. A key added in another
+ * Deliberately narrow: only those two namespaces, only inside single quotes,
+ * which is how every key in these files is written. A key added in another
  * namespace would escape this and is the known limit of the check.
  */
-const AUTH_KEY_LITERAL = /'(auth\.[a-zA-Z0-9_]+)'/g;
+const AUTH_KEY_LITERAL = /'((?:auth|mfa)\.[a-zA-Z0-9_]+)'/g;
 
 function extractAuthKeys(source: string): string[] {
   const found = new Set<string>();
@@ -53,7 +59,7 @@ function lookup(bundle: unknown, dottedKey: string): unknown {
     );
 }
 
-const source = readFileSync(THUNK_PATH, 'utf8');
+const source = THUNK_PATHS.map(path => readFileSync(path, 'utf8')).join('\n');
 const keys = extractAuthKeys(source);
 
 describe('sign-in error keys resolve in every locale', () => {
