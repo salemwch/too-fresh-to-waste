@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all; pnpm --filter @foodwaste/web
@@ -235,8 +235,9 @@ offers.
   settlement row must be unchanged.
 - **Copy the image and weight at order creation:** `items.offerImage` and
   `items.estimatedWeight`.
-  - Order cards and the sustainability stats prefer the copy, and fall back to
-    the live offer for orders that predate it.
+  - Order cards prefer the image copy, and fall back to the live offer for
+    orders that predate it. The sustainability read of the weight copy moved to
+    `historical-sustainability-integrity.md` (Decision 2026-11-08).
   - No migration: the fallback covers existing orders.
 - **The `soldQuantity`-based merchant and admin statistics** move to order
   counts in a separate PR. That is an open question for the owner, because it
@@ -326,7 +327,7 @@ offers.
 
 - [x] PR A: server-side search. Every PR A test above passes; the unvalidated
       `status` is closed.
-- [ ] PR B: the Tunisia clock, order-history tests and the image and weight
+- [x] PR B: the Tunisia clock, order-history tests and the image and weight
       copy, the shortcuts endpoint, the usual-offers row, the Repeat modal.
       Every PR B test passes; there is no new write path.
 
@@ -379,8 +380,138 @@ offers.
   reverted as dead code. Two real-MongoDB HTTP tests through the middleware pin
   the behaviour; they fail when the rewrite is made effective (checked).
 
+- 2026-11-08 (PR B start, plan checked against the code): **the shop resolution
+  is extracted into one private method shared by `my-offers` and
+  `my-offers/shortcuts`**, so PR B touches the shop-scoping and the owner's
+  decision above applies: a location manager naming a shop that is not theirs
+  gets an empty list, with a regression test.
+- 2026-11-08 (PR B start): **suspended offers are in neither shortcut list.**
+  Only an administrator lifts a suspension, so a merchant cannot repeat one;
+  `repeatable` keeps its three values. Rejected: a fourth `suspended` value for
+  a row nobody on this route can act on.
+- 2026-11-08 (PR B start): **a usual offer has no open reservation**, read
+  literally from "can be reactivated now". One still being collected comes back
+  to the row once its orders end.
+- 2026-11-08 (PR B start): **the Repeat modal preselects every `yes` row except
+  cancelled ones.** Cancelled rows stay selectable. Same reason cancelled offers
+  are never "usual": the merchant may have stopped making them.
+- 2026-11-08 (PR B start): **a row's Edit opens the existing single
+  `ReactivateModal`** (price, day, time) for that offer, which calls the same
+  `PATCH /offers/:id/reactivate`. Rejected: `EditOfferModal`
+  (`PATCH /offers/:id`), which edits a running offer and cannot open a new
+  window on an ended one.
+- 2026-11-08 (PR B start): **each call's `availableFrom` is the instant of that
+  call** (and its slot start is the Tunisia time of that instant). A modal left
+  open longer than the server's 2-minute grace never trips
+  `OFFER_START_IN_PAST`.
+- 2026-11-08 (PR B start): **reconciliation compares Tunisia wall times**: the
+  Tunisia wall time of the `availableUntil` the server returns, against the wall
+  time sent.
+- 2026-11-08 (PR B start): **`items.estimatedWeight` is copied as a string even
+  when empty** (`''`), so "copied, no weight" and "predates the copy" (field
+  missing, so it falls back to the live offer) stay distinct. `items.offerImage`
+  is written only when the offer has an image; a missing copy falls back to the
+  live offer (display only).
+- 2026-11-08 (PR B start, plan gap): **a pending order holds a reservation, and
+  that reservation blocks both the edit and the reactivation**
+  (`NO_RESERVATIONS`). The order-history test asserts that refusal and that the
+  pending order is untouched. It then ends the order through its real path
+  before reactivating, and asserts the ended order's fields are unchanged.
+- 2026-11-08 (PR B review, fix wave): **the order lists project the copies.**
+  `ORDER_LIST_FIELDS` did not select `items.offerImage` /
+  `items.estimatedWeight`, so the lists never sent them and the mobile order
+  card fell back to the live image. The fix is in the projection, with an HTTP
+  test on the customer and merchant list and detail routes.
+- 2026-11-08 (PR B review, fix wave): **the Repeat modal guards its run against
+  time.**
+  - Nothing is sent once the Tunisia day differs from the day the list was
+    fetched (`dataUpdatedAt`). The modal offers Reload instead. This closes a
+    `00:00` until turning into a 24-hour window after midnight.
+  - A row whose until is less than `MIN_WINDOW_MINUTES` ahead at send time is
+    not sent.
+  - The loop stops on unmount.
+  - The single modal cannot be closed while its reactivation is in flight.
+  - A row whose window is still open is not preselected.
+  - A lost answer counts as published when the window matches and the offer is
+    `active` or `sold_out`.
+  - Retry sends every selected row not yet published.
+- 2026-11-08 (PR B review): **the Repeat modal is a separate chunk**
+  (`next/dynamic`, fetched as soon as yesterday's list is non-empty). Statically
+  imported, it put the offers route 29 KB over the `check:bundle` tolerance.
+  Rejected: raising the baseline.
+- 2026-11-08 (owner, PR B gate): **the inventory fixture race is fixed in PR
+  B**, though it predates it.
+  - The problem: `location-manager-inventory-scope.integration.spec.ts` inserted
+    two orders with neither an `orderNumber` nor a `pickupDetails.qrCode`. Both
+    are non-partial unique indexes, which Mongoose builds asynchronously. So the
+    insert failed with E11000 (null key) whenever the build won the race: one
+    full `test:db:local` passed, the next failed 133 tests.
+  - The fix: the fixture awaits `orderModel.init()` and gives each order its own
+    value of both keys.
+  - Checked: without the values it now fails every time; with them it passed
+    twice.
+
+- 2026-11-08 (owner, PR B review): **the create panel gets an optional weight
+  per bag.** `estimatedWeight` existed on the offer (schema, DTO
+  `@MaxLength(50)`, shared zod) but no screen set it.
+  - The field takes `1.5` or `1,5`, 0.1-50 kg, up to 3 decimals, and is sent as
+    `"1.5 kg"`: the number-plus-unit form the analytics weight parser already
+    reads. Empty sends nothing. Backend contract unchanged.
+  - Rejected: a required field (blocks every publish for a figure most merchants
+    do not know); a number on the wire (the field is a string everywhere and
+    other readers parse text).
+  - Not done: the Edit offer form and mobile. Known effect, recorded below: the
+    sustainability pipeline multiplies this per-bag weight by the type
+    multiplier (2.5 for a surprise bag).
+
+- 2026-11-08 (owner, review of the weight field): **the type multiplier is fixed
+  in PR B, the analytics weight-copy read moves out.**
+  - Authorized: a weight the merchant stated (weight field, description, title)
+    is the weight of one unit and takes no type multiplier; only the category
+    estimate does. The pipeline's weight stage returns `{ kg, stated }`. Proved
+    by `analytics/__tests__/sustainability-weight-source.integration.spec.ts`
+    (every OfferType, each source, quantity, out-of-range, mixed order; red on
+    master: 10 of 24). Changes past figures for offers whose weight field,
+    description or title name a weight: they drop by the multiplier.
+  - Moved out: the pipeline read of `items.estimatedWeight` and its three tests,
+    kept as a patch in `.claude/work/patches/sustainability-weight-copy-read/`
+    for the historical sustainability PR. Reason: partial, since title,
+    description, type and category stayed live. The order-time copy itself
+    (written at order creation, sent by the order routes) stays in PR B.
+  - The weight rule is one shared module,
+    `packages/shared/src/utils/offer-weight.ts` ("<kg> kg", 0.1 to 50 kg, up to
+    3 decimals, '' clears), read by `CreateOfferDto` (`@IsOfferWeight`, 400
+    VALIDATION_FORMAT), the zod offer schema and both web forms
+    (`components/dashboard/merchant/offer-weight.ts` reads the typed box, comma
+    or dot). It was free text up to 50 characters.
+  - The edit dialog has the weight. The list card carries `estimatedWeight`
+    (presenter, `OfferCardDto`), so the box opens on the stored value with no
+    extra request. Rejected: reading `GET /offers/:id` on open, which counts the
+    merchant as a viewer of their own offer (`viewCount`). The geo and
+    establishment-filter projections of `findAll` were not widened: the merchant
+    list reads whole offers, and no test could reach those branches.
+  - Not in mobile: merchants manage offers on the web dashboard.
+- 2026-11-08, adversarial review of the weight work (four lenses):
+  - Fixed: the weight box refused Arabic-Indic digits and `٫` (`١٫٥`). The
+    reading moved to `apps/web/src/lib/ascii-digits.ts`, shared with
+    `cash-amount.ts`. The refusal printed "0.1" in French: the bounds are now
+    `{min, number}` in en / fr / ar.
+  - Tests added: a multipart create carrying the weight (the web sends one
+    whenever an image is attached), description before title, and the form's 0.1
+    and 50 kg edges counted as stated, so the form bounds and the pipeline's
+    sanity range cannot drift apart (each mutation-checked).
+    `MerchantOffer.estimatedWeight` is typed from the generated `OfferCardDto`.
+  - Not fixed here: the text parse reads "12 galettes" as 12 g and "1,5 kg" as 5
+    kg. Since this PR such a match also loses the multiplier. Recorded for
+    `itemImpactOf` in `historical-sustainability-integrity.md`, which replaces
+    the text parse.
+
 ## Open questions
 
+- Separate PR, plan in `.claude/work/historical-sustainability-integrity.md`:
+  **historical sustainability drifts with offer edits.**
+- Separate PR, plan in `.claude/work/historical-sales-analytics.md`: **sales
+  statistics read `offer.soldQuantity`**, and the admin category stats join.
 - Non-blocking (owner, security): **`GlobalSanitizationMiddleware` never
   sanitizes query parameters** on Express 5 (see Decisions 2026-11-08). Body
   sanitizing is unaffected (`req.body` is reassigned). With the default "simple"
@@ -401,3 +532,15 @@ offers.
   option and the tabs no "suspended" tab, so the "all" chip can be lower than
   the list total; the status chips count without the search (by design, totals
   per status).
+- Non-blocking, noticed in PR B and pre-existing:
+  - the single `ReactivateModal` caps quantity at 100 while the DTO and the
+    Repeat rows allow 1000, and its quantity field turns a typed "5" into "15"
+    after clearing;
+  - `OrderItemResponseDto.offerId` is typed `string` but every route sends the
+    populated offer;
+  - `/orders/merchant-orders` still documents `establishmentId` as "ignored for
+    location managers";
+  - Stryker's incremental cache keeps stale survivors until `--force`, which
+    `mutate-changed.sh` cannot pass;
+  - a location manager assigned to a soft-deleted shop still lists its offers,
+    with an empty shop name.
