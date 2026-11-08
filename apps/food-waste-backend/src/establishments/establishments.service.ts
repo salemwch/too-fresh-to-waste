@@ -489,6 +489,26 @@ export class EstablishmentsService {
   }
 
   /**
+   * The names of the establishments `ids`, by hex id, in one `$in` read of
+   * `_id` and `name` (the merchant's shortcut cards name their shop).
+   * Soft-deleted establishments and malformed ids are left out.
+   */
+  async findNamesByIds(ids: readonly string[]): Promise<Map<string, string>> {
+    const valid = ids.filter(id => Types.ObjectId.isValid(id));
+    if (valid.length === 0) {
+      return new Map();
+    }
+    const rows = await this.establishmentModel
+      .find({ _id: { $in: valid.map(id => new Types.ObjectId(id)) } })
+      .select('_id name')
+      .lean<Array<{ _id: Types.ObjectId; name?: unknown }>>()
+      .exec();
+    return new Map(
+      rows.map(row => [row._id.toHexString(), typeof row.name === 'string' ? row.name : '']),
+    );
+  }
+
+  /**
    * Find establishments by owner ID
    * ⚠️ ENTERPRISE FIX: Added pagination to prevent loading 1000s of establishments
    */

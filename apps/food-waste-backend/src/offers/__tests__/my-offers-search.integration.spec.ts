@@ -313,6 +313,28 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
       const { ids: got } = await list('limit=50&search=croissant', MANAGER);
       expect(got).toEqual(hex(ids.croissantA));
     });
+
+    it('a location manager naming their own shop finds it', async () => {
+      const { ids: got } = await list(
+        `limit=50&search=croissant&establishmentId=${shopA.toHexString()}`,
+        MANAGER,
+      );
+      expect(got).toEqual(hex(ids.croissantA));
+    });
+
+    // Owner decision 2026-11-08: naming a shop that is not theirs gives an
+    // empty list, as it does an owner, rather than their own shop's offers.
+    it.each([
+      ['a shop of the same owner', shopC],
+      ["another merchant's shop", shopB],
+    ])('a location manager naming %s finds nothing', async (_name, shop) => {
+      const { ids: got, total } = await list(
+        `limit=50&search=croissant&establishmentId=${shop.toHexString()}`,
+        MANAGER,
+      );
+      expect(got).toEqual([]);
+      expect(total).toBe(0);
+    });
   });
 
   describe('combines the search with the other filters', () => {

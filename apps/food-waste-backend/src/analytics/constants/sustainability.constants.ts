@@ -81,7 +81,9 @@ export const FOOD_IMPACT_COEFFICIENTS = {
   },
 } as const;
 
-// Offer type multipliers for portion estimation
+// Offer type multipliers for portion estimation: they scale a category's one-item
+// estimate up to a bag. Never applied to a weight the merchant stated (weight
+// field, description or title), which is already the weight of one unit.
 export const OFFER_TYPE_MULTIPLIERS = {
   surprise_bag: 2.5, // Surprise bags typically contain multiple items
   specific_items: 1.0, // Single item basis

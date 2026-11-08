@@ -48,6 +48,7 @@ import { CreateOfferDto } from './DTO/create-offer.dto';
 import { assertCanPublish } from './utils/publish-gate.util';
 import { OfferCardDto } from './DTO/offer-list.dto';
 import type { MyOffersFilters } from './DTO/my-offers-query.dto';
+import type { OfferShortcutDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto, OfferSortField } from './DTO/search-offers.dto';
 import { UpdateOfferDto } from './DTO/update-offer.dto';
@@ -57,10 +58,22 @@ import {
   NO_RESERVATIONS,
   TOGGLABLE_STATUSES,
   judgedStatus,
+  reactivationStateOf,
   ruleFor,
   windowStillOpen,
   type OfferStatusRule,
 } from './utils/offer-status-machine.util';
+import {
+  SHORTCUT_FIELDS,
+  USUAL_STATUSES,
+  YESTERDAY_OFFERS_MAX,
+  YESTERDAY_STATUSES,
+  pickUsual,
+  previousTunisDay,
+  toOfferShortcut,
+  usualRecencyCutoff,
+  type ShortcutRow,
+} from './utils/offer-shortcuts.util';
 import {
   stockStatusTarget,
   syncSoldOutStatus,
@@ -204,6 +217,7 @@ interface OfferBase {
   featuredAt?: Date;
   isPickupToday?: boolean;
   isPickupTomorrow?: boolean;
+  estimatedWeight?: string;
 }
 
 /**
@@ -1698,15 +1712,19 @@ export class OffersService {
    *
    * A suspended offer is reactivatable once its window has passed (it is
    * over), but only an administrator lifts a suspension.
+   *
+   * The judgement is `reactivationStateOf`, the same one the shortcut lists
+   * show as `repeatable`.
    */
   private assertMayReactivate(offer: OfferStatusRefs, actor: OfferViewer): void {
-    if (!ruleFor(this.judgedStatusOf(offer)).reactivatable) {
+    const state = reactivationStateOf(offer, new Date());
+    if (state === 'not_reactivatable') {
       throw new BadRequestException(appError('OFFER_CANNOT_REACTIVATE'));
     }
     if (offer.status === OfferStatus.SUSPENDED && actor.role !== UserRole.ADMIN) {
       throw new ForbiddenException(appError('OFFER_SUSPENDED'));
     }
-    if (Number(offer.reservedQuantity ?? 0) > 0) {
+    if (state === 'reserved') {
       throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
     }
   }
@@ -1911,12 +1929,31 @@ export class OffersService {
   }
 
   /**
+   * The shops a caller works on, for the merchant's own lists
+   * (`GET /offers/my-offers` and `/my-offers/shortcuts`): a merchant's owned
+   * shops, a location manager's assigned shop, nothing for anyone else.
+   * Naming an `establishmentId` narrows to it, and a shop outside that set
+   * gives nothing, for a location manager as for an owner (owner decision
+   * 2026-11-08; a manager naming another shop used to get their own).
+   */
+  private async shopsInScope(viewer: OfferViewer, establishmentId?: string): Promise<string[]> {
+    let shops: string[] = [];
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      shops = viewer.assignedEstablishmentId ? [viewer.assignedEstablishmentId] : [];
+    } else if (viewer.role === UserRole.MERCHANT) {
+      shops = await this.establishmentsService.findIdsOwnedBy(viewer.userId);
+    }
+    if (establishmentId === null || establishmentId === undefined) {
+      return shops;
+    }
+    return shops.filter(id => id === establishmentId);
+  }
+
+  /**
    * `GET /offers/my-offers`: every offer of the establishments the caller
-   * works on, drafts included, whoever created them. A merchant gets the
-   * shops they own (narrowed to `establishmentId` when they name one); a
-   * location manager gets the shop they are assigned to (`establishmentId`
-   * is ignored for them). A caller who works on no shop gets an empty page:
-   * an unassigned manager used to get every shop's public offers here.
+   * works on (`shopsInScope`), drafts included, whoever created them. A
+   * caller who works on no shop gets an empty page: an unassigned manager
+   * used to get every shop's public offers here.
    */
   async findMyOffers(
     viewer: OfferViewer,
@@ -1925,16 +1962,7 @@ export class OffersService {
     filters: MyOffersFilters,
     establishmentId?: string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    let shops: string[] = [];
-    if (viewer.role === UserRole.LOCATION_MANAGER) {
-      shops = viewer.assignedEstablishmentId ? [viewer.assignedEstablishmentId] : [];
-    } else if (viewer.role === UserRole.MERCHANT) {
-      const owned = await this.establishmentsService.findIdsOwnedBy(viewer.userId);
-      shops =
-        establishmentId === null || establishmentId === undefined
-          ? owned
-          : owned.filter(id => id === establishmentId);
-    }
+    const shops = await this.shopsInScope(viewer, establishmentId);
     if (shops.length === 0) {
       return { data: [], total: 0 };
     }
@@ -1951,6 +1979,71 @@ export class OffersService {
     };
     const result = await this.findAll(page, limit, search, viewer, shops);
     return result;
+  }
+
+  /**
+   * `GET /offers/my-offers/shortcuts`: the caller's usual offers and the
+   * offers that ran on the previous Tunisia day, in the shops they work on
+   * (`shopsInScope`, as `my-offers`). The rules are in
+   * `utils/offer-shortcuts.util.ts`.
+   *
+   * - usual: read narrowed by the rule's indexed parts (shop, status, last
+   *   window end within 30 days, at least one comeback, no reservation),
+   *   bounded by a shop's last 30 days; `pickUsual` decides and ranks.
+   * - yesterday: windows overlapping the day, earliest first, one row over
+   *   the cap read to know whether the list is `truncated`.
+   *
+   * Shop names come from one `$in` read for both lists.
+   */
+  async findMyOfferShortcuts(
+    viewer: OfferViewer,
+    establishmentId?: string,
+    now: Date = new Date(),
+  ): Promise<OfferShortcutsDto> {
+    const shops = await this.shopsInScope(viewer, establishmentId);
+    if (shops.length === 0) {
+      return { usual: [], yesterday: [], truncated: false };
+    }
+    const shopIds = shops.map(id => new Types.ObjectId(id));
+    const day = previousTunisDay(now);
+    const [recent, ranYesterday] = await Promise.all([
+      this.offerModel
+        .find({
+          establishmentId: { $in: shopIds },
+          status: { $in: USUAL_STATUSES },
+          availableUntil: { $gte: usualRecencyCutoff(now) },
+          'comeback.seq': { $gte: 1 },
+          ...NO_RESERVATIONS,
+        })
+        .select(SHORTCUT_FIELDS)
+        .slice('images', 1)
+        .lean<ShortcutRow[]>()
+        .exec(),
+      this.offerModel
+        .find({
+          establishmentId: { $in: shopIds },
+          status: { $in: YESTERDAY_STATUSES },
+          availableFrom: { $lt: day.end },
+          availableUntil: { $gt: day.start },
+        })
+        .select(SHORTCUT_FIELDS)
+        .slice('images', 1)
+        .sort({ availableFrom: 1, _id: 1 })
+        .limit(YESTERDAY_OFFERS_MAX + 1)
+        .lean<ShortcutRow[]>()
+        .exec(),
+    ]);
+    const usual = pickUsual(recent, now);
+    const yesterday = ranYesterday.slice(0, YESTERDAY_OFFERS_MAX);
+    const names = await this.establishmentsService.findNamesByIds([
+      ...new Set([...usual, ...yesterday].map(row => String(row.establishmentId))),
+    ]);
+    const card = (row: ShortcutRow): OfferShortcutDto => toOfferShortcut(row, names, now);
+    return {
+      usual: usual.map(card),
+      yesterday: yesterday.map(card),
+      truncated: ranYesterday.length > YESTERDAY_OFFERS_MAX,
+    };
   }
 
   async update(

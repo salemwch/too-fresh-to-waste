@@ -21,6 +21,9 @@ class OrderItemResponseDto implements OrderItemResponse {
   @Expose() totalPrice!: number;
   @Expose() originalPrice!: number;
   @Expose() discountAmount!: number;
+  /** Copied from the offer when the order was placed; absent on older orders. */
+  @Expose() offerImage?: string | undefined;
+  @Expose() estimatedWeight?: string | undefined;
 }
 
 class PricingResponseDto implements PricingResponse {

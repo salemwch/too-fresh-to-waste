@@ -33,6 +33,7 @@ import { QueryOptimizer } from '../common/utils/query-optimization.util';
 import { CreateOfferDto } from './DTO/create-offer.dto';
 import { MyOffersQueryDto } from './DTO/my-offers-query.dto';
 import { ExpiringOffersPageDto, OfferCardDto } from './DTO/offer-list.dto';
+import { MyOffersShortcutsQueryDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto } from './DTO/search-offers.dto';
 import { UpdateOfferDto } from './DTO/update-offer.dto';
@@ -472,8 +473,7 @@ export class OffersController {
     name: 'establishmentId',
     required: false,
     type: String,
-    description:
-      'Filter by establishment ID (enterprise owners only; ignored for location managers)',
+    description: 'Narrow to one of your shops; a shop you do not work on gives an empty list',
   })
   @ApiResponse({
     status: 200,
@@ -509,6 +509,34 @@ export class OffersController {
       data: result.data,
       meta: QueryOptimizer.getPaginationMeta(result.total, page, limit),
     };
+  }
+
+  /**
+   * The merchant's shortcuts: "Your usual offers" and "Repeat yesterday", in
+   * the shops the caller works on (the same scope as `my-offers`). Read only:
+   * repeating an offer calls `PATCH /offers/:id/reactivate` per offer.
+   */
+  @Get('my-offers/shortcuts')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiQuery({
+    name: 'establishmentId',
+    required: false,
+    type: String,
+    description: 'Narrow to one of your shops; a shop you do not work on gives empty lists',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Usual offers and the offers that ran on the previous Tunisia day',
+    type: OfferShortcutsDto,
+  })
+  async getMyOfferShortcuts(
+    @GetUser() user: SafeUserResponse,
+    @Query(strictValidation()) _query: MyOffersShortcutsQueryDto,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
+  ) {
+    const data = await this.offersService.findMyOfferShortcuts(user, establishmentId);
+    return { message: 'Your offer shortcuts retrieved successfully', data };
   }
 
   @Get('establishment/:establishmentId')

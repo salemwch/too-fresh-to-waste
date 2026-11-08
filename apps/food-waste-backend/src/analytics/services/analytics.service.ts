@@ -811,8 +811,12 @@ export class AnalyticsService {
         // Add calculated sustainability fields with enhanced weight estimation
         {
           $addFields: {
-            // Calculate estimated weight per item using enhanced estimation rules
-            estimatedItemWeight: {
+            // The weight of one unit and where it came from: `{ kg, stated }`.
+            // `stated` is a figure the merchant wrote (weight field,
+            // description, title) and kept by the sanity range; otherwise
+            // the category estimate. Only an estimate takes the type
+            // multiplier below.
+            itemWeight: {
               $let: {
                 vars: {
                   // Try to parse weight from estimatedWeight field
@@ -1044,10 +1048,11 @@ export class AnalyticsService {
                       },
                     },
                     in: {
-                      // Use first available weight, apply thresholds for sanity checking
+                      // The first figure written down, kept only inside the
+                      // sanity range; otherwise the category estimate.
                       $let: {
                         vars: {
-                          rawWeight: {
+                          statedWeight: {
                             $cond: {
                               if: { $ne: ['$$weightFromEstimated', null] },
                               then: '$$weightFromEstimated',
@@ -1055,39 +1060,34 @@ export class AnalyticsService {
                                 $cond: {
                                   if: { $ne: ['$$weightFromDescription', null] },
                                   then: '$$weightFromDescription',
-                                  else: {
-                                    $cond: {
-                                      if: { $ne: ['$$weightFromTitle', null] },
-                                      then: '$$weightFromTitle',
-                                      else: '$$categoryWeight',
-                                    },
-                                  },
+                                  else: '$$weightFromTitle',
                                 },
                               },
                             },
                           },
                         },
                         in: {
-                          // Apply threshold validation
+                          // No figure (null) fails the range test by itself:
+                          // MongoDB orders null below every number.
                           $cond: {
                             if: {
                               $and: [
                                 {
                                   $gte: [
-                                    '$$rawWeight',
+                                    '$$statedWeight',
                                     CALCULATION_THRESHOLDS.minReasonableWeightPerItem,
                                   ],
                                 },
                                 {
                                   $lte: [
-                                    '$$rawWeight',
+                                    '$$statedWeight',
                                     CALCULATION_THRESHOLDS.maxReasonableWeightPerItem,
                                   ],
                                 },
                               ],
                             },
-                            then: '$$rawWeight',
-                            else: '$$categoryWeight', // Fallback to category weight if parsed weight is unreasonable
+                            then: { kg: '$$statedWeight', stated: true },
+                            else: { kg: '$$categoryWeight', stated: false },
                           },
                         },
                       },
@@ -1098,26 +1098,34 @@ export class AnalyticsService {
             },
           },
         },
-        // Add offer type multiplier
+        // The type multiplier turns a category's one-item estimate into a bag.
+        // A stated weight is already the weight of one unit (one bag), so it
+        // is never multiplied: 1.5 kg x 2 bags is 3 kg.
         {
           $addFields: {
             offerMultiplier: {
-              $switch: {
-                branches: [
-                  {
-                    case: { $eq: ['$offerType', 'surprise_bag'] },
-                    then: OFFER_TYPE_MULTIPLIERS.surprise_bag,
+              $cond: {
+                if: '$itemWeight.stated',
+                then: 1,
+                else: {
+                  $switch: {
+                    branches: [
+                      {
+                        case: { $eq: ['$offerType', 'surprise_bag'] },
+                        then: OFFER_TYPE_MULTIPLIERS.surprise_bag,
+                      },
+                      {
+                        case: { $eq: ['$offerType', 'meal_deal'] },
+                        then: OFFER_TYPE_MULTIPLIERS.meal_deal,
+                      },
+                      {
+                        case: { $eq: ['$offerType', 'specific_items'] },
+                        then: OFFER_TYPE_MULTIPLIERS.specific_items,
+                      },
+                    ],
+                    default: OFFER_TYPE_MULTIPLIERS.specific_items,
                   },
-                  {
-                    case: { $eq: ['$offerType', 'meal_deal'] },
-                    then: OFFER_TYPE_MULTIPLIERS.meal_deal,
-                  },
-                  {
-                    case: { $eq: ['$offerType', 'specific_items'] },
-                    then: OFFER_TYPE_MULTIPLIERS.specific_items,
-                  },
-                ],
-                default: OFFER_TYPE_MULTIPLIERS.specific_items,
+                },
               },
             },
           },
@@ -1126,7 +1134,7 @@ export class AnalyticsService {
         {
           $addFields: {
             totalWeight: {
-              $multiply: ['$estimatedItemWeight', '$quantity', '$offerMultiplier'],
+              $multiply: ['$itemWeight.kg', '$quantity', '$offerMultiplier'],
             },
             // Get impact coefficients based on primary category
             impactCoefficients: {

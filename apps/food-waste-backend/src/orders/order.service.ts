@@ -106,7 +106,9 @@ import {
   OrderDocument,
   OrderStatus,
   PaymentStatus as OrderPaymentStatus,
+  type OrderItem,
 } from './schemas/order.schema';
+import { offerCopiesOf } from './utils/order-item-copies.util';
 
 import { appError } from '../common/errors';
 import {
@@ -199,15 +201,8 @@ export interface OrderStatsResponse {
   bagsSaved: number;
 }
 
-interface OrderItemProcessed {
-  offerId: Types.ObjectId;
-  offerTitle: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  originalPrice: number;
-  discountAmount: number;
-}
+/** An order line as built at creation, with the offer's copied image and weight. */
+type OrderItemProcessed = OrderItem;
 
 interface ItemValidationDetail {
   offerId?: Types.ObjectId;
@@ -2495,7 +2490,7 @@ export class OrdersService {
         availableUntil: { $gte: pickupDate },
       })
       .select(
-        '_id title pricing totalQuantity reservedQuantity soldQuantity pickupTimeSlots availableUntil',
+        '_id title pricing totalQuantity reservedQuantity soldQuantity pickupTimeSlots availableUntil images estimatedWeight',
       )
       .session(session)
       .exec();
@@ -2605,6 +2600,7 @@ export class OrdersService {
         totalPrice: itemTotal,
         originalPrice: offer.pricing.originalPrice,
         discountAmount: itemDiscount,
+        ...offerCopiesOf(offer),
       });
 
       updates.push({
