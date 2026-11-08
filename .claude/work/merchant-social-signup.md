@@ -71,9 +71,10 @@ next PR.
 ### Contract
 
 - `GET /auth/google/nonce` (public, throttled) -> `{ nonce }`: 32 random bytes,
-  base64url. Stored single-use in Redis (`google-nonce:<sha256(nonce)>`, TTL 10
-  min) and set as an HttpOnly, Secure, SameSite=Lax cookie `g_nonce` (same
-  options as the auth cookies, path `/api/v1/auth`).
+  base64url. Stored single-use in Redis (`google-nonce:<sha256(nonce)>`, TTL 1
+  hour, the ID token lifetime; changed from 10 min on 2026-11-08) and set as an
+  HttpOnly, Secure, SameSite=Lax cookie `g_nonce` (same options as the auth
+  cookies, path `/api/v1/auth`).
 - A Google ID token that carries a `nonce` claim is accepted only when the claim
   equals the `g_nonce` cookie AND the Redis entry is consumed (GETDEL) in this
   request. Missing / mismatched / reused -> 401 `GOOGLE_TOKEN_INVALID`. A token
@@ -117,15 +118,15 @@ chosen business; an establishment in any other status -> 409
 
 ### Tasks
 
-- [ ] Backend: shared Google token verification + session issue (no copy between
+- [x] Backend: shared Google token verification + session issue (no copy between
       `signIn` and the merchant sign-up)
-- [ ] Backend: nonce endpoint + verification; replay of a consumed nonce is 401
-- [ ] Backend: `POST /auth/google/merchant-signup` per the order above; HTTP
+- [x] Backend: nonce endpoint + verification; replay of a consumed nonce is 401
+- [x] Backend: `POST /auth/google/merchant-signup` per the order above; HTTP
       specs on a replica set, red first, each refusal asserts nothing written
-- [ ] Backend: merchant `POST /auth/register` transactional, phone required,
+- [x] Backend: merchant `POST /auth/register` transactional, phone required,
       listener creation removed
-- [ ] Backend: `GET /geolocation/place-phone`
-- [ ] Backend: error codes en / fr / ar, response DTOs, `openapi.json`,
+- [x] Backend: `GET /geolocation/place-phone`
+- [x] Backend: error codes en / fr / ar, response DTOs, `openapi.json`,
       `assertFetchContract`, `kill-switch-sites.spec.ts` lists the new site
 - [ ] Web: `GoogleSignInButton` (GIS script, pop-up mode, nonce from the API,
       locale en / fr / ar), hidden when `googleSignIn` or `googleSignup` is off
@@ -197,6 +198,57 @@ chosen business; an establishment in any other status -> 409
   `same-origin-allow-popups` (site-wide: COOP is per document, and `/login` is
   reached by client-side navigation). Pinned in
   `content-security-policy.test.ts`.
+- 2026-11-08 (lead) - Nonce TTL is 1 hour (Redis entry and `g_nonce` maxAge),
+  the ID token's lifetime: the web takes the Google credential at step 0 and
+  submits after the business steps. Rejected: 10 minutes (expires mid-form).
+- 2026-11-08 - Backend built. A nonce is consumed by the first genuine token
+  that presents a cookie, accepted or refused (mismatch, unverified email, later
+  409), so a refused submit needs a fresh nonce. Refusals before token
+  verification (kill switches, validation, a token Google rejects) leave it.
+  Redis down -> 503 `SERVICE_UNAVAILABLE` on both nonce routes (fail closed).
+  Rejected: consuming only on success (a refused token could be retried).
+- 2026-11-08 - Take-over is limited to an unverified merchant still `PENDING`;
+  an unverified merchant in any other status (suspended, blocked) is 409
+  `EMAIL_ALREADY_REGISTERED`. Rejected: any unverified merchant (the consumer
+  case 3 does that, and would reactivate a suspended row). The take-over emits
+  no `user.registered` (the original sign-up did) and no `establishment.created`
+  when it updates the pending establishment.
+- 2026-11-08 - One shared write, `MerchantAccountService.commit` (auth): the
+  caller writes the user inside the session, the service writes or replaces the
+  establishment, `establishment.created` after commit. It lives in auth and
+  imports establishments, against the `Auth must not depend on establishments`
+  zone (a lint warning): the transaction has to span both. Rejected: an
+  injection token implemented in establishments and wired by a global module
+  (more machinery for one call); keeping the `user.registered` listener (not
+  transactional, swallowed errors).
+- 2026-11-08 - The establishment schema's email check accepted top-level domains
+  of 2-3 letters only; now 2-63. With the transactional create, a merchant
+  signing up with `owner@shop.store` would have failed outright (before: user
+  created, establishment silently missing).
+- 2026-11-08 - Merchant `POST /auth/register` without phone or business is a 400
+  from validation (RegisterDto, `ValidateIf` on `role: merchant`), with a
+  service-level 400 `VALIDATION_FAILED` behind it. `GET /auth/google/nonce` is
+  throttled 30 / 10 min per IP.
+- 2026-11-08 (lead) - Server order changed: the phone and place checks move
+  before the token is verified. New order: `GOOGLE_SIGN_IN` kill switch ->
+  `assertSignupOpen('google')` -> phone normalised, else 400 `INVALID_PHONE` ->
+  place taken: 409 `LOCATION_ALREADY_REGISTERED` -> verify token (consumes the
+  nonce) -> googleId: 409 `GOOGLE_ACCOUNT_EXISTS` -> email checks / take-over ->
+  transaction. Neither input check needs the identity, and verifying burns the
+  single-use nonce, so a typo'd phone or a taken place used to send the merchant
+  back through Google to fix one field. The web keeps the credential on those
+  two codes and asks for Google again on `GOOGLE_TOKEN_INVALID`. Supersedes the
+  order in "Server order" above and the "later 409" case in the nonce decision:
+  only refusals after verification (googleId, email, a lost race) consume it.
+- 2026-11-08 (lead) - `POST /auth/google` takes an optional
+  `signInOnly: boolean` (the web login page). When true, the two branches that
+  are a sign-up (new user, case-3 recovery of an unverified account) answer 404
+  `GOOGLE_ACCOUNT_NOT_FOUND` before any write; a googleId match and linking a
+  verified account behave as before. It reveals nothing: the verified ID token
+  already proves the caller owns the address. Rejected: creating a consumer from
+  the login page (a business owner would then hit `GOOGLE_ACCOUNT_EXISTS` on
+  merchant sign-up forever). Mobile omits it. A pending privileged account still
+  answers `ACCOUNT_INACTIVE`, flag or not.
 
 ## Open questions
 
