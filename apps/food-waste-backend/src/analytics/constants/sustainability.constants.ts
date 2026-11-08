@@ -151,18 +151,14 @@ export const WEIGHT_ESTIMATION_RULES = {
       return null;
     }
 
-    const weightRegex = /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i;
-    const match = text.match(weightRegex);
-
-    if (match) {
-      const value = parseFloat(match[1] ?? '0');
-      const unit = (match[2] ?? 'kg').toLowerCase();
-
-      // Convert to kg
-      return unit.startsWith('g') ? value / 1000 : value;
+    const match = WEIGHT_IN_TEXT.exec(text);
+    if (!match) {
+      return null;
     }
-
-    return null;
+    const count = match[1] === undefined ? 1 : Number(match[1]);
+    const value = Number((match[2] ?? '').replace(',', '.'));
+    const kg = (match[3] ?? '').toLowerCase().startsWith('g') ? value / 1000 : value;
+    return count * kg;
   },
 } as const;
 
@@ -199,6 +195,20 @@ export const BAG_IMPACT = {
 
 // Cache TTL for sustainability calculations (5 minutes)
 export const SUSTAINABILITY_CACHE_TTL = 5 * 60 * 1000;
+
+/**
+ * A weight written in an offer's text, read by
+ * `WEIGHT_ESTIMATION_RULES.parseWeightFromText` and, through its `source`, by
+ * the sustainability aggregation (`$regexFind`, MongoDB's PCRE, option `i`):
+ * one pattern, valid in both. No `g` flag, so `exec` keeps no state.
+ *
+ * Captures: 1 an optional pack count ("6 x" in "6 x 80 g"), 2 the figure, `.`
+ * or `,` as the decimal mark ("1,5"), 3 the unit; a unit starting with "g" is
+ * grams. The unit must end the word (no letter or digit after it), so "12
+ * galettes" or "3 gâteaux" are counts, not grams. Case-insensitive.
+ */
+export const WEIGHT_IN_TEXT =
+  /(?:(\d{1,3})\s*[x×*]\s*)?(\d+(?:[.,]\d+)?)\s*(kilogrammes?|kilograms?|kilos?|kgs?|grammes?|grams?|gr|g)(?![\p{L}\p{N}])/iu;
 
 // Minimum thresholds for meaningful calculations
 export const CALCULATION_THRESHOLDS = {

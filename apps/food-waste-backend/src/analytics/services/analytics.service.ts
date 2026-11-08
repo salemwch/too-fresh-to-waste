@@ -51,6 +51,7 @@ import { resolveEstablishmentScope } from '../../establishments/utils/establishm
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { AnalyticsCache, AnalyticsCacheDocument } from '../schemas/analytics-cache.schema';
 import { AnalyticsUtil } from '../utils/analytics.util';
+import { weightInTextKg } from '../utils/weight-in-text.expression';
 
 import { appError } from '../../common/errors';
 interface TotalUsersAggregationResult {
@@ -819,27 +820,6 @@ export class AnalyticsService {
             itemWeight: {
               $let: {
                 vars: {
-                  // Try to parse weight from estimatedWeight field
-                  parsedWeight: {
-                    $regexFind: {
-                      input: '$estimatedWeight',
-                      regex: /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i,
-                    },
-                  },
-                  // Try to parse weight from description
-                  parsedDescriptionWeight: {
-                    $regexFind: {
-                      input: '$description',
-                      regex: /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i,
-                    },
-                  },
-                  // Try to parse weight from title
-                  parsedTitleWeight: {
-                    $regexFind: {
-                      input: '$title',
-                      regex: /(\d+(?:\.\d+)?)\s*(kg|g|gram|grams|kilogram|kilograms)/i,
-                    },
-                  },
                   // Get category-based weight estimation
                   categoryWeight: {
                     $cond: {
@@ -967,85 +947,9 @@ export class AnalyticsService {
                   // Priority order: estimatedWeight > description > title > category
                   $let: {
                     vars: {
-                      weightFromEstimated: {
-                        $cond: {
-                          if: { $ne: ['$$parsedWeight', null] },
-                          then: {
-                            $let: {
-                              vars: {
-                                weightValue: {
-                                  $toDouble: { $arrayElemAt: ['$$parsedWeight.captures', 0] },
-                                },
-                                unit: {
-                                  $toLower: { $arrayElemAt: ['$$parsedWeight.captures', 1] },
-                                },
-                              },
-                              in: {
-                                $cond: {
-                                  if: { $regexMatch: { input: '$$unit', regex: /^g/ } },
-                                  then: { $divide: ['$$weightValue', 1000] },
-                                  else: '$$weightValue',
-                                },
-                              },
-                            },
-                          },
-                          else: null,
-                        },
-                      },
-                      weightFromDescription: {
-                        $cond: {
-                          if: { $ne: ['$$parsedDescriptionWeight', null] },
-                          then: {
-                            $let: {
-                              vars: {
-                                weightValue: {
-                                  $toDouble: {
-                                    $arrayElemAt: ['$$parsedDescriptionWeight.captures', 0],
-                                  },
-                                },
-                                unit: {
-                                  $toLower: {
-                                    $arrayElemAt: ['$$parsedDescriptionWeight.captures', 1],
-                                  },
-                                },
-                              },
-                              in: {
-                                $cond: {
-                                  if: { $regexMatch: { input: '$$unit', regex: /^g/ } },
-                                  then: { $divide: ['$$weightValue', 1000] },
-                                  else: '$$weightValue',
-                                },
-                              },
-                            },
-                          },
-                          else: null,
-                        },
-                      },
-                      weightFromTitle: {
-                        $cond: {
-                          if: { $ne: ['$$parsedTitleWeight', null] },
-                          then: {
-                            $let: {
-                              vars: {
-                                weightValue: {
-                                  $toDouble: { $arrayElemAt: ['$$parsedTitleWeight.captures', 0] },
-                                },
-                                unit: {
-                                  $toLower: { $arrayElemAt: ['$$parsedTitleWeight.captures', 1] },
-                                },
-                              },
-                              in: {
-                                $cond: {
-                                  if: { $regexMatch: { input: '$$unit', regex: /^g/ } },
-                                  then: { $divide: ['$$weightValue', 1000] },
-                                  else: '$$weightValue',
-                                },
-                              },
-                            },
-                          },
-                          else: null,
-                        },
-                      },
+                      weightFromEstimated: weightInTextKg('$estimatedWeight'),
+                      weightFromDescription: weightInTextKg('$description'),
+                      weightFromTitle: weightInTextKg('$title'),
                     },
                     in: {
                       // The first figure written down, kept only inside the

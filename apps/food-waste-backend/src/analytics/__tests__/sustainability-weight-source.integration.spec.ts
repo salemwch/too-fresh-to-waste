@@ -31,6 +31,7 @@ import {
   OFFER_TYPE_MULTIPLIERS,
 } from '../constants/sustainability.constants';
 import { AnalyticsService } from '../services/analytics.service';
+import { WEIGHT_IN_TEXT_CASES } from '../../../test/helpers/weight-in-text-cases';
 
 interface Filters {
   dateRange: { startDate: Date; endDate: Date };
@@ -236,6 +237,39 @@ describe('kg saved: the type multiplier applies to category estimates only (real
       expect(await foodSaved([{ offerId, quantity: 2 }])).toBeCloseTo(kg * 2, 2);
     },
   );
+
+  // What a merchant actually writes. A figure is a weight only when a unit
+  // follows it as a whole word: "12 galettes" is twelve biscuits, not 12 g.
+  // A comma is a decimal mark ("1,5 kg"), and "6 x 80 g" is the whole pack.
+  // The same table holds `parseWeightFromText` (weight-in-text.spec.ts).
+  describe('reading a weight out of the text', () => {
+    const ESTIMATE = DEFAULT_ITEM_KG * OFFER_TYPE_MULTIPLIERS.surprise_bag;
+
+    it.each(WEIGHT_IN_TEXT_CASES)('in the title, %s: %j', async (_case, title, kg) => {
+      const offerId = await offer({ type: OfferType.SURPRISE_BAG, title });
+
+      expect(await foodSaved([{ offerId, quantity: 1 }])).toBeCloseTo(kg ?? ESTIMATE, 3);
+    });
+
+    it('a description read the same way ("1,2 kg")', async () => {
+      const offerId = await offer({
+        type: OfferType.SURPRISE_BAG,
+        description: 'Fruits de saison, environ 1,2 kg par panier.',
+      });
+
+      expect(await foodSaved([{ offerId, quantity: 2 }])).toBeCloseTo(2.4, 3);
+    });
+
+    it('a count in the description falls through to a weight in the title', async () => {
+      const offerId = await offer({
+        type: OfferType.SURPRISE_BAG,
+        title: 'Panier boulanger 1 kg',
+        description: 'Avec 12 galettes et du pain du jour.',
+      });
+
+      expect(await foodSaved([{ offerId, quantity: 1 }])).toBeCloseTo(1, 3);
+    });
+  });
 
   it('kg saved grow with the quantity, stated or estimated', async () => {
     const stated = await offer({ type: OfferType.SURPRISE_BAG, estimatedWeight: '1.2 kg' });
