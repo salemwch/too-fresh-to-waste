@@ -5,10 +5,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { apiErrorCode } from '@foodwaste/shared';
 
 import { AuthFormError } from '@/components/auth/auth-form-error';
-import {
-  GoogleSignInButton,
-  isGoogleSignInConfigured,
-} from '@/components/auth/google-sign-in-button';
+import { GoogleSignInButton } from '@/components/auth/google-sign-in-button';
+import { isGoogleSignInConfigured } from '@/components/auth/google-sign-in-config';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
 import { useGoogleSignInOpen } from '@/hooks/use-feature-flags';
 import { Link } from '@/i18n/routing';

@@ -15,10 +15,8 @@ import {
   useSignupsOpen,
 } from '@/hooks/use-feature-flags';
 import { usePlacePhone } from '@/hooks/use-place-phone';
-import {
-  GoogleSignInButton,
-  isGoogleSignInConfigured,
-} from '@/components/auth/google-sign-in-button';
+import { isGoogleSignInConfigured } from '@/components/auth/google-sign-in-config';
+import { LazyGoogleSignInButton } from '@/components/auth/lazy-google-sign-in-button';
 import { AuthFormError } from '@/components/auth/auth-form-error';
 import { BusinessSearchAutocomplete } from '@/components/merchant-signup/business-search-autocomplete';
 import { CheckInbox } from '@/components/merchant-signup/check-inbox';
@@ -555,7 +553,7 @@ function MerchantSignupInner() {
 
           {needsGoogleAgain ? (
             // Mounted only while a credential is needed, so each time asks for a new nonce.
-            <GoogleSignInButton onCredential={handleGoogleAgain} />
+            <LazyGoogleSignInButton onCredential={handleGoogleAgain} />
           ) : (
             <div className='flex gap-md'>
               <Button

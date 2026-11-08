@@ -7,6 +7,12 @@ import { useLocale, useTranslations } from 'next-intl';
 import { authService } from '@/services/auth.service';
 import type { GoogleButtonConfiguration } from '@/types/google-identity';
 
+import {
+  GOOGLE_BUTTON_SLOT_CLASS,
+  googleClientId,
+  isGoogleSignInConfigured,
+} from './google-sign-in-config';
+
 /**
  * Sign In With Google, Google's own button (Google Identity Services).
  *
@@ -26,17 +32,6 @@ import type { GoogleButtonConfiguration } from '@/types/google-identity';
 const GSI_SRC = 'https://accounts.google.com/gsi/client';
 /** Google's maximum button width. */
 const MAX_BUTTON_WIDTH = 400;
-/** Google's large button is 40px tall; the slot holds it so nothing jumps. */
-const BUTTON_SLOT_CLASS = 'min-h-[40px] w-full';
-
-/** Inlined by Next at build time; read per call so tests can set it. */
-function googleClientId(): string {
-  return process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
-}
-
-export function isGoogleSignInConfigured(): boolean {
-  return googleClientId().length > 0;
-}
 
 interface GoogleSignInButtonProps {
   onCredential: (idToken: string) => void;
@@ -110,7 +105,7 @@ export function GoogleSignInButton({
       />
       <div
         ref={slotRef}
-        className={`${BUTTON_SLOT_CLASS} flex justify-center ${state === 'loading' ? 'opacity-0' : ''}`}
+        className={`${GOOGLE_BUTTON_SLOT_CLASS} flex justify-center ${state === 'loading' ? 'opacity-0' : ''}`}
         aria-busy={state === 'loading'}
       />
       {state === 'failed' && (

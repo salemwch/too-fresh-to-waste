@@ -32,10 +32,13 @@ jest.mock('@/i18n/routing', () => ({
   ),
 }));
 // Google's own button has its own test; here each click hands out a new credential.
+jest.mock('@/components/auth/google-sign-in-config', () => ({
+  ...jest.requireActual('@/components/auth/google-sign-in-config'),
+  isGoogleSignInConfigured: () => mockConfigured,
+}));
 jest.mock('@/components/auth/google-sign-in-button', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
-    isGoogleSignInConfigured: () => mockConfigured,
     GoogleSignInButton: ({ onCredential }: { onCredential: (idToken: string) => void }) => {
       useEffect(() => {
         mockButtonMounts += 1;

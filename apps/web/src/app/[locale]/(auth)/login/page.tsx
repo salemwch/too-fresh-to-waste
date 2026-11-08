@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
@@ -15,11 +16,30 @@ import { signedInDestination } from '@/lib/login-callback';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout';
 import { AuthFormError } from '@/components/auth/auth-form-error';
-import { GoogleLogin } from '@/components/auth/google-login';
+import {
+  GOOGLE_BUTTON_SLOT_CLASS,
+  isGoogleSignInConfigured,
+} from '@/components/auth/google-sign-in-config';
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
 
 const ERROR_ID = 'login-error';
+
+/**
+ * Loaded after the page: it reads the switches through React Query and loads
+ * Google's button, none of which the password form needs to draw. Its place
+ * is held while it loads when a client id is configured.
+ */
+const GoogleLogin = dynamic(
+  () => import('@/components/auth/google-login').then(module => module.GoogleLogin),
+  {
+    ssr: false,
+    loading: () =>
+      isGoogleSignInConfigured() ? (
+        <div className={GOOGLE_BUTTON_SLOT_CLASS} aria-hidden='true' />
+      ) : null,
+  },
+);
 
 /**
  * Why the user was sent here (AuthGuard, the email-verified page), if at all.

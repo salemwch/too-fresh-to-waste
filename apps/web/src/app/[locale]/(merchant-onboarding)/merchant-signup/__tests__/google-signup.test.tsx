@@ -51,11 +51,14 @@ jest.mock('@/lib/session-channel', () => ({
   announceSession: (signal: unknown) => mockAnnounceSession(signal),
 }));
 // Google's own button is covered by its own test; here it hands out a new credential per click.
-jest.mock('@/components/auth/google-sign-in-button', () => {
+jest.mock('@/components/auth/google-sign-in-config', () => ({
+  ...jest.requireActual('@/components/auth/google-sign-in-config'),
+  isGoogleSignInConfigured: () => mockGoogleConfigured,
+}));
+jest.mock('@/components/auth/lazy-google-sign-in-button', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
-    isGoogleSignInConfigured: () => mockGoogleConfigured,
-    GoogleSignInButton: ({ onCredential }: { onCredential: (idToken: string) => void }) => {
+    LazyGoogleSignInButton: ({ onCredential }: { onCredential: (idToken: string) => void }) => {
       useEffect(() => {
         mockGoogleButtonMounts += 1;
       }, []);

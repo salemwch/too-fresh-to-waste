@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Button } from '@foodwaste/ui';
 
-import { GoogleSignInButton } from '@/components/auth/google-sign-in-button';
+import { LazyGoogleSignInButton } from '@/components/auth/lazy-google-sign-in-button';
 
 /**
  * How the merchant signs up: with Google (no password, no email to confirm),
@@ -32,7 +32,7 @@ export function SignupIdentityStep({
       </div>
 
       <div className='space-y-md'>
-        <GoogleSignInButton onCredential={onGoogleCredential} />
+        <LazyGoogleSignInButton onCredential={onGoogleCredential} />
         <Button
           type='button'
           variant='outline'
