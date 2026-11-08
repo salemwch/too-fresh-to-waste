@@ -20050,11 +20050,16 @@
       "GoogleAuthDto": {
         "type": "object",
         "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "Google ID token from Sign In With Google"
+          },
           "referralCode": {
             "type": "string",
             "description": "Referral code from invite link"
           }
-        }
+        },
+        "required": ["idToken"]
       },
       "GoogleSignInUserDto": {
         "type": "object",

@@ -1,7 +1,8 @@
 import { IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GoogleAuthDto {
+  @ApiProperty({ type: String, description: 'Google ID token from Sign In With Google' })
   @IsString()
   @IsNotEmpty()
   idToken!: string;

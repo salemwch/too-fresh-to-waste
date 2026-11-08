@@ -8120,6 +8120,8 @@ export interface components {
       nonce: string;
     };
     GoogleAuthDto: {
+      /** @description Google ID token from Sign In With Google */
+      idToken: string;
       /** @description Referral code from invite link */
       referralCode?: string;
     };
