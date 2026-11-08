@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
