@@ -13,6 +13,10 @@ import en from '../../../../../../messages/en.json';
 import MerchantSecurityPage from '../page';
 
 jest.mock('@/services/user.service', () => ({ userService: { changePassword: jest.fn() } }));
+// A password account: the form shows (social accounts: password-change-section.test.tsx).
+jest.mock('@/hooks/use-settings', () => ({
+  useProfile: () => ({ data: { authProvider: 'local' }, isLoading: false }),
+}));
 
 function renderPage(locale: 'en' | 'ar' = 'en') {
   const messages = locale === 'ar' ? ar : en;

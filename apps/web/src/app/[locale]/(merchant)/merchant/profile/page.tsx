@@ -4,7 +4,6 @@ import { useState, useRef } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import { useAuthStore } from '@/lib/auth';
-import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 import { userService } from '@/services/user.service';
 import { Input, Button, Label } from '@foodwaste/ui';
 import {
@@ -17,10 +16,9 @@ import {
   CircleCheck,
   Trophy,
   Lock,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import { useUpdateLeaderboardPreference } from '@/hooks/use-merchant-dashboard';
+import { PasswordChangeSection } from '@/components/dashboard/merchant/password-change-section';
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -36,45 +34,6 @@ export default function MerchantProfilePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-
-  // ── Password state ────────────────────────────────────────────────────────
-  const [currentPw, setCurrentPw] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [pwLoading, setPwLoading] = useState(false);
-  const [pwError, setPwError] = useState('');
-  const [pwSuccess, setPwSuccess] = useState(false);
-
-  async function handlePasswordSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setPwError('');
-    setPwSuccess(false);
-
-    if (!meetsPasswordPolicy(newPassword)) {
-      setPwError(t('passwordRequirements', { min: PASSWORD_MIN_LENGTH }));
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPwError(t('passwordMismatch'));
-      return;
-    }
-
-    setPwLoading(true);
-    try {
-      await userService.changePassword(currentPw, newPassword);
-      setPwSuccess(true);
-      setCurrentPw('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch {
-      setPwError(t('passwordError'));
-    } finally {
-      setPwLoading(false);
-    }
-  }
 
   const updateLeaderboardPref = useUpdateLeaderboardPreference();
   const isPublicOnLeaderboard = user?.leaderboardAnonymous === false;
@@ -341,114 +300,7 @@ export default function MerchantProfilePage() {
           <span className='text-xs font-medium text-slate-700'>{t('changePassword')}</span>
         </div>
 
-        <form onSubmit={handlePasswordSubmit} className='space-y-md'>
-          {/* Current password */}
-          <div className='space-y-xs'>
-            <Label htmlFor='currentPw' className='text-xs font-medium text-slate-700'>
-              {t('currentPassword')}
-            </Label>
-            <div className='relative'>
-              <Lock className='absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none' />
-              <Input
-                id='currentPw'
-                type={showCurrent ? 'text' : 'password'}
-                value={currentPw}
-                onChange={e => setCurrentPw(e.target.value)}
-                required
-                disabled={pwLoading}
-                className='h-[36px] ps-4xl pe-5xl text-sm'
-                autoComplete='current-password'
-              />
-              <button
-                type='button'
-                onClick={() => setShowCurrent(v => !v)}
-                className='absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600'
-                aria-label={showCurrent ? t('hidePassword') : t('showPassword')}
-              >
-                {showCurrent ? <EyeOff className='h-3.5 w-3.5' /> : <Eye className='h-3.5 w-3.5' />}
-              </button>
-            </div>
-          </div>
-
-          {/* New password */}
-          <div className='space-y-xs'>
-            <Label htmlFor='newPassword' className='text-xs font-medium text-slate-700'>
-              {t('newPassword')}
-            </Label>
-            <div className='relative'>
-              <Lock className='absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none' />
-              <Input
-                id='newPassword'
-                type={showNew ? 'text' : 'password'}
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                required
-                disabled={pwLoading}
-                className='h-[36px] ps-4xl pe-5xl text-sm'
-                autoComplete='new-password'
-              />
-              <button
-                type='button'
-                onClick={() => setShowNew(v => !v)}
-                className='absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600'
-                aria-label={showNew ? t('hidePassword') : t('showPassword')}
-              >
-                {showNew ? <EyeOff className='h-3.5 w-3.5' /> : <Eye className='h-3.5 w-3.5' />}
-              </button>
-            </div>
-          </div>
-
-          {/* Confirm password */}
-          <div className='space-y-xs'>
-            <Label htmlFor='confirmPassword' className='text-xs font-medium text-slate-700'>
-              {t('confirmPassword')}
-            </Label>
-            <div className='relative'>
-              <Lock className='absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none' />
-              <Input
-                id='confirmPassword'
-                type={showConfirm ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                required
-                disabled={pwLoading}
-                className='h-[36px] ps-4xl pe-5xl text-sm'
-                autoComplete='new-password'
-              />
-              <button
-                type='button'
-                onClick={() => setShowConfirm(v => !v)}
-                className='absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600'
-                aria-label={showConfirm ? t('hidePassword') : t('showPassword')}
-              >
-                {showConfirm ? <EyeOff className='h-3.5 w-3.5' /> : <Eye className='h-3.5 w-3.5' />}
-              </button>
-            </div>
-          </div>
-
-          <p className='text-[11px] text-slate-400'>
-            {t('passwordRequirementsHint', { min: PASSWORD_MIN_LENGTH })}
-          </p>
-
-          {/* Feedback */}
-          {pwError && (
-            <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-xs text-destructive'>
-              <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-              <span>{pwError}</span>
-            </div>
-          )}
-          {pwSuccess && (
-            <div className='flex items-center gap-sm rounded-lg border border-green-200 bg-green-50 px-md py-sm text-xs text-green-700'>
-              <CircleCheck className='h-3.5 w-3.5 shrink-0' />
-              <span>{t('passwordSuccess')}</span>
-            </div>
-          )}
-
-          <Button type='submit' disabled={pwLoading} className='h-[36px] px-lg text-sm'>
-            {pwLoading && <LoaderCircle className='me-1.5 h-3.5 w-3.5 animate-spin' />}
-            {pwLoading ? t('updatingPassword') : t('updatePassword')}
-          </Button>
-        </form>
+        <PasswordChangeSection />
       </div>
 
       {/* ── Leaderboard preference ─────────────────────────────────────────── */}

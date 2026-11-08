@@ -839,7 +839,6 @@
         "passwordMismatch": "كلمات المرور غير متطابقة",
         "passwordChanged": "تم تغيير كلمة المرور بنجاح",
         "passwordError": "فشل تغيير كلمة المرور.",
-        "oauthNote": "إدارة كلمة المرور غير متاحة لحسابات {provider}",
         "mfa": "المصادقة الثنائية",
         "mfaEnabled": "مفعّلة",
         "mfaDisabled": "معطّلة",
@@ -1415,19 +1414,7 @@
       "saving": "جاري الحفظ...",
       "success": "تم تحديث الملف الشخصي بنجاح",
       "error": "فشل تحديث الملف الشخصي",
-      "changePassword": "تغيير كلمة المرور",
-      "currentPassword": "كلمة المرور الحالية",
-      "newPassword": "كلمة المرور الجديدة",
-      "confirmPassword": "تأكيد كلمة المرور",
-      "showPassword": "إظهار كلمة المرور",
-      "hidePassword": "إخفاء كلمة المرور",
-      "passwordRequirementsHint": "{min} حرفًا على الأقل · حرف كبير · حرف صغير · رقم · رمز خاص (@$!%*?&.)",
-      "passwordRequirements": "يجب أن تحتوي كلمة المرور على {min} حرفًا على الأقل مع حرف كبير وصغير ورقم ورمز خاص",
-      "passwordMismatch": "كلمتا المرور غير متطابقتين",
-      "updatePassword": "تحديث كلمة المرور",
-      "updatingPassword": "جاري التحديث...",
-      "passwordSuccess": "تم تحديث كلمة المرور بنجاح",
-      "passwordError": "فشل تحديث كلمة المرور"
+      "changePassword": "تغيير كلمة المرور"
     },
     "admin": {
       "title": "لوحة تحكم المسؤول",
@@ -2520,6 +2507,9 @@
         "settled": "مسدّدة عبر طلبات التسوية"
       },
       "error": "تعذّر تحميل أرباحك."
+    },
+    "signInMethod": {
+      "noPassword": "تسجّل الدخول عبر {provider}، لذلك لا توجد كلمة مرور لتغييرها هنا."
     }
   },
   "merchantSignup": {

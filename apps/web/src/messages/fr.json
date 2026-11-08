@@ -839,7 +839,6 @@
         "passwordMismatch": "Les mots de passe ne correspondent pas",
         "passwordChanged": "Mot de passe modifié avec succès",
         "passwordError": "Échec du changement de mot de passe.",
-        "oauthNote": "La gestion du mot de passe n'est pas disponible pour les comptes {provider}",
         "mfa": "Authentification à deux facteurs",
         "mfaEnabled": "Activée",
         "mfaDisabled": "Désactivée",
@@ -1415,19 +1414,7 @@
       "saving": "Enregistrement...",
       "success": "Profil mis à jour avec succès",
       "error": "Échec de la mise à jour du profil",
-      "changePassword": "Changer le mot de passe",
-      "currentPassword": "Mot de passe actuel",
-      "newPassword": "Nouveau mot de passe",
-      "confirmPassword": "Confirmer le mot de passe",
-      "showPassword": "Afficher le mot de passe",
-      "hidePassword": "Masquer le mot de passe",
-      "passwordRequirementsHint": "Min {min} caractères · majuscule · minuscule · chiffre · caractère spécial (@$!%*?&.)",
-      "passwordRequirements": "Le mot de passe doit contenir au moins {min} caractères avec majuscule, minuscule, chiffre et caractère spécial",
-      "passwordMismatch": "Les mots de passe ne correspondent pas",
-      "updatePassword": "Mettre à jour",
-      "updatingPassword": "Mise à jour...",
-      "passwordSuccess": "Mot de passe mis à jour avec succès",
-      "passwordError": "Échec de la mise à jour du mot de passe"
+      "changePassword": "Changer le mot de passe"
     },
     "admin": {
       "title": "Tableau de bord Admin",
@@ -2520,6 +2507,9 @@
         "settled": "Réglée par des commandes de règlement"
       },
       "error": "Impossible de charger vos gains."
+    },
+    "signInMethod": {
+      "noPassword": "Vous vous connectez avec {provider} : il n'y a donc pas de mot de passe à modifier ici."
     }
   },
   "merchantSignup": {
