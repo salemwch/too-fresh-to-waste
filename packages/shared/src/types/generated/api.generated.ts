@@ -168,6 +168,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/google/nonce': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A single-use nonce for Sign In With Google on the web
+     * @description Returns a nonce to pass to Google Identity Services and sets it as the HttpOnly g_nonce cookie. A Google ID token that carries a nonce is accepted once, with the matching cookie, within one hour.
+     */
+    get: operations['AuthController_googleNonce_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/google': {
     parameters: {
       query?: never;
@@ -179,6 +199,26 @@ export interface paths {
     put?: never;
     /** Sign in or register with Google ID token */
     post: operations['AuthController_googleSignIn_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/google/merchant-signup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign up as a merchant with Google, with the business, in one request
+     * @description Needs a Google ID token carrying the nonce of GET /auth/google/nonce and its g_nonce cookie. Creates the merchant (Google, ACTIVE, verified) and its PENDING establishment in one transaction, then signs in as POST /auth/google does.
+     */
+    post: operations['AuthController_googleMerchantSignup_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4465,6 +4505,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/geolocation/place-phone': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The phone a Google Places listing shows (merchant sign-up prefill)
+     * @description Place Details (New) with only nationalPhoneNumber and internationalPhoneNumber, no session token, never cached. phoneNumber is null when the listing shows none or Google does not answer.
+     */
+    get: operations['GeolocationController_getPlacePhone_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/proximity-search/establishments': {
     parameters: {
       query?: never;
@@ -8007,7 +8067,7 @@ export interface components {
        */
       lastName?: string;
       /**
-       * @description Phone number in international (+21620123456) or national format (20123456). Optional during registration, required for placing orders.
+       * @description Phone number in international (+21620123456) or national format (20123456). Required for a merchant (the admin review and orders reach the shop by it); optional for a consumer, who needs one to place an order.
        * @example +21620123456
        */
       phoneNumber?: string;
@@ -8052,8 +8112,88 @@ export interface components {
        */
       captchaToken?: string;
     };
+    GoogleNonceResponseDto: {
+      /**
+       * @description 32 random bytes, base64url. Single use, valid one hour; also set as the HttpOnly g_nonce cookie.
+       * @example q3J0u1x2yZ8kVbN4mW9pR7sT6aE5dC0fH1gJ2kL3mN4
+       */
+      nonce: string;
+    };
     GoogleAuthDto: {
       /** @description Referral code from invite link */
+      referralCode?: string;
+    };
+    GoogleSignInUserDto: {
+      /** @example 507f1f77bcf86cd799439011 */
+      userId: string;
+      /** @example Amel */
+      firstName: string;
+      /**
+       * @description Empty when Google gives no family name
+       * @example
+       */
+      lastName: string;
+      /** @example amel@example.com */
+      email: string;
+      /**
+       * @example merchant
+       * @enum {string}
+       */
+      role: 'consumer' | 'merchant' | 'admin' | 'moderator' | 'driver' | 'location_manager';
+      /**
+       * @example active
+       * @enum {string}
+       */
+      status: 'pending' | 'active' | 'suspended' | 'blocked' | 'deleted' | 'anonymized';
+      isEmailVerified: boolean;
+      isPhoneVerified: boolean;
+      profileImage?: string | null;
+      /**
+       * @description E.164
+       * @example +21620123456
+       */
+      phoneNumber?: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /** Format: date-time */
+      lastLoginAt?: string;
+    };
+    GoogleSignInTokensDto: {
+      accessToken: string;
+      refreshToken: string;
+      /** @description Seconds until the access token expires */
+      expiresIn: number;
+      /** @enum {string} */
+      tokenType: 'Bearer';
+    };
+    GoogleSignInDeviceDto: {
+      /** @example Windows */
+      platform?: string;
+      /** @example Chrome */
+      browser?: string;
+    };
+    GoogleSignInResponseDto: {
+      /** @example true */
+      success: boolean;
+      user: components['schemas']['GoogleSignInUserDto'];
+      tokens: components['schemas']['GoogleSignInTokensDto'];
+      /** @description The refresh-token family: the id GET /auth/sessions lists */
+      sessionId?: string;
+      deviceInfo?: components['schemas']['GoogleSignInDeviceDto'];
+    };
+    GoogleMerchantSignupDto: {
+      /** @description Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce */
+      idToken: string;
+      /**
+       * @description The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant
+       * @example +21620123456
+       */
+      phoneNumber: string;
+      /** @description The business, from Google Places */
+      businessInfo: components['schemas']['BusinessInfoDto'];
+      /** @description Referral code from an invite link */
       referralCode?: string;
     };
     ForgotPasswordDto: Record<string, never>;
@@ -10001,6 +10141,13 @@ export interface components {
        * @example 18
        */
       zoom?: number;
+    };
+    PlacePhoneResponseDto: {
+      /**
+       * @description The phone the Google listing shows, E.164; null when it shows none
+       * @example +21671123456
+       */
+      phoneNumber: string | null;
     };
     ProximitySearchDto: {
       /** @description Search center coordinates */
@@ -12301,6 +12448,25 @@ export interface operations {
       };
     };
   };
+  'AuthController_googleNonce_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GoogleNonceResponseDto'];
+        };
+      };
+    };
+  };
   'AuthController_googleSignIn_api/v1': {
     parameters: {
       query?: never;
@@ -12318,7 +12484,32 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['GoogleSignInResponseDto'];
+        };
+      };
+    };
+  };
+  'AuthController_googleMerchantSignup_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoogleMerchantSignupDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GoogleSignInResponseDto'];
+        };
       };
     };
   };
@@ -19436,6 +19627,35 @@ export interface operations {
       };
       /** @description Google Places API error */
       502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeolocationController_getPlacePhone_api/v1': {
+    parameters: {
+      query: {
+        /** @description Google place id, from the autocomplete results */
+        placeId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlacePhoneResponseDto'];
+        };
+      };
+      /** @description placeId is not a Google place id */
+      400: {
         headers: {
           [name: string]: unknown;
         };

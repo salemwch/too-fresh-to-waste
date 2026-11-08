@@ -260,6 +260,27 @@
         "tags": ["Authentication"]
       }
     },
+    "/api/v1/auth/google/nonce": {
+      "get": {
+        "description": "Returns a nonce to pass to Google Identity Services and sets it as the HttpOnly g_nonce cookie. A Google ID token that carries a nonce is accepted once, with the matching cookie, within one hour.",
+        "operationId": "AuthController_googleNonce_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleNonceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "A single-use nonce for Sign In With Google on the web",
+        "tags": ["Authentication"]
+      }
+    },
     "/api/v1/auth/google": {
       "post": {
         "operationId": "AuthController_googleSignIn_api/v1",
@@ -276,10 +297,48 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignInResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Sign in or register with Google ID token",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/google/merchant-signup": {
+      "post": {
+        "description": "Needs a Google ID token carrying the nonce of GET /auth/google/nonce and its g_nonce cookie. Creates the merchant (Google, ACTIVE, verified) and its PENDING establishment in one transaction, then signs in as POST /auth/google does.",
+        "operationId": "AuthController_googleMerchantSignup_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleMerchantSignupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignInResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign up as a merchant with Google, with the business, in one request",
         "tags": ["Authentication"]
       }
     },
@@ -9942,6 +10001,42 @@
           }
         },
         "summary": "Get place details by Google Place ID (concludes session)",
+        "tags": ["Geolocation"]
+      }
+    },
+    "/api/v1/geolocation/place-phone": {
+      "get": {
+        "description": "Place Details (New) with only nationalPhoneNumber and internationalPhoneNumber, no session token, never cached. phoneNumber is null when the listing shows none or Google does not answer.",
+        "operationId": "GeolocationController_getPlacePhone_api/v1",
+        "parameters": [
+          {
+            "name": "placeId",
+            "required": true,
+            "in": "query",
+            "description": "Google place id, from the autocomplete results",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,300}$",
+              "example": "ChIJZa7pLMDy4RIRkHFwgn4ruUc",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacePhoneResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "placeId is not a Google place id"
+          }
+        },
+        "summary": "The phone a Google Places listing shows (merchant sign-up prefill)",
         "tags": ["Geolocation"]
       }
     },
@@ -19878,7 +19973,7 @@
           },
           "phoneNumber": {
             "type": "string",
-            "description": "Phone number in international (+21620123456) or national format (20123456). Optional during registration, required for placing orders.",
+            "description": "Phone number in international (+21620123456) or national format (20123456). Required for a merchant (the admin review and orders reach the shop by it); optional for a consumer, who needs one to place an order.",
             "example": "+21620123456",
             "pattern": "^\\+?[1-9]\\d{1,14}$"
           },
@@ -19941,6 +20036,17 @@
         },
         "required": ["email", "password"]
       },
+      "GoogleNonceResponseDto": {
+        "type": "object",
+        "properties": {
+          "nonce": {
+            "type": "string",
+            "description": "32 random bytes, base64url. Single use, valid one hour; also set as the HttpOnly g_nonce cookie.",
+            "example": "q3J0u1x2yZ8kVbN4mW9pR7sT6aE5dC0fH1gJ2kL3mN4"
+          }
+        },
+        "required": ["nonce"]
+      },
       "GoogleAuthDto": {
         "type": "object",
         "properties": {
@@ -19949,6 +20055,160 @@
             "description": "Referral code from invite link"
           }
         }
+      },
+      "GoogleSignInUserDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "example": "507f1f77bcf86cd799439011"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "Amel"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Empty when Google gives no family name",
+            "example": ""
+          },
+          "email": {
+            "type": "string",
+            "example": "amel@example.com"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["consumer", "merchant", "admin", "moderator", "driver", "location_manager"],
+            "example": "merchant"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "blocked", "deleted", "anonymized"],
+            "example": "active"
+          },
+          "isEmailVerified": {
+            "type": "boolean"
+          },
+          "isPhoneVerified": {
+            "type": "boolean"
+          },
+          "profileImage": {
+            "type": "string",
+            "nullable": true
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "E.164",
+            "example": "+21620123456"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "status",
+          "isEmailVerified",
+          "isPhoneVerified",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "GoogleSignInTokensDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "Seconds until the access token expires"
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": ["Bearer"]
+          }
+        },
+        "required": ["accessToken", "refreshToken", "expiresIn", "tokenType"]
+      },
+      "GoogleSignInDeviceDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "example": "Windows"
+          },
+          "browser": {
+            "type": "string",
+            "example": "Chrome"
+          }
+        }
+      },
+      "GoogleSignInResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "user": {
+            "$ref": "#/components/schemas/GoogleSignInUserDto"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/GoogleSignInTokensDto"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "The refresh-token family: the id GET /auth/sessions lists"
+          },
+          "deviceInfo": {
+            "$ref": "#/components/schemas/GoogleSignInDeviceDto"
+          }
+        },
+        "required": ["success", "user", "tokens"]
+      },
+      "GoogleMerchantSignupDto": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant",
+            "example": "+21620123456"
+          },
+          "businessInfo": {
+            "description": "The business, from Google Places",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessInfoDto"
+              }
+            ]
+          },
+          "referralCode": {
+            "type": "string",
+            "description": "Referral code from an invite link"
+          }
+        },
+        "required": ["idToken", "phoneNumber", "businessInfo"]
       },
       "ForgotPasswordDto": {
         "type": "object",
@@ -23872,6 +24132,18 @@
           }
         },
         "required": ["coordinates"]
+      },
+      "PlacePhoneResponseDto": {
+        "type": "object",
+        "properties": {
+          "phoneNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The phone the Google listing shows, E.164; null when it shows none",
+            "example": "+21671123456"
+          }
+        },
+        "required": ["phoneNumber"]
       },
       "ProximitySearchDto": {
         "type": "object",
