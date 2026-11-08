@@ -12,6 +12,7 @@
 import { UserRole } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { NextFunction, Request, Response } from 'express';
 import mongoose, { Connection, Types } from 'mongoose';
 
 import { assertFetchContract } from '../../../test/helpers/api-contract';
@@ -19,8 +20,10 @@ import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { GlobalSanitizationMiddleware } from '../../common/middleware/global-sanitization.middleware';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
+import { SanitizationUtil } from '../../common/utils/sanitization.util';
 import { EstablishmentsService } from '../../establishments/establishments.service';
 import {
   Establishment,
@@ -137,6 +140,9 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
       .useValue(signedIn)
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
+    // As in AppModule: the query reaches the route through the sanitizer.
+    const sanitizer = new GlobalSanitizationMiddleware(new SanitizationUtil());
+    app.use((req: Request, res: Response, next: NextFunction) => sanitizer.use(req, res, next));
     app.useGlobalFilters(new AllExceptionsFilter());
     app.useGlobalInterceptors(new TransformInterceptor());
     app.useGlobalPipes(createAppValidationPipe());
@@ -368,6 +374,31 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
   it('a word next to regex characters still finds its offer', async () => {
     const { ids: got } = await list(`limit=50&search=${encodeURIComponent('promo (')}`, OWNER);
     expect(got).toEqual(hex(ids.regexTitle));
+  });
+
+  // Through GlobalSanitizationMiddleware, as in AppModule. On Express 5 its
+  // query rewrite never reaches the route (`req.query` re-parses the URL on
+  // each read), so search text arrives as typed and the words search treats
+  // brackets as punctuation. Were the middleware made to strip tags from the
+  // query, "<croissant>" would become "", and an empty search lists every
+  // offer: these fail first.
+  describe('a search typed with angle brackets keeps its words', () => {
+    it('<croissant> finds the croissants, and only them', async () => {
+      const { ids: got } = await list(
+        `limit=50&search=${encodeURIComponent('<croissant>')}`,
+        OWNER,
+      );
+      expect(got).toEqual(hex(ids.croissantA, ids.croissantC));
+    });
+
+    it('a bracketed word that matches nothing finds nothing, not everything', async () => {
+      const { ids: got, total } = await list(
+        `limit=50&search=${encodeURIComponent('<introuvable>')}`,
+        OWNER,
+      );
+      expect(got).toEqual([]);
+      expect(total).toBe(0);
+    });
   });
 
   // The behaviour merchants see. On its own it does not prove the `_id`

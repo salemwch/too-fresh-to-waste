@@ -365,8 +365,30 @@ offers.
   `openapi.json` to the parameters every offers route declares**, built from the
   controller with no database. The contract check reads response bodies only.
 
+- 2026-11-08 (owner): **location manager naming another shop.** Behaviour
+  unchanged for now and no PR of its own. If PR B touches the shared
+  shop-scoping in `findMyOffers`, a location manager who names a shop that is
+  not theirs gets an empty list, as an owner does, with a regression test;
+  otherwise it is left alone.
+- 2026-11-08 (correction, reproduced): **the "`<5` search lists everything" note
+  in Open questions was wrong.** On Express 5 (5.2.1) `req.query` is a getter
+  that re-parses the URL on each read (`express/lib/request.js:217`), so
+  `GlobalSanitizationMiddleware`'s query rewrite never reaches a route: search
+  text arrives as typed, and `searchTokens` treats `<` and `>` as punctuation
+  ("<croissant>" finds the croissants). A cleaner fix written for it was
+  reverted as dead code. Two real-MongoDB HTTP tests through the middleware pin
+  the behaviour; they fail when the rewrite is made effective (checked).
+
 ## Open questions
 
+- Non-blocking (owner, security): **`GlobalSanitizationMiddleware` never
+  sanitizes query parameters** on Express 5 (see Decisions 2026-11-08). Body
+  sanitizing is unaffected (`req.body` is reassigned). With the default "simple"
+  query parser no nested `$ne` object can form, and DTO routes are whitelisted,
+  so this check found no injection path, but tag stripping and key filtering are
+  absent for every query. Making it effective touches every route and would
+  first need search keys exempted (or "<pizza>" becomes an empty search). Not in
+  PR B.
 - Non-blocking (owner): should the merchant pricing stats and admin category
   stats count orders instead of `offer.soldQuantity`, which reactivation resets?
   The reported numbers would change.
@@ -374,8 +396,8 @@ offers.
   largest shop's offer count), with the owner's approval.
 - Non-blocking, found by the PR A review and pre-existing (not changed by it): a
   location manager naming another shop's `establishmentId` gets their own shop's
-  offers (a merchant gets an empty list); `GlobalSanitizationMiddleware` strips
-  tag-like search text (`<5`), and a search left empty lists everything; the
-  type filter has no "parcels bag" option and the tabs no "suspended" tab, so
-  the "all" chip can be lower than the list total; the status chips count
-  without the search (by design, totals per status).
+  offers (a merchant gets an empty list); (the sanitizer note first written here
+  was wrong, see Decisions 2026-11-08); the type filter has no "parcels bag"
+  option and the tabs no "suspended" tab, so the "all" chip can be lower than
+  the list total; the status chips count without the search (by design, totals
+  per status).
