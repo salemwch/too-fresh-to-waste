@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ready-for-dev
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -94,12 +94,13 @@ impact inputs on each order line when the order is created, and read only those.
 
 - Owner: show "estimated" next to figures built mostly from `legacy_estimate`
   lines?
-- Non-blocking, found by the PR B review (2026-11-08): the text parse has no
-  word boundary and no decimal comma. "12 galettes" reads as 12 g, "Lot de 10
-  gaufres" as 10 g, "1,5 kg" as 5 kg. Since PR B a parsed weight counts as
-  stated (no type multiplier), so a false match now also drops the 2.5 / 1.8.
-  `itemImpactOf` should parse with a unit followed by a word boundary, read `,`
-  as the decimal mark, and get a table of such titles in its unit test.
+- Resolved in PR B (2026-11-08, owner asked): the text parse misread counts ("12
+  galettes" as 12 g) and decimal commas ("1,5 kg" as 5 kg). It is now one
+  pattern, `WEIGHT_IN_TEXT` in `constants/sustainability.constants.ts`, read by
+  the aggregation (`utils/weight-in-text.expression.ts`) and by
+  `parseWeightFromText`, held to one table
+  (`test/helpers/weight-in-text-cases.ts`). `itemImpactOf` reuses
+  `parseWeightFromText` and that table.
 - Context: PR B removes the multiplier from stated weights, so on deploy every
   past order of an offer with a parsed weight shows less (÷2.5 surprise bag,
   ÷1.8 meal deal). That is the authorized correction, not drift; the backfill

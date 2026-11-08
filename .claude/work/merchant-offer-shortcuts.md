@@ -505,6 +505,27 @@ offers.
     kg. Since this PR such a match also loses the multiplier. Recorded for
     `itemImpactOf` in `historical-sustainability-integrity.md`, which replaces
     the text parse.
+- 2026-11-08, reversal of the line above (owner: "check them carefully and fix
+  them if true"): reproduced on a real MongoDB first (8 cases red: "12 galettes"
+  as 12 g, "1,5 kg" as 5 kg, "6 x 80g" as 80 g, "2 kilos" not read), then fixed
+  in PR B. One pattern, `WEIGHT_IN_TEXT`: the unit must end the word (no letter
+  or digit after it, Unicode-aware), `,` is a decimal mark, an optional pack
+  count multiplies ("6 x 80 g" is 480 g), kilo(s), gr and grammes are units.
+  Read by the aggregation through `weightInTextKg` (the three hand-written
+  copies are gone) and by `parseWeightFromText`; both held to
+  `test/helpers/weight-in-text-cases.ts`, mutation-checked. Arabic unit words
+  (كغ, غرام) are still not read: such a title falls to the category estimate,
+  the safe side.
+- 2026-11-08, also reproduced: an edit of the offer after the sale moves the
+  past order's figure (2 bags at "1 kg" read 2 kg, then 6 kg after an edit to "3
+  kg", then 1.44 kg after a type change). Fix and scope are the owner's call,
+  see Open questions.
+- 2026-11-08, owner decision on the line above: the full fix (capture at order
+  creation plus the backfill migration) is its own PR on a new branch, per
+  `historical-sustainability-integrity.md`, reviewed and deployed separately so
+  `db:migrate:status` runs against production first. Rejected: inside PR B (one
+  oversized PR, migration tied to PR B's deploy), and new orders only (past
+  orders keep drifting).
 
 ## Open questions
 
