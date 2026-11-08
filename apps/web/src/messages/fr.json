@@ -96,6 +96,9 @@
       "stay": "Continuer la modification",
       "leave": "Abandonner et quitter",
       "discard": "Abandonner les modifications"
+    },
+    "google": {
+      "unavailable": "La connexion avec Google n'a pas pu se charger. Vérifiez votre connexion ou continuez avec votre e-mail."
     }
   },
   "nav": {
@@ -2545,7 +2548,7 @@
     "firstNamePlaceholder": "Jean",
     "lastNameLabel": "Nom",
     "lastNamePlaceholder": "Dupont",
-    "phoneLabel": "Téléphone (optionnel)",
+    "phoneLabel": "Téléphone de l'établissement",
     "phonePlaceholder": "+216 XX XXX XXX",
     "passwordLabel": "Mot de passe",
     "passwordPlaceholder": "Minimum {min} caractères",
@@ -2587,7 +2590,13 @@
     "typeOther": "Autre",
     "emailAlreadyInUse": "Cette adresse e-mail est déjà enregistrée. Veuillez en utiliser une autre.",
     "signupsPausedTitle": "Les inscriptions sont en pause",
-    "signupsPausedDescription": "Impossible de créer un compte pour le moment. Veuillez réessayer plus tard. Si votre commerce a déjà un compte, vous pouvez toujours vous connecter."
+    "signupsPausedDescription": "Impossible de créer un compte pour le moment. Veuillez réessayer plus tard. Si votre commerce a déjà un compte, vous pouvez toujours vous connecter.",
+    "identityTitle": "Créez votre compte professionnel",
+    "identityDescription": "Avec Google, pas de mot de passe ni d'e-mail de confirmation. Ensuite, retrouvez votre établissement sur Google Maps.",
+    "useEmailInstead": "Utiliser mon e-mail à la place",
+    "changePhone": "Changer le numéro",
+    "phoneFromListing": "Repris de votre fiche Google Maps. Vos clients et notre équipe l'utilisent pour vous joindre.",
+    "googleExpired": "Votre connexion Google a expiré. Continuez avec Google pour terminer ; tout ce que vous avez saisi est conservé."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "votre demande",

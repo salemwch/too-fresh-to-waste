@@ -27,6 +27,12 @@ jest.mock('@/services/auth.service', () => ({ authService: {} }));
 jest.mock('@/hooks/use-feature-flags', () => ({
   FEATURE_FLAGS_QUERY_KEY: ['config', 'features'],
   useSignupsOpen: () => true,
+  useGoogleSignupOpen: () => false,
+}));
+jest.mock('@/services/geolocation.service', () => ({
+  geolocationService: {
+    getPlacePhone: () => Promise.resolve({ data: { data: { phoneNumber: null } } }),
+  },
 }));
 jest.mock('@/components/merchant-signup/business-search-autocomplete', () => ({
   BusinessSearchAutocomplete: ({ onSelect }: { onSelect: (details: unknown) => void }) => (

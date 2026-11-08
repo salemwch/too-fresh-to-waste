@@ -1261,8 +1261,8 @@
   "apps/web/src/app/[locale]/(auth)/login/page.tsx": {
     "A": {
       "gap:8": 1,
-      "space-y:24": 1,
-      "space-y:32": 1,
+      "space-y:24": 2,
+      "space-y:32": 2,
       "space-y:8": 2,
       "ps:48": 2,
       "pe:96": 1,
@@ -2757,18 +2757,17 @@
       "mt:2": 3,
       "gap:24": 1,
       "mb:16": 4,
-      "gap:8": 8,
-      "px:16": 7,
-      "py:8": 6,
-      "space-y:16": 2,
-      "space-y:4": 7,
-      "ps:64": 7,
+      "gap:8": 6,
+      "px:16": 5,
+      "py:8": 4,
+      "space-y:16": 1,
+      "space-y:4": 4,
+      "ps:64": 4,
       "mt:4": 1,
-      "px:24": 2,
-      "me:6": 2,
+      "px:24": 1,
+      "me:6": 1,
       "mt:40": 2,
       "pt:32": 2,
-      "pe:80": 3,
       "gap:16": 1,
       "py:10": 1,
       "mt:6": 2
@@ -2777,7 +2776,7 @@
       "square:64": 1,
       "square:24": 1,
       "square:16": 2,
-      "square:14": 23
+      "square:14": 11
     },
     "C": {
       "h:64": 1,
@@ -2787,44 +2786,21 @@
       "h:16": 2,
       "w:16": 2,
       "min-w:0": 1,
-      "h:14": 23,
-      "w:14": 23
+      "h:14": 11,
+      "w:14": 11
     },
     "D": {
       "inset:0": 1,
-      "left:10": 7,
-      "top:4": 10,
-      "translate-y:4": 10,
-      "right:10": 3,
+      "left:10": 4,
+      "top:4": 4,
+      "translate-y:4": 4,
       "translate-x:0": 1
     }
   },
   "apps/web/src/app/[locale]/(merchant)/merchant/security/page.tsx": {
     "A": {
       "mb:32": 1,
-      "mt:2": 1,
-      "space-y:16": 1,
-      "space-y:4": 3,
-      "ps:64": 3,
-      "pe:80": 3,
-      "gap:8": 2,
-      "px:16": 2,
-      "py:8": 2,
-      "mt:4": 1,
-      "px:24": 1,
-      "me:6": 1
-    },
-    "B": {
-      "square:14": 6
-    },
-    "C": {
-      "h:14": 6,
-      "w:14": 6
-    },
-    "D": {
-      "left:10": 3,
-      "top:4": 3,
-      "translate-y:4": 3
+      "mt:2": 1
     }
   },
   "apps/web/src/app/[locale]/(merchant)/merchant/subscription/failed/page.tsx": {
@@ -2852,71 +2828,47 @@
   },
   "apps/web/src/app/[locale]/(merchant-onboarding)/merchant-signup/page.tsx": {
     "A": {
-      "space-y:32": 6,
-      "space-y:8": 5,
-      "me:8": 3,
-      "gap:8": 8,
-      "px:16": 7,
-      "py:10": 4,
+      "gap:16": 3,
+      "me:8": 4,
+      "mt:4": 2,
+      "gap:8": 3,
       "space-y:24": 5,
-      "mt:4": 4,
+      "space-y:32": 4,
       "space-y:40": 2,
-      "space-y:6": 1,
-      "px:24": 3,
-      "gap:10": 1,
-      "mt:6": 1,
-      "gap:16": 4,
-      "py:16": 2,
-      "pt:4": 1,
-      "pl:96": 1,
-      "ps:48": 1,
+      "space-y:8": 2,
+      "ps:48": 2,
+      "px:16": 1,
+      "py:10": 1,
       "pe:96": 1,
-      "px:32": 3,
-      "py:40": 2,
-      "px:64": 1,
-      "p:48": 1,
-      "gap:32": 1,
-      "gap:64": 1,
-      "mb:4": 3,
-      "py:4": 1,
-      "mb:24": 2,
-      "py:6": 1,
-      "mb:8": 1,
-      "mb:16": 1,
-      "mb:40": 1,
+      "gap:4": 1,
+      "px:32": 1,
+      "py:40": 1,
       "p:64": 2,
-      "space-y:64": 1,
-      "gap:4": 1
+      "space-y:64": 1
     },
     "B": {
-      "square:80": 2,
-      "square:40": 3,
-      "square:16": 14,
+      "square:16": 7,
       "square:12": 1,
-      "square:20": 1
+      "square:20": 1,
+      "square:40": 1
     },
     "C": {
-      "h:80": 2,
-      "w:80": 2,
-      "h:40": 3,
-      "w:40": 3,
       "h:44": 9,
-      "h:48": 12,
-      "h:16": 15,
-      "w:16": 15,
+      "h:48": 9,
+      "h:16": 8,
+      "w:16": 8,
       "h:6": 1,
       "h:12": 1,
       "w:12": 1,
-      "max-h:240": 1,
-      "w:24": 1,
       "h:20": 1,
-      "w:20": 1
+      "w:20": 1,
+      "h:40": 1,
+      "w:40": 1
     },
     "D": {
-      "left:14": 2,
+      "start:14": 2,
       "top:4": 2,
-      "translate-y:4": 2,
-      "inset:0": 1
+      "translate-y:4": 2
     }
   },
   "apps/web/src/app/[locale]/(referral)/r/[code]/page.tsx": {
@@ -3084,6 +3036,16 @@
       "start:14": 1,
       "top:4": 1,
       "translate-y:4": 1
+    }
+  },
+  "apps/web/src/components/auth/google-login.tsx": {
+    "A": {
+      "space-y:16": 1
+    }
+  },
+  "apps/web/src/components/auth/google-sign-in-button.tsx": {
+    "A": {
+      "mt:4": 1
     }
   },
   "apps/web/src/components/auth/login-notice.tsx": {
@@ -4289,6 +4251,32 @@
       "translate-y:4": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/password-change-section.tsx": {
+    "A": {
+      "space-y:16": 1,
+      "space-y:4": 3,
+      "ps:64": 3,
+      "pe:80": 3,
+      "gap:8": 2,
+      "px:16": 2,
+      "py:8": 2,
+      "mt:4": 1,
+      "px:24": 1,
+      "me:6": 1
+    },
+    "B": {
+      "square:14": 6
+    },
+    "C": {
+      "h:14": 6,
+      "w:14": 6
+    },
+    "D": {
+      "left:10": 3,
+      "top:4": 3,
+      "translate-y:4": 3
+    }
+  },
   "apps/web/src/components/dashboard/merchant/payments/held-balance-card.tsx": {
     "A": {
       "p:24": 3,
@@ -4588,17 +4576,17 @@
       "pt:24": 1,
       "mt:24": 1,
       "py:96": 2,
-      "gap:16": 6,
+      "gap:16": 5,
       "mt:4": 4,
       "mt:40": 1,
       "my:40": 1,
       "space-y:8": 8,
       "mb:4": 1,
       "mb:40": 3,
-      "p:24": 2,
       "mb:24": 1,
       "me:8": 2,
       "py:24": 1,
+      "p:24": 1,
       "gap:8": 4,
       "space-y:16": 2
     },
@@ -4607,7 +4595,7 @@
       "size:64": 2,
       "size:28": 1,
       "size:14": 1,
-      "size:20": 5,
+      "size:20": 4,
       "size:16": 5,
       "size:40": 1
     },
@@ -4651,6 +4639,15 @@
       "w:256": 1,
       "h:64": 1,
       "min-w:0": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/social-sign-in-notice.tsx": {
+    "A": {
+      "gap:16": 1,
+      "p:24": 1
+    },
+    "B": {
+      "size:20": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/streak-widget.tsx": {
@@ -5289,6 +5286,123 @@
       "top:4": 2,
       "translate-y:4": 2,
       "right:14": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/check-inbox.tsx": {
+    "A": {
+      "space-y:32": 1,
+      "space-y:8": 1,
+      "me:8": 1,
+      "gap:8": 1,
+      "px:16": 1,
+      "py:10": 1
+    },
+    "B": {
+      "square:80": 1,
+      "square:40": 1,
+      "square:16": 3
+    },
+    "C": {
+      "h:80": 1,
+      "w:80": 1,
+      "h:40": 1,
+      "w:40": 1,
+      "h:44": 1,
+      "h:48": 1,
+      "h:16": 3,
+      "w:16": 3
+    }
+  },
+  "apps/web/src/components/merchant-signup/establishment-type-select.tsx": {
+    "A": {
+      "space-y:6": 1,
+      "px:24": 2,
+      "gap:10": 1,
+      "mt:6": 1,
+      "gap:16": 1,
+      "py:16": 1
+    },
+    "B": {
+      "square:16": 3
+    },
+    "C": {
+      "h:48": 1,
+      "h:16": 3,
+      "w:16": 3,
+      "max-h:240": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/phone-field.tsx": {
+    "A": {
+      "space-y:8": 3,
+      "gap:16": 1,
+      "px:16": 4,
+      "gap:8": 1,
+      "py:10": 1
+    },
+    "B": {
+      "square:16": 1
+    },
+    "C": {
+      "h:44": 3,
+      "h:48": 3,
+      "min-h:24": 1,
+      "h:16": 1,
+      "w:16": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/signup-hero.tsx": {
+    "A": {
+      "px:32": 2,
+      "py:16": 1,
+      "py:40": 1,
+      "px:64": 1,
+      "p:48": 1,
+      "gap:8": 2,
+      "gap:32": 1,
+      "gap:64": 1,
+      "mb:4": 3,
+      "px:16": 1,
+      "py:4": 1,
+      "mb:24": 2,
+      "py:6": 1,
+      "mb:8": 1,
+      "mb:16": 1,
+      "mb:40": 1
+    },
+    "C": {
+      "w:24": 1
+    },
+    "D": {
+      "inset:0": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/signup-identity-step.tsx": {
+    "A": {
+      "space-y:24": 1,
+      "space-y:32": 1,
+      "mt:4": 1,
+      "space-y:16": 1
+    },
+    "C": {
+      "h:44": 1,
+      "h:48": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/signups-paused.tsx": {
+    "A": {
+      "space-y:32": 1,
+      "space-y:8": 1
+    },
+    "B": {
+      "square:80": 1,
+      "square:40": 1
+    },
+    "C": {
+      "h:80": 1,
+      "w:80": 1,
+      "h:40": 1,
+      "w:40": 1
     }
   },
   "apps/web/src/components/sections/AppLaunchModal.tsx": {

@@ -96,6 +96,9 @@
       "stay": "Keep editing",
       "leave": "Discard and leave",
       "discard": "Discard changes"
+    },
+    "google": {
+      "unavailable": "Google sign-in could not load. Check your connection, or continue with your email."
     }
   },
   "nav": {
@@ -2545,7 +2548,7 @@
     "firstNamePlaceholder": "John",
     "lastNameLabel": "Last name",
     "lastNamePlaceholder": "Doe",
-    "phoneLabel": "Phone (optional)",
+    "phoneLabel": "Business phone",
     "phonePlaceholder": "+216 XX XXX XXX",
     "passwordLabel": "Password",
     "passwordPlaceholder": "Minimum {min} characters",
@@ -2587,7 +2590,13 @@
     "typeOther": "Other",
     "emailAlreadyInUse": "This email is already registered. Please use a different one.",
     "signupsPausedTitle": "Sign-ups are paused",
-    "signupsPausedDescription": "New accounts can’t be created right now. Please try again later. If your business already has an account, you can still log in."
+    "signupsPausedDescription": "New accounts can’t be created right now. Please try again later. If your business already has an account, you can still log in.",
+    "identityTitle": "Create your business account",
+    "identityDescription": "Continue with Google and you will not need a password or a confirmation email. Then find your business on Google Maps.",
+    "useEmailInstead": "Use my email instead",
+    "changePhone": "Change number",
+    "phoneFromListing": "From your Google Maps listing. Customers and our team use it to reach you.",
+    "googleExpired": "Your Google sign-in has expired. Continue with Google again to finish; everything you entered is kept."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "your request",
