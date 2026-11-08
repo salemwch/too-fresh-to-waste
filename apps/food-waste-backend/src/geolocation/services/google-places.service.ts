@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import axios, { AxiosError, AxiosInstance } from 'axios';
 
 import { appError } from '../../common/errors';
+import { PhoneNumberService } from '../../common/services/phone-number.service';
 /**
  * Google Places API (New) Service
  *
@@ -134,6 +135,23 @@ export interface GoogleAutocompleteSuggestion {
  */
 const PLACE_DETAILS_FIELD_MASK = 'id,formattedAddress,location,addressComponents';
 
+/**
+ * Field mask for a listing's phone: Place Details Enterprise SKU (1,000 free a
+ * month, then $20 / 1,000). Its own request, never added to the details call
+ * above: an Enterprise field on the call that closes an autocomplete session
+ * bills the whole session at Enterprise + Atmosphere.
+ *
+ * @see https://developers.google.com/maps/documentation/places/web-service/data-fields
+ * @see https://developers.google.com/maps/documentation/places/web-service/session-pricing
+ */
+const LISTING_PHONE_FIELD_MASK = 'nationalPhoneNumber,internationalPhoneNumber';
+
+/** Place Details (New) answer to LISTING_PHONE_FIELD_MASK: either field may be absent. */
+interface PlacePhoneResponse {
+  nationalPhoneNumber?: string;
+  internationalPhoneNumber?: string;
+}
+
 @Injectable()
 export class GooglePlacesService {
   private readonly logger = new Logger(GooglePlacesService.name);
@@ -142,7 +160,10 @@ export class GooglePlacesService {
   private readonly timeout: number;
   private readonly maxResults: number;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly phoneNumberService: PhoneNumberService,
+  ) {
     this.apiKey = this.configService.getOrThrow<string>('GOOGLE_PLACES_API_KEY');
     this.timeout = this.configService.get<number>('GOOGLE_PLACES_TIMEOUT', 10000);
     this.maxResults = this.configService.get<number>('GOOGLE_PLACES_MAX_RESULTS', 5);
@@ -229,6 +250,34 @@ export class GooglePlacesService {
       return result;
     } catch (error) {
       this.handleError(error, 'getPlaceDetailsById');
+      return null;
+    }
+  }
+
+  /**
+   * The phone a Google Places listing shows, in E.164, or null: no phone
+   * listed, a number that does not parse, or any Google failure (the merchant
+   * then types it). No session token (see LISTING_PHONE_FIELD_MASK) and no
+   * cache: the Google Maps Platform terms allow caching place ids only.
+   */
+  async getListingPhone(placeId: string): Promise<string | null> {
+    try {
+      const response = await this.axiosInstance.get<PlacePhoneResponse | undefined>(
+        `/places/${encodeURIComponent(placeId)}`,
+        { headers: { 'X-Goog-FieldMask': LISTING_PHONE_FIELD_MASK } },
+      );
+      const listed = response.data?.internationalPhoneNumber ?? response.data?.nationalPhoneNumber;
+      if (!listed) {
+        return null;
+      }
+      return this.phoneNumberService.normalizePhoneNumber(listed, 'TN');
+    } catch (error) {
+      // Status and message only: an axios error carries the request headers,
+      // the API key among them.
+      this.logger.warn('Google Places listing phone lookup failed', {
+        status: axios.isAxiosError(error) ? error.response?.status : undefined,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return null;
     }
   }

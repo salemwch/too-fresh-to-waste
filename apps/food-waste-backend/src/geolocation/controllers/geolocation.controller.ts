@@ -1,6 +1,17 @@
-import { Controller, Post, Get, Body, Query, Logger, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Query,
+  Logger,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiOkResponse } from '@nestjs/swagger';
 
 import {
   DistanceCalculationDto,
@@ -9,6 +20,7 @@ import {
   GeofenceCheckDto,
   GeoCoordinateDto,
 } from '../dto/geolocation.dto';
+import { PlacePhoneQueryDto, PlacePhoneResponseDto } from '../dto/place-phone.dto';
 import {
   Distance,
   GeocodingResult,
@@ -19,6 +31,7 @@ import {
 } from '../interfaces/geolocation.interface';
 import { GeoCacheService } from '../services/geo-cache.service';
 import { GeolocationService } from '../services/geolocation.service';
+import { GooglePlacesService } from '../services/google-places.service';
 import { ProximitySearchService } from '../services/proximity-search.service';
 
 import type {
@@ -35,6 +48,7 @@ export class GeolocationController {
     private readonly geolocationService: GeolocationService,
     private readonly _proximitySearchService: ProximitySearchService,
     private readonly geoCacheService: GeoCacheService,
+    private readonly googlePlacesService: GooglePlacesService,
   ) {
     void this._proximitySearchService;
   }
@@ -480,5 +494,21 @@ export class GeolocationController {
 
     const result = await this.geoCacheService.getPlaceDetailsById(placeId, sessionToken);
     return result;
+  }
+
+  @Public()
+  @Get('place-phone')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 20, ttl: 3600000 } }) // 20 per hour per IP: each one is billed
+  @ApiOperation({
+    summary: 'The phone a Google Places listing shows (merchant sign-up prefill)',
+    description:
+      'Place Details (New) with only nationalPhoneNumber and internationalPhoneNumber, no session token, never cached. phoneNumber is null when the listing shows none or Google does not answer.',
+  })
+  @ApiOkResponse({ type: PlacePhoneResponseDto })
+  @ApiResponse({ status: 400, description: 'placeId is not a Google place id' })
+  async getPlacePhone(@Query() query: PlacePhoneQueryDto): Promise<PlacePhoneResponseDto> {
+    const phoneNumber = await this.googlePlacesService.getListingPhone(query.placeId);
+    return { phoneNumber };
   }
 }
