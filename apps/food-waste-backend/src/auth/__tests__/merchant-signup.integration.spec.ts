@@ -23,7 +23,7 @@ import type { AddressInfo } from 'net';
 import { EstablishmentStatus, EstablishmentType, UserRole, UserStatus } from '@foodwaste/shared';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { EventEmitterModule } from '@nestjs/event-emitter';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
@@ -115,6 +115,8 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
   let establishmentsService: EstablishmentsService;
   let redis: Awaited<ReturnType<RedisService['getClient']>>;
   let verifyIdToken: jest.SpyInstance;
+  let domainEvents: EventEmitter2;
+  const establishmentCreated = jest.fn();
   const touchedKeys: string[] = [];
 
   /** Google ID tokens this test has "issued": token text -> claims. */
@@ -389,6 +391,8 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       getModelToken(Establishment.name),
     );
     establishmentsService = moduleRef.get(EstablishmentsService);
+    domainEvents = moduleRef.get(EventEmitter2);
+    domainEvents.on('establishment.created', establishmentCreated);
     const redisService = moduleRef.get(RedisService);
     expect(redisService.isConnected()).toBe(true);
     redis = await redisService.getClient();
@@ -397,6 +401,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
   beforeEach(() => {
     setSwitches({});
     emit.mockClear();
+    establishmentCreated.mockClear();
     sendVerificationEmail.mockClear();
     verifyIdToken = jest
       .spyOn(OAuth2Client.prototype, 'verifyIdToken')
@@ -698,6 +703,12 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
         'user.registered',
         expect.objectContaining({ userId: String(user?._id), role: UserRole.MERCHANT }),
       );
+      // Published after the commit, once.
+      expect(establishmentCreated).toHaveBeenCalledTimes(1);
+      // The token is checked against this app's client id, not any Google app's.
+      expect(verifyIdToken).toHaveBeenCalledWith(
+        expect.objectContaining({ idToken: body.idToken, audience: GOOGLE_CLIENT_ID }),
+      );
     });
   });
 
@@ -885,6 +896,33 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(0);
     });
 
+    it('the same person coming back (Google account and email on one user): 409 GOOGLE_ACCOUNT_EXISTS, not the email answer', async () => {
+      const sub = freshSub();
+      const email = freshEmail();
+      await userModel.create({
+        email,
+        googleId: sub,
+        firstName: 'Returning',
+        role: UserRole.CONSUMER,
+        status: UserStatus.ACTIVE,
+        isEmailVerified: true,
+        authProvider: 'google',
+      });
+      const { nonce, cookie } = await aNonce();
+      const body = {
+        idToken: googleToken({ email, sub, nonce }),
+        phoneNumber: '20123456',
+        businessInfo: businessInfo(),
+      };
+
+      const reply = await merchantSignup(body, cookie);
+
+      expect(reply.status).toBe(409);
+      expect(reply.body['code']).toBe('GOOGLE_ACCOUNT_EXISTS');
+      expect(await usersWith(email)).toBe(1);
+      expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(0);
+    });
+
     it.each([
       ['a verified merchant', UserRole.MERCHANT, true, UserStatus.ACTIVE],
       ['a verified consumer', UserRole.CONSUMER, true, UserStatus.ACTIVE],
@@ -1051,6 +1089,9 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       // The token returned is issued at the bumped version.
       const tokens = (reply.body['data'] as Json)['tokens'] as Json;
       expect(tokens['accessToken']).toEqual(expect.any(String));
+      // The same never-used sign-up: its events already went out at the time.
+      expect(emit).not.toHaveBeenCalledWith('user.registered', expect.anything());
+      expect(establishmentCreated).not.toHaveBeenCalled();
     });
 
     it('creates the establishment when the unverified merchant has none', async () => {
