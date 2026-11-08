@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -128,17 +128,17 @@ chosen business; an establishment in any other status -> 409
 - [x] Backend: `GET /geolocation/place-phone`
 - [x] Backend: error codes en / fr / ar, response DTOs, `openapi.json`,
       `assertFetchContract`, `kill-switch-sites.spec.ts` lists the new site
-- [ ] Web: `GoogleSignInButton` (GIS script, pop-up mode, nonce from the API,
+- [x] Web: `GoogleSignInButton` (GIS script, pop-up mode, nonce from the API,
       locale en / fr / ar), hidden when `googleSignIn` or `googleSignup` is off
-- [ ] Web: merchant sign-up identity step; Google path business -> type (+ phone
+- [x] Web: merchant sign-up identity step; Google path business -> type (+ phone
       only when the listing has none); email path unchanged plus required phone
       prefilled from the listing; expired token re-prompts and resubmits
-- [ ] Web: `/login` Continue with Google
+- [x] Web: `/login` Continue with Google
 - [x] Web: CSP `accounts.google.com/gsi/` (script, frame, connect, style), COOP
       `same-origin-allow-popups`, FedCM left blocked; CSP test updated
-- [ ] Web: merchant profile + security pages hide password change for non-local
+- [x] Web: merchant profile + security pages hide password change for non-local
       accounts
-- [ ] Web: keys in en / fr / ar; tests for both paths, errors, flags, RTL
+- [x] Web: keys in en / fr / ar; tests for both paths, errors, flags, RTL
 - [ ] Owner: Authorized JavaScript origins on the web OAuth client;
       `NEXT_PUBLIC_GOOGLE_CLIENT_ID` = backend `GOOGLE_CLIENT_ID` on Vercel;
       optional Places quota cap
@@ -250,7 +250,34 @@ chosen business; an establishment in any other status -> 409
   merchant sign-up forever). Mobile omits it. A pending privileged account still
   answers `ACCOUNT_INACTIVE`, flag or not.
 
+- 2026-11-09 - Web: `/login` sends `signInOnly: true`. Without it, a business
+  owner clicking Google on the login page got a customer account, which then
+  blocked that Google address from the merchant sign-up (GOOGLE_ACCOUNT_EXISTS).
+  Rejected: no Google on `/login` (a Google merchant could not sign in again).
+- 2026-11-09 - Web: the Google button and `GoogleLogin` load through
+  `next/dynamic` (ssr: false) with a 40px placeholder: check:bundle showed +30
+  KB first-load JS on both pages, mostly `next/script`. Only the login and
+  merchant-signup baseline entries moved (+3.9 / +13.4 KB against the code
+  before this work).
+- 2026-11-09 - Web: the listing's phone is derived, not copied into state: the
+  merchant's typed number wins, otherwise the current listing's number (an
+  effect that copied it was a lint error and a stale-value risk).
+
 ## Open questions
+
+- Non-blocking - every web route builds about 10 KB over
+  `scripts/bundle-baseline.json`, including pages this branch never touched
+  (blog, terms); it predates the branch. Find the cause before refreshing the
+  whole baseline.
+- Non-blocking - security, pre-existing: `GooglePlacesService` logs whole axios
+  errors in `getPlaceDetails` and `handleError`; an axios error carries the
+  request config, whose headers hold the Places API key. Log status and message
+  only, as `getPlacePhone` does.
+- Non-blocking - security, pre-existing: consumer Google sign-in case 3 recovers
+  an unverified account in any status, SUSPENDED included; the merchant
+  take-over is limited to PENDING.
+- Non-blocking - privacy, pre-existing: `UsersService.create` logs phone
+  numbers.
 
 - Non-blocking - Mobile: App Store guideline 4.8 requires Sign in with Apple in
   the iOS app once it offers another social login.
