@@ -169,6 +169,38 @@ describe('getOfferImage', () => {
     const order = makeOrder({ items: [item(offerId as OrderItem['offerId'])] });
     expect(getOfferImage(order)).toBeUndefined();
   });
+
+  // The copy taken when the order was placed (`items[].offerImage`) wins, so
+  // an offer edited or reactivated later never changes a past order's card.
+  describe('the copy taken when the order was placed', () => {
+    const withCopy = (offerImage: unknown, offerId: OrderItem['offerId']): Order =>
+      makeOrder({
+        items: [{ ...item(offerId), offerImage } as OrderItem],
+      });
+    const live = populatedOffer({ images: ['https://cdn/live.jpg'] });
+
+    it('is preferred to the live populated offer', () => {
+      expect(getOfferImage(withCopy('https://cdn/copy.jpg', live))).toBe('https://cdn/copy.jpg');
+    });
+
+    it('is used when the offer is not populated', () => {
+      expect(getOfferImage(withCopy('https://cdn/copy.jpg', 'offer-1'))).toBe(
+        'https://cdn/copy.jpg',
+      );
+    });
+
+    it.each([
+      ['an empty copy', ''],
+      ['no copy (an order placed before it)', undefined],
+      ['a copy that is not a string', 42],
+    ])('falls back to the live offer for %s', (_label, copy) => {
+      expect(getOfferImage(withCopy(copy, live))).toBe('https://cdn/live.jpg');
+    });
+
+    it('is undefined with no copy and an unpopulated offer', () => {
+      expect(getOfferImage(withCopy(undefined, 'offer-1'))).toBeUndefined();
+    });
+  });
 });
 
 /**

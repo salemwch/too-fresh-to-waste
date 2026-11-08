@@ -29,10 +29,18 @@ export function getEstablishmentImage(order: Order): string | undefined {
   return undefined;
 }
 
-/** Extract the first offer image URL from the first order item (or undefined) */
+/**
+ * The first order item's offer image (or undefined): the copy taken when the
+ * order was placed (`items[].offerImage`) when it is a non-empty string, so a
+ * later edit of the offer never changes a past order's card; otherwise the
+ * live populated offer, for orders placed before the copy.
+ */
 export function getOfferImage(order: Order): string | undefined {
   const firstItem = order.items?.[0];
   if (!firstItem) return undefined;
+  if (typeof firstItem.offerImage === 'string' && firstItem.offerImage.length > 0) {
+    return firstItem.offerImage;
+  }
   const offerId = firstItem.offerId;
   if (
     typeof offerId === 'object' &&

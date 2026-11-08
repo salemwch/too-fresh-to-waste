@@ -102,6 +102,10 @@ export interface Order {
     totalPrice: number;
     originalPrice: number;
     discountAmount: number;
+    /** The offer's first image when the order was placed; absent on older orders. */
+    offerImage?: string;
+    /** The offer's estimated weight when the order was placed ('' for none); absent on older orders. */
+    estimatedWeight?: string;
   }>;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
