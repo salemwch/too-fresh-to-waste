@@ -303,6 +303,24 @@ chosen business; an establishment in any other status -> 409
   `this.<member>(` call reaches it. Removing `assertSignupOpen` from
   `merchantSignUp` alone now fails it (it passed before: `signIn` has one).
 
+- 2026-11-09 (owner) - Google sign-in is for customers and merchants only
+  (`isPublicRegistrationRole`). Admin, moderator, driver and location_manager
+  sign in with their password (and two-step when on); Google refuses them with
+  403 `GOOGLE_SIGN_IN_STAFF` before any write. Rejected: allowing staff Google
+  with forced two-step (more paths to secure for little gain).
+- 2026-11-09 (owner) - Two-step verification stays optional and is enforced on
+  every sign-in path (owner's "Option 1"): with it on, password and every Google
+  path answer with a challenge and no session; the session comes only from
+  `POST /auth/mfa/verify`. The challenge becomes an opaque single-use Redis
+  token (5 min, attempt cap, TOTP code replay refused); Redis down fails closed.
+  Rejected: removing two-step, and refusing two-step accounts on the web until a
+  screen exists (owner: never block a user for turning it on).
+- 2026-11-09 - The web gets the code step now, on the login page for both
+  password and Google (`MfaCodeForm`); the challenge lives in component state
+  only, never in storage. Mobile routes both paths to the existing
+  `MFAVerification` screen; the challenge travels in route params, not in the
+  persisted auth slice (an old copy is dropped on read).
+
 ## Open questions
 
 - Non-blocking - every web route builds about 10 KB over
@@ -324,3 +342,15 @@ chosen business; an establishment in any other status -> 409
 - Non-blocking - Owner setup before phase 2/3: a Meta developer app (Facebook)
   and an Apple Developer Program membership (Apple). Credentials go to the
   backend's env and the CI secret store, never the repo.
+- Non-blocking - no screen on web or mobile lets a user turn two-step on (only
+  the API: `mfa/setup`, `mfa/verify-setup`). A settings screen is the next step
+  for it to be usable.
+- Non-blocking - shared `LoginResponse.tokens` (packages/shared auth.types.ts)
+  is typed as always present; a challenge has none. Make it optional with the
+  generated types when that type is next touched.
+- Non-blocking - a merchant take-over stores the referral code but emits no
+  `user.registered`, so loyalty never processes that referral.
+- Blocking for deploy - the establishment email now validates with
+  class-validator `isEmail`; audit stored establishment emails the old regex
+  accepted (underscore domain, numeric TLD, local part over 64) before deploy,
+  or their next save fails.
