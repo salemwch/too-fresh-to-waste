@@ -262,6 +262,46 @@ chosen business; an establishment in any other status -> 409
 - 2026-11-09 - Web: the listing's phone is derived, not copied into state: the
   merchant's typed number wins, otherwise the current listing's number (an
   effect that copied it was a lint error and a stale-value risk).
+- 2026-11-09 (fix wave) - Event order, as the code does it:
+  `establishment.created` first, published by `MerchantAccountService.commit`
+  right after the commit (only when it created the establishment, never on a
+  take-over), then `user.registered`, emitted by the caller once `commit`
+  returns (never on a take-over either). "Server order" above lists them the
+  other way round; no listener depends on the order (none of
+  `establishment.created` exists).
+- 2026-11-09 (fix wave) - Server order now: `GOOGLE_SIGN_IN` switch ->
+  `assertSignupOpen('google')` -> phone normalised, else 400 `INVALID_PHONE` ->
+  phone held verified by another account: 409 `PHONE_ALREADY_REGISTERED` (as
+  `UsersService.create` refuses it; before the token, so the nonce survives) ->
+  place taken: 409 `LOCATION_ALREADY_REGISTERED` -> verify token (consumes the
+  nonce) -> googleId on an open account: 409 `GOOGLE_ACCOUNT_EXISTS` -> googleId
+  on a closed account in its 30 days: 401 `ACCOUNT_INACTIVE` -> email checks; a
+  take-over also refuses a locked account (401 `ACCOUNT_LOCKED`, the answer
+  `issueSession` gives, so nothing it refuses is found after the commit) and an
+  owner with two or more establishments (409 `EMAIL_ALREADY_REGISTERED`) ->
+  transaction (a schema refusal there is 400 `VALIDATION_FAILED`, an E11000 409
+  by keyPattern). Rejected for the phone: checking inside the transaction (it
+  would burn the nonce on a fixable field).
+- 2026-11-09 (fix wave) - A closed account keeps its googleId for the restore
+  window (the anonymisation unsets it, already so), and the unique index holds
+  it. Google sign-in, sign-in only and merchant sign-up answer 401
+  `ACCOUNT_INACTIVE` for it, the proven-owner answer of the password sign-in
+  (`inactiveAccountError`). Rejected: the password sign-in's own answer for a
+  closed row, 401 `INVALID_CREDENTIALS` (`findByEmail` skips closed rows, so it
+  never reaches the state check): wrong for a token that proved ownership.
+- 2026-11-09 (fix wave) - A take-over writes the Google owner's first and last
+  name, and `referredByCode` when the request sends one; without one the old
+  row's code is left as it was (the task asked for "when it is sent").
+- 2026-11-09 (fix wave) - The establishment email is checked with
+  class-validator `isEmail` (what `@IsEmail` runs on the user), not a
+  hand-written pattern. Blank address components count as absent. The business
+  name already trims before `MinLength` (`@SanitizeText`); a spec now proves it,
+  no new Transform.
+- 2026-11-09 (fix wave) - `kill-switch-sites.spec.ts` checks each public call
+  site, not the file: the gate must be written in the enclosing member before
+  the call (decorators count), or that member is private and every
+  `this.<member>(` call reaches it. Removing `assertSignupOpen` from
+  `merchantSignUp` alone now fails it (it passed before: `signIn` has one).
 
 ## Open questions
 
@@ -272,7 +312,7 @@ chosen business; an establishment in any other status -> 409
 - Non-blocking - security, pre-existing: `GooglePlacesService` logs whole axios
   errors in `getPlaceDetails` and `handleError`; an axios error carries the
   request config, whose headers hold the Places API key. Log status and message
-  only, as `getPlacePhone` does.
+  only, as `getPlacePhone` does. Resolved 2026-11-09 (fix wave): `safeFailure`.
 - Non-blocking - security, pre-existing: consumer Google sign-in case 3 recovers
   an unverified account in any status, SUSPENDED included; the merchant
   take-over is limited to PENDING.

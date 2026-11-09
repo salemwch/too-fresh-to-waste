@@ -192,9 +192,15 @@ accepted once, and only with the matching cookie.
 #### POST /google with `signInOnly: true`
 
 The web login page sends `signInOnly: true`: an email with no account, or only
-an unverified one, answers 404 `GOOGLE_ACCOUNT_NOT_FOUND` before any write
-instead of creating or recovering an account. Existing Google accounts and
-verified email accounts sign in as without the flag. The mobile app omits it.
+an unverified consumer or merchant one, answers 404 `GOOGLE_ACCOUNT_NOT_FOUND`
+before any write instead of creating or recovering an account. An unverified
+account of any other role answers 401 `ACCOUNT_INACTIVE` first, flag or not, and
+so does a Google account closed less than 30 days ago (it can still be
+restored). Existing Google accounts and verified email accounts sign in as
+without the flag. The mobile app omits it.
+
+A `g_nonce` cookie sent with a token that carries no nonce is consumed all the
+same: a cookie nonce is good for one attempt.
 
 ---
 
@@ -203,12 +209,17 @@ verified email accounts sign in as without the flag. The mobile app omits it.
 **Description:** Creates a merchant account and its PENDING establishment from a
 Google ID token (nonce required) in one request. Every refusal is answered
 before any write, in this order: Google sign-in or sign-up switched off,
-`INVALID_PHONE`, `LOCATION_ALREADY_REGISTERED` (these leave the nonce usable, so
-the corrected resubmit reuses the same token), then invalid token or nonce (401
+`INVALID_PHONE`, `PHONE_ALREADY_REGISTERED` (another account holds the number
+verified), `LOCATION_ALREADY_REGISTERED` (these leave the nonce usable, so the
+corrected resubmit reuses the same token), then invalid token or nonce (401
 `GOOGLE_TOKEN_INVALID`; verifying consumes the nonce), `GOOGLE_ACCOUNT_EXISTS`,
-`EMAIL_ALREADY_REGISTERED`. A never-verified PENDING merchant with the same
-email is taken over: its old sessions end and its PENDING establishment takes
-the new business.
+401 `ACCOUNT_INACTIVE` (the Google account is on an account closed less than 30
+days ago), `EMAIL_ALREADY_REGISTERED`. A never-verified PENDING merchant with
+the same email is taken over: its old sessions end, its name becomes the Google
+owner's, and its PENDING establishment takes the new business. The take-over is
+refused when that account is locked (401 `ACCOUNT_LOCKED`) or has two or more
+establishments (409 `EMAIL_ALREADY_REGISTERED`). A schema refusal inside the
+transaction answers 400 `VALIDATION_FAILED`, never 500.
 
 **Rate Limit:** 10 requests / 10 minutes
 

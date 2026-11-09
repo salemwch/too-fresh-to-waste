@@ -14,10 +14,14 @@ Events are emitted for **state changes** and **important business actions** that
 other modules need to react to:
 
 1. **EstablishmentCreatedEvent** (`establishment.created`)
-   - **Triggered by:** `create()` method
+   - **Triggered by:** `create()`, and the merchant sign-up
+     (`MerchantAccountService.commit`, after the commit, only when it created
+     the establishment: never on a Google take-over)
    - **Use case:** New establishment registration
-   - **Listeners:** Analytics (track merchant signup), Notifications
-     (confirmation email), Admin (review queue)
+   - **Listeners:** none today. The establishments listener that created the
+     sign-up establishment from `user.registered` was removed when the sign-up
+     started writing it in its own transaction. Analytics, Notifications and
+     Admin are candidates (see "Suggested Listeners").
 
 2. **EstablishmentUpdatedEvent** (`establishment.updated`)
    - **Triggered by:** `update()` method (significant changes only)
