@@ -32,6 +32,7 @@ import { PasswordStrengthIndicator } from '@/components/auth/password-strength-i
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { meetsPasswordPolicy } from '@/lib/password-policy';
 import { signedInDestination } from '@/lib/login-callback';
+import { mfaChallengeOf } from '@/lib/mfa-challenge';
 import { announceSession } from '@/lib/session-channel';
 import { authService } from '@/services/auth.service';
 import type { PlaceDetails } from '@/types/geolocation';
@@ -312,6 +313,10 @@ function MerchantSignupInner() {
             setEmailError(t('emailAlreadyInUse'));
             setStep(3);
           } else {
+            // Refused after the token was checked, so its nonce is spent: the
+            // way on is to log in, or to try again with another Google account.
+            idTokenRef.current = null;
+            setNeedsGoogleAgain(true);
             setAccountError(failure.message ?? fallback);
           }
           return;
@@ -329,6 +334,13 @@ function MerchantSignupInner() {
           setSubmitError(failure.message ?? fallback);
           return;
         case 'other':
+          // Nothing says whether the nonce was spent before the failure, so
+          // Google is asked again rather than resending a credential that may
+          // be refused.
+          if (via === 'google') {
+            idTokenRef.current = null;
+            setNeedsGoogleAgain(true);
+          }
           setSubmitError(failure.message ?? fallback);
           return;
       }
@@ -375,6 +387,12 @@ function MerchantSignupInner() {
           ...(referralCode ? { referralCode } : {}),
         });
         idTokenRef.current = null;
+        // A new or never-signed-in account cannot have two-step verification on,
+        // so a challenge here is not expected; it is still no session, and
+        // fails as an unknown error instead of navigating.
+        if (mfaChallengeOf(response.data.data) !== null) {
+          throw new Error('Two-step challenge on a new account');
+        }
         // Other tabs share the new cookies: they check the session again.
         announceSession({ type: 'started' });
         // Hard navigation: the session cookies are committed before the next
@@ -680,28 +698,28 @@ function MerchantSignupInner() {
     return renderCredentialsStep();
   };
 
-  const renderForm = () => {
-    if (path === null) {
-      return (
+  const renderForm = () => (
+    <>
+      {/* Back chevron: the previous page from the choice, the choice (or the
+          previous page) from the first step, else the previous step */}
+      <button
+        type='button'
+        onClick={handleBack}
+        className='flex items-center gap-xs text-muted-foreground transition-colors hover:text-foreground'
+        aria-label={t('back')}
+      >
+        <ChevronLeft className='h-5 w-5 rtl:rotate-180' aria-hidden='true' />
+      </button>
+      {path === null ? (
         <SignupIdentityStep onGoogleCredential={handleGoogleIdentity} onUseEmail={handleUseEmail} />
-      );
-    }
-    return (
-      <>
-        {/* Back chevron: the choice or the previous page on the first step, else the previous step */}
-        <button
-          type='button'
-          onClick={handleBack}
-          className='flex items-center gap-xs text-muted-foreground transition-colors hover:text-foreground'
-          aria-label={t('back')}
-        >
-          <ChevronLeft className='h-5 w-5 rtl:rotate-180' aria-hidden='true' />
-        </button>
-        {renderStepIndicator(STEPS[path])}
-        {renderStep(path)}
-      </>
-    );
-  };
+      ) : (
+        <>
+          {renderStepIndicator(STEPS[path])}
+          {renderStep(path)}
+        </>
+      )}
+    </>
+  );
 
   return (
     <div className='merchant-signup-theme flex h-[100dvh] flex-col overflow-hidden lg:flex-row'>

@@ -16,13 +16,14 @@ const mockGoogleMerchantSignup = jest.fn();
 const mockRegister = jest.fn();
 const mockGetPlacePhone = jest.fn();
 const mockAnnounceSession = jest.fn();
+const mockRouterBack = jest.fn();
 let mockGoogleOpen = true;
 let mockGoogleConfigured = true;
 let mockCredentialCount = 0;
 let mockGoogleButtonMounts = 0;
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), back: mockRouterBack }),
   useSearchParams: () => new URLSearchParams(''),
 }));
 jest.mock('@/i18n/routing', () => ({
@@ -155,6 +156,7 @@ beforeEach(() => {
   mockRegister.mockReset();
   mockGetPlacePhone.mockReset().mockResolvedValue(listing(LISTING_PHONE));
   mockAnnounceSession.mockReset();
+  mockRouterBack.mockReset();
   mockGoogleOpen = true;
   mockGoogleConfigured = true;
   mockCredentialCount = 0;
@@ -197,6 +199,14 @@ describe('the choice', () => {
     expect(
       screen.getByRole('button', { name: ar.merchantSignup.useEmailInstead }),
     ).toBeInTheDocument();
+  });
+
+  it('has the back chevron too, which returns to the page before', () => {
+    renderPage();
+    const chevrons = screen.getAllByRole('button', { name: m.back });
+    expect(chevrons).toHaveLength(1);
+    fireEvent.click(chevrons[0]!);
+    expect(mockRouterBack).toHaveBeenCalledTimes(1);
   });
 
   it('goes back to the choice from the first Google step', () => {
@@ -359,7 +369,7 @@ describe('Google path', () => {
   });
 
   it.each(['GOOGLE_ACCOUNT_EXISTS', 'EMAIL_ALREADY_REGISTERED'])(
-    '%s says so with a way to log in, and offers no retry',
+    '%s says so with a way to log in, and asks Google again (the credential is spent)',
     async code => {
       mockGoogleMerchantSignup.mockRejectedValue(
         refusal(409, code, 'You already have an account.'),
@@ -372,8 +382,15 @@ describe('Google path', () => {
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('You already have an account.');
       expect(alert.querySelector('a[href="/login"]')).not.toBeNull();
-      expect(createButton()).toBeDisabled();
+      expect(screen.queryByRole('button', { name: m.createAccount })).toBeNull();
       expect(window.location.href).toBe('http://localhost/en/merchant-signup');
+
+      // Another Google account: the same form goes with a new credential.
+      mockGoogleMerchantSignup.mockResolvedValueOnce(SIGNED_IN);
+      click('Continue with Google');
+      await waitFor(() => expect(mockGoogleMerchantSignup).toHaveBeenCalledTimes(2));
+      expect(mockGoogleMerchantSignup.mock.calls[1][0]).toMatchObject({ idToken: 'id-token-2' });
+      await waitFor(() => expect(window.location.href).toBe('/en/merchant/dashboard'));
     },
   );
 
@@ -406,6 +423,37 @@ describe('Google path', () => {
     });
   });
 
+  it.each([
+    ['GOOGLE_SIGNUP_UNAVAILABLE', true],
+    ['GOOGLE_SIGN_IN_UNAVAILABLE', true],
+    ['GOOGLE_EMAIL_UNVERIFIED', false],
+    ['GOOGLE_EMAIL_MISSING', false],
+  ])(
+    '%s offers the email path; the switches are read again only when one changed (%s)',
+    async (code, rereads) => {
+      const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+      try {
+        mockGoogleMerchantSignup.mockRejectedValue(
+          refusal(403, code, 'Please sign up with your email.'),
+        );
+        await reachGoogleFinish();
+        await screen.findByText('+216 71 123 456');
+        invalidate.mockClear();
+
+        click(m.createAccount);
+
+        expect(await screen.findByRole('button', { name: m.useEmailInstead })).toBeInTheDocument();
+        const featureReads = invalidate.mock.calls.filter(
+          ([filters]) =>
+            JSON.stringify(filters?.queryKey) === JSON.stringify(['config', 'features']),
+        );
+        expect(featureReads).toHaveLength(rereads ? 1 : 0);
+      } finally {
+        invalidate.mockRestore();
+      }
+    },
+  );
+
   it('a server failure shows the page’s own sentence, never the raw text', async () => {
     mockGoogleMerchantSignup.mockRejectedValue(
       refusal(500, 'INTERNAL_ERROR', 'TypeError: cannot read x'),
@@ -417,6 +465,28 @@ describe('Google path', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(m.errorGeneric);
     expect(screen.queryByText(/TypeError/)).toBeNull();
+    // Whether the nonce was spent is unknown, so the retry takes a new credential.
+    expect(screen.queryByRole('button', { name: m.createAccount })).toBeNull();
+    mockGoogleMerchantSignup.mockResolvedValueOnce(SIGNED_IN);
+    click('Continue with Google');
+    await waitFor(() => expect(mockGoogleMerchantSignup).toHaveBeenCalledTimes(2));
+    expect(mockGoogleMerchantSignup.mock.calls[1][0]).toMatchObject({ idToken: 'id-token-2' });
+  });
+
+  it('a two-step challenge is not a session: no navigation, a generic message, Google again', async () => {
+    mockGoogleMerchantSignup.mockResolvedValue({
+      data: {
+        data: { success: true, requiresMFA: true, mfaToken: 'c', user: { role: 'merchant' } },
+      },
+    });
+    await reachGoogleFinish();
+    await screen.findByText('+216 71 123 456');
+
+    click(m.createAccount);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(m.errorGeneric);
+    expect(window.location.href).toBe('http://localhost/en/merchant-signup');
+    expect(mockAnnounceSession).not.toHaveBeenCalled();
   });
 });
 
