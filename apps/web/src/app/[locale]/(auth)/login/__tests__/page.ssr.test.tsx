@@ -8,6 +8,8 @@ import en from '../../../../../messages/en.json';
 import LoginPage from '../page';
 
 jest.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ login: jest.fn() }) }));
+// Covered by google-login.test.tsx; it reads the switches through React Query.
+jest.mock('@/components/auth/google-login', () => ({ GoogleLogin: () => null }));
 jest.mock('@/i18n/routing', () => ({
   Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>

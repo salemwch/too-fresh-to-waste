@@ -27,6 +27,7 @@ import { AUTH_FIELD_STYLE, AUTH_LABEL_STYLE, AuthHeroLayout } from '../component
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { authService } from '../services/authService';
 import { loginFailureOutcome } from '../utils/loginFailure';
+import { isMfaChallenge } from '../utils/mfaChallenge';
 import {
   loginAsync,
   clearError,
@@ -241,11 +242,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
           }),
         ).unwrap();
 
-        if (
-          result.requiresMFA === true &&
-          typeof result.mfaToken === 'string' &&
-          result.mfaToken.trim() !== ''
-        ) {
+        if (isMfaChallenge(result)) {
           navigation.navigate('MFAVerification', {
             mfaToken: result.mfaToken,
             userId: result.user.userId,

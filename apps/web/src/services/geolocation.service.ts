@@ -1,4 +1,7 @@
+import type { ApiSchemas } from '@foodwaste/shared';
+
 import { apiClient } from '@/lib/api-client';
+import type { BackendEnvelope } from '@/types/dashboard';
 import type { PlaceSuggestion, PlaceDetails } from '@/types/geolocation';
 
 const GEO_BASE = '/geolocation';
@@ -26,6 +29,18 @@ export const geolocationService = {
     return apiClient.get<{ data: PlaceDetails }>(`${GEO_BASE}/location/details`, {
       params: { placeId, sessionToken },
     });
+  },
+
+  /**
+   * The phone the listing shows (E.164), or `null`. Its own call, outside the
+   * autocomplete session: phone fields are billed at a higher Places SKU, and
+   * on the session's closing call they would raise the whole session to it.
+   */
+  getPlacePhone(placeId: string) {
+    return apiClient.get<BackendEnvelope<ApiSchemas['PlacePhoneResponseDto']>>(
+      `${GEO_BASE}/place-phone`,
+      { params: { placeId } },
+    );
   },
 
   /**

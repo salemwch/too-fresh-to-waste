@@ -32,6 +32,11 @@ jest.mock('@/services/auth.service', () => ({ authService: {} }));
 jest.mock('@/services/public.service', () => ({
   publicService: { getFeatures: () => mockGetFeatures() },
 }));
+jest.mock('@/services/geolocation.service', () => ({
+  geolocationService: {
+    getPlacePhone: () => Promise.resolve({ data: { data: { phoneNumber: null } } }),
+  },
+}));
 jest.mock('@/components/merchant-signup/business-search-autocomplete', () => ({
   BusinessSearchAutocomplete: ({ onSelect }: { onSelect: (details: unknown) => void }) => (
     <button
@@ -122,6 +127,7 @@ it('reads the switch again after the API refuses with SIGNUPS_PAUSED, and pauses
   fireEvent.click(screen.getByRole('button', { name: m.next }));
   fireEvent.change(screen.getByLabelText(m.emailLabel), { target: { value: 'amira@lac.tn' } });
   fireEvent.click(screen.getByRole('button', { name: m.next }));
+  fireEvent.change(await screen.findByLabelText(m.phoneLabel), { target: { value: '20123456' } });
   fireEvent.change(screen.getByLabelText(m.passwordLabel), {
     target: { value: 'Kq7@vW2!mZp9$Lx' },
   });

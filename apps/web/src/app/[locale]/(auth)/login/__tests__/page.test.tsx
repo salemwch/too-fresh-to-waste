@@ -14,6 +14,35 @@ import LoginPage from '../page';
 const login = jest.fn();
 
 jest.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ login }) }));
+// Covered by google-login.test.tsx (it reads the switches through React Query);
+// here it stands in for a Google sign-in that answers with a two-step challenge.
+jest.mock('@/components/auth/google-login', () => ({
+  GoogleLogin: ({ onMfaChallenge }: { onMfaChallenge: (mfaToken: string) => void }) => (
+    <button type='button' onClick={() => onMfaChallenge('google-challenge')}>
+      Google stand-in
+    </button>
+  ),
+}));
+// Covered by mfa-code-form.test.tsx; here it shows which challenge it was given.
+jest.mock('@/components/auth/mfa-code-form', () => ({
+  MfaCodeForm: ({
+    mfaToken,
+    onRestart,
+  }: {
+    mfaToken: string;
+    onRestart: (message?: string) => void;
+  }) => (
+    <div>
+      <p>code step for {mfaToken}</p>
+      <button type='button' onClick={() => onRestart('Your sign-in expired.')}>
+        restart with reason
+      </button>
+      <button type='button' onClick={() => onRestart()}>
+        restart
+      </button>
+    </div>
+  ),
+}));
 jest.mock('@/i18n/routing', () => ({
   Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -244,5 +273,77 @@ describe('the page controls', () => {
       }),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: en.auth.goHome })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('an account with two-step verification on', () => {
+  const challenge = {
+    success: true,
+    requiresMFA: true,
+    mfaToken: 'password-challenge',
+    user: { role: UserRole.ADMIN },
+  };
+
+  it('a password sign-in asks for the code instead of navigating', async () => {
+    openAt('');
+    login.mockResolvedValue(challenge);
+    renderPage();
+
+    await signIn();
+
+    expect(await screen.findByText('code step for password-challenge')).toBeInTheDocument();
+    expect(navigatedTo).toBeNull();
+    expect(screen.queryByRole('button', { name: en.auth.loginButton })).toBeNull();
+  });
+
+  it('a Google sign-in asks for the code the same way', async () => {
+    openAt('');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Google stand-in' }));
+
+    expect(await screen.findByText('code step for google-challenge')).toBeInTheDocument();
+    expect(navigatedTo).toBeNull();
+  });
+
+  it('back from the code step: the form again, password cleared, the reason shown and focused', async () => {
+    openAt('');
+    login.mockResolvedValue(challenge);
+    renderPage();
+    await signIn();
+    fireEvent.click(await screen.findByRole('button', { name: 'restart with reason' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Your sign-in expired.');
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(screen.getByLabelText(/password/i, { selector: 'input' })).toHaveValue('');
+    expect(screen.getByLabelText(/email/i)).toHaveValue('a@b.tn');
+  });
+
+  it('"Back to sign in" with no reason shows no message', async () => {
+    openAt('');
+    login.mockResolvedValue(challenge);
+    renderPage();
+    await signIn();
+    fireEvent.click(await screen.findByRole('button', { name: 'restart' }));
+
+    expect(await screen.findByRole('button', { name: en.auth.loginButton })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Back restoring the page from the cache returns to the sign-in form: that challenge is spent', async () => {
+    openAt('');
+    login.mockResolvedValue(challenge);
+    renderPage();
+    await signIn();
+    await screen.findByText('code step for password-challenge');
+
+    act(() => {
+      const event = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+    });
+
+    expect(await screen.findByRole('button', { name: en.auth.loginButton })).toBeEnabled();
+    expect(screen.queryByText(/code step for/)).toBeNull();
   });
 });

@@ -21,7 +21,14 @@ import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { showAlert, showSuccessAlert, showErrorAlert } from '@/utils/alert';
 
-import { verifyMFAAsync, selectAuthIsLoading, selectAuthError } from '../store/authSlice';
+import {
+  clearError,
+  setFlowState,
+  verifyMFAAsync,
+  selectAuthIsLoading,
+  selectAuthError,
+} from '../store/authSlice';
+import { AuthFlowState } from '../types';
 import { resolveAuthError } from '../utils/resolveAuthError';
 
 import type {
@@ -67,6 +74,16 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
   }, []);
 
   /**
+   * Leaves the challenge for a new sign-in: the state says signed out again,
+   * not MFA_REQUIRED, and no failure from here shows on Login.
+   */
+  const leaveForLogin = useCallback(() => {
+    dispatch(clearError());
+    dispatch(setFlowState(AuthFlowState.UNAUTHENTICATED));
+    navigation.navigate('Login');
+  }, [dispatch, navigation]);
+
+  /**
    * Handle MFA verification
    */
   const handleVerifyMFA = useCallback(
@@ -87,8 +104,25 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         ).unwrap();
 
         showSuccessAlert(t('mfa.successTitle'), t('mfa.successMessage'));
-      } catch {
-        const errorMessage = t('mfa.invalidVerification');
+      } catch (err: unknown) {
+        // verifyMFAAsync rejects with a key (or the backend's own sentence)
+        // and the backend code as `type`.
+        const failure = (err ?? {}) as { message?: unknown; type?: unknown };
+        const errorMessage =
+          resolveAuthError(t, typeof failure.message === 'string' ? failure.message : undefined) ??
+          t('mfa.invalidVerification');
+
+        if (failure.type === 'VERIFICATION_SESSION_EXPIRED') {
+          // Expired, used or locked: no code can fix it, so the only way on
+          // is a new sign-in, offered without the "are you sure" step.
+          showAlert(
+            t('mfa.verifyFailedTitle'),
+            errorMessage,
+            [{ text: t('mfa.signInAgain'), onPress: leaveForLogin }],
+            { type: 'error', cancelable: false },
+          );
+          return;
+        }
 
         showErrorAlert(t('mfa.verifyFailedTitle'), errorMessage);
 
@@ -97,7 +131,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         inputRefs.current[0]?.focus();
       }
     },
-    [code, dispatch, mfaToken, t],
+    [code, dispatch, leaveForLogin, mfaToken, t],
   );
 
   /**
@@ -169,12 +203,12 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         {
           text: t('common.yes'),
           style: 'destructive',
-          onPress: () => navigation.navigate('Login'),
+          onPress: leaveForLogin,
         },
       ],
       { type: 'warning' },
     );
-  }, [navigation, t]);
+  }, [leaveForLogin, t]);
 
   // Check if code is complete
   const isCodeComplete = code.every(digit => digit !== '');

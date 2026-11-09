@@ -46,6 +46,12 @@ describe('authTransform', () => {
       expect(result).not.toHaveProperty('error');
     });
 
+    it('never writes a two-step challenge, even one left in memory', () => {
+      const result = written({ mfaToken: 'opaque-mfa' } as Partial<AuthState>);
+
+      expect(result).not.toHaveProperty('mfaToken');
+    });
+
     it('still writes the durable session fields', () => {
       const result = written({ isUserSynced: true });
 
@@ -85,6 +91,15 @@ describe('authTransform', () => {
 
       expect(result.isLoading).toBe(false);
       expect(result.error).toBeUndefined();
+    });
+
+    // Older builds wrote the pending two-step challenge into this slice. It is
+    // a credential for /auth/mfa/verify, so a copy left on disk is dropped on
+    // the next launch rather than carried in state.
+    it('drops a two-step challenge an older build left on disk', () => {
+      const result = rehydrated({ ...baseState, mfaToken: 'stale-mfa' });
+
+      expect(result).not.toHaveProperty('mfaToken');
     });
 
     it('preserves the restored identity — the offline cold-start path', () => {

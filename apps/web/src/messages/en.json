@@ -96,6 +96,9 @@
       "stay": "Keep editing",
       "leave": "Discard and leave",
       "discard": "Discard changes"
+    },
+    "google": {
+      "unavailable": "Google sign-in could not load. Check your connection, or continue with your email."
     }
   },
   "nav": {
@@ -719,6 +722,20 @@
     "loginSuccess": "Welcome back!",
     "loginError": "Invalid email or password. Please try again.",
     "networkError": "Connection error. Please check your network and try again.",
+    "mfaTitle": "Two-step verification",
+    "mfaDescription": "Enter the 6-digit code from your authenticator app.",
+    "mfaBackupDescription": "Enter one of the 8-character backup codes you saved when you turned on two-step verification. Each code works once.",
+    "mfaCodeLabel": "Verification code",
+    "mfaBackupLabel": "Backup code",
+    "mfaCodeFormat": "Enter the 6 digits shown in your app.",
+    "mfaBackupFormat": "Enter the 8 letters and digits of a backup code.",
+    "mfaCodeWrong": "That code is not right. Check your app and try again.",
+    "mfaExpired": "Your sign-in took too long. Please sign in again.",
+    "mfaFailed": "Your code could not be checked. Please try again.",
+    "mfaVerify": "Verify",
+    "mfaUseBackup": "Use a backup code instead",
+    "mfaUseApp": "Use the code from my app",
+    "mfaBackToLogin": "Back to sign in",
     "register": "Create Account",
     "registerDescription": "Register as a business partner to start reducing food waste",
     "registerButton": "Create Account",
@@ -839,7 +856,6 @@
         "passwordMismatch": "Passwords do not match",
         "passwordChanged": "Password changed successfully",
         "passwordError": "Failed to change password. Please try again.",
-        "oauthNote": "Password management is not available for {provider} accounts",
         "mfa": "Two-Factor Authentication",
         "mfaEnabled": "Enabled",
         "mfaDisabled": "Disabled",
@@ -1415,19 +1431,7 @@
       "saving": "Saving...",
       "success": "Profile updated successfully",
       "error": "Failed to update profile",
-      "changePassword": "Change Password",
-      "currentPassword": "Current Password",
-      "newPassword": "New Password",
-      "confirmPassword": "Confirm Password",
-      "showPassword": "Show password",
-      "hidePassword": "Hide password",
-      "passwordRequirementsHint": "Min {min} characters · uppercase · lowercase · number · special character (@$!%*?&.)",
-      "passwordRequirements": "Password must be at least {min} characters and include uppercase, lowercase, number and special character",
-      "passwordMismatch": "Passwords do not match",
-      "updatePassword": "Update Password",
-      "updatingPassword": "Updating...",
-      "passwordSuccess": "Password updated successfully",
-      "passwordError": "Failed to update password"
+      "changePassword": "Change Password"
     },
     "admin": {
       "title": "Admin Dashboard",
@@ -2520,6 +2524,9 @@
         "settled": "Paid off by settlement orders"
       },
       "error": "Could not load your earnings."
+    },
+    "signInMethod": {
+      "noPassword": "You sign in with {provider}, so there is no password to change here."
     }
   },
   "merchantSignup": {
@@ -2555,7 +2562,7 @@
     "firstNamePlaceholder": "John",
     "lastNameLabel": "Last name",
     "lastNamePlaceholder": "Doe",
-    "phoneLabel": "Phone (optional)",
+    "phoneLabel": "Business phone",
     "phonePlaceholder": "+216 XX XXX XXX",
     "passwordLabel": "Password",
     "passwordPlaceholder": "Minimum {min} characters",
@@ -2597,7 +2604,13 @@
     "typeOther": "Other",
     "emailAlreadyInUse": "This email is already registered. Please use a different one.",
     "signupsPausedTitle": "Sign-ups are paused",
-    "signupsPausedDescription": "New accounts can’t be created right now. Please try again later. If your business already has an account, you can still log in."
+    "signupsPausedDescription": "New accounts can’t be created right now. Please try again later. If your business already has an account, you can still log in.",
+    "identityTitle": "Create your business account",
+    "identityDescription": "Continue with Google and you will not need a password or a confirmation email. Then find your business on Google Maps.",
+    "useEmailInstead": "Use my email instead",
+    "changePhone": "Change number",
+    "phoneFromListing": "From your Google Maps listing. Customers and our team use it to reach you.",
+    "googleExpired": "Your Google sign-in has expired. Continue with Google again to finish; everything you entered is kept."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "your request",

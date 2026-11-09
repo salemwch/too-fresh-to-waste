@@ -184,6 +184,7 @@
     "errorTooManyAttempts": "Too many attempts. Please try again later.",
     "errorEmailAlreadyExists": "An account with this email already exists. Try signing in with email instead.",
     "errorGoogleTokenInvalid": "Google sign-in could not be verified. Please try again.",
+    "errorGoogleStaff": "Staff accounts sign in with their email and password.",
     "locked": {
       "titleLocked": "Account temporarily locked",
       "titleUnlocked": "Account unlocked",
@@ -380,6 +381,8 @@
     "invalidCode": "Please enter all 6 digits.",
     "invalidCodeTitle": "Invalid Code",
     "invalidVerification": "Invalid verification code. Please try again.",
+    "errorSessionExpired": "This sign-in is no longer valid. Please sign in again.",
+    "signInAgain": "Sign in again",
     "verifyFailedTitle": "Verification Failed",
     "successMessage": "Authentication successful!",
     "successTitle": "Success",

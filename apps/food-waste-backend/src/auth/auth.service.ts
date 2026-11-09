@@ -1,4 +1,4 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
+import { UserRole, UserStatus, type BusinessInfo } from '@foodwaste/shared';
 import {
   Injectable,
   UnauthorizedException,
@@ -27,6 +27,8 @@ import {
   isPublicRegistrationRole,
   resolvePublicRegistrationRole,
 } from 'src/users/constants/public-registration-roles.constant';
+import type { CreateUserData } from 'src/users/interfaces/users-service.interface';
+import type { UserDocument } from 'src/users/schemas/user.schema';
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
@@ -37,6 +39,8 @@ import { accessTokenSignOptions } from './utils/access-token-keys';
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
+import { MerchantAccountService } from './services/merchant-account.service';
+import { MfaChallengeService } from './services/mfa-challenge.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import {
   TokenService,
@@ -48,6 +52,7 @@ import { assertSignupOpen } from '../app-config/signup-policy';
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
 import { deviceInfoFrom } from './utils/device-info';
+import { signupPhoneE164 } from './utils/signup-phone';
 import { loginFailureReason, type LoginFailureReason } from './utils/login-failure';
 import {
   getDummyPasswordHash,
@@ -145,6 +150,13 @@ function inactiveAccountError(status: UserStatus): UnauthorizedException {
   );
 }
 
+/** The 401 for an account under an administrative lock, with when it ends. */
+function lockedAccountError(blockedUntil: Date): UnauthorizedException {
+  return new UnauthorizedException(
+    appError('ACCOUNT_LOCKED', undefined, { type: 'ACCOUNT_LOCKED', blockedUntil }),
+  );
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -160,6 +172,8 @@ export class AuthService {
     private readonly authSecurityService: AuthSecurityService,
     private readonly captchaService: CaptchaService,
     private readonly eventBus: EventBusService,
+    private readonly merchantAccounts: MerchantAccountService,
+    private readonly mfaChallenges: MfaChallengeService,
   ) {
     void this.captchaService;
     void this._generateTokens;
@@ -182,25 +196,10 @@ export class AuthService {
       throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
     }
 
-    // Normalize and validate phone number if provided
-    let normalizedPhone: string | undefined;
-    if (registerDto.phoneNumber) {
-      const phoneValidation = this.phoneNumberService.validatePhoneNumber(
-        registerDto.phoneNumber,
-        'TN', // Tunisia as default country
-      );
-
-      if (!phoneValidation.isValid) {
-        throw new BadRequestException(appError('INVALID_PHONE'));
-      }
-
-      // Store in E.164 format for consistency
-      normalizedPhone = phoneValidation.details?.formatted.e164;
-
-      this.logger.log(
-        `Phone number normalized during registration: ${registerDto.phoneNumber} -> ${normalizedPhone}`,
-      );
-    }
+    // Stored in E.164; a national number is read as Tunisian.
+    const normalizedPhone = registerDto.phoneNumber
+      ? signupPhoneE164(this.phoneNumberService, registerDto.phoneNumber)
+      : undefined;
 
     // Validate password against security policy
     this.passwordPolicyService.validatePasswordStrength(registerDto.password, {
@@ -217,15 +216,20 @@ export class AuthService {
     const role = resolvePublicRegistrationRole(registerDto.role);
 
     // Create user with normalized phone number + persist referral code on the document
-    const user = await this.usersService.create({
-      ...registerDto,
+    const { businessInfo, ...account } = registerDto;
+    const userData: CreateUserData = {
+      ...account,
       ...(normalizedPhone !== undefined ? { phoneNumber: normalizedPhone } : {}),
       ...(registerDto.referralCode ? { referredByCode: registerDto.referralCode } : {}),
       role,
       emailVerificationToken,
       emailVerificationExpires,
       ...(language !== undefined ? { language } : {}),
-    });
+    };
+    const user =
+      role === UserRole.MERCHANT
+        ? await this.registerMerchant(userData, businessInfo, normalizedPhone)
+        : await this.usersService.create(userData);
 
     try {
       await this.emailService.sendVerificationEmail(user, emailVerificationToken);
@@ -247,7 +251,6 @@ export class AuthService {
           user.email,
           role,
           new Date(),
-          registerDto.businessInfo,
           normalizedPhone,
           registerDto.referralCode,
         ),
@@ -268,6 +271,31 @@ export class AuthService {
         'Registration successful. Please check your email to verify your account before logging in.',
       user: safeUser,
     };
+  }
+
+  /**
+   * A merchant and its PENDING establishment, in one transaction. The
+   * business and a phone are required (RegisterDto already refuses a request
+   * without them); a place an approved establishment holds is refused before
+   * anything is written.
+   */
+  private async registerMerchant(
+    userData: CreateUserData,
+    businessInfo: BusinessInfo | undefined,
+    phoneNumber: string | undefined,
+  ): Promise<UserDocument> {
+    if (businessInfo === undefined || phoneNumber === undefined) {
+      throw new BadRequestException(appError('VALIDATION_FAILED'));
+    }
+    await this.merchantAccounts.assertPlaceFree(businessInfo.googlePlaceId);
+    const { user } = await this.merchantAccounts.commit(
+      async session => {
+        const user = await this.usersService.create(userData, undefined, session);
+        return user;
+      },
+      { businessInfo, contact: { email: userData.email, phoneNumber } },
+    );
+    return user;
   }
 
   async verifyEmail(
@@ -510,12 +538,7 @@ export class AuthService {
         userId: user._id,
         lockedUntil: user.accountLockedUntil,
       });
-      throw new UnauthorizedException(
-        appError('ACCOUNT_LOCKED', undefined, {
-          type: 'ACCOUNT_LOCKED',
-          blockedUntil: user.accountLockedUntil,
-        }),
-      );
+      throw lockedAccountError(user.accountLockedUntil);
     }
 
     if (!user.isEmailVerified) {
@@ -535,18 +558,14 @@ export class AuthService {
 
     this.logger.log('User login successful', { userId: user._id });
 
-    // MFA gate: if user has TOTP enabled, return a short-lived mfaToken
-    // instead of full auth tokens. The client must call /mfa/verify next.
-    if (user.mfaSettings?.isEnabled === true) {
+    // Two-step verification on: a challenge instead of tokens. The session is
+    // issued only by POST /auth/mfa/verify (MfaChallengeService, the one gate).
+    const mfaToken = await this.mfaChallenges.challengeFor(user);
+    if (mfaToken !== null) {
       await Promise.all([
         this.authSecurityService.clearLoginAttempts(ipAddress, loginDto.email),
         this.usersService.resetFailedLoginAttempts(user._id.toString()),
       ]);
-
-      const mfaToken = this.jwtService.sign(
-        { sub: user._id.toString(), purpose: 'mfa' },
-        { expiresIn: '5m' },
-      );
 
       return {
         success: true,
@@ -636,6 +655,18 @@ export class AuthService {
     const user = await this.usersService.findOne(userId);
     if (!user) {
       throw new UnauthorizedException(appError('USER_NOT_FOUND'));
+    }
+    // The account may have changed in the minutes since the challenge: it is
+    // answered as the password sign-in answers it now.
+    if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
+      throw lockedAccountError(user.accountLockedUntil);
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      this.logger.warn('Two-step verification passed on an inactive account', {
+        userId,
+        status: user.status,
+      });
+      throw inactiveAccountError(user.status);
     }
 
     const deviceInfo = deviceInfoFrom(requestInfo);

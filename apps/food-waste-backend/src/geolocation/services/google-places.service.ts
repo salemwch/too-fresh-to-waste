@@ -1,8 +1,9 @@
 import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import axios, { AxiosError, AxiosInstance } from 'axios';
+import axios, { AxiosInstance } from 'axios';
 
 import { appError } from '../../common/errors';
+import { PhoneNumberService } from '../../common/services/phone-number.service';
 /**
  * Google Places API (New) Service
  *
@@ -134,6 +135,35 @@ export interface GoogleAutocompleteSuggestion {
  */
 const PLACE_DETAILS_FIELD_MASK = 'id,formattedAddress,location,addressComponents';
 
+/**
+ * Field mask for a listing's phone: Place Details Enterprise SKU (1,000 free a
+ * month, then $20 / 1,000). Its own request, never added to the details call
+ * above: an Enterprise field on the call that closes an autocomplete session
+ * bills the whole session at Enterprise + Atmosphere.
+ *
+ * @see https://developers.google.com/maps/documentation/places/web-service/data-fields
+ * @see https://developers.google.com/maps/documentation/places/web-service/session-pricing
+ */
+const LISTING_PHONE_FIELD_MASK = 'nationalPhoneNumber,internationalPhoneNumber';
+
+/**
+ * What a failed Google call may log: the HTTP status and the message. Never
+ * the error itself: an axios error carries its request config, whose headers
+ * hold the Places API key (X-Goog-Api-Key).
+ */
+function safeFailure(error: unknown): { status: number | undefined; error: string } {
+  return {
+    status: axios.isAxiosError(error) ? error.response?.status : undefined,
+    error: error instanceof Error ? error.message : String(error),
+  };
+}
+
+/** Place Details (New) answer to LISTING_PHONE_FIELD_MASK: either field may be absent. */
+interface PlacePhoneResponse {
+  nationalPhoneNumber?: string;
+  internationalPhoneNumber?: string;
+}
+
 @Injectable()
 export class GooglePlacesService {
   private readonly logger = new Logger(GooglePlacesService.name);
@@ -142,7 +172,10 @@ export class GooglePlacesService {
   private readonly timeout: number;
   private readonly maxResults: number;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly phoneNumberService: PhoneNumberService,
+  ) {
     this.apiKey = this.configService.getOrThrow<string>('GOOGLE_PLACES_API_KEY');
     this.timeout = this.configService.get<number>('GOOGLE_PLACES_TIMEOUT', 10000);
     this.maxResults = this.configService.get<number>('GOOGLE_PLACES_MAX_RESULTS', 5);
@@ -233,6 +266,36 @@ export class GooglePlacesService {
     }
   }
 
+  /**
+   * The phone a Google Places listing shows, in E.164, or null: no phone
+   * listed, a number that does not parse, or any Google failure (the merchant
+   * then types it). No session token (see LISTING_PHONE_FIELD_MASK) and no
+   * cache: the Google Maps Platform terms allow caching place ids only.
+   */
+  async getListingPhone(placeId: string): Promise<string | null> {
+    try {
+      const response = await this.axiosInstance.get<PlacePhoneResponse | undefined>(
+        `/places/${encodeURIComponent(placeId)}`,
+        { headers: { 'X-Goog-FieldMask': LISTING_PHONE_FIELD_MASK } },
+      );
+      // The international form first; the national one when that is missing
+      // or does not parse.
+      for (const listed of [
+        response.data?.internationalPhoneNumber,
+        response.data?.nationalPhoneNumber,
+      ]) {
+        const phone = listed ? this.phoneNumberService.normalizePhoneNumber(listed, 'TN') : null;
+        if (phone !== null) {
+          return phone;
+        }
+      }
+      return null;
+    } catch (error) {
+      this.logger.warn('Google Places listing phone lookup failed', safeFailure(error));
+      return null;
+    }
+  }
+
   // ============================================================================
   // Private: Google API Calls (Places API New)
   // ============================================================================
@@ -306,7 +369,7 @@ export class GooglePlacesService {
 
       return response.data;
     } catch (error) {
-      this.logger.error(`Failed to fetch place details for ${placeId}:`, error);
+      this.logger.error(`Failed to fetch place details for ${placeId}`, safeFailure(error));
       return null;
     }
   }
@@ -393,16 +456,9 @@ export class GooglePlacesService {
     if (error instanceof HttpException) {
       throw error;
     }
-    if (axios.isAxiosError(error)) {
-      const axiosError = error as AxiosError;
-      const errorDetails = axiosError.response?.data ?? axiosError.message;
-      this.logger.error(`Google Places API error in ${context}:`, errorDetails);
-
-      if (axiosError.response?.status === 403) {
-        throw new HttpException(appError('GEOCODING_UNAVAILABLE'), HttpStatus.BAD_GATEWAY);
-      }
-    } else {
-      this.logger.error(`Error in ${context}:`, error);
+    this.logger.error(`Google Places API error in ${context}`, safeFailure(error));
+    if (axios.isAxiosError(error) && error.response?.status === 403) {
+      throw new HttpException(appError('GEOCODING_UNAVAILABLE'), HttpStatus.BAD_GATEWAY);
     }
   }
 }

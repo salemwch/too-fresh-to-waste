@@ -108,6 +108,12 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'La connexion avec Google n’est pas disponible pour le moment. Veuillez réessayer plus tard.',
   GOOGLE_SIGNUP_UNAVAILABLE:
     'Impossible de créer un compte avec Google pour le moment. Veuillez vous inscrire avec votre e-mail.',
+  GOOGLE_ACCOUNT_EXISTS:
+    'Ce compte Google est déjà associé à un compte. Connectez-vous avec Google.',
+  GOOGLE_ACCOUNT_NOT_FOUND:
+    'Il n’existe pas encore de compte pour cette adresse Google. Inscrivez-vous d’abord.',
+  GOOGLE_SIGN_IN_STAFF:
+    'Les comptes du personnel se connectent avec leur e-mail et leur mot de passe.',
   SIGNUPS_PAUSED: 'Impossible de créer un compte pour le moment. Veuillez réessayer plus tard.',
   ACCOUNT_DELETE_FAILED: 'Impossible de supprimer votre compte. Veuillez réessayer.',
   MFA_FAILED: 'La vérification en deux étapes n’a pas abouti. Veuillez réessayer.',

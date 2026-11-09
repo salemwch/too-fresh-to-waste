@@ -89,7 +89,6 @@ export interface AuthState {
   // Temporary data for auth flows (cleared after flow completes)
   readonly pendingVerificationEmail?: string | undefined; // Email waiting for verification
   readonly pendingVerificationPhone?: string | undefined; // Phone waiting for verification
-  readonly mfaToken?: string | undefined; // Temporary MFA token
   readonly passwordResetToken?: string | undefined; // Temporary password reset token
 
   // NOTE: offline state deliberately does not live here. Connectivity is owned

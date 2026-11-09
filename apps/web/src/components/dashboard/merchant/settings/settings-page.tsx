@@ -48,6 +48,8 @@ import {
   useMfaStatus,
 } from '@/hooks/use-settings';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { SOCIAL_PROVIDER_NAMES, socialProviderOf } from '@/lib/sign-in-provider';
+import { SocialSignInNotice } from '@/components/dashboard/merchant/social-sign-in-notice';
 import { describeDevice, formatSessionDate } from './session-display';
 import type { ActiveSession, SessionDeviceInfo } from '@/types/settings';
 
@@ -116,6 +118,7 @@ function ProfileTab() {
   }
 
   const profileImageUrl = profile.profileImage || profile.avatar || null;
+  const socialProvider = socialProviderOf(profile.authProvider);
   const initials =
     `${(profile.firstName || '')[0] || ''}${(profile.lastName || '')[0] || ''}`.toUpperCase();
 
@@ -191,9 +194,9 @@ function ProfileTab() {
               {profile.firstName} {profile.lastName}
             </p>
             <p className='text-xs text-muted-foreground'>{profile.email}</p>
-            {profile.authProvider !== 'local' && (
+            {socialProvider && (
               <Badge variant='secondary' className='mt-xs text-xs'>
-                {t('profile.authProvider', { provider: profile.authProvider })}
+                {t('profile.authProvider', { provider: SOCIAL_PROVIDER_NAMES[socialProvider] })}
               </Badge>
             )}
           </div>
@@ -257,7 +260,7 @@ function SecurityTab() {
 
   if (profileLoading) return <SettingsSkeleton />;
 
-  const isOAuth = profile?.authProvider !== 'local';
+  const socialProvider = socialProviderOf(profile?.authProvider);
 
   function handleChangePassword(e: FormEvent) {
     e.preventDefault();
@@ -316,13 +319,8 @@ function SecurityTab() {
         </div>
         <p className='text-sm text-muted-foreground mb-2xl'>{t('security.subtitle')}</p>
 
-        {isOAuth ? (
-          <div className='flex items-center gap-md rounded-xl bg-muted/50 p-lg'>
-            <CircleAlert className='size-5 text-muted-foreground shrink-0' />
-            <p className='text-sm text-muted-foreground'>
-              {t('security.oauthNote', { provider: profile?.authProvider || '' })}
-            </p>
-          </div>
+        {socialProvider ? (
+          <SocialSignInNotice provider={socialProvider} />
         ) : (
           <form onSubmit={handleChangePassword} className='space-y-lg max-w-md'>
             <div className='space-y-sm'>

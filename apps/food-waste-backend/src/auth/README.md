@@ -167,6 +167,69 @@ successfully" } \`\`\`
 
 ---
 
+#### Merchant sign-up (POST /register with `role: "merchant"`)
+
+`phoneNumber` and `businessInfo` are required. The user and its PENDING
+establishment are written in one transaction (`MerchantAccountService`); a place
+an approved establishment already holds answers 409
+`LOCATION_ALREADY_REGISTERED` before anything is written.
+
+---
+
+#### GET /google/nonce
+
+**Description:** A single-use nonce for Sign In With Google on the web: 32
+random bytes, stored hashed in Redis for one hour, also set as the HttpOnly
+`g_nonce` cookie (path `/api/v1/auth`). A Google token that carries a nonce is
+accepted once, and only with the matching cookie.
+
+**Rate Limit:** 30 requests / 10 minutes
+
+**Response (200 OK):** `{ "nonce": "<base64url>" }`
+
+---
+
+#### POST /google with `signInOnly: true`
+
+The web login page sends `signInOnly: true`: an email with no account, or only
+an unverified consumer or merchant one, answers 404 `GOOGLE_ACCOUNT_NOT_FOUND`
+before any write instead of creating or recovering an account. An unverified
+account of any other role answers 401 `ACCOUNT_INACTIVE` first, flag or not, and
+so does a Google account closed less than 30 days ago (it can still be
+restored). Existing Google accounts and verified email accounts sign in as
+without the flag. The mobile app omits it.
+
+A `g_nonce` cookie sent with a token that carries no nonce is consumed all the
+same: a cookie nonce is good for one attempt.
+
+---
+
+#### POST /google/merchant-signup
+
+**Description:** Creates a merchant account and its PENDING establishment from a
+Google ID token (nonce required) in one request. Every refusal is answered
+before any write, in this order: Google sign-in or sign-up switched off,
+`INVALID_PHONE`, `PHONE_ALREADY_REGISTERED` (another account holds the number
+verified), `LOCATION_ALREADY_REGISTERED` (these leave the nonce usable, so the
+corrected resubmit reuses the same token), then invalid token or nonce (401
+`GOOGLE_TOKEN_INVALID`; verifying consumes the nonce), `GOOGLE_ACCOUNT_EXISTS`,
+401 `ACCOUNT_INACTIVE` (the Google account is on an account closed less than 30
+days ago), `EMAIL_ALREADY_REGISTERED`. A never-verified PENDING merchant with
+the same email is taken over: its old sessions end, its name becomes the Google
+owner's, and its PENDING establishment takes the new business. The take-over is
+refused when that account is locked (401 `ACCOUNT_LOCKED`) or has two or more
+establishments (409 `EMAIL_ALREADY_REGISTERED`). A schema refusal inside the
+transaction answers 400 `VALIDATION_FAILED`, never 500.
+
+**Rate Limit:** 10 requests / 10 minutes
+
+**Request:** `{ "idToken", "phoneNumber", "businessInfo", "referralCode"? }`
+
+**Response (200 OK):** same `data` as `POST /google`:
+`{ success, user, tokens, sessionId?, deviceInfo? }`, plus the auth cookies.
+
+---
+
 ### Protected Endpoints (Authentication Required)
 
 #### POST /refresh
@@ -228,9 +291,22 @@ successfully" } \`\`\`
 
 #### POST /mfa/verify
 
-**Description:** Verify MFA code and activate MFA
+**Description:** The second step of a sign-in for an account with two-step
+verification on. Password login and every Google route answer such an account
+with `{ requiresMFA: true, mfaToken, user }`, no tokens and no cookie
+(`MfaChallengeService.challengeFor`, the one gate). `mfaToken` is opaque: Redis
+holds only its SHA-256 for 5 minutes, it takes 5 codes, and the first right code
+spends it. A code that opened a session is refused for 150 s (its TOTP
+validity). Redis down: 503 `SERVICE_UNAVAILABLE`. Staff (admin, moderator,
+driver, location manager) cannot use Google at all: 403 `GOOGLE_SIGN_IN_STAFF`.
 
-**Request:** \`\`\`typescript { "code": "123456" } \`\`\`
+**Request:** `{ "mfaToken": "<from the sign-in>", "code": "123456" }` (6 digits
+or an 8-character `[A-Z0-9]` backup code; nothing else accepted)
+
+**Errors:** 400 `VERIFICATION_SESSION_EXPIRED` (sign in again), 400
+`VERIFICATION_CODE_INVALID` (same challenge, try again), 401 account state
+(`ACCOUNT_SUSPENDED` / `ACCOUNT_INACTIVE` / `ACCOUNT_LOCKED`) re-checked before
+the session is issued.
 
 ---
 

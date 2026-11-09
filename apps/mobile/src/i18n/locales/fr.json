@@ -184,6 +184,7 @@
     "errorTooManyAttempts": "Trop de tentatives. Veuillez réessayer plus tard.",
     "errorEmailAlreadyExists": "Un compte existe déjà avec cet e-mail. Essayez de vous connecter par e-mail.",
     "errorGoogleTokenInvalid": "La connexion Google n'a pas pu être vérifiée. Veuillez réessayer.",
+    "errorGoogleStaff": "Les comptes du personnel se connectent avec leur e-mail et leur mot de passe.",
     "locked": {
       "titleLocked": "Compte temporairement bloqué",
       "titleUnlocked": "Compte débloqué",
@@ -385,6 +386,8 @@
     "invalidCode": "Veuillez entrer les 6 chiffres.",
     "invalidCodeTitle": "Code invalide",
     "invalidVerification": "Code de vérification invalide. Veuillez réessayer.",
+    "errorSessionExpired": "Cette connexion n'est plus valide. Veuillez vous reconnecter.",
+    "signInAgain": "Se reconnecter",
     "verifyFailedTitle": "Échec de la vérification",
     "successMessage": "Authentification réussie !",
     "successTitle": "Succès",

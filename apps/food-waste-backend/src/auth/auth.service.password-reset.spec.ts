@@ -31,6 +31,8 @@ import { UsersService } from '../users/user.service';
 import { AuthService } from './auth.service';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
+import { MerchantAccountService } from './services/merchant-account.service';
+import { MfaChallengeService } from './services/mfa-challenge.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import { TokenService } from './services/token.service';
 
@@ -114,6 +116,12 @@ describe('AuthService — password reset actor matrix', () => {
           useValue: { verifyCaptcha: jest.fn().mockResolvedValue({ isValid: true }) },
         },
         { provide: EventBusService, useValue: { emit: jest.fn().mockResolvedValue(undefined) } },
+        { provide: MerchantAccountService, useValue: {} },
+        // Two-step verification is off for every account here: the gate issues no challenge.
+        {
+          provide: MfaChallengeService,
+          useValue: { challengeFor: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
 

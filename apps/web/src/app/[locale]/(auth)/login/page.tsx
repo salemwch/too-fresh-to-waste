@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useCallback, useEffect, useState, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
@@ -9,16 +10,38 @@ import { Button, Input } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
 import Image from 'next/image';
 import { Mail, Lock, LoaderCircle } from 'lucide-react';
-import { UserRole, apiErrorCode } from '@foodwaste/shared';
+import { apiErrorCode } from '@foodwaste/shared';
 import { loginErrorMessage } from '@/lib/login-error';
-import { safeCallbackPath } from '@/lib/login-callback';
+import { signedInDestination } from '@/lib/login-callback';
+import { mfaChallengeOf } from '@/lib/mfa-challenge';
+import { MfaCodeForm } from '@/components/auth/mfa-code-form';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout';
 import { AuthFormError } from '@/components/auth/auth-form-error';
+import {
+  GOOGLE_BUTTON_SLOT_CLASS,
+  isGoogleSignInConfigured,
+} from '@/components/auth/google-sign-in-config';
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
 
 const ERROR_ID = 'login-error';
+
+/**
+ * Loaded after the page: it reads the switches through React Query and loads
+ * Google's button, none of which the password form needs to draw. Its place
+ * is held while it loads when a client id is configured.
+ */
+const GoogleLogin = dynamic(
+  () => import('@/components/auth/google-login').then(module => module.GoogleLogin),
+  {
+    ssr: false,
+    loading: () =>
+      isGoogleSignInConfigured() ? (
+        <div className={GOOGLE_BUTTON_SLOT_CLASS} aria-hidden='true' />
+      ) : null,
+  },
+);
 
 /**
  * Why the user was sent here (AuthGuard, the email-verified page), if at all.
@@ -50,15 +73,20 @@ export default function LoginPage() {
   // Track only this form's own submission — not the global auth store's isLoading
   // (which starts true so AuthGuard skeletons work, but should not freeze the login form).
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** The account has two-step verification on: the code step replaces the form. */
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
 
   /*
    * A success keeps the form submitting until the page unloads (below). If
    * Back then restores this page from the back/forward cache, it would come
-   * back frozen in that state, so a restored page starts idle again.
+   * back frozen in that state, so a restored page starts idle again, and on
+   * the sign-in form: a code step restored that way holds a spent challenge.
    */
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setIsSubmitting(false);
+      if (!event.persisted) return;
+      setIsSubmitting(false);
+      setMfaToken(null);
     };
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
@@ -71,30 +99,19 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       const result = await login({ email, password, rememberMe: false });
-      // Read on submit, not while rendering, so the form stays in the server
-      // HTML (see UrlNotice).
-      const callbackUrl = safeCallbackPath(
-        new URLSearchParams(window.location.search).get('callbackUrl'),
-        window.location.origin,
-      );
-
+      const challenge = mfaChallengeOf(result);
+      if (challenge !== null) {
+        // No session yet: the code step asks for the code from the app.
+        setIsSubmitting(false);
+        setPassword('');
+        setMfaToken(challenge);
+        return;
+      }
       // Hard navigation (not router.push) — guarantees cookies from
       // Set-Cookie are fully committed before the next page request
       // hits middleware. router.push() is an RSC fetch that races
       // with cookie processing → 401 on /auth/me.
-      let destination: string;
-      if (callbackUrl) {
-        destination = callbackUrl;
-      } else if (result.user.role === UserRole.ADMIN || result.user.role === UserRole.MODERATOR) {
-        destination = `/${locale}/admin/dashboard`;
-      } else if (
-        result.user.role === UserRole.MERCHANT ||
-        result.user.role === UserRole.LOCATION_MANAGER
-      ) {
-        destination = `/${locale}/merchant/dashboard`;
-      } else {
-        destination = `/${locale}`;
-      }
+      const destination = signedInDestination(result.user.role, locale);
       // Still submitting until the browser unloads the page: re-enabling the
       // form here let a second click send it again during the navigation.
       window.location.href = destination;
@@ -113,6 +130,24 @@ export default function LoginPage() {
   const invalidFieldProps = credentialsRejected
     ? ({ 'aria-invalid': true, 'aria-describedby': ERROR_ID } as const)
     : {};
+
+  /** From the code step back to the sign-in form, with the reason when there is one. */
+  const restartSignIn = useCallback(
+    (message?: string) => {
+      setMfaToken(null);
+      setLoginError(message ?? '');
+      if (message) focusRequest(ERROR_ID);
+    },
+    [focusRequest],
+  );
+
+  if (mfaToken !== null) {
+    return (
+      <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
+        <MfaCodeForm mfaToken={mfaToken} onRestart={restartSignIn} />
+      </AuthSplitLayout>
+    );
+  }
 
   return (
     <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
@@ -217,6 +252,15 @@ export default function LoginPage() {
           {isSubmitting && <LoaderCircle className='me-sm h-4 w-4 animate-spin' />}
           {t('loginButton')}
         </Button>
+      </form>
+
+      <div className='space-y-lg sm:space-y-xl'>
+        {/* Outside the form: Google's button is not part of the password submit. */}
+        <GoogleLogin
+          disabled={isSubmitting}
+          onBusyChange={setIsSubmitting}
+          onMfaChallenge={setMfaToken}
+        />
 
         {/* Sign up food business */}
         <Button
@@ -228,7 +272,7 @@ export default function LoginPage() {
         >
           {t('signUpBusiness')}
         </Button>
-      </form>
+      </div>
     </AuthSplitLayout>
   );
 }

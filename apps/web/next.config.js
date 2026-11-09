@@ -220,10 +220,16 @@ const nextConfig = {
               'camera=(), microphone=(), geolocation=(self), identity-credentials-get=(), publickey-credentials-get=()',
           },
           {
-            // Isolates the top-level browsing context from cross-origin documents
-            // (e.g. OAuth pop-ups). Required for SharedArrayBuffer on some browsers.
+            // Isolates the top-level browsing context from cross-origin documents,
+            // except pop-ups this page opens itself: the Sign In With Google
+            // button signs in through a Google pop-up, which plain same-origin
+            // cuts off (https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid#cross_origin_opener_policy).
+            // Site-wide, not per route: COOP is fixed per document, and /login is
+            // usually reached by a client-side navigation. FedCM stays blocked
+            // below (Permissions-Policy): the button's FedCM mode is opt-in and
+            // left off, so the March prompt suppression still holds.
             key: 'Cross-Origin-Opener-Policy',
-            value: 'same-origin',
+            value: 'same-origin-allow-popups',
           },
           {
             key: 'Content-Security-Policy',

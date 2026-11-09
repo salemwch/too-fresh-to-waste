@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
+import { useNavigation } from '@react-navigation/native';
 import * as Sentry from '@sentry/react-native';
 
 import GoogleLogo from '@/assets/images/google_g_logo.svg';
@@ -14,6 +15,11 @@ import { Logger } from '@/utils/logger';
 import { showSuccessToast } from '@/utils/toast';
 
 import { googleSignInAsync } from '../store/authSlice';
+import { isMfaChallenge } from '../utils/mfaChallenge';
+
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+
+import type { AuthStackParamList } from '@/navigation/types';
 
 const { base: sp, radius, sizing } = spacingTokens;
 
@@ -30,6 +36,9 @@ interface GoogleSignInButtonProps {
 
 export function GoogleSignInButton({ referralCode }: GoogleSignInButtonProps) {
   const dispatch = useAppDispatch();
+  // Login and Register, the two screens that render this button, are both in
+  // AuthStack, which also holds MFAVerification.
+  const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
   const theme = useTheme();
   const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
@@ -50,9 +59,19 @@ export function GoogleSignInButton({ referralCode }: GoogleSignInButtonProps) {
         return;
       }
 
-      await dispatch(
+      const result = await dispatch(
         googleSignInAsync({ idToken, ...(referralCode ? { referralCode } : {}) }),
       ).unwrap();
+
+      // A two-step code is pending: not signed in yet, so no welcome. Same
+      // hand-off as LoginScreen's password path.
+      if (isMfaChallenge(result)) {
+        navigation.navigate('MFAVerification', {
+          mfaToken: result.mfaToken,
+          userId: result.user.userId,
+        });
+        return;
+      }
 
       showSuccessToast(t('auth.welcomeMessage'));
     } catch (err: unknown) {

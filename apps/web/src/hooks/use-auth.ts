@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { useLocale } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/lib/auth';
+import { mfaChallengeOf } from '@/lib/mfa-challenge';
 import { announceSession } from '@/lib/session-channel';
 import { unsavedChanges } from '@/lib/unsaved-changes';
 import { authService } from '@/services/auth.service';
@@ -19,6 +20,9 @@ export function useAuth() {
       store.setLoading(true);
       try {
         const response = await authService.login(data);
+        // Two-step verification: no session until the code is checked, so the
+        // page asks for it and nothing is marked signed in yet.
+        if (mfaChallengeOf(response.data.data) !== null) return response.data.data;
         const { user } = response.data.data;
         // Backend sets HttpOnly cookies (access_token, refresh_token) via
         // Set-Cookie header. No tokens are stored in JavaScript memory.

@@ -25,6 +25,7 @@ import {
   IsArray,
   ValidateIf,
   IsIn,
+  IsObject,
 } from 'class-validator';
 
 import {
@@ -37,6 +38,16 @@ import {
   PUBLIC_REGISTRATION_ROLES,
   type PublicRegistrationRole,
 } from '../../users/constants/public-registration-roles.constant';
+
+/** The body asks for a merchant account (`role: merchant`). */
+function isMerchantSignup(body: object): boolean {
+  return (body as { role?: unknown }).role === UserRole.MERCHANT;
+}
+
+/** A field the body carries (null and absent are both not sent). */
+function isSent(value: unknown): boolean {
+  return value !== undefined && value !== null;
+}
 
 /**
  * Nested DTO for address components from Google Places API
@@ -71,7 +82,7 @@ class AddressComponentsDto {
  * Business information captured from Google Places during merchant signup.
  * Validated with class-validator decorators for nested DTO support.
  */
-class BusinessInfoDto {
+export class BusinessInfoDto {
   @ApiProperty({
     description: 'Business name from Google Places',
     example: 'Cafe De Tunis',
@@ -229,11 +240,12 @@ export class RegisterDto implements RegisterInput {
   @ApiPropertyOptional({
     type: String,
     description:
-      'Phone number in international (+21620123456) or national format (20123456). Optional during registration, required for placing orders.',
+      'Phone number in international (+21620123456) or national format (20123456). Required for a merchant (the admin review and orders reach the shop by it); optional for a consumer, who needs one to place an order.',
     example: '+21620123456',
     pattern: '^\\+?[1-9]\\d{1,14}$',
   })
-  @IsOptional()
+  // A merchant must send one; anyone else only when they choose to.
+  @ValidateIf(o => isMerchantSignup(o) || isSent((o as { phoneNumber?: unknown }).phoneNumber))
   @SanitizePhoneNumber() // STEP 1: Remove non-digit chars except +
   @IsString({ message: 'Phone number must be a string' })
   @IsValidPhoneNumber({
@@ -276,9 +288,10 @@ export class RegisterDto implements RegisterInput {
 
   @ApiPropertyOptional({
     description: 'Business information from Google Places (required for merchant signup)',
-    type: BusinessInfoDto,
+    type: () => BusinessInfoDto,
   })
-  @IsOptional()
+  @ValidateIf(o => isMerchantSignup(o) || isSent((o as { businessInfo?: unknown }).businessInfo))
+  @IsObject({ message: 'Business information is required for a merchant account' })
   @ValidateNested()
   @Type(() => BusinessInfoDto)
   businessInfo?: BusinessInfoDto | undefined;

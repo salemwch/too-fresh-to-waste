@@ -8,7 +8,15 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types, FlattenMaps, PipelineStage, FilterQuery, UpdateQuery } from 'mongoose';
+import {
+  ClientSession,
+  Model,
+  Types,
+  FlattenMaps,
+  PipelineStage,
+  FilterQuery,
+  UpdateQuery,
+} from 'mongoose';
 
 import {
   EstablishmentCreatedEvent,
@@ -55,6 +63,12 @@ import { appError } from '../common/errors';
  * Note: When using .lean(), Mongoose returns POJO with FlattenMaps type.
  * We use 'unknown' for _id to accept both ObjectId and FlattenMaps variants.
  */
+/** How a sign-up establishment is reached: the merchant's email and E.164 phone. */
+export interface SignupContact {
+  email: string;
+  phoneNumber: string;
+}
+
 export type EstablishmentLean = FlattenMaps<Establishment> & { _id: unknown };
 
 export interface FindAllResult {
@@ -144,49 +158,47 @@ export class EstablishmentsService {
         .updateOne({ _id: org._id }, { $addToSet: { establishmentIds: savedEstablishment._id } });
     }
 
-    // ✅ EVENT: Emit establishment created event
-    try {
-      const event = new EstablishmentCreatedEvent(
-        savedEstablishment._id.toString(),
-        ownerId,
-        savedEstablishment.name,
-        savedEstablishment.type,
-        savedEstablishment.status,
-        savedEstablishment.email,
-        {
-          street: savedEstablishment.address.street,
-          city: savedEstablishment.address.city,
-          postalCode: savedEstablishment.address.postalCode,
-          country: savedEstablishment.address.country,
-          coordinates: savedEstablishment.address.coordinates.coordinates,
-        },
-        {
-          hasImages: (savedEstablishment.images?.length ?? 0) > 0,
-          imageCount: savedEstablishment.images?.length || 0,
-          hasLegalDocuments: !!savedEstablishment.legalDocuments,
-        },
-      );
-      this.eventEmitter.emit('establishment.created', event);
-      this.logger.log(`Event emitted: establishment.created for ${savedEstablishment._id}`);
-    } catch (error) {
-      this.logger.error(
-        `Failed to emit establishment.created event: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-    }
+    this.publishCreated(savedEstablishment, ownerId);
 
     return savedEstablishment;
   }
 
   /**
-   * Create an establishment from merchant signup data.
-   * Bypasses full CreateEstablishmentDto validation (minimal data from Google Places).
-   * Idempotent: skips creation if owner already has an establishment.
-   *
-   * @param businessInfo - Business data from Google Places
-   * @param ownerId - The newly created user's ID
-   * @param userEmail - User's registration email (used as establishment contact)
-   * @param userPhone - User's phone number (optional)
+   * Announces a new establishment (`establishment.created`). Called once the
+   * write is durable: right after a plain save, or after the commit of a
+   * sign-up transaction, never inside one that could still roll back.
    */
+  publishCreated(saved: EstablishmentDocument, ownerId: string): void {
+    try {
+      const event = new EstablishmentCreatedEvent(
+        saved._id.toString(),
+        ownerId,
+        saved.name,
+        saved.type,
+        saved.status,
+        saved.email,
+        {
+          street: saved.address.street,
+          city: saved.address.city,
+          postalCode: saved.address.postalCode,
+          country: saved.address.country,
+          coordinates: saved.address.coordinates.coordinates,
+        },
+        {
+          hasImages: (saved.images?.length ?? 0) > 0,
+          imageCount: saved.images?.length ?? 0,
+          hasLegalDocuments: !!saved.legalDocuments,
+        },
+      );
+      this.eventEmitter.emit('establishment.created', event);
+      this.logger.log(`Event emitted: establishment.created for ${saved._id.toString()}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to emit establishment.created event: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+  }
+
   /**
    * Returns true when an active, admin-approved establishment already claims
    * this Google Place ID.  Only ACTIVE + isVerified=true establishments block
@@ -210,92 +222,92 @@ export class EstablishmentsService {
     return result;
   }
 
+  /**
+   * The establishments this owner has (not deleted), id and status only: at
+   * most two, enough for a sign-up take-over to tell "one" from "several".
+   */
+  async findSignupEstablishmentsOf(
+    ownerId: string,
+  ): Promise<{ _id: Types.ObjectId; status: EstablishmentStatus }[]> {
+    const found = await this.establishmentModel
+      .find({ ownerId: new Types.ObjectId(ownerId), isDeleted: { $ne: true } })
+      .select({ _id: 1, status: 1 })
+      .limit(2)
+      .lean<{ _id: Types.ObjectId; status: EstablishmentStatus }[]>()
+      .exec();
+    return found;
+  }
+
+  /**
+   * Writes the PENDING establishment of a merchant sign-up, inside the
+   * sign-up's transaction (`session`). The caller has already refused a place
+   * an approved establishment holds; the event is the caller's, after commit.
+   */
   async createFromSignup(
     businessInfo: BusinessInfo,
     ownerId: string,
-    userEmail: string,
-    userPhone?: string,
-  ): Promise<EstablishmentDocument | null> {
-    // Idempotent: skip if owner already has an establishment
-    const existing = await this.establishmentModel.findOne({
-      ownerId: new Types.ObjectId(ownerId),
-    });
-    if (existing) {
-      this.logger.warn(
-        `Establishment already exists for owner ${ownerId}, skipping signup creation`,
-      );
-      return existing;
-    }
-
-    // Block registration if an active, verified establishment already owns this place
-    if (businessInfo.googlePlaceId) {
-      const taken = await this.isGooglePlaceRegistered(businessInfo.googlePlaceId);
-      if (taken) {
-        throw new ConflictException(appError('LOCATION_ALREADY_REGISTERED'));
-      }
-    }
-
-    const street = businessInfo.addressComponents?.street ?? businessInfo.formattedAddress;
-    const city = businessInfo.addressComponents?.city ?? 'Unknown';
-    const postalCode = businessInfo.addressComponents?.postalCode ?? '0000';
-    const country = businessInfo.addressComponents?.country ?? 'Tunisia';
-
-    const establishmentType =
-      businessInfo.establishmentType ?? this.mapGoogleTypesToEstablishmentType(businessInfo.types);
-
+    contact: SignupContact,
+    session: ClientSession,
+  ): Promise<EstablishmentDocument> {
     const establishment = new this.establishmentModel({
-      name: businessInfo.name,
+      ...this.signupFields(businessInfo, contact),
       description: 'Establishment pending profile completion',
       ownerId: new Types.ObjectId(ownerId),
-      type: establishmentType,
       status: EstablishmentStatus.PENDING,
+    });
+    const saved = await establishment.save({ session });
+    return saved;
+  }
+
+  /**
+   * Gives a still-PENDING sign-up establishment the business just chosen,
+   * inside the sign-up's transaction. Null when it is no longer PENDING (an
+   * admin decided meanwhile): the caller refuses and the transaction aborts.
+   */
+  async replacePendingFromSignup(
+    establishmentId: Types.ObjectId,
+    businessInfo: BusinessInfo,
+    contact: SignupContact,
+    session: ClientSession,
+  ): Promise<EstablishmentDocument | null> {
+    const updated = await this.establishmentModel
+      .findOneAndUpdate(
+        { _id: establishmentId, status: EstablishmentStatus.PENDING },
+        { $set: this.signupFields(businessInfo, contact) },
+        { new: true, runValidators: true, session },
+      )
+      .exec();
+    return updated;
+  }
+
+  /**
+   * What a sign-up says about the business, as establishment fields. An
+   * address component sent blank is absent (the schema requires each one), so
+   * its fallback applies.
+   */
+  private signupFields(businessInfo: BusinessInfo, contact: SignupContact) {
+    const part = (value: string | undefined): string | undefined =>
+      value !== undefined && value.trim() !== '' ? value : undefined;
+    const components = businessInfo.addressComponents;
+    return {
+      name: businessInfo.name,
+      type:
+        businessInfo.establishmentType ??
+        this.mapGoogleTypesToEstablishmentType(businessInfo.types),
       googlePlaceId: businessInfo.googlePlaceId,
       address: {
-        street,
-        city,
-        postalCode,
-        country,
+        street: part(components?.street) ?? businessInfo.formattedAddress,
+        city: part(components?.city) ?? 'Unknown',
+        postalCode: part(components?.postalCode) ?? '0000',
+        country: part(components?.country) ?? 'Tunisia',
         coordinates: {
           type: 'Point',
           coordinates: [businessInfo.longitude, businessInfo.latitude],
         },
       },
-      phoneNumber: userPhone ?? '+21600000000',
-      email: userEmail,
-    });
-
-    const saved = await establishment.save();
-
-    try {
-      const event = new EstablishmentCreatedEvent(
-        saved._id.toString(),
-        ownerId,
-        saved.name,
-        saved.type,
-        saved.status,
-        saved.email,
-        {
-          street,
-          city,
-          postalCode,
-          country,
-          coordinates: [businessInfo.longitude, businessInfo.latitude],
-        },
-        {
-          hasImages: false,
-          imageCount: 0,
-          hasLegalDocuments: false,
-        },
-      );
-      this.eventEmitter.emit('establishment.created', event);
-      this.logger.log(`Establishment created from signup for owner ${ownerId}: ${saved._id}`);
-    } catch (error) {
-      this.logger.error(
-        `Failed to emit establishment.created event: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-    }
-
-    return saved;
+      phoneNumber: contact.phoneNumber,
+      email: contact.email,
+    };
   }
 
   /**

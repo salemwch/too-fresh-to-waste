@@ -3,134 +3,77 @@
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Store,
-  ArrowLeft,
-  ChevronLeft,
-  ChevronDown,
-  Mail,
-  Lock,
-  MailCheck,
-  LoaderCircle,
-  CircleAlert,
-  CircleCheck,
-  Utensils,
-  UtensilsCrossed,
-  Coffee,
-  ShoppingBag,
-  Building2,
-  Package,
-  Zap,
-  Cookie,
-  Wheat,
-  GlassWater,
-  Scissors,
-  Apple,
-  PawPrint,
-  Flower2,
-  Fish,
-  Warehouse,
-} from 'lucide-react';
+import { ArrowLeft, ChevronLeft, Mail, Lock, LoaderCircle, CircleAlert } from 'lucide-react';
 import { Button, Input, Label } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
-import { FEATURE_FLAGS_QUERY_KEY, useSignupsOpen } from '@/hooks/use-feature-flags';
+import {
+  FEATURE_FLAGS_QUERY_KEY,
+  useGoogleSignupOpen,
+  useSignupsOpen,
+} from '@/hooks/use-feature-flags';
+import { usePlacePhone } from '@/hooks/use-place-phone';
+import { isGoogleSignInConfigured } from '@/components/auth/google-sign-in-config';
+import { LazyGoogleSignInButton } from '@/components/auth/lazy-google-sign-in-button';
+import { AuthFormError } from '@/components/auth/auth-form-error';
 import { BusinessSearchAutocomplete } from '@/components/merchant-signup/business-search-autocomplete';
+import { CheckInbox } from '@/components/merchant-signup/check-inbox';
+import { EstablishmentTypeSelect } from '@/components/merchant-signup/establishment-type-select';
+import { guessTypeFromGoogleTypes } from '@/components/merchant-signup/establishment-types';
+import { PhoneField } from '@/components/merchant-signup/phone-field';
+import { SignupHero } from '@/components/merchant-signup/signup-hero';
+import { SignupIdentityStep } from '@/components/merchant-signup/signup-identity-step';
+import { SignupsPaused } from '@/components/merchant-signup/signups-paused';
+import { signupFailure, type SignupFailure } from '@/components/merchant-signup/signup-failure';
+import { isTunisianNationalNumber, toE164 } from '@/components/merchant-signup/signup-phone';
 import { PasswordStrengthIndicator } from '@/components/auth/password-strength-indicator';
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { meetsPasswordPolicy } from '@/lib/password-policy';
+import { signedInDestination } from '@/lib/login-callback';
+import { mfaChallengeOf } from '@/lib/mfa-challenge';
+import { announceSession } from '@/lib/session-channel';
+import { authService } from '@/services/auth.service';
 import type { PlaceDetails } from '@/types/geolocation';
 import type { RegisterRequest } from '@foodwaste/shared';
 import {
   PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
   UserRole,
-  EstablishmentType,
-  readApiError,
+  type EstablishmentType,
 } from '@foodwaste/shared';
-import { authService } from '@/services/auth.service';
 import './merchant-signup.css';
 
-const RESEND_COOLDOWN_SECONDS = 60;
+/**
+ * Two ways in, one business:
+ * - Google: business -> type (+ the phone, shown from the Google listing or
+ *   asked for when it has none) -> signed in. No password, no email to confirm.
+ * - Email: business -> type -> email -> password + phone -> "check your inbox".
+ * The choice is offered only while the Google switches are on and a client id
+ * is configured; otherwise the page opens on the email path, as before.
+ */
+type SignupPath = 'google' | 'email';
 
-const TOTAL_STEPS = 4;
+const STEPS: Readonly<Record<SignupPath, number>> = { google: 2, email: 4 };
 
 /** Strip HTML tag delimiters from user text input (defense-in-depth; backend also sanitizes) */
 function sanitizeInput(value: string): string {
   return value.replace(/[<>]/g, '');
 }
 
-/** Pre-select the most likely EstablishmentType from Google Place types */
-function guessTypeFromGoogleTypes(googleTypes?: string[]): EstablishmentType {
-  if (!googleTypes?.length) return EstablishmentType.OTHER;
-  const map: Record<string, EstablishmentType> = {
-    restaurant: EstablishmentType.RESTAURANT,
-    bakery: EstablishmentType.BAKERY,
-    pastry_shop: EstablishmentType.PASTRY_SHOP,
-    cafe: EstablishmentType.CAFE,
-    coffee_shop: EstablishmentType.CAFE,
-    meal_takeaway: EstablishmentType.TAKEAWAY,
-    takeout_restaurant: EstablishmentType.TAKEAWAY,
-    meal_delivery: EstablishmentType.FAST_FOOD,
-    fast_food_restaurant: EstablishmentType.FAST_FOOD,
-    sushi_restaurant: EstablishmentType.SUSHI_RESTAURANT,
-    grocery_or_supermarket: EstablishmentType.SUPERMARKET,
-    // GROCERY_STORE is no longer offered in the picker, so guessing it would
-    // pre-select a value the form cannot render. Fall through to OTHER.
-    grocery_store: EstablishmentType.OTHER,
-    supermarket: EstablishmentType.SUPERMARKET,
-    butcher_shop: EstablishmentType.BUTCHER_SHOP,
-    liquor_store: EstablishmentType.BEVERAGE_SHOP,
-    pet_store: EstablishmentType.PET_STORE,
-    florist: EstablishmentType.FLOWER_PLANT,
-    flower_shop: EstablishmentType.FLOWER_PLANT,
-    lodging: EstablishmentType.HOTEL,
-    hotel: EstablishmentType.HOTEL,
-  };
-  for (const t of googleTypes) {
-    const mapped = map[t];
-    if (mapped) return mapped;
-  }
-  return EstablishmentType.OTHER;
-}
-
-const ESTABLISHMENT_TYPE_OPTIONS: {
-  value: EstablishmentType;
-  labelKey: string;
-  Icon: React.FC<{ className?: string }>;
-}[] = [
-  { value: EstablishmentType.RESTAURANT, labelKey: 'typeRestaurant', Icon: Utensils },
-  { value: EstablishmentType.BAKERY, labelKey: 'typeBakery', Icon: Wheat },
-  { value: EstablishmentType.PASTRY_SHOP, labelKey: 'typePastryShop', Icon: Cookie },
-  { value: EstablishmentType.CAFE, labelKey: 'typeCafe', Icon: Coffee },
-  { value: EstablishmentType.FAST_FOOD, labelKey: 'typeFastFood', Icon: Zap },
-  { value: EstablishmentType.BUFFET_RESTAURANT, labelKey: 'typeBuffet', Icon: UtensilsCrossed },
-  { value: EstablishmentType.SUSHI_RESTAURANT, labelKey: 'typeSushi', Icon: Fish },
-  { value: EstablishmentType.TAKEAWAY, labelKey: 'typeTakeaway', Icon: ShoppingBag },
-  { value: EstablishmentType.SUPERMARKET, labelKey: 'typeSupermarket', Icon: Store },
-  { value: EstablishmentType.WHOLESALER, labelKey: 'typeWholesaler', Icon: Warehouse },
-  { value: EstablishmentType.FRUIT_VEGETABLES, labelKey: 'typeFruitVeg', Icon: Apple },
-  { value: EstablishmentType.BUTCHER_SHOP, labelKey: 'typeButcher', Icon: Scissors },
-  { value: EstablishmentType.BEVERAGE_SHOP, labelKey: 'typeBeverage', Icon: GlassWater },
-  { value: EstablishmentType.PET_STORE, labelKey: 'typePetStore', Icon: PawPrint },
-  { value: EstablishmentType.FLOWER_PLANT, labelKey: 'typeFlowerPlant', Icon: Flower2 },
-  { value: EstablishmentType.HOTEL, labelKey: 'typeHotel', Icon: Building2 },
-  { value: EstablishmentType.OTHER, labelKey: 'typeOther', Icon: Package },
-];
-
 /** Field constraints — mirrored from backend RegisterDto */
 const FIELD_LIMITS = {
-  NAME_MIN: 2,
-  NAME_MAX: 50,
   EMAIL_MIN: 5,
   EMAIL_MAX: 255,
-  PHONE_MAX: 15,
 } as const;
 
+const ACCOUNT_ERROR_ID = 'signup-account-error';
+const SUBMIT_ERROR_ID = 'signup-submit-error';
+const BUSINESS_ERROR_ID = 'signup-business-error';
+
 interface FormData {
-  // Step 1 - Business
+  // Business
   businessName: string;
   googlePlaceId: string;
   latitude: number;
@@ -138,13 +81,11 @@ interface FormData {
   formattedAddress: string;
   addressComponents: PlaceDetails['addressComponents'] | null;
   types: string[];
-  // Step 2 - Type
+  // Type
   establishmentType: EstablishmentType | null;
-  // Step 3 - Email
+  // Email path
   email: string;
-  // Step 4 - Credentials
   password: string;
-  phone: string;
 }
 
 const INITIAL_FORM_DATA: FormData = {
@@ -158,57 +99,102 @@ const INITIAL_FORM_DATA: FormData = {
   establishmentType: null,
   email: '',
   password: '',
-  phone: '',
 };
+
+/**
+ * The business, in the shape both sign-up routes take. Left to inference: the
+ * hand-written `RegisterRequest` and the generated `BusinessInfoDto` spell the
+ * type as an enum and as a string union, and this one value fits both.
+ */
+function businessInfoOf(formData: FormData) {
+  return {
+    name: formData.businessName,
+    googlePlaceId: formData.googlePlaceId,
+    latitude: formData.latitude,
+    longitude: formData.longitude,
+    formattedAddress: formData.formattedAddress,
+    ...(formData.addressComponents ? { addressComponents: formData.addressComponents } : {}),
+    ...(formData.types.length > 0 ? { types: formData.types } : {}),
+    ...(formData.establishmentType ? { establishmentType: formData.establishmentType } : {}),
+  };
+}
 
 function MerchantSignupInner() {
   const t = useTranslations('merchantSignup');
+  const locale = useLocale();
   const { register } = useAuth();
   // FEATURE_NEW_SIGNUPS: the API refuses a closed sign-up either way; this
-  // only stops asking for four steps of details that cannot be used.
+  // only stops asking for details that cannot be used.
   const signupsOpen = useSignupsOpen();
+  const googleSignupOpen = useGoogleSignupOpen();
+  const googleOffered = googleSignupOpen && isGoogleSignInConfigured();
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const referralCode = searchParams.get('ref');
 
+  /** `null` until the merchant chooses; the choice follows the switches until then. */
+  const [chosenPath, setChosenPath] = useState<SignupPath | null>(null);
+  const path: SignupPath | null = chosenPath ?? (googleOffered ? null : 'email');
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
   const [selectedBusiness, setSelectedBusiness] = useState<PlaceDetails | null>(null);
+  /** The eight national digits the merchant typed; `null` until they type, while the listing's number is used. */
+  const [typedPhone, setTypedPhone] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState('');
-  const [isResending, setIsResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
   const [submitError, setSubmitError] = useState('');
+  const [accountError, setAccountError] = useState('');
+  const [businessError, setBusinessError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [phoneError, setPhoneError] = useState('');
-  const [resendFeedback, setResendFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
-  const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
-  const typeDropdownRef = useRef<HTMLDivElement>(null);
+  /** Google cannot finish this sign-up; the email path, with the same business, can. */
+  const [offerEmailPath, setOfferEmailPath] = useState(false);
+  /**
+   * The Google ID token, held only until it is sent: never stored. A fresh
+   * one is asked for when the API says this one is spent or expired.
+   */
+  const idTokenRef = useRef<string | null>(null);
+  const [needsGoogleAgain, setNeedsGoogleAgain] = useState(false);
 
+  const placePhone = usePlacePhone(formData.googlePlaceId);
+
+  // The listing's number until the merchant types their own; another
+  // business replaces it, and it is empty while that listing is read.
+  const phone = typedPhone ?? (placePhone.loading ? '' : (placePhone.digits ?? ''));
+
+  /*
+   * A Google success keeps the form submitting until the page unloads. If Back
+   * then restores this page from the back/forward cache, it starts idle again.
+   */
   useEffect(() => {
-    if (!typeDropdownOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (typeDropdownRef.current && !typeDropdownRef.current.contains(e.target as Node)) {
-        setTypeDropdownOpen(false);
-      }
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsSubmitting(false);
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [typeDropdownOpen]);
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   // ── Field updater ──
   const updateField = useCallback(<K extends keyof FormData>(key: K, value: FormData[K]) => {
     setFormData(prev => ({ ...prev, [key]: value }));
   }, []);
 
-  // ── Step 1: Business selection ──
+  const handlePhoneChange = useCallback((digits: string) => {
+    setPhoneError('');
+    setTypedPhone(digits);
+  }, []);
+
+  const handleTypeChange = useCallback(
+    (value: EstablishmentType) => updateField('establishmentType', value),
+    [updateField],
+  );
+
+  // ── Business selection ──
   const handleBusinessSelect = useCallback((details: PlaceDetails) => {
     setSelectedBusiness(details);
+    setBusinessError('');
     const googleTypes = details.types ?? [];
     setFormData(prev => ({
       ...prev,
@@ -226,6 +212,7 @@ function MerchantSignupInner() {
 
   const handleBusinessClear = useCallback(() => {
     setSelectedBusiness(null);
+    setBusinessError('');
     setFormData(prev => ({
       ...prev,
       businessName: '',
@@ -244,179 +231,247 @@ function MerchantSignupInner() {
     formData.email.length >= FIELD_LIMITS.EMAIL_MIN &&
     formData.email.length <= FIELD_LIMITS.EMAIL_MAX &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email);
-  const isStep1Valid = !!formData.googlePlaceId;
-  const isStep2Valid = !!formData.establishmentType;
-  const isStep3Valid = isEmailValid;
+  const isPhoneValid = isTunisianNationalNumber(phone);
+  const isBusinessValid = !!formData.googlePlaceId;
+  const isTypeValid = !!formData.establishmentType;
   // The full server rule (length and character classes), not length alone:
   // a 12-letter password passed here and was rejected on submit.
-  const isStep4Valid = meetsPasswordPolicy(formData.password);
+  const isCredentialsValid = meetsPasswordPolicy(formData.password) && isPhoneValid;
+  const isGoogleFinishValid = isTypeValid && isPhoneValid && !placePhone.loading;
 
   // ── Navigation ──
-  const handleNext = useCallback(() => {
+  const clearErrors = useCallback(() => {
+    setSubmitError('');
+    setAccountError('');
     setEmailError('');
     setPhoneError('');
-    setStep(s => Math.min(s + 1, TOTAL_STEPS));
+    setOfferEmailPath(false);
   }, []);
+
+  const handleNext = useCallback(() => {
+    clearErrors();
+    setStep(s => s + 1);
+  }, [clearErrors]);
 
   const handleBack = useCallback(() => {
-    setStep(s => Math.max(s - 1, 1));
+    clearErrors();
+    if (step > 1) {
+      setStep(s => s - 1);
+    } else if (chosenPath !== null && googleOffered) {
+      // Back to the choice: a later Google sign-in asks for a new credential.
+      idTokenRef.current = null;
+      setNeedsGoogleAgain(false);
+      setChosenPath(null);
+    } else {
+      router.back();
+    }
+  }, [chosenPath, clearErrors, googleOffered, router, step]);
+
+  const choosePath = useCallback((next: SignupPath) => {
+    setChosenPath(next);
+    setStep(1);
   }, []);
 
-  // ── Submit ──
-  const handleSubmit = useCallback(async () => {
+  const handleGoogleIdentity = useCallback(
+    (idToken: string) => {
+      idTokenRef.current = idToken;
+      choosePath('google');
+    },
+    [choosePath],
+  );
+
+  const handleUseEmail = useCallback(() => choosePath('email'), [choosePath]);
+
+  /** From a Google refusal to the email path, keeping the business, type and phone. */
+  const switchToEmailPath = useCallback(() => {
+    idTokenRef.current = null;
+    clearErrors();
+    setNeedsGoogleAgain(false);
+    setChosenPath('email');
+    setStep(3);
+  }, [clearErrors]);
+
+  // ── Refusals ──
+  const showFailure = useCallback(
+    (failure: SignupFailure, via: SignupPath) => {
+      const fallback = t('errorGeneric');
+      switch (failure.kind) {
+        case 'phone':
+          setPhoneError(failure.message ?? fallback);
+          return;
+        case 'business':
+          setBusinessError(failure.message ?? t('placeAlreadyRegistered'));
+          setStep(1);
+          return;
+        case 'reauth':
+          idTokenRef.current = null;
+          setNeedsGoogleAgain(true);
+          setSubmitError(t('googleExpired'));
+          return;
+        case 'account':
+          if (via === 'email') {
+            setEmailError(t('emailAlreadyInUse'));
+            setStep(3);
+          } else {
+            // Refused after the token was checked, so its nonce is spent: the
+            // way on is to log in, or to try again with another Google account.
+            idTokenRef.current = null;
+            setNeedsGoogleAgain(true);
+            setAccountError(failure.message ?? fallback);
+          }
+          return;
+        case 'use-email':
+          if (failure.switchesChanged) {
+            void queryClient.invalidateQueries({ queryKey: FEATURE_FLAGS_QUERY_KEY });
+          }
+          setSubmitError(failure.message ?? fallback);
+          setOfferEmailPath(true);
+          return;
+        case 'paused':
+          // Switched off since the page loaded: read the switch again, and the
+          // paused message replaces the form.
+          void queryClient.invalidateQueries({ queryKey: FEATURE_FLAGS_QUERY_KEY });
+          setSubmitError(failure.message ?? fallback);
+          return;
+        case 'other':
+          // Nothing says whether the nonce was spent before the failure, so
+          // Google is asked again rather than resending a credential that may
+          // be refused.
+          if (via === 'google') {
+            idTokenRef.current = null;
+            setNeedsGoogleAgain(true);
+          }
+          setSubmitError(failure.message ?? fallback);
+          return;
+      }
+    },
+    [queryClient, t],
+  );
+
+  // ── Submit: email ──
+  const handleEmailSubmit = useCallback(async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
-    setSubmitError('');
+    clearErrors();
 
     try {
       const payload: RegisterRequest = {
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
-        ...(formData.phone.trim() ? { phoneNumber: `+216${formData.phone.trim()}` } : {}),
+        phoneNumber: toE164(phone),
         ...(referralCode ? { referralCode } : {}),
         role: UserRole.MERCHANT,
-        businessInfo: {
-          name: formData.businessName,
-          googlePlaceId: formData.googlePlaceId,
-          latitude: formData.latitude,
-          longitude: formData.longitude,
-          formattedAddress: formData.formattedAddress,
-          ...(formData.addressComponents ? { addressComponents: formData.addressComponents } : {}),
-          ...(formData.types.length > 0 ? { types: formData.types } : {}),
-          ...(formData.establishmentType ? { establishmentType: formData.establishmentType } : {}),
-        },
+        businessInfo: businessInfoOf(formData),
       };
 
       await register(payload);
       setRegisteredEmail(payload.email);
     } catch (error: unknown) {
-      // The backend answers in the page's language with a stable code. Route
-      // by the code; it used to search the English text for "phone", which
-      // never matched in French or Arabic.
-      const info = readApiError(
-        (error as { response?: { data?: unknown } } | null)?.response?.data,
-      );
-      if (info.code === 'SIGNUPS_PAUSED') {
-        // Switched off since the page loaded: read the switch again, and the
-        // paused message replaces the form.
-        void queryClient.invalidateQueries({ queryKey: FEATURE_FLAGS_QUERY_KEY });
-        setSubmitError(info.message ?? t('errorGeneric'));
-      } else if (info.code === 'PHONE_ALREADY_REGISTERED') {
-        setPhoneError(info.message ?? t('errorGeneric'));
-      } else if (info.code === 'EMAIL_ALREADY_REGISTERED' || info.code === 'USER_ALREADY_EXISTS') {
-        setEmailError(t('emailAlreadyInUse'));
-        setStep(3);
-      } else {
-        setSubmitError(info.message ?? t('errorGeneric'));
-      }
+      showFailure(signupFailure(error), 'email');
     } finally {
       setIsSubmitting(false);
     }
-  }, [formData, isSubmitting, queryClient, referralCode, register, t]);
+  }, [clearErrors, formData, isSubmitting, phone, referralCode, register, showFailure]);
 
-  // ── Resend cooldown timer ──
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setInterval(() => {
-      setCooldown(prev => prev - 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [cooldown]);
-
-  const handleResend = useCallback(async () => {
-    if (cooldown > 0 || isResending || !registeredEmail) return;
-    setIsResending(true);
-    setResendFeedback(null);
-    try {
-      await authService.resendVerification(registeredEmail);
-      setResendFeedback({ type: 'success', text: t('resendSuccess') });
-      setCooldown(RESEND_COOLDOWN_SECONDS);
-    } catch {
-      setResendFeedback({ type: 'error', text: t('errorGeneric') });
-    } finally {
-      setIsResending(false);
-    }
-  }, [cooldown, isResending, registeredEmail, t]);
-
-  // ── Sign-ups paused (FEATURE_NEW_SIGNUPS off): replaces the form ──
-  const renderSignupsPaused = () => (
-    <div className='flex flex-col items-center text-center space-y-xl' data-testid='signups-paused'>
-      <div className='flex h-20 w-20 items-center justify-center rounded-full bg-muted'>
-        <CircleAlert className='h-10 w-10 text-muted-foreground' aria-hidden='true' />
-      </div>
-      <div className='space-y-sm'>
-        <h2
-          className='text-xl font-bold text-foreground sm:text-2xl lg:text-3xl'
-          style={{ fontFamily: 'var(--font-serif)' }}
-        >
-          {t('signupsPausedTitle')}
-        </h2>
-        <p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>
-          {t('signupsPausedDescription')}
-        </p>
-      </div>
-      <p className='text-center text-sm text-muted-foreground sm:text-base'>
-        {t('hasAccount')}{' '}
-        <Link href='/login' className='font-medium text-primary hover:text-primary/80'>
-          {t('loginLink')}
-        </Link>
-      </p>
-    </div>
+  // ── Submit: Google ──
+  const submitGoogle = useCallback(
+    async (idToken: string) => {
+      if (isSubmitting) return;
+      setIsSubmitting(true);
+      clearErrors();
+      try {
+        const response = await authService.googleMerchantSignup({
+          idToken,
+          phoneNumber: toE164(phone),
+          businessInfo: businessInfoOf(formData),
+          ...(referralCode ? { referralCode } : {}),
+        });
+        idTokenRef.current = null;
+        // A new or never-signed-in account cannot have two-step verification on,
+        // so a challenge here is not expected; it is still no session, and
+        // fails as an unknown error instead of navigating.
+        if (mfaChallengeOf(response.data.data) !== null) {
+          throw new Error('Two-step challenge on a new account');
+        }
+        // Other tabs share the new cookies: they check the session again.
+        announceSession({ type: 'started' });
+        // Hard navigation: the session cookies are committed before the next
+        // request reaches the middleware. Still submitting until the page
+        // unloads, so a second click cannot send it again.
+        window.location.href = signedInDestination(response.data.data.user.role, locale);
+      } catch (error: unknown) {
+        setIsSubmitting(false);
+        showFailure(signupFailure(error), 'google');
+      }
+    },
+    [clearErrors, formData, isSubmitting, locale, phone, referralCode, showFailure],
   );
 
-  // ── "Check Your Inbox" UI (replaces form after successful registration) ──
-  const renderCheckInbox = () => (
-    <div className='flex flex-col items-center text-center space-y-xl'>
-      <div className='flex h-20 w-20 items-center justify-center rounded-full bg-green-100'>
-        <MailCheck className='h-10 w-10 text-green-600' />
-      </div>
-      <div className='space-y-sm'>
-        <h2
-          className='text-xl font-bold text-black sm:text-2xl lg:text-3xl'
-          style={{ fontFamily: 'var(--font-serif)' }}
+  const handleGoogleSubmit = useCallback(() => {
+    const idToken = idTokenRef.current;
+    if (idToken) void submitGoogle(idToken);
+  }, [submitGoogle]);
+
+  /** A fresh credential after the first one was spent or expired: send the form with it. */
+  const handleGoogleAgain = useCallback(
+    (idToken: string) => {
+      idTokenRef.current = idToken;
+      setNeedsGoogleAgain(false);
+      void submitGoogle(idToken);
+    },
+    [submitGoogle],
+  );
+
+  // ── Pieces ──
+  const errorBox = (id: string, message: string) => (
+    <AuthFormError id={id} message={message}>
+      {offerEmailPath && (
+        <button
+          type='button'
+          onClick={switchToEmailPath}
+          className='font-medium underline underline-offset-2 hover:opacity-80'
         >
-          {t('checkInboxTitle')}
-        </h2>
-        <p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>
-          {t('checkInboxDescription', { email: registeredEmail })}
-        </p>
-      </div>
-      <p className='text-xs text-muted-foreground sm:text-sm'>{t('checkSpamHint')}</p>
+          {t('useEmailInstead')}
+        </button>
+      )}
+    </AuthFormError>
+  );
+
+  const backAndNext = (onNext: () => void, disabled: boolean) => (
+    <div className='flex gap-md'>
       <Button
         variant='outline'
-        className='w-full h-11 rounded-xl text-sm font-semibold sm:h-12'
-        onClick={handleResend}
-        disabled={isResending || cooldown > 0}
+        className='h-11 flex-1 rounded-xl text-sm font-semibold sm:h-12'
+        onClick={handleBack}
       >
-        {isResending && <LoaderCircle className='me-sm h-4 w-4 animate-spin' />}
-        {cooldown > 0 ? t('resendCooldown', { seconds: cooldown }) : t('resendEmail')}
+        <ArrowLeft className='me-sm h-4 w-4 rtl:rotate-180' aria-hidden='true' />
+        {t('back')}
       </Button>
-      {resendFeedback && (
-        <div
-          className={`flex w-full items-center gap-sm rounded-lg border px-md py-2.5 text-sm ${
-            resendFeedback.type === 'success'
-              ? 'border-green-200 bg-green-50 text-green-700'
-              : 'border-destructive/30 bg-destructive/5 text-destructive'
-          }`}
-        >
-          {resendFeedback.type === 'success' ? (
-            <CircleCheck className='h-4 w-4 shrink-0' />
-          ) : (
-            <CircleAlert className='h-4 w-4 shrink-0' />
-          )}
-          <span>{resendFeedback.text}</span>
-        </div>
-      )}
-      <Link href='/login' className='text-sm font-medium text-primary hover:text-primary/80'>
-        {t('loginLink')}
-      </Link>
+      <Button
+        className='h-11 flex-[2] rounded-xl text-sm font-semibold sm:h-12'
+        disabled={disabled}
+        onClick={onNext}
+      >
+        {t('next')}
+      </Button>
     </div>
   );
 
-  // ── Step indicator ──
-  const renderStepIndicator = () => (
-    <div className='flex items-center gap-sm'>
-      {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+  const stepTitle = (title: string, description: string) => (
+    <div>
+      <h2
+        className='text-xl font-bold text-foreground sm:text-2xl lg:text-3xl'
+        style={{ fontFamily: 'var(--font-serif)' }}
+      >
+        {title}
+      </h2>
+      <p className='mt-xs text-sm text-muted-foreground sm:text-base'>{description}</p>
+    </div>
+  );
+
+  const renderStepIndicator = (total: number) => (
+    <div className='flex items-center gap-sm' aria-hidden='true'>
+      {Array.from({ length: total }).map((_, i) => (
         <div
           key={i}
           className={`h-1.5 flex-1 rounded-full transition-colors ${
@@ -427,381 +482,248 @@ function MerchantSignupInner() {
     </div>
   );
 
-  // ── Step content ──
-  const renderStep = () => {
-    switch (step) {
-      case 1:
-        return (
-          <div className='space-y-lg sm:space-y-xl'>
-            <div>
-              <h2
-                className='flex items-center gap-sm text-xl font-bold text-black sm:text-2xl lg:text-3xl'
-                style={{ fontFamily: 'var(--font-serif)' }}
-              >
-                {t('step1Title')}
-                <Image
-                  src='/icons/Blue Bold Modern How to Get Verified Instagram Post.svg'
-                  alt='Verified'
-                  width={22}
-                  height={22}
-                  className='h-3 w-3 shrink-0 sm:h-4 sm:w-4'
-                />
-              </h2>
-              <p className='mt-xs text-sm text-muted-foreground sm:text-base'>
-                {t('step1Description')}
-              </p>
-            </div>
+  const renderBusinessStep = () => (
+    <div className='space-y-lg sm:space-y-xl'>
+      <div>
+        <h2
+          className='flex items-center gap-sm text-xl font-bold text-foreground sm:text-2xl lg:text-3xl'
+          style={{ fontFamily: 'var(--font-serif)' }}
+        >
+          {t('step1Title')}
+          <Image
+            src='/icons/Blue Bold Modern How to Get Verified Instagram Post.svg'
+            alt=''
+            width={22}
+            height={22}
+            className='h-3 w-3 shrink-0 sm:h-4 sm:w-4'
+          />
+        </h2>
+        <p className='mt-xs text-sm text-muted-foreground sm:text-base'>{t('step1Description')}</p>
+      </div>
 
-            <BusinessSearchAutocomplete
-              onSelect={handleBusinessSelect}
-              onClear={handleBusinessClear}
-              selectedBusiness={selectedBusiness}
-            />
+      <BusinessSearchAutocomplete
+        onSelect={handleBusinessSelect}
+        onClear={handleBusinessClear}
+        selectedBusiness={selectedBusiness}
+      />
 
-            {/* Terms */}
-            <p className='text-xs leading-relaxed text-muted-foreground sm:text-sm'>
-              {t('termsPrefix')}{' '}
-              <Link
-                href='/privacy'
-                className='text-primary underline underline-offset-2 hover:text-primary/80'
-              >
-                {t('privacyPolicy')}
-              </Link>{' '}
-              {t('termsAnd')}{' '}
-              <Link
-                href='/terms'
-                className='text-primary underline underline-offset-2 hover:text-primary/80'
-              >
-                {t('termsConditions')}
+      {businessError && <AuthFormError id={BUSINESS_ERROR_ID} message={businessError} />}
+
+      {/* Terms */}
+      <p className='text-xs leading-relaxed text-muted-foreground sm:text-sm'>
+        {t('termsPrefix')}{' '}
+        <Link
+          href='/privacy'
+          className='text-primary underline underline-offset-2 hover:text-primary/80'
+        >
+          {t('privacyPolicy')}
+        </Link>{' '}
+        {t('termsAnd')}{' '}
+        <Link
+          href='/terms'
+          className='text-primary underline underline-offset-2 hover:text-primary/80'
+        >
+          {t('termsConditions')}
+        </Link>
+        .
+      </p>
+
+      <Button
+        className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
+        disabled={!isBusinessValid || businessError !== ''}
+        onClick={handleNext}
+      >
+        {t('next')}
+      </Button>
+    </div>
+  );
+
+  const renderTypeStep = (finishWithGoogle: boolean) => (
+    <div className='space-y-xl sm:space-y-2xl'>
+      {stepTitle(t('step2TypeTitle'), t('step2TypeDescription'))}
+
+      <div className='space-y-lg'>
+        <p className='text-sm font-semibold text-foreground'>{t('businessDetailsLabel')}</p>
+        <EstablishmentTypeSelect value={formData.establishmentType} onChange={handleTypeChange} />
+        {finishWithGoogle && (
+          <PhoneField
+            value={phone}
+            onChange={handlePhoneChange}
+            listingDigits={placePhone.digits}
+            loading={placePhone.loading}
+            error={phoneError}
+          />
+        )}
+      </div>
+
+      {!finishWithGoogle ? (
+        backAndNext(handleNext, !isTypeValid)
+      ) : (
+        <>
+          {accountError && (
+            <AuthFormError id={ACCOUNT_ERROR_ID} message={accountError}>
+              <Link href='/login' className='font-medium underline underline-offset-2'>
+                {t('loginLink')}
               </Link>
-              .
-            </p>
+            </AuthFormError>
+          )}
+          {submitError && errorBox(SUBMIT_ERROR_ID, submitError)}
 
-            <Button
-              className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
-              disabled={!isStep1Valid}
-              onClick={handleNext}
-            >
-              {t('next')}
-            </Button>
-          </div>
-        );
-
-      case 2: {
-        const selectedTypeOption = ESTABLISHMENT_TYPE_OPTIONS.find(
-          o => o.value === formData.establishmentType,
-        );
-        return (
-          <div className='space-y-xl sm:space-y-2xl'>
-            <div>
-              <h2
-                className='text-xl font-bold text-black sm:text-2xl lg:text-3xl'
-                style={{ fontFamily: 'var(--font-serif)' }}
-              >
-                {t('step2TypeTitle')}
-              </h2>
-              <p className='mt-xs text-sm text-muted-foreground sm:text-base'>
-                {t('step2TypeDescription')}
-              </p>
-            </div>
-
-            <div className='space-y-lg'>
-              <p className='text-sm font-semibold text-foreground'>{t('businessDetailsLabel')}</p>
-
-              <div className='space-y-1.5'>
-                <Label htmlFor='businessType'>{t('storeTypeLabel')}</Label>
-
-                <div className='relative' ref={typeDropdownRef}>
-                  {/* Select trigger */}
-                  <button
-                    id='businessType'
-                    type='button'
-                    onClick={() => setTypeDropdownOpen(v => !v)}
-                    className={`flex h-12 w-full items-center justify-between rounded-xl border bg-background px-lg text-sm transition-colors hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
-                      typeDropdownOpen ? 'border-primary ring-2 ring-primary/20' : 'border-input'
-                    }`}
-                  >
-                    {selectedTypeOption ? (
-                      <span className='flex items-center gap-2.5 text-foreground'>
-                        <selectedTypeOption.Icon className='h-4 w-4 shrink-0 text-muted-foreground' />
-                        {t(selectedTypeOption.labelKey)}
-                      </span>
-                    ) : (
-                      <span className='text-muted-foreground'>{t('selectTypePlaceholder')}</span>
-                    )}
-                    <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
-                        typeDropdownOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-
-                  {/* Dropdown list */}
-                  {typeDropdownOpen && (
-                    <div className='absolute z-50 mt-1.5 max-h-60 w-full overflow-y-auto rounded-xl border border-border bg-background shadow-lg'>
-                      {ESTABLISHMENT_TYPE_OPTIONS.map(({ value, labelKey, Icon }) => {
-                        const isSelected = formData.establishmentType === value;
-                        return (
-                          <button
-                            key={value}
-                            type='button'
-                            onClick={() => {
-                              updateField('establishmentType', value);
-                              setTypeDropdownOpen(false);
-                            }}
-                            className={`flex w-full items-center gap-md px-lg py-md text-sm transition-colors hover:bg-muted/50 ${
-                              isSelected
-                                ? 'bg-primary/5 font-medium text-primary'
-                                : 'text-foreground'
-                            }`}
-                          >
-                            <Icon className='h-4 w-4 shrink-0 text-muted-foreground' />
-                            <span>{t(labelKey)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className='flex gap-md pt-xs'>
-              <Button
-                variant='outline'
-                className='h-12 rounded-xl px-lg text-sm font-semibold'
-                onClick={handleBack}
-              >
-                <ArrowLeft className='h-4 w-4' />
-              </Button>
-              <Button
-                className='h-12 flex-1 rounded-xl text-sm font-semibold'
-                disabled={!isStep2Valid}
-                onClick={handleNext}
-              >
-                {t('next')}
-              </Button>
-            </div>
-          </div>
-        );
-      }
-
-      case 3:
-        return (
-          <div className='space-y-lg sm:space-y-xl'>
-            <div>
-              <h2
-                className='text-xl font-bold text-black sm:text-2xl lg:text-3xl'
-                style={{ fontFamily: 'var(--font-serif)' }}
-              >
-                {t('step2Title')}
-              </h2>
-              <p className='mt-xs text-sm text-muted-foreground sm:text-base'>
-                {t('step2Description')}
-              </p>
-            </div>
-
-            <div className='space-y-sm'>
-              <Label htmlFor='email'>{t('emailLabel')}</Label>
-              <div className='relative'>
-                <Mail className='absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground' />
-                <Input
-                  id='email'
-                  type='email'
-                  placeholder={t('emailPlaceholder')}
-                  className={`h-11 rounded-xl border-input bg-secondary/50 pl-6xl text-sm sm:h-12 ${emailError ? 'border-destructive' : ''}`}
-                  value={formData.email}
-                  onChange={e => {
-                    setEmailError('');
-                    updateField('email', sanitizeInput(e.target.value));
-                  }}
-                  maxLength={FIELD_LIMITS.EMAIL_MAX}
-                  autoComplete='email'
-                />
-              </div>
-              {emailError && (
-                <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
-                  <CircleAlert className='h-4 w-4 shrink-0' />
-                  <span>{emailError}</span>
-                </div>
-              )}
-            </div>
-
+          {needsGoogleAgain ? (
+            // Mounted only while a credential is needed, so each time asks for a new nonce.
+            <LazyGoogleSignInButton onCredential={handleGoogleAgain} />
+          ) : (
             <div className='flex gap-md'>
               <Button
                 variant='outline'
                 className='h-11 flex-1 rounded-xl text-sm font-semibold sm:h-12'
                 onClick={handleBack}
+                disabled={isSubmitting}
               >
-                <ArrowLeft className='me-sm h-4 w-4' />
+                <ArrowLeft className='me-sm h-4 w-4 rtl:rotate-180' aria-hidden='true' />
                 {t('back')}
               </Button>
               <Button
                 className='h-11 flex-[2] rounded-xl text-sm font-semibold sm:h-12'
-                disabled={!isStep3Valid}
-                onClick={handleNext}
+                disabled={!isGoogleFinishValid || isSubmitting || accountError !== ''}
+                onClick={handleGoogleSubmit}
               >
-                {t('next')}
-              </Button>
-            </div>
-          </div>
-        );
-
-      case 4:
-        return (
-          <div className='space-y-lg sm:space-y-xl'>
-            <div>
-              <h2
-                className='text-xl font-bold text-black sm:text-2xl lg:text-3xl'
-                style={{ fontFamily: 'var(--font-serif)' }}
-              >
-                {t('step3Title')}
-              </h2>
-              <p className='mt-xs text-sm text-muted-foreground sm:text-base'>
-                {t('step3Description')}
-              </p>
-            </div>
-
-            <div className='space-y-sm'>
-              <Label htmlFor='phone'>{t('phoneLabel')}</Label>
-              <div
-                className={`flex h-11 overflow-hidden rounded-xl border bg-secondary/50 sm:h-12 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ${phoneError ? 'border-destructive' : 'border-input'}`}
-              >
-                <span className='flex items-center border-e border-input bg-muted px-md text-sm font-medium text-muted-foreground select-none'>
-                  +216
-                </span>
-                <input
-                  id='phone'
-                  type='tel'
-                  inputMode='numeric'
-                  placeholder='XX XXX XXX'
-                  className='flex-1 bg-transparent px-md text-sm outline-none'
-                  value={formData.phone}
-                  onChange={e => {
-                    const digits = e.target.value.replace(/\D/g, '');
-                    setPhoneError('');
-                    updateField('phone', digits);
-                  }}
-                  maxLength={8}
-                  autoComplete='tel-national'
-                />
-              </div>
-              {phoneError && (
-                <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
-                  <CircleAlert className='h-4 w-4 shrink-0' />
-                  <span>{phoneError}</span>
-                </div>
-              )}
-            </div>
-
-            <div className='space-y-sm'>
-              <Label htmlFor='password'>{t('passwordLabel')}</Label>
-              <div className='relative'>
-                <Lock className='absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none' />
-                <Input
-                  id='password'
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder={t('passwordPlaceholder', { min: PASSWORD_MIN_LENGTH })}
-                  className='h-11 rounded-xl border-input bg-secondary/50 ps-3xl pe-6xl text-sm sm:h-12'
-                  value={formData.password}
-                  onChange={e => updateField('password', e.target.value)}
-                  maxLength={PASSWORD_MAX_LENGTH}
-                  autoComplete='new-password'
-                />
-                <PasswordVisibilityToggle
-                  shown={showPassword}
-                  onToggle={() => setShowPassword(v => !v)}
-                  controls='password'
-                />
-              </div>
-              <PasswordStrengthIndicator password={formData.password} />
-            </div>
-
-            {submitError && (
-              <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
-                <CircleAlert className='h-4 w-4 shrink-0' />
-                <span>{submitError}</span>
-              </div>
-            )}
-
-            <div className='flex gap-md'>
-              <Button
-                variant='outline'
-                className='h-11 flex-1 rounded-xl text-sm font-semibold sm:h-12'
-                onClick={handleBack}
-              >
-                <ArrowLeft className='me-sm h-4 w-4' />
-                {t('back')}
-              </Button>
-              <Button
-                className='h-11 flex-[2] rounded-xl text-sm font-semibold sm:h-12'
-                disabled={!isStep4Valid || isSubmitting}
-                onClick={handleSubmit}
-              >
+                {isSubmitting && (
+                  <LoaderCircle className='me-sm h-4 w-4 animate-spin' aria-hidden='true' />
+                )}
                 {isSubmitting ? t('submitting') : t('createAccount')}
               </Button>
             </div>
-          </div>
-        );
+          )}
+        </>
+      )}
+    </div>
+  );
 
-      default:
-        return null;
-    }
+  const renderEmailStep = () => (
+    <div className='space-y-lg sm:space-y-xl'>
+      {stepTitle(t('step2Title'), t('step2Description'))}
+
+      <div className='space-y-sm'>
+        <Label htmlFor='email'>{t('emailLabel')}</Label>
+        <div className='relative'>
+          <Mail className='pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground' />
+          <Input
+            id='email'
+            type='email'
+            placeholder={t('emailPlaceholder')}
+            className={`h-11 rounded-xl border-input bg-secondary/50 ps-3xl text-sm sm:h-12 ${emailError ? 'border-destructive' : ''}`}
+            value={formData.email}
+            onChange={e => {
+              setEmailError('');
+              updateField('email', sanitizeInput(e.target.value));
+            }}
+            maxLength={FIELD_LIMITS.EMAIL_MAX}
+            autoComplete='email'
+          />
+        </div>
+        {emailError && (
+          <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
+            <CircleAlert className='h-4 w-4 shrink-0' />
+            <span>{emailError}</span>
+          </div>
+        )}
+      </div>
+
+      {backAndNext(handleNext, !isEmailValid)}
+    </div>
+  );
+
+  const renderCredentialsStep = () => (
+    <div className='space-y-lg sm:space-y-xl'>
+      {stepTitle(t('step3Title'), t('step3Description'))}
+
+      <PhoneField
+        value={phone}
+        onChange={handlePhoneChange}
+        listingDigits={placePhone.digits}
+        loading={placePhone.loading}
+        error={phoneError}
+      />
+
+      <div className='space-y-sm'>
+        <Label htmlFor='password'>{t('passwordLabel')}</Label>
+        <div className='relative'>
+          <Lock className='absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none' />
+          <Input
+            id='password'
+            type={showPassword ? 'text' : 'password'}
+            placeholder={t('passwordPlaceholder', { min: PASSWORD_MIN_LENGTH })}
+            className='h-11 rounded-xl border-input bg-secondary/50 ps-3xl pe-6xl text-sm sm:h-12'
+            value={formData.password}
+            onChange={e => updateField('password', e.target.value)}
+            maxLength={PASSWORD_MAX_LENGTH}
+            autoComplete='new-password'
+          />
+          <PasswordVisibilityToggle
+            shown={showPassword}
+            onToggle={() => setShowPassword(v => !v)}
+            controls='password'
+          />
+        </div>
+        <PasswordStrengthIndicator password={formData.password} />
+      </div>
+
+      {submitError && errorBox(SUBMIT_ERROR_ID, submitError)}
+
+      <div className='flex gap-md'>
+        <Button
+          variant='outline'
+          className='h-11 flex-1 rounded-xl text-sm font-semibold sm:h-12'
+          onClick={handleBack}
+        >
+          <ArrowLeft className='me-sm h-4 w-4 rtl:rotate-180' aria-hidden='true' />
+          {t('back')}
+        </Button>
+        <Button
+          className='h-11 flex-[2] rounded-xl text-sm font-semibold sm:h-12'
+          disabled={!isCredentialsValid || isSubmitting}
+          onClick={handleEmailSubmit}
+        >
+          {isSubmitting ? t('submitting') : t('createAccount')}
+        </Button>
+      </div>
+    </div>
+  );
+
+  const renderStep = (current: SignupPath) => {
+    if (step === 1) return renderBusinessStep();
+    if (step === 2) return renderTypeStep(current === 'google');
+    if (step === 3) return renderEmailStep();
+    return renderCredentialsStep();
   };
+
+  const renderForm = () => (
+    <>
+      {/* Back chevron: the previous page from the choice, the choice (or the
+          previous page) from the first step, else the previous step */}
+      <button
+        type='button'
+        onClick={handleBack}
+        className='flex items-center gap-xs text-muted-foreground transition-colors hover:text-foreground'
+        aria-label={t('back')}
+      >
+        <ChevronLeft className='h-5 w-5 rtl:rotate-180' aria-hidden='true' />
+      </button>
+      {path === null ? (
+        <SignupIdentityStep onGoogleCredential={handleGoogleIdentity} onUseEmail={handleUseEmail} />
+      ) : (
+        <>
+          {renderStepIndicator(STEPS[path])}
+          {renderStep(path)}
+        </>
+      )}
+    </>
+  );
 
   return (
     <div className='merchant-signup-theme flex h-[100dvh] flex-col overflow-hidden lg:flex-row'>
-      {/* ================================================================
-          LEFT HERO SECTION (unchanged)
-          ================================================================ */}
-      <div className='relative flex flex-[1.1] flex-col justify-between px-xl py-md sm:py-2xl sm:px-4xl lg:flex-1 lg:p-3xl'>
-        <Image
-          src='/images/hero-bg.jpg'
-          alt=''
-          fill
-          sizes='(max-width: 1024px) 100vw, 55vw'
-          className='object-cover'
-          priority
-          // Under an 85% overlay, as on login: 50 looks the same as 85.
-          quality={50}
-        />
-        <div className='absolute inset-0 bg-[hsl(174,72%,17%)] opacity-85' />
-
-        <div className='relative z-10 flex h-full flex-col justify-between gap-sm sm:gap-xl lg:gap-4xl'>
-          {/* Logo */}
-          <Link href='/' className='flex items-center gap-sm transition-opacity hover:opacity-80'>
-            <Image
-              src='/images/image.svg'
-              alt='Too Fresh To Waste'
-              width={32}
-              height={32}
-              className='brightness-0 invert sm:w-6'
-            />
-            <span className='text-sm font-semibold tracking-wide text-white sm:text-base lg:text-lg'>
-              Too Fresh To Waste
-            </span>
-          </Link>
-
-          {/* Main hero content */}
-          <div className='flex max-w-xl flex-1 flex-col justify-center'>
-            <span className='mb-xs inline-block w-fit rounded-full bg-white/15 px-md py-xs text-xs font-semibold uppercase tracking-[0.2em] text-white/80 sm:mb-lg sm:px-xl sm:py-1.5 sm:text-[10px] sm:tracking-[0.25em]'>
-              {t('heroBadge')}
-            </span>
-            <h1
-              className='mb-xs text-xl font-bold leading-[1.2] text-white sm:mb-sm sm:text-2xl lg:mb-md lg:text-4xl'
-              style={{ fontFamily: 'var(--font-serif)' }}
-            >
-              {t('heroTitle')}
-            </h1>
-            <p className='mb-xs text-xs leading-snug text-white/75 sm:mb-lg sm:text-sm sm:leading-relaxed lg:mb-2xl lg:text-lg'>
-              {t('heroTitleAccent')}
-            </p>
-            <p className='hidden text-white/75 sm:block sm:text-xs lg:text-base'>
-              {t('heroDescription')}
-            </p>
-          </div>
-        </div>
-      </div>
+      <SignupHero />
 
       {/* ================================================================
           RIGHT FORM SECTION — Multi-step
@@ -809,28 +731,12 @@ function MerchantSignupInner() {
       <div className='flex flex-1 flex-col items-center justify-center bg-background px-xl py-2xl sm:p-4xl lg:p-4xl'>
         <div className='w-full max-w-md space-y-lg sm:space-y-2xl lg:space-y-4xl'>
           {registeredEmail ? (
-            /* ── "Check Your Inbox" replaces the form ── */
-            renderCheckInbox()
+            <CheckInbox email={registeredEmail} />
           ) : !signupsOpen ? (
-            renderSignupsPaused()
+            <SignupsPaused />
           ) : (
             <>
-              {/* Back chevron — router.back() on step 1, previous step on steps 2/3 */}
-              <button
-                type='button'
-                onClick={() => (step === 1 ? router.back() : handleBack())}
-                className='flex items-center gap-xs text-muted-foreground transition-colors hover:text-foreground'
-                aria-label='Go back'
-              >
-                <ChevronLeft className='h-5 w-5' />
-              </button>
-
-              {/* Step indicator */}
-              {renderStepIndicator()}
-
-              {/* Step content */}
-              {renderStep()}
-
+              {renderForm()}
               <p className='text-center text-sm text-muted-foreground sm:text-base'>
                 {t('hasAccount')}{' '}
                 <Link href='/login' className='font-medium text-primary hover:text-primary/80'>

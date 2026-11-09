@@ -5,7 +5,6 @@ import { CommonModule } from '../common/common.module';
 
 import { EstablishmentsController } from './establishments.controller';
 import { EstablishmentsService } from './establishments.service';
-import { UserRegistrationListener } from './listeners/user-registration.listener';
 import { Establishment, EstablishmentSchema } from './schemas/establishment.schema';
 
 @Module({
@@ -14,7 +13,7 @@ import { Establishment, EstablishmentSchema } from './schemas/establishment.sche
     MongooseModule.forFeature([{ name: Establishment.name, schema: EstablishmentSchema }]),
   ],
   controllers: [EstablishmentsController],
-  providers: [EstablishmentsService, UserRegistrationListener],
+  providers: [EstablishmentsService],
   exports: [EstablishmentsService, MongooseModule],
 })
 export class EstablishmentsModule {}

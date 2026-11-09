@@ -34,6 +34,7 @@ import type { AddressInfo } from 'net';
 import { UserRole, UserStatus } from '@foodwaste/shared';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
@@ -54,6 +55,9 @@ import { AuthSecurityService } from '../../auth/services/auth-security.service';
 import { CaptchaService } from '../../auth/services/captcha.service';
 import { CsrfService } from '../../auth/services/csrf.service';
 import { GoogleAuthService } from '../../auth/services/google-auth.service';
+import { GoogleNonceService } from '../../auth/services/google-nonce.service';
+import { MerchantAccountService } from '../../auth/services/merchant-account.service';
+import { MfaChallengeService } from '../../auth/services/mfa-challenge.service';
 import { MfaService } from '../../auth/services/mfa.service';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -61,11 +65,17 @@ import { SessionRevocationService } from '../../auth/services/session-revocation
 import { TokenService } from '../../auth/services/token.service';
 import { JwtStrategy } from '../../auth/strategies/jwt.strategie';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { EmailService } from '../../email/email.service';
+import { EstablishmentsService } from '../../establishments/establishments.service';
+import {
+  Establishment,
+  EstablishmentSchema,
+} from '../../establishments/schemas/establishment.schema';
 import { RedisService } from '../../redis/redis.service';
 import { SmsNotificationService } from '../../notifications/services/sms-notification.service';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -264,7 +274,10 @@ describe('Role assignment - public registration and self-service cannot grant pr
         MongooseModule.forFeature([
           { name: User.name, schema: UserSchema },
           { name: RefreshToken.name, schema: RefreshTokenSchema },
+          { name: Establishment.name, schema: EstablishmentSchema },
         ]),
+        // A merchant sign-up writes its establishment (EstablishmentsService emits).
+        EventEmitterModule.forRoot(),
         PassportModule,
         JwtModule.register({ secret: config.JWT_SECRET }),
         // Rate limits are not under test; every route keeps its guards.
@@ -302,9 +315,23 @@ describe('Role assignment - public registration and self-service cannot grant pr
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
         { provide: MfaService, useValue: sideChannel() },
+        // Real: the sign-in gate (two-step verification off here, so it issues nothing).
+        MfaChallengeService,
         // Real: its account decision tree is under test. Only Google's own
         // ID-token check is replaced, per test, through googleVouchesFor().
         GoogleAuthService,
+        GoogleNonceService,
+        MerchantAccountService,
+        EstablishmentsService,
+        {
+          provide: CacheService,
+          useValue: sideChannel({
+            getOrSet: async (_key: string, factory: () => Promise<unknown>) => {
+              const value = await factory();
+              return value;
+            },
+          }),
+        },
         { provide: SupabaseStorageService, useValue: sideChannel() },
       ],
     }).compile();
@@ -412,6 +439,15 @@ describe('Role assignment - public registration and self-service cannot grant pr
         email,
         password: PASSWORD,
         role: UserRole.MERCHANT,
+        // A merchant brings its business and a phone (merchant-signup.integration.spec.ts).
+        phoneNumber: '20123456',
+        businessInfo: {
+          name: 'Cafe De Tunis',
+          googlePlaceId: `ChIJrole${Date.now()}`,
+          latitude: 36.8065,
+          longitude: 10.1815,
+          formattedAddress: 'Avenue Habib Bourguiba, Tunis 1000, Tunisia',
+        },
       });
 
       expect(status).toBe(201);
@@ -1037,18 +1073,24 @@ describe('Role assignment - public registration and self-service cannot grant pr
       expect((refreshed.body['tokens'] as { expiresIn: number }).expiresIn).toBe(1_200);
     });
 
-    it('an administrator from the authorised bootstrap can still link Google and sign in', async () => {
+    // Owner decision 2026-11-09: Google sign-in is for customers and merchants.
+    // Staff sign in with their password (and two-step code), so Google can
+    // never stand in for either. It used to link the admin and sign them in.
+    it('an administrator from the authorised bootstrap is refused Google: nothing linked, no session', async () => {
       const admin = await bootstrapAdmin();
       const adminDoc = await userModel.findById(admin.id).lean().exec();
-      const sub = googleVouchesFor(String(adminDoc?.email));
+      googleVouchesFor(String(adminDoc?.email));
+      const sessionsBefore = await sessionsOf(admin.id);
 
       const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
 
-      expect(reply.status).toBe(200);
+      expect(reply.status).toBe(403);
+      expect(reply.body['code']).toBe('GOOGLE_SIGN_IN_STAFF');
       const doc = await userModel.findById(admin.id).lean().exec();
       expect(doc?.role).toBe(UserRole.ADMIN);
       expect(doc?.status).toBe(UserStatus.ACTIVE);
-      expect(doc?.googleId).toBe(sub);
+      expect(doc?.googleId).toBeUndefined();
+      expect(await sessionsOf(admin.id)).toBe(sessionsBefore);
     });
   });
 });

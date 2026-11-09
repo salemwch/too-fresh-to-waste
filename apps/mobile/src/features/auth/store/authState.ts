@@ -22,7 +22,6 @@ export const initialState: AuthState = {
   flowState: AuthFlowState.INITIALIZING,
   pendingVerificationEmail: undefined,
   pendingVerificationPhone: undefined,
-  mfaToken: undefined,
   passwordResetToken: undefined,
   // Post-resume token-recovery gate (see authSessionMiddleware)
   isRecoveringSession: false,
