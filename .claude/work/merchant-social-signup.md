@@ -359,7 +359,8 @@ chosen business; an establishment in any other status -> 409
 - Blocking for deploy - the establishment email now validates with
   class-validator `isEmail`; audit stored establishment emails the old regex
   accepted (underscore domain, numeric TLD, local part over 64) before deploy,
-  or their next save fails.
+  or their next save fails. Resolved 2026-11-10: a read-only audit of production
+  found 2 establishments, 0 failing `isEmail`.
 - Non-blocking - security: failed two-step codes are capped at 5 per challenge
   plus the IP throttle (10 per 5 min on `/auth/mfa/verify`), with no cap per
   account across challenges. Someone holding the password can ask for new
