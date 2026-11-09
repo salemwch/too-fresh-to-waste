@@ -113,6 +113,35 @@ it('a sign-in that did not finish (no user yet, e.g. MFA) tells nobody', async (
   expect(heard).toEqual([]);
 });
 
+it('a two-step challenge (the API sends the user, but no session) marks nothing signed in and tells nobody', async () => {
+  useAuthStore.setState({ user: null, isAuthenticated: false });
+  const challenge = {
+    success: true,
+    requiresMFA: true,
+    mfaToken: 'challenge-1',
+    user: { userId: 'u1', role: 'admin' },
+  };
+  (authService.login as jest.Mock).mockResolvedValue({ data: { data: challenge } });
+  const { result } = renderHook(() => useAuth(), { wrapper });
+
+  let returned: unknown;
+  await act(async () => {
+    returned = await result.current.login({
+      email: 'a@example.tn',
+      password: 'x',
+      rememberMe: false,
+    });
+  });
+  await flush();
+
+  // The page reads the challenge from the answer and asks for the code.
+  expect(returned).toEqual(challenge);
+  expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  expect(useAuthStore.getState().user).toBeNull();
+  expect(useAuthStore.getState().isLoading).toBe(false);
+  expect(heard).toEqual([]);
+});
+
 it('a request refused during the sign-out is that sign-out, not an expired session', async () => {
   // POST /auth/logout clears the cookies; a request already out (the
   // back-in-view check, a poll) then has its refresh refused, and the API

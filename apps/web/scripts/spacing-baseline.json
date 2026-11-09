@@ -3062,6 +3062,32 @@
       "w:16": 1
     }
   },
+  "apps/web/src/components/auth/mfa-code-form.tsx": {
+    "A": {
+      "space-y:24": 2,
+      "space-y:32": 1,
+      "gap:8": 2,
+      "mt:4": 1,
+      "space-y:8": 1,
+      "gap:4": 1,
+      "mt:2": 1,
+      "me:8": 1
+    },
+    "B": {
+      "square:20": 1,
+      "square:16": 2
+    },
+    "C": {
+      "h:20": 1,
+      "w:20": 1,
+      "h:44": 2,
+      "h:48": 2,
+      "min-h:20": 1,
+      "h:16": 2,
+      "w:16": 2,
+      "min-h:24": 2
+    }
+  },
   "apps/web/src/components/auth/password-strength-indicator.tsx": {
     "A": {
       "space-y:4": 1,

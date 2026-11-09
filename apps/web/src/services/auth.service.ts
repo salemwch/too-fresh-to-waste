@@ -5,6 +5,7 @@ import type { BackendEnvelope } from '@/types/dashboard';
 import type {
   LoginRequest,
   LoginResponse,
+  MFAVerificationRequest,
   RegisterRequest,
   RegisterResponse,
   ForgotPasswordRequest,
@@ -60,6 +61,15 @@ export const authService = {
     return apiClient.get<BackendEnvelope<ApiSchemas['GoogleNonceResponseDto']>>(
       `${AUTH_BASE}/google/nonce`,
     );
+  },
+
+  /**
+   * Completes a sign-in that answered with a two-step challenge: checks the
+   * code from the authenticator app (or a backup code), and the API then sets
+   * the session cookies. The challenge is single-use.
+   */
+  verifyMfa(data: MFAVerificationRequest) {
+    return apiClient.post<ApiResponse<LoginResponse>>(`${AUTH_BASE}/mfa/verify`, data);
   },
 
   /** Signs in with a Google ID token; the API sets the session cookies. */

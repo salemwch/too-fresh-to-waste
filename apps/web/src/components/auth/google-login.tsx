@@ -12,6 +12,7 @@ import { useGoogleSignInOpen } from '@/hooks/use-feature-flags';
 import { Link } from '@/i18n/routing';
 import { signedInDestination } from '@/lib/login-callback';
 import { loginErrorMessage } from '@/lib/login-error';
+import { mfaChallengeOf } from '@/lib/mfa-challenge';
 import { announceSession } from '@/lib/session-channel';
 import { authService } from '@/services/auth.service';
 
@@ -31,10 +32,13 @@ const ERROR_ID = 'google-login-error';
 export function GoogleLogin({
   disabled,
   onBusyChange,
+  onMfaChallenge,
 }: {
   /** The password form is being sent. */
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
+  /** The account has two-step verification on: the page asks for the code. */
+  onMfaChallenge: (mfaToken: string) => void;
 }) {
   const t = useTranslations('auth');
   const locale = useLocale();
@@ -51,6 +55,13 @@ export function GoogleLogin({
       onBusyChange(true);
       try {
         const response = await authService.googleSignIn({ idToken, signInOnly: true });
+        // Two-step verification: no session until the code is checked.
+        const mfaToken = mfaChallengeOf(response.data.data);
+        if (mfaToken !== null) {
+          onBusyChange(false);
+          onMfaChallenge(mfaToken);
+          return;
+        }
         // Other tabs share the new cookies: they check the session again.
         announceSession({ type: 'started' });
         // Hard navigation, as for the password: the cookies are committed
@@ -67,7 +78,7 @@ export function GoogleLogin({
         focusRequest(ERROR_ID);
       }
     },
-    [focusRequest, locale, onBusyChange, t],
+    [focusRequest, locale, onBusyChange, onMfaChallenge, t],
   );
 
   if (!open || !isGoogleSignInConfigured()) return null;

@@ -81,11 +81,16 @@ function openAt(search = '') {
 }
 
 const onBusyChange = jest.fn();
+const onMfaChallenge = jest.fn();
 
 function renderLogin({ locale = 'en', disabled = false } = {}) {
   return render(
     <NextIntlClientProvider locale={locale} messages={locale === 'ar' ? ar : en}>
-      <GoogleLogin disabled={disabled} onBusyChange={onBusyChange} />
+      <GoogleLogin
+        disabled={disabled}
+        onBusyChange={onBusyChange}
+        onMfaChallenge={onMfaChallenge}
+      />
     </NextIntlClientProvider>,
   );
 }
@@ -101,6 +106,7 @@ beforeEach(() => {
   mockGoogleSignIn.mockReset();
   mockAnnounceSession.mockReset();
   onBusyChange.mockReset();
+  onMfaChallenge.mockReset();
   mockOpen = true;
   mockConfigured = true;
   mockCredentialCount = 0;
@@ -210,4 +216,40 @@ it('cannot be used while the password form is being sent', () => {
   const wrapper = screen.getByRole('button', { name: 'Continue with Google' }).parentElement!;
   expect(wrapper).toHaveAttribute('aria-disabled', 'true');
   expect(wrapper.className).toMatch(/pointer-events-none/);
+});
+
+describe('an account with two-step verification on', () => {
+  const challenge = (mfaToken: unknown) => ({
+    data: { data: { success: true, requiresMFA: true, mfaToken, user: { role: 'merchant' } } },
+  });
+
+  it('hands the challenge to the page, which asks for the code: no session, no navigation', async () => {
+    mockGoogleSignIn.mockResolvedValue(challenge('challenge-1'));
+    renderLogin();
+    clickGoogle();
+
+    await waitFor(() => expect(onMfaChallenge).toHaveBeenCalledWith('challenge-1'));
+    expect(navigatedTo).toBeNull();
+    // No cookies were set, so the other tabs have nothing to check yet.
+    expect(mockAnnounceSession).not.toHaveBeenCalled();
+    expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['not a string', 42],
+  ])(
+    'a challenge with a %s token is not a sign-in: it fails with a message',
+    async (_label, mfaToken) => {
+      mockGoogleSignIn.mockResolvedValue(challenge(mfaToken));
+      renderLogin();
+      clickGoogle();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(en.auth.networkError);
+      expect(onMfaChallenge).not.toHaveBeenCalled();
+      expect(navigatedTo).toBeNull();
+      expect(mockAnnounceSession).not.toHaveBeenCalled();
+    },
+  );
 });

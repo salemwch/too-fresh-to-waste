@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useCallback, useEffect, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -13,6 +13,8 @@ import { Mail, Lock, LoaderCircle } from 'lucide-react';
 import { apiErrorCode } from '@foodwaste/shared';
 import { loginErrorMessage } from '@/lib/login-error';
 import { signedInDestination } from '@/lib/login-callback';
+import { mfaChallengeOf } from '@/lib/mfa-challenge';
+import { MfaCodeForm } from '@/components/auth/mfa-code-form';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout';
 import { AuthFormError } from '@/components/auth/auth-form-error';
@@ -71,15 +73,20 @@ export default function LoginPage() {
   // Track only this form's own submission — not the global auth store's isLoading
   // (which starts true so AuthGuard skeletons work, but should not freeze the login form).
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** The account has two-step verification on: the code step replaces the form. */
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
 
   /*
    * A success keeps the form submitting until the page unloads (below). If
    * Back then restores this page from the back/forward cache, it would come
-   * back frozen in that state, so a restored page starts idle again.
+   * back frozen in that state, so a restored page starts idle again, and on
+   * the sign-in form: a code step restored that way holds a spent challenge.
    */
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setIsSubmitting(false);
+      if (!event.persisted) return;
+      setIsSubmitting(false);
+      setMfaToken(null);
     };
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
@@ -92,6 +99,14 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       const result = await login({ email, password, rememberMe: false });
+      const challenge = mfaChallengeOf(result);
+      if (challenge !== null) {
+        // No session yet: the code step asks for the code from the app.
+        setIsSubmitting(false);
+        setPassword('');
+        setMfaToken(challenge);
+        return;
+      }
       // Hard navigation (not router.push) — guarantees cookies from
       // Set-Cookie are fully committed before the next page request
       // hits middleware. router.push() is an RSC fetch that races
@@ -115,6 +130,24 @@ export default function LoginPage() {
   const invalidFieldProps = credentialsRejected
     ? ({ 'aria-invalid': true, 'aria-describedby': ERROR_ID } as const)
     : {};
+
+  /** From the code step back to the sign-in form, with the reason when there is one. */
+  const restartSignIn = useCallback(
+    (message?: string) => {
+      setMfaToken(null);
+      setLoginError(message ?? '');
+      if (message) focusRequest(ERROR_ID);
+    },
+    [focusRequest],
+  );
+
+  if (mfaToken !== null) {
+    return (
+      <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
+        <MfaCodeForm mfaToken={mfaToken} onRestart={restartSignIn} />
+      </AuthSplitLayout>
+    );
+  }
 
   return (
     <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
@@ -223,7 +256,11 @@ export default function LoginPage() {
 
       <div className='space-y-lg sm:space-y-xl'>
         {/* Outside the form: Google's button is not part of the password submit. */}
-        <GoogleLogin disabled={isSubmitting} onBusyChange={setIsSubmitting} />
+        <GoogleLogin
+          disabled={isSubmitting}
+          onBusyChange={setIsSubmitting}
+          onMfaChallenge={setMfaToken}
+        />
 
         {/* Sign up food business */}
         <Button
