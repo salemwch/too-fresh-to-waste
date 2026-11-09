@@ -31,6 +31,7 @@ import {
 } from '../../config/token-lifetimes';
 import { maskEmail } from '../../common/utils/mask-email';
 import { deviceInfoFrom } from '../utils/device-info';
+import { googleTokenFailure } from '../utils/google-token-failure';
 import { signupPhoneE164 } from '../utils/signup-phone';
 
 import { GoogleNonceService, noncesMatch } from './google-nonce.service';
@@ -110,6 +111,7 @@ export class GoogleAuthService {
     let user: UserDocument | null = await this.usersService.findByGoogleId(googleId);
 
     if (!user) {
+      await this.assertGoogleAccountNotClosed(googleId);
       const existing = await this.usersService.findByEmail(email);
 
       if (existing) {
@@ -195,6 +197,9 @@ export class GoogleAuthService {
     // verified: verifying consumes the single-use nonce, and a typo'd phone or
     // a taken place must be fixable without a second trip through Google.
     const phoneNumber = signupPhoneE164(this.phoneNumberService, dto.phoneNumber);
+    // As POST /auth/register refuses it (UsersService.create): a number another
+    // account verified is that account's.
+    await this.usersService.assertNoVerifiedHolder(phoneNumber);
     await this.merchantAccounts.assertPlaceFree(dto.businessInfo.googlePlaceId);
 
     const identity = await this.verifyIdentity(dto.idToken, nonceCookie, 'required');
@@ -202,6 +207,7 @@ export class GoogleAuthService {
     if (await this.usersService.findByGoogleId(identity.googleId)) {
       throw new ConflictException(appError('GOOGLE_ACCOUNT_EXISTS'));
     }
+    await this.assertGoogleAccountNotClosed(identity.googleId);
 
     const existing = await this.usersService.findByEmail(identity.email);
     const takeOver = existing ? await this.takeOverTarget(existing) : undefined;
@@ -209,10 +215,17 @@ export class GoogleAuthService {
     const { user } = await this.merchantAccounts.commit(
       async session => {
         if (takeOver) {
+          // Google proves who owns the address: the name and referral are
+          // theirs, not what the unverified registrant typed.
           const taken = await this.usersService.takeOverPendingMerchant(
             takeOver.userId,
             identity.googleId,
-            phoneNumber,
+            {
+              phoneNumber,
+              firstName: identity.firstName,
+              lastName: identity.lastName,
+              ...(dto.referralCode ? { referredByCode: dto.referralCode } : {}),
+            },
             session,
           );
           if (taken === null) {
@@ -261,9 +274,11 @@ export class GoogleAuthService {
   /**
    * The account behind an email a merchant Google sign-up meets. Only a
    * merchant that registered by email, never verified it and is still PENDING
-   * is taken over (Google proves the address), and only while its
-   * establishment, if any, is still PENDING too. Anything else is someone's
-   * account: 409, nothing written.
+   * is taken over (Google proves the address), and only while it has at most
+   * one establishment, still PENDING. Anything else is someone's account: 409,
+   * nothing written. A locked account is refused here, with the answer
+   * issueSession gives: found after the commit, it would leave the row taken
+   * over with no session.
    */
   private async takeOverTarget(
     existing: UserDocument,
@@ -275,9 +290,15 @@ export class GoogleAuthService {
     ) {
       throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
     }
+    this.assertNotLocked(existing);
     const userId = existing._id.toString();
-    const establishment = await this.merchantAccounts.signupEstablishmentOf(userId);
-    if (establishment === null) {
+    const establishments = await this.merchantAccounts.signupEstablishmentsOf(userId);
+    // Two or more: which one this sign-up describes cannot be told.
+    if (establishments.length > 1) {
+      throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
+    }
+    const [establishment] = establishments;
+    if (establishment === undefined) {
       return { userId, establishment: { kind: 'create' } };
     }
     if (establishment.status !== EstablishmentStatus.PENDING) {
@@ -308,7 +329,9 @@ export class GoogleAuthService {
       });
       googlePayload = ticket.getPayload();
     } catch (err) {
-      this.logger.warn('Google token verification failed', { error: (err as Error).message });
+      // The reason only: the library's message carries the token, or its
+      // payload with the email and the nonce.
+      this.logger.warn('Google token verification failed', { reason: googleTokenFailure(err) });
       throw new UnauthorizedException(appError('GOOGLE_TOKEN_INVALID'));
     }
 
@@ -318,6 +341,9 @@ export class GoogleAuthService {
 
     if (policy === 'required' || googlePayload.nonce !== undefined) {
       await this.assertNonce(googlePayload.nonce, nonceCookie);
+    } else if (nonceCookie !== undefined && nonceCookie !== '') {
+      // A cookie nonce is good for one attempt, whatever the token carries.
+      await this.nonceService.consume(nonceCookie);
     }
 
     // Explicit email_verified check
@@ -372,7 +398,6 @@ export class GoogleAuthService {
           user.email,
           user.role as string,
           new Date(),
-          undefined,
           phoneNumber,
           referralCode,
         ),
@@ -404,14 +429,7 @@ export class GoogleAuthService {
       );
     }
 
-    if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
-      throw new UnauthorizedException(
-        appError('ACCOUNT_LOCKED', undefined, {
-          type: 'ACCOUNT_LOCKED',
-          blockedUntil: user.accountLockedUntil,
-        }),
-      );
-    }
+    this.assertNotLocked(user);
 
     // Google sign-ins had only the entry the Redis device record wrote, and
     // never updated lastLoginAt; they now record what the password sign-in does.
@@ -446,6 +464,33 @@ export class GoogleAuthService {
         tokenType: 'Bearer',
       },
     };
+  }
+
+  /** 401 ACCOUNT_LOCKED while the account's lock runs, as the password sign-in answers. */
+  private assertNotLocked(user: UserDocument): void {
+    if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
+      throw new UnauthorizedException(
+        appError('ACCOUNT_LOCKED', undefined, {
+          type: 'ACCOUNT_LOCKED',
+          blockedUntil: user.accountLockedUntil,
+        }),
+      );
+    }
+  }
+
+  /**
+   * A closed account keeps its Google id for its 30-day restore window (the
+   * anonymisation removes it), and the unique index keeps it from any other
+   * account meanwhile. Google proved the caller owns it, so they are told it
+   * is inactive, as the password sign-in tells the proven owner of an
+   * inactive account: "exists" and "not found" would send them in a loop.
+   */
+  private async assertGoogleAccountNotClosed(googleId: string): Promise<void> {
+    if (await this.usersService.isGoogleIdOnClosedAccount(googleId)) {
+      throw new UnauthorizedException(
+        appError('ACCOUNT_INACTIVE', undefined, { type: 'ACCOUNT_INACTIVE' }),
+      );
+    }
   }
 
   private toUserResponse(user: UserDocument): UserResponse {

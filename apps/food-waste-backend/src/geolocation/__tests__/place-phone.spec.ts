@@ -119,6 +119,15 @@ describe('GET /geolocation/place-phone', () => {
     expect(phoneOf(reply.body)).toBe('+21671123456');
   });
 
+  it('falls back to the national number when the international one does not parse', async () => {
+    googleAnswers({ internationalPhoneNumber: '12', nationalPhoneNumber: '71 123 456' });
+
+    const reply = await ask(`?placeId=${PLACE_ID}`);
+
+    expect(reply.status).toBe(200);
+    expect(phoneOf(reply.body)).toBe('+21671123456');
+  });
+
   it('reads a national number as Tunisian when that is all the listing has', async () => {
     googleAnswers({ nationalPhoneNumber: '71 123 456' });
 
@@ -131,6 +140,7 @@ describe('GET /geolocation/place-phone', () => {
     ['no phone on the listing', {}],
     ['an empty answer', undefined],
     ['a number that does not parse', { internationalPhoneNumber: '12' }],
+    ['neither number parses', { internationalPhoneNumber: '12', nationalPhoneNumber: '34' }],
   ])('%s: { phoneNumber: null }', async (_label, data) => {
     googleAnswers(data);
 

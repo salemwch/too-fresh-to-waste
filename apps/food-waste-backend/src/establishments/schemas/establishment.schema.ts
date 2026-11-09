@@ -1,7 +1,7 @@
 import { EstablishmentType, EstablishmentStatus } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
-import { ValidateNested } from 'class-validator';
+import { isEmail, ValidateNested } from 'class-validator';
 import { Document, Types, Query } from 'mongoose';
 
 import { applySoftDeleteFilter } from '../../common/utils/soft-delete-aggregate.util';
@@ -150,10 +150,14 @@ export class Establishment {
   @Prop({
     required: true,
     lowercase: true,
-    // Any top-level domain (a DNS label is at most 63 characters): `{2,3}`
-    // refused "shop.store" or "cafe.online", and a merchant sign-up writes the
-    // signed-up email here inside its transaction, so the whole sign-up failed.
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,63})+$/, 'Please enter a valid email'],
+    // The check @IsEmail runs on the user's email (class-validator, validator.js
+    // defaults): a merchant sign-up writes the signed-up email here inside its
+    // transaction, and the old hand-written pattern refused a plus address, an
+    // apostrophe or a long top-level domain, so the whole sign-up failed.
+    validate: {
+      validator: (value: string) => isEmail(value),
+      message: 'Please enter a valid email',
+    },
   })
   email!: string;
 

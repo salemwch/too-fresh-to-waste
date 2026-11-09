@@ -242,7 +242,6 @@ export class AuthService {
           user.email,
           role,
           new Date(),
-          businessInfo,
           normalizedPhone,
           registerDto.referralCode,
         ),

@@ -21,7 +21,7 @@ import { createHash, randomBytes } from 'crypto';
 import type { AddressInfo } from 'net';
 
 import { EstablishmentStatus, EstablishmentType, UserRole, UserStatus } from '@foodwaste/shared';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
@@ -113,6 +113,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
   let userModel: Model<UserDocument>;
   let establishmentModel: Model<EstablishmentDocument>;
   let establishmentsService: EstablishmentsService;
+  let usersService: UsersService;
   let redis: Awaited<ReturnType<RedisService['getClient']>>;
   let verifyIdToken: jest.SpyInstance;
   let domainEvents: EventEmitter2;
@@ -177,6 +178,14 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
 
   const nonceIsLive = async (nonce: string): Promise<boolean> =>
     (await redis.exists(`${NONCE_KEY_PREFIX}${sha256(nonce)}`)) === 1;
+
+  /** The reply cleared g_nonce: empty, already expired, on the path it was set on. */
+  const expectNonceCookieExpired = (cookies: string[]): void => {
+    const cleared = cookies.find(c => c.startsWith('g_nonce='));
+    expect(cleared).toMatch(/^g_nonce=;/);
+    expect(cleared).toMatch(/;\s*(?:Max-Age=0|Expires=Thu, 01 Jan 1970 00:00:00 GMT)(;|$)/i);
+    expect(cleared).toMatch(/;\s*Path=\/api\/v1\/auth(;|$)/);
+  };
 
   /** An ID token Google would sign for this person, optionally with a nonce. */
   const googleToken = (claims: {
@@ -267,6 +276,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
   /** A merchant who registered by email and never verified the address. */
   const aPendingMerchant = async (
     establishmentStatus?: EstablishmentStatus,
+    extra: Json = {},
   ): Promise<{ email: string; id: Types.ObjectId; establishmentId?: Types.ObjectId }> => {
     const email = freshEmail();
     const user = await userModel.create({
@@ -278,6 +288,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       isEmailVerified: false,
       authProvider: 'local',
       tokenRevocationVersion: 3,
+      ...extra,
     });
     if (establishmentStatus === undefined) {
       return { email, id: user._id };
@@ -391,6 +402,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       getModelToken(Establishment.name),
     );
     establishmentsService = moduleRef.get(EstablishmentsService);
+    usersService = moduleRef.get(UsersService);
     domainEvents = moduleRef.get(EventEmitter2);
     domainEvents.on('establishment.created', establishmentCreated);
     const redisService = moduleRef.get(RedisService);
@@ -532,6 +544,105 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(await usersWith(email)).toBe(1);
       expect((await userModel.findOne({ email }))?.role).toBe(UserRole.CONSUMER);
     });
+
+    it('an existing Google account that is locked: 401 ACCOUNT_LOCKED, no session', async () => {
+      const email = freshEmail();
+      const sub = freshSub();
+      await userModel.create({
+        email,
+        googleId: sub,
+        firstName: 'Locked',
+        role: UserRole.CONSUMER,
+        status: UserStatus.ACTIVE,
+        isEmailVerified: true,
+        authProvider: 'google',
+        accountLockedUntil: new Date(Date.now() + 60 * 60 * 1000),
+      });
+
+      const reply = await call('POST', '/auth/google', { idToken: googleToken({ email, sub }) });
+
+      expect(reply.status).toBe(401);
+      expect(reply.body['code']).toBe('ACCOUNT_LOCKED');
+      expect(reply.cookies.some(c => c.startsWith('access_token='))).toBe(false);
+    });
+
+    it('a token with no nonce claim sent with a g_nonce cookie signs in and burns that cookie nonce', async () => {
+      const email = freshEmail();
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await call('POST', '/auth/google', { idToken: googleToken({ email }) }, cookie);
+
+      expect(reply.status).toBe(200);
+      expect(await nonceIsLive(nonce)).toBe(false);
+    });
+
+    it('a successful sign-in expires the g_nonce cookie on its own path', async () => {
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await call(
+        'POST',
+        '/auth/google',
+        { idToken: googleToken({ email: freshEmail(), nonce }) },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      expectNonceCookieExpired(reply.cookies);
+    });
+
+    it('the same token and cookie sent six times at once: exactly one passes the nonce (GETDEL)', async () => {
+      const email = freshEmail();
+      const { nonce, cookie } = await aNonce();
+      const idToken = googleToken({ email, nonce });
+
+      const replies = await Promise.all(
+        Array.from({ length: 6 }, async () => {
+          const reply = await call('POST', '/auth/google', { idToken }, cookie);
+          return reply;
+        }),
+      );
+
+      expect(replies.filter(r => r.status === 200)).toHaveLength(1);
+      const refused = replies.filter(r => r.status !== 200);
+      expect(refused.map(r => [r.status, r.body['code']])).toEqual(
+        Array.from({ length: 5 }, () => [401, 'GOOGLE_TOKEN_INVALID']),
+      );
+      expect(await usersWith(email)).toBe(1);
+    });
+
+    // google-auth-library 10.7.0 puts the whole JWT, or JSON.stringify(payload)
+    // with the email and the nonce, in the message of the error it throws.
+    it.each([
+      ['an expired token', 'Token used too late, 2 > 1: ', 'expired'],
+      ['a bad signature', 'Invalid token signature: ', 'signature'],
+    ])(
+      '%s: 401, and the log carries a fixed reason, never the token, email or nonce',
+      async (_label, prefix, reason) => {
+        const email = freshEmail();
+        const { nonce, cookie } = await aNonce();
+        const idToken = googleToken({ email, nonce });
+        verifyIdToken.mockImplementationOnce(async () => {
+          await Promise.resolve();
+          throw new Error(`${prefix}${idToken} ${JSON.stringify(issued.get(idToken))}`);
+        });
+        const logged = [
+          jest.spyOn(Logger.prototype, 'warn'),
+          jest.spyOn(Logger.prototype, 'error'),
+          jest.spyOn(Logger.prototype, 'log'),
+          jest.spyOn(Logger.prototype, 'debug'),
+        ];
+
+        const reply = await call('POST', '/auth/google', { idToken }, cookie);
+
+        expect(reply.status).toBe(401);
+        expect(reply.body['code']).toBe('GOOGLE_TOKEN_INVALID');
+        const text = JSON.stringify(logged.flatMap(spy => spy.mock.calls));
+        expect(text).toContain(reason);
+        expect(text).not.toContain(idToken);
+        expect(text).not.toContain(email);
+        expect(text).not.toContain(nonce);
+      },
+    );
   });
 
   describe('POST /auth/google with signInOnly (the web login page)', () => {
@@ -671,6 +782,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect((data['user'] as Json)['role']).toBe(UserRole.MERCHANT);
       expect(reply.cookies.some(c => c.startsWith('access_token='))).toBe(true);
       expect(reply.cookies.some(c => c.startsWith('refresh_token='))).toBe(true);
+      expectNonceCookieExpired(reply.cookies);
 
       const user = await userModel.findOne({ email }).lean();
       expect(user).toEqual(
@@ -972,6 +1084,36 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(await usersWith(email)).toBe(0);
     });
 
+    // As POST /auth/register (UsersService.create) refuses it; checked before
+    // the token, like INVALID_PHONE, so the corrected resubmit keeps the nonce.
+    it('a phone another account holds verified: 409 PHONE_ALREADY_REGISTERED, before the token is checked', async () => {
+      const holder = await userModel.create({
+        email: freshEmail(),
+        password: 'not-a-real-hash',
+        firstName: 'Holder',
+        role: UserRole.CONSUMER,
+        status: UserStatus.ACTIVE,
+        isEmailVerified: true,
+        authProvider: 'local',
+        phoneNumber: '+21698111222',
+        isPhoneVerified: true,
+      });
+      try {
+        const { email, nonce, cookie, body } = await aValidSignup({ phoneNumber: '98 111 222' });
+
+        const reply = await merchantSignup(body, cookie);
+
+        expect(reply.status).toBe(409);
+        expect(reply.body['code']).toBe('PHONE_ALREADY_REGISTERED');
+        expect(verifyIdToken).not.toHaveBeenCalled();
+        expect(await usersWith(email)).toBe(0);
+        expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(0);
+        expect(await nonceIsLive(nonce)).toBe(true);
+      } finally {
+        await userModel.deleteOne({ _id: holder._id });
+      }
+    });
+
     it('a place an approved establishment holds: 409 LOCATION_ALREADY_REGISTERED', async () => {
       const takenPlace = await aTakenPlace();
       const { email, cookie, body } = await aValidSignup({
@@ -1109,6 +1251,134 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(await establishmentModel.countDocuments({ ownerId: pending.id })).toBe(1);
     });
 
+    it("takes the owner's name from Google and the referral code sent, not the old registrant's", async () => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING, {
+        lastName: 'Squatter',
+        referredByCode: 'OLDREF1',
+      });
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+          referralCode: 'NEWREF1',
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      expect(await userModel.findById(pending.id).lean()).toEqual(
+        expect.objectContaining({
+          firstName: 'Amel',
+          lastName: 'Ben Salah',
+          referredByCode: 'NEWREF1',
+        }),
+      );
+      expect((reply.body['data'] as Json)['user']).toEqual(
+        expect.objectContaining({ firstName: 'Amel', lastName: 'Ben Salah' }),
+      );
+    });
+
+    // Nothing issueSession can refuse may be found after the commit: the row
+    // would be left ACTIVE and Google-linked with no session, and a retry
+    // would answer GOOGLE_ACCOUNT_EXISTS.
+    it('a locked account: 401 ACCOUNT_LOCKED before any write, the row as it was', async () => {
+      const lockedUntil = new Date(Date.now() + 60 * 60 * 1000);
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING, {
+        accountLockedUntil: lockedUntil,
+      });
+      const before = await userModel.findById(pending.id).select('+password').lean();
+      const establishmentBefore = await establishmentModel.findById(pending.establishmentId).lean();
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(401);
+      expect(reply.body['code']).toBe('ACCOUNT_LOCKED');
+      expect(await userModel.findById(pending.id).select('+password').lean()).toEqual(before);
+      expect(await establishmentModel.findById(pending.establishmentId).lean()).toEqual(
+        establishmentBefore,
+      );
+      expect(reply.cookies.some(c => c.startsWith('access_token='))).toBe(false);
+    });
+
+    it('an owner with two establishments: 409 EMAIL_ALREADY_REGISTERED, neither touched', async () => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
+      const second = await establishmentModel.create({
+        name: 'Second Shop',
+        description: 'Establishment pending profile completion',
+        ownerId: pending.id,
+        type: EstablishmentType.OTHER,
+        status: EstablishmentStatus.PENDING,
+        googlePlaceId: freshPlaceId(),
+        address: {
+          street: 'Second street',
+          city: 'Sfax',
+          postalCode: '3000',
+          country: 'Tunisia',
+          coordinates: { type: 'Point', coordinates: [10.76, 34.74] },
+        },
+        phoneNumber: '+21674000000',
+        email: pending.email,
+      });
+      const before = await establishmentModel.find({ ownerId: pending.id }).sort({ _id: 1 }).lean();
+      const userBefore = await userModel.findById(pending.id).select('+password').lean();
+      const { nonce, cookie } = await aNonce();
+      const body = {
+        idToken: googleToken({ email: pending.email, nonce }),
+        phoneNumber: '20123456',
+        businessInfo: businessInfo(),
+      };
+
+      const reply = await merchantSignup(body, cookie);
+
+      expect(reply.status).toBe(409);
+      expect(reply.body['code']).toBe('EMAIL_ALREADY_REGISTERED');
+      expect(
+        await establishmentModel.find({ ownerId: pending.id }).sort({ _id: 1 }).lean(),
+      ).toEqual(before);
+      expect(String(before[1]?._id)).toBe(String(second._id));
+      expect(await userModel.findById(pending.id).select('+password').lean()).toEqual(userBefore);
+      expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(0);
+    });
+
+    it.each([
+      [KillSwitch.GOOGLE_SIGN_IN, 'GOOGLE_SIGN_IN_UNAVAILABLE'],
+      [KillSwitch.NEW_SIGNUPS, 'SIGNUPS_PAUSED'],
+      [KillSwitch.GOOGLE_SIGNUP, 'GOOGLE_SIGNUP_UNAVAILABLE'],
+    ])('%s off: the take-over is refused too (403 %s), the row unchanged', async (key, code) => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
+      const before = await userModel.findById(pending.id).select('+password').lean();
+      const establishmentBefore = await establishmentModel.findById(pending.establishmentId).lean();
+      setSwitches({ [key]: 'false' });
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(403);
+      expect(reply.body['code']).toBe(code);
+      expect(await userModel.findById(pending.id).select('+password').lean()).toEqual(before);
+      expect(await establishmentModel.findById(pending.establishmentId).lean()).toEqual(
+        establishmentBefore,
+      );
+    });
+
     it.each([EstablishmentStatus.ACTIVE, EstablishmentStatus.REJECTED])(
       'an establishment already %s: 409 EMAIL_ALREADY_REGISTERED, nothing written',
       async status => {
@@ -1143,39 +1413,107 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
   });
 
   describe('POST /auth/google/merchant-signup: concurrency and atomicity', () => {
-    it('two submits for one Google account at once: one 200, one 409, one account', async () => {
-      const email = freshEmail();
-      const sub = freshSub();
-      const a = await aNonce();
-      const b = await aNonce();
-      const placeA = freshPlaceId();
-      const placeB = freshPlaceId();
+    /** Two submits at once, each with its own nonce, place and person. */
+    const twoAtOnce = async (
+      people: [{ email: string; sub: string }, { email: string; sub: string }],
+    ): Promise<{ replies: Reply[]; places: [string, string] }> => {
+      const places: [string, string] = [freshPlaceId(), freshPlaceId()];
+      const nonces = [await aNonce(), await aNonce()];
+      const replies = await Promise.all(
+        people.map(async (person, i) => {
+          const reply = await merchantSignup(
+            {
+              idToken: googleToken({ ...person, nonce: nonces[i]?.nonce ?? '' }),
+              phoneNumber: '20123456',
+              businessInfo: businessInfo(places[i]),
+            },
+            nonces[i]?.cookie,
+          );
+          return reply;
+        }),
+      );
+      return { replies, places };
+    };
 
-      const replies = await Promise.all([
-        merchantSignup(
-          {
-            idToken: googleToken({ email, sub, nonce: a.nonce }),
-            phoneNumber: '20123456',
-            businessInfo: businessInfo(placeA),
-          },
-          a.cookie,
-        ),
-        merchantSignup(
-          {
-            idToken: googleToken({ email, sub, nonce: b.nonce }),
-            phoneNumber: '20123456',
-            businessInfo: businessInfo(placeB),
-          },
-          b.cookie,
-        ),
+    const outcome = (replies: Reply[]): unknown[][] =>
+      replies
+        .map(r => [r.status, r.status === 200 ? null : r.body['code']])
+        .sort((a, b) => Number(a[0]) - Number(b[0]));
+
+    it('one Google account, two emails, at once: one 200, one 409 GOOGLE_ACCOUNT_EXISTS, one account', async () => {
+      const sub = freshSub();
+      const emails = [freshEmail(), freshEmail()];
+
+      const { replies, places } = await twoAtOnce([
+        { email: emails[0] ?? '', sub },
+        { email: emails[1] ?? '', sub },
       ]);
 
-      expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+      expect(outcome(replies)).toEqual([
+        [200, null],
+        [409, 'GOOGLE_ACCOUNT_EXISTS'],
+      ]);
+      expect(await userModel.countDocuments({ googleId: sub })).toBe(1);
+      expect((await establishmentsAt(places[0])) + (await establishmentsAt(places[1]))).toBe(1);
+    });
+
+    it('one email, two Google accounts, at once: one 200, one 409 EMAIL_ALREADY_REGISTERED, one account', async () => {
+      const email = freshEmail();
+
+      const { replies, places } = await twoAtOnce([
+        { email, sub: freshSub() },
+        { email, sub: freshSub() },
+      ]);
+
+      expect(outcome(replies)).toEqual([
+        [200, null],
+        [409, 'EMAIL_ALREADY_REGISTERED'],
+      ]);
       expect(await usersWith(email)).toBe(1);
       const user = await userModel.findOne({ email }).lean();
       expect(await establishmentModel.countDocuments({ ownerId: user?._id })).toBe(1);
-      expect((await establishmentsAt(placeA)) + (await establishmentsAt(placeB))).toBe(1);
+      expect((await establishmentsAt(places[0])) + (await establishmentsAt(places[1]))).toBe(1);
     });
+
+    // The race's loser past the pre-checks: the unique index refuses the
+    // write, and its keyPattern decides the answer. The pre-check is made to
+    // read before the winner's commit, so the index is what answers.
+    it.each([
+      ['googleId', 'GOOGLE_ACCOUNT_EXISTS', 'findByGoogleId'],
+      ['email', 'EMAIL_ALREADY_REGISTERED', 'findByEmail'],
+    ] as const)(
+      'the unique %s index refusing the write: 409 %s, nothing else written',
+      async (field, code, preCheck) => {
+        const email = freshEmail();
+        const sub = freshSub();
+        const winner = await userModel.create({
+          email: field === 'email' ? email : freshEmail(),
+          googleId: field === 'googleId' ? sub : freshSub(),
+          firstName: 'Winner',
+          role: UserRole.MERCHANT,
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          authProvider: 'google',
+        });
+        jest.spyOn(usersService, preCheck).mockResolvedValueOnce(null);
+        const { nonce, cookie } = await aNonce();
+        const body = {
+          idToken: googleToken({ email, sub, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+        };
+
+        const reply = await merchantSignup(body, cookie);
+
+        expect(reply.status).toBe(409);
+        expect(reply.body['code']).toBe(code);
+        expect(await userModel.countDocuments({ [field]: field === 'email' ? email : sub })).toBe(
+          1,
+        );
+        expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(0);
+        expect(await establishmentModel.countDocuments({ ownerId: winner._id })).toBe(0);
+      },
+    );
 
     it('rolls the user back when the establishment write fails', async () => {
       jest
@@ -1191,6 +1529,170 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
         await establishmentsAt((body.businessInfo as { googlePlaceId: string }).googlePlaceId),
       ).toBe(0);
       expect(emit).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── What the establishment schema refused inside the transaction ──────────
+
+  /** One merchant sign-up through either route, for this email and business. */
+  type Submit = (email: string, business: Json) => Promise<Reply>;
+  const viaGoogle: Submit = async (email, business) => {
+    const { nonce, cookie } = await aNonce();
+    const reply = await merchantSignup(
+      { idToken: googleToken({ email, nonce }), phoneNumber: '20123456', businessInfo: business },
+      cookie,
+    );
+    return reply;
+  };
+  const viaEmail: Submit = async (email, business) => {
+    const reply = await call('POST', '/auth/register', {
+      email,
+      password: PASSWORD,
+      role: UserRole.MERCHANT,
+      phoneNumber: '20123456',
+      businessInfo: business,
+    });
+    return reply;
+  };
+
+  describe.each([
+    ['POST /auth/google/merchant-signup', viaGoogle, 200],
+    ['POST /auth/register', viaEmail, 201],
+  ] as const)('%s: inputs the schema used to answer with a 500', (_route, submit, created) => {
+    it('a plus address (Gmail +tag): signs up, the establishment stores it', async () => {
+      const email = `merchant+shop-${run}-${++seq}@example.com`;
+      const business = businessInfo();
+
+      const reply = await submit(email, business);
+
+      expect(reply.status).toBe(created);
+      const establishment = await establishmentModel
+        .findOne({ googlePlaceId: business.googlePlaceId })
+        .lean();
+      expect(establishment?.email).toBe(email);
+    });
+
+    it('an apostrophe in the address: signs up', async () => {
+      const email = `o'brien-${run}-${++seq}@example.com`;
+      const business = businessInfo();
+
+      const reply = await submit(email, business);
+
+      expect(reply.status).toBe(created);
+      expect(await establishmentsAt(business.googlePlaceId)).toBe(1);
+    });
+
+    it('address components sent empty count as absent: the fallbacks are stored', async () => {
+      const business = {
+        ...businessInfo(),
+        addressComponents: { street: '', city: '', postalCode: '', country: '' },
+      };
+
+      const reply = await submit(freshEmail(), business);
+
+      expect(reply.status).toBe(created);
+      const establishment = await establishmentModel
+        .findOne({ googlePlaceId: business.googlePlaceId })
+        .lean();
+      expect(establishment?.address).toEqual(
+        expect.objectContaining({
+          street: business.formattedAddress,
+          city: 'Unknown',
+          postalCode: '0000',
+          country: 'Tunisia',
+        }),
+      );
+    });
+
+    it('a name of one letter inside spaces: 400 VALIDATION_FAILED, nothing written', async () => {
+      const email = freshEmail();
+      const business = { ...businessInfo(), name: '   B   ' };
+
+      const reply = await submit(email, business);
+
+      expect(reply.status).toBe(400);
+      expect(reply.body['code']).toBe('VALIDATION_FAILED');
+      expect(await usersWith(email)).toBe(0);
+      expect(await establishmentsAt(business.googlePlaceId)).toBe(0);
+    });
+
+    it('any other schema refusal in the transaction: 400 VALIDATION_FAILED, never 500, nothing written', async () => {
+      const refusal = new establishmentModel({}).validateSync();
+      expect(refusal?.name).toBe('ValidationError');
+      jest.spyOn(establishmentsService, 'createFromSignup').mockRejectedValueOnce(refusal);
+      const email = freshEmail();
+      const business = businessInfo();
+
+      const reply = await submit(email, business);
+
+      expect(reply.status).toBe(400);
+      expect(reply.body['code']).toBe('VALIDATION_FAILED');
+      expect(await usersWith(email)).toBe(0);
+      expect(await establishmentsAt(business.googlePlaceId)).toBe(0);
+    });
+  });
+
+  // ─── A closed account still in its restore window ──────────────────────────
+
+  describe('a closed account within its 30 days keeps its Google id', () => {
+    /** Closed yesterday (UsersService.softDelete): restorable, not anonymised. */
+    const aClosedGoogleAccount = async (): Promise<{
+      email: string;
+      sub: string;
+      id: Types.ObjectId;
+    }> => {
+      const email = freshEmail();
+      const sub = freshSub();
+      const user = await userModel.create({
+        email,
+        googleId: sub,
+        firstName: 'Closed',
+        role: UserRole.CONSUMER,
+        status: UserStatus.DELETED,
+        deletedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        isEmailVerified: true,
+        authProvider: 'google',
+      });
+      return { email, sub, id: user._id };
+    };
+
+    it.each([
+      ['a sign-in', false],
+      ['a sign-in only (the web login page)', true],
+    ])(
+      '%s with that Google account: 401 ACCOUNT_INACTIVE, nothing created',
+      async (_l, signInOnly) => {
+        const closed = await aClosedGoogleAccount();
+        const before = await userModel.findById(closed.id).lean();
+
+        const reply = await call('POST', '/auth/google', {
+          idToken: googleToken({ email: closed.email, sub: closed.sub }),
+          signInOnly,
+        });
+
+        expect(reply.status).toBe(401);
+        expect(reply.body['code']).toBe('ACCOUNT_INACTIVE');
+        expect(await userModel.findById(closed.id).lean()).toEqual(before);
+        expect(await usersWith(closed.email)).toBe(1);
+      },
+    );
+
+    it('a merchant sign-up with that Google account: 401 ACCOUNT_INACTIVE, nothing written', async () => {
+      const closed = await aClosedGoogleAccount();
+      const before = await userModel.findById(closed.id).lean();
+      const { nonce, cookie } = await aNonce();
+      const body = {
+        idToken: googleToken({ email: freshEmail(), sub: closed.sub, nonce }),
+        phoneNumber: '20123456',
+        businessInfo: businessInfo(),
+      };
+
+      const reply = await merchantSignup(body, cookie);
+
+      expect(reply.status).toBe(401);
+      expect(reply.body['code']).toBe('ACCOUNT_INACTIVE');
+      expect(await userModel.findById(closed.id).lean()).toEqual(before);
+      expect(await establishmentsAt(body.businessInfo.googlePlaceId)).toBe(0);
     });
   });
 

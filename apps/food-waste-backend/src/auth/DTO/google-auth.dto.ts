@@ -17,7 +17,7 @@ export class GoogleAuthDto {
   @ApiPropertyOptional({
     type: Boolean,
     description:
-      'Sign in only (the web login page): an email with no account, or only an unverified one, answers 404 GOOGLE_ACCOUNT_NOT_FOUND instead of creating or recovering an account. Omitted by the mobile app.',
+      'Sign in only (the web login page): an email with no account, or only an unverified consumer or merchant one, answers 404 GOOGLE_ACCOUNT_NOT_FOUND instead of creating or recovering an account. An unverified account of another role answers 401 ACCOUNT_INACTIVE first. Omitted by the mobile app.',
   })
   @IsOptional()
   @IsBoolean()

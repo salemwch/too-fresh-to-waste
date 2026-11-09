@@ -1,7 +1,7 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import type { BusinessInfo, EstablishmentStatus } from '@foodwaste/shared';
-import { ClientSession, Connection, Types } from 'mongoose';
+import { ClientSession, Connection, Error as MongooseError, Types } from 'mongoose';
 
 import { appError } from '../../common/errors';
 import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
@@ -51,11 +51,11 @@ export class MerchantAccountService {
     }
   }
 
-  /** The establishment an earlier sign-up of this owner made: id and status, or null. */
-  async signupEstablishmentOf(
+  /** The establishments an earlier sign-up of this owner made: id and status, at most two. */
+  async signupEstablishmentsOf(
     ownerId: string,
-  ): Promise<{ _id: Types.ObjectId; status: EstablishmentStatus } | null> {
-    const found = await this.establishmentsService.findSignupEstablishmentOf(ownerId);
+  ): Promise<{ _id: Types.ObjectId; status: EstablishmentStatus }[]> {
+    const found = await this.establishmentsService.findSignupEstablishmentsOf(ownerId);
     return found;
   }
 
@@ -74,7 +74,7 @@ export class MerchantAccountService {
         return { user, establishment };
       });
     } catch (error) {
-      throw this.asConflict(error);
+      throw this.asClientError(error);
     } finally {
       await session.endSession();
     }
@@ -113,8 +113,15 @@ export class MerchantAccountService {
     return replaced;
   }
 
-  /** A unique index refusing the write, answered as the conflict it is. */
-  private asConflict(error: unknown): unknown {
+  /**
+   * A unique index refusing the write, answered as the conflict it is; a
+   * schema refusal the DTOs let through, as the invalid input it is (never a
+   * 500). Anything else is rethrown as it came.
+   */
+  private asClientError(error: unknown): unknown {
+    if (error instanceof MongooseError.ValidationError) {
+      return new BadRequestException(appError('VALIDATION_FAILED'));
+    }
     if (!isDuplicateKeyError(error)) {
       return error;
     }

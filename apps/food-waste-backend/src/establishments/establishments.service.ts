@@ -222,14 +222,18 @@ export class EstablishmentsService {
     return result;
   }
 
-  /** The establishment a merchant sign-up made for this owner, if any: id and status only. */
-  async findSignupEstablishmentOf(
+  /**
+   * The establishments this owner has (not deleted), id and status only: at
+   * most two, enough for a sign-up take-over to tell "one" from "several".
+   */
+  async findSignupEstablishmentsOf(
     ownerId: string,
-  ): Promise<{ _id: Types.ObjectId; status: EstablishmentStatus } | null> {
+  ): Promise<{ _id: Types.ObjectId; status: EstablishmentStatus }[]> {
     const found = await this.establishmentModel
-      .findOne({ ownerId: new Types.ObjectId(ownerId), isDeleted: { $ne: true } })
+      .find({ ownerId: new Types.ObjectId(ownerId), isDeleted: { $ne: true } })
       .select({ _id: 1, status: 1 })
-      .lean<{ _id: Types.ObjectId; status: EstablishmentStatus }>()
+      .limit(2)
+      .lean<{ _id: Types.ObjectId; status: EstablishmentStatus }[]>()
       .exec();
     return found;
   }
@@ -276,8 +280,15 @@ export class EstablishmentsService {
     return updated;
   }
 
-  /** What a sign-up says about the business, as establishment fields. */
+  /**
+   * What a sign-up says about the business, as establishment fields. An
+   * address component sent blank is absent (the schema requires each one), so
+   * its fallback applies.
+   */
   private signupFields(businessInfo: BusinessInfo, contact: SignupContact) {
+    const part = (value: string | undefined): string | undefined =>
+      value !== undefined && value.trim() !== '' ? value : undefined;
+    const components = businessInfo.addressComponents;
     return {
       name: businessInfo.name,
       type:
@@ -285,10 +296,10 @@ export class EstablishmentsService {
         this.mapGoogleTypesToEstablishmentType(businessInfo.types),
       googlePlaceId: businessInfo.googlePlaceId,
       address: {
-        street: businessInfo.addressComponents?.street ?? businessInfo.formattedAddress,
-        city: businessInfo.addressComponents?.city ?? 'Unknown',
-        postalCode: businessInfo.addressComponents?.postalCode ?? '0000',
-        country: businessInfo.addressComponents?.country ?? 'Tunisia',
+        street: part(components?.street) ?? businessInfo.formattedAddress,
+        city: part(components?.city) ?? 'Unknown',
+        postalCode: part(components?.postalCode) ?? '0000',
+        country: part(components?.country) ?? 'Tunisia',
         coordinates: {
           type: 'Point',
           coordinates: [businessInfo.longitude, businessInfo.latitude],
