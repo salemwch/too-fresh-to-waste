@@ -291,9 +291,22 @@ successfully" } \`\`\`
 
 #### POST /mfa/verify
 
-**Description:** Verify MFA code and activate MFA
+**Description:** The second step of a sign-in for an account with two-step
+verification on. Password login and every Google route answer such an account
+with `{ requiresMFA: true, mfaToken, user }`, no tokens and no cookie
+(`MfaChallengeService.challengeFor`, the one gate). `mfaToken` is opaque: Redis
+holds only its SHA-256 for 5 minutes, it takes 5 codes, and the first right code
+spends it. A code that opened a session is refused for 150 s (its TOTP
+validity). Redis down: 503 `SERVICE_UNAVAILABLE`. Staff (admin, moderator,
+driver, location manager) cannot use Google at all: 403 `GOOGLE_SIGN_IN_STAFF`.
 
-**Request:** \`\`\`typescript { "code": "123456" } \`\`\`
+**Request:** `{ "mfaToken": "<from the sign-in>", "code": "123456" }` (6 digits
+or an 8-character `[A-Z0-9]` backup code; nothing else accepted)
+
+**Errors:** 400 `VERIFICATION_SESSION_EXPIRED` (sign in again), 400
+`VERIFICATION_CODE_INVALID` (same challenge, try again), 401 account state
+(`ACCOUNT_SUSPENDED` / `ACCOUNT_INACTIVE` / `ACCOUNT_LOCKED`) re-checked before
+the session is issued.
 
 ---
 

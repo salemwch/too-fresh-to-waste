@@ -36,13 +36,17 @@ import { signupPhoneE164 } from '../utils/signup-phone';
 
 import { GoogleNonceService, noncesMatch } from './google-nonce.service';
 import { type EstablishmentTarget, MerchantAccountService } from './merchant-account.service';
+import { MfaChallengeService } from './mfa-challenge.service';
 import { TokenService } from './token.service';
 
 import { appError } from '../../common/errors';
-export interface GoogleSignInResult {
-  user: UserResponse;
-  tokens: AuthTokens;
-}
+/**
+ * What a Google route answers: a session, or, for an account with two-step
+ * verification on, a challenge for POST /auth/mfa/verify and no tokens.
+ */
+export type GoogleSignInResult =
+  | { user: UserResponse; tokens: AuthTokens; requiresMFA?: undefined }
+  | { user: UserResponse; requiresMFA: true; mfaToken: string };
 
 /** Who Google says signed in, from a verified ID token. */
 interface GoogleIdentity {
@@ -79,6 +83,7 @@ export class GoogleAuthService {
     private readonly nonceService: GoogleNonceService,
     private readonly merchantAccounts: MerchantAccountService,
     private readonly phoneNumberService: PhoneNumberService,
+    private readonly mfaChallenges: MfaChallengeService,
   ) {
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
     if (!clientId) {
@@ -110,12 +115,15 @@ export class GoogleAuthService {
     // 3. Resolve user via 4-case decision tree
     let user: UserDocument | null = await this.usersService.findByGoogleId(googleId);
 
-    if (!user) {
+    if (user) {
+      this.assertNotStaff(user);
+    } else {
       await this.assertGoogleAccountNotClosed(googleId);
       const existing = await this.usersService.findByEmail(email);
 
       if (existing) {
         if (existing.isEmailVerified) {
+          this.assertNotStaff(existing);
           // Case 2: existing verified account — link + notify
           user = await this.usersService.linkGoogleId(existing._id.toString(), googleId);
           void this.emailService
@@ -204,12 +212,17 @@ export class GoogleAuthService {
 
     const identity = await this.verifyIdentity(dto.idToken, nonceCookie, 'required');
 
-    if (await this.usersService.findByGoogleId(identity.googleId)) {
+    const linked = await this.usersService.findByGoogleId(identity.googleId);
+    if (linked) {
+      this.assertNotStaff(linked);
       throw new ConflictException(appError('GOOGLE_ACCOUNT_EXISTS'));
     }
     await this.assertGoogleAccountNotClosed(identity.googleId);
 
     const existing = await this.usersService.findByEmail(identity.email);
+    if (existing) {
+      this.assertNotStaff(existing);
+    }
     const takeOver = existing ? await this.takeOverTarget(existing) : undefined;
 
     const { user } = await this.merchantAccounts.commit(
@@ -431,6 +444,13 @@ export class GoogleAuthService {
 
     this.assertNotLocked(user);
 
+    // Two-step verification on: a challenge, no tokens (the one gate, shared
+    // with the password sign-in). The session comes from POST /auth/mfa/verify.
+    const mfaToken = await this.mfaChallenges.challengeFor(user);
+    if (mfaToken !== null) {
+      return { user: this.toUserResponse(user), requiresMFA: true, mfaToken };
+    }
+
     // Google sign-ins had only the entry the Redis device record wrote, and
     // never updated lastLoginAt; they now record what the password sign-in does.
     const [tokenPair] = await Promise.all([
@@ -464,6 +484,22 @@ export class GoogleAuthService {
         tokenType: 'Bearer',
       },
     };
+  }
+
+  /**
+   * Google sign-in is for customers and merchants (owner decision
+   * 2026-11-09): staff sign in with their password, and two-step verification
+   * when they turned it on. Refused once the verified token names the account,
+   * before anything is linked, written or issued.
+   */
+  private assertNotStaff(user: UserDocument): void {
+    if (!isPublicRegistrationRole(user.role)) {
+      this.logger.warn('Refused Google sign-in of a staff account', {
+        userId: user._id.toString(),
+        role: user.role,
+      });
+      throw new ForbiddenException(appError('GOOGLE_SIGN_IN_STAFF'));
+    }
   }
 
   /** 401 ACCOUNT_LOCKED while the account's lock runs, as the password sign-in answers. */

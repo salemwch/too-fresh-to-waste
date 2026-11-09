@@ -115,6 +115,7 @@ export const EN = {
   GOOGLE_ACCOUNT_EXISTS:
     'This Google account already has an account here. Sign in with Google instead.',
   GOOGLE_ACCOUNT_NOT_FOUND: 'There is no account for this Google address yet. Sign up first.',
+  GOOGLE_SIGN_IN_STAFF: 'Staff accounts sign in with their email and password.',
   SIGNUPS_PAUSED: 'New accounts cannot be created right now. Please try again later.',
   ACCOUNT_DELETE_FAILED: 'Could not delete your account. Please try again.',
   MFA_FAILED: 'Two-step verification could not be completed. Please try again.',

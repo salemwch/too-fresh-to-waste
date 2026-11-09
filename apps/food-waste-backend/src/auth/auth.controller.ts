@@ -55,6 +55,7 @@ import { type AccessTokenClaims, readAccessTokenClaims } from './strategies/acce
 import { GoogleAuthDto } from './DTO/google-auth.dto';
 import { GoogleNonceResponseDto, GoogleSignInResponseDto } from './DTO/google-auth-response.dto';
 import { GoogleMerchantSignupDto } from './DTO/google-merchant-signup.dto';
+import { MfaVerifyDto, MfaVerifyResponseDto } from './DTO/mfa-verify.dto';
 import { CsrfService } from './services/csrf.service';
 import { deviceInfoFrom } from './utils/device-info';
 import { GoogleAuthService, type GoogleSignInResult } from './services/google-auth.service';
@@ -63,6 +64,7 @@ import {
   GOOGLE_NONCE_COOKIE_PATH,
   GOOGLE_NONCE_TTL_SECONDS,
 } from './services/google-nonce.service';
+import { MfaChallengeService } from './services/mfa-challenge.service';
 import { MfaService } from './services/mfa.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import { COOKIE_NAMES } from '../common/utils/cookie-security.util';
@@ -116,6 +118,7 @@ export class AuthController {
     private readonly mfaService: MfaService,
     private readonly usersService: UsersService,
     private readonly googleAuthService: GoogleAuthService,
+    private readonly mfaChallenges: MfaChallengeService,
   ) {}
   @Post('register')
   @Public()
@@ -475,12 +478,22 @@ export class AuthController {
     res: ExpressResponse,
     requestInfo: { ipAddress: string; userAgent: string },
   ): Promise<LoginResponse> {
-    this.setAuthCookies(res, result.tokens);
     if (this.googleNonceCookie(req) !== undefined) {
       // Consumed: the browser has no use for it any more.
       const { maxAge: _maxAge, ...options } = this.googleNonceCookieOptions(0);
       res.clearCookie(GOOGLE_NONCE_COOKIE, options);
     }
+    if (result.requiresMFA === true) {
+      // Two-step verification on: no cookie, no session until the code.
+      return {
+        success: true,
+        message: 'MFA verification required',
+        requiresMFA: true,
+        mfaToken: result.mfaToken,
+        user: result.user,
+      };
+    }
+    this.setAuthCookies(res, result.tokens);
     this.rememberLanguage(result.user.userId, req);
     const session = await this.describeNewSession(result.tokens.refreshToken, requestInfo);
 
@@ -1124,28 +1137,18 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 300000 } })
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Complete a sign-in with the two-step code',
+    description:
+      'Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.',
+  })
+  @ApiOkResponse({ type: MfaVerifyResponseDto })
   async verifyMfa(
-    @Body() body: { mfaToken: string; code: string },
+    @Body() body: MfaVerifyDto,
     @Request() req: ExpressRequest,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<LoginResponse> {
-    let payload: { sub?: string; purpose?: string };
-    try {
-      payload = this.jwtService.verify<{ sub?: string; purpose?: string }>(body.mfaToken);
-    } catch {
-      throw new BadRequestException(appError('VERIFICATION_SESSION_EXPIRED'));
-    }
-
-    if (payload.purpose !== 'mfa' || !payload.sub) {
-      throw new BadRequestException(appError('VERIFICATION_SESSION_EXPIRED'));
-    }
-
-    const userId = payload.sub;
-    const result = await this.mfaService.verifyTotp(userId, body.code);
-
-    if (!result.isValid) {
-      throw new BadRequestException(appError('VERIFICATION_CODE_INVALID'));
-    }
+    const userId = await this.mfaChallenges.verify(body.mfaToken, body.code);
 
     const requestInfo = {
       ipAddress: req.ip ?? req.socket?.remoteAddress ?? 'unknown',

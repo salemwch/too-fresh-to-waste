@@ -495,6 +495,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Complete a sign-in with the two-step code
+     * @description Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.
+     */
     post: operations['AuthController_verifyMfa_api/v1'];
     delete?: never;
     options?: never;
@@ -8182,6 +8186,29 @@ export interface components {
       /** @example true */
       success: boolean;
       user: components['schemas']['GoogleSignInUserDto'];
+      /** @description Absent when requiresMFA is true */
+      tokens?: components['schemas']['GoogleSignInTokensDto'];
+      /** @description True when the account has two-step verification on: no session yet */
+      requiresMFA?: boolean;
+      /** @description Opaque, single use, five minutes: send it with the code to POST /auth/mfa/verify */
+      mfaToken?: string;
+      /** @description The refresh-token family: the id GET /auth/sessions lists */
+      sessionId?: string;
+      deviceInfo?: components['schemas']['GoogleSignInDeviceDto'];
+    };
+    MfaVerifyDto: {
+      /** @description The opaque `mfaToken` a sign-in returned with `requiresMFA`. Single use, valid five minutes, five codes at most. */
+      mfaToken: string;
+      /**
+       * @description Six digits from the authenticator app, or an eight-character backup code
+       * @example 123456
+       */
+      code: string;
+    };
+    MfaVerifyResponseDto: {
+      /** @example true */
+      success: boolean;
+      user: components['schemas']['GoogleSignInUserDto'];
       tokens: components['schemas']['GoogleSignInTokensDto'];
       /** @description The refresh-token family: the id GET /auth/sessions lists */
       sessionId?: string;
@@ -12848,13 +12875,19 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaVerifyDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MfaVerifyResponseDto'];
+        };
       };
     };
   };

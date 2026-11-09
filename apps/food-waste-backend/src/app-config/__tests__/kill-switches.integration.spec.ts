@@ -45,6 +45,7 @@ import { CsrfService } from '../../auth/services/csrf.service';
 import { GoogleAuthService } from '../../auth/services/google-auth.service';
 import { GoogleNonceService } from '../../auth/services/google-nonce.service';
 import { MerchantAccountService } from '../../auth/services/merchant-account.service';
+import { MfaChallengeService } from '../../auth/services/mfa-challenge.service';
 import { MfaService } from '../../auth/services/mfa.service';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -252,6 +253,8 @@ describe('Kill switches on the real sign-up and Google paths', () => {
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
         { provide: MfaService, useValue: sideChannel() },
+        // Real: the sign-in gate (two-step verification off here, so it issues nothing).
+        MfaChallengeService,
         GoogleAuthService,
         // Mobile-shaped tokens (no nonce): the nonce store is never read.
         GoogleNonceService,

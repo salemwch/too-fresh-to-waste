@@ -64,6 +64,7 @@ import { CsrfService } from '../services/csrf.service';
 import { GoogleAuthService } from '../services/google-auth.service';
 import { GoogleNonceService } from '../services/google-nonce.service';
 import { MerchantAccountService } from '../services/merchant-account.service';
+import { MfaChallengeService } from '../services/mfa-challenge.service';
 import { MfaService } from '../services/mfa.service';
 import { PasswordHistoryService } from '../services/password-history.service';
 import { PasswordPolicyService } from '../services/password-policy.service';
@@ -383,6 +384,8 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
         { provide: MfaService, useValue: sideChannel() },
+        // Real: the sign-in gate (two-step verification off here, so it issues nothing).
+        MfaChallengeService,
         { provide: SupabaseStorageService, useValue: sideChannel() },
       ],
     }).compile();

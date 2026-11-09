@@ -631,13 +631,32 @@
     },
     "/api/v1/auth/mfa/verify": {
       "post": {
+        "description": "Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.",
         "operationId": "AuthController_verifyMfa_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaVerifyResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Complete a sign-in with the two-step code",
         "tags": ["Authentication"]
       }
     },
@@ -20170,6 +20189,60 @@
         }
       },
       "GoogleSignInResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "user": {
+            "$ref": "#/components/schemas/GoogleSignInUserDto"
+          },
+          "tokens": {
+            "description": "Absent when requiresMFA is true",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoogleSignInTokensDto"
+              }
+            ]
+          },
+          "requiresMFA": {
+            "type": "boolean",
+            "description": "True when the account has two-step verification on: no session yet"
+          },
+          "mfaToken": {
+            "type": "string",
+            "description": "Opaque, single use, five minutes: send it with the code to POST /auth/mfa/verify"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "The refresh-token family: the id GET /auth/sessions lists"
+          },
+          "deviceInfo": {
+            "$ref": "#/components/schemas/GoogleSignInDeviceDto"
+          }
+        },
+        "required": ["success", "user"]
+      },
+      "MfaVerifyDto": {
+        "type": "object",
+        "properties": {
+          "mfaToken": {
+            "type": "string",
+            "description": "The opaque `mfaToken` a sign-in returned with `requiresMFA`. Single use, valid five minutes, five codes at most.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "code": {
+            "type": "string",
+            "description": "Six digits from the authenticator app, or an eight-character backup code",
+            "example": "123456",
+            "pattern": "^(?:\\d{6}|[A-Z0-9]{8})$"
+          }
+        },
+        "required": ["mfaToken", "code"]
+      },
+      "MfaVerifyResponseDto": {
         "type": "object",
         "properties": {
           "success": {

@@ -71,6 +71,7 @@ import { CaptchaService } from '../services/captcha.service';
 import { CsrfService } from '../services/csrf.service';
 import { GoogleAuthService } from '../services/google-auth.service';
 import { MerchantAccountService } from '../services/merchant-account.service';
+import { MfaChallengeService } from '../services/mfa-challenge.service';
 import { MfaService } from '../services/mfa.service';
 import { PasswordHistoryService } from '../services/password-history.service';
 import { PasswordPolicyService } from '../services/password-policy.service';
@@ -177,6 +178,7 @@ describe.each(ACCESS_TOKEN_MODES)(
       let redisService: RedisService;
       let revocation: SessionRevocationService;
       let mfa: { verifyTotp: jest.Mock };
+      let mfaChallenges: MfaChallengeService;
 
       /** Tokens captured from outgoing email, by address and kind. */
       const verificationMail = new Map<string, string>();
@@ -393,6 +395,8 @@ describe.each(ACCESS_TOKEN_MODES)(
             { provide: CaptchaService, useValue: sideChannel() },
             { provide: CsrfService, useValue: sideChannel() },
             { provide: MfaService, useValue: sideChannel() },
+            // Real: the sign-in gate (two-step verification off here, so it issues nothing).
+            MfaChallengeService,
             { provide: GoogleAuthService, useValue: sideChannel() },
             { provide: MerchantAccountService, useValue: sideChannel() },
             { provide: SupabaseStorageService, useValue: sideChannel() },
@@ -420,6 +424,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         redisService = moduleRef.get(RedisService);
         revocation = moduleRef.get(SessionRevocationService);
         mfa = moduleRef.get(MfaService) as unknown as { verifyTotp: jest.Mock };
+        mfaChallenges = moduleRef.get(MfaChallengeService);
         // Fail rather than pass on the in-process fallback.
         expect(redisService.isConnected()).toBe(true);
       });
@@ -2011,12 +2016,14 @@ describe.each(ACCESS_TOKEN_MODES)(
           const consumer = await aConsumer();
           const before = (await stored(consumer.email))?.loginHistory?.length ?? 0;
           mfa.verifyTotp.mockResolvedValueOnce({ isValid: true });
+          // The challenge a sign-in with two-step verification on returns.
+          const mfaToken = await mfaChallenges.challengeFor({
+            _id: consumer.id,
+            mfaSettings: { isEnabled: true },
+          });
 
           const reply = await call('POST', '/auth/mfa/verify', {
-            body: {
-              mfaToken: jwtService.sign({ sub: consumer.id, purpose: 'mfa' }, { expiresIn: '5m' }),
-              code: '123456',
-            },
+            body: { mfaToken, code: '123456' },
             headers: { 'user-agent': CHROME_ON_WINDOWS },
           });
 

@@ -40,6 +40,7 @@ import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-respons
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
 import { MerchantAccountService } from './services/merchant-account.service';
+import { MfaChallengeService } from './services/mfa-challenge.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import {
   TokenService,
@@ -149,6 +150,13 @@ function inactiveAccountError(status: UserStatus): UnauthorizedException {
   );
 }
 
+/** The 401 for an account under an administrative lock, with when it ends. */
+function lockedAccountError(blockedUntil: Date): UnauthorizedException {
+  return new UnauthorizedException(
+    appError('ACCOUNT_LOCKED', undefined, { type: 'ACCOUNT_LOCKED', blockedUntil }),
+  );
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -165,6 +173,7 @@ export class AuthService {
     private readonly captchaService: CaptchaService,
     private readonly eventBus: EventBusService,
     private readonly merchantAccounts: MerchantAccountService,
+    private readonly mfaChallenges: MfaChallengeService,
   ) {
     void this.captchaService;
     void this._generateTokens;
@@ -529,12 +538,7 @@ export class AuthService {
         userId: user._id,
         lockedUntil: user.accountLockedUntil,
       });
-      throw new UnauthorizedException(
-        appError('ACCOUNT_LOCKED', undefined, {
-          type: 'ACCOUNT_LOCKED',
-          blockedUntil: user.accountLockedUntil,
-        }),
-      );
+      throw lockedAccountError(user.accountLockedUntil);
     }
 
     if (!user.isEmailVerified) {
@@ -554,18 +558,14 @@ export class AuthService {
 
     this.logger.log('User login successful', { userId: user._id });
 
-    // MFA gate: if user has TOTP enabled, return a short-lived mfaToken
-    // instead of full auth tokens. The client must call /mfa/verify next.
-    if (user.mfaSettings?.isEnabled === true) {
+    // Two-step verification on: a challenge instead of tokens. The session is
+    // issued only by POST /auth/mfa/verify (MfaChallengeService, the one gate).
+    const mfaToken = await this.mfaChallenges.challengeFor(user);
+    if (mfaToken !== null) {
       await Promise.all([
         this.authSecurityService.clearLoginAttempts(ipAddress, loginDto.email),
         this.usersService.resetFailedLoginAttempts(user._id.toString()),
       ]);
-
-      const mfaToken = this.jwtService.sign(
-        { sub: user._id.toString(), purpose: 'mfa' },
-        { expiresIn: '5m' },
-      );
 
       return {
         success: true,
@@ -655,6 +655,18 @@ export class AuthService {
     const user = await this.usersService.findOne(userId);
     if (!user) {
       throw new UnauthorizedException(appError('USER_NOT_FOUND'));
+    }
+    // The account may have changed in the minutes since the challenge: it is
+    // answered as the password sign-in answers it now.
+    if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
+      throw lockedAccountError(user.accountLockedUntil);
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      this.logger.warn('Two-step verification passed on an inactive account', {
+        userId,
+        status: user.status,
+      });
+      throw inactiveAccountError(user.status);
     }
 
     const deviceInfo = deviceInfoFrom(requestInfo);

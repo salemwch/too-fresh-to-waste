@@ -78,7 +78,9 @@ export class GoogleSignInDeviceDto {
 
 /**
  * `POST /auth/google` and `POST /auth/google/merchant-signup`: the `data` of
- * the envelope. Tokens are also set as HttpOnly cookies for the web.
+ * the envelope. Tokens are also set as HttpOnly cookies for the web. An
+ * account with two-step verification on gets `requiresMFA` and `mfaToken`
+ * instead, with no tokens and no cookies: `POST /auth/mfa/verify` issues them.
  */
 export class GoogleSignInResponseDto {
   @ApiProperty({ type: Boolean, example: true })
@@ -87,8 +89,23 @@ export class GoogleSignInResponseDto {
   @ApiProperty({ type: () => GoogleSignInUserDto })
   user!: GoogleSignInUserDto;
 
-  @ApiProperty({ type: () => GoogleSignInTokensDto })
-  tokens!: GoogleSignInTokensDto;
+  @ApiPropertyOptional({
+    type: () => GoogleSignInTokensDto,
+    description: 'Absent when requiresMFA is true',
+  })
+  tokens?: GoogleSignInTokensDto;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'True when the account has two-step verification on: no session yet',
+  })
+  requiresMFA?: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Opaque, single use, five minutes: send it with the code to POST /auth/mfa/verify',
+  })
+  mfaToken?: string;
 
   @ApiPropertyOptional({
     type: String,

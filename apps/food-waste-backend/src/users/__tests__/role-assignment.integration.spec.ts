@@ -57,6 +57,7 @@ import { CsrfService } from '../../auth/services/csrf.service';
 import { GoogleAuthService } from '../../auth/services/google-auth.service';
 import { GoogleNonceService } from '../../auth/services/google-nonce.service';
 import { MerchantAccountService } from '../../auth/services/merchant-account.service';
+import { MfaChallengeService } from '../../auth/services/mfa-challenge.service';
 import { MfaService } from '../../auth/services/mfa.service';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -314,6 +315,8 @@ describe('Role assignment - public registration and self-service cannot grant pr
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
         { provide: MfaService, useValue: sideChannel() },
+        // Real: the sign-in gate (two-step verification off here, so it issues nothing).
+        MfaChallengeService,
         // Real: its account decision tree is under test. Only Google's own
         // ID-token check is replaced, per test, through googleVouchesFor().
         GoogleAuthService,
@@ -1070,18 +1073,24 @@ describe('Role assignment - public registration and self-service cannot grant pr
       expect((refreshed.body['tokens'] as { expiresIn: number }).expiresIn).toBe(1_200);
     });
 
-    it('an administrator from the authorised bootstrap can still link Google and sign in', async () => {
+    // Owner decision 2026-11-09: Google sign-in is for customers and merchants.
+    // Staff sign in with their password (and two-step code), so Google can
+    // never stand in for either. It used to link the admin and sign them in.
+    it('an administrator from the authorised bootstrap is refused Google: nothing linked, no session', async () => {
       const admin = await bootstrapAdmin();
       const adminDoc = await userModel.findById(admin.id).lean().exec();
-      const sub = googleVouchesFor(String(adminDoc?.email));
+      googleVouchesFor(String(adminDoc?.email));
+      const sessionsBefore = await sessionsOf(admin.id);
 
       const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
 
-      expect(reply.status).toBe(200);
+      expect(reply.status).toBe(403);
+      expect(reply.body['code']).toBe('GOOGLE_SIGN_IN_STAFF');
       const doc = await userModel.findById(admin.id).lean().exec();
       expect(doc?.role).toBe(UserRole.ADMIN);
       expect(doc?.status).toBe(UserStatus.ACTIVE);
-      expect(doc?.googleId).toBe(sub);
+      expect(doc?.googleId).toBeUndefined();
+      expect(await sessionsOf(admin.id)).toBe(sessionsBefore);
     });
   });
 });

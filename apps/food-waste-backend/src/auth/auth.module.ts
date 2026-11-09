@@ -27,6 +27,7 @@ import { AdminNotificationService } from './services/admin-notification.service'
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
 import { CsrfService } from './services/csrf.service';
+import { MfaChallengeService } from './services/mfa-challenge.service';
 import { MfaService } from './services/mfa.service';
 import { PasswordHistoryService } from './services/password-history.service';
 import { PasswordPolicyService } from './services/password-policy.service';
@@ -89,6 +90,8 @@ import type { StringValue } from 'ms';
 
     PasswordHistoryService,
     MfaService,
+    // The sign-in gate for two-step verification (password and Google).
+    MfaChallengeService,
 
     // PRODUCTION-READY IMPROVEMENT: Security Enhancement Services
     CaptchaService,
