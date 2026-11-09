@@ -27,6 +27,16 @@ export const loginAsync = createAsyncThunk(
 
       assertMobileRole(response.user?.role);
 
+      // An account with a two-step code gets a challenge, not a session: no
+      // tokens, no user data. LoginScreen opens MFAVerification with it. A
+      // challenge with no usable token fails closed instead of reading the
+      // missing tokens. Same rule as googleSignInAsync below.
+      if (response.requiresMFA === true) {
+        if (isMfaChallenge(response)) return response;
+        Logger.error('Login: MFA challenge without a token', {});
+        return rejectWithValue({ message: 'errors.generic' });
+      }
+
       // CRITICAL: await token write before returning.
       // The session middleware starts immediately when AUTHENTICATED fires and reads
       // the refresh token from Keychain. On New Architecture (JSI/TurboModules) native

@@ -24,7 +24,8 @@ import fr from '@/i18n/locales/fr.json';
 import { SecureStorage } from '@/services/SecureStorage';
 import { showAlert, showErrorAlert, showSuccessAlert } from '@/utils/alert';
 
-import authReducer from '../../store/authSlice';
+import authReducer, { setFlowState } from '../../store/authSlice';
+import { AuthFlowState } from '../../types';
 import { MFAVerificationScreen } from '../MFAVerificationScreen';
 
 import type {
@@ -91,6 +92,8 @@ jest.mock('@/hooks/redux', () => {
 
 function renderScreen(): TestStore {
   mockStore = makeStore();
+  // Where a sign-in that asked for the code leaves the app.
+  mockStore.dispatch(setFlowState(AuthFlowState.MFA_REQUIRED));
   render(
     <ThemeProvider defaultTheme='light'>
       <MFAVerificationScreen navigation={navigation} route={route} />
@@ -202,6 +205,7 @@ describe.each(LOCALES)('MFAVerificationScreen failures in %s', (locale, bundle) 
     expect(mockNavigate).toHaveBeenCalledWith('Login');
     // The login screen must not open under this screen's failure.
     expect(store.getState().auth.error).toBeUndefined();
+    expect(store.getState().auth.flowState).toBe(AuthFlowState.UNAUTHENTICATED);
   });
 
   it('stores no tokens and stays signed out on any failure', async () => {
@@ -215,6 +219,37 @@ describe.each(LOCALES)('MFAVerificationScreen failures in %s', (locale, bundle) 
     });
     expect(SecureStorage.setTokens).not.toHaveBeenCalled();
     expect(store.getState().auth.isAuthenticated).toBe(false);
+  });
+});
+
+describe('MFAVerificationScreen back to login', () => {
+  it('after the confirmation, leaves the challenge: signed out, on Login', () => {
+    const store = renderScreen();
+
+    fireEvent.press(screen.getByText(en.mfa.backToLogin));
+
+    expect(mockShowAlert).toHaveBeenCalledTimes(1);
+    const buttons = mockShowAlert.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[];
+    const yes = buttons.find(button => button.text === en.common.yes);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(store.getState().auth.flowState).toBe(AuthFlowState.MFA_REQUIRED);
+
+    yes?.onPress?.();
+
+    expect(mockNavigate).toHaveBeenCalledWith('Login');
+    expect(store.getState().auth.flowState).toBe(AuthFlowState.UNAUTHENTICATED);
+    expect(store.getState().auth.isAuthenticated).toBe(false);
+  });
+
+  it('"No" keeps the user on the code screen, challenge intact', () => {
+    const store = renderScreen();
+
+    fireEvent.press(screen.getByText(en.mfa.backToLogin));
+    const buttons = mockShowAlert.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[];
+    buttons.find(button => button.text === en.common.no)?.onPress?.();
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(store.getState().auth.flowState).toBe(AuthFlowState.MFA_REQUIRED);
   });
 });
 

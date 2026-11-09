@@ -101,10 +101,11 @@ const authSlice = createSlice({
       state.isLoading = false;
       state.error = undefined;
 
-      if (action.payload.requiresMFA === true) {
-        // MFA required, don't set user/tokens yet
+      if (isMfaChallenge(action.payload)) {
+        // Two-step code pending: not signed in, no user kept. The challenge
+        // travels in MFAVerification's route params only, never in this
+        // persisted slice.
         state.flowState = AuthFlowState.MFA_REQUIRED;
-        state.mfaToken = action.payload.mfaToken;
         return;
       }
 
@@ -128,7 +129,6 @@ const authSlice = createSlice({
       // Clear any pending verification data
       state.pendingVerificationEmail = undefined;
       state.pendingVerificationPhone = undefined;
-      state.mfaToken = undefined;
       state.isUserSynced = true;
     });
 
@@ -170,7 +170,6 @@ const authSlice = createSlice({
       state.flowState = AuthFlowState.AUTHENTICATED;
       state.pendingVerificationEmail = undefined;
       state.pendingVerificationPhone = undefined;
-      state.mfaToken = undefined;
       state.isUserSynced = true;
     });
 
@@ -279,7 +278,6 @@ const authSlice = createSlice({
 
       // STATE-DRIVEN NAVIGATION: MFA verified, user is authenticated
       state.flowState = AuthFlowState.AUTHENTICATED;
-      state.mfaToken = undefined;
       state.isUserSynced = true;
     });
 

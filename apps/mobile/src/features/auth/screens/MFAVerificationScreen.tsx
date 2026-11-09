@@ -23,10 +23,12 @@ import { showAlert, showSuccessAlert, showErrorAlert } from '@/utils/alert';
 
 import {
   clearError,
+  setFlowState,
   verifyMFAAsync,
   selectAuthIsLoading,
   selectAuthError,
 } from '../store/authSlice';
+import { AuthFlowState } from '../types';
 import { resolveAuthError } from '../utils/resolveAuthError';
 
 import type {
@@ -72,6 +74,16 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
   }, []);
 
   /**
+   * Leaves the challenge for a new sign-in: the state says signed out again,
+   * not MFA_REQUIRED, and no failure from here shows on Login.
+   */
+  const leaveForLogin = useCallback(() => {
+    dispatch(clearError());
+    dispatch(setFlowState(AuthFlowState.UNAUTHENTICATED));
+    navigation.navigate('Login');
+  }, [dispatch, navigation]);
+
+  /**
    * Handle MFA verification
    */
   const handleVerifyMFA = useCallback(
@@ -106,15 +118,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           showAlert(
             t('mfa.verifyFailedTitle'),
             errorMessage,
-            [
-              {
-                text: t('mfa.signInAgain'),
-                onPress: () => {
-                  dispatch(clearError());
-                  navigation.navigate('Login');
-                },
-              },
-            ],
+            [{ text: t('mfa.signInAgain'), onPress: leaveForLogin }],
             { type: 'error', cancelable: false },
           );
           return;
@@ -127,7 +131,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         inputRefs.current[0]?.focus();
       }
     },
-    [code, dispatch, mfaToken, navigation, t],
+    [code, dispatch, leaveForLogin, mfaToken, t],
   );
 
   /**
@@ -199,12 +203,12 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
         {
           text: t('common.yes'),
           style: 'destructive',
-          onPress: () => navigation.navigate('Login'),
+          onPress: leaveForLogin,
         },
       ],
       { type: 'warning' },
     );
-  }, [navigation, t]);
+  }, [leaveForLogin, t]);
 
   // Check if code is complete
   const isCodeComplete = code.every(digit => digit !== '');

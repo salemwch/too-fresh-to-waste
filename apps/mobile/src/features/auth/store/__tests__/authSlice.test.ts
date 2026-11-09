@@ -147,7 +147,9 @@ describe('authSlice reducers', () => {
       );
 
       expect(next.flowState).toBe(AuthFlowState.MFA_REQUIRED);
-      expect(next.mfaToken).toBe('mfa-1');
+      // The challenge goes to MFAVerification's route params, not this
+      // persisted slice.
+      expect(next).not.toHaveProperty('mfaToken');
       expect(next.isAuthenticated).toBe(false);
       expect(next.user).toBeNull();
     });
@@ -166,7 +168,7 @@ describe('authSlice reducers', () => {
       expect(next.sessionExpiresAt).toBeNull();
     });
 
-    it('clears the pending MFA token on a later clean login', () => {
+    it('signs in on a later clean login after a challenge', () => {
       const afterMfa = authReducer(
         initial,
         loginAsync.fulfilled({ requiresMFA: true, mfaToken: 'mfa-1' } as never, '', {} as never),
@@ -177,7 +179,9 @@ describe('authSlice reducers', () => {
         loginAsync.fulfilled({ user, tokens } as never, '', {} as never),
       );
 
-      expect(next.mfaToken).toBeUndefined();
+      expect(next.flowState).toBe(AuthFlowState.AUTHENTICATED);
+      expect(next.isAuthenticated).toBe(true);
+      expect(next).not.toHaveProperty('mfaToken');
     });
 
     it('surfaces the server message on failure', () => {

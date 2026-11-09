@@ -27,24 +27,33 @@ interface RootPersistState {
   location: LocationState;
 }
 
+/** Deletes each of `keys` from `state`, which the caller owns. */
+const dropKeys = (state: object, keys: Iterable<string>): void => {
+  for (const key of keys) {
+    delete (state as Record<string, unknown>)[key];
+  }
+};
+
 /**
  * @param runtimeDefaults per-run flags: stripped on write, forced on read.
+ * @param retiredKeys fields the slice no longer has: never written, and
+ *   dropped on read, so an older build's copy on disk does not come back.
  */
 const createTransientStateTransform = <TState extends TransientSliceState<unknown>>(
   reducerKey: keyof RootPersistState,
   errorValue: TState['error'],
   runtimeDefaults: Partial<TState> = {},
+  retiredKeys: readonly string[] = [],
 ) =>
   createTransform<TState, PersistedSlice<TState>, RootPersistState, RootPersistState>(
     inboundState => {
       const { error: _error, isLoading: _isLoading, ...rest } = inboundState;
-      for (const key of Object.keys(runtimeDefaults)) {
-        delete (rest as Record<string, unknown>)[key];
-      }
+      dropKeys(rest, Object.keys(runtimeDefaults));
+      dropKeys(rest, retiredKeys);
       return rest;
     },
-    outboundState =>
-      ({
+    outboundState => {
+      const restored = {
         ...outboundState,
         isLoading: false,
         error: errorValue,
@@ -52,7 +61,10 @@ const createTransientStateTransform = <TState extends TransientSliceState<unknow
         // from before this fix are corrected on their next launch — no
         // PERSIST_VERSION bump needed.
         ...runtimeDefaults,
-      }) as TState,
+      };
+      dropKeys(restored, retiredKeys);
+      return restored as TState;
+    },
     { whitelist: [reducerKey as string] },
   );
 
@@ -72,9 +84,14 @@ const createTransientStateTransform = <TState extends TransientSliceState<unknow
  * It also let useCurrentUser fire before the middleware's cold-start sync,
  * making two /auth/me requests per launch instead of one.
  */
-export const authTransform = createTransientStateTransform<AuthState>('auth', undefined, {
-  isUserSynced: false,
-  isRecoveringSession: false,
-});
+export const authTransform = createTransientStateTransform<AuthState>(
+  'auth',
+  undefined,
+  { isUserSynced: false, isRecoveringSession: false },
+  // The pending two-step challenge, which older builds kept here. It is a
+  // credential for /auth/mfa/verify and now travels only in MFAVerification's
+  // route params (owner decision 2026-11-09).
+  ['mfaToken'],
+);
 
 export const locationTransform = createTransientStateTransform<LocationState>('location', null);

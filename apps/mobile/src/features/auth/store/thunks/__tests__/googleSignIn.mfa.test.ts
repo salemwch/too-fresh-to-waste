@@ -76,7 +76,7 @@ describe('googleSignInAsync on an account with a two-step code', () => {
     expect(auth.sessionExpiresAt).toBeNull();
     expect(auth.flowState).toBe(AuthFlowState.MFA_REQUIRED);
     // The challenge travels in the route params only; auth state is persisted.
-    expect(auth.mfaToken).toBeUndefined();
+    expect(auth).not.toHaveProperty('mfaToken');
     expect(auth.error).toBeUndefined();
   });
 
