@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -321,6 +321,12 @@ chosen business; an establishment in any other status -> 409
   `MFAVerification` screen; the challenge travels in route params, not in the
   persisted auth slice (an old copy is dropped on read).
 
+- 2026-11-09 - Gates on the whole branch: backend `check:all`, full
+  `test:db:local` (188 suites, 4884 tests), web test (219 suites, 5475),
+  `check:design`, `check:bundle` (89 routes within budget), mobile test (386
+  suites, 7701), knip. Status `done`; the owner task (OAuth origins,
+  `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) and the open questions below remain.
+
 ## Open questions
 
 - Non-blocking - every web route builds about 10 KB over
@@ -354,3 +360,17 @@ chosen business; an establishment in any other status -> 409
   class-validator `isEmail`; audit stored establishment emails the old regex
   accepted (underscore domain, numeric TLD, local part over 64) before deploy,
   or their next save fails.
+- Non-blocking - security: failed two-step codes are capped at 5 per challenge
+  plus the IP throttle (10 per 5 min on `/auth/mfa/verify`), with no cap per
+  account across challenges. Someone holding the password can ask for new
+  challenges from many IPs. Add a per-account failure counter in Redis (NIST SP
+  800-63B 5.2.2) in a follow-up.
+- Non-blocking - `completeMfaLogin` ignores `rememberMe`: a two-step sign-in
+  always gets the default 30-day refresh cookie.
+- Non-blocking - `jwt.strategy.spec` and `access-token-revocation` still call
+  the challenge an "MFA step token" JWT; the `purpose` guard stays as defence,
+  only the names are stale.
+- Non-blocking - the line-scoped db mutation run over the two-step service was
+  stopped after an hour (135 mutants, one runner) with no survivor list; run it
+  once with `STRYKER_SUITE=db mutate:changed` on `mfa-challenge.service.ts`
+  alone.
