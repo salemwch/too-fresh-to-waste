@@ -1,6 +1,7 @@
 /**
  * Security Screen
- * Allows the user to set a new password without entering the old one.
+ * The password change (local accounts) and two-step verification
+ * (TwoStepSection, every account).
  */
 
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -16,7 +17,10 @@ import type { Translate } from '@/i18n/translate';
 import { Text, Button, Card, Input, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { logoutAsync } from '@/features/auth/store/authSlice';
+import { TwoStepSection } from '@/features/profile/components/TwoStepSection';
 import { userService } from '@/features/profile/services/userService';
+import { useAppDispatch } from '@/hooks/redux';
 import { passwordHint, passwordRule } from '@/utils/validation/schemas';
 
 import type { MainStackParamList } from '@/navigation/types';
@@ -120,6 +124,13 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+
+  // RECENT_SIGN_IN_REQUIRED from two-step setup: the profile's sign-out;
+  // RootNavigator then shows sign-in. A failed logout still clears the session.
+  const handleSignInAgain = useCallback(() => {
+    void dispatch(logoutAsync({}));
+  }, [dispatch]);
 
   const {
     control,
@@ -364,6 +375,10 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
             {isOAuthAccount ? t('common.goBack') : t('common.cancel')}
           </Button>
         </Card>
+
+        <Card style={[styles.card, styles.twoStepCard]}>
+          <TwoStepSection passwordExpected={!isOAuthAccount} onSignInAgain={handleSignInAgain} />
+        </Card>
       </ScrollView>
     </View>
   );
@@ -383,6 +398,9 @@ const styles = StyleSheet.create({
   },
   card: {
     padding: sp[5],
+  },
+  twoStepCard: {
+    marginTop: sp.md,
   },
   sectionTitle: {
     marginBottom: 4,

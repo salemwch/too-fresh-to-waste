@@ -79,6 +79,10 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   'features/auth/screens/VerifyEmailScreen.tsx': 2, // resend the code
   'features/auth/screens/VerifyPhoneScreen.tsx': 3, // send, verify, resend the code
   'features/profile/screens/SecurityScreen.tsx': 1, // change the password
+  // Two-step: turn on and continue with the password (re-authenticate),
+  // confirm the first code, turn off or make new backup codes with a code.
+  // A refusal keeps the step open (the password, the secret on screen).
+  'features/profile/components/TwoStepSection.tsx': 4,
   // Signs in or creates the account: the answer picks the next screen (MFA,
   // verify the email, locked, a field error, the app), and what was typed
   // stays on the form after a failure.

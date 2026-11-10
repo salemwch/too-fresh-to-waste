@@ -2,6 +2,8 @@ import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, ScrollView, Linking, Pressable } from 'react-native';
 
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
+
 import { Text, Card, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { showAlert } from '@/utils/alert';
@@ -9,8 +11,6 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useFloatingTabBarContentInset } from '@/navigation/hooks/useFloatingTabBarInset';
 
 const { base: sp } = spacingTokens;
-
-const SUPPORT_EMAIL = 'support@toofreshtowaste.com';
 
 export const ContactSupportScreen: React.FC = () => {
   // Content runs under the absolutely-positioned tab bar, so the list has to

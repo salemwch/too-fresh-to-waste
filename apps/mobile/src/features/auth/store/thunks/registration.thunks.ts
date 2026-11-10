@@ -100,6 +100,7 @@ export const verifyEmailAsync = createAsyncThunk(
  */
 const MFA_VERIFY_ERROR_KEYS: Readonly<Record<string, string>> = {
   VERIFICATION_SESSION_EXPIRED: 'mfa.errorSessionExpired',
+  MFA_NOT_ENABLED: 'mfa.errorNoLongerOn',
   VERIFICATION_CODE_INVALID: 'mfa.invalidVerification',
   SERVICE_UNAVAILABLE: 'auth.errorServerUnavailable',
   TOO_MANY_REQUESTS: 'auth.errorTooManyAttempts',
