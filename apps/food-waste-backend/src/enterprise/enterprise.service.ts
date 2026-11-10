@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -11,8 +12,7 @@ import { EnterpriseInquiry, EnterpriseInquiryDocument } from './schemas/enterpri
 @Injectable()
 export class EnterpriseService {
   private readonly logger = new Logger(EnterpriseService.name);
-  private readonly notifyEmail =
-    process.env['ENTERPRISE_NOTIFY_EMAIL'] ?? 'support@toofreshtowaste.com';
+  private readonly notifyEmail = process.env['ENTERPRISE_NOTIFY_EMAIL'] ?? SUPPORT_EMAIL;
 
   constructor(
     @InjectModel(EnterpriseInquiry.name)

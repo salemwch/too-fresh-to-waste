@@ -460,6 +460,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
       expect(await redis.hGetAll(challengeKey(mfaToken))).toEqual({
         userId: account.id,
         attempts: '0',
+        rememberMe: '0',
       });
       const ttl = await redis.ttl(challengeKey(mfaToken));
       expect(ttl).toBeGreaterThan(290);

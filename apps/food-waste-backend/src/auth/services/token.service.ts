@@ -73,6 +73,8 @@ export interface TokenValidationResult {
   error?: string;
   shouldRevokeFamily?: boolean; // True if token reuse detected
   rememberMe?: boolean; // Persisted flag — propagated to rotated tokens
+  /** The session's sign-in time (null when the token predates it): propagated to rotated tokens. */
+  authTime?: Date | null;
 }
 
 // Which revocation reasons continue a session: see session-reasons.ts.
@@ -185,6 +187,9 @@ export class TokenService {
    * @param tokenRevocationVersion - User's current token revocation version
    * @param rememberMe - Whether to issue long-lived refresh token
    * @param requiresPasswordChange - Embed into access token for admin-created accounts
+   * @param carriedAuthTime - On a rotation (parentJti set), the sign-in time of
+   *   the token it replaces; null or absent stores none (read as not recent).
+   *   A new session (no parentJti) is a sign-in: its time is now.
    * @returns Token pair with metadata
    */
   async generateTokenPair(
@@ -199,8 +204,10 @@ export class TokenService {
     requiresPasswordChange: boolean = false,
     organizationId?: string,
     assignedEstablishmentId?: string,
+    carriedAuthTime?: Date | null,
   ): Promise<TokenPair> {
     const now = Math.floor(Date.now() / 1000);
+    const authTime = parentJti === undefined ? new Date() : (carriedAuthTime ?? undefined);
 
     // Generate unique JTI and family ID
     const jti = uuidv4();
@@ -271,6 +278,7 @@ export class TokenService {
       // issued in the same second as an invalidation, after it (the forced
       // password change does both), was otherwise refused as older.
       issuedAt: new Date(),
+      authTime,
       expiresAt: new Date((now + refreshExpiresInSec) * 1000),
       tokenVersion: tokenRevocationVersion,
       deviceInfo,
@@ -510,6 +518,7 @@ export class TokenService {
         familyId: tokenRecord.familyId,
         payload,
         rememberMe: tokenRecord.rememberMe ?? false,
+        authTime: tokenRecord.authTime ?? null,
       };
     } catch (error) {
       this.logger.warn(`Token validation failed`, {
@@ -682,6 +691,24 @@ export class TokenService {
       this.endedSessions.isEnded(userId, familyId),
     ]);
     return stored !== null || listed;
+  }
+
+  /**
+   * When the session (refresh-token family) was signed in: the sign-in time
+   * (authTime) its current token carries, copied through every refresh. Null
+   * when the session has no live token, or its token predates the field:
+   * callers read null as "not recent" (fail closed). Not the oldest stored
+   * token: tokens are purged once their own expiry passes, so after a refresh
+   * near expiry the oldest left is the refresh itself.
+   */
+  async sessionAuthTime(userId: string, familyId: string): Promise<Date | null> {
+    const current = await this.refreshTokenModel
+      .findOne({ userId, familyId, isRevoked: false })
+      .sort({ issuedAt: -1 })
+      .select({ authTime: 1 })
+      .lean<{ authTime?: Date | null }>()
+      .exec();
+    return current?.authTime instanceof Date ? current.authTime : null;
   }
 
   /**
@@ -964,6 +991,7 @@ export class TokenService {
     userId: string;
     familyId: string;
     issuedAt: Date;
+    authTime?: Date | undefined;
     expiresAt: Date;
     tokenVersion: number;
     deviceInfo?: DeviceInfo | undefined;

@@ -607,31 +607,69 @@
     },
     "/api/v1/auth/mfa/setup": {
       "post": {
+        "description": "Re-authentication first: an account with a password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google, Facebook, Apple) needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED: sign out and in again). 409 MFA_ALREADY_ENABLED when it is on. Stores a pending secret for ten minutes (a second setup replaces it); nothing is on until POST /auth/mfa/verify-setup.",
         "operationId": "AuthController_setupMfa_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaSetupDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start turning two-step verification on",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/mfa/verify-setup": {
       "post": {
+        "description": "Returns the ten backup codes, once. 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.",
         "operationId": "AuthController_verifyMfaSetup_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaConfirmSetupDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaBackupCodesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm the setup with a first code: two-step verification is on",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/mfa/verify": {
       "post": {
-        "description": "Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.",
+        "description": "Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does, for as long as the password step asked (rememberMe). 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code. 429 MFA_TEMPORARILY_LOCKED: ten wrong codes on this account in 15 minutes; every code is refused until they end.",
         "operationId": "AuthController_verifyMfa_api/v1",
         "parameters": [],
         "requestBody": {
@@ -662,13 +700,32 @@
     },
     "/api/v1/auth/mfa/disable": {
       "post": {
+        "description": "Needs a code from the app or a backup code. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
         "operationId": "AuthController_disableMfa_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Turn two-step verification off",
         "tags": ["Authentication"]
       }
     },
@@ -678,21 +735,48 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusResponseDto"
+                }
+              }
+            }
           }
         },
+        "summary": "Whether two-step verification is on, and backup codes left",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/mfa/backup-codes/regenerate": {
       "post": {
+        "description": "Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
         "operationId": "AuthController_regenerateBackupCodes_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaBackupCodesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replace the backup codes",
         "tags": ["Authentication"]
       }
     },
@@ -19872,7 +19956,8 @@
           },
           "city": {
             "type": "string",
-            "example": "Tunis"
+            "example": "Tunis",
+            "description": "Trimmed, then at most 100 characters."
           },
           "postalCode": {
             "type": "string",
@@ -19887,6 +19972,12 @@
       "BusinessInfoDto": {
         "type": "object",
         "properties": {
+          "locationSource": {
+            "type": "string",
+            "enum": ["google_places", "manual"],
+            "default": "google_places",
+            "description": "Where the location comes from. Absent is read as google_places (googlePlaceId required). manual: a business Google Maps does not list; googlePlaceId and types are refused, establishmentType, formattedAddress (the street line) and addressComponents.city are required, and the pin must be in Tunisia (400 LOCATION_OUTSIDE_TUNISIA)."
+          },
           "name": {
             "type": "string",
             "description": "Business name from Google Places",
@@ -19896,7 +19987,7 @@
           },
           "googlePlaceId": {
             "type": "string",
-            "description": "Google Place ID",
+            "description": "Google Place ID. Required unless locationSource is manual, refused when it is.",
             "example": "ChIJZa7pLMDy4RIRkHFwgn4ruUc"
           },
           "latitude": {
@@ -19911,11 +20002,11 @@
           },
           "formattedAddress": {
             "type": "string",
-            "description": "Full formatted address from Google Places",
+            "description": "Full formatted address from Google Places; for a manual business, the street line the merchant typed",
             "example": "Avenue Habib Bourguiba, Tunis 1000, Tunisia"
           },
           "addressComponents": {
-            "description": "Parsed address components",
+            "description": "Parsed address components. A manual business must send city (2-100 characters).",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AddressComponentsDto"
@@ -19923,7 +20014,7 @@
             ]
           },
           "types": {
-            "description": "Google Place types for mapping to EstablishmentType",
+            "description": "Google Place types for mapping to EstablishmentType (refused for a manual business)",
             "example": ["restaurant", "food", "point_of_interest"],
             "type": "array",
             "items": {
@@ -19932,7 +20023,7 @@
           },
           "establishmentType": {
             "type": "string",
-            "description": "Merchant-selected establishment type, overrides Google Places inference",
+            "description": "Merchant-selected establishment type, overrides Google Places inference. Required for a manual business.",
             "enum": [
               "restaurant",
               "bakery",
@@ -19955,7 +20046,7 @@
             ]
           }
         },
-        "required": ["name", "googlePlaceId", "latitude", "longitude", "formattedAddress"]
+        "required": ["name", "latitude", "longitude", "formattedAddress"]
       },
       "RegisterDto": {
         "type": "object",
@@ -20224,6 +20315,115 @@
         },
         "required": ["success", "user"]
       },
+      "GoogleMerchantSignupDto": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant",
+            "example": "+21620123456"
+          },
+          "businessInfo": {
+            "description": "The business: picked in Google Places, or entered by hand (locationSource manual)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessInfoDto"
+              }
+            ]
+          },
+          "referralCode": {
+            "type": "string",
+            "description": "Referral code from an invite link"
+          }
+        },
+        "required": ["idToken", "phoneNumber", "businessInfo"]
+      },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "GeneratePasswordDto": {
+        "type": "object",
+        "properties": {
+          "length": {
+            "type": "number",
+            "description": "Length of the generated password.",
+            "minimum": 12,
+            "maximum": 128,
+            "default": 16
+          }
+        }
+      },
+      "ForcePasswordChangeDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "MfaSetupDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED)."
+          }
+        }
+      },
+      "MfaSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "qrCode": {
+            "type": "string",
+            "description": "The otpauth URL as a PNG data URL, to scan",
+            "example": "data:image/png;base64,iVBORw0KGgo..."
+          },
+          "otpauthUrl": {
+            "type": "string",
+            "description": "otpauth://totp/... with the secret and the issuer \"Too Fresh To Waste\"",
+            "example": "otpauth://totp/Too%20Fresh%20To%20Waste%3Aamel%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Too%20Fresh%20To%20Waste"
+          },
+          "manualEntryKey": {
+            "type": "string",
+            "description": "The secret in base32, to type in by hand. Valid ten minutes, until confirmed.",
+            "example": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+          }
+        },
+        "required": ["qrCode", "otpauthUrl", "manualEntryKey"]
+      },
+      "MfaConfirmSetupDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Six digits from the authenticator app, for the secret setup returned",
+            "example": "123456",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": ["code"]
+      },
+      "MfaBackupCodesResponseDto": {
+        "type": "object",
+        "properties": {
+          "backupCodes": {
+            "description": "Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.",
+            "example": ["K7Q2M9XA", "P4D8W1ZC"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["backupCodes"]
+      },
       "MfaVerifyDto": {
         "type": "object",
         "properties": {
@@ -20265,56 +20465,32 @@
         },
         "required": ["success", "user", "tokens"]
       },
-      "GoogleMerchantSignupDto": {
+      "MfaCodeDto": {
         "type": "object",
         "properties": {
-          "idToken": {
+          "code": {
             "type": "string",
-            "description": "Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce"
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant",
-            "example": "+21620123456"
-          },
-          "businessInfo": {
-            "description": "The business, from Google Places",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BusinessInfoDto"
-              }
-            ]
-          },
-          "referralCode": {
-            "type": "string",
-            "description": "Referral code from an invite link"
+            "description": "Six digits from the authenticator app, or an eight-character backup code (spent by this request)",
+            "example": "123456",
+            "pattern": "^(?:\\d{6}|[A-Z0-9]{8})$"
           }
         },
-        "required": ["idToken", "phoneNumber", "businessInfo"]
+        "required": ["code"]
       },
-      "ForgotPasswordDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ResetPasswordDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "GeneratePasswordDto": {
+      "MfaStatusResponseDto": {
         "type": "object",
         "properties": {
-          "length": {
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "backupCodesRemaining": {
             "type": "number",
-            "description": "Length of the generated password.",
-            "minimum": 12,
-            "maximum": 128,
-            "default": 16
+            "example": 10,
+            "description": "Backup codes not yet used; 0 when two-step is off"
           }
-        }
-      },
-      "ForcePasswordChangeDto": {
-        "type": "object",
-        "properties": {}
+        },
+        "required": ["isEnabled", "backupCodesRemaining"]
       },
       "CreateUserDto": {
         "type": "object",

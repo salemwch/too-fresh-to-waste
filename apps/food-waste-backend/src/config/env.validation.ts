@@ -7,7 +7,7 @@
  * @see https://docs.nestjs.com/techniques/configuration#schema-validation
  */
 
-import { MOBILE_APP_SCHEME } from '@foodwaste/shared';
+import { MOBILE_APP_SCHEME, SUPPORT_EMAIL } from '@foodwaste/shared';
 import Joi from 'joi';
 
 import { PROCESS_ROLE_VALUES, ProcessRole } from './process-role';
@@ -168,7 +168,7 @@ export const envValidationSchema = Joi.object({
   WEB_FRONTEND_URL: Joi.string().allow('').optional(),
 
   // ── Application Branding ────────────────────────────────────────────
-  SUPPORT_EMAIL: Joi.string().email().default('support@toofreshtowaste.com'),
+  SUPPORT_EMAIL: Joi.string().email().default(SUPPORT_EMAIL),
   // Inbox that receives job applications from the careers page.
   CAREERS_NOTIFY_EMAIL: Joi.string().email().default('contact@toofreshtowaste.com'),
   // Shared with the web app's API_PROXY_SECRET. When both are set, the visitor

@@ -270,10 +270,15 @@ export class EstablishmentsService {
     contact: SignupContact,
     session: ClientSession,
   ): Promise<EstablishmentDocument | null> {
+    // A manual business has no place id: the one the pending row had goes.
+    const manual = businessInfo.locationSource === 'manual';
     const updated = await this.establishmentModel
       .findOneAndUpdate(
         { _id: establishmentId, status: EstablishmentStatus.PENDING },
-        { $set: this.signupFields(businessInfo, contact) },
+        {
+          $set: this.signupFields(businessInfo, contact),
+          ...(manual ? { $unset: { googlePlaceId: 1 } } : {}),
+        },
         { new: true, runValidators: true, session },
       )
       .exec();
@@ -283,18 +288,21 @@ export class EstablishmentsService {
   /**
    * What a sign-up says about the business, as establishment fields. An
    * address component sent blank is absent (the schema requires each one), so
-   * its fallback applies.
+   * its fallback applies. A manual business is stored as such, with no
+   * googlePlaceId (BusinessInfoDto refuses one).
    */
   private signupFields(businessInfo: BusinessInfo, contact: SignupContact) {
     const part = (value: string | undefined): string | undefined =>
       value !== undefined && value.trim() !== '' ? value : undefined;
     const components = businessInfo.addressComponents;
+    const manual = businessInfo.locationSource === 'manual';
     return {
       name: businessInfo.name,
       type:
         businessInfo.establishmentType ??
         this.mapGoogleTypesToEstablishmentType(businessInfo.types),
-      googlePlaceId: businessInfo.googlePlaceId,
+      locationSource: manual ? ('manual' as const) : ('google_places' as const),
+      ...(manual ? {} : { googlePlaceId: businessInfo.googlePlaceId }),
       address: {
         street: part(components?.street) ?? businessInfo.formattedAddress,
         city: part(components?.city) ?? 'Unknown',

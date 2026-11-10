@@ -177,7 +177,7 @@ describe.each(ACCESS_TOKEN_MODES)(
       let refreshTokenModel: Model<RefreshTokenDocument>;
       let redisService: RedisService;
       let revocation: SessionRevocationService;
-      let mfa: { verifyTotp: jest.Mock };
+      let mfa: { checkAccountCode: jest.Mock };
       let mfaChallenges: MfaChallengeService;
 
       /** Tokens captured from outgoing email, by address and kind. */
@@ -423,7 +423,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         );
         redisService = moduleRef.get(RedisService);
         revocation = moduleRef.get(SessionRevocationService);
-        mfa = moduleRef.get(MfaService) as unknown as { verifyTotp: jest.Mock };
+        mfa = moduleRef.get(MfaService) as unknown as { checkAccountCode: jest.Mock };
         mfaChallenges = moduleRef.get(MfaChallengeService);
         // Fail rather than pass on the in-process fallback.
         expect(redisService.isConnected()).toBe(true);
@@ -2015,7 +2015,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         it('a sign-in completed by MFA returns its session id and records one history entry', async () => {
           const consumer = await aConsumer();
           const before = (await stored(consumer.email))?.loginHistory?.length ?? 0;
-          mfa.verifyTotp.mockResolvedValueOnce({ isValid: true });
+          mfa.checkAccountCode.mockResolvedValueOnce({ isValid: true, backupCodeHash: null });
           // The challenge a sign-in with two-step verification on returns.
           const mfaToken = await mfaChallenges.challengeFor({
             _id: consumer.id,

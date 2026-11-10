@@ -6,6 +6,9 @@
 // Password validation - centralized configuration
 export * from './validation/password-policy.constants';
 
+// Two-step verification codes - one rule for the API, web and mobile
+export * from './validation/mfa-code';
+
 // Enums — single source of truth (mirrors backend)
 export * from './enums';
 
@@ -24,6 +27,9 @@ export * from './constants/notification-routes.constants';
 export * from './constants/notification-channels.constants';
 export * from './constants/notification-engine.constants';
 export * from './constants/feature-switch.constants';
+export * from './constants/establishment-location.constants';
+export * from './constants/support-contact.constants';
+export * from './constants/mfa-settings.constants';
 
 // Utils — pure domain utilities shared across apps
 export * from './utils/deliveryFee';

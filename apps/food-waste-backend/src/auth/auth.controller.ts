@@ -55,6 +55,14 @@ import { type AccessTokenClaims, readAccessTokenClaims } from './strategies/acce
 import { GoogleAuthDto } from './DTO/google-auth.dto';
 import { GoogleNonceResponseDto, GoogleSignInResponseDto } from './DTO/google-auth-response.dto';
 import { GoogleMerchantSignupDto } from './DTO/google-merchant-signup.dto';
+import {
+  MfaBackupCodesResponseDto,
+  MfaCodeDto,
+  MfaConfirmSetupDto,
+  MfaSetupDto,
+  MfaSetupResponseDto,
+  MfaStatusResponseDto,
+} from './DTO/mfa-settings.dto';
 import { MfaVerifyDto, MfaVerifyResponseDto } from './DTO/mfa-verify.dto';
 import { CsrfService } from './services/csrf.service';
 import { deviceInfoFrom } from './utils/device-info';
@@ -1100,36 +1108,51 @@ export class AuthController {
     };
   }
 
-  // MFA Endpoints
-  @Post('mfa/setup')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async setupMfa(@Request() req: AuthenticatedRequest) {
-    const setup = await this.mfaService.setupTotp(req.user.userId);
+  // ─── Two-step verification ──────────────────────────────────────────────────
+  // Every code a user types goes through MfaChallengeService (verify,
+  // verifyAccountCode, confirmSetup): the per-account limit (429
+  // MFA_TEMPORARILY_LOCKED), the code, the used-code mark, then the action; a
+  // backup code is spent only when the action goes through. Redis down: 503.
+  // The secret, codes and QR are never logged.
 
-    return {
-      success: true,
-      message: 'MFA setup initiated. Please verify with the generated code.',
-      qrCode: setup.qrCode,
-      backupCodes: setup.backupCodes,
-      manualEntryKey: setup.manualEntryKey,
-    };
+  @Post('mfa/setup')
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600000 } }) // 5 per 10 minutes
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Start turning two-step verification on',
+    description:
+      'Re-authentication first: an account with a password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google, Facebook, Apple) needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED: sign out and in again). 409 MFA_ALREADY_ENABLED when it is on. Stores a pending secret for ten minutes (a second setup replaces it); nothing is on until POST /auth/mfa/verify-setup.',
+  })
+  @ApiOkResponse({ type: MfaSetupResponseDto })
+  async setupMfa(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaSetupDto,
+  ): Promise<MfaSetupResponseDto> {
+    const setup = await this.mfaService.startSetup(
+      req.user.userId,
+      req.user.sessionId,
+      body.currentPassword,
+    );
+    return setup;
   }
 
   @Post('mfa/verify-setup')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 600000 } }) // 10 per 10 minutes
   @HttpCode(HttpStatus.OK)
-  async verifyMfaSetup(@Request() req: AuthenticatedRequest, @Body() body: { token: string }) {
-    const isValid = await this.mfaService.verifyTotpSetup(req.user.userId, body.token);
-
-    if (!isValid) {
-      throw new BadRequestException(appError('VERIFICATION_CODE_INVALID'));
-    }
-
-    return {
-      success: true,
-      message: 'MFA has been successfully enabled for your account',
-    };
+  @ApiOperation({
+    summary: 'Confirm the setup with a first code: two-step verification is on',
+    description:
+      'Returns the ten backup codes, once. 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.',
+  })
+  @ApiOkResponse({ type: MfaBackupCodesResponseDto })
+  async verifyMfaSetup(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaConfirmSetupDto,
+  ): Promise<MfaBackupCodesResponseDto> {
+    const backupCodes = await this.mfaChallenges.confirmSetup(req.user.userId, body.code);
+    return { backupCodes };
   }
 
   @Post('mfa/verify')
@@ -1140,7 +1163,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Complete a sign-in with the two-step code',
     description:
-      'Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.',
+      'Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does, for as long as the password step asked (rememberMe). 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code. 429 MFA_TEMPORARILY_LOCKED: ten wrong codes on this account in 15 minutes; every code is refused until they end.',
   })
   @ApiOkResponse({ type: MfaVerifyResponseDto })
   async verifyMfa(
@@ -1148,64 +1171,92 @@ export class AuthController {
     @Request() req: ExpressRequest,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<LoginResponse> {
-    const userId = await this.mfaChallenges.verify(body.mfaToken, body.code);
-
     const requestInfo = {
       ipAddress: req.ip ?? req.socket?.remoteAddress ?? 'unknown',
       userAgent: req.get('User-Agent') ?? 'unknown',
     };
 
-    const loginResponse = await this.authService.completeMfaLogin(userId, requestInfo);
+    // The session is issued inside the code step: when it is refused (the
+    // account was locked meanwhile), the backup code that proved it is kept.
+    const { userId, rememberMe, loginResponse, tokens } = await this.mfaChallenges.verify(
+      body.mfaToken,
+      body.code,
+      async outcome => {
+        const completed = await this.authService.completeMfaLogin(
+          outcome.userId,
+          requestInfo,
+          outcome.rememberMe,
+        );
+        if (!completed.tokens) {
+          throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+        }
+        return { ...outcome, loginResponse: completed, tokens: completed.tokens };
+      },
+    );
 
-    if (!loginResponse.tokens) {
-      throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
-    }
-
-    this.setAuthCookies(res, loginResponse.tokens);
+    this.setAuthCookies(res, tokens, rememberMe);
     this.rememberLanguage(userId, req);
-    const session = await this.describeNewSession(loginResponse.tokens.refreshToken, requestInfo);
+    const session = await this.describeNewSession(tokens.refreshToken, requestInfo);
 
     return { ...loginResponse, ...session };
   }
 
   @Post('mfa/disable')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600000 } }) // 5 per 10 minutes
   @HttpCode(HttpStatus.OK)
-  async disableMfa(@Request() req: AuthenticatedRequest, @Body() body: { token: string }) {
-    await this.mfaService.disableMfa(req.user.userId, body.token);
-
-    return {
-      success: true,
-      message: 'MFA has been disabled for your account',
-    };
+  @ApiOperation({
+    summary: 'Turn two-step verification off',
+    description:
+      'Needs a code from the app or a backup code. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
+  })
+  @ApiOkResponse({ type: MfaStatusResponseDto })
+  async disableMfa(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaCodeDto,
+  ): Promise<MfaStatusResponseDto> {
+    const userId = req.user.userId;
+    const status = await this.mfaChallenges.verifyAccountCode(userId, body.code, async () => {
+      const disabled = await this.mfaService.disable(userId);
+      return disabled;
+    });
+    return status;
   }
 
   @Get('mfa/status')
   @UseGuards(JwtAuthGuard)
-  async getMfaStatus(@Request() req: AuthenticatedRequest) {
-    const status = await this.mfaService.getMfaStatus(req.user.userId);
-
-    return {
-      success: true,
-      mfa: status,
-    };
+  @ApiOperation({ summary: 'Whether two-step verification is on, and backup codes left' })
+  @ApiOkResponse({ type: MfaStatusResponseDto })
+  async getMfaStatus(@Request() req: AuthenticatedRequest): Promise<MfaStatusResponseDto> {
+    const status = await this.mfaService.getStatus(req.user.userId);
+    return status;
   }
 
   @Post('mfa/backup-codes/regenerate')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600000 } }) // 5 per 10 minutes
   @HttpCode(HttpStatus.OK)
-  async regenerateBackupCodes(@Request() req: AuthenticatedRequest) {
-    const backupCodes = await this.mfaService.regenerateBackupCodes(req.user.userId);
-
-    return {
-      success: true,
-      message: 'New backup codes generated. Please store them securely.',
-      backupCodes,
-    };
+  @ApiOperation({
+    summary: 'Replace the backup codes',
+    description:
+      'Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
+  })
+  @ApiOkResponse({ type: MfaBackupCodesResponseDto })
+  async regenerateBackupCodes(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaCodeDto,
+  ): Promise<MfaBackupCodesResponseDto> {
+    const userId = req.user.userId;
+    const backupCodes = await this.mfaChallenges.verifyAccountCode(userId, body.code, async () => {
+      const codes = await this.mfaService.regenerateBackupCodes(userId);
+      return codes;
+    });
+    return { backupCodes };
   }
 
   @Post('mfa/emergency-tokens')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 3, ttl: 600000 } }) // 3 per 10 minutes
   @HttpCode(HttpStatus.OK)
   async generateEmergencyTokens(@Request() req: AuthenticatedRequest) {
     const emergencyTokens = await this.mfaService.generateEmergencyTokens(req.user.userId);

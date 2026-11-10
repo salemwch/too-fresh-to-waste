@@ -9,7 +9,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import * as Sentry from '@sentry/node';
 
-import { UserRegisteredEvent } from '../../common/events';
+import {
+  USER_REFERRAL_SUBMITTED_EVENT,
+  UserReferralSubmittedEvent,
+  UserRegisteredEvent,
+} from '../../common/events';
 import { GamificationService } from '../services/gamification.service';
 
 @Injectable()
@@ -25,6 +29,23 @@ export class UserEventsListener {
   @OnEvent('user.registered')
   async handleUserRegisteredLegacy(event: UserRegisteredEvent): Promise<void> {
     await this.processUserRegistration(event);
+  }
+
+  /**
+   * A referral code an account names after its registration (a merchant
+   * Google take-over). Processed as at registration: the referred-identity
+   * record makes a second delivery, or a code after one already counted, a
+   * no-op, so the referrer is paid at most once.
+   */
+  @OnEvent(USER_REFERRAL_SUBMITTED_EVENT)
+  async handleReferralSubmitted(event: UserReferralSubmittedEvent): Promise<void> {
+    await this.processReferral(
+      event.referralCode,
+      event.userId,
+      event.email,
+      event.phoneNumber,
+      event.role,
+    );
   }
 
   private async processUserRegistration(event: UserRegisteredEvent): Promise<void> {

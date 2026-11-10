@@ -1254,7 +1254,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(await establishmentModel.countDocuments({ ownerId: pending.id })).toBe(1);
     });
 
-    it("takes the owner's name from Google and the referral code sent, not the old registrant's", async () => {
+    it("takes the owner's name from Google; the referral code the sign-up already named is kept", async () => {
       const pending = await aPendingMerchant(EstablishmentStatus.PENDING, {
         lastName: 'Squatter',
         referredByCode: 'OLDREF1',
@@ -1276,7 +1276,9 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
         expect.objectContaining({
           firstName: 'Amel',
           lastName: 'Ben Salah',
-          referredByCode: 'NEWREF1',
+          // Loyalty credited OLDREF1 with the sign-up's user.registered: a
+          // second code would leave the stored and the credited referrer apart.
+          referredByCode: 'OLDREF1',
         }),
       );
       expect((reply.body['data'] as Json)['user']).toEqual(
@@ -1789,6 +1791,439 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(reply.status).toBe(201);
       const user = await userModel.findOne({ email }).lean();
       expect(await establishmentModel.countDocuments({ ownerId: user?._id })).toBe(0);
+    });
+  });
+
+  // ─── A business Google Maps does not list (locationSource: manual) ─────────
+
+  describe('a manual business (locationSource: manual)', () => {
+    /** Name, street, city, map pin and type: what the "not on Google Maps" form sends. */
+    const manualBusiness = (overrides: Json = {}): Json => ({
+      locationSource: 'manual',
+      name: 'Fruits Chez Hedi',
+      latitude: 35.8256,
+      longitude: 10.6084,
+      formattedAddress: 'Rue de la Medina 12',
+      addressComponents: { city: 'Sousse', postalCode: '4000' },
+      establishmentType: EstablishmentType.GROCERY_STORE,
+      ...overrides,
+    });
+    const withoutKey = (key: string, extra: Json = {}): Json => {
+      const { [key]: _dropped, ...rest } = manualBusiness(extra);
+      return rest;
+    };
+    const registerMerchant = async (business: Json): Promise<{ reply: Reply; email: string }> => {
+      const email = freshEmail();
+      const reply = await call('POST', '/auth/register', {
+        email,
+        password: PASSWORD,
+        role: UserRole.MERCHANT,
+        phoneNumber: '20123456',
+        businessInfo: business,
+      });
+      return { reply, email };
+    };
+    const googleMerchant = async (
+      business: Json,
+    ): Promise<{ reply: Reply; email: string; nonce: string }> => {
+      const signup = await aValidSignup({ businessInfo: business });
+      const reply = await merchantSignup(signup.body, signup.cookie);
+      return { reply, email: signup.email, nonce: signup.nonce };
+    };
+    const establishmentsOf = async (email: string) => {
+      const user = await userModel.findOne({ email }).lean();
+      const found = await establishmentModel.find({ ownerId: user?._id }).lean();
+      return found;
+    };
+    const expectManualEstablishment = (stored: unknown): void => {
+      expect(stored).toEqual(
+        expect.objectContaining({
+          locationSource: 'manual',
+          status: EstablishmentStatus.PENDING,
+          name: 'Fruits Chez Hedi',
+          type: EstablishmentType.GROCERY_STORE,
+          address: expect.objectContaining({
+            street: 'Rue de la Medina 12',
+            city: 'Sousse',
+            postalCode: '4000',
+            country: 'Tunisia',
+            coordinates: { type: 'Point', coordinates: [10.6084, 35.8256] },
+          }),
+          phoneNumber: '+21620123456',
+        }),
+      );
+      expect(stored).not.toHaveProperty('googlePlaceId');
+    };
+
+    it('email path: creates the merchant and a PENDING establishment marked manual, with no place id', async () => {
+      const { reply, email } = await registerMerchant(manualBusiness());
+
+      expect(reply.status).toBe(201);
+      const establishments = await establishmentsOf(email);
+      expect(establishments).toHaveLength(1);
+      expectManualEstablishment(establishments[0]);
+      expect(sendVerificationEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('Google path: creates the merchant, signs in, and the establishment is manual and PENDING', async () => {
+      const { reply, email } = await googleMerchant(manualBusiness());
+
+      expect(reply.status).toBe(200);
+      expect(reply.cookies.some(c => c.startsWith('access_token='))).toBe(true);
+      const establishments = await establishmentsOf(email);
+      expect(establishments).toHaveLength(1);
+      expectManualEstablishment(establishments[0]);
+      expect(establishmentCreated).toHaveBeenCalledTimes(1);
+    });
+
+    it('a pin on the corner of the Tunisia box is accepted', async () => {
+      const { reply } = await registerMerchant(manualBusiness({ latitude: 37.6, longitude: 11.7 }));
+
+      expect(reply.status).toBe(201);
+    });
+
+    it('a manual business is not compared with the approved places (it has no place id)', async () => {
+      const taken = await aTakenPlace();
+      const { reply, email } = await registerMerchant(manualBusiness());
+
+      expect(reply.status).toBe(201);
+      expect(await establishmentsAt(taken)).toBe(1);
+      expect(await establishmentsOf(email)).toHaveLength(1);
+    });
+
+    /**
+     * Label, business, status, code, and the fields the API names in
+     * `errors[]` (what the web form maps to an input): a city problem is
+     * reported on `businessInfo.addressComponents`, where its rule sits.
+     */
+    const refusals: Array<[string, Json, number, string, string[]]> = [
+      [
+        'a place id sent with manual',
+        manualBusiness({ googlePlaceId: 'ChIJsentanyway' }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.googlePlaceId'],
+      ],
+      [
+        'a null place id sent with manual',
+        manualBusiness({ googlePlaceId: null }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.googlePlaceId'],
+      ],
+      [
+        'Google types sent with manual',
+        manualBusiness({ types: ['bakery'] }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.types'],
+      ],
+      [
+        'null Google types sent with manual',
+        manualBusiness({ types: null }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.types'],
+      ],
+      [
+        'no city',
+        manualBusiness({ addressComponents: { postalCode: '4000' } }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.addressComponents'],
+      ],
+      [
+        'no address components',
+        withoutKey('addressComponents'),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.addressComponents'],
+      ],
+      [
+        'a city of one letter',
+        manualBusiness({ addressComponents: { city: 'S' } }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.addressComponents'],
+      ],
+      [
+        'a city of one letter between spaces',
+        manualBusiness({ addressComponents: { city: '   S   ' } }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.addressComponents'],
+      ],
+      [
+        'a city of 101 characters',
+        manualBusiness({ addressComponents: { city: 'S'.repeat(101) } }),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.addressComponents.city'],
+      ],
+      [
+        'no business type',
+        withoutKey('establishmentType'),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.establishmentType'],
+      ],
+      [
+        'no street line',
+        withoutKey('formattedAddress'),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.formattedAddress'],
+      ],
+      [
+        'a pin in Algiers',
+        manualBusiness({ latitude: 36.7538, longitude: 3.0588 }),
+        400,
+        'LOCATION_OUTSIDE_TUNISIA',
+        [],
+      ],
+      [
+        'a pin just north of the box',
+        manualBusiness({ latitude: 37.61, longitude: 10.2 }),
+        400,
+        'LOCATION_OUTSIDE_TUNISIA',
+        [],
+      ],
+      [
+        'google_places with no place id',
+        { ...withoutKey('locationSource'), locationSource: 'google_places' },
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.googlePlaceId'],
+      ],
+      [
+        'no locationSource and no place id (read as google_places)',
+        withoutKey('locationSource'),
+        400,
+        'VALIDATION_FAILED',
+        ['businessInfo.googlePlaceId'],
+      ],
+      [
+        'an unknown locationSource',
+        manualBusiness({ locationSource: 'osm' }),
+        400,
+        'VALIDATION_FAILED',
+        // Not manual, so read as a Places business: its place id is required too.
+        ['businessInfo.googlePlaceId', 'businessInfo.locationSource'],
+      ],
+    ];
+
+    /** The distinct fields a refusal names, sorted. */
+    const refusedFields = (reply: Reply): string[] => {
+      const errors = (reply.body['errors'] as Array<{ field: string }> | undefined) ?? [];
+      return [...new Set(errors.map(error => error.field))].sort();
+    };
+
+    it.each(refusals)(
+      'email path, %s: refused, nothing written',
+      async (_label, business, status, code, fields) => {
+        const { reply, email } = await registerMerchant(business);
+
+        expect(reply.status).toBe(status);
+        expect(reply.body['code']).toBe(code);
+        expect(refusedFields(reply)).toEqual(fields);
+        expect(await usersWith(email)).toBe(0);
+        expect(sendVerificationEmail).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(refusals)(
+      'Google path, %s: refused, nothing written, the nonce kept',
+      async (_label, business, status, code, fields) => {
+        const { reply, email, nonce } = await googleMerchant(business);
+
+        expect(reply.status).toBe(status);
+        expect(reply.body['code']).toBe(code);
+        expect(refusedFields(reply)).toEqual(fields);
+        expect(await usersWith(email)).toBe(0);
+        expect(await nonceIsLive(nonce)).toBe(true);
+        expect(establishmentCreated).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['email', 201],
+      ['Google', 200],
+    ] as const)(
+      '%s path: a city sent with spaces around it is checked and stored trimmed',
+      async (path, status) => {
+        // 100 characters once trimmed: the maximum, not over it.
+        const city = `  ${'S'.repeat(100)}  `;
+        const business = manualBusiness({ addressComponents: { city, postalCode: '4000' } });
+        const { reply, email } =
+          path === 'email' ? await registerMerchant(business) : await googleMerchant(business);
+
+        expect(reply.status).toBe(status);
+        const [stored] = await establishmentsOf(email);
+        expect(stored?.address.city).toBe('S'.repeat(100));
+      },
+    );
+
+    it('a Places business may still send null types (read as none)', async () => {
+      const { reply } = await registerMerchant({ ...businessInfo(freshPlaceId()), types: null });
+
+      expect(reply.status).toBe(201);
+    });
+
+    it('no locationSource with a place id: stored as before, marked google_places', async () => {
+      const place = freshPlaceId();
+      const { reply, email } = await registerMerchant(businessInfo(place));
+
+      expect(reply.status).toBe(201);
+      const [stored] = await establishmentsOf(email);
+      expect(stored).toEqual(
+        expect.objectContaining({ googlePlaceId: place, locationSource: 'google_places' }),
+      );
+    });
+
+    it('an establishment stored before the field existed reads as google_places', async () => {
+      const place = await aTakenPlace();
+      await establishmentModel.collection.updateOne(
+        { googlePlaceId: place },
+        { $unset: { locationSource: '' } },
+      );
+
+      const stored = await establishmentModel.findOne({ googlePlaceId: place }).exec();
+
+      expect((stored as unknown as { locationSource?: string } | null)?.locationSource).toBe(
+        'google_places',
+      );
+    });
+
+    it('a take-over with a manual business removes the place id the pending establishment had', async () => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: manualBusiness(),
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      const stored = await establishmentModel.findById(pending.establishmentId).lean();
+      expectManualEstablishment(stored);
+    });
+
+    it('a take-over with a Google place over a manual pending establishment marks it google_places', async () => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
+      await establishmentModel.updateOne(
+        { _id: pending.establishmentId },
+        { $set: { locationSource: 'manual' }, $unset: { googlePlaceId: '' } },
+      );
+      const { nonce, cookie } = await aNonce();
+      const place = freshPlaceId();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(place),
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      expect(await establishmentModel.findById(pending.establishmentId).lean()).toEqual(
+        expect.objectContaining({ googlePlaceId: place, locationSource: 'google_places' }),
+      );
+    });
+  });
+
+  // ─── Take-over referral ─────────────────────────────────────────────────────
+
+  describe('a take-over with a referral code', () => {
+    const referralEvents = (): unknown[][] =>
+      (emit.mock.calls as unknown[][]).filter(([name]) => name === 'user.referral-submitted');
+
+    it('sends user.referral-submitted once, with the code, the account and its phone; no user.registered', async () => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+          referralCode: 'FRIEND42',
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      expect(referralEvents()).toEqual([
+        [
+          'user.referral-submitted',
+          expect.objectContaining({
+            userId: String(pending.id),
+            email: pending.email,
+            role: UserRole.MERCHANT,
+            phoneNumber: '+21620123456',
+            referralCode: 'FRIEND42',
+          }),
+        ],
+      ]);
+      expect(emit).not.toHaveBeenCalledWith('user.registered', expect.anything());
+    });
+
+    it('a take-over of a sign-up that already named a code keeps that code, and sends no event', async () => {
+      // Its registration already went out with FIRST1 (and loyalty credited it).
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING, {
+        referredByCode: 'FIRST1',
+      });
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+          referralCode: 'SECOND2',
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      const stored = await userModel.findById(pending.id).lean();
+      expect(stored?.referredByCode).toBe('FIRST1');
+      expect(referralEvents()).toEqual([]);
+    });
+
+    it('a take-over with no referral code sends no event', async () => {
+      const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
+      const { nonce, cookie } = await aNonce();
+
+      const reply = await merchantSignup(
+        {
+          idToken: googleToken({ email: pending.email, nonce }),
+          phoneNumber: '20123456',
+          businessInfo: businessInfo(),
+        },
+        cookie,
+      );
+
+      expect(reply.status).toBe(200);
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('a new merchant (no take-over) with a code goes through user.registered only', async () => {
+      const { cookie, body } = await aValidSignup({ referralCode: 'FRIEND42' });
+
+      const reply = await merchantSignup(body, cookie);
+
+      expect(reply.status).toBe(200);
+      expect(emit).toHaveBeenCalledWith(
+        'user.registered',
+        expect.objectContaining({ referralCode: 'FRIEND42' }),
+      );
+      expect(referralEvents()).toEqual([]);
     });
   });
 });

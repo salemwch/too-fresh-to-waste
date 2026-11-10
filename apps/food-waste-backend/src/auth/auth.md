@@ -260,8 +260,14 @@ auth/
 - `POST /auth/forgot-password` - Password reset request
 - `POST /auth/reset-password` - Password reset execution
 - `GET /auth/sessions` - List active sessions
-- `POST /auth/mfa/setup` - MFA enrollment
-- `POST /auth/mfa/verify` - MFA verification
+- `POST /auth/mfa/setup` - start turning two-step on (password, or a sign-in
+  under ten minutes old)
+- `POST /auth/mfa/verify-setup` - confirm with a first code; returns the backup
+  codes once
+- `POST /auth/mfa/verify` - the code step of a sign-in (password or Google)
+- `POST /auth/mfa/disable`, `POST /auth/mfa/backup-codes/regenerate` - need a
+  code
+- `GET /auth/mfa/status` - on or off, and backup codes left
 
 **Design Pattern:** Thin controller pattern (business logic delegated to
 services)
@@ -540,52 +546,31 @@ async generateRefreshToken(payload: JwtPayload): Promise<string> {
 
 ---
 
-#### `MfaService`
+#### `MfaService` and `MfaChallengeService`
 
-**Location:** `services/mfa.service.ts`
+**Location:** `services/mfa.service.ts`, `services/mfa-challenge.service.ts`
 
 **Responsibilities:**
 
-- TOTP setup (QR code generation)
-- TOTP verification (6-digit codes)
-- Backup code generation/validation
-- Emergency token generation
-- MFA disable (with password confirmation)
+- `MfaService`: setup (a pending secret for ten minutes, after the password or a
+  recent sign-in: the `authTime` the session's refresh token carries), the code
+  checks (`checkSetupCode`, `checkAccountCode`, which spend nothing), backup
+  codes (ten, SHA-256 hashed, shown once), disable, status, emergency tokens.
+  The TOTP secret is read through `totpSecretOf`: `totpSecret`, or the active
+  TOTP method's secret on an account turned on before 2026-11.
+- `MfaChallengeService`: the sign-in challenge (opaque token, only its hash in
+  Redis, five minutes, five attempts) and `proveCode`, the one path every code
+  takes: the per-account limit (ten wrong codes in 15 minutes, 429), the check,
+  the used-code mark (a code is accepted once in 150 seconds), then the action.
+  A right code is never counted as a failure; a backup code is spent right
+  before its action and put back when the action fails. Redis down: 503.
+- Concurrent writers: setup and new backup codes are compare-and-swap on the
+  value read (pending secret, current codes), so of two racing requests one wins
+  and the other is refused.
 
-**Example:**
-
-```typescript
-async setupTotp(userId: string): Promise<MfaSetupResponse> {
-  // 1. Generate TOTP secret
-  const secret = speakeasy.generateSecret({
-    name: `Food Waste App (${user.email})`,
-    issuer: 'Too Fresh To Waste',
-  });
-
-  // 2. Generate QR code
-  const qrCode = await QRCode.toDataURL(secret.otpauth_url);
-
-  // 3. Generate backup codes
-  const backupCodes = Array.from({ length: 10 }, () =>
-    crypto.randomBytes(4).toString('hex')
-  );
-
-  // 4. Store encrypted secret + hashed backup codes
-  await this.usersService.updateMfaData(userId, {
-    mfaSecret: this.encrypt(secret.base32),
-    backupCodes: await Promise.all(
-      backupCodes.map(code => bcrypt.hash(code, 10))
-    ),
-    mfaEnabled: false, // User must verify first
-  });
-
-  return {
-    qrCode,
-    manualEntryKey: secret.base32,
-    backupCodes, // Show once, never again
-  };
-}
-```
+Contract and tests: `.claude/work/merchant-signup-followups.md`,
+`__tests__/mfa-settings.integration.spec.ts`,
+`__tests__/mfa-challenge.integration.spec.ts`.
 
 ---
 

@@ -123,6 +123,10 @@ export const EN = {
   MFA_NO_BACKUP_CODES: 'There are no backup codes for this account.',
   MFA_SETUP_NOT_FOUND: 'There is no two-step verification setup in progress.',
   MFA_METHOD_NOT_FOUND: 'This verification method is not set up.',
+  MFA_ALREADY_ENABLED: 'Two-step verification is already on for this account.',
+  RECENT_SIGN_IN_REQUIRED: 'For your security, sign out, sign in again, then try once more.',
+  MFA_TEMPORARILY_LOCKED:
+    'Too many wrong codes. Two-step verification is paused on this account for 15 minutes.',
   PASSWORD_RESET_FAILED: 'Could not reset your password. Please try again later.',
   RESET_EMAIL_FAILED: 'Could not send the reset email. Please try again later.',
   SESSION_SETUP_FAILED: 'Could not start your session. Please try again.',
@@ -188,6 +192,7 @@ export const EN = {
   DOCUMENT_PDF_ONLY: 'Legal documents must be PDF files.',
   LOCATION_ALREADY_REGISTERED:
     'This business location is already registered. If it is yours, contact support.',
+  LOCATION_OUTSIDE_TUNISIA: 'Place the pin on your business in Tunisia, then try again.',
   ESTABLISHMENT_LIMIT_REACHED:
     'You already have an establishment. Create an organization to add more locations.',
   INVALID_NUMBER: 'Enter a valid number.',

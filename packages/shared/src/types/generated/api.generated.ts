@@ -463,6 +463,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Start turning two-step verification on
+     * @description Re-authentication first: an account with a password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google, Facebook, Apple) needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED: sign out and in again). 409 MFA_ALREADY_ENABLED when it is on. Stores a pending secret for ten minutes (a second setup replaces it); nothing is on until POST /auth/mfa/verify-setup.
+     */
     post: operations['AuthController_setupMfa_api/v1'];
     delete?: never;
     options?: never;
@@ -479,6 +483,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Confirm the setup with a first code: two-step verification is on
+     * @description Returns the ten backup codes, once. 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.
+     */
     post: operations['AuthController_verifyMfaSetup_api/v1'];
     delete?: never;
     options?: never;
@@ -497,7 +505,7 @@ export interface paths {
     put?: never;
     /**
      * Complete a sign-in with the two-step code
-     * @description Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.
+     * @description Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does, for as long as the password step asked (rememberMe). 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code. 429 MFA_TEMPORARILY_LOCKED: ten wrong codes on this account in 15 minutes; every code is refused until they end.
      */
     post: operations['AuthController_verifyMfa_api/v1'];
     delete?: never;
@@ -515,6 +523,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Turn two-step verification off
+     * @description Needs a code from the app or a backup code. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.
+     */
     post: operations['AuthController_disableMfa_api/v1'];
     delete?: never;
     options?: never;
@@ -529,6 +541,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /** Whether two-step verification is on, and backup codes left */
     get: operations['AuthController_getMfaStatus_api/v1'];
     put?: never;
     post?: never;
@@ -547,6 +560,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Replace the backup codes
+     * @description Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.
+     */
     post: operations['AuthController_regenerateBackupCodes_api/v1'];
     delete?: never;
     options?: never;
@@ -7974,7 +7991,10 @@ export interface components {
     AddressComponentsDto: {
       /** @example Avenue Habib Bourguiba */
       street?: string;
-      /** @example Tunis */
+      /**
+       * @description Trimmed, then at most 100 characters.
+       * @example Tunis
+       */
       city?: string;
       /** @example 1000 */
       postalCode?: string;
@@ -7983,15 +8003,21 @@ export interface components {
     };
     BusinessInfoDto: {
       /**
+       * @description Where the location comes from. Absent is read as google_places (googlePlaceId required). manual: a business Google Maps does not list; googlePlaceId and types are refused, establishmentType, formattedAddress (the street line) and addressComponents.city are required, and the pin must be in Tunisia (400 LOCATION_OUTSIDE_TUNISIA).
+       * @default google_places
+       * @enum {string}
+       */
+      locationSource: 'google_places' | 'manual';
+      /**
        * @description Business name from Google Places
        * @example Cafe De Tunis
        */
       name: string;
       /**
-       * @description Google Place ID
+       * @description Google Place ID. Required unless locationSource is manual, refused when it is.
        * @example ChIJZa7pLMDy4RIRkHFwgn4ruUc
        */
-      googlePlaceId: string;
+      googlePlaceId?: string;
       /**
        * @description Latitude
        * @example 36.8065
@@ -8003,14 +8029,14 @@ export interface components {
        */
       longitude: number;
       /**
-       * @description Full formatted address from Google Places
+       * @description Full formatted address from Google Places; for a manual business, the street line the merchant typed
        * @example Avenue Habib Bourguiba, Tunis 1000, Tunisia
        */
       formattedAddress: string;
-      /** @description Parsed address components */
+      /** @description Parsed address components. A manual business must send city (2-100 characters). */
       addressComponents?: components['schemas']['AddressComponentsDto'];
       /**
-       * @description Google Place types for mapping to EstablishmentType
+       * @description Google Place types for mapping to EstablishmentType (refused for a manual business)
        * @example [
        *       "restaurant",
        *       "food",
@@ -8019,7 +8045,7 @@ export interface components {
        */
       types?: string[];
       /**
-       * @description Merchant-selected establishment type, overrides Google Places inference
+       * @description Merchant-selected establishment type, overrides Google Places inference. Required for a manual business.
        * @enum {string}
        */
       establishmentType?:
@@ -8196,6 +8222,70 @@ export interface components {
       sessionId?: string;
       deviceInfo?: components['schemas']['GoogleSignInDeviceDto'];
     };
+    GoogleMerchantSignupDto: {
+      /** @description Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce */
+      idToken: string;
+      /**
+       * @description The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant
+       * @example +21620123456
+       */
+      phoneNumber: string;
+      /** @description The business: picked in Google Places, or entered by hand (locationSource manual) */
+      businessInfo: components['schemas']['BusinessInfoDto'];
+      /** @description Referral code from an invite link */
+      referralCode?: string;
+    };
+    ForgotPasswordDto: Record<string, never>;
+    ResetPasswordDto: Record<string, never>;
+    GeneratePasswordDto: {
+      /**
+       * @description Length of the generated password.
+       * @default 16
+       */
+      length: number;
+    };
+    ForcePasswordChangeDto: Record<string, never>;
+    MfaSetupDto: {
+      /**
+       * Format: password
+       * @description The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED).
+       */
+      currentPassword?: string;
+    };
+    MfaSetupResponseDto: {
+      /**
+       * @description The otpauth URL as a PNG data URL, to scan
+       * @example data:image/png;base64,iVBORw0KGgo...
+       */
+      qrCode: string;
+      /**
+       * @description otpauth://totp/... with the secret and the issuer "Too Fresh To Waste"
+       * @example otpauth://totp/Too%20Fresh%20To%20Waste%3Aamel%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Too%20Fresh%20To%20Waste
+       */
+      otpauthUrl: string;
+      /**
+       * @description The secret in base32, to type in by hand. Valid ten minutes, until confirmed.
+       * @example JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+       */
+      manualEntryKey: string;
+    };
+    MfaConfirmSetupDto: {
+      /**
+       * @description Six digits from the authenticator app, for the secret setup returned
+       * @example 123456
+       */
+      code: string;
+    };
+    MfaBackupCodesResponseDto: {
+      /**
+       * @description Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.
+       * @example [
+       *       "K7Q2M9XA",
+       *       "P4D8W1ZC"
+       *     ]
+       */
+      backupCodes: string[];
+    };
     MfaVerifyDto: {
       /** @description The opaque `mfaToken` a sign-in returned with `requiresMFA`. Single use, valid five minutes, five codes at most. */
       mfaToken: string;
@@ -8214,29 +8304,22 @@ export interface components {
       sessionId?: string;
       deviceInfo?: components['schemas']['GoogleSignInDeviceDto'];
     };
-    GoogleMerchantSignupDto: {
-      /** @description Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce */
-      idToken: string;
+    MfaCodeDto: {
       /**
-       * @description The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant
-       * @example +21620123456
+       * @description Six digits from the authenticator app, or an eight-character backup code (spent by this request)
+       * @example 123456
        */
-      phoneNumber: string;
-      /** @description The business, from Google Places */
-      businessInfo: components['schemas']['BusinessInfoDto'];
-      /** @description Referral code from an invite link */
-      referralCode?: string;
+      code: string;
     };
-    ForgotPasswordDto: Record<string, never>;
-    ResetPasswordDto: Record<string, never>;
-    GeneratePasswordDto: {
+    MfaStatusResponseDto: {
+      /** @example true */
+      isEnabled: boolean;
       /**
-       * @description Length of the generated password.
-       * @default 16
+       * @description Backup codes not yet used; 0 when two-step is off
+       * @example 10
        */
-      length: number;
+      backupCodesRemaining: number;
     };
-    ForcePasswordChangeDto: Record<string, never>;
     CreateUserDto: Record<string, never>;
     UpdateUserDto: Record<string, never>;
     UpdateProfileDto: Record<string, never>;
@@ -12841,13 +12924,19 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaSetupDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MfaSetupResponseDto'];
+        };
       };
     };
   };
@@ -12858,13 +12947,19 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaConfirmSetupDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MfaBackupCodesResponseDto'];
+        };
       };
     };
   };
@@ -12898,13 +12993,19 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaCodeDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MfaStatusResponseDto'];
+        };
       };
     };
   };
@@ -12921,7 +13022,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MfaStatusResponseDto'];
+        };
       };
     };
   };
@@ -12932,13 +13035,19 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaCodeDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MfaBackupCodesResponseDto'];
+        };
       };
     };
   };

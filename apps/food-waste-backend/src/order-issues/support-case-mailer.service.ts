@@ -1,4 +1,4 @@
-import { UserStatus } from '@foodwaste/shared';
+import { SUPPORT_EMAIL, UserStatus } from '@foodwaste/shared';
 import { BeforeApplicationShutdown, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -612,7 +612,7 @@ export class SupportCaseMailerService implements BeforeApplicationShutdown {
       consumer: facts.consumer,
       consumerReplyTo: facts.consumerReplyTo,
     });
-    const to = this.configService.get<string>('SUPPORT_EMAIL', 'support@toofreshtowaste.com');
+    const to = this.configService.get<string>('SUPPORT_EMAIL', SUPPORT_EMAIL);
     const sent = await this.emailService.sendEmail({
       to,
       subject: email.subject,

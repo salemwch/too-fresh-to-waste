@@ -109,6 +109,10 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   MFA_NO_BACKUP_CODES: 'لا توجد رموز احتياطية لهذا الحساب.',
   MFA_SETUP_NOT_FOUND: 'لا يوجد إعداد تحقق بخطوتين قيد التنفيذ.',
   MFA_METHOD_NOT_FOUND: 'طريقة التحقق هذه غير مُعدّة.',
+  MFA_ALREADY_ENABLED: 'التحقق بخطوتين مُفعّل بالفعل لهذا الحساب.',
+  RECENT_SIGN_IN_REQUIRED: 'لحماية حسابك، سجّل الخروج ثم سجّل الدخول مجددًا، وحاول مرة أخرى.',
+  MFA_TEMPORARILY_LOCKED:
+    'رموز خاطئة كثيرة. تم إيقاف التحقق بخطوتين مؤقتًا على هذا الحساب لمدة 15 دقيقة.',
   PASSWORD_RESET_FAILED: 'تعذّرت إعادة تعيين كلمة المرور. حاول لاحقًا.',
   RESET_EMAIL_FAILED: 'تعذّر إرسال بريد إعادة التعيين. حاول لاحقًا.',
   SESSION_SETUP_FAILED: 'تعذّر بدء جلستك. حاول مرة أخرى.',
@@ -169,6 +173,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DOCUMENTS_NOT_FOUND: 'لم تُرفع أي مستندات لهذا المحل.',
   DOCUMENT_PDF_ONLY: 'يجب أن تكون المستندات القانونية بصيغة PDF.',
   LOCATION_ALREADY_REGISTERED: 'موقع هذا النشاط مسجّل بالفعل. إذا كان لك، تواصل مع الدعم.',
+  LOCATION_OUTSIDE_TUNISIA: 'ضع العلامة على نشاطك التجاري داخل تونس، ثم حاول مرة أخرى.',
   ESTABLISHMENT_LIMIT_REACHED: 'لديك محل بالفعل. أنشئ مؤسسة لإضافة مواقع أخرى.',
   INVALID_NUMBER: 'أدخل رقمًا صالحًا.',
   ESTABLISHMENT_NOT_YOURS: 'لا يمكنك إدارة إلا محلك الخاص.',

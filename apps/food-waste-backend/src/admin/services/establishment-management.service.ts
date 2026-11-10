@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -1395,10 +1396,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           ownerName: `${owner.firstName ?? ''} ${owner.lastName ?? ''}`.trim() || 'Owner',
           status: establishment.status,
           reason: approveDto.reason ?? 'Not specified',
-          supportEmail: this.configService.get<string>(
-            'SUPPORT_EMAIL',
-            'support@toofreshtowaste.com',
-          ),
+          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', SUPPORT_EMAIL),
         },
       };
 
@@ -1481,10 +1479,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           newStatus: updateDto.status,
           reason: updateDto.reason ?? 'Not specified',
           reactivationDate: updateDto.reactivationDate?.toLocaleDateString() ?? 'Not specified',
-          supportEmail: this.configService.get<string>(
-            'SUPPORT_EMAIL',
-            'support@toofreshtowaste.com',
-          ),
+          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', SUPPORT_EMAIL),
         },
       };
 

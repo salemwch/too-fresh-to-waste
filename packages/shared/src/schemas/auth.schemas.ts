@@ -8,6 +8,10 @@
  */
 import { z } from 'zod';
 
+import {
+  isInsideTunisia,
+  ESTABLISHMENT_LOCATION_SOURCES,
+} from '../constants/establishment-location.constants';
 import { UserRole, EstablishmentType } from '../enums';
 import {
   PASSWORD_MIN_LENGTH,
@@ -57,36 +61,93 @@ export type LoginInput = z.infer<typeof LoginSchema>;
 
 const AddressComponentsSchema = z.object({
   street: z.string().max(200, 'Street cannot exceed 200 characters').optional(),
-  city: z.string().max(100, 'City cannot exceed 100 characters').optional(),
+  // Trimmed first, as AddressComponentsDto.city: both bounds (here and the
+  // manual-business rule) and the value sent are the city without its spaces.
+  city: z.string().trim().max(100, 'City cannot exceed 100 characters').optional(),
   postalCode: z.string().max(20, 'Postal code cannot exceed 20 characters').optional(),
   country: z.string().max(100, 'Country cannot exceed 100 characters').optional(),
 });
 
-const BusinessInfoSchema = z.object({
-  name: z
-    .string()
-    .min(2, 'Business name must be at least 2 characters')
-    .max(100, 'Business name cannot exceed 100 characters'),
-  googlePlaceId: z
-    .string()
-    .min(1, 'Google Place ID is required')
-    .max(300, 'Google Place ID cannot exceed 300 characters'),
-  latitude: z
-    .number({ message: 'Latitude must be a number' })
-    .min(-90, 'Latitude must be between -90 and 90')
-    .max(90, 'Latitude must be between -90 and 90'),
-  longitude: z
-    .number({ message: 'Longitude must be a number' })
-    .min(-180, 'Longitude must be between -180 and 180')
-    .max(180, 'Longitude must be between -180 and 180'),
-  formattedAddress: z
-    .string()
-    .min(1, 'Formatted address is required')
-    .max(500, 'Formatted address cannot exceed 500 characters'),
-  addressComponents: AddressComponentsSchema.optional(),
-  types: z.array(z.string()).optional(),
-  establishmentType: z.nativeEnum(EstablishmentType).optional(),
-});
+/**
+ * The business of a merchant sign-up, as the backend's BusinessInfoDto checks
+ * it: picked in Google Places (`locationSource` absent or `google_places`,
+ * place id required), or entered by hand (`manual`: no place id or types; the
+ * type, the street line and a 2-100 character city required; the pin inside
+ * Tunisia).
+ */
+const BusinessInfoSchema = z
+  .object({
+    locationSource: z.enum(ESTABLISHMENT_LOCATION_SOURCES).optional(),
+    name: z
+      .string()
+      .min(2, 'Business name must be at least 2 characters')
+      .max(100, 'Business name cannot exceed 100 characters'),
+    googlePlaceId: z
+      .string()
+      .min(1, 'Google Place ID is required')
+      .max(300, 'Google Place ID cannot exceed 300 characters')
+      .optional(),
+    latitude: z
+      .number({ message: 'Latitude must be a number' })
+      .min(-90, 'Latitude must be between -90 and 90')
+      .max(90, 'Latitude must be between -90 and 90'),
+    longitude: z
+      .number({ message: 'Longitude must be a number' })
+      .min(-180, 'Longitude must be between -180 and 180')
+      .max(180, 'Longitude must be between -180 and 180'),
+    formattedAddress: z
+      .string()
+      .min(1, 'Formatted address is required')
+      .max(500, 'Formatted address cannot exceed 500 characters'),
+    addressComponents: AddressComponentsSchema.optional(),
+    types: z.array(z.string()).optional(),
+    establishmentType: z.nativeEnum(EstablishmentType).optional(),
+  })
+  .superRefine((business, ctx) => {
+    if (business.locationSource !== 'manual') {
+      if (business.googlePlaceId === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['googlePlaceId'],
+          message: 'Google Place ID is required',
+        });
+      }
+      return;
+    }
+    if (business.googlePlaceId !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['googlePlaceId'],
+        message: 'Not allowed for a manual business',
+      });
+    }
+    if (business.types !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['types'],
+        message: 'Not allowed for a manual business',
+      });
+    }
+    if (business.establishmentType === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['establishmentType'],
+        message: 'Choose the business type',
+      });
+    }
+    const city = business.addressComponents?.city?.trim() ?? '';
+    // Over 100 characters is refused by the field's own maximum.
+    if (city.length < 2) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['addressComponents', 'city'],
+        message: 'City must be 2 to 100 characters',
+      });
+    }
+    if (!isInsideTunisia(business.latitude, business.longitude)) {
+      ctx.addIssue({ code: 'custom', path: ['latitude'], message: 'The pin must be in Tunisia' });
+    }
+  });
 
 export const RegisterSchema = z.object({
   email: emailSchema,

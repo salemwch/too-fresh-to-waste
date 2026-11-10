@@ -6,10 +6,12 @@ import {
   buildPasswordRegex,
   UserRole,
   EstablishmentType,
+  ESTABLISHMENT_LOCATION_SOURCES,
+  type EstablishmentLocationSource,
 } from '@foodwaste/shared';
 import type { RegisterInput } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
   IsString,
@@ -26,6 +28,8 @@ import {
   ValidateIf,
   IsIn,
   IsObject,
+  ValidateBy,
+  type ValidationArguments,
 } from 'class-validator';
 
 import {
@@ -49,6 +53,73 @@ function isSent(value: unknown): boolean {
   return value !== undefined && value !== null;
 }
 
+/** The business was entered by hand (`locationSource: 'manual'`), not picked in Google Places. */
+function isManualBusiness(body: object): boolean {
+  return (body as { locationSource?: unknown }).locationSource === 'manual';
+}
+
+/**
+ * A field a manual business must not carry is checked whenever its key is in
+ * the body, null included (the shared zod schema refuses null too); for a
+ * Places business null stays "not sent".
+ */
+function isPresentForManualBusiness(body: object, key: string): boolean {
+  const value = (body as Record<string, unknown>)[key];
+  return isManualBusiness(body) ? value !== undefined : isSent(value);
+}
+
+/**
+ * A field a manual business must not carry (a Google place id, Google place
+ * types): refused when the business is manual and the field is in the body,
+ * null included.
+ */
+function RefusedForManualBusiness(): PropertyDecorator {
+  return ValidateBy({
+    name: 'refusedForManualBusiness',
+    validator: {
+      validate: (value: unknown, args?: ValidationArguments): boolean =>
+        !(args !== undefined && isManualBusiness(args.object) && value !== undefined),
+      defaultMessage: () => 'VALIDATION_NOT_ALLOWED',
+    },
+  });
+}
+
+/**
+ * Shortest city name a manual business may give (the admin review reads it).
+ * Over 100 characters is refused by AddressComponentsDto.city itself.
+ */
+const MANUAL_CITY_MIN = 2;
+
+/**
+ * A manual business has no Google address to fall back on: its city is
+ * required, 2-100 characters once trimmed (AddressComponentsDto trims it
+ * before either bound, and it is stored trimmed). A Places business is not
+ * held to it (its components are optional and default on write).
+ */
+function CityRequiredForManualBusiness(): PropertyDecorator {
+  return ValidateBy({
+    name: 'cityRequiredForManualBusiness',
+    validator: {
+      validate: (value: unknown, args?: ValidationArguments): boolean => {
+        if (args === undefined || !isManualBusiness(args.object)) {
+          return true;
+        }
+        const city = (value as { city?: unknown } | null | undefined)?.city;
+        if (typeof city !== 'string') {
+          return false;
+        }
+        return city.trim().length >= MANUAL_CITY_MIN;
+      },
+      defaultMessage: (args?: ValidationArguments) => {
+        const city = (args?.value as { city?: unknown } | null | undefined)?.city;
+        return typeof city === 'string' && city.trim() !== ''
+          ? 'VALIDATION_INVALID'
+          : 'VALIDATION_REQUIRED';
+      },
+    },
+  });
+}
+
 /**
  * Nested DTO for address components from Google Places API
  */
@@ -59,7 +130,14 @@ class AddressComponentsDto {
   @MaxLength(200, { message: 'Street cannot exceed 200 characters' })
   street?: string | undefined;
 
-  @ApiPropertyOptional({ type: String, example: 'Tunis' })
+  @ApiPropertyOptional({
+    type: String,
+    example: 'Tunis',
+    description: 'Trimmed, then at most 100 characters.',
+  })
+  // Trimmed first: both bounds (here and CityRequiredForManualBusiness) and
+  // the stored value are the city without its surrounding spaces.
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
   @IsString()
   @MaxLength(100, { message: 'City cannot exceed 100 characters' })
@@ -79,10 +157,26 @@ class AddressComponentsDto {
 }
 
 /**
- * Business information captured from Google Places during merchant signup.
- * Validated with class-validator decorators for nested DTO support.
+ * The business a merchant sign-up describes: picked in Google Places
+ * (`locationSource` absent or `google_places`, `googlePlaceId` required), or
+ * entered by hand (`manual`: no `googlePlaceId` or `types`; the type, the
+ * street line in `formattedAddress` and `addressComponents.city` required).
+ * The pin of a manual business is checked against Tunisia by the server
+ * (`MerchantAccountService.assertBusinessLocation`), not here, so the refusal
+ * carries its own code (`LOCATION_OUTSIDE_TUNISIA`).
  */
 export class BusinessInfoDto {
+  @ApiPropertyOptional({
+    type: String,
+    enum: ESTABLISHMENT_LOCATION_SOURCES,
+    default: 'google_places',
+    description:
+      'Where the location comes from. Absent is read as google_places (googlePlaceId required). manual: a business Google Maps does not list; googlePlaceId and types are refused, establishmentType, formattedAddress (the street line) and addressComponents.city are required, and the pin must be in Tunisia (400 LOCATION_OUTSIDE_TUNISIA).',
+  })
+  @IsOptional()
+  @IsIn(ESTABLISHMENT_LOCATION_SOURCES)
+  locationSource?: EstablishmentLocationSource | undefined;
+
   @ApiProperty({
     description: 'Business name from Google Places',
     example: 'Cafe De Tunis',
@@ -95,14 +189,18 @@ export class BusinessInfoDto {
   @MaxLength(100, { message: 'Business name cannot exceed 100 characters' })
   name!: string;
 
-  @ApiProperty({
-    description: 'Google Place ID',
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Google Place ID. Required unless locationSource is manual, refused when it is.',
     example: 'ChIJZa7pLMDy4RIRkHFwgn4ruUc',
   })
+  // Checked for a Places business, and for a manual one that sends it, null included (refused).
+  @ValidateIf(o => !isManualBusiness(o) || isPresentForManualBusiness(o, 'googlePlaceId'))
+  @RefusedForManualBusiness()
   @IsString({ message: 'Google Place ID must be a string' })
   @MinLength(1, { message: 'Google Place ID is required' })
   @MaxLength(300, { message: 'Google Place ID cannot exceed 300 characters' })
-  googlePlaceId!: string;
+  googlePlaceId?: string | undefined;
 
   @ApiProperty({ description: 'Latitude', example: 36.8065 })
   @IsNumber({}, { message: 'Latitude must be a number' })
@@ -117,7 +215,8 @@ export class BusinessInfoDto {
   longitude!: number;
 
   @ApiProperty({
-    description: 'Full formatted address from Google Places',
+    description:
+      'Full formatted address from Google Places; for a manual business, the street line the merchant typed',
     example: 'Avenue Habib Bourguiba, Tunis 1000, Tunisia',
   })
   @SanitizeText()
@@ -128,28 +227,38 @@ export class BusinessInfoDto {
 
   @ApiPropertyOptional({
     type: () => AddressComponentsDto,
-    description: 'Parsed address components',
+    description: 'Parsed address components. A manual business must send city (2-100 characters).',
   })
-  @IsOptional()
+  @ValidateIf(
+    o => isManualBusiness(o) || isSent((o as { addressComponents?: unknown }).addressComponents),
+  )
+  @IsObject()
+  @CityRequiredForManualBusiness()
   @ValidateNested()
   @Type(() => AddressComponentsDto)
   addressComponents?: AddressComponentsDto | undefined;
 
   @ApiPropertyOptional({
     type: [String],
-    description: 'Google Place types for mapping to EstablishmentType',
+    description:
+      'Google Place types for mapping to EstablishmentType (refused for a manual business)',
     example: ['restaurant', 'food', 'point_of_interest'],
   })
-  @IsOptional()
+  // Optional for a Places business; a manual one sending it, null included, is refused.
+  @ValidateIf(o => isPresentForManualBusiness(o, 'types'))
+  @RefusedForManualBusiness()
   @IsArray()
   @IsString({ each: true })
   types?: string[] | undefined;
 
   @ApiPropertyOptional({
-    description: 'Merchant-selected establishment type, overrides Google Places inference',
+    description:
+      'Merchant-selected establishment type, overrides Google Places inference. Required for a manual business.',
     enum: EstablishmentType,
   })
-  @IsOptional()
+  @ValidateIf(
+    o => isManualBusiness(o) || isSent((o as { establishmentType?: unknown }).establishmentType),
+  )
   @IsEnum(EstablishmentType)
   establishmentType?: EstablishmentType | undefined;
 }

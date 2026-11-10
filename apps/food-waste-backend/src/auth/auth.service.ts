@@ -276,8 +276,8 @@ export class AuthService {
   /**
    * A merchant and its PENDING establishment, in one transaction. The
    * business and a phone are required (RegisterDto already refuses a request
-   * without them); a place an approved establishment holds is refused before
-   * anything is written.
+   * without them); a place an approved establishment holds, or a hand-placed
+   * pin outside Tunisia, is refused before anything is written.
    */
   private async registerMerchant(
     userData: CreateUserData,
@@ -287,7 +287,7 @@ export class AuthService {
     if (businessInfo === undefined || phoneNumber === undefined) {
       throw new BadRequestException(appError('VALIDATION_FAILED'));
     }
-    await this.merchantAccounts.assertPlaceFree(businessInfo.googlePlaceId);
+    await this.merchantAccounts.assertBusinessLocation(businessInfo);
     const { user } = await this.merchantAccounts.commit(
       async session => {
         const user = await this.usersService.create(userData, undefined, session);
@@ -560,7 +560,10 @@ export class AuthService {
 
     // Two-step verification on: a challenge instead of tokens. The session is
     // issued only by POST /auth/mfa/verify (MfaChallengeService, the one gate).
-    const mfaToken = await this.mfaChallenges.challengeFor(user);
+    // The challenge keeps the rememberMe chosen here, for the session the code opens.
+    const mfaToken = await this.mfaChallenges.challengeFor(user, {
+      rememberMe: loginDto.rememberMe === true,
+    });
     if (mfaToken !== null) {
       await Promise.all([
         this.authSecurityService.clearLoginAttempts(ipAddress, loginDto.email),
@@ -651,6 +654,7 @@ export class AuthService {
   async completeMfaLogin(
     userId: string,
     requestInfo: { ipAddress: string; userAgent: string },
+    rememberMe = false,
   ): Promise<LoginResponse> {
     const user = await this.usersService.findOne(userId);
     if (!user) {
@@ -680,7 +684,7 @@ export class AuthService {
         undefined,
         undefined,
         user.tokenRevocationVersion || 0,
-        false,
+        rememberMe,
         user.requiresPasswordChange ?? false,
         user.organizationId?.toString(),
         user.assignedEstablishmentId?.toString(),
@@ -1064,6 +1068,7 @@ export class AuthService {
       false,
       user.organizationId?.toString(),
       user.assignedEstablishmentId?.toString(),
+      validationResult.authTime ?? null, // A refresh is not a sign-in: keep its time
     );
 
     // A sign-out (or a reuse revocation) that landed while this refresh was

@@ -174,6 +174,20 @@ establishment are written in one transaction (`MerchantAccountService`); a place
 an approved establishment already holds answers 409
 `LOCATION_ALREADY_REGISTERED` before anything is written.
 
+`businessInfo.locationSource` says where the business came from (shared
+`ESTABLISHMENT_LOCATION_SOURCES`, stored on the establishment):
+
+- `google_places`, or absent (a client from before the field): `googlePlaceId`
+  required (400 `VALIDATION_FAILED`), checked against approved places as above.
+- `manual`, a business Google Maps does not list: no `googlePlaceId` and no
+  `types` (400 `VALIDATION_FAILED`, field code `VALIDATION_NOT_ALLOWED`);
+  `establishmentType`, `formattedAddress` (the street line typed) and
+  `addressComponents.city` (2-100 characters) required; the pin inside
+  `TUNISIA_BOUNDING_BOX` (400 `LOCATION_OUTSIDE_TUNISIA`). Not compared with
+  other places: the admin review shows it as added by hand. The same rules apply
+  to the Google merchant sign-up below, take-over included (a manual business
+  removes the pending establishment's place id).
+
 ---
 
 #### GET /google/nonce
@@ -219,7 +233,9 @@ the same email is taken over: its old sessions end, its name becomes the Google
 owner's, and its PENDING establishment takes the new business. The take-over is
 refused when that account is locked (401 `ACCOUNT_LOCKED`) or has two or more
 establishments (409 `EMAIL_ALREADY_REGISTERED`). A schema refusal inside the
-transaction answers 400 `VALIDATION_FAILED`, never 500.
+transaction answers 400 `VALIDATION_FAILED`, never 500. A take-over that names a
+`referralCode` emits `user.referral-submitted` once (loyalty counts it as at
+registration, at most once per referred identity).
 
 **Rate Limit:** 10 requests / 10 minutes
 
@@ -279,13 +295,37 @@ successfully" } \`\`\`
 
 ### MFA Endpoints
 
+Every code a user types (sign-in, disable, new backup codes) goes through
+`MfaChallengeService.verifyAccountCode`: at most 10 wrong codes per account in a
+15-minute window from the first one (Redis `mfa-failures:<userId>`; the 11th
+code, right or wrong, is 429 `MFA_TEMPORARILY_LOCKED` before it is checked; a
+right code clears the count), then the code, then the used-code mark (150 s).
+Redis down: 503. The secret, codes and QR are never logged.
+
 #### POST /mfa/setup
 
-**Description:** Setup TOTP-based MFA
+**Description:** Starts turning two-step on. Re-authentication first: an account
+with a password sends it (400 `CURRENT_PASSWORD_INCORRECT`); one without
+(Google, Facebook, Apple) needs a session first issued less than ten minutes ago
+(403 `RECENT_SIGN_IN_REQUIRED`). 409 `MFA_ALREADY_ENABLED`. Stores a pending
+secret for ten minutes; a second setup replaces it. Issuer "Too Fresh To Waste".
+Throttled 5 per 10 minutes.
 
-**Response (200 OK):** \`\`\`typescript { "secret": "base32_secret", "qrCode":
-"data:image/png;base64,...", "backupCodes": ["12345678", "87654321", ...],
-"manualEntryKey": "ABCD-EFGH-IJKL-MNOP" } \`\`\`
+**Request:** `{ "currentPassword"?: string }`
+
+**Response (200 OK):**
+`{ "qrCode": "data:image/png;base64,...", "otpauthUrl": "otpauth://totp/...", "manualEntryKey": "<base32>" }`
+
+#### POST /mfa/verify-setup
+
+**Description:** The first code from the app turns two-step on and returns ten
+backup codes, once (only their hashes are kept). 400 `MFA_SETUP_NOT_FOUND` (no
+pending setup, or ten minutes old), 400 `VERIFICATION_CODE_INVALID`, 409
+`MFA_ALREADY_ENABLED`. Throttled 10 per 10 minutes.
+
+**Request:** `{ "code": "123456" }` (six digits)
+
+**Response (200 OK):** `{ "backupCodes": string[] }`
 
 ---
 
@@ -297,8 +337,10 @@ with `{ requiresMFA: true, mfaToken, user }`, no tokens and no cookie
 (`MfaChallengeService.challengeFor`, the one gate). `mfaToken` is opaque: Redis
 holds only its SHA-256 for 5 minutes, it takes 5 codes, and the first right code
 spends it. A code that opened a session is refused for 150 s (its TOTP
-validity). Redis down: 503 `SERVICE_UNAVAILABLE`. Staff (admin, moderator,
-driver, location manager) cannot use Google at all: 403 `GOOGLE_SIGN_IN_STAFF`.
+validity). The session lasts as long as the password step asked (`rememberMe`,
+kept in the challenge); a Google sign-in is never remembered. Redis down: 503
+`SERVICE_UNAVAILABLE`. Staff (admin, moderator, driver, location manager) cannot
+use Google at all: 403 `GOOGLE_SIGN_IN_STAFF`.
 
 **Request:** `{ "mfaToken": "<from the sign-in>", "code": "123456" }` (6 digits
 or an 8-character `[A-Z0-9]` backup code; nothing else accepted)
@@ -306,13 +348,35 @@ or an 8-character `[A-Z0-9]` backup code; nothing else accepted)
 **Errors:** 400 `VERIFICATION_SESSION_EXPIRED` (sign in again), 400
 `VERIFICATION_CODE_INVALID` (same challenge, try again), 401 account state
 (`ACCOUNT_SUSPENDED` / `ACCOUNT_INACTIVE` / `ACCOUNT_LOCKED`) re-checked before
-the session is issued.
+the session is issued, 429 `MFA_TEMPORARILY_LOCKED`.
 
 ---
 
 #### POST /mfa/disable
 
-**Description:** Disable MFA (requires password confirmation)
+**Description:** Turns two-step off: clears the secret, the pending setup and
+the backup codes. Needs a code from the app or a backup code. 400
+`VERIFICATION_CODE_INVALID`, 400 `MFA_NOT_ENABLED` (not counted), 429
+`MFA_TEMPORARILY_LOCKED`. Throttled 5 per 10 minutes.
+
+**Request:** `{ "code": "123456" }` (or an eight-character backup code)
+
+**Response (200 OK):** `{ "isEnabled": false, "backupCodesRemaining": 0 }`
+
+#### GET /mfa/status
+
+**Response (200 OK):**
+`{ "isEnabled": boolean, "backupCodesRemaining": number }` (a pending setup is
+not on)
+
+#### POST /mfa/backup-codes/regenerate
+
+**Description:** Ten new backup codes, once; the old ones stop working. Same
+code check and errors as disable (a backup code used here is spent).
+
+**Request:** `{ "code": "123456" }` (or an eight-character backup code)
+
+**Response (200 OK):** `{ "backupCodes": string[] }`
 
 ---
 
@@ -415,18 +479,12 @@ StrengthResult \`\`\`
 
 **Key Methods:**
 
-\`\`\`typescript // Setup TOTP MFA async setupTotp(userId: string):
-Promise<MfaSetupResponse>
-
-// Verify TOTP code async verifyTotp(userId: string, code: string):
-Promise<boolean>
-
-// Verify backup code async verifyBackupCode(userId: string, code: string):
-Promise<boolean>
-
-// Disable MFA async disableMfa(userId: string): Promise<void>
-
-// Get MFA status async getMfaStatus(userId: string): Promise<MfaStatus> \`\`\`
+- `startSetup(userId, sessionId, currentPassword?)` - re-authentication, pending
+  secret, QR
+- `confirmSetup(userId, code)` - turns it on, returns the backup codes
+- `verifyTotp(userId, code)` - an app code or a backup code (spent); callers go
+  through `MfaChallengeService.verifyAccountCode`
+- `disable(userId)`, `regenerateBackupCodes(userId)`, `getStatus(userId)`
 
 ---
 
