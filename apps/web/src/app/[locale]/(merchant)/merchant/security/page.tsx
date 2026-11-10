@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { PasswordChangeSection } from '@/components/dashboard/merchant/password-change-section';
+import { TwoStepSection } from '@/components/dashboard/security/two-step-section';
 
 export default function MerchantSecurityPage() {
   const t = useTranslations('dashboard.merchantSecurity');
@@ -13,6 +14,9 @@ export default function MerchantSecurityPage() {
         <p className='text-xs text-slate-500 mt-xxs'>{t('description')}</p>
       </div>
       <PasswordChangeSection />
+      <div className='mt-2xl'>
+        <TwoStepSection />
+      </div>
     </div>
   );
 }

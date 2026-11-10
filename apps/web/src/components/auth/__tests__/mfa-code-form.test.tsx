@@ -217,3 +217,43 @@ it('"Back to sign in" leaves the step with no message', () => {
   expect(onRestart).toHaveBeenCalledWith();
   expect(mockVerifyMfa).not.toHaveBeenCalled();
 });
+
+it('Arabic-Indic digits from an Arabic keyboard are sent as the code they stand for', async () => {
+  mockVerifyMfa.mockResolvedValue(signedIn('merchant'));
+  renderStep('ar');
+  type('١٢٣ ٤٥٦', ar.auth.mfaCodeLabel);
+  fireEvent.click(screen.getByRole('button', { name: ar.auth.mfaVerify }));
+  await waitFor(() => expect(navigatedTo).toBe('/ar/merchant/dashboard'));
+  expect(mockVerifyMfa).toHaveBeenCalledWith({ mfaToken: 'challenge-1', code: '123456' });
+});
+
+it('a backup code typed with extended Arabic-Indic digits is read as ASCII', async () => {
+  mockVerifyMfa.mockResolvedValue(signedIn('merchant'));
+  renderStep();
+  fireEvent.click(screen.getByRole('button', { name: a.mfaUseBackup }));
+  type('abcd-۱۲۳۴', a.mfaBackupLabel);
+  verify();
+  await waitFor(() => expect(navigatedTo).toBe('/en/merchant/dashboard'));
+  expect(mockVerifyMfa).toHaveBeenCalledWith({ mfaToken: 'challenge-1', code: 'ABCD1234' });
+});
+
+it.each([
+  ['en', en.auth.mfaNoLongerOn],
+  ['ar', ar.auth.mfaNoLongerOn],
+] as const)(
+  'two-step turned off since the code was asked (%s): back to sign in with our own sentence',
+  async (locale, copy) => {
+    mockVerifyMfa.mockRejectedValue(
+      refusal(400, 'MFA_NOT_ENABLED', 'Two-step verification is not turned on for this account.'),
+    );
+    renderStep(locale);
+    type('123456', locale === 'ar' ? ar.auth.mfaCodeLabel : a.mfaCodeLabel);
+    fireEvent.click(
+      screen.getByRole('button', { name: locale === 'ar' ? ar.auth.mfaVerify : a.mfaVerify }),
+    );
+    await waitFor(() => expect(onRestart).toHaveBeenCalledWith(copy));
+    expect(copy).toEqual(expect.any(String));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(navigatedTo).toBeNull();
+  },
+);

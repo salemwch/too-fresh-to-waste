@@ -6,6 +6,11 @@ import type {
   ChangePasswordPayload,
   ActiveSessionsResponse,
   MfaStatus,
+  MfaSetupPayload,
+  MfaSetup,
+  MfaConfirmSetupPayload,
+  MfaCodePayload,
+  MfaBackupCodes,
 } from '@/types/settings';
 
 export const settingsService = {
@@ -49,5 +54,26 @@ export const settingsService = {
 
   getMfaStatus() {
     return apiClient.get<BackendEnvelope<MfaStatus>>('/auth/mfa/status');
+  },
+
+  /** Starts two-step setup: a pending secret, valid ten minutes until confirmed. */
+  startMfaSetup(payload: MfaSetupPayload) {
+    return apiClient.post<BackendEnvelope<MfaSetup>>('/auth/mfa/setup', payload);
+  },
+
+  /** Confirms the pending secret with a code from the app; returns the backup codes once. */
+  confirmMfaSetup(payload: MfaConfirmSetupPayload) {
+    return apiClient.post<BackendEnvelope<MfaBackupCodes>>('/auth/mfa/verify-setup', payload);
+  },
+
+  disableMfa(payload: MfaCodePayload) {
+    return apiClient.post<BackendEnvelope<MfaStatus>>('/auth/mfa/disable', payload);
+  },
+
+  regenerateBackupCodes(payload: MfaCodePayload) {
+    return apiClient.post<BackendEnvelope<MfaBackupCodes>>(
+      '/auth/mfa/backup-codes/regenerate',
+      payload,
+    );
   },
 };

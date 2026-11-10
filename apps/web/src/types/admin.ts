@@ -4,6 +4,7 @@ import type {
   UserStatus,
   EstablishmentStatus,
   EstablishmentType,
+  EstablishmentLocationSource,
 } from '@foodwaste/shared';
 
 // ─── Enums (string literals mirroring backend) ───────────────────────────────
@@ -319,6 +320,13 @@ export interface AdminEstablishment {
   // Subscription / trial lifecycle
   subscriptionStatus?: 'trial' | 'paid' | 'suspended';
   trialEndsAt?: string;
+  /**
+   * Where the sign-up's location came from (pending approvals, search, `:id`).
+   * `manual` is a business Google Maps does not list, entered by hand: it has
+   * no place id, so the review checks it for duplicates. Absent (a document
+   * from before the field) reads as `google_places`.
+   */
+  locationSource?: EstablishmentLocationSource;
 }
 
 export interface AdminEstablishmentListResponse {

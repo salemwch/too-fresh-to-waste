@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { CircleAlert, KeyRound, LoaderCircle } from 'lucide-react';
 import { Button, Input } from '@foodwaste/ui';
-import { readApiError } from '@foodwaste/shared';
+import { isMfaAppCode, isMfaBackupCode, normalizeMfaCode, readApiError } from '@foodwaste/shared';
 
 import { AuthFormError } from '@/components/auth/auth-form-error';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
@@ -16,16 +16,6 @@ import { authService } from '@/services/auth.service';
 const FIELD_ID = 'mfa-code';
 const FIELD_ERROR_ID = 'mfa-code-error';
 const FORM_ERROR_ID = 'mfa-form-error';
-
-/** What the API accepts: six digits from the app, or one of the eight-character backup codes. */
-const APP_CODE = /^\d{6}$/;
-const BACKUP_CODE = /^[A-Z0-9]{8}$/;
-
-/** Spaces and dashes are how codes are often copied; backup codes are upper case. */
-function normalise(value: string, backup: boolean): string {
-  const compact = value.replace(/[\s-]/g, '');
-  return backup ? compact.toUpperCase() : compact;
-}
 
 /**
  * The second step of a sign-in (password or Google) for an account with
@@ -61,8 +51,8 @@ export function MfaCodeForm({
 
   const formatError = useCallback(
     (value: string): string => {
-      const normalised = normalise(value, backup);
-      if ((backup ? BACKUP_CODE : APP_CODE).test(normalised)) return '';
+      const normalised = normalizeMfaCode(value);
+      if ((backup ? isMfaBackupCode : isMfaAppCode)(normalised)) return '';
       return backup ? t('mfaBackupFormat') : t('mfaCodeFormat');
     },
     [backup, t],
@@ -98,7 +88,7 @@ export function MfaCodeForm({
     setFormError('');
     setIsSubmitting(true);
     try {
-      const response = await authService.verifyMfa({ mfaToken, code: normalise(code, backup) });
+      const response = await authService.verifyMfa({ mfaToken, code: normalizeMfaCode(code) });
       // Other tabs share the new cookies: they check the session again.
       announceSession({ type: 'started' });
       // Hard navigation, as for every sign-in: the cookies are committed before
@@ -113,6 +103,13 @@ export function MfaCodeForm({
       const serverMessage = status !== undefined && status < 500 ? (info.message ?? null) : null;
       if (info.code === 'VERIFICATION_SESSION_EXPIRED') {
         onRestart(serverMessage ?? t('mfaExpired'));
+        return;
+      }
+      // Two-step was turned off elsewhere after the code was asked: this
+      // challenge can never pass. Our sentence, since the API's ("not turned
+      // on") does not say what to do; a fresh sign-in needs no code.
+      if (info.code === 'MFA_NOT_ENABLED') {
+        onRestart(t('mfaNoLongerOn'));
         return;
       }
       if (info.code === 'VERIFICATION_CODE_INVALID') {

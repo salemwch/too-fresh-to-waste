@@ -5,23 +5,15 @@ import { useTranslations } from 'next-intl';
 import { GoogleMap, useJsApiLoader, MarkerF, PolylineF, InfoWindowF } from '@react-google-maps/api';
 import { MapPinOff, TriangleAlert } from 'lucide-react';
 import { Skeleton } from '@foodwaste/ui';
+import { GOOGLE_MAPS_API_KEY as MAPS_API_KEY, TUNIS_CENTRE } from '@/lib/google-maps';
 import type { DriverActivity, LiveDriver } from '@/types/admin';
 
 /**
  * Tunis. Only used as the initial centre when no driver has a position yet -
  * once markers exist the map fits their bounds instead.
  */
-const DEFAULT_CENTRE = { lat: 36.8065, lng: 10.1815 } as const;
+const DEFAULT_CENTRE = TUNIS_CENTRE;
 const DEFAULT_ZOOM = 12;
-
-/**
- * Read once at module scope with a literal key.
- *
- * Next.js inlines `NEXT_PUBLIC_*` by textual substitution at build time; a
- * dynamic `process.env[name]` is not substituted and is undefined in the
- * browser. Same trap as `@/lib/app-store-links`.
- */
-const MAPS_API_KEY = process.env['NEXT_PUBLIC_GOOGLE_MAPS_KEY'] ?? '';
 
 /**
  * Hoisted out of the component because `useJsApiLoader` treats this array as

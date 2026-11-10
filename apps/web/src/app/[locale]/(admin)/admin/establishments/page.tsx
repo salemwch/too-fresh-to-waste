@@ -43,6 +43,7 @@ import {
 } from '@/components/dashboard/admin/admin-skeletons';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import { ExtendTrialDialog } from '@/components/dashboard/admin/extend-trial-dialog';
+import { LocationSourceBadge } from '@/components/dashboard/admin/location-source-badge';
 import {
   useEstablishmentOverview,
   useEstablishmentSearch,
@@ -385,6 +386,9 @@ export default function AdminEstablishmentsPage() {
                               <p className='mt-xxs text-[10px] text-muted-foreground/70'>
                                 {relativeDate(est.createdAt)}
                               </p>
+                              <div className='mt-xs empty:hidden'>
+                                <LocationSourceBadge source={est.locationSource} />
+                              </div>
                             </div>
                             <button
                               onClick={() => setSelectedId(est.id)}
@@ -500,6 +504,7 @@ export default function AdminEstablishmentsPage() {
                           {t('detail.verified')}
                         </span>
                       )}
+                      <LocationSourceBadge source={detail.locationSource} />
                     </div>
                   </div>
                 </div>

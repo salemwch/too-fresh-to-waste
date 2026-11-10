@@ -731,6 +731,7 @@
     "mfaBackupFormat": "Saisissez les 8 lettres et chiffres d’un code de secours.",
     "mfaCodeWrong": "Ce code n’est pas le bon. Vérifiez votre application et réessayez.",
     "mfaExpired": "Votre connexion a pris trop de temps. Veuillez vous reconnecter.",
+    "mfaNoLongerOn": "La vérification en deux étapes a été désactivée pour ce compte. Veuillez vous reconnecter.",
     "mfaFailed": "Votre code n’a pas pu être vérifié. Veuillez réessayer.",
     "mfaVerify": "Vérifier",
     "mfaUseBackup": "Utiliser un code de secours",
@@ -856,9 +857,6 @@
         "passwordMismatch": "Les mots de passe ne correspondent pas",
         "passwordChanged": "Mot de passe modifié avec succès",
         "passwordError": "Échec du changement de mot de passe.",
-        "mfa": "Authentification à deux facteurs",
-        "mfaEnabled": "Activée",
-        "mfaDisabled": "Désactivée",
         "dangerZone": "Zone dangereuse",
         "deleteAccount": "Supprimer le compte",
         "deleteWarning": "Votre compte est fermé immédiatement et vous êtes déconnecté partout. Au bout de 30 jours, vos données personnelles sont effacées définitivement. Vos commandes et paiements sont conservés, sans lien avec votre nom, comme la loi l’exige.",
@@ -1601,7 +1599,9 @@
           "reviews": "{count} avis"
         },
         "empty": "Aucun établissement trouvé",
-        "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres"
+        "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres",
+        "addedByHand": "Ajouté à la main",
+        "addedByHandHint": "Absent de Google Maps : le commerçant a saisi l’adresse et placé le repère. Vérifiez que ce n’est pas un doublon."
       },
       "moderation": {
         "title": "Modération du contenu",
@@ -2527,6 +2527,62 @@
     },
     "signInMethod": {
       "noPassword": "Vous vous connectez avec {provider} : il n'y a donc pas de mot de passe à modifier ici."
+    },
+    "twoStep": {
+      "title": "Validation en deux étapes",
+      "on": "Activée",
+      "off": "Désactivée",
+      "offDescription": "Demandez un code d’une application d’authentification (Google Authenticator, Microsoft Authenticator, 1Password) à chaque connexion. Une personne qui connaît votre mot de passe ne peut toujours pas entrer.",
+      "onDescription": "Chaque connexion demande un code de votre application d’authentification. Gardez vos codes de secours pour le jour où vous ne pourrez pas l’utiliser.",
+      "codesRemaining": "{count, plural, =0 {Plus aucun code de secours. Générez-en de nouveaux.} one {# code de secours restant} other {# codes de secours restants}}",
+      "turnOn": "Activer",
+      "turnOff": "Désactiver",
+      "newCodes": "Nouveaux codes de secours",
+      "cancel": "Annuler",
+      "continue": "Continuer",
+      "working": "Veuillez patienter...",
+      "retry": "Réessayer",
+      "statusError": "Impossible de charger votre validation en deux étapes.",
+      "panelError": "Ce formulaire n'a pas pu être chargé. Vérifiez votre connexion et réessayez.",
+      "passwordLabel": "Mot de passe actuel",
+      "passwordOptionalLabel": "Mot de passe actuel, si votre compte en a un",
+      "passwordOptionalHint": "Vous vous connectez avec Google, Facebook ou Apple. Si vous avez aussi un mot de passe, saisissez-le. Sinon, laissez ce champ vide : vous devez vous être connecté il y a moins de 10 minutes.",
+      "passwordRequired": "Saisissez votre mot de passe actuel.",
+      "scanDescription": "Scannez ce QR code avec votre application d’authentification, ou saisissez-y la clé. Entrez ensuite le code à 6 chiffres qu’elle affiche. Cette configuration expire dans 10 minutes.",
+      "qrAlt": "QR code pour ajouter Too Fresh To Waste à votre application d’authentification",
+      "manualKeyLabel": "Ou saisissez cette clé",
+      "copyKey": "Copier la clé",
+      "keyCopied": "Clé copiée.",
+      "setupCodeLabel": "Code de l’application",
+      "setupCodeHint": "6 chiffres",
+      "codeFormat": "Saisissez les 6 chiffres de votre application d’authentification.",
+      "anyCodeLabel": "Code",
+      "anyCodeHint": "6 chiffres de votre application d’authentification, ou l’un de vos codes de secours à 8 caractères.",
+      "anyCodeFormat": "Saisissez 6 chiffres de l’application, ou un code de secours à 8 caractères.",
+      "disableDescription": "Une fois désactivée, votre mot de passe seul suffit pour vous connecter. Saisissez un code pour confirmer.",
+      "regenerateDescription": "Vos codes de secours actuels ne fonctionneront plus et vous en recevrez 10 nouveaux. Saisissez un code pour confirmer.",
+      "signInAgain": "Se reconnecter",
+      "startAgain": "Recommencer",
+      "errors": {
+        "generic": "Une erreur est survenue. Veuillez réessayer.",
+        "currentPasswordIncorrect": "Ce mot de passe n’est pas le bon. Vérifiez-le et réessayez.",
+        "recentSignInRequired": "Pour votre sécurité, reconnectez-vous, puis activez la validation en deux étapes dans les 10 minutes.",
+        "alreadyEnabled": "La validation en deux étapes est déjà activée.",
+        "notEnabled": "La validation en deux étapes est déjà désactivée.",
+        "setupExpired": "Cette configuration a expiré au bout de 10 minutes. Recommencez pour obtenir un nouveau code.",
+        "codeInvalid": "Ce code n’est pas le bon. Vérifiez votre application et réessayez.",
+        "locked": "Trop de codes erronés. Attendez 15 minutes, puis réessayez."
+      },
+      "codes": {
+        "title": "Vos codes de secours",
+        "description": "Chaque code vous connecte une fois quand vous ne pouvez pas utiliser votre application d’authentification. Enregistrez-les en lieu sûr maintenant : vous ne les reverrez plus.",
+        "copyAll": "Tout copier",
+        "download": "Télécharger le .txt",
+        "copied": "Codes copiés.",
+        "copyFailed": "Copie impossible. Téléchargez-les plutôt.",
+        "saved": "Je les ai enregistrés",
+        "fileHeading": "Too Fresh To Waste - codes de secours de la validation en deux étapes. Chacun ne sert qu’une fois."
+      }
     }
   },
   "merchantSignup": {
@@ -2610,7 +2666,35 @@
     "useEmailInstead": "Utiliser mon e-mail à la place",
     "changePhone": "Changer le numéro",
     "phoneFromListing": "Repris de votre fiche Google Maps. Vos clients et notre équipe l'utilisent pour vous joindre.",
-    "googleExpired": "Votre connexion Google a expiré. Continuez avec Google pour terminer ; tout ce que vous avez saisi est conservé."
+    "googleExpired": "Votre connexion Google a expiré. Continuez avec Google pour terminer ; tout ce que vous avez saisi est conservé.",
+    "notOnGoogleMaps": "Mon commerce n’est pas sur Google Maps",
+    "notListedAddByHand": "Ajouter mon commerce à la main",
+    "manualDescription": "Indiquez-nous où se trouve votre commerce. Notre équipe le vérifie avant l’ouverture de votre compte.",
+    "manualNameLabel": "Nom du commerce",
+    "manualNamePlaceholder": "ex. Boulangerie du Lac",
+    "manualStreetLabel": "Adresse",
+    "manualStreetPlaceholder": "ex. 12 Rue de Marseille",
+    "manualCityLabel": "Ville",
+    "manualCityPlaceholder": "ex. Tunis",
+    "manualPinLabel": "Repère sur la carte",
+    "manualPinHint": "Cliquez sur la carte à l’endroit de votre commerce, puis déplacez le repère jusqu’à sa porte.",
+    "manualMapUnavailable": "La carte n’a pas pu se charger. Depuis votre commerce, utilisez votre position actuelle pour placer le repère.",
+    "manualMapLabel": "Carte : cliquez pour placer le repère sur votre commerce",
+    "manualUseLocation": "Utiliser ma position actuelle",
+    "manualLocating": "Recherche de votre position...",
+    "manualLocationDenied": "La localisation est bloquée pour ce site. Autorisez-la dans les réglages du navigateur, puis réessayez.",
+    "manualLocationUnavailable": "Votre position est introuvable. Réessayez dans un instant.",
+    "manualLocationTimeout": "La recherche de votre position a pris trop de temps. Réessayez.",
+    "manualPinPlaced": "Repère placé :",
+    "manualBackToSearch": "Chercher plutôt sur Google Maps",
+    "manualNameError": "Indiquez le nom du commerce, de 2 à 100 caractères.",
+    "manualStreetError": "Indiquez l’adresse.",
+    "manualCityError": "Indiquez la ville, de 2 à 100 caractères.",
+    "manualPinMissing": "Placez le repère sur votre commerce.",
+    "manualPinOutsideTunisia": "Placez le repère sur votre commerce, en Tunisie.",
+    "manualTypeError": "Choisissez le type de votre commerce.",
+    "emailUs": "Ou écrivez-nous",
+    "emailUsSubject": "Ajouter mon commerce à Too Fresh To Waste"
   },
   "enterpriseInquiry": {
     "unsavedWhat": "votre demande",
@@ -3908,7 +3992,8 @@
       "lockStatus": "État du verrouillage",
       "locked": "Verrouillé",
       "notLocked": "Non verrouillé"
-    }
+    },
+    "yourAccount": "Votre compte"
   },
   "adminOrganizations": {
     "title": "Organisations",

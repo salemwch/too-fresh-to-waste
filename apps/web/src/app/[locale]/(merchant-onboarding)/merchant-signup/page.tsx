@@ -19,6 +19,16 @@ import { isGoogleSignInConfigured } from '@/components/auth/google-sign-in-confi
 import { LazyGoogleSignInButton } from '@/components/auth/lazy-google-sign-in-button';
 import { AuthFormError } from '@/components/auth/auth-form-error';
 import { BusinessSearchAutocomplete } from '@/components/merchant-signup/business-search-autocomplete';
+import { ManualBusinessForm } from '@/components/merchant-signup/manual-business-form';
+import {
+  EMPTY_MANUAL_BUSINESS,
+  MANUAL_BUSINESS_FIELDS,
+  NO_MANUAL_ERRORS,
+  manualBusinessInfo,
+  type ManualBusiness,
+  type ManualBusinessErrors,
+  type ManualBusinessField,
+} from '@/components/merchant-signup/manual-business';
 import { CheckInbox } from '@/components/merchant-signup/check-inbox';
 import { EstablishmentTypeSelect } from '@/components/merchant-signup/establishment-type-select';
 import { guessTypeFromGoogleTypes } from '@/components/merchant-signup/establishment-types';
@@ -40,7 +50,10 @@ import type { RegisterRequest } from '@foodwaste/shared';
 import {
   PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
+  SUPPORT_EMAIL,
   UserRole,
+  isInsideTunisia,
+  type EstablishmentLocationErrorCode,
   type EstablishmentType,
 } from '@foodwaste/shared';
 import './merchant-signup.css';
@@ -71,6 +84,31 @@ const FIELD_LIMITS = {
 const ACCOUNT_ERROR_ID = 'signup-account-error';
 const SUBMIT_ERROR_ID = 'signup-submit-error';
 const BUSINESS_ERROR_ID = 'signup-business-error';
+const TYPE_ERROR_ID = 'signup-type-error';
+
+/**
+ * How the business is given: picked in Google Places, or typed by hand when
+ * Google Maps does not list it (`locationSource: 'manual'`).
+ */
+type BusinessMode = 'search' | 'manual';
+
+/** The page's own copy for each code a hand-placed location is refused with. */
+const LOCATION_ERROR_COPY = {
+  LOCATION_OUTSIDE_TUNISIA: 'manualPinOutsideTunisia',
+} as const satisfies Record<EstablishmentLocationErrorCode, string>;
+
+/** The first field of the business form with an error, in the order the form shows them. */
+const firstManualError = (errors: ManualBusinessErrors): ManualBusinessField | undefined =>
+  MANUAL_BUSINESS_FIELDS.find(field => errors[field] !== undefined);
+
+/** Where focus goes for each field's error. */
+const MANUAL_FIELD_ID: Readonly<Record<ManualBusinessField, string>> = {
+  name: 'manual-business-name',
+  street: 'manual-business-street',
+  city: 'manual-business-city',
+  pin: 'manual-business-locate',
+  type: TYPE_ERROR_ID,
+};
 
 interface FormData {
   // Business
@@ -104,10 +142,13 @@ const INITIAL_FORM_DATA: FormData = {
 /**
  * The business, in the shape both sign-up routes take. Left to inference: the
  * hand-written `RegisterRequest` and the generated `BusinessInfoDto` spell the
- * type as an enum and as a string union, and this one value fits both.
+ * type as an enum and as a string union, and this one value fits both. A
+ * business typed by hand sends no `googlePlaceId` and no `types`.
  */
-function businessInfoOf(formData: FormData) {
+function businessInfoOf(formData: FormData, mode: BusinessMode, manual: ManualBusiness) {
+  if (mode === 'manual') return manualBusinessInfo(manual, formData.establishmentType);
   return {
+    locationSource: 'google_places' as const,
     name: formData.businessName,
     googlePlaceId: formData.googlePlaceId,
     latitude: formData.latitude,
@@ -139,6 +180,11 @@ function MerchantSignupInner() {
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
   const [selectedBusiness, setSelectedBusiness] = useState<PlaceDetails | null>(null);
+  const [businessMode, setBusinessMode] = useState<BusinessMode>('search');
+  const [manualBusiness, setManualBusiness] = useState<ManualBusiness>(EMPTY_MANUAL_BUSINESS);
+  const [manualErrors, setManualErrors] = useState<ManualBusinessErrors>(NO_MANUAL_ERRORS);
+  /** While the business form is checked against the shared schema (loaded on demand). */
+  const [isCheckingBusiness, setIsCheckingBusiness] = useState(false);
   /** The eight national digits the merchant typed; `null` until they type, while the listing's number is used. */
   const [typedPhone, setTypedPhone] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -158,6 +204,8 @@ function MerchantSignupInner() {
   const idTokenRef = useRef<string | null>(null);
   const [needsGoogleAgain, setNeedsGoogleAgain] = useState(false);
 
+  // A business typed by hand has no listing to read a phone from: switching
+  // to it clears the Google pick, so the place id is empty.
   const placePhone = usePlacePhone(formData.googlePlaceId);
 
   // The listing's number until the merchant types their own; another
@@ -187,7 +235,15 @@ function MerchantSignupInner() {
   }, []);
 
   const handleTypeChange = useCallback(
-    (value: EstablishmentType) => updateField('establishmentType', value),
+    (value: EstablishmentType) => {
+      updateField('establishmentType', value);
+      // A type refused by the API is answered by choosing one.
+      setManualErrors(prev => {
+        if (prev.type === undefined) return prev;
+        const { type: _refused, ...rest } = prev;
+        return rest;
+      });
+    },
     [updateField],
   );
 
@@ -226,13 +282,60 @@ function MerchantSignupInner() {
     }));
   }, []);
 
+  // ── Business typed by hand ──
+  const outsideTunisiaCopy = t(LOCATION_ERROR_COPY.LOCATION_OUTSIDE_TUNISIA);
+
+  const handleManualChange = useCallback(
+    (patch: Partial<ManualBusiness>) => {
+      setManualBusiness(prev => ({ ...prev, ...patch }));
+      setBusinessError('');
+      setManualErrors(prev => {
+        const next: ManualBusinessErrors = { ...prev };
+        for (const key of Object.keys(patch) as (keyof ManualBusiness)[]) delete next[key];
+        // Refused here, before anything is sent: the API would refuse it too.
+        if (patch.pin && !isInsideTunisia(patch.pin.lat, patch.pin.lng)) {
+          next.pin = outsideTunisiaCopy;
+        }
+        return next;
+      });
+    },
+    [outsideTunisiaCopy],
+  );
+
+  const showManualErrors = useCallback((errors: ManualBusinessErrors) => {
+    setManualErrors(errors);
+    const first = firstManualError(errors);
+    if (first) {
+      requestAnimationFrame(() => document.getElementById(MANUAL_FIELD_ID[first])?.focus());
+    }
+  }, []);
+
+  const switchToManual = useCallback(() => {
+    // The Google pick (and its guessed type and listing phone) does not carry over.
+    handleBusinessClear();
+    setBusinessMode('manual');
+  }, [handleBusinessClear]);
+
+  const switchToSearch = useCallback(() => {
+    setBusinessMode('search');
+    setManualErrors(NO_MANUAL_ERRORS);
+    setBusinessError('');
+  }, []);
+
   // ── Validation ──
   const isEmailValid =
     formData.email.length >= FIELD_LIMITS.EMAIL_MIN &&
     formData.email.length <= FIELD_LIMITS.EMAIL_MAX &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email);
   const isPhoneValid = isTunisianNationalNumber(phone);
-  const isBusinessValid = !!formData.googlePlaceId;
+  const isBusinessValid =
+    businessMode === 'manual'
+      ? manualBusiness.name.trim() !== '' &&
+        manualBusiness.street.trim() !== '' &&
+        manualBusiness.city.trim() !== '' &&
+        manualBusiness.pin !== null &&
+        manualErrors.pin === undefined
+      : !!formData.googlePlaceId;
   const isTypeValid = !!formData.establishmentType;
   // The full server rule (length and character classes), not length alone:
   // a 12-letter password passed here and was rejected on submit.
@@ -266,6 +369,37 @@ function MerchantSignupInner() {
       router.back();
     }
   }, [chosenPath, clearErrors, googleOffered, router, step]);
+
+  /** Continue from the find step; a business typed by hand is checked against the shared schema first. */
+  const handleFindNext = useCallback(async () => {
+    if (businessMode === 'search') {
+      handleNext();
+      return;
+    }
+    setIsCheckingBusiness(true);
+    try {
+      const { invalidManualFields } =
+        await import('@/components/merchant-signup/manual-business-validation');
+      const invalid = invalidManualFields(manualBusiness, null);
+      if (invalid.length === 0) {
+        handleNext();
+        return;
+      }
+      const copy: Record<ManualBusinessField, string> = {
+        name: t('manualNameError'),
+        street: t('manualStreetError'),
+        city: t('manualCityError'),
+        pin: manualBusiness.pin === null ? t('manualPinMissing') : outsideTunisiaCopy,
+        type: t('manualTypeError'),
+      };
+      showManualErrors(Object.fromEntries(invalid.map(field => [field, copy[field]])));
+    } catch {
+      // The check's code could not be loaded (offline): say so, keep everything typed.
+      setBusinessError(t('errorGeneric'));
+    } finally {
+      setIsCheckingBusiness(false);
+    }
+  }, [businessMode, handleNext, manualBusiness, outsideTunisiaCopy, showManualErrors, t]);
 
   const choosePath = useCallback((next: SignupPath) => {
     setChosenPath(next);
@@ -327,6 +461,27 @@ function MerchantSignupInner() {
           setSubmitError(failure.message ?? fallback);
           setOfferEmailPath(true);
           return;
+        case 'location':
+          // Only a business typed by hand has a pin the API checks.
+          setBusinessMode('manual');
+          showManualErrors({ pin: t(LOCATION_ERROR_COPY[failure.code]) });
+          setStep(1);
+          return;
+        case 'business-fields': {
+          const { type, ...business } = failure.fields;
+          const first = Object.values(business)[0];
+          if (first === undefined) {
+            setManualErrors({ type: type ?? fallback });
+            setStep(2);
+          } else if (businessMode === 'manual') {
+            showManualErrors(business);
+            setStep(1);
+          } else {
+            setBusinessError(first);
+            setStep(1);
+          }
+          return;
+        }
         case 'paused':
           // Switched off since the page loaded: read the switch again, and the
           // paused message replaces the form.
@@ -345,7 +500,7 @@ function MerchantSignupInner() {
           return;
       }
     },
-    [queryClient, t],
+    [businessMode, queryClient, showManualErrors, t],
   );
 
   // ── Submit: email ──
@@ -361,7 +516,7 @@ function MerchantSignupInner() {
         phoneNumber: toE164(phone),
         ...(referralCode ? { referralCode } : {}),
         role: UserRole.MERCHANT,
-        businessInfo: businessInfoOf(formData),
+        businessInfo: businessInfoOf(formData, businessMode, manualBusiness),
       };
 
       await register(payload);
@@ -371,7 +526,17 @@ function MerchantSignupInner() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [clearErrors, formData, isSubmitting, phone, referralCode, register, showFailure]);
+  }, [
+    businessMode,
+    clearErrors,
+    formData,
+    isSubmitting,
+    manualBusiness,
+    phone,
+    referralCode,
+    register,
+    showFailure,
+  ]);
 
   // ── Submit: Google ──
   const submitGoogle = useCallback(
@@ -383,7 +548,7 @@ function MerchantSignupInner() {
         const response = await authService.googleMerchantSignup({
           idToken,
           phoneNumber: toE164(phone),
-          businessInfo: businessInfoOf(formData),
+          businessInfo: businessInfoOf(formData, businessMode, manualBusiness),
           ...(referralCode ? { referralCode } : {}),
         });
         idTokenRef.current = null;
@@ -404,7 +569,17 @@ function MerchantSignupInner() {
         showFailure(signupFailure(error), 'google');
       }
     },
-    [clearErrors, formData, isSubmitting, locale, phone, referralCode, showFailure],
+    [
+      businessMode,
+      clearErrors,
+      formData,
+      isSubmitting,
+      locale,
+      manualBusiness,
+      phone,
+      referralCode,
+      showFailure,
+    ],
   );
 
   const handleGoogleSubmit = useCallback(() => {
@@ -498,16 +673,47 @@ function MerchantSignupInner() {
             className='h-3 w-3 shrink-0 sm:h-4 sm:w-4'
           />
         </h2>
-        <p className='mt-xs text-sm text-muted-foreground sm:text-base'>{t('step1Description')}</p>
+        <p className='mt-xs text-sm text-muted-foreground sm:text-base'>
+          {businessMode === 'manual' ? t('manualDescription') : t('step1Description')}
+        </p>
       </div>
 
-      <BusinessSearchAutocomplete
-        onSelect={handleBusinessSelect}
-        onClear={handleBusinessClear}
-        selectedBusiness={selectedBusiness}
-      />
+      {businessMode === 'manual' ? (
+        <ManualBusinessForm
+          value={manualBusiness}
+          errors={manualErrors}
+          onChange={handleManualChange}
+          onBackToSearch={switchToSearch}
+        />
+      ) : (
+        <div className='space-y-sm'>
+          <BusinessSearchAutocomplete
+            onSelect={handleBusinessSelect}
+            onClear={handleBusinessClear}
+            selectedBusiness={selectedBusiness}
+            onNotListed={switchToManual}
+          />
+          {!selectedBusiness && (
+            <button
+              type='button'
+              onClick={switchToManual}
+              className='flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-2 hover:text-primary/80'
+            >
+              {t('notOnGoogleMaps')}
+            </button>
+          )}
+        </div>
+      )}
 
       {businessError && <AuthFormError id={BUSINESS_ERROR_ID} message={businessError} />}
+
+      <a
+        href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(t('emailUsSubject'))}`}
+        className='flex min-h-11 w-fit items-center gap-xs text-sm font-medium text-primary underline underline-offset-2 hover:text-primary/80'
+      >
+        <Mail className='size-4 shrink-0' aria-hidden='true' />
+        {t('emailUs')}
+      </a>
 
       {/* Terms */}
       <p className='text-xs leading-relaxed text-muted-foreground sm:text-sm'>
@@ -530,8 +736,8 @@ function MerchantSignupInner() {
 
       <Button
         className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
-        disabled={!isBusinessValid || businessError !== ''}
-        onClick={handleNext}
+        disabled={!isBusinessValid || businessError !== '' || isCheckingBusiness}
+        onClick={() => void handleFindNext()}
       >
         {t('next')}
       </Button>
@@ -545,6 +751,16 @@ function MerchantSignupInner() {
       <div className='space-y-lg'>
         <p className='text-sm font-semibold text-foreground'>{t('businessDetailsLabel')}</p>
         <EstablishmentTypeSelect value={formData.establishmentType} onChange={handleTypeChange} />
+        {manualErrors.type && (
+          <p
+            id={TYPE_ERROR_ID}
+            tabIndex={-1}
+            className='flex items-start gap-xs text-sm text-error outline-none'
+          >
+            <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
+            <span>{manualErrors.type}</span>
+          </p>
+        )}
         {finishWithGoogle && (
           <PhoneField
             value={phone}

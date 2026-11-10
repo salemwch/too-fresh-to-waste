@@ -1,6 +1,7 @@
 'use client';
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { apiErrorCode } from '@foodwaste/shared';
 import { settingsService } from '@/services/settings.service';
 import type {
   UserProfile,
@@ -8,6 +9,9 @@ import type {
   ChangePasswordPayload,
   ActiveSession,
   MfaStatus,
+  MfaSetupPayload,
+  MfaConfirmSetupPayload,
+  MfaCodePayload,
 } from '@/types/settings';
 
 const settingsKeys = {
@@ -101,5 +105,75 @@ export function useMfaStatus() {
       return response.data.data;
     },
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+/**
+ * The two-step changes. Their answers (the pending secret, the backup codes)
+ * are read once by the settings section into its own state and are never
+ * kept: `gcTime: 0` drops each finished mutation from the mutation cache once
+ * the section resets it, and nothing here writes them to a query. Only the
+ * status is a query, read again after each change, and after a refusal that
+ * says it was stale (already on, not on).
+ */
+const STALE_STATUS_CODES: ReadonlySet<string> = new Set(['MFA_ALREADY_ENABLED', 'MFA_NOT_ENABLED']);
+
+function refreshMfaStatus(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: settingsKeys.mfaStatus() });
+}
+
+function refreshIfStale(queryClient: QueryClient, error: unknown) {
+  const code = apiErrorCode(error);
+  if (code !== undefined && STALE_STATUS_CODES.has(code)) refreshMfaStatus(queryClient);
+}
+
+export function useStartMfaSetup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: MfaSetupPayload) => {
+      const response = await settingsService.startMfaSetup(payload);
+      return response.data.data;
+    },
+    gcTime: 0,
+    onError: error => refreshIfStale(queryClient, error),
+  });
+}
+
+export function useConfirmMfaSetup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: MfaConfirmSetupPayload) => {
+      const response = await settingsService.confirmMfaSetup(payload);
+      return response.data.data;
+    },
+    gcTime: 0,
+    onSuccess: () => refreshMfaStatus(queryClient),
+    onError: error => refreshIfStale(queryClient, error),
+  });
+}
+
+export function useDisableMfa() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: MfaCodePayload) => {
+      const response = await settingsService.disableMfa(payload);
+      return response.data.data;
+    },
+    gcTime: 0,
+    onSuccess: () => refreshMfaStatus(queryClient),
+    onError: error => refreshIfStale(queryClient, error),
+  });
+}
+
+export function useRegenerateBackupCodes() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: MfaCodePayload) => {
+      const response = await settingsService.regenerateBackupCodes(payload);
+      return response.data.data;
+    },
+    gcTime: 0,
+    onSuccess: () => refreshMfaStatus(queryClient),
+    onError: error => refreshIfStale(queryClient, error),
   });
 }

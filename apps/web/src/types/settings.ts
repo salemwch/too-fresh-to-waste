@@ -1,3 +1,5 @@
+import type { ApiSchemas } from '@foodwaste/shared';
+
 export interface UserProfile {
   _id: string;
   firstName: string;
@@ -76,7 +78,15 @@ export interface ActiveSessionsResponse {
   sessions?: ActiveSession[];
 }
 
-export interface MfaStatus {
-  enabled: boolean;
-  method?: string;
-}
+/** `GET /auth/mfa/status` (and `POST /auth/mfa/disable`): `{ isEnabled, backupCodesRemaining }`. */
+export type MfaStatus = ApiSchemas['MfaStatusResponseDto'];
+/** `POST /auth/mfa/setup`: the current password when the account has one. */
+export type MfaSetupPayload = ApiSchemas['MfaSetupDto'];
+/** The pending secret: a QR (PNG data URL), the otpauth URL and the key to type by hand. Never stored. */
+export type MfaSetup = ApiSchemas['MfaSetupResponseDto'];
+/** `POST /auth/mfa/verify-setup`: six digits from the app. */
+export type MfaConfirmSetupPayload = ApiSchemas['MfaConfirmSetupDto'];
+/** `POST /auth/mfa/disable` and `backup-codes/regenerate`: an app code or a backup code. */
+export type MfaCodePayload = ApiSchemas['MfaCodeDto'];
+/** Ten single-use backup codes, shown once. Never stored. */
+export type MfaBackupCodes = ApiSchemas['MfaBackupCodesResponseDto'];

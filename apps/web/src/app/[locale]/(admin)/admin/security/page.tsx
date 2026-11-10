@@ -25,6 +25,7 @@ import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
+import { TwoStepSection } from '@/components/dashboard/security/two-step-section';
 import type { LockedAccount } from '@/types/admin';
 import {
   useSecurityStats,
@@ -357,6 +358,14 @@ export default function SecurityPage() {
           emptyTitle={t('lockedAccounts.empty')}
           emptyDescription={t('lockedAccounts.emptyDesc')}
         />
+      </div>
+
+      {/* The admin's own account: two-step verification */}
+      <div className='space-y-md'>
+        <h2 className='text-lg font-semibold'>{t('yourAccount')}</h2>
+        <div className='max-w-md'>
+          <TwoStepSection />
+        </div>
       </div>
 
       {/* LockOpen Dialog */}

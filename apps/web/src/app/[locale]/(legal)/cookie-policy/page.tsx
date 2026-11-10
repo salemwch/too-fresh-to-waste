@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { LegalDocument } from '@/components/legal/legal-document';
 import { CookieSettingsButton } from '@/components/legal/CookieSettingsButton';
@@ -21,8 +22,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 }
 
-const CONTACT_EMAIL = 'support@toofreshtowaste.com';
-
 /**
  * "How to Manage Cookies" in legal.cookiePolicy.sections. Pinned by
  * cookie-consent-messages.test.ts: the section at this index must be that one
@@ -39,7 +38,7 @@ export default async function CookiePolicyPage({ params }: PageProps) {
     <LegalDocument
       locale={locale as Locale}
       document='cookiePolicy'
-      contactEmail={CONTACT_EMAIL}
+      contactEmail={SUPPORT_EMAIL}
       // Where the policy says a choice can be changed: the control that does it.
       sectionAction={{
         section: MANAGE_SECTION,

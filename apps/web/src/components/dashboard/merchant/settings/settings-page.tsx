@@ -9,8 +9,6 @@ import {
   Monitor,
   Camera,
   Lock,
-  ShieldCheck,
-  ShieldOff,
   Trash2,
   LogOut,
   CircleAlert,
@@ -45,8 +43,8 @@ import {
   useTerminateSession,
   useLogoutAll,
   useDeleteAccount,
-  useMfaStatus,
 } from '@/hooks/use-settings';
+import { TwoStepSection } from '@/components/dashboard/security/two-step-section';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 import { SOCIAL_PROVIDER_NAMES, socialProviderOf } from '@/lib/sign-in-provider';
 import { SocialSignInNotice } from '@/components/dashboard/merchant/social-sign-in-notice';
@@ -247,7 +245,6 @@ function ProfileTab() {
 function SecurityTab() {
   const t = useTranslations('dashboard.settings');
   const { data: profile, isLoading: profileLoading } = useProfile();
-  const { data: mfaStatus } = useMfaStatus();
   const changePassword = useChangePassword();
   const logoutAll = useLogoutAll();
   const deleteAccount = useDeleteAccount();
@@ -366,26 +363,9 @@ function SecurityTab() {
         )}
       </div>
 
-      {/* MFA status */}
-      <div className='glass rounded-2xl p-[24px] shadow-soft'>
-        <div className='flex items-center justify-between'>
-          <div className='flex items-center gap-md'>
-            {mfaStatus?.enabled ? (
-              <ShieldCheck className='size-5 text-emerald-500' />
-            ) : (
-              <ShieldOff className='size-5 text-muted-foreground' />
-            )}
-            <div>
-              <h3 className='font-semibold text-sm'>{t('security.mfa')}</h3>
-              <p className='text-xs text-muted-foreground'>
-                {mfaStatus?.enabled ? t('security.mfaEnabled') : t('security.mfaDisabled')}
-              </p>
-            </div>
-          </div>
-          <Badge variant={mfaStatus?.enabled ? 'default' : 'secondary'}>
-            {mfaStatus?.enabled ? t('security.mfaEnabled') : t('security.mfaDisabled')}
-          </Badge>
-        </div>
+      {/* Two-step verification: status, turn on / off, backup codes */}
+      <div className='max-w-md'>
+        <TwoStepSection />
       </div>
 
       {/* Danger zone */}

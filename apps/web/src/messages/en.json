@@ -731,6 +731,7 @@
     "mfaBackupFormat": "Enter the 8 letters and digits of a backup code.",
     "mfaCodeWrong": "That code is not right. Check your app and try again.",
     "mfaExpired": "Your sign-in took too long. Please sign in again.",
+    "mfaNoLongerOn": "Two-step verification was turned off for this account. Please sign in again.",
     "mfaFailed": "Your code could not be checked. Please try again.",
     "mfaVerify": "Verify",
     "mfaUseBackup": "Use a backup code instead",
@@ -856,9 +857,6 @@
         "passwordMismatch": "Passwords do not match",
         "passwordChanged": "Password changed successfully",
         "passwordError": "Failed to change password. Please try again.",
-        "mfa": "Two-Factor Authentication",
-        "mfaEnabled": "Enabled",
-        "mfaDisabled": "Disabled",
         "dangerZone": "Danger Zone",
         "deleteAccount": "Delete Account",
         "deleteWarning": "Your account is closed straight away and you are signed out everywhere. After 30 days your personal details are erased for good. Your order and payment records are kept, no longer linked to your name, as the law requires.",
@@ -1601,7 +1599,9 @@
           "reviews": "{count} reviews"
         },
         "empty": "No establishments found",
-        "emptyDescription": "Try adjusting your search or filters"
+        "emptyDescription": "Try adjusting your search or filters",
+        "addedByHand": "Added by hand",
+        "addedByHandHint": "Not on Google Maps: the merchant typed the address and placed the pin. Check it is not a duplicate."
       },
       "moderation": {
         "title": "Content Moderation",
@@ -2527,6 +2527,62 @@
     },
     "signInMethod": {
       "noPassword": "You sign in with {provider}, so there is no password to change here."
+    },
+    "twoStep": {
+      "title": "Two-step verification",
+      "on": "On",
+      "off": "Off",
+      "offDescription": "Ask for a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password) at every sign-in. Someone who learns your password still cannot get in.",
+      "onDescription": "Every sign-in asks for a code from your authenticator app. Keep your backup codes for the day you cannot use the app.",
+      "codesRemaining": "{count, plural, =0 {No backup codes left. Get new ones.} one {# backup code left} other {# backup codes left}}",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "newCodes": "New backup codes",
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "working": "Please wait...",
+      "retry": "Try again",
+      "statusError": "Your two-step verification could not be loaded.",
+      "panelError": "This form could not be loaded. Check your connection and try again.",
+      "passwordLabel": "Current password",
+      "passwordOptionalLabel": "Current password, if your account has one",
+      "passwordOptionalHint": "You sign in with Google, Facebook or Apple. If you also set a password, type it. If not, leave this empty: you need to have signed in within the last 10 minutes.",
+      "passwordRequired": "Enter your current password.",
+      "scanDescription": "Scan this QR code with your authenticator app, or type the key into it. Then enter the 6-digit code it shows. This setup expires in 10 minutes.",
+      "qrAlt": "QR code to add Too Fresh To Waste to your authenticator app",
+      "manualKeyLabel": "Or type this key",
+      "copyKey": "Copy key",
+      "keyCopied": "Key copied.",
+      "setupCodeLabel": "Code from the app",
+      "setupCodeHint": "6 digits",
+      "codeFormat": "Enter the 6 digits from your authenticator app.",
+      "anyCodeLabel": "Code",
+      "anyCodeHint": "6 digits from your authenticator app, or one of your 8-character backup codes.",
+      "anyCodeFormat": "Enter 6 digits from the app, or an 8-character backup code.",
+      "disableDescription": "Once it is off, your password alone signs you in. Enter a code to confirm.",
+      "regenerateDescription": "Your current backup codes stop working and you get 10 new ones. Enter a code to confirm.",
+      "signInAgain": "Sign in again",
+      "startAgain": "Start again",
+      "errors": {
+        "generic": "Something went wrong. Please try again.",
+        "currentPasswordIncorrect": "That password is not right. Check it and try again.",
+        "recentSignInRequired": "For your safety, sign in again, then turn on two-step verification within 10 minutes.",
+        "alreadyEnabled": "Two-step verification is already on.",
+        "notEnabled": "Two-step verification is already off.",
+        "setupExpired": "This setup expired after 10 minutes. Start again to get a new code.",
+        "codeInvalid": "That code is not right. Check your app and try again.",
+        "locked": "Too many wrong codes. Wait 15 minutes, then try again."
+      },
+      "codes": {
+        "title": "Your backup codes",
+        "description": "Each code signs you in once when you cannot use your authenticator app. Save them somewhere safe now: you will not see them again.",
+        "copyAll": "Copy all",
+        "download": "Download .txt",
+        "copied": "Codes copied.",
+        "copyFailed": "Could not copy. Download them instead.",
+        "saved": "I saved them",
+        "fileHeading": "Too Fresh To Waste - two-step verification backup codes. Each works once."
+      }
     }
   },
   "merchantSignup": {
@@ -2610,7 +2666,35 @@
     "useEmailInstead": "Use my email instead",
     "changePhone": "Change number",
     "phoneFromListing": "From your Google Maps listing. Customers and our team use it to reach you.",
-    "googleExpired": "Your Google sign-in has expired. Continue with Google again to finish; everything you entered is kept."
+    "googleExpired": "Your Google sign-in has expired. Continue with Google again to finish; everything you entered is kept.",
+    "notOnGoogleMaps": "My business is not on Google Maps",
+    "notListedAddByHand": "Add my business by hand",
+    "manualDescription": "Tell us where your business is. Our team checks it before your account opens.",
+    "manualNameLabel": "Business name",
+    "manualNamePlaceholder": "e.g. Boulangerie du Lac",
+    "manualStreetLabel": "Street address",
+    "manualStreetPlaceholder": "e.g. 12 Rue de Marseille",
+    "manualCityLabel": "City",
+    "manualCityPlaceholder": "e.g. Tunis",
+    "manualPinLabel": "Map pin",
+    "manualPinHint": "Click the map where your business is, then drag the pin to its door.",
+    "manualMapUnavailable": "The map could not load. Stand at your business and use your current location to place the pin.",
+    "manualMapLabel": "Map: click to place the pin on your business",
+    "manualUseLocation": "Use my current location",
+    "manualLocating": "Finding your location...",
+    "manualLocationDenied": "Location is blocked for this site. Allow it in your browser settings, then try again.",
+    "manualLocationUnavailable": "Your location could not be found. Try again in a moment.",
+    "manualLocationTimeout": "Finding your location took too long. Try again.",
+    "manualPinPlaced": "Pin placed:",
+    "manualBackToSearch": "Search Google Maps instead",
+    "manualNameError": "Enter your business name, 2 to 100 characters.",
+    "manualStreetError": "Enter the street address.",
+    "manualCityError": "Enter the city, 2 to 100 characters.",
+    "manualPinMissing": "Place the pin on your business.",
+    "manualPinOutsideTunisia": "Place the pin on your business in Tunisia.",
+    "manualTypeError": "Choose the type of your business.",
+    "emailUs": "Or email us",
+    "emailUsSubject": "Adding my business to Too Fresh To Waste"
   },
   "enterpriseInquiry": {
     "unsavedWhat": "your request",
@@ -3903,7 +3987,8 @@
       "lockStatus": "Lock Status",
       "locked": "Locked",
       "notLocked": "Not Locked"
-    }
+    },
+    "yourAccount": "Your account"
   },
   "adminOrganizations": {
     "title": "Organizations",
