@@ -11,7 +11,8 @@ import {
   resolveLocationManagerPoint,
   type EstablishmentScopeCaller,
 } from '../../establishments/utils/establishment-scope.util';
-import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
+import { clampCollecting } from '../../orders/utils/commission-model.util';
+import { PLATFORM_FOOD_SHARE, SETTLEMENT_THRESHOLD } from '../../orders/utils/order-pricing.util';
 import {
   CommissionLedger,
   CommissionLedgerDocument,
@@ -28,6 +29,15 @@ export interface EstablishmentCommissionDue {
 export interface MerchantCommissionStatement {
   /** What the merchant still owes, summed over every establishment in scope. */
   commissionDue: number;
+  /**
+   * The part of `commissionDue` an open collection round is taking from the
+   * next eligible orders now (0: no round open). `commissionWaiting` is the
+   * rest: added since the round opened, collected by the next round.
+   */
+  commissionCollecting: number;
+  commissionWaiting: number;
+  /** The balance at which a collection round opens. */
+  settlementThreshold: number;
   /**
    * The same balance per establishment, largest first, zero balances omitted.
    * Present so an all-locations statement never hides which location carries
@@ -56,7 +66,10 @@ export interface MerchantCommissionStatement {
   }[];
 }
 
-type OwnedEstablishment = Pick<EstablishmentDocument, 'name' | 'commissionDue'> & {
+type OwnedEstablishment = Pick<
+  EstablishmentDocument,
+  'name' | 'commissionDue' | 'commissionCollecting'
+> & {
   _id: Types.ObjectId;
 };
 
@@ -116,7 +129,7 @@ export class MerchantCommissionService {
     }
     const owned = await this.establishmentModel
       .find({ ownerId: new Types.ObjectId(ownerId) })
-      .select('_id name commissionDue')
+      .select('_id name commissionDue commissionCollecting')
       .lean<OwnedEstablishment[]>();
     return owned;
   }
@@ -131,7 +144,7 @@ export class MerchantCommissionService {
 
     const establishment = await this.establishmentModel
       .findById(establishmentId)
-      .select('_id name ownerId commissionDue')
+      .select('_id name ownerId commissionDue commissionCollecting')
       .lean();
 
     if (!establishment) {
@@ -168,7 +181,7 @@ export class MerchantCommissionService {
     const point = await this.managerPoint(caller, establishmentId);
     const establishment = await this.establishmentModel
       .findById(point)
-      .select('_id name commissionDue')
+      .select('_id name commissionDue commissionCollecting')
       .lean<OwnedEstablishment>();
     if (!establishment) {
       throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
@@ -264,10 +277,25 @@ export class MerchantCommissionService {
       .filter(e => e.amount > 0)
       .sort((a, b) => b.amount - a.amount);
 
+    // Summed from the unrounded balances, then rounded once, so the total
+    // cannot drift a millime away from the stored figures.
+    const commissionDue = this.round(
+      establishments.reduce((sum, e) => sum + (e.commissionDue ?? 0), 0),
+    );
+    // Read through the same clamp the engine uses: a round never exceeds its
+    // own establishment's balance.
+    const commissionCollecting = this.round(
+      establishments.reduce(
+        (sum, e) => sum + clampCollecting(e.commissionCollecting ?? 0, e.commissionDue ?? 0),
+        0,
+      ),
+    );
+
     return {
-      // Summed from the unrounded balances, then rounded once, so the total
-      // cannot drift a millime away from the stored figures.
-      commissionDue: this.round(establishments.reduce((sum, e) => sum + (e.commissionDue ?? 0), 0)),
+      commissionDue,
+      commissionCollecting,
+      commissionWaiting: this.round(commissionDue - commissionCollecting),
+      settlementThreshold: SETTLEMENT_THRESHOLD,
       dueByEstablishment,
       sales: roundedSales,
       commission: roundedCommission,

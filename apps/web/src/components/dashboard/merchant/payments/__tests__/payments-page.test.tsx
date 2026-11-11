@@ -111,6 +111,9 @@ const mockWallet: MerchantWallet = { availableBalance: 310, pendingBalance: 96, 
 
 const mockStatement: MerchantCommissionStatement = {
   commissionDue: 4.75,
+  commissionCollecting: 0,
+  commissionWaiting: 4.75,
+  settlementThreshold: 5,
   dueByEstablishment: [],
   sales: 35,
   commission: 6.65,
@@ -620,6 +623,47 @@ describe('PaymentsPage', () => {
 
       await screen.findByText(money(4.75));
       expect(screen.queryByLabelText('By location')).toBeNull();
+    });
+
+    it('splits the balance while a round is open: being collected now, added since', async () => {
+      // Owner's example (2026-11-11): 3.70 of the round left, 0.38 added since.
+      mockGetMyCommission.mockResolvedValue(
+        statementEnvelope({
+          ...mockStatement,
+          commissionDue: 4.08,
+          commissionCollecting: 3.7,
+          commissionWaiting: 0.38,
+        }),
+      );
+      renderPage();
+
+      const round = await screen.findByLabelText('Collection in progress');
+      expect(within(round).getByText('Being collected now').nextElementSibling).toHaveTextContent(
+        money(3.7),
+      );
+      expect(within(round).getByText('Added since').nextElementSibling).toHaveTextContent(
+        money(0.38),
+      );
+    });
+
+    it('shows no split with no round open - the total is all there is', async () => {
+      renderPage();
+
+      await screen.findByText(money(4.75));
+      expect(screen.queryByLabelText('Collection in progress')).toBeNull();
+    });
+
+    it('states the rule with the threshold the server sends', async () => {
+      mockGetMyCommission.mockResolvedValue(
+        statementEnvelope({ ...mockStatement, settlementThreshold: 7.5 }),
+      );
+      renderPage();
+
+      expect(
+        await screen.findByText(
+          `When your balance reaches ${money(7.5)}, your next eligible orders cover all of it. What your sales add in the meantime waits for the next time.`,
+        ),
+      ).toBeInTheDocument();
     });
   });
 });

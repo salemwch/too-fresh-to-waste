@@ -209,10 +209,20 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
   describe('the worked flows, to the millime', () => {
     it.each([
       ['COD NORMAL 10', 'pay_on_delivery', 10, 0, 'NORMAL', 10, 14, 0.8, 1.9],
-      ['COD SETTLEMENT, due 5, 10', 'pay_on_delivery', 10, 5, 'SETTLEMENT', 5, 14, 5.8, 0],
-      ['COD full settlement, due 57, 57', 'pay_on_delivery', 57, 57, 'SETTLEMENT', 0, 61, 57.8, 0],
+      ['COD SETTLEMENT, due 5, 10', 'pay_on_delivery', 10, 5, 'SETTLEMENT', 5, 14, 5.8, 1.9],
+      [
+        'COD full settlement, due 57, 57',
+        'pay_on_delivery',
+        57,
+        57,
+        'SETTLEMENT',
+        0,
+        61,
+        57.8,
+        10.83,
+      ],
       ['online NORMAL 10', 'online', 10, 0, 'NORMAL', 10, 0, -13.2, 1.9],
-      ['online SETTLEMENT, due 5, 10', 'online', 10, 5, 'SETTLEMENT', 5, 0, -8.2, 0],
+      ['online SETTLEMENT, due 5, 10', 'online', 10, 5, 'SETTLEMENT', 5, 0, -8.2, 1.9],
     ] as const)(
       '%s',
       async (_l, method, subtotal, due, kind, payMerchant, collect, dueToTftw, dueAfter) => {
@@ -332,8 +342,9 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
 
       expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
       expect(await cashModel.countDocuments({ orderId })).toBe(1);
-      expect(await ledgerModel.countDocuments({ orderId })).toBe(1);
-      expect(await balanceOf(est)).toBe(0);
+      // One SETTLEMENT and its own ACCRUAL, from the winner only.
+      expect(await ledgerModel.countDocuments({ orderId })).toBe(2);
+      expect(await balanceOf(est)).toBe(1.9);
     }, 60_000);
 
     it('a second pickup of the same order is rejected, not re-decided', async () => {

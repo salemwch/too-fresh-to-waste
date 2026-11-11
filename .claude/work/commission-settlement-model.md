@@ -373,6 +373,15 @@ the backend type-check is red until step 0-1 lands.
   20%** (product owner). Shipped separately from this model: default in
   `packages/shared` and `env.validation.ts`; new orders only - each order stores
   the split it was created with.
+- **2026-11-11 (product owner), reverses "a SETTLEMENT order does NOT accrue
+  19%" above, and changes when settlement happens.** Every order accrues its own
+  19%, a settling one included; the debt is collected in rounds (a round opens
+  at 5 TND and takes the whole balance, continues on every next TFTW-controlled
+  order until 0; what accrues meanwhile waits for the next round). Reason:
+  collecting from every next order without the 19% would leave the platform
+  about half of it on delivery-heavy stores. Design, worked examples and the
+  rest of that day's decisions:
+  `.claude/work/driver-settlement-rounds-and-reports.md`.
 
 ## Progress
 
@@ -567,7 +576,9 @@ Q1-Q4 answered - see "Final decisions for delivery" and "Failed deliveries".
 
 ### Still open
 
-- (blocking for release) The value of `COMMISSION_MODEL_EFFECTIVE_AT`.
+- ~~(blocking for release) The value of `COMMISSION_MODEL_EFFECTIVE_AT`.~~
+  Answered 2026-11-11 (product owner): `2026-11-11T00:00:00+01:00`, set on
+  Render.
 - (non-blocking) **Platform revenue and donation basis.** `createSaleRecords`
   still books NET_COMMISSION and the 5% charity donation at 19% of each ONLINE
   sale, at payment time. Under the model TFTW earns 19% of NORMAL sales (cash

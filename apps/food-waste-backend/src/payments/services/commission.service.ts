@@ -10,6 +10,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import {
+  clampCollecting,
   decideCommission,
   type CommissionKind,
   type ControlledBy,
@@ -65,6 +66,9 @@ export interface CommissionOutcome {
   merchantAmount: number;
   dueBefore: number;
   dueAfter: number;
+  /** The open collection round before and after (`Establishment.commissionCollecting`). */
+  collectingBefore: number;
+  collectingAfter: number;
 }
 
 /**
@@ -72,10 +76,11 @@ export interface CommissionOutcome {
  *
  * ## The model
  *
- * The merchant is credited the **full** order price on almost every order. The
- * platform's 19% accrues into `Establishment.commissionDue` and is collected in
- * occasional lumps from later orders, capped so the merchant is never credited
- * zero. Take rate is unchanged at 19%; only the shape of collection is.
+ * Every order accrues the platform's 19% into `Establishment.commissionDue`.
+ * The debt is collected in rounds through TFTW-controlled orders
+ * (`Establishment.commissionCollecting`, see `decideCommission`): the driver
+ * pays the store less at pickup, or TFTW keeps part of an online payment.
+ * Take rate is 19% of every sale; only the shape of collection varies.
  *
  * ## Concurrency
  *
@@ -168,7 +173,7 @@ export class CommissionService {
 
     const establishment = await this.establishmentModel
       .findById(input.establishmentId)
-      .select('commissionDue')
+      .select('commissionDue commissionCollecting')
       .session(session);
 
     if (!establishment) {
@@ -191,14 +196,20 @@ export class CommissionService {
      * is NaN - which would poison the balance permanently.
      */
     const currentDue = establishment.commissionDue ?? 0;
+    const currentCollecting = establishment.commissionCollecting ?? 0;
 
     const outcome: CommissionOutcome = active
-      ? this.decideV2(input, currentDue)
-      : this.decideLegacy(input, currentDue);
+      ? this.decideV2(input, currentDue, currentCollecting)
+      : this.decideLegacy(input, currentDue, currentCollecting);
 
     await this.establishmentModel.updateOne(
       { _id: input.establishmentId },
-      { $set: { commissionDue: outcome.dueAfter } },
+      {
+        $set: {
+          commissionDue: outcome.dueAfter,
+          commissionCollecting: outcome.collectingAfter,
+        },
+      },
       { session },
     );
 
@@ -209,19 +220,32 @@ export class CommissionService {
     return outcome;
   }
 
-  private decideV2(input: ApplyCommissionInput, currentDue: number): CommissionOutcome {
+  private decideV2(
+    input: ApplyCommissionInput,
+    currentDue: number,
+    currentCollecting: number,
+  ): CommissionOutcome {
     const decision = decideCommission({
       subtotal: input.subtotal,
       commissionDue: currentDue,
+      commissionCollecting: currentCollecting,
       // Checked by applyForOrder before this is reached.
       controlledBy: input.controlledBy as ControlledBy,
     });
     return { model: 'V2', ...decision };
   }
 
-  /** The pre-cutoff engine: accrues AND may settle on the same order. */
-  private decideLegacy(input: ApplyCommissionInput, currentDue: number): CommissionOutcome {
+  /**
+   * The pre-cutoff engine: accrues AND may settle on the same order. It knows
+   * no rounds; an open one is only kept within the new balance.
+   */
+  private decideLegacy(
+    input: ApplyCommissionInput,
+    currentDue: number,
+    currentCollecting: number,
+  ): CommissionOutcome {
     const legacy = calculateCommissionSettlement(input.subtotal, currentDue);
+    const collectingBefore = clampCollecting(currentCollecting, currentDue);
     return {
       model: 'LEGACY',
       kind: legacy.settled > 0 ? 'SETTLEMENT' : 'NORMAL',
@@ -231,6 +255,8 @@ export class CommissionService {
       merchantAmount: legacy.merchantAmount,
       dueBefore: this.round(currentDue),
       dueAfter: legacy.commissionDueAfter,
+      collectingBefore,
+      collectingAfter: clampCollecting(collectingBefore, legacy.commissionDueAfter),
     };
   }
 
@@ -306,7 +332,7 @@ export class CommissionService {
 
     const establishment = await this.establishmentModel
       .findById(input.establishmentId)
-      .select('commissionDue')
+      .select('commissionDue commissionCollecting')
       .session(session);
 
     if (!establishment) {
@@ -338,10 +364,15 @@ export class CommissionService {
      * which assert `accrued - settled === balance` after every single event.
      */
     const balanceAfter = this.round((establishment.commissionDue ?? 0) + delta);
+    /*
+     * Debt a refund gives back waits outside the round; a balance that shrinks
+     * below the round shrinks the round with it (never collect more than owed).
+     */
+    const collectingAfter = clampCollecting(establishment.commissionCollecting ?? 0, balanceAfter);
 
     await this.establishmentModel.updateOne(
       { _id: input.establishmentId },
-      { $set: { commissionDue: balanceAfter } },
+      { $set: { commissionDue: balanceAfter, commissionCollecting: collectingAfter } },
       { session },
     );
 
@@ -374,8 +405,7 @@ export class CommissionService {
    * .claude/work/commission-settlement-model.md) - not at online payment time,
    * which is what the platform ledger used to do (online only, a flat 19%).
    *
-   * - COMMISSION_EARNED = `outcome.accrued`: 19% of a NORMAL sale, 0 on a V2
-   *   SETTLEMENT sale (it earns nothing new; see the model).
+   * - COMMISSION_EARNED = `outcome.accrued`: 19% of every sale.
    * - COMMISSION_SETTLED = `outcome.settled`: commission collected back. Cash
    *   received, not revenue, so it is its own type and never summed as income.
    *
@@ -460,8 +490,8 @@ export class CommissionService {
   }
 
   /**
-   * Either row type marks the order as applied. A V2 SETTLEMENT writes no
-   * ACCRUAL, so probing ACCRUAL alone would let a retry apply it twice.
+   * Either row type marks the order as applied (a SETTLEMENT of a subtotal too
+   * small to carry commission writes no ACCRUAL).
    */
   private async alreadyApplied(orderId: Types.ObjectId, session: ClientSession): Promise<boolean> {
     const existing = await this.ledgerModel
@@ -489,30 +519,37 @@ export class CommissionService {
 
     const rows: Record<string, unknown>[] = [];
 
+    const accrual = (balanceAfter: number): Record<string, unknown> => ({
+      ...base,
+      type: CommissionLedgerType.ACCRUAL,
+      amount: outcome.accrued,
+      balanceDelta: outcome.accrued,
+      balanceAfter,
+    });
+    const settlement = (balanceAfter: number): Record<string, unknown> => ({
+      ...base,
+      type: CommissionLedgerType.SETTLEMENT,
+      amount: outcome.settled,
+      balanceDelta: -outcome.settled,
+      balanceAfter,
+    });
     /*
-     * V2 writes exactly one row: ACCRUAL for a NORMAL sale, SETTLEMENT for a
-     * settlement. LEGACY writes the accrual even when the settlement takes it
-     * straight back out, as the pre-cutoff engine always did - collapsing them
-     * would erase the evidence that the sale carried commission.
+     * In the order things happened, so each row's balanceAfter reads true:
+     * LEGACY accrued first and settled from the new balance; V2 settles the
+     * round first, then this order's 19% waits outside it. A NORMAL sale
+     * writes its accrual only - written even at 0, so the order reads as
+     * applied.
      */
-    if (outcome.model === 'LEGACY' || outcome.kind === 'NORMAL') {
-      rows.push({
-        ...base,
-        type: CommissionLedgerType.ACCRUAL,
-        amount: outcome.accrued,
-        balanceDelta: outcome.accrued,
-        balanceAfter: this.round(outcome.dueBefore + outcome.accrued),
-      });
-    }
-
-    if (outcome.settled > 0) {
-      rows.push({
-        ...base,
-        type: CommissionLedgerType.SETTLEMENT,
-        amount: outcome.settled,
-        balanceDelta: -outcome.settled,
-        balanceAfter: outcome.dueAfter,
-      });
+    if (outcome.settled <= 0) {
+      rows.push(accrual(outcome.dueAfter));
+    } else if (outcome.model === 'LEGACY') {
+      rows.push(accrual(this.round(outcome.dueBefore + outcome.accrued)));
+      rows.push(settlement(outcome.dueAfter));
+    } else {
+      rows.push(settlement(this.round(outcome.dueBefore - outcome.settled)));
+      if (outcome.accrued > 0) {
+        rows.push(accrual(outcome.dueAfter));
+      }
     }
 
     await this.ledgerModel.create(rows, { session, ordered: true });

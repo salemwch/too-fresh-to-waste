@@ -230,7 +230,7 @@ describe('OrderManagementService offline refund — against a real MongoDB', () 
       method: 'pay_on_delivery',
       status: OrderStatus.DELIVERED,
     });
-    expect(await balanceOf(establishmentId)).toBe(0); // settled 5
+    expect(await balanceOf(establishmentId)).toBe(1.9); // settled 5, then its own 19%
 
     await service.adminIssueRefund(orderId.toString(), { reason: 'Wrong items' } as never, AUDIT);
 

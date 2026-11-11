@@ -60,7 +60,9 @@ const input = (subtotal: number) => ({
 });
 
 /** `findById().select().session()` returns the stubbed document. */
-const establishmentFinder = (doc: { commissionDue?: number } | null) => ({
+const establishmentFinder = (
+  doc: { commissionDue?: number; commissionCollecting?: number } | null,
+) => ({
   select: jest.fn().mockReturnValue({ session: jest.fn().mockResolvedValue(doc) }),
 });
 
@@ -166,7 +168,7 @@ describe('CommissionService', () => {
       });
       expect(establishmentModel.updateOne).toHaveBeenCalledWith(
         { _id: ESTABLISHMENT_ID },
-        { $set: { commissionDue: 0.95 } },
+        { $set: { commissionDue: 0.95, commissionCollecting: 0 } },
         { session },
       );
     });
@@ -289,7 +291,7 @@ describe('CommissionService', () => {
 
       expect(establishmentModel.updateOne).toHaveBeenCalledWith(
         { _id: ESTABLISHMENT_ID },
-        { $set: { commissionDue: 2.05 } },
+        { $set: { commissionDue: 2.05, commissionCollecting: 0 } },
         { session },
       );
     });
@@ -307,7 +309,7 @@ describe('CommissionService', () => {
       // exactly the balance before the refunded order was applied.
       expect(establishmentModel.updateOne).toHaveBeenCalledWith(
         { _id: ESTABLISHMENT_ID },
-        { $set: { commissionDue: 4.75 } },
+        { $set: { commissionDue: 4.75, commissionCollecting: 0 } },
         { session },
       );
     });
@@ -324,7 +326,7 @@ describe('CommissionService', () => {
       // (2.500 - 0.950) * 0.5 = 0.775
       expect(establishmentModel.updateOne).toHaveBeenCalledWith(
         { _id: ESTABLISHMENT_ID },
-        { $set: { commissionDue: 3.975 } },
+        { $set: { commissionDue: 3.975, commissionCollecting: 0 } },
         { session },
       );
     });
@@ -346,7 +348,7 @@ describe('CommissionService', () => {
 
       expect(establishmentModel.updateOne).toHaveBeenCalledWith(
         { _id: ESTABLISHMENT_ID },
-        { $set: { commissionDue: -4 } },
+        { $set: { commissionDue: -4, commissionCollecting: 0 } },
         { session },
       );
     });
@@ -396,7 +398,40 @@ describe('CommissionService', () => {
 
       expect(establishmentModel.updateOne).toHaveBeenCalledWith(
         { _id: ESTABLISHMENT_ID },
-        { $set: { commissionDue: 2.05 } },
+        { $set: { commissionDue: 2.05, commissionCollecting: 0 } },
+        { session },
+      );
+    });
+
+    it('shrinks an open round to a balance the refund brought below it', async () => {
+      setExistingRows([{ type: CommissionLedgerType.ACCRUAL, amount: 1.9 }]);
+      establishmentModel.findById.mockReturnValue(
+        establishmentFinder({ commissionDue: 3, commissionCollecting: 2.5 }),
+      );
+
+      await service.reverseForOrder(input(10), 1, session);
+
+      expect(establishmentModel.updateOne).toHaveBeenCalledWith(
+        { _id: ESTABLISHMENT_ID },
+        { $set: { commissionDue: 1.1, commissionCollecting: 1.1 } },
+        { session },
+      );
+    });
+
+    it('keeps the round as it was when a refund gives debt back (it waits for the next round)', async () => {
+      setExistingRows([
+        { type: CommissionLedgerType.SETTLEMENT, amount: 2 },
+        { type: CommissionLedgerType.ACCRUAL, amount: 0.38 },
+      ]);
+      establishmentModel.findById.mockReturnValue(
+        establishmentFinder({ commissionDue: 4.08, commissionCollecting: 3.7 }),
+      );
+
+      await service.reverseForOrder(input(2), 1, session);
+
+      expect(establishmentModel.updateOne).toHaveBeenCalledWith(
+        { _id: ESTABLISHMENT_ID },
+        { $set: { commissionDue: 5.7, commissionCollecting: 3.7 } },
         { session },
       );
     });
@@ -447,26 +482,78 @@ describe('CommissionService', () => {
       expect(result).toMatchObject({ kind: 'NORMAL', settled: 0, dueAfter: 21.9 });
     });
 
-    it('writes ONLY a SETTLEMENT row on a settlement - no new 19%', async () => {
+    it('a settling order also pays its own 19%: SETTLEMENT then ACCRUAL, each balance in turn', async () => {
       establishmentModel.findById.mockReturnValue(establishmentFinder({ commissionDue: 5 }));
 
       const result = await service.applyForOrder(v2(10, { controlledBy: 'TFTW' }), session);
 
       expect(result).toMatchObject({
         kind: 'SETTLEMENT',
-        accrued: 0,
+        accrued: 1.9,
         settled: 5,
         merchantAmount: 5,
-        dueAfter: 0,
+        dueAfter: 1.9,
+        collectingBefore: 0,
+        collectingAfter: 0,
       });
       const [rows] = ledgerModel.create.mock.calls[0] as [Record<string, unknown>[]];
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        type: CommissionLedgerType.SETTLEMENT,
-        amount: 5,
-        balanceDelta: -5,
-        balanceAfter: 0,
-      });
+      expect(rows).toEqual([
+        expect.objectContaining({
+          type: CommissionLedgerType.SETTLEMENT,
+          amount: 5,
+          balanceDelta: -5,
+          balanceAfter: 0,
+        }),
+        expect.objectContaining({
+          type: CommissionLedgerType.ACCRUAL,
+          amount: 1.9,
+          balanceDelta: 1.9,
+          balanceAfter: 1.9,
+        }),
+      ]);
+    });
+
+    it('opens a round of the whole balance and stores what is left of it', async () => {
+      // Owner's example (2026-11-11): owes 5.70, an order of 2.00.
+      establishmentModel.findById.mockReturnValue(establishmentFinder({ commissionDue: 5.7 }));
+
+      const result = await service.applyForOrder(v2(2, { controlledBy: 'TFTW' }), session);
+
+      expect(result).toMatchObject({ settled: 2, merchantAmount: 0, dueAfter: 4.08 });
+      expect(establishmentModel.updateOne).toHaveBeenCalledWith(
+        { _id: ESTABLISHMENT_ID },
+        { $set: { commissionDue: 4.08, commissionCollecting: 3.7 } },
+        { session },
+      );
+    });
+
+    it('goes on with an open round below the threshold until it ends', async () => {
+      establishmentModel.findById.mockReturnValue(
+        establishmentFinder({ commissionDue: 4.08, commissionCollecting: 3.7 }),
+      );
+
+      const result = await service.applyForOrder(v2(10, { controlledBy: 'TFTW' }), session);
+
+      expect(result).toMatchObject({ kind: 'SETTLEMENT', settled: 3.7, merchantAmount: 6.3 });
+      expect(establishmentModel.updateOne).toHaveBeenCalledWith(
+        { _id: ESTABLISHMENT_ID },
+        { $set: { commissionDue: 2.28, commissionCollecting: 0 } },
+        { session },
+      );
+    });
+
+    it('leaves the round as it was on merchant-collected cash', async () => {
+      establishmentModel.findById.mockReturnValue(
+        establishmentFinder({ commissionDue: 4.08, commissionCollecting: 3.7 }),
+      );
+
+      await service.applyForOrder(v2(10), session);
+
+      expect(establishmentModel.updateOne).toHaveBeenCalledWith(
+        { _id: ESTABLISHMENT_ID },
+        { $set: { commissionDue: 5.98, commissionCollecting: 3.7 } },
+        { session },
+      );
     });
 
     it('freezes the decision onto the order, only if none is there yet', async () => {
@@ -545,14 +632,15 @@ describe('CommissionService', () => {
       ]);
     });
 
-    it('books no revenue on a SETTLEMENT sale, only the commission it collected', async () => {
+    it('books a SETTLEMENT sale its own 19% as revenue, and the debt it collected', async () => {
       establishmentModel.findById.mockReturnValue(establishmentFinder({ commissionDue: 5 }));
 
       await service.applyForOrder(v2(10, 'TFTW'), session);
 
-      const rows = platformRows();
-      expect(rows.map(r => r['type'])).toEqual(['COMMISSION_SETTLED']);
-      expect(rows[0]).toMatchObject({ amount: 5 });
+      expect(platformRows()).toEqual([
+        expect.objectContaining({ type: 'COMMISSION_EARNED', amount: 1.9 }),
+        expect.objectContaining({ type: 'COMMISSION_SETTLED', amount: 5 }),
+      ]);
     });
 
     it('passes ordered:true whenever it writes several rows in the transaction', async () => {

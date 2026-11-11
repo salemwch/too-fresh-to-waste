@@ -1104,7 +1104,11 @@
         "title": "Couvert par vos prochaines commandes",
         "body": "La part de TFTW sur vos ventes finalisées. Elle est prélevée sur vos prochaines commandes éligibles - vous ne nous payez jamais directement.",
         "byLocation": "Par établissement",
-        "error": "Impossible de charger votre solde à régler."
+        "error": "Impossible de charger votre solde à régler.",
+        "roundTitle": "Prélèvement en cours",
+        "collectingNow": "En cours de prélèvement",
+        "addedSince": "Ajouté depuis",
+        "roundRule": "Quand votre solde atteint {threshold}, vos prochaines commandes éligibles le couvrent entièrement. Ce que vos ventes ajoutent entre-temps attend la fois suivante."
       },
       "stats": {
         "totalEarned": "Total gagné",

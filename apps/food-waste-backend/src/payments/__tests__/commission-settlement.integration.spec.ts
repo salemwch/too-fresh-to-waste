@@ -36,7 +36,7 @@ import {
 } from '../schemas/commission-ledger.schema';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { PlatformTransactionSchema } from '../schemas/platform-transaction.schema';
-import { CommissionService } from '../services/commission.service';
+import { CommissionService, type CommissionOutcome } from '../services/commission.service';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -75,12 +75,14 @@ describe('CommissionService — against a real MongoDB replica set', () => {
     establishmentId: Types.ObjectId,
     orderId: Types.ObjectId,
     opts: { subtotal?: number; controlledBy?: 'TFTW' | 'MERCHANT' } = {},
-  ) => {
+  ): Promise<CommissionOutcome | null> => {
     const session = await connection.startSession();
     try {
-      let result = null;
+      // A holder, not a variable: TypeScript would keep a variable assigned
+      // only inside the callback narrowed to its initial null.
+      const outcome: { result: CommissionOutcome | null } = { result: null };
       await session.withTransaction(async () => {
-        result = await service.applyForOrder(
+        outcome.result = await service.applyForOrder(
           {
             establishmentId,
             merchantId,
@@ -93,7 +95,7 @@ describe('CommissionService — against a real MongoDB replica set', () => {
           session,
         );
       });
-      return result;
+      return outcome.result;
     } finally {
       await session.endSession();
     }
@@ -102,6 +104,12 @@ describe('CommissionService — against a real MongoDB replica set', () => {
   const balanceOf = async (id: Types.ObjectId): Promise<number> => {
     const doc = await establishmentModel.findById(id).select('commissionDue').lean();
     return doc?.commissionDue ?? 0;
+  };
+
+  /** The open collection round (`commissionCollecting`), 0 when none. */
+  const roundOf = async (id: Types.ObjectId): Promise<number> => {
+    const doc = await establishmentModel.findById(id).select('commissionCollecting').lean();
+    return doc?.commissionCollecting ?? 0;
   };
 
   beforeAll(async () => {
@@ -377,9 +385,11 @@ describe('CommissionService — against a real MongoDB replica set', () => {
       cutoff = undefined;
     });
 
-    const rowsFor = (orderId: Types.ObjectId) => ledgerModel.find({ orderId }).lean();
+    // In write order: the ids are made client-side, in the order the rows are created.
+    const rowsFor = (orderId: Types.ObjectId) =>
+      ledgerModel.find({ orderId }).sort({ _id: 1 }).lean();
 
-    it('writes one ACCRUAL for a cash sale and one SETTLEMENT for a settling sale', async () => {
+    it('writes an ACCRUAL for a cash sale, and SETTLEMENT then ACCRUAL for a settling sale', async () => {
       const est = await freshEstablishment(5);
       const settling = new Types.ObjectId();
       const cash = new Types.ObjectId();
@@ -388,13 +398,48 @@ describe('CommissionService — against a real MongoDB replica set', () => {
       await applyOrder(est, cash, { subtotal: 10, controlledBy: 'MERCHANT' });
 
       const settlingRows = await rowsFor(settling);
-      expect(settlingRows.map(r => r.type)).toEqual([CommissionLedgerType.SETTLEMENT]);
+      expect(settlingRows.map(r => r.type)).toEqual([
+        CommissionLedgerType.SETTLEMENT,
+        CommissionLedgerType.ACCRUAL,
+      ]);
       expect(settlingRows[0]).toMatchObject({ amount: 5, balanceDelta: -5, balanceAfter: 0 });
+      expect(settlingRows[1]).toMatchObject({ amount: 1.9, balanceDelta: 1.9, balanceAfter: 1.9 });
 
       const cashRows = await rowsFor(cash);
       expect(cashRows.map(r => r.type)).toEqual([CommissionLedgerType.ACCRUAL]);
-      expect(await balanceOf(est)).toBe(1.9);
+      expect(await balanceOf(est)).toBe(3.8);
     });
+
+    it("collects in rounds, to the millime: the owner's 2026-11-11 example, stored", async () => {
+      const est = await freshEstablishment(5.7);
+      const steps: Array<[number, number, number, number]> = [
+        // [subtotal, merchant paid, balance after, round left after]
+        [2, 0, 4.08, 3.7],
+        [10, 6.3, 2.28, 0],
+        [10, 10, 4.18, 0],
+        [10, 10, 6.08, 0],
+        [10, 3.92, 1.9, 0],
+      ];
+
+      for (const [subtotal, paid, due, round] of steps) {
+        const decision = await applyOrder(est, new Types.ObjectId(), {
+          subtotal,
+          controlledBy: 'TFTW',
+        });
+
+        expect({
+          paid: decision?.merchantAmount,
+          due: await balanceOf(est),
+          round: await roundOf(est),
+          roundAfter: decision?.collectingAfter,
+        }).toEqual({ paid, due, round, roundAfter: round });
+      }
+
+      // Every movement is in the ledger: the balance replays from its rows.
+      const rows = await ledgerModel.find({ establishmentId: est }).lean();
+      const replayed = rows.reduce((sum, r) => sum + r.balanceDelta, 5.7);
+      expect(parseFloat(replayed.toFixed(3))).toBe(1.9);
+    }, 60_000);
 
     it('freezes order.commission with the same figures as the ledger', async () => {
       const est = await freshEstablishment(20);
@@ -408,11 +453,13 @@ describe('CommissionService — against a real MongoDB replica set', () => {
         model: 'V2',
         kind: 'SETTLEMENT',
         controlledBy: 'TFTW',
-        accrued: 0,
+        accrued: 1.9,
         settled: 10,
         merchantAmount: 0,
         dueBefore: 20,
-        dueAfter: 10,
+        dueAfter: 11.9,
+        collectingBefore: 0,
+        collectingAfter: 10,
       });
       expect(order?.pricing).toMatchObject({ merchantAmount: 0, commissionSettled: 10 });
     });
@@ -428,9 +475,13 @@ describe('CommissionService — against a real MongoDB replica set', () => {
 
       const applied = results.filter(r => r.status === 'fulfilled' && r.value !== null);
       expect(applied).toHaveLength(1);
-      // Never an ACCRUAL from the loser next to the winner's SETTLEMENT.
-      expect((await rowsFor(orderId)).map(r => r.type)).toEqual([CommissionLedgerType.SETTLEMENT]);
-      expect(await balanceOf(est)).toBe(0);
+      // The winner's two rows only - nothing from the loser.
+      expect((await rowsFor(orderId)).map(r => r.type)).toEqual([
+        CommissionLedgerType.SETTLEMENT,
+        CommissionLedgerType.ACCRUAL,
+      ]);
+      expect(await balanceOf(est)).toBe(1.9);
+      expect(await roundOf(est)).toBe(0);
     }, 60_000);
 
     it('conserves the balance across many concurrent cash and online sales', async () => {
@@ -453,12 +504,18 @@ describe('CommissionService — against a real MongoDB replica set', () => {
       expect(results.filter(r => r.status === 'rejected')).toHaveLength(0);
 
       const rows = await ledgerModel.find({ establishmentId: est }).lean();
-      // Exactly one row per order - never both kinds, never none.
-      expect(rows).toHaveLength(orders.length);
-      expect(new Set(rows.map(r => r.orderId?.toString())).size).toBe(orders.length);
+      // Every order accrued exactly once; a settling one also settled once.
+      const accruals = rows.filter(r => r.type === CommissionLedgerType.ACCRUAL);
+      expect(accruals).toHaveLength(orders.length);
+      expect(new Set(accruals.map(r => r.orderId?.toString())).size).toBe(orders.length);
+      const settlements = rows.filter(r => r.type === CommissionLedgerType.SETTLEMENT);
+      expect(new Set(settlements.map(r => r.orderId?.toString())).size).toBe(settlements.length);
+      expect(settlements.length).toBeGreaterThan(0);
 
       const sumDelta = rows.reduce((sum, r) => sum + r.balanceDelta, 0);
       expect(await balanceOf(est)).toBeCloseTo(sumDelta, 3);
+      // The round never ends up larger than the balance.
+      expect(await roundOf(est)).toBeLessThanOrEqual(Math.max(await balanceOf(est), 0));
 
       // Merchant-collected sales never settled.
       const merchantIds = new Set(
@@ -472,11 +529,12 @@ describe('CommissionService — against a real MongoDB replica set', () => {
       expect(settledMerchant).toHaveLength(0);
     }, 120_000);
 
-    it('reverses a V2 settlement by restoring exactly the debt it paid', async () => {
+    it('reverses a V2 settlement: the debt it paid back, its own 19% removed', async () => {
       const est = await freshEstablishment(20);
       const orderId = new Types.ObjectId();
       await applyOrder(est, orderId, { subtotal: 10, controlledBy: 'TFTW' });
-      expect(await balanceOf(est)).toBe(10);
+      expect(await balanceOf(est)).toBe(11.9);
+      expect(await roundOf(est)).toBe(10);
 
       const session = await connection.startSession();
       try {
@@ -491,7 +549,10 @@ describe('CommissionService — against a real MongoDB replica set', () => {
         await session.endSession();
       }
 
+      // 11.9 + 10 settled back - 1.9 accrual removed. The round stays 10: the
+      // debt given back waits for the next round.
       expect(await balanceOf(est)).toBe(20);
+      expect(await roundOf(est)).toBe(10);
     });
   });
 });

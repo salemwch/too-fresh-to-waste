@@ -588,6 +588,9 @@ export class Order {
       merchantAmount: { type: Number, required: true, min: 0 },
       dueBefore: { type: Number, required: true },
       dueAfter: { type: Number, required: true },
+      // The store's collection round; absent on decisions made before rounds.
+      collectingBefore: { type: Number, min: 0 },
+      collectingAfter: { type: Number, min: 0 },
       appliedAt: { type: Date, required: true },
     },
   })
@@ -600,6 +603,8 @@ export class Order {
     merchantAmount: number;
     dueBefore: number;
     dueAfter: number;
+    collectingBefore?: number;
+    collectingAfter?: number;
     appliedAt: Date;
   };
 

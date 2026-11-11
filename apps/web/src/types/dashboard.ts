@@ -728,6 +728,15 @@ export interface MerchantCommissionStatement {
   /** Still to settle. The merchant owes this - it is not money they hold. */
   commissionDue: number;
   /**
+   * The part of `commissionDue` an open round is collecting from the next
+   * eligible orders now (0: none open); `commissionWaiting` is the rest, added
+   * since, for the next round.
+   */
+  commissionCollecting: number;
+  commissionWaiting: number;
+  /** The balance at which a collection round opens. */
+  settlementThreshold: number;
+  /**
    * The same balance per establishment, largest first, zeros omitted. Under
    * "All locations" this is what keeps the total from hiding which location
    * carries it.

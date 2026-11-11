@@ -75,6 +75,35 @@ export function SettlementBalanceCard() {
       </p>
 
       {/*
+        While a round is open, the total is two different things: what the
+        next orders are covering now, and what was added since (it waits for
+        the next round). Shown only then - with no round open the total above
+        is all there is.
+      */}
+      {data.commissionCollecting > 0 && (
+        <dl aria-label={t('roundTitle')} className='mt-sm space-y-xxs text-xs text-primary-500/65'>
+          <div className='flex items-baseline justify-between gap-sm'>
+            <dt>{t('collectingNow')}</dt>
+            <dd className='font-mono tabular-nums shrink-0'>
+              {formatMoney(locale, data.commissionCollecting, data.currency)}
+            </dd>
+          </div>
+          <div className='flex items-baseline justify-between gap-sm'>
+            <dt>{t('addedSince')}</dt>
+            <dd className='font-mono tabular-nums shrink-0'>
+              {formatMoney(locale, data.commissionWaiting, data.currency)}
+            </dd>
+          </div>
+        </dl>
+      )}
+
+      <p className='mt-sm text-xs text-primary-500/50'>
+        {t('roundRule', {
+          threshold: formatMoney(locale, data.settlementThreshold, data.currency),
+        })}
+      </p>
+
+      {/*
         Under "All locations" the balance above sums several shops. Naming
         each one keeps the sum from hiding which location carries it - same
         reasoning as the old `CommissionCard`. One location needs no

@@ -1104,7 +1104,11 @@
         "title": "Covered by your next orders",
         "body": "TFTW's share from your completed sales. It is taken from upcoming eligible orders - you never pay us directly.",
         "byLocation": "By location",
-        "error": "Could not load your settlement balance."
+        "error": "Could not load your settlement balance.",
+        "roundTitle": "Collection in progress",
+        "collectingNow": "Being collected now",
+        "addedSince": "Added since",
+        "roundRule": "When your balance reaches {threshold}, your next eligible orders cover all of it. What your sales add in the meantime waits for the next time."
       },
       "stats": {
         "totalEarned": "Total earned",

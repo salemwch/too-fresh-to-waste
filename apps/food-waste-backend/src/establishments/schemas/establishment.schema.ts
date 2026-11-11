@@ -353,6 +353,16 @@ export class Establishment {
   @Prop({ default: 0 })
   commissionDue!: number;
 
+  /**
+   * The part of `commissionDue` an open collection round is still taking from
+   * TFTW-controlled orders (0: no round open). The rest of `commissionDue`
+   * waits for the next round. Always `0 <= collecting <= max(commissionDue, 0)`.
+   * Written only with `commissionDue`, in the same transaction
+   * (`CommissionService`); see `decideCommission`.
+   */
+  @Prop({ default: 0 })
+  commissionCollecting!: number;
+
   @Prop({ default: true })
   isActive!: boolean;
 
