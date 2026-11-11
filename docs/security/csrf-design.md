@@ -961,6 +961,11 @@ installed versions.
 
 ### 4.8 Email verification: GET and POST lifecycle (decision D)
 
+> **2026-11-11: the backend `GET /auth/verify-email` was removed instead of made
+> side-effect free (step 5, G1).** Nothing had linked to it since April 2026 and
+> its tokens last 24 h. `test/security/authorization.spec.ts` fails if a GET
+> route on that path comes back. Steps 1-4 and 6 still stand.
+
 Facts: the email links to the **web page**
 `WEB_FRONTEND_URL/verify-email?token=<t>` (`email.service.ts:159`). On Android,
 App Links for `toofreshtowaste.com/verify-email` open the app instead

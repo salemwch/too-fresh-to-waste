@@ -103,11 +103,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /**
-     * Verify email via link and redirect to frontend
-     * @description Verifies the hashed token server-side, sets HttpOnly auth cookies on success, and 302-redirects to the Next.js /verify-email page.
-     */
-    get: operations['AuthRedirectController_verifyEmailRedirect_api/v1'];
+    get?: never;
     put?: never;
     post: operations['AuthController_verifyEmail_api/v1'];
     delete?: never;
@@ -12578,26 +12574,6 @@ export interface operations {
       };
     };
   };
-  'AuthRedirectController_verifyEmailRedirect_api/v1': {
-    parameters: {
-      query: {
-        /** @description Email verification token */
-        token: unknown;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   'AuthController_verifyEmail_api/v1': {
     parameters: {
       query?: never;
@@ -12860,7 +12836,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['ReauthenticationDto'];
       };
@@ -12904,7 +12880,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['ReauthenticationDto'];
       };
@@ -12927,7 +12903,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['ReauthenticationDto'];
       };
@@ -12967,7 +12943,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['DeleteAccountDto'];
       };
@@ -13090,7 +13066,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['MfaSetupDto'];
       };

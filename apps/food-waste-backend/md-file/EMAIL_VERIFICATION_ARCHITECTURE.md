@@ -76,6 +76,9 @@ All major companies (Uber, Airbnb, Instagram, Slack, Gmail, Facebook) use the
 
 #### 1. **AuthRedirectController** (NEW)
 
+> Removed 2026-11-11. Emails link to the website, which posts the token; see
+> `docs/security/csrf-design.md` §4.8.
+
 **File:** `src/auth/auth-redirect.controller.ts`
 
 Handles redirect endpoints:

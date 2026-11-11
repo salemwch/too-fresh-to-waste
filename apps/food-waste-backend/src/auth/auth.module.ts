@@ -11,7 +11,6 @@ import { EstablishmentsModule } from 'src/establishments/establishments.module';
 import { UsersModule } from 'src/users/user.module';
 
 import { AdminAuthController } from './admin-auth.controller';
-import { AuthRedirectController } from './auth-redirect.controller';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -67,7 +66,7 @@ import type { StringValue } from 'ms';
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController, AdminAuthController, AuthRedirectController],
+  controllers: [AuthController, AdminAuthController],
   providers: [
     // Core Services
     AuthService,

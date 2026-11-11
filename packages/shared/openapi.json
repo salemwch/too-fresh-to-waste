@@ -161,26 +161,6 @@
           }
         },
         "tags": ["Authentication"]
-      },
-      "get": {
-        "description": "Verifies the hashed token server-side, sets HttpOnly auth cookies on success, and 302-redirects to the Next.js /verify-email page.",
-        "operationId": "AuthRedirectController_verifyEmailRedirect_api/v1",
-        "parameters": [
-          {
-            "name": "token",
-            "required": true,
-            "in": "query",
-            "description": "Email verification token",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Verify email via link and redirect to frontend",
-        "tags": ["auth-redirect"]
       }
     },
     "/api/v1/auth/resend-verification": {
@@ -445,7 +425,7 @@
         "operationId": "AuthController_logoutAll_api/v1",
         "parameters": [],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -506,7 +486,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -537,7 +517,7 @@
         "operationId": "AuthController_endOtherSessions_api/v1",
         "parameters": [],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -578,7 +558,7 @@
         "operationId": "AuthController_deleteAccount_api/v1",
         "parameters": [],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -692,7 +672,7 @@
         "operationId": "AuthController_setupMfa_api/v1",
         "parameters": [],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
