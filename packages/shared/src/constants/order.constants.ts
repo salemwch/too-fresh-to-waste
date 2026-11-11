@@ -34,6 +34,20 @@ export const DELIVERY_CODE_ERROR_CODES = Object.freeze([
 export type DeliveryCodeErrorCode = (typeof DELIVERY_CODE_ERROR_CODES)[number];
 
 /**
+ * What `POST /drivers/orders/:id/reports` answers when a report does not go
+ * out: the order is no longer the driver's (404), the per-order limit (409),
+ * or a `clientReportId` already used on another order (409). The driver app
+ * maps each to its own copy and behaviour.
+ */
+export const DRIVER_REPORT_ERROR_CODES = Object.freeze([
+  'DRIVER_ORDER_NOT_YOURS',
+  'DRIVER_REPORT_LIMIT_REACHED',
+  'DRIVER_REPORT_ID_REUSED',
+] as const);
+
+export type DriverReportErrorCode = (typeof DRIVER_REPORT_ERROR_CODES)[number];
+
+/**
  * Orders that can be reviewed: the food reached the customer. The end of the
  * pickup chain (PICKED_UP, or COMPLETED once settled) and of the delivery
  * chain (DELIVERED). Every other status, terminal or not, has nothing to

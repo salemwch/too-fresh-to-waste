@@ -4,7 +4,11 @@
  * each refusal. The order keeps its status whatever the answer.
  */
 
-import { apiErrorCode } from '@foodwaste/shared';
+import {
+  apiErrorCode,
+  DRIVER_REPORT_ERROR_CODES,
+  type DriverReportErrorCode,
+} from '@foodwaste/shared';
 
 import type { DriverReportReason } from '../services/driver.service';
 
@@ -76,11 +80,26 @@ export const REPORT_ERROR_KEYS = [
 export type ReportErrorKey = (typeof REPORT_ERROR_KEYS)[number];
 
 /**
+ * The copy for each refusal in `DRIVER_REPORT_ERROR_CODES` (`@foodwaste/shared`).
+ * Typed over that list, so a code added there does not compile here until it
+ * has copy. Two conflicts share 409: the per-order limit has its own message;
+ * a reused id is nothing the driver can fix, so it reads as the generic one.
+ */
+const REPORT_CODE_KEYS: Readonly<Record<DriverReportErrorCode, ReportErrorKey>> = Object.freeze({
+  DRIVER_ORDER_NOT_YOURS: REPORT_ORDER_GONE_KEY,
+  DRIVER_REPORT_LIMIT_REACHED: REPORT_LIMIT_KEY,
+  DRIVER_REPORT_ID_REUSED: 'driver.reportFailedBody',
+});
+
+const isReportErrorCode = (code: string | undefined): code is DriverReportErrorCode =>
+  code !== undefined && (DRIVER_REPORT_ERROR_CODES as readonly string[]).includes(code);
+
+/**
  * 404: the order was cancelled, unassigned or timed out while the sheet was
  * open. Sending again cannot succeed, so the sheet closes.
  */
 export function isReportOrderGone(error: unknown): boolean {
-  return apiErrorCode(error) === 'DRIVER_ORDER_NOT_YOURS';
+  return apiErrorCode(error) === ('DRIVER_ORDER_NOT_YOURS' satisfies DriverReportErrorCode);
 }
 
 /**
@@ -88,7 +107,7 @@ export function isReportOrderGone(error: unknown): boolean {
  * id can succeed; nothing about it is the driver's to fix.
  */
 export function isReportIdReused(error: unknown): boolean {
-  return apiErrorCode(error) === 'DRIVER_REPORT_ID_REUSED';
+  return apiErrorCode(error) === ('DRIVER_REPORT_ID_REUSED' satisfies DriverReportErrorCode);
 }
 
 /** The translation key for a report that did not go out. Never the server's text. */
@@ -97,8 +116,5 @@ export function reportErrorKey(error: unknown): ReportErrorKey {
     return error.denied ? 'driver.reportLocationDenied' : 'driver.reportLocationFailed';
   }
   const code = apiErrorCode(error);
-  // Two conflicts share 409: the per-order limit and a reused id (generic).
-  if (code === 'DRIVER_REPORT_LIMIT_REACHED') return REPORT_LIMIT_KEY;
-  if (code === 'DRIVER_ORDER_NOT_YOURS') return REPORT_ORDER_GONE_KEY;
-  return 'driver.reportFailedBody';
+  return isReportErrorCode(code) ? REPORT_CODE_KEYS[code] : 'driver.reportFailedBody';
 }
