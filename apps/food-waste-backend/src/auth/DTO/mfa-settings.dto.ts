@@ -89,10 +89,12 @@ export class MfaStatusResponseDto {
 
 /**
  * What turning two-step on or off did to the account's other sessions:
- * - `ended`: at least one other session was signed out; this one stays;
+ * - `ended`: at least one other session the devices list showed was signed
+ *   out; this one stays;
  * - `all-ended`: every session was signed out, this one too (the caller
  *   must sign in again);
- * - `unchanged`: none was (there was none, or ending them failed).
+ * - `unchanged`: none the list showed was (there was none, only hidden ones
+ *   such as expired sessions, or ending them failed).
  */
 const OTHER_SESSIONS_OUTCOMES = ['ended', 'all-ended', 'unchanged'] as const;
 export type OtherSessionsOutcome = (typeof OTHER_SESSIONS_OUTCOMES)[number];

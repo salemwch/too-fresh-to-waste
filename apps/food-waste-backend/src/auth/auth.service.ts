@@ -845,7 +845,7 @@ export class AuthService {
    * Then the owner is emailed, in the background: a mail failure is logged
    * and never changes the answer. Only an account in MAILABLE_STATUSES is
    * mailed, read when the email is sent. The email says sessions were signed
-   * out only when some were.
+   * out only when one the devices list showed was (or every one was).
    *
    * Never throws: the change is already saved, so a failure here must not
    * read as the change failing.
@@ -888,7 +888,8 @@ export class AuthService {
 
   /**
    * Ends every session of the account but `currentSessionId`: 'ended' when
-   * at least one was, 'unchanged' when there was none. An access token from
+   * at least one the devices list showed was, 'unchanged' otherwise (hidden
+   * ones end all the same: endOtherListedSessions). An access token from
    * before sessions were named (no `sid`) cannot say which session is the
    * caller's, so every session ends, the caller's too ('all-ended'), as a
    * sign-out from every device does: failing closed is the safe side of a
@@ -906,16 +907,17 @@ export class AuthService {
       try {
         // A failed write still marks the open sessions ended (refused at
         // once): for a two-step change that counts as ended (decision S1).
-        const { familyIds: ended } = await this.tokenService.endOtherFamilies(
+        const { shown, ended } = await this.endOtherListedSessions(
           userId,
           currentSessionId,
           MFA_CHANGED_REVOKE_REASON,
         );
         this.logger.log('Two-step change ended the other sessions', {
           ...context,
-          sessions: ended.length,
+          sessions: ended,
+          shown,
         });
-        return ended.length > 0 ? 'ended' : 'unchanged';
+        return shown > 0 ? 'ended' : 'unchanged';
       } catch (error) {
         this.logger.error('Could not list the other sessions: ending every session', {
           ...context,
@@ -1338,11 +1340,8 @@ export class AuthService {
   /**
    * Ends every session of the account but the caller's, after
    * re-authentication (as terminateSession; a refusal ends nothing). Returns
-   * how many of the sessions the list showed (listSessions, read just before)
-   * ended: the write also stamps families the list hides (expired, below the
-   * revocation version, before the last invalidation, rotated long ago), and
-   * counting those would say "devices were signed out" when none the user
-   * could see was. 500 INTERNAL_ERROR when the revocation could not be
+   * how many of the sessions the list showed ended (endOtherListedSessions).
+   * 500 INTERNAL_ERROR when the revocation could not be
    * stored: the sessions are refused at once all the same (endOtherFamilies
    * marks them ended), but the answer is never a success while their refresh
    * tokens are unrevoked in the database.
@@ -1355,21 +1354,47 @@ export class AuthService {
     currentPassword: string | undefined,
   ): Promise<number> {
     await this.reauthentication.assert(userId, callerSessionId, currentPassword);
-    const shown = new Set((await this.listSessions(userId)).map(session => session.sessionId));
-    const { familyIds, stored } = await this.tokenService.endOtherFamilies(
+    const { shown, ended, stored } = await this.endOtherListedSessions(
       userId,
       callerSessionId,
       SESSION_TERMINATED_REASON,
     );
     this.logger.log('Other sessions ended from the sessions list', {
       userId,
-      sessions: familyIds.length,
+      sessions: ended,
+      shown,
       stored,
     });
     if (!stored) {
       throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
     }
-    return familyIds.filter(familyId => shown.has(familyId)).length;
+    return shown;
+  }
+
+  /**
+   * Ends every session of the account but `keepSessionId`
+   * (TokenService.endOtherFamilies) and says how many of the ended ones the
+   * devices list showed (listSessions, read just before). The write also
+   * stamps families the list hides (expired, below the revocation version,
+   * before the last invalidation, rotated long ago, or caught between a
+   * rotation and its next token), and counting those would say "devices were
+   * signed out" when none the user could see was. The one rule for every
+   * answer and email that reports the other devices signed out. Throws,
+   * before anything is ended, when the list cannot be read.
+   */
+  private async endOtherListedSessions(
+    userId: string,
+    keepSessionId: string,
+    reason: string,
+  ): Promise<{ shown: number; ended: number; stored: boolean }> {
+    const listed = new Set((await this.listSessions(userId)).map(session => session.sessionId));
+    const { familyIds, stored } = await this.tokenService.endOtherFamilies(
+      userId,
+      keepSessionId,
+      reason,
+    );
+    const shown = familyIds.filter(familyId => listed.has(familyId)).length;
+    return { shown, ended: familyIds.length, stored };
   }
 
   /**

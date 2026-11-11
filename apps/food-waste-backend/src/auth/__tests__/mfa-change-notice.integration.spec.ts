@@ -637,23 +637,51 @@ describe('Two-step change: owner email and other sessions signed out (replica se
       expect(await sessionWorks(current)).toEqual({ access: 200, refresh: 200 });
     });
 
-    it('when the sessions cannot be listed, every session ends, the current one too (fails closed); the answer is 200 and the email goes out', async () => {
-      const account = await anArabicAccount();
-      const current = await signIn(account);
-      const other = await signIn(account);
-      jest.spyOn(refreshTokenModel, 'distinct').mockRejectedValueOnce(new Error('read refused'));
+    it.each<[string, () => void]>([
+      [
+        'the devices list',
+        () => {
+          jest
+            .spyOn(AuthService.prototype, 'listSessions')
+            .mockRejectedValueOnce(new Error('read refused'));
+        },
+      ],
+      [
+        'the sessions the write ended',
+        () => {
+          const distinct = refreshTokenModel.distinct.bind(refreshTokenModel);
+          jest.spyOn(refreshTokenModel, 'distinct').mockImplementation(((
+            field: string,
+            filter: Json,
+          ) => {
+            if (filter['revokedReason'] === MFA_CHANGED_REVOKE_REASON) {
+              throw new Error('read refused');
+            }
+            return distinct(field, filter);
+          }) as never);
+        },
+      ],
+    ])(
+      'when %s cannot be read, every session ends, the current one too (fails closed); the answer is 200 and the email goes out',
+      async (_read, refuse) => {
+        const account = await anArabicAccount();
+        const current = await signIn(account);
+        const other = await signIn(account);
+        refuse();
 
-      const { secret, backupCodes, reply } = await turnOn(current);
+        const { secret, backupCodes, reply } = await turnOn(current);
+        jest.restoreAllMocks();
 
-      expect(reply.status).toBe(200);
-      expect(reply.body['otherSessions']).toBe('all-ended');
-      expect(await sessionWorks(other)).toEqual({ access: 401, refresh: 401 });
-      expect(await sessionWorks(current)).toEqual({ access: 401, refresh: 401 });
-      expectArabicNotice(await theOneEmailTo(account), AR.enabled, {
-        signedOut: true,
-        secrets: [secret, ...backupCodes],
-      });
-    });
+        expect(reply.status).toBe(200);
+        expect(reply.body['otherSessions']).toBe('all-ended');
+        expect(await sessionWorks(other)).toEqual({ access: 401, refresh: 401 });
+        expect(await sessionWorks(current)).toEqual({ access: 401, refresh: 401 });
+        expectArabicNotice(await theOneEmailTo(account), AR.enabled, {
+          signedOut: true,
+          secrets: [secret, ...backupCodes],
+        });
+      },
+    );
 
     it('nothing could be ended: still 200 (two-step did change), unchanged, logged with the correlation id, and the email does not say signed out', async () => {
       const account = await anArabicAccount();
@@ -726,7 +754,59 @@ describe('Two-step change: owner email and other sessions signed out (replica se
       expect(await sessionWorks(current)).toEqual({ access: 200, refresh: 200 });
     });
 
-    it('a session in its rotation grace (its token rotated, the next not yet stored) is ended too', async () => {
+    it('only sessions the devices list hides: they end all the same, but the answer says unchanged and the email does not say signed out', async () => {
+      const account = await anArabicAccount();
+      const current = await signIn(account);
+      const expired = await signIn(account);
+      const belowVersion = await signIn(account);
+      await refreshTokenModel.collection.updateMany(
+        { familyId: expired.familyId },
+        { $set: { expiresAt: new Date(Date.now() - 60_000) } },
+      );
+      await refreshTokenModel.collection.updateMany(
+        { familyId: belowVersion.familyId },
+        { $set: { tokenVersion: -1 } },
+      );
+      const listed = await call('GET', '/auth/sessions', { bearer: current.accessToken });
+      expect(
+        (listed.body['sessions'] as Array<{ sessionId: string }>).map(session => session.sessionId),
+      ).toEqual([current.familyId]);
+
+      const { secret, backupCodes, reply } = await turnOn(current);
+
+      expect(reply.status).toBe(200);
+      expect(reply.body['otherSessions']).toBe('unchanged');
+      for (const hidden of [expired, belowVersion]) {
+        expect(await storedReasons(hidden)).toEqual([MFA_CHANGED_REVOKE_REASON]);
+      }
+      expectArabicNotice(await theOneEmailTo(account), AR.enabled, {
+        signedOut: false,
+        secrets: [secret, ...backupCodes],
+      });
+      expect(await sessionWorks(current)).toEqual({ access: 200, refresh: 200 });
+    });
+
+    it('a listed session next to hidden ones: the answer says ended, and the email says signed out', async () => {
+      const account = await anArabicAccount();
+      const current = await signIn(account);
+      const listed = await signIn(account);
+      const expired = await signIn(account);
+      await refreshTokenModel.collection.updateMany(
+        { familyId: expired.familyId },
+        { $set: { expiresAt: new Date(Date.now() - 60_000) } },
+      );
+
+      const { secret, backupCodes, reply } = await turnOn(current);
+
+      expect(reply.body['otherSessions']).toBe('ended');
+      expect(await sessionWorks(listed)).toEqual({ access: 401, refresh: 401 });
+      expectArabicNotice(await theOneEmailTo(account), AR.enabled, {
+        signedOut: true,
+        secrets: [secret, ...backupCodes],
+      });
+    });
+
+    it('a session caught between a rotation and its next token is ended too; the list does not show it, so the answer says unchanged', async () => {
       const account = await anArabicAccount();
       const current = await signIn(account);
       const rotating = await signIn(account);
@@ -744,7 +824,7 @@ describe('Two-step change: owner email and other sessions signed out (replica se
       const { reply } = await turnOn(current);
 
       expect(reply.status).toBe(200);
-      expect(reply.body['otherSessions']).toBe('ended');
+      expect(reply.body['otherSessions']).toBe('unchanged');
       expect(await storedReasons(rotating)).toEqual([MFA_CHANGED_REVOKE_REASON]);
       expect(await sessionWorks(rotating)).toEqual({ access: 401, refresh: 401 });
     });
