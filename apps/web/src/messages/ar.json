@@ -1259,7 +1259,8 @@
       "gifts": "الهدايا",
       "commission": "العمولة",
       "adminReviews": "التقييمات",
-      "driverMap": "الخريطة المباشرة"
+      "driverMap": "الخريطة المباشرة",
+      "driverReports": "بلاغات السائقين"
     },
     "stats": {
       "activeOffers": "العروض النشطة",
@@ -4291,6 +4292,142 @@
       "loadErrorBody": "لم يتم تحميل خرائط Google. تحقق من صلاحية مفتاح API وتفعيل الفوترة والسماح لهذا النطاق.",
       "authErrorTitle": "رفضت Google مفتاح الخريطة",
       "authErrorBody": "تم تحميل المفتاح لكن تم رفضه. غالبًا لا يتضمن قيد المُحيل (HTTP referrer) هذا النطاق، أو أن الفوترة غير مفعّلة في مشروع Google Cloud. تحقق من الاثنين ثم أعد التحميل."
+    },
+    "reports": {
+      "title": "بلاغات السائقين",
+      "subtitle": "المشاكل التي أبلغ عنها السائقون أثناء التوصيل والتوصيلات الفاشلة، من الأحدث إلى الأقدم. البلاغ لا يغيّر الطلب أبدًا.",
+      "filter": {
+        "status": "الحالة",
+        "kind": "النوع",
+        "all": "الكل"
+      },
+      "reviewStatus": {
+        "OPEN": "مفتوح",
+        "REVIEWED": "تمت المراجعة"
+      },
+      "kind": {
+        "REPORT": "بلاغ",
+        "FAILURE": "توصيل فاشل"
+      },
+      "reason": {
+        "CUSTOMER_UNREACHABLE": "الزبون لا يجيب",
+        "CUSTOMER_NOT_AT_ADDRESS": "الزبون ليس في العنوان",
+        "WRONG_ADDRESS": "عنوان خاطئ",
+        "STORE_CLOSED": "المحل مغلق",
+        "ORDER_NOT_READY": "الطلب غير جاهز",
+        "ITEMS_MISSING": "منتجات ناقصة",
+        "VEHICLE_PROBLEM": "مشكلة في المركبة",
+        "OTHER": "سبب آخر",
+        "CUSTOMER_REFUSED": "رفض الزبون الطلب",
+        "CUSTOMER_UNAVAILABLE": "الزبون غير متاح",
+        "MERCHANT_FAULT": "خطأ من المحل",
+        "DRIVER_FAULT": "خطأ من السائق"
+      },
+      "col": {
+        "order": "الطلب",
+        "driver": "السائق",
+        "store": "المحل",
+        "reason": "السبب",
+        "kind": "النوع",
+        "distance": "المسافة عن الدبوس",
+        "time": "متى"
+      },
+      "unknown": "غير معروف",
+      "noDistance": "لا يوجد دبوس",
+      "emptyTitle": "لا توجد بلاغات",
+      "emptyBody": "تظهر هنا البلاغات التي يرسلها السائقون من التطبيق.",
+      "errorTitle": "تعذر تحميل البلاغات",
+      "errorBody": "يرجى المحاولة مرة أخرى.",
+      "retry": "إعادة المحاولة",
+      "detail": {
+        "back": "كل البلاغات",
+        "title": "بلاغ على الطلب {number}",
+        "errorTitle": "تعذر تحميل هذا البلاغ",
+        "errorBody": "ربما حُذف، أو فشل الاتصال. يرجى المحاولة مرة أخرى.",
+        "badLinkBody": "هذا الرابط لا يؤدي إلى أي بلاغ. افتح البلاغ من القائمة.",
+        "map": {
+          "title": "الخريطة",
+          "legendDriver": "السائق عند البلاغ",
+          "legendCustomer": "دبوس الزبون",
+          "legendStore": "المحل",
+          "legendTrail": "مسار السائق",
+          "noDriverPosition": "لا يوجد موقع للسائق: هذا التوصيل الفاشل جاء من نسخة من التطبيق لا ترسله. يظهر الدبوس والمحل والمسار بدونه.",
+          "noPositionsTitle": "لا شيء لعرضه على الخريطة",
+          "noPositionsBody": "هذا البلاغ ليس فيه موقع للسائق ولا دبوس للحريف ولا موقع للمحل ولا مسار.",
+          "noKeyTitle": "الخريطة غير مهيأة",
+          "noKeyBody": "عيّن NEXT_PUBLIC_GOOGLE_MAPS_KEY ثم أعد النشر لعرض الخريطة. تفاصيل البلاغ أدناه تعمل بدونها."
+        },
+        "report": {
+          "heading": "البلاغ",
+          "reason": "السبب",
+          "note": "ملاحظة السائق",
+          "noNote": "لا توجد ملاحظة",
+          "kind": "النوع",
+          "statusAtReport": "حالة الطلب عند البلاغ",
+          "accuracy": "دقة GPS",
+          "noAccuracy": "لم تُرسل",
+          "distanceToCustomer": "المسافة عن دبوس الزبون",
+          "distanceToStore": "المسافة عن المحل",
+          "noDistance": "غير معروفة",
+          "reportedAt": "وقت البلاغ"
+        },
+        "order": {
+          "heading": "الطلب",
+          "status": "الحالة الحالية",
+          "placed": "تاريخ الطلب",
+          "assigned": "تعيين السائق",
+          "pickedUp": "الاستلام",
+          "delivered": "التوصيل",
+          "cancelled": "الإلغاء",
+          "failure": "فشل التوصيل",
+          "failureReason": "السبب",
+          "failureNotes": "ملاحظات",
+          "noNotes": "لا توجد ملاحظات",
+          "faultParty": "المسؤول",
+          "fault": {
+            "CUSTOMER": "الزبون",
+            "MERCHANT": "المحل",
+            "DRIVER": "السائق"
+          },
+          "recovery": "الطعام",
+          "recoveryValue": {
+            "RECOVERABLE_PENDING": "للاسترجاع، لم يُقرَّر بعد",
+            "RETURNED_TO_MERCHANT": "أُعيد إلى المحل",
+            "UNRECOVERABLE": "ضاع"
+          },
+          "money": "المال عند الاستلام",
+          "payMerchant": "دُفع للمحل",
+          "collectFromCustomer": "يُحصَّل من الزبون",
+          "driverKeeps": "يحتفظ به السائق",
+          "noMoney": "لم يُستلم بعد: تُحدَّد المبالغ عند الاستلام."
+        },
+        "people": {
+          "heading": "الأشخاص",
+          "driver": "السائق",
+          "customer": "الزبون",
+          "call": "اتصل بـ {name}",
+          "noPhone": "لا يوجد رقم",
+          "noName": "الاسم غير متاح"
+        },
+        "store": {
+          "heading": "المحل",
+          "noAddress": "لا يوجد عنوان"
+        },
+        "timeline": {
+          "heading": "بلاغات أخرى على هذا الطلب",
+          "empty": "لا يوجد بلاغ آخر على هذا الطلب."
+        },
+        "review": {
+          "heading": "المراجعة",
+          "note": "ملاحظة المشرف (اختيارية)",
+          "hint": "للفريق. لا يتغيّر الطلب.",
+          "button": "وضع علامة تمت المراجعة",
+          "saved": "تمت المراجعة",
+          "failed": "تعذر حفظ المراجعة. يرجى المحاولة مرة أخرى.",
+          "reviewedOn": "تمت المراجعة {when}",
+          "adminNote": "ملاحظة المشرف"
+        }
+      }
     }
   },
   "audienceSplit": {

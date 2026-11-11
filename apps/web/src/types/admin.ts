@@ -1640,6 +1640,10 @@ export interface CommissionMerchantRow {
   merchantName: string;
   city: string | null;
   commissionDue: number;
+  /** The part of `commissionDue` the open round is collecting now (0: no round open). */
+  commissionCollecting: number;
+  /** `commissionDue - commissionCollecting`: added since, waits for the next round. */
+  commissionWaiting: number;
   gmv: number;
   accrued: number;
   collected: number;
@@ -1751,3 +1755,23 @@ export type SocialPostClaimView = ApiSchemas['SocialPostClaimViewDto'];
 export type SocialPostKindValue = ApiSchemas['SocialPostKind'];
 export type SocialPostStatusValue = ApiSchemas['SocialPostStatus'];
 export type SocialPostRefusalReasonValue = ApiSchemas['SocialPostRefusalReason'];
+
+// ─── Driver reports ──────────────────────────────────────────────────────────
+
+/**
+ * `GET /admin/driver-reports` rows, `GET /admin/driver-reports/:id` and the
+ * review answer. Generated types, so a field the backend renames fails here.
+ */
+export type DriverReportListItem = ApiSchemas['DriverReportListItemDto'];
+export type DriverReportDetail = ApiSchemas['DriverReportDetailDto'];
+export type DriverReport = ApiSchemas['DriverReportDto'];
+export type DriverReportKindValue = ApiSchemas['DriverReportKind'];
+export type DriverReportReviewStatusValue = ApiSchemas['DriverReportReviewStatus'];
+export type DriverTrailPoint = ApiSchemas['DriverTrailPointDto'];
+
+export interface DriverReportQuery {
+  reviewStatus?: DriverReportReviewStatusValue;
+  kind?: DriverReportKindValue;
+  page?: number;
+  limit?: number;
+}

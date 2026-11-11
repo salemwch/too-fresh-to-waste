@@ -64,6 +64,7 @@ const PRESETS: { key: PresetKey; patch: Partial<CommissionQuery> }[] = [
 
 export default function AdminCommissionPage() {
   const t = useTranslations('adminCommission');
+  const tRound = useTranslations('dashboard.payments.settlement');
   const locale = useLocale();
 
   const [page, setPage] = useState(1);
@@ -193,6 +194,21 @@ export default function AdminCommissionPage() {
           </span>
         ),
       },
+      // The two halves of "Owed" while a round runs: what the next orders are
+      // collecting now, and the 19% added since, which waits for the next
+      // round. Same words as the store's own settlement card.
+      {
+        key: 'commissionCollecting',
+        header: tRound('collectingNow'),
+        className: 'text-end',
+        render: row => <RoundAmount value={row.commissionCollecting} locale={locale} />,
+      },
+      {
+        key: 'commissionWaiting',
+        header: tRound('addedSince'),
+        className: 'text-end',
+        render: row => <RoundAmount value={row.commissionWaiting} locale={locale} />,
+      },
       {
         key: 'gmv',
         header: t('col.gmv'),
@@ -241,7 +257,7 @@ export default function AdminCommissionPage() {
         ),
       },
     ],
-    [t, locale],
+    [t, tRound, locale],
   );
 
   // ── Filters ───────────────────────────────────────────────────────────────
@@ -387,5 +403,19 @@ export default function AdminCommissionPage() {
 
       <CommissionLedgerSheet merchant={openLedgerFor} onClose={closeLedger} />
     </div>
+  );
+}
+
+/** A round amount; muted at zero (no round open, or nothing added since). */
+function RoundAmount({ value, locale }: { value: number; locale: string }) {
+  return (
+    <span
+      className={cn(
+        'font-mono tabular-nums',
+        value > 0 ? 'text-foreground' : 'text-muted-foreground',
+      )}
+    >
+      {formatMoney(locale, value)}
+    </span>
   );
 }

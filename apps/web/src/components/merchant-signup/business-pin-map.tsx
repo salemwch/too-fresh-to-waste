@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GoogleMap, MarkerF, useJsApiLoader } from '@react-google-maps/api';
 
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMapsAuthFailure } from '@/hooks/use-maps-auth-failure';
 import { GOOGLE_MAPS_API_KEY, TUNIS_CENTRE } from '@/lib/google-maps';
 
 import type { LatLng } from './manual-business';
@@ -23,13 +24,6 @@ const MAP_OPTIONS = {
   fullscreenControl: false,
   clickableIcons: false,
 } as const;
-
-declare global {
-  interface Window {
-    // Declared as in `driver-fleet-map`: the Maps API calls it when the key is refused.
-    gm_authFailure?: (() => void) | undefined;
-  }
-}
 
 const pointOf = (event: google.maps.MapMouseEvent): LatLng | null =>
   event.latLng ? { lat: event.latLng.lat(), lng: event.latLng.lng() } : null;
@@ -57,7 +51,7 @@ export function BusinessPinMap({ pin, onPin, onUnavailable, label }: BusinessPin
     googleMapsApiKey: GOOGLE_MAPS_API_KEY,
     libraries: MAP_LIBRARIES,
   });
-  const [authFailed, setAuthFailed] = useState(false);
+  const authFailed = useMapsAuthFailure();
   const mapRef = useRef<google.maps.Map | null>(null);
   /** The pin as of the last render, read when the map loads. */
   const pinRef = useRef(pin);
@@ -67,18 +61,6 @@ export function BusinessPinMap({ pin, onPin, onUnavailable, label }: BusinessPin
   /** Where the map opens: the pin when there is one, else Tunis. Never re-read after. */
   const [initialCentre] = useState<LatLng>(() => pin ?? TUNIS_CENTRE);
   const [initialZoom] = useState(() => (pin ? STREET_ZOOM : CITY_ZOOM));
-
-  useEffect(() => {
-    // Chained and restored, as the fleet map does: the global is page-wide.
-    const previous = window.gm_authFailure;
-    window.gm_authFailure = () => {
-      setAuthFailed(true);
-      previous?.();
-    };
-    return () => {
-      window.gm_authFailure = previous;
-    };
-  }, []);
 
   const unavailable = authFailed || loadError !== undefined;
   useEffect(() => {

@@ -15,6 +15,7 @@ import {
   HeartHandshake,
   Truck,
   Map,
+  Flag,
   Vote,
   Star,
   Wallet,
@@ -238,6 +239,12 @@ export const adminNavGroups: NavGroup[] = [
         titleKey: 'driverMap',
         href: '/admin/drivers/map',
         icon: Map,
+        roles: [UserRole.ADMIN],
+      },
+      {
+        titleKey: 'driverReports',
+        href: '/admin/drivers/reports',
+        icon: Flag,
         roles: [UserRole.ADMIN],
       },
       {

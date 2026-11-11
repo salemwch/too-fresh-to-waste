@@ -1,11 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { GoogleMap, useJsApiLoader, MarkerF, PolylineF, InfoWindowF } from '@react-google-maps/api';
 import { MapPinOff, TriangleAlert } from 'lucide-react';
 import { Skeleton } from '@foodwaste/ui';
-import { GOOGLE_MAPS_API_KEY as MAPS_API_KEY, TUNIS_CENTRE } from '@/lib/google-maps';
+import { useMapsAuthFailure } from '@/hooks/use-maps-auth-failure';
+import {
+  ADMIN_MAP_LOADER_ID,
+  GOOGLE_MAPS_API_KEY as MAPS_API_KEY,
+  MAP_LIBRARIES,
+  TUNIS_CENTRE,
+} from '@/lib/google-maps';
 import type { DriverActivity, LiveDriver } from '@/types/admin';
 
 /**
@@ -14,13 +20,6 @@ import type { DriverActivity, LiveDriver } from '@/types/admin';
  */
 const DEFAULT_CENTRE = TUNIS_CENTRE;
 const DEFAULT_ZOOM = 12;
-
-/**
- * Hoisted out of the component because `useJsApiLoader` treats this array as
- * part of the loader identity. A fresh array literal each render makes it
- * believe the configuration changed and re-run the loader.
- */
-const MAP_LIBRARIES: 'places'[] = [];
 
 /**
  * Marker fill per activity.
@@ -38,34 +37,6 @@ const ACTIVITY_COLOR: Record<DriverActivity, string> = {
 };
 
 const MAP_CONTAINER_STYLE = { width: '100%', height: '100%' } as const;
-
-/**
- * Google's hook for "your key was refused".
- *
- * `loadError` from `useJsApiLoader` only fires when the *script tag* fails -
- * network down, bad URL. A key that loads but is then refused is a different
- * path entirely: the script runs, and the Maps API paints its own grey "This
- * page can't load Google Maps correctly" panel over the map with a console
- * message. Our error branch never runs, so the admin sees a broken-looking box
- * and no explanation.
- *
- * That is the likely failure here, not a network one: it is what an HTTP
- * referrer restriction that does not include the current origin produces, and
- * also what a disabled billing account produces. Both are configuration, both
- * are fixable, and neither is discoverable from a grey rectangle.
- *
- * `gm_authFailure` is the documented global the Maps API calls in exactly
- * those cases.
- * https://developers.google.com/maps/documentation/javascript/events#auth-errors
- */
-declare global {
-  interface Window {
-    // `| undefined` explicitly: under `exactOptionalPropertyTypes` an optional
-    // property may not be *assigned* undefined, and the cleanup below restores
-    // exactly that when there was no previous handler.
-    gm_authFailure?: (() => void) | undefined;
-  }
-}
 
 interface DriverFleetMapProps {
   drivers: readonly LiveDriver[];
@@ -85,27 +56,14 @@ export function DriverFleetMap({ drivers, isLoading, selectedId, onSelect }: Dri
   const t = useTranslations('adminDrivers.map');
 
   const { isLoaded, loadError } = useJsApiLoader({
-    id: 'tftw-admin-fleet-map',
+    id: ADMIN_MAP_LOADER_ID,
     googleMapsApiKey: MAPS_API_KEY,
     libraries: MAP_LIBRARIES,
   });
 
-  const [authFailed, setAuthFailed] = useState(false);
-
-  useEffect(() => {
-    // Chains rather than overwrites: the global is shared page-wide, and
-    // clobbering someone else's handler would silently disable their error
-    // reporting. Restored on unmount for the same reason.
-    const previous = window.gm_authFailure;
-    window.gm_authFailure = () => {
-      setAuthFailed(true);
-      previous?.();
-    };
-
-    return () => {
-      window.gm_authFailure = previous;
-    };
-  }, []);
+  // A key that loads but is refused: Google paints its own grey panel and
+  // `loadError` never fires (see the hook).
+  const authFailed = useMapsAuthFailure();
 
   const placed = useMemo(() => withPosition(drivers), [drivers]);
   const selected = useMemo(
@@ -326,7 +284,7 @@ function MapLegend() {
   );
 }
 
-function EmptyMapState({
+export function EmptyMapState({
   icon: Icon,
   title,
   body,

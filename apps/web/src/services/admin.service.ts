@@ -3,6 +3,10 @@ import type { BackendEnvelope } from '@/types/dashboard';
 import type {
   DriverCashQuery,
   DriverCashReconciliation,
+  DriverReport,
+  DriverReportDetail,
+  DriverReportListItem,
+  DriverReportQuery,
   CommissionLedgerRow,
   CommissionMerchantRow,
   CommissionQuery,
@@ -746,6 +750,30 @@ export const adminService = {
     );
   },
 
+  // ── Driver reports ─────────────────────────────────────────────────────────
+
+  /** GET /admin/driver-reports - reports and failed deliveries, newest first; `meta` paginates. */
+  getDriverReports(params: DriverReportQuery = {}) {
+    return apiClient.get<BackendEnvelope<DriverReportListItem[]>>(`${ADMIN}/driver-reports`, {
+      params,
+    });
+  },
+
+  /** GET /admin/driver-reports/:id - the report with its order, people, store, pin and trail. */
+  getDriverReport(reportId: string) {
+    return apiClient.get<BackendEnvelope<DriverReportDetail>>(
+      `${ADMIN}/driver-reports/${reportId}`,
+    );
+  },
+
+  /** PATCH /admin/driver-reports/:id - mark reviewed, with an optional note. */
+  reviewDriverReport(reportId: string, adminNote?: string) {
+    return apiClient.patch<BackendEnvelope<DriverReport>>(`${ADMIN}/driver-reports/${reportId}`, {
+      reviewStatus: 'REVIEWED',
+      ...(adminNote ? { adminNote } : {}),
+    });
+  },
+
   // ── Team Management ─────────────────────────────────────────────────────────
 
   getTeamMembers(params: TeamSearchParams = {}) {
@@ -1064,6 +1092,8 @@ export const adminService = {
         rows: CommissionLedgerRow[];
         establishmentName: string;
         commissionDue: number;
+        commissionCollecting: number;
+        commissionWaiting: number;
       }>
     >(`${ADMIN}/commission/merchants/${establishmentId}/ledger`, { params: { page, limit } });
   },
