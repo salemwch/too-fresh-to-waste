@@ -16,6 +16,7 @@ import {
   Param,
   BadRequestException,
   InternalServerErrorException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -37,6 +38,7 @@ import { UsersService } from 'src/users/user.service';
 import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { CookieSecurityUtil } from '../common/utils/cookie-security.util';
 
 import { supportedLocaleFromHeader } from '../common/i18n/request-locale';
@@ -55,7 +57,25 @@ import { type AccessTokenClaims, readAccessTokenClaims } from './strategies/acce
 import { GoogleAuthDto } from './DTO/google-auth.dto';
 import { GoogleNonceResponseDto, GoogleSignInResponseDto } from './DTO/google-auth-response.dto';
 import { GoogleMerchantSignupDto } from './DTO/google-merchant-signup.dto';
+import {
+  MfaBackupCodesResponseDto,
+  MfaCodeDto,
+  MfaConfirmSetupDto,
+  MfaDisabledResponseDto,
+  MfaEnabledResponseDto,
+  MfaSetupDto,
+  MfaSetupResponseDto,
+  MfaStatusResponseDto,
+} from './DTO/mfa-settings.dto';
 import { MfaVerifyDto, MfaVerifyResponseDto } from './DTO/mfa-verify.dto';
+import { ReauthenticationDto } from './DTO/reauthentication.dto';
+import { AccountDeletedResponseDto, DeleteAccountDto } from './DTO/account-deletion.dto';
+import {
+  ActiveSessionsResponseDto,
+  AllSessionsEndedResponseDto,
+  OtherSessionsEndedResponseDto,
+  SessionTerminatedResponseDto,
+} from './DTO/sessions-response.dto';
 import { CsrfService } from './services/csrf.service';
 import { deviceInfoFrom } from './utils/device-info';
 import { GoogleAuthService, type GoogleSignInResult } from './services/google-auth.service';
@@ -71,6 +91,22 @@ import { COOKIE_NAMES } from '../common/utils/cookie-security.util';
 
 import { appError, toHttpException } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
+
+/**
+ * The routes that sign devices out or close the account: 5 per 10 minutes,
+ * as two-step setup, counted per account (UserThrottlerGuard), so people
+ * behind one address do not share a budget.
+ */
+const SESSION_ROUTE_THROTTLE = { default: { limit: 5, ttl: 600000 } } as const;
+
+/** Re-authentication as every such route documents it (ReauthenticationService). */
+const REAUTHENTICATION_RULE =
+  'Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing.';
+
+/** The limits every such route answers with. */
+const SESSION_ROUTE_LIMITS =
+  '429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).';
+
 /**
  * AUTHENTICATION CONTROLLER
  *
@@ -107,6 +143,12 @@ export class AuthController {
         error: this.getErrorMessage(error),
       });
     });
+  }
+
+  /** The request's correlation id (CorrelationIdMiddleware), for logs written after it. */
+  private correlationIdOf(req: ExpressRequest): string | undefined {
+    const id = (req as ExpressRequest & { correlationId?: unknown }).correlationId;
+    return typeof id === 'string' && id.length > 0 ? id : undefined;
   }
 
   constructor(
@@ -842,29 +884,68 @@ export class AuthController {
   }
 
   @Post('logout-all')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign every device out, this one too',
+    description: `Ends every session of the account at once (refresh and access tokens) and clears this browser's cookies. ${REAUTHENTICATION_RULE} ${SESSION_ROUTE_LIMITS}`,
+  })
+  @ApiOkResponse({ type: AllSessionsEndedResponseDto })
   async logoutAll(
     @Request() req: AuthenticatedRequest,
+    @Body() body: ReauthenticationDto,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<{ success: boolean; message: string }> {
     const userId = req.user.userId;
 
     this.logger.log('Logout from all devices initiated', { userId });
 
+    // Re-authentication first: a refusal ends nothing and clears no cookie.
     // Ending every token is what logs the other devices out, so it must succeed
     // or the request fails: answering "logged out" after a failed revocation
     // would leave the user believing a stolen session was gone.
-    await this.authService.logoutAllDevices(userId);
+    await this.authService.endAllSessionsOf(
+      userId,
+      this.callerSessionId(req),
+      body.currentPassword,
+    );
 
     this.clearCookiesSafely(res);
 
     return { success: true, message: 'Logged out from all devices' };
   }
 
+  /**
+   * The session (refresh-token family) the caller's access token names, which
+   * the session routes need: it is "this device" in the list, the session a
+   * sign-out of the device in hand ends (cookies cleared, no re-authentication)
+   * and the one whose sign-in time re-authenticates an account without a
+   * password. A token without `sid` (issued before sessions were named; every
+   * token issued since carries it, and they live 15 minutes) cannot say which
+   * session it is: 401 SESSION_EXPIRED, which both apps answer with a refresh,
+   * whose new token names the session, and a retry (E1, decision 2026-11-11).
+   */
+  private callerSessionId(req: AuthenticatedRequest): string {
+    const { sessionId } = req.user;
+    if (sessionId === undefined || sessionId === '') {
+      throw new UnauthorizedException(appError('SESSION_EXPIRED'));
+    }
+    return sessionId;
+  }
+
   @Get('sessions')
   @UseGuards(JwtAuthGuard)
-  async getActiveSessions(@Request() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary: "The account's signed-in devices",
+    description:
+      '401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).',
+  })
+  @ApiOkResponse({ type: ActiveSessionsResponseDto })
+  async getActiveSessions(
+    @Request() req: AuthenticatedRequest,
+  ): Promise<ActiveSessionsResponseDto> {
+    const callerSessionId = this.callerSessionId(req);
     // The signed-in devices are the live refresh-token families: what actually
     // keeps a device signed in, and what terminate-session ends. This list used
     // to read the Redis device records of SessionManagementService (removed
@@ -878,28 +959,40 @@ export class AuthController {
       sessions: sessions.map(session => ({
         sessionId: session.sessionId,
         deviceInfo: session.deviceInfo,
-        createdAt: session.startedAt,
-        lastActivityAt: session.lastActivityAt,
-        expiresAt: session.expiresAt,
-        isCurrentSession: session.sessionId === req.user.sessionId,
+        // The same strings JSON gives a Date, typed as the contract documents them.
+        createdAt: session.startedAt.toISOString(),
+        lastActivityAt: session.lastActivityAt.toISOString(),
+        expiresAt: session.expiresAt.toISOString(),
+        isCurrentSession: session.sessionId === callerSessionId,
       })),
     };
   }
 
   @Post('terminate-session/:sessionId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign one device out',
+    description: `Ends that session at once (refresh and access tokens). 403 SESSION_NOT_FOUND when it is not a live session of this account (already ended, unknown, or another account). Another device needs re-authentication first. ${REAUTHENTICATION_RULE} The session of this request needs none, and ending it also clears its cookies. ${SESSION_ROUTE_LIMITS}`,
+  })
+  @ApiOkResponse({ type: SessionTerminatedResponseDto })
   async terminateSession(
     // nosemgrep: wfa-route-id-must-be-validated -- a refresh-token family id (uuid v4), not an ObjectId
     @Param('sessionId') sessionId: string,
     @Request() req: AuthenticatedRequest,
+    @Body() body: ReauthenticationDto,
     @Response({ passthrough: true }) res: ExpressResponse,
   ) {
-    const outcome = await this.authService.terminateSession(req.user.userId, sessionId);
+    const callerSessionId = this.callerSessionId(req);
+    const outcome = await this.authService.terminateSession(req.user.userId, sessionId, {
+      sessionId: callerSessionId,
+      currentPassword: body.currentPassword,
+    });
     if (outcome === 'not-found') {
       throw new ForbiddenException(appError('SESSION_NOT_FOUND'));
     }
-    if (sessionId === req.user.sessionId) {
+    if (sessionId === callerSessionId) {
       // Ending the session this request came from is a sign-out: drop the
       // browser's cookies too, rather than leave it holding dead tokens. Even
       // when the write failed: its access token is already refused.
@@ -917,6 +1010,27 @@ export class AuthController {
     };
   }
 
+  @Post('sessions/end-others')
+  @UseGuards(JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign every other device out',
+    description: `Ends every session of the account but this one, at once (refresh and access tokens, sessions inside a refresh too); endedCount counts those the session list showed. ${REAUTHENTICATION_RULE} 500 INTERNAL_ERROR when the revocation could not be stored. Signing this device out too is POST /auth/logout-all. ${SESSION_ROUTE_LIMITS}`,
+  })
+  @ApiOkResponse({ type: OtherSessionsEndedResponseDto })
+  async endOtherSessions(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: ReauthenticationDto,
+  ): Promise<OtherSessionsEndedResponseDto> {
+    const endedCount = await this.authService.endOtherSessionsOf(
+      req.user.userId,
+      this.callerSessionId(req),
+      body.currentPassword,
+    );
+    return { endedCount };
+  }
+
   @Get('me')
   @UseGuards(AppVersionGuard, JwtAuthGuard)
   async getProfile(@Request() req: AuthenticatedRequest) {
@@ -930,51 +1044,48 @@ export class AuthController {
   /**
    * SELF-DELETE ACCOUNT
    *
-   * Allows authenticated users to soft-delete their own account.
+   * Allows authenticated users to soft-delete their own account, after
+   * re-authentication (T8: a stolen session must not be able to close it).
    * - Closes the account; an admin can restore it for 30 days, then the daily
    *   task anonymises it (the row is never removed: orders and payments point at it)
    * - Destroys all active sessions
    * - Clears auth cookies
+   * A refused re-authentication closes nothing and clears no cookie.
    *
    * @security Requires valid JWT. User can only delete their own account.
    */
   @Delete('me')
-  @UseGuards(AppVersionGuard, JwtAuthGuard)
+  @UseGuards(AppVersionGuard, JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Delete own account (self-service)',
-    description:
-      "Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies.",
+    description: `Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies. ${REAUTHENTICATION_RULE} 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account.`,
   })
-  @ApiOkResponse({
-    description: 'Account deleted successfully',
-    schema: {
-      example: {
-        status: 200,
-        message: 'Account deleted successfully',
-        data: { success: true },
-        timestamp: '2026-10-25T10:00:00.000Z',
-      },
-    },
-  })
+  @ApiOkResponse({ type: AccountDeletedResponseDto })
   @ApiUnauthorizedResponse({ description: 'Invalid or missing JWT token' })
   async deleteAccount(
-    @Request() req: ExpressRequest,
-    @Body() body: { reason?: string },
+    @Request() req: AuthenticatedRequest,
+    @Body() body: DeleteAccountDto,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<{ success: boolean; message: string }> {
-    const userId = (req.user as { userId: string }).userId;
-    const reason = body?.reason ?? 'User requested account deletion';
+    const { userId } = req.user;
+    const reason = body.reason ?? 'User requested account deletion';
     const ipAddress = req.ip ?? req.socket?.remoteAddress ?? 'unknown';
     const userAgent = req.get('User-Agent') ?? 'unknown';
 
-    this.logger.log('Account self-deletion initiated', { userId, reason });
+    this.logger.log('Account self-deletion initiated', { userId });
 
     try {
-      // 1. Soft-delete user (sets status=DELETED, appends audit log). Its
-      // revocation-version bump ends every session: no access or refresh
-      // token issued before it is accepted again.
-      await this.usersService.softDelete(userId, reason, { ipAddress, userAgent });
+      // 1. Re-authenticate, then soft-delete the user (sets status=DELETED,
+      // appends audit log). Its revocation-version bump ends every session:
+      // no access or refresh token issued before it is accepted again.
+      await this.authService.closeOwnAccount(
+        userId,
+        { sessionId: req.user.sessionId, currentPassword: body.currentPassword },
+        reason,
+        { ipAddress, userAgent },
+      );
 
       // 2. Clear auth cookies
       this.clearAuthCookies(res);
@@ -983,15 +1094,15 @@ export class AuthController {
 
       return { success: true, message: 'Account deleted successfully' };
     } catch (error) {
+      if (error instanceof HttpException) {
+        this.logger.warn('Account self-deletion refused', { userId, status: error.getStatus() });
+        throw error;
+      }
+
       this.logger.error('Account self-deletion failed', {
         userId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
       throw new InternalServerErrorException(appError('ACCOUNT_DELETE_FAILED'));
     }
   }
@@ -1100,36 +1211,58 @@ export class AuthController {
     };
   }
 
-  // MFA Endpoints
-  @Post('mfa/setup')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async setupMfa(@Request() req: AuthenticatedRequest) {
-    const setup = await this.mfaService.setupTotp(req.user.userId);
+  // ─── Two-step verification ──────────────────────────────────────────────────
+  // Every code a user types goes through MfaChallengeService (verify,
+  // verifyAccountCode, confirmSetup): the per-account limit (429
+  // MFA_TEMPORARILY_LOCKED), the code, the used-code mark, then the action; a
+  // backup code is spent only when the action goes through. Redis down: 503.
+  // The secret, codes and QR are never logged.
 
-    return {
-      success: true,
-      message: 'MFA setup initiated. Please verify with the generated code.',
-      qrCode: setup.qrCode,
-      backupCodes: setup.backupCodes,
-      manualEntryKey: setup.manualEntryKey,
-    };
+  @Post('mfa/setup')
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600000 } }) // 5 per 10 minutes
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Start turning two-step verification on',
+    description:
+      'Re-authentication first: an account with a password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google, Facebook, Apple) needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED: sign out and in again). 409 MFA_ALREADY_ENABLED when it is on. Stores a pending secret for ten minutes (a second setup replaces it); nothing is on until POST /auth/mfa/verify-setup.',
+  })
+  @ApiOkResponse({ type: MfaSetupResponseDto })
+  async setupMfa(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaSetupDto,
+  ): Promise<MfaSetupResponseDto> {
+    const setup = await this.mfaService.startSetup(
+      req.user.userId,
+      req.user.sessionId,
+      body.currentPassword,
+    );
+    return setup;
   }
 
   @Post('mfa/verify-setup')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 600000 } }) // 10 per 10 minutes
   @HttpCode(HttpStatus.OK)
-  async verifyMfaSetup(@Request() req: AuthenticatedRequest, @Body() body: { token: string }) {
-    const isValid = await this.mfaService.verifyTotpSetup(req.user.userId, body.token);
-
-    if (!isValid) {
-      throw new BadRequestException(appError('VERIFICATION_CODE_INVALID'));
-    }
-
-    return {
-      success: true,
-      message: 'MFA has been successfully enabled for your account',
-    };
+  @ApiOperation({
+    summary: 'Confirm the setup with a first code: two-step verification is on',
+    description:
+      'Returns the ten backup codes, once. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened (all-ended: an access token naming no session, or the sessions could not be listed, so this one was signed out too). 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.',
+  })
+  @ApiOkResponse({ type: MfaEnabledResponseDto })
+  async verifyMfaSetup(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaConfirmSetupDto,
+  ): Promise<MfaEnabledResponseDto> {
+    const userId = req.user.userId;
+    const backupCodes = await this.mfaChallenges.confirmSetup(userId, body.code);
+    const otherSessions = await this.authService.afterMfaChange(
+      userId,
+      'enabled',
+      req.user.sessionId,
+      this.correlationIdOf(req),
+    );
+    return { backupCodes, otherSessions };
   }
 
   @Post('mfa/verify')
@@ -1140,7 +1273,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Complete a sign-in with the two-step code',
     description:
-      'Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.',
+      'Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does, for as long as the password step asked (rememberMe). 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code. 429 MFA_TEMPORARILY_LOCKED: ten wrong codes on this account in 15 minutes; every code is refused until they end.',
   })
   @ApiOkResponse({ type: MfaVerifyResponseDto })
   async verifyMfa(
@@ -1148,73 +1281,99 @@ export class AuthController {
     @Request() req: ExpressRequest,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<LoginResponse> {
-    const userId = await this.mfaChallenges.verify(body.mfaToken, body.code);
-
     const requestInfo = {
       ipAddress: req.ip ?? req.socket?.remoteAddress ?? 'unknown',
       userAgent: req.get('User-Agent') ?? 'unknown',
     };
 
-    const loginResponse = await this.authService.completeMfaLogin(userId, requestInfo);
+    // The session is issued inside the code step: when it is refused (the
+    // account was locked meanwhile), the backup code that proved it is kept.
+    const { userId, rememberMe, loginResponse, tokens } = await this.mfaChallenges.verify(
+      body.mfaToken,
+      body.code,
+      async outcome => {
+        const completed = await this.authService.completeMfaLogin(
+          outcome.userId,
+          requestInfo,
+          outcome.rememberMe,
+        );
+        if (!completed.tokens) {
+          throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+        }
+        return { ...outcome, loginResponse: completed, tokens: completed.tokens };
+      },
+    );
 
-    if (!loginResponse.tokens) {
-      throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
-    }
-
-    this.setAuthCookies(res, loginResponse.tokens);
+    this.setAuthCookies(res, tokens, rememberMe);
     this.rememberLanguage(userId, req);
-    const session = await this.describeNewSession(loginResponse.tokens.refreshToken, requestInfo);
+    const session = await this.describeNewSession(tokens.refreshToken, requestInfo);
 
     return { ...loginResponse, ...session };
   }
 
   @Post('mfa/disable')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600000 } }) // 5 per 10 minutes
   @HttpCode(HttpStatus.OK)
-  async disableMfa(@Request() req: AuthenticatedRequest, @Body() body: { token: string }) {
-    await this.mfaService.disableMfa(req.user.userId, body.token);
-
-    return {
-      success: true,
-      message: 'MFA has been disabled for your account',
-    };
+  @ApiOperation({
+    summary: 'Turn two-step verification off',
+    description:
+      'Needs a code from the app or a backup code. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened, as for verify-setup. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
+  })
+  @ApiOkResponse({ type: MfaDisabledResponseDto })
+  async disableMfa(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaCodeDto,
+  ): Promise<MfaDisabledResponseDto> {
+    const userId = req.user.userId;
+    const status = await this.mfaChallenges.verifyAccountCode(userId, body.code, async () => {
+      const disabled = await this.mfaService.disable(userId);
+      return disabled;
+    });
+    const otherSessions = await this.authService.afterMfaChange(
+      userId,
+      'disabled',
+      req.user.sessionId,
+      this.correlationIdOf(req),
+    );
+    return { ...status, otherSessions };
   }
 
   @Get('mfa/status')
   @UseGuards(JwtAuthGuard)
-  async getMfaStatus(@Request() req: AuthenticatedRequest) {
-    const status = await this.mfaService.getMfaStatus(req.user.userId);
-
-    return {
-      success: true,
-      mfa: status,
-    };
+  @ApiOperation({ summary: 'Whether two-step verification is on, and backup codes left' })
+  @ApiOkResponse({ type: MfaStatusResponseDto })
+  async getMfaStatus(@Request() req: AuthenticatedRequest): Promise<MfaStatusResponseDto> {
+    const status = await this.mfaService.getStatus(req.user.userId);
+    return status;
   }
 
   @Post('mfa/backup-codes/regenerate')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600000 } }) // 5 per 10 minutes
   @HttpCode(HttpStatus.OK)
-  async regenerateBackupCodes(@Request() req: AuthenticatedRequest) {
-    const backupCodes = await this.mfaService.regenerateBackupCodes(req.user.userId);
-
-    return {
-      success: true,
-      message: 'New backup codes generated. Please store them securely.',
-      backupCodes,
-    };
-  }
-
-  @Post('mfa/emergency-tokens')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async generateEmergencyTokens(@Request() req: AuthenticatedRequest) {
-    const emergencyTokens = await this.mfaService.generateEmergencyTokens(req.user.userId);
-
-    return {
-      success: true,
-      message: 'Emergency tokens generated. Use these only in case of emergency.',
-      emergencyTokens,
-    };
+  @ApiOperation({
+    summary: 'Replace the backup codes',
+    description:
+      'Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. The owner is emailed; no session is signed out. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
+  })
+  @ApiOkResponse({ type: MfaBackupCodesResponseDto })
+  async regenerateBackupCodes(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: MfaCodeDto,
+  ): Promise<MfaBackupCodesResponseDto> {
+    const userId = req.user.userId;
+    const backupCodes = await this.mfaChallenges.verifyAccountCode(userId, body.code, async () => {
+      const codes = await this.mfaService.regenerateBackupCodes(userId);
+      return codes;
+    });
+    await this.authService.afterMfaChange(
+      userId,
+      'backup-codes',
+      req.user.sessionId,
+      this.correlationIdOf(req),
+    );
+    return { backupCodes };
   }
 
   /**

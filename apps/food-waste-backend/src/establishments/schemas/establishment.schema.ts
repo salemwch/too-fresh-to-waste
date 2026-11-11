@@ -1,4 +1,10 @@
-import { EstablishmentType, EstablishmentStatus } from '@foodwaste/shared';
+import {
+  DEFAULT_ESTABLISHMENT_LOCATION_SOURCE,
+  EstablishmentType,
+  EstablishmentStatus,
+  ESTABLISHMENT_LOCATION_SOURCES,
+  type EstablishmentLocationSource,
+} from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
 import { isEmail, ValidateNested } from 'class-validator';
@@ -163,6 +169,20 @@ export class Establishment {
 
   @Prop()
   googlePlaceId?: string;
+
+  /**
+   * Where the location came from: `google_places` (it has a googlePlaceId) or
+   * `manual` (entered by hand at sign-up, no place id; the admin review shows
+   * "Added by hand"). No migration: the default hydrates stored documents on
+   * read; an aggregate reads them raw, so its readers default it too
+   * (EstablishmentMapper).
+   */
+  @Prop({
+    type: String,
+    enum: [...ESTABLISHMENT_LOCATION_SOURCES],
+    default: DEFAULT_ESTABLISHMENT_LOCATION_SOURCE,
+  })
+  locationSource!: EstablishmentLocationSource;
 
   @Prop()
   website?: string;

@@ -4,16 +4,20 @@ import type { Connection, mongo } from 'mongoose';
 
 import { planIndexes, type DeclaredIndex, type LiveIndex } from './index-plan';
 import type { Migration } from './migrations/migration';
+import type { ReleaseStep } from './release-steps/release-step';
 import type { RegisteredModel } from './schema-registry';
 
 export const MIGRATIONS_COLLECTION = 'schema_migrations';
 export const LOCK_COLLECTION = 'schema_migrations_lock';
 const LOCK_ID = 'release';
+const DEFAULT_LOCK_TTL_MS = 30 * 60_000;
 
 export interface RunOptions {
   connection: Connection;
   models: readonly Pick<RegisteredModel, 'collectionName' | 'schema'>[];
   migrations: readonly Migration[];
+  /** Run on every release after the migrations, never recorded (release-steps/index.ts). */
+  releaseSteps: readonly ReleaseStep[];
   /** Above this many documents, a missing index is blocked, not built. */
   maxDocsToBuild: number;
   allowLargeIndexBuilds: boolean;
@@ -29,6 +33,8 @@ export interface RunResult {
   ok: boolean;
   /** Applied in this run, or pending in a dry run. */
   migrations: string[];
+  /** Release steps run (in a dry run, run read-only). */
+  releaseSteps: string[];
   indexesCreated: string[];
   indexesBlocked: string[];
   indexesMismatched: string[];
@@ -70,7 +76,7 @@ async function acquireLock(db: mongo.Db, owner: string, options: RunOptions): Pr
         {
           $set: {
             owner,
-            lockedUntil: new Date(now.getTime() + (options.lockTtlMs ?? 30 * 60_000)),
+            lockedUntil: new Date(now.getTime() + (options.lockTtlMs ?? DEFAULT_LOCK_TTL_MS)),
           },
         },
         { upsert: true },
@@ -87,6 +93,46 @@ async function acquireLock(db: mongo.Db, owner: string, options: RunOptions): Pr
     options.log('Another instance is migrating; waiting for it to finish.');
     await sleep(options.lockPollMs ?? 2_000);
   }
+}
+
+interface LockKeeper {
+  stop(): void;
+  /** The lock was found in another owner's hands (or gone) by a renewal. */
+  readonly lost: boolean;
+}
+
+/**
+ * Keeps the lock while the release runs: every third of its TTL, pushes
+ * `lockedUntil` one TTL ahead, only while this owner still holds it. So a
+ * release step that runs past one TTL (every deploy scans `users`) is not
+ * joined by a second instance that takes the "expired" lock. A renewal that
+ * fails on the network is retried at the next tick; one that finds another
+ * owner marks the lock lost, and the release fails.
+ */
+function keepLock(db: mongo.Db, owner: string, ttlMs: number): LockKeeper {
+  let lost = false;
+  const timer = setInterval(
+    () => {
+      db.collection<LockDoc>(LOCK_COLLECTION)
+        .updateOne({ _id: LOCK_ID, owner }, { $set: { lockedUntil: new Date(Date.now() + ttlMs) } })
+        .then(
+          result => {
+            if (result.matchedCount === 0) {
+              lost = true;
+            }
+          },
+          () => undefined,
+        );
+    },
+    Math.max(1, Math.floor(ttlMs / 3)),
+  );
+  timer.unref();
+  return {
+    stop: () => clearInterval(timer),
+    get lost() {
+      return lost;
+    },
+  };
 }
 
 async function releaseLock(db: mongo.Db, owner: string): Promise<void> {
@@ -148,6 +194,34 @@ async function runPendingMigrations(
   return true;
 }
 
+/**
+ * Every release step, in order, on every release (a dry run passes `dryRun`
+ * and the step writes nothing). A step that throws fails the release and
+ * stops the steps and indexes after it.
+ */
+async function runReleaseSteps(
+  db: mongo.Db,
+  options: RunOptions,
+  result: RunResult,
+): Promise<boolean> {
+  for (const step of options.releaseSteps) {
+    options.log(`Release step ${step.name}: ${step.description}`);
+    try {
+      await step.run({
+        db,
+        connection: options.connection,
+        dryRun: options.dryRun,
+        log: line => options.log(`  ${step.name}: ${line}`),
+      });
+    } catch (err) {
+      result.errors.push(`Release step ${step.name} failed: ${message(err)}`);
+      return false;
+    }
+    result.releaseSteps.push(step.name);
+  }
+  return true;
+}
+
 async function syncIndexes(db: mongo.Db, options: RunOptions, result: RunResult): Promise<void> {
   const limit = options.allowLargeIndexBuilds ? Number.POSITIVE_INFINITY : options.maxDocsToBuild;
 
@@ -191,7 +265,8 @@ async function syncIndexes(db: mongo.Db, options: RunOptions, result: RunResult)
 }
 
 /**
- * The release step: pending data migrations in order, then every missing
+ * The release step: pending data migrations in order, then every release
+ * step (each release, never recorded), then every missing
  * schema index that is safe to build now. `ok` is false when anything failed
  * or an index was too large to build automatically; the caller must then not
  * start the new version.
@@ -200,6 +275,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
   const result: RunResult = {
     ok: false,
     migrations: [],
+    releaseSteps: [],
     indexesCreated: [],
     indexesBlocked: [],
     indexesMismatched: [],
@@ -217,15 +293,27 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     return result;
   }
 
+  const keeper = options.dryRun
+    ? null
+    : keepLock(db, owner, options.lockTtlMs ?? DEFAULT_LOCK_TTL_MS);
   try {
     // Data first: a unique index can only be built once its duplicates are gone.
-    if (await runPendingMigrations(db, options, result)) {
+    if (
+      (await runPendingMigrations(db, options, result)) &&
+      (await runReleaseSteps(db, options, result))
+    ) {
       await syncIndexes(db, options, result);
     }
   } finally {
+    keeper?.stop();
     if (!options.dryRun) {
       await releaseLock(db, owner);
     }
+  }
+  if (keeper?.lost === true) {
+    result.errors.push(
+      'Lost the release lock while running (another instance took it): run the release again.',
+    );
   }
 
   if (result.indexesBlocked.length > 0) {

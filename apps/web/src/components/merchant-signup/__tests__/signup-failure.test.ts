@@ -72,3 +72,77 @@ it.each([
 ])('%s gives no message', (_label, error) => {
   expect(signupFailure(error)).toEqual({ kind: 'other', message: null });
 });
+
+describe('a business typed by hand', () => {
+  const validation = (status: number, errors: { field: string; message: string }[]) => ({
+    response: { status, data: { code: 'VALIDATION_FAILED', message: 'Not valid.', errors } },
+  });
+
+  it('LOCATION_OUTSIDE_TUNISIA is the pin, by its code (the page has its own copy)', () => {
+    expect(signupFailure(refusal(400, 'LOCATION_OUTSIDE_TUNISIA'))).toEqual({
+      kind: 'location',
+      code: 'LOCATION_OUTSIDE_TUNISIA',
+    });
+  });
+
+  it('business fields of a validation refusal land on the form fields, first message per field', () => {
+    expect(
+      signupFailure(
+        validation(400, [
+          { field: 'businessInfo.name', message: 'Name too short.' },
+          { field: 'businessInfo.formattedAddress', message: 'Street needed.' },
+          { field: 'businessInfo.addressComponents.city', message: 'City too short.' },
+          { field: 'businessInfo.latitude', message: 'Bad latitude.' },
+          { field: 'businessInfo.longitude', message: 'Bad longitude.' },
+          { field: 'businessInfo.establishmentType', message: 'Pick a type.' },
+          { field: 'phoneNumber', message: 'Not a business field.' },
+        ]),
+      ),
+    ).toEqual({
+      kind: 'business-fields',
+      fields: {
+        name: 'Name too short.',
+        street: 'Street needed.',
+        city: 'City too short.',
+        pin: 'Bad latitude.',
+        type: 'Pick a type.',
+      },
+    });
+  });
+
+  // The API's city rule sits on the `addressComponents` property itself, so a
+  // missing or one-letter city comes back as `businessInfo.addressComponents`.
+  it.each(['businessInfo.addressComponents', 'businessInfo.addressComponents.city'])(
+    'a city refusal reported as %s lands on the city field',
+    field => {
+      expect(signupFailure(validation(400, [{ field, message: 'City too short.' }]))).toEqual({
+        kind: 'business-fields',
+        fields: { city: 'City too short.' },
+      });
+    },
+  );
+
+  it('a validation refusal naming no business field stays a plain refusal', () => {
+    expect(signupFailure(validation(400, [{ field: 'email', message: 'Bad email.' }]))).toEqual({
+      kind: 'other',
+      message: 'Not valid.',
+    });
+  });
+
+  it('a field outside businessInfo with the same name is not a business field', () => {
+    expect(signupFailure(validation(400, [{ field: 'name', message: 'x' }]))).toEqual({
+      kind: 'other',
+      message: 'Not valid.',
+    });
+  });
+
+  it('a 5xx is never read for a location or fields', () => {
+    expect(signupFailure(refusal(500, 'LOCATION_OUTSIDE_TUNISIA'))).toEqual({
+      kind: 'other',
+      message: null,
+    });
+    expect(
+      signupFailure(validation(500, [{ field: 'businessInfo.name', message: 'stack' }])),
+    ).toEqual({ kind: 'other', message: null });
+  });
+});

@@ -15,8 +15,10 @@
  */
 
 /**
- * Fields to ALWAYS exclude from User queries (security + performance)
- * Prevents accidental exposure of sensitive data
+ * Fields to ALWAYS exclude from a user document that leaves the auth code
+ * (an admin read, a profile, a status change): passwords, one-time tokens and
+ * every two-step secret. The two-step secret lives in `mfaSettings.totpSecret`
+ * (and, for accounts turned on before 2026-11-10, in `methods[].secret`).
  */
 export const USER_EXCLUDED_FIELDS = [
   '-password',
@@ -24,6 +26,9 @@ export const USER_EXCLUDED_FIELDS = [
   '-phoneVerificationCode',
   '-passwordResetToken',
   '-mfaSettings.methods.secret', // Exclude MFA secrets but keep other MFA data
+  '-mfaSettings.methods.backupCodes',
+  '-mfaSettings.totpSecret',
+  '-mfaSettings.pendingTotpSecret',
   '-mfaSettings.backupCodes',
   '-mfaSettings.emergencyTokens',
   '-securitySettings.passwordHistory', // Don't expose password history

@@ -57,6 +57,15 @@ export class RefreshToken {
   issuedAt!: Date;
 
   /**
+   * When the person last proved who they are for this session (OIDC
+   * `auth_time`): set to the sign-in time on a new session, copied from the
+   * token it replaces on every refresh. "Recent sign-in" checks read it.
+   * Absent on tokens stored before it existed: read as not recent. No index.
+   */
+  @Prop({ type: Date })
+  authTime?: Date | undefined;
+
+  /**
    * Expiration timestamp
    */
   @Prop({ required: true })

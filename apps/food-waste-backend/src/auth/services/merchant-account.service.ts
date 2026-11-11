@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import type { BusinessInfo, EstablishmentStatus } from '@foodwaste/shared';
+import { isInsideTunisia, type BusinessInfo, type EstablishmentStatus } from '@foodwaste/shared';
 import { ClientSession, Connection, Error as MongooseError, Types } from 'mongoose';
 
 import { appError } from '../../common/errors';
@@ -34,7 +34,7 @@ export interface MerchantAccount {
  * The one way a merchant account is written by public sign-up (email or
  * Google): the user and its PENDING establishment in one transaction, so a
  * failure leaves neither. The caller refuses everything it can before calling
- * (`assertPlaceFree` included) and writes the user in `writeUser`, inside the
+ * (`assertBusinessLocation` included) and writes the user in `writeUser`, inside the
  * same session; `establishment.created` is published only after the commit.
  */
 @Injectable()
@@ -43,6 +43,28 @@ export class MerchantAccountService {
     @InjectConnection() private readonly connection: Connection,
     private readonly establishmentsService: EstablishmentsService,
   ) {}
+
+  /**
+   * The business location a sign-up may use, checked before anything is
+   * written. A manual business (no Google place) must be pinned inside
+   * Tunisia: 400 `LOCATION_OUTSIDE_TUNISIA`; it has no place id to compare,
+   * so duplicates are left to the admin review. A Places business must not be
+   * a place an approved establishment holds (`assertPlaceFree`).
+   */
+  async assertBusinessLocation(businessInfo: BusinessInfo): Promise<void> {
+    if (businessInfo.locationSource === 'manual') {
+      if (!isInsideTunisia(businessInfo.latitude, businessInfo.longitude)) {
+        throw new BadRequestException(appError('LOCATION_OUTSIDE_TUNISIA'));
+      }
+      return;
+    }
+    // BusinessInfoDto requires the id for a Places business; a caller that
+    // skipped the DTO is refused, never compared against "undefined".
+    if (businessInfo.googlePlaceId === undefined) {
+      throw new BadRequestException(appError('VALIDATION_FAILED'));
+    }
+    await this.assertPlaceFree(businessInfo.googlePlaceId);
+  }
 
   /** 409 `LOCATION_ALREADY_REGISTERED` when an approved establishment holds the place. */
   async assertPlaceFree(googlePlaceId: string): Promise<void> {

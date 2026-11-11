@@ -441,30 +441,59 @@
     },
     "/api/v1/auth/logout-all": {
       "post": {
+        "description": "Ends every session of the account at once (refresh and access tokens) and clears this browser's cookies. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
         "operationId": "AuthController_logoutAll_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllSessionsEndedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign every device out, this one too",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/sessions": {
       "get": {
+        "description": "401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
         "operationId": "AuthController_getActiveSessions_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveSessionsResponseDto"
+                }
+              }
+            }
           }
         },
+        "summary": "The account's signed-in devices",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/terminate-session/{sessionId}": {
       "post": {
+        "description": "Ends that session at once (refresh and access tokens). 403 SESSION_NOT_FOUND when it is not a live session of this account (already ended, unknown, or another account). Another device needs re-authentication first. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. The session of this request needs none, and ending it also clears its cookies. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
         "operationId": "AuthController_terminateSession_api/v1",
         "parameters": [
           {
@@ -476,11 +505,60 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTerminatedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign one device out",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/sessions/end-others": {
+      "post": {
+        "description": "Ends every session of the account but this one, at once (refresh and access tokens, sessions inside a refresh too); endedCount counts those the session list showed. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 500 INTERNAL_ERROR when the revocation could not be stored. Signing this device out too is POST /auth/logout-all. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
+        "operationId": "AuthController_endOtherSessions_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherSessionsEndedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign every other device out",
         "tags": ["Authentication"]
       }
     },
@@ -496,23 +574,26 @@
         "tags": ["Authentication"]
       },
       "delete": {
-        "description": "Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies.",
+        "description": "Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account.",
         "operationId": "AuthController_deleteAccount_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Account deleted successfully",
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "example": {
-                    "status": 200,
-                    "message": "Account deleted successfully",
-                    "data": {
-                      "success": true
-                    },
-                    "timestamp": "2026-10-25T10:00:00.000Z"
-                  }
+                  "$ref": "#/components/schemas/AccountDeletedResponseDto"
                 }
               }
             }
@@ -607,31 +688,69 @@
     },
     "/api/v1/auth/mfa/setup": {
       "post": {
+        "description": "Re-authentication first: an account with a password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google, Facebook, Apple) needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED: sign out and in again). 409 MFA_ALREADY_ENABLED when it is on. Stores a pending secret for ten minutes (a second setup replaces it); nothing is on until POST /auth/mfa/verify-setup.",
         "operationId": "AuthController_setupMfa_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaSetupDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start turning two-step verification on",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/mfa/verify-setup": {
       "post": {
+        "description": "Returns the ten backup codes, once. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened (all-ended: an access token naming no session, or the sessions could not be listed, so this one was signed out too). 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.",
         "operationId": "AuthController_verifyMfaSetup_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaConfirmSetupDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnabledResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm the setup with a first code: two-step verification is on",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/mfa/verify": {
       "post": {
-        "description": "Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does. 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code.",
+        "description": "Takes the mfaToken a sign-in (password or Google) returned with requiresMFA, and a code from the authenticator app or a backup code. The challenge is single use, lives five minutes and takes five codes; a code that opened a session cannot open another. On success, sets the session cookies as a sign-in does, for as long as the password step asked (rememberMe). 400 VERIFICATION_SESSION_EXPIRED: sign in again. 400 VERIFICATION_CODE_INVALID: the same challenge takes another code. 429 MFA_TEMPORARILY_LOCKED: ten wrong codes on this account in 15 minutes; every code is refused until they end.",
         "operationId": "AuthController_verifyMfa_api/v1",
         "parameters": [],
         "requestBody": {
@@ -662,13 +781,32 @@
     },
     "/api/v1/auth/mfa/disable": {
       "post": {
+        "description": "Needs a code from the app or a backup code. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened, as for verify-setup. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
         "operationId": "AuthController_disableMfa_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaDisabledResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Turn two-step verification off",
         "tags": ["Authentication"]
       }
     },
@@ -678,33 +816,48 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusResponseDto"
+                }
+              }
+            }
           }
         },
+        "summary": "Whether two-step verification is on, and backup codes left",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/mfa/backup-codes/regenerate": {
       "post": {
+        "description": "Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. The owner is emailed; no session is signed out. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
         "operationId": "AuthController_regenerateBackupCodes_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
           }
         },
-        "tags": ["Authentication"]
-      }
-    },
-    "/api/v1/auth/mfa/emergency-tokens": {
-      "post": {
-        "operationId": "AuthController_generateEmergencyTokens_api/v1",
-        "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaBackupCodesResponseDto"
+                }
+              }
+            }
           }
         },
+        "summary": "Replace the backup codes",
         "tags": ["Authentication"]
       }
     },
@@ -19736,17 +19889,17 @@
     }
   },
   "info": {
-    "title": "Food Waste API",
-    "description": "**Enterprise-grade API for Food Waste Reduction Platform**\n\nThis API provides comprehensive endpoints for:\n- 🔐 **Authentication & Authorization**: JWT-based auth with MFA support\n- 👥 **User Management**: Consumer and establishment profiles\n- 🏪 **Establishments**: Restaurant and merchant management\n- 🎁 **Offers**: Surplus food listings and reservations\n- 📦 **Orders**: Order processing and fulfillment\n- ⭐ **Reviews**: Rating and review system\n- 📍 **Geolocation**: Location-based search and proximity matching\n- 🔔 **Notifications**: Real-time alerts and messaging\n- 💳 **Payments**: Payment processing and refunds\n- 📊 **Analytics**: Business intelligence and reporting\n- 🎯 **Loyalty**: Rewards and gamification\n\n**Base URL**: `http://localhost:3000`\n\n**Versioning**: All endpoints use URI versioning (`/api/v1/...`)\n\n**Rate Limiting**:\n- Authentication endpoints: 5 requests/5min\n- Public endpoints: 50 requests/1min\n- Authenticated endpoints: 200 requests/1min\n\n**Support**: support@foodwaste.app\n",
+    "title": "Too Fresh To Waste API",
+    "description": "**The API of Too Fresh To Waste, the food waste reduction marketplace**\n\nThis API provides comprehensive endpoints for:\n- 🔐 **Authentication & Authorization**: JWT-based auth with MFA support\n- 👥 **User Management**: Consumer and establishment profiles\n- 🏪 **Establishments**: Restaurant and merchant management\n- 🎁 **Offers**: Surplus food listings and reservations\n- 📦 **Orders**: Order processing and fulfillment\n- ⭐ **Reviews**: Rating and review system\n- 📍 **Geolocation**: Location-based search and proximity matching\n- 🔔 **Notifications**: Real-time alerts and messaging\n- 💳 **Payments**: Payment processing and refunds\n- 📊 **Analytics**: Business intelligence and reporting\n- 🎯 **Loyalty**: Rewards and gamification\n\n**Base URL**: `http://localhost:3000`\n\n**Versioning**: All endpoints use URI versioning (`/api/v1/...`)\n\n**Rate Limiting**:\n- Authentication endpoints: 5 requests/5min\n- Public endpoints: 50 requests/1min\n- Authenticated endpoints: 200 requests/1min\n\n**Support**: support@toofreshtowaste.com\n",
     "version": "1.0.0",
     "contact": {
-      "name": "Food Waste Platform Team",
-      "url": "https://foodwaste.app",
-      "email": "support@foodwaste.app"
+      "name": "Too Fresh To Waste",
+      "url": "https://toofreshtowaste.com",
+      "email": "support@toofreshtowaste.com"
     },
     "license": {
       "name": "Proprietary",
-      "url": "https://foodwaste.app/license"
+      "url": "https://toofreshtowaste.com/terms-and-conditions"
     }
   },
   "tags": [
@@ -19833,11 +19986,7 @@
       "description": "Local Development"
     },
     {
-      "url": "https://staging-api.foodwaste.app",
-      "description": "Staging Environment"
-    },
-    {
-      "url": "https://api.foodwaste.app",
+      "url": "https://api.toofreshtowaste.com",
       "description": "Production"
     }
   ],
@@ -19872,7 +20021,8 @@
           },
           "city": {
             "type": "string",
-            "example": "Tunis"
+            "example": "Tunis",
+            "description": "Trimmed, then at most 100 characters."
           },
           "postalCode": {
             "type": "string",
@@ -19887,6 +20037,12 @@
       "BusinessInfoDto": {
         "type": "object",
         "properties": {
+          "locationSource": {
+            "type": "string",
+            "enum": ["google_places", "manual"],
+            "default": "google_places",
+            "description": "Where the location comes from. Absent is read as google_places (googlePlaceId required). manual: a business Google Maps does not list; googlePlaceId and types are refused, establishmentType, formattedAddress (the street line) and addressComponents.city are required, and the pin must be in Tunisia (400 LOCATION_OUTSIDE_TUNISIA)."
+          },
           "name": {
             "type": "string",
             "description": "Business name from Google Places",
@@ -19896,7 +20052,7 @@
           },
           "googlePlaceId": {
             "type": "string",
-            "description": "Google Place ID",
+            "description": "Google Place ID. Required unless locationSource is manual, refused when it is.",
             "example": "ChIJZa7pLMDy4RIRkHFwgn4ruUc"
           },
           "latitude": {
@@ -19911,11 +20067,11 @@
           },
           "formattedAddress": {
             "type": "string",
-            "description": "Full formatted address from Google Places",
+            "description": "Full formatted address from Google Places; for a manual business, the street line the merchant typed",
             "example": "Avenue Habib Bourguiba, Tunis 1000, Tunisia"
           },
           "addressComponents": {
-            "description": "Parsed address components",
+            "description": "Parsed address components. A manual business must send city (2-100 characters).",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AddressComponentsDto"
@@ -19923,7 +20079,7 @@
             ]
           },
           "types": {
-            "description": "Google Place types for mapping to EstablishmentType",
+            "description": "Google Place types for mapping to EstablishmentType (refused for a manual business)",
             "example": ["restaurant", "food", "point_of_interest"],
             "type": "array",
             "items": {
@@ -19932,7 +20088,7 @@
           },
           "establishmentType": {
             "type": "string",
-            "description": "Merchant-selected establishment type, overrides Google Places inference",
+            "description": "Merchant-selected establishment type, overrides Google Places inference. Required for a manual business.",
             "enum": [
               "restaurant",
               "bakery",
@@ -19955,7 +20111,7 @@
             ]
           }
         },
-        "required": ["name", "googlePlaceId", "latitude", "longitude", "formattedAddress"]
+        "required": ["name", "latitude", "longitude", "formattedAddress"]
       },
       "RegisterDto": {
         "type": "object",
@@ -20224,6 +20380,268 @@
         },
         "required": ["success", "user"]
       },
+      "GoogleMerchantSignupDto": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant",
+            "example": "+21620123456"
+          },
+          "businessInfo": {
+            "description": "The business: picked in Google Places, or entered by hand (locationSource manual)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessInfoDto"
+              }
+            ]
+          },
+          "referralCode": {
+            "type": "string",
+            "description": "Referral code from an invite link"
+          }
+        },
+        "required": ["idToken", "phoneNumber", "businessInfo"]
+      },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReauthenticationDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED)."
+          }
+        }
+      },
+      "AllSessionsEndedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["success"]
+      },
+      "SessionDeviceInfoDto": {
+        "type": "object",
+        "properties": {
+          "deviceName": {
+            "type": "string",
+            "example": "Pixel 8"
+          },
+          "platform": {
+            "type": "string",
+            "description": "Read from the recorded user agent first",
+            "example": "Android"
+          },
+          "browser": {
+            "type": "string",
+            "example": "Chrome"
+          },
+          "ipAddress": {
+            "type": "string",
+            "example": "197.0.0.10"
+          }
+        }
+      },
+      "ActiveSessionDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "The refresh-token family (uuid v4), which access tokens carry as `sid`; the id terminate-session takes",
+            "example": "0b8f0a52-3c1e-4d6f-9a7b-2e4c5d6f7a8b"
+          },
+          "deviceInfo": {
+            "$ref": "#/components/schemas/SessionDeviceInfoDto"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the device signed in (the oldest token of the session still stored)"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the device last refreshed its session"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the device is signed out unless it refreshes first"
+          },
+          "isCurrentSession": {
+            "type": "boolean",
+            "description": "True for the session this request came from"
+          }
+        },
+        "required": [
+          "sessionId",
+          "deviceInfo",
+          "createdAt",
+          "lastActivityAt",
+          "expiresAt",
+          "isCurrentSession"
+        ]
+      },
+      "ActiveSessionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "sessions": {
+            "description": "Every live session of the account",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveSessionDto"
+            }
+          }
+        },
+        "required": ["success", "sessions"]
+      },
+      "SessionTerminatedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["success"]
+      },
+      "OtherSessionsEndedResponseDto": {
+        "type": "object",
+        "properties": {
+          "endedCount": {
+            "type": "number",
+            "example": 2,
+            "description": "How many other sessions were signed out (0 when there was none); this one stays"
+          }
+        },
+        "required": ["endedCount"]
+      },
+      "DeleteAccountDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why the account is closed, in the user’s words"
+          },
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED)."
+          }
+        }
+      },
+      "AccountDeletedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["success"]
+      },
+      "GeneratePasswordDto": {
+        "type": "object",
+        "properties": {
+          "length": {
+            "type": "number",
+            "description": "Length of the generated password.",
+            "minimum": 12,
+            "maximum": 128,
+            "default": 16
+          }
+        }
+      },
+      "ForcePasswordChangeDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "MfaSetupDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED)."
+          }
+        }
+      },
+      "MfaSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "qrCode": {
+            "type": "string",
+            "description": "The otpauth URL as a PNG data URL, to scan",
+            "example": "data:image/png;base64,iVBORw0KGgo..."
+          },
+          "otpauthUrl": {
+            "type": "string",
+            "description": "otpauth://totp/... with the secret and the issuer \"Too Fresh To Waste\"",
+            "example": "otpauth://totp/Too%20Fresh%20To%20Waste%3Aamel%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Too%20Fresh%20To%20Waste"
+          },
+          "manualEntryKey": {
+            "type": "string",
+            "description": "The secret in base32, to type in by hand. Valid ten minutes, until confirmed.",
+            "example": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+          }
+        },
+        "required": ["qrCode", "otpauthUrl", "manualEntryKey"]
+      },
+      "MfaConfirmSetupDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Six digits from the authenticator app, for the secret setup returned",
+            "example": "123456",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": ["code"]
+      },
+      "MfaEnabledResponseDto": {
+        "type": "object",
+        "properties": {
+          "backupCodes": {
+            "description": "Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.",
+            "example": ["K7Q2M9XA", "P4D8W1ZC"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "otherSessions": {
+            "type": "string",
+            "enum": ["ended", "all-ended", "unchanged"],
+            "example": "ended",
+            "description": "What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)"
+          }
+        },
+        "required": ["backupCodes", "otherSessions"]
+      },
       "MfaVerifyDto": {
         "type": "object",
         "properties": {
@@ -20265,56 +20683,67 @@
         },
         "required": ["success", "user", "tokens"]
       },
-      "GoogleMerchantSignupDto": {
+      "MfaCodeDto": {
         "type": "object",
         "properties": {
-          "idToken": {
+          "code": {
             "type": "string",
-            "description": "Google ID token from Sign In With Google, carrying the nonce from GET /auth/google/nonce"
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "The business phone, international (+21620123456) or national (20123456): from the Places listing or typed by the merchant",
-            "example": "+21620123456"
-          },
-          "businessInfo": {
-            "description": "The business, from Google Places",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BusinessInfoDto"
-              }
-            ]
-          },
-          "referralCode": {
-            "type": "string",
-            "description": "Referral code from an invite link"
+            "description": "Six digits from the authenticator app, or an eight-character backup code (spent by this request)",
+            "example": "123456",
+            "pattern": "^(?:\\d{6}|[A-Z0-9]{8})$"
           }
         },
-        "required": ["idToken", "phoneNumber", "businessInfo"]
+        "required": ["code"]
       },
-      "ForgotPasswordDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "ResetPasswordDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "GeneratePasswordDto": {
+      "MfaDisabledResponseDto": {
         "type": "object",
         "properties": {
-          "length": {
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "backupCodesRemaining": {
             "type": "number",
-            "description": "Length of the generated password.",
-            "minimum": 12,
-            "maximum": 128,
-            "default": 16
+            "example": 10,
+            "description": "Backup codes not yet used; 0 when two-step is off"
+          },
+          "otherSessions": {
+            "type": "string",
+            "enum": ["ended", "all-ended", "unchanged"],
+            "example": "ended",
+            "description": "What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)"
           }
-        }
+        },
+        "required": ["isEnabled", "backupCodesRemaining", "otherSessions"]
       },
-      "ForcePasswordChangeDto": {
+      "MfaStatusResponseDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "backupCodesRemaining": {
+            "type": "number",
+            "example": 10,
+            "description": "Backup codes not yet used; 0 when two-step is off"
+          }
+        },
+        "required": ["isEnabled", "backupCodesRemaining"]
+      },
+      "MfaBackupCodesResponseDto": {
+        "type": "object",
+        "properties": {
+          "backupCodes": {
+            "description": "Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.",
+            "example": ["K7Q2M9XA", "P4D8W1ZC"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["backupCodes"]
       },
       "CreateUserDto": {
         "type": "object",
@@ -25776,7 +26205,7 @@
           "adminEmail": {
             "type": "string",
             "description": "Admin email address",
-            "example": "admin@foodwaste.com"
+            "example": "admin@toofreshtowaste.com"
           },
           "adminFirstName": {
             "type": "string",

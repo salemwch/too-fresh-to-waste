@@ -260,8 +260,14 @@ auth/
 - `POST /auth/forgot-password` - Password reset request
 - `POST /auth/reset-password` - Password reset execution
 - `GET /auth/sessions` - List active sessions
-- `POST /auth/mfa/setup` - MFA enrollment
-- `POST /auth/mfa/verify` - MFA verification
+- `POST /auth/mfa/setup` - start turning two-step on (password, or a sign-in
+  under ten minutes old)
+- `POST /auth/mfa/verify-setup` - confirm with a first code; returns the backup
+  codes once
+- `POST /auth/mfa/verify` - the code step of a sign-in (password or Google)
+- `POST /auth/mfa/disable`, `POST /auth/mfa/backup-codes/regenerate` - need a
+  code
+- `GET /auth/mfa/status` - on or off, and backup codes left
 
 **Design Pattern:** Thin controller pattern (business logic delegated to
 services)
@@ -540,52 +546,123 @@ async generateRefreshToken(payload: JwtPayload): Promise<string> {
 
 ---
 
-#### `MfaService`
+#### `MfaService` and `MfaChallengeService`
 
-**Location:** `services/mfa.service.ts`
+**Location:** `services/mfa.service.ts`, `services/mfa-challenge.service.ts`
 
 **Responsibilities:**
 
-- TOTP setup (QR code generation)
-- TOTP verification (6-digit codes)
-- Backup code generation/validation
-- Emergency token generation
-- MFA disable (with password confirmation)
+- `MfaService`: setup (a pending secret for ten minutes, after the password or a
+  recent sign-in: the `authTime` the session's refresh token carries), the code
+  checks (`checkSetupCode`, `checkAccountCode`, which spend nothing), backup
+  codes (ten, shown once), disable, status. Codes are TOTP (RFC 6238, `otpauth`,
+  one 30-second step either side; ADR 0005). The TOTP secret is read through
+  `totpSecretOf`: `totpSecret`, or the active TOTP method's secret on an account
+  turned on before 2026-11.
+- At rest (`auth/utils/mfa-secret-vault.ts`, the only module that does this):
+  TOTP secrets are AES-256-GCM with the user id as AAD
+  (`enc:v1:<keyId>:<iv>:<tag>:<ciphertext>`), backup codes are HMAC-SHA256 with
+  a pepper over their SHA-256 (`<keyId>:<hex>`), both keys derived by
+  HKDF-SHA256 from `MFA_ENCRYPTION_KEY` (and `MFA_ENCRYPTION_KEY_PREVIOUS`
+  during a rotation). What is written depends on `MFA_SECRETS_AT_REST` and the
+  reader marker (below); every form always reads. Emergency tokens are retired
+  (E10): no route, and the release step removes stored ones.
+- `MfaChallengeService`: the sign-in challenge (opaque token, only its hash in
+  Redis, five minutes, five attempts) and `proveCode`, the one path every code
+  takes: the per-account limit (ten wrong codes in 15 minutes, 429), the check,
+  the used-code mark (a code is accepted once in 150 seconds), then the action.
+  A right code is never counted as a failure; a backup code is spent right
+  before its action and put back when the action fails. Redis down: 503.
+- Concurrent writers: setup and new backup codes are compare-and-swap on the
+  value read (pending secret, current codes), so of two racing requests one wins
+  and the other is refused.
 
-**Example:**
+Contract and tests: `.claude/work/merchant-signup-followups.md`,
+`__tests__/mfa-settings.integration.spec.ts`,
+`__tests__/mfa-challenge.integration.spec.ts`.
 
-```typescript
-async setupTotp(userId: string): Promise<MfaSetupResponse> {
-  // 1. Generate TOTP secret
-  const secret = speakeasy.generateSecret({
-    name: `Food Waste App (${user.email})`,
-    issuer: 'Too Fresh To Waste',
-  });
+##### Two-step secrets at rest: `MFA_SECRETS_AT_REST` (owner steps)
 
-  // 2. Generate QR code
-  const qrCode = await QRCode.toDataURL(secret.otpauth_url);
+The version before this code reads only a plaintext secret and a bare SHA-256
+code, and Render keeps it serving until the new one is healthy (and brings it
+back on a rollback). So nothing is written in the new form until a version that
+reads it has served, and that is enforced, not left to the order of the owner's
+steps (E2):
 
-  // 3. Generate backup codes
-  const backupCodes = Array.from({ length: 10 }, () =>
-    crypto.randomBytes(4).toString('hex')
-  );
+- **Reader marker** (`database/release-markers.ts`, collection
+  `schema_release_markers`, `_id: 'mfa-secrets-at-rest'`). Every boot of this
+  code records `bootedAt` (idempotent). The release step that runs after such a
+  boot sets `armedAt`: the version serving while it ran was a reader.
+- **What the app writes** is decided once per process, at boot: sealed and
+  peppered only with `MFA_SECRETS_AT_REST=true` AND the marker armed; otherwise
+  the legacy form, which every version reads. A marker that cannot be read at
+  boot also means legacy (logged). Sealed and peppered values always read,
+  whatever the setting.
+- **What the release step does**
+  (`database/release-steps/mfa-secrets-at-rest.ts`, run by `migrate.js` on every
+  deploy, not recorded): arms a booted marker (whatever the setting); runs the
+  key guard (below); unsets the retired emergency tokens on every account
+  (whatever the setting, logged as
+  `emergency tokens (accepted nowhere) removed from N account(s)`); and, only
+  with the setting on and the marker found booted or armed, converts what is
+  stored: plaintext and previous-key secrets sealed under the current key, bare
+  code hashes wrapped, the unused legacy `methods[].backupCodes` dropped. A user
+  written meanwhile by the serving version is left for the next deploy. It logs,
+  per key id (a fingerprint, never the key), how many values each key still
+  holds; values it can never convert are counted apart (sealed for another
+  account or altered: `unreadable`; users whose `_id` is not an ObjectId: their
+  own line), so a key's count can reach zero.
 
-  // 4. Store encrypted secret + hashed backup codes
-  await this.usersService.updateMfaData(userId, {
-    mfaSecret: this.encrypt(secret.base32),
-    backupCodes: await Promise.all(
-      backupCodes.map(code => bcrypt.hash(code, 10))
-    ),
-    mfaEnabled: false, // User must verify first
-  });
+So the first deploy of this code never seals or converts, even with the setting
+on; the deploy after it does (a redeploy for any reason counts, including the
+one Render starts when an environment variable changes).
 
-  return {
-    qrCode,
-    manualEntryKey: secret.base32,
-    backupCodes, // Show once, never again
-  };
-}
-```
+Turning it on:
+
+1. Set `MFA_ENCRYPTION_KEY` on Render (`openssl rand -base64 32`; required
+   outside development and test, and never the public development key, so the
+   app does not start without a real one) and `MFA_SECRETS_AT_REST=true`.
+2. Merge and deploy. That deploy writes the legacy form and converts nothing
+   (`MFA_SECRETS_AT_REST is on, but no version that reads sealed values has served yet`).
+3. The next deploy (any later merge, or a manual redeploy) logs
+   `a version that reads sealed values has served`, then
+   `N account(s) converted under key <id>` and the remaining counts;
+   `legacy ... 0 value(s)` once nothing is left in plaintext.
+
+`db:migrate:status` reads the setting and the keys from the shell that runs it,
+not from Render, and its counts are from before any pending migration; it says
+both.
+
+**Key guard.** The release step refuses to deploy (exit 1,
+`Release step mfa-secrets-at-rest failed: ... under key <id>`, the old version
+keeps serving) when any stored value of an addressable account names a key id
+that neither `MFA_ENCRYPTION_KEY` nor `MFA_ENCRYPTION_KEY_PREVIOUS` provides,
+whatever the setting (E1), and when the key is missing or is the public
+development key while anything sealed exists or the setting is on. Set the key
+that wrote them and deploy again.
+
+**Rotation.** Set the new key as `MFA_ENCRYPTION_KEY` and the old one as
+`MFA_ENCRYPTION_KEY_PREVIOUS`, in one change. Each deploy re-seals the TOTP
+secrets under the new key; the log line `key <old id> (previous): N value(s)`
+shows what is left. Remove `MFA_ENCRYPTION_KEY_PREVIOUS` only when that count is
+zero: the key guard refuses the deploy otherwise.
+
+**Backup-code caveat.** A peppered code is an HMAC: it cannot be re-keyed
+without the code itself. Codes peppered under the previous key keep it until
+their owner replaces them (new codes, or turning two-step off and on); the count
+says how many. Removing the previous key earlier would make those codes useless,
+which the key guard prevents. Bare hashes are wrapped under the current key
+without the code, so no code is lost by turning the setting on.
+
+**Rollback.** Rolling back to a version before this code is safe only while
+nothing has been sealed: the setting was never on, or the marker was never armed
+(the log never said `a version that reads sealed values has served` with the
+setting on). Turning the setting off does not un-seal anything: values already
+sealed or peppered stay so, and only a version with this code reads them; roll
+forward instead. After a rollback past this code, delete the marker
+(`db.schema_release_markers.deleteOne({ _id: 'mfa-secrets-at-rest' })`) before
+deploying forward again, or that deploy converts while the old version still
+serves.
 
 ---
 

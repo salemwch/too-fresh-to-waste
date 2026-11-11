@@ -10,4 +10,8 @@
 export const authKeys = {
   all: ['auth'] as const,
   me: () => [...authKeys.all, 'me'] as const,
+  /** GET /auth/mfa/status. Under 'auth', so persister.ts never writes it to disk. */
+  mfaStatus: () => [...authKeys.all, 'mfa', 'status'] as const,
+  /** GET /auth/sessions: the signed-in devices (with their IP addresses), never on disk. */
+  sessions: () => [...authKeys.all, 'sessions'] as const,
 } as const;

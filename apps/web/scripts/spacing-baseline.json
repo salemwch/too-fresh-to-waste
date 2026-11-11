@@ -428,6 +428,7 @@
       "py:6": 2,
       "space-y:16": 1,
       "p:16": 1,
+      "mt:4": 1,
       "mt:10": 1,
       "me:6": 4,
       "py:40": 1,
@@ -867,7 +868,7 @@
   "apps/web/src/app/[locale]/(admin)/admin/security/page.tsx": {
     "A": {
       "mt:4": 1,
-      "space-y:16": 2,
+      "space-y:16": 3,
       "pt:8": 1,
       "p:16": 1,
       "space-y:6": 2,
@@ -2800,7 +2801,8 @@
   "apps/web/src/app/[locale]/(merchant)/merchant/security/page.tsx": {
     "A": {
       "mb:32": 1,
-      "mt:2": 1
+      "mt:2": 1,
+      "mt:40": 1
     }
   },
   "apps/web/src/app/[locale]/(merchant)/merchant/subscription/failed/page.tsx": {
@@ -2834,13 +2836,14 @@
       "gap:8": 3,
       "space-y:24": 5,
       "space-y:32": 4,
+      "space-y:8": 3,
+      "gap:4": 3,
       "space-y:40": 2,
-      "space-y:8": 2,
+      "mt:2": 1,
       "ps:48": 2,
       "px:16": 1,
       "py:10": 1,
       "pe:96": 1,
-      "gap:4": 1,
       "px:32": 1,
       "py:40": 1,
       "p:64": 2,
@@ -2850,7 +2853,8 @@
       "square:16": 7,
       "square:12": 1,
       "square:20": 1,
-      "square:40": 1
+      "square:40": 1,
+      "size:16": 2
     },
     "C": {
       "h:44": 9,
@@ -2860,6 +2864,7 @@
       "h:6": 1,
       "h:12": 1,
       "w:12": 1,
+      "min-h:44": 2,
       "h:20": 1,
       "w:20": 1,
       "h:40": 1,
@@ -3487,6 +3492,14 @@
     },
     "C": {
       "h:28": 1
+    }
+  },
+  "apps/web/src/components/dashboard/admin/location-source-badge.tsx": {
+    "A": {
+      "gap:4": 1
+    },
+    "B": {
+      "size:12": 1
     }
   },
   "apps/web/src/components/dashboard/admin/notification-engine/engine-history-sheet.tsx": {
@@ -4594,6 +4607,17 @@
       "end:96": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/settings/delete-account-dialog.tsx": {
+    "A": {
+      "me:8": 1,
+      "space-y:16": 1,
+      "py:24": 1,
+      "space-y:8": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
   "apps/web/src/components/dashboard/merchant/settings/settings-page.tsx": {
     "A": {
       "space-y:40": 3,
@@ -4601,29 +4625,26 @@
       "gap:24": 3,
       "pt:24": 1,
       "mt:24": 1,
-      "py:96": 2,
-      "gap:16": 5,
-      "mt:4": 4,
+      "py:96": 1,
+      "gap:16": 2,
+      "mt:4": 3,
       "mt:40": 1,
       "my:40": 1,
-      "space-y:8": 8,
+      "space-y:8": 7,
       "mb:4": 1,
-      "mb:40": 3,
+      "mb:40": 2,
       "mb:24": 1,
-      "me:8": 2,
-      "py:24": 1,
-      "p:24": 1,
-      "gap:8": 4,
-      "space-y:16": 2
+      "space-y:16": 1,
+      "me:8": 1,
+      "gap:8": 3
     },
     "B": {
-      "size:48": 2,
+      "size:48": 1,
       "size:64": 2,
       "size:28": 1,
       "size:14": 1,
-      "size:20": 4,
-      "size:16": 5,
-      "size:40": 1
+      "size:20": 1,
+      "size:16": 4
     },
     "C": {
       "h:24": 1,
@@ -4631,8 +4652,7 @@
       "h:16": 1,
       "w:256": 1,
       "h:40": 5,
-      "w:128": 1,
-      "h:64": 1
+      "w:128": 1
     },
     "D": {
       "bottom:4": 1,
@@ -5025,6 +5045,140 @@
       "h:96": 2
     }
   },
+  "apps/web/src/components/dashboard/security/backup-codes-panel.tsx": {
+    "A": {
+      "space-y:16": 1,
+      "gap:8": 3,
+      "mt:2": 1,
+      "space-y:4": 1,
+      "p:16": 1,
+      "me:8": 2
+    },
+    "B": {
+      "size:16": 3
+    },
+    "C": {
+      "h:44": 3
+    }
+  },
+  "apps/web/src/components/dashboard/security/current-password-field.tsx": {
+    "A": {
+      "space-y:4": 1,
+      "gap:4": 1,
+      "mt:2": 1
+    },
+    "B": {
+      "size:16": 1
+    },
+    "C": {
+      "h:44": 1
+    }
+  },
+  "apps/web/src/components/dashboard/security/other-devices-signed-out.tsx": {
+    "A": {
+      "gap:4": 2,
+      "mt:2": 2,
+      "space-y:4": 1
+    },
+    "B": {
+      "size:16": 2
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
+  "apps/web/src/components/dashboard/security/reauth-sign-out-form.tsx": {
+    "A": {
+      "space-y:16": 1,
+      "p:24": 1,
+      "gap:8": 1,
+      "me:8": 1
+    },
+    "B": {
+      "size:16": 1
+    },
+    "C": {
+      "h:44": 2
+    }
+  },
+  "apps/web/src/components/dashboard/security/reauth-step.tsx": {
+    "A": {
+      "gap:8": 1,
+      "px:16": 1,
+      "py:8": 1,
+      "mt:2": 1,
+      "space-y:4": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
+  "apps/web/src/components/dashboard/security/sessions-list.tsx": {
+    "A": {
+      "space-y:16": 4,
+      "p:24": 1,
+      "gap:16": 3,
+      "gap:8": 1,
+      "py:96": 2,
+      "mt:4": 1,
+      "mb:40": 1,
+      "mb:24": 2,
+      "gap:4": 1,
+      "mt:2": 1,
+      "me:8": 1
+    },
+    "B": {
+      "size:40": 1,
+      "size:20": 1,
+      "size:48": 2,
+      "size:16": 2
+    },
+    "C": {
+      "h:64": 1
+    }
+  },
+  "apps/web/src/components/dashboard/security/two-step-panel.tsx": {
+    "A": {
+      "gap:4": 1,
+      "mt:2": 2,
+      "gap:8": 3,
+      "px:16": 1,
+      "py:8": 1,
+      "space-y:4": 3,
+      "me:8": 2,
+      "space-y:16": 3,
+      "px:8": 1,
+      "py:4": 1
+    },
+    "B": {
+      "size:16": 4,
+      "size:192": 1
+    },
+    "C": {
+      "h:44": 4,
+      "min-h:44": 1
+    }
+  },
+  "apps/web/src/components/dashboard/security/two-step-section.tsx": {
+    "A": {
+      "space-y:8": 1,
+      "gap:4": 1,
+      "mt:2": 2,
+      "gap:8": 5,
+      "me:8": 1,
+      "px:16": 1,
+      "py:8": 1,
+      "space-y:16": 3,
+      "p:24": 1
+    },
+    "B": {
+      "size:16": 3,
+      "size:20": 2
+    },
+    "C": {
+      "h:44": 5
+    }
+  },
   "apps/web/src/components/dashboard/sidebar-nav.tsx": {
     "A": {
       "gap:2": 1,
@@ -5278,8 +5432,14 @@
       "mt:8": 1
     }
   },
+  "apps/web/src/components/merchant-signup/business-pin-map.tsx": {
+    "C": {
+      "h:256": 2
+    }
+  },
   "apps/web/src/components/merchant-signup/business-search-autocomplete.tsx": {
     "A": {
+      "mt:4": 1,
       "p:24": 1,
       "gap:16": 3,
       "mt:2": 4,
@@ -5298,6 +5458,7 @@
       "square:16": 10
     },
     "C": {
+      "min-h:44": 1,
       "h:32": 1,
       "w:32": 1,
       "h:16": 10,
@@ -5356,6 +5517,31 @@
       "h:16": 3,
       "w:16": 3,
       "max-h:240": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/lazy-business-pin-map.tsx": {
+    "C": {
+      "h:256": 1
+    }
+  },
+  "apps/web/src/components/merchant-signup/manual-business-form.tsx": {
+    "A": {
+      "gap:4": 3,
+      "mt:2": 2,
+      "space-y:4": 1,
+      "space-y:24": 1,
+      "space-y:16": 1,
+      "space-y:8": 1,
+      "gap:8": 2,
+      "px:8": 1
+    },
+    "B": {
+      "size:16": 6
+    },
+    "C": {
+      "h:44": 1,
+      "h:48": 1,
+      "min-h:44": 2
     }
   },
   "apps/web/src/components/merchant-signup/phone-field.tsx": {

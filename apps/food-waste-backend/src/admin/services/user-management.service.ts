@@ -1,4 +1,4 @@
-import { UserStatus } from '@foodwaste/shared';
+import { SUPPORT_EMAIL, UserStatus } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -22,6 +22,7 @@ import { IUser } from '../../common/interfaces/user.interface';
 import { UserMapper } from '../../common/mappers/user.mapper';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { LeanDocument } from '../../common/types/mongoose.types';
+import { USER_EXCLUDED_FIELDS } from '../../common/utils/query-optimization.util';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
@@ -348,7 +349,7 @@ export class UserManagementService {
           .sort(sort)
           .skip(skip)
           .limit(limit)
-          .select('-password -emailVerificationToken -phoneVerificationCode -passwordResetToken')
+          .select(USER_EXCLUDED_FIELDS)
           .lean()
           .exec(),
         this.userModel.countDocuments(filter),
@@ -392,11 +393,7 @@ export class UserManagementService {
 
   async getUserById(userId: string): Promise<IUser> {
     try {
-      const user = await this.userModel
-        .findById(userId)
-        .select('-password -emailVerificationToken -phoneVerificationCode -passwordResetToken')
-        .lean()
-        .exec();
+      const user = await this.userModel.findById(userId).select(USER_EXCLUDED_FIELDS).lean().exec();
 
       if (!user) {
         throw new NotFoundException(appError('USER_NOT_FOUND'));
@@ -796,10 +793,7 @@ export class UserManagementService {
           previousStatus: this.getStatusDisplayName(previousStatus),
           newStatus: this.getStatusDisplayName(status),
           reason: notificationReason,
-          supportEmail: this.configService.get<string>(
-            'SUPPORT_EMAIL',
-            'support@toofreshtowaste.com',
-          ),
+          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', SUPPORT_EMAIL),
           appName: this.configService.get<string>('APP_NAME', 'Food Waste Management'),
           timestamp: new Date().toLocaleString(),
         },

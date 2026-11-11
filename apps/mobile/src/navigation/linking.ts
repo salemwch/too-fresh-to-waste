@@ -24,8 +24,10 @@
  */
 
 import { MOBILE_APP_SCHEME } from '@foodwaste/shared';
+import { getStateFromPath } from '@react-navigation/native';
 import { AppState, Linking } from 'react-native';
 
+import { applyLinkLanguage } from '@/i18n/linkLanguage';
 import { Logger } from '@/utils/logger';
 
 import type { RootNavigatorParamList } from './types';
@@ -86,6 +88,17 @@ export const linkingConfig: LinkingOptions<RootNavigatorParamList> = {
       MainStack: 'app',
     },
   } as NonNullable<LinkingOptions<RootNavigatorParamList>['config']>,
+
+  /**
+   * Every link the app opens (cold start, warm start, a recovered one) is
+   * turned into a screen here, so this is the one place its language is read
+   * (applyLinkLanguage: used only when the user picked none and no restart is
+   * needed), before the screen draws.
+   */
+  getStateFromPath(path, options) {
+    applyLinkLanguage(path);
+    return getStateFromPath(path, options);
+  },
 
   /**
    * Cold-start: URL that launched the app from a terminated state.

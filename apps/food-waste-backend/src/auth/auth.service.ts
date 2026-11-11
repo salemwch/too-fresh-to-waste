@@ -1,3 +1,4 @@
+import { mfaChangeSignsOut, type MfaChange } from '@foodwaste/email-templates';
 import { UserRole, UserStatus, type BusinessInfo } from '@foodwaste/shared';
 import {
   Injectable,
@@ -7,6 +8,7 @@ import {
   BadRequestException,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -30,6 +32,7 @@ import {
 import type { CreateUserData } from 'src/users/interfaces/users-service.interface';
 import type { UserDocument } from 'src/users/schemas/user.schema';
 import { UsersService } from 'src/users/user.service';
+import { socialSignInProvider } from '../users/utils/sign-in-provider';
 
 import { UserRegisteredEvent } from '../common/events';
 import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../config/token-lifetimes';
@@ -37,13 +40,16 @@ import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../conf
 import type { AppLocale } from '../common/i18n/request-locale';
 import { accessTokenSignOptions } from './utils/access-token-keys';
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
+import type { OtherSessionsOutcome } from './DTO/mfa-settings.dto';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
 import { MerchantAccountService } from './services/merchant-account.service';
 import { MfaChallengeService } from './services/mfa-challenge.service';
 import { PasswordPolicyService } from './services/password-policy.service';
+import { ReauthenticationService } from './services/reauthentication.service';
 import {
   TokenService,
+  MFA_CHANGED_REVOKE_REASON,
   SESSION_TERMINATED_REASON,
   type LiveSession,
 } from './services/token.service';
@@ -174,6 +180,7 @@ export class AuthService {
     private readonly eventBus: EventBusService,
     private readonly merchantAccounts: MerchantAccountService,
     private readonly mfaChallenges: MfaChallengeService,
+    private readonly reauthentication: ReauthenticationService,
   ) {
     void this.captchaService;
     void this._generateTokens;
@@ -276,8 +283,8 @@ export class AuthService {
   /**
    * A merchant and its PENDING establishment, in one transaction. The
    * business and a phone are required (RegisterDto already refuses a request
-   * without them); a place an approved establishment holds is refused before
-   * anything is written.
+   * without them); a place an approved establishment holds, or a hand-placed
+   * pin outside Tunisia, is refused before anything is written.
    */
   private async registerMerchant(
     userData: CreateUserData,
@@ -287,7 +294,7 @@ export class AuthService {
     if (businessInfo === undefined || phoneNumber === undefined) {
       throw new BadRequestException(appError('VALIDATION_FAILED'));
     }
-    await this.merchantAccounts.assertPlaceFree(businessInfo.googlePlaceId);
+    await this.merchantAccounts.assertBusinessLocation(businessInfo);
     const { user } = await this.merchantAccounts.commit(
       async session => {
         const user = await this.usersService.create(userData, undefined, session);
@@ -560,7 +567,10 @@ export class AuthService {
 
     // Two-step verification on: a challenge instead of tokens. The session is
     // issued only by POST /auth/mfa/verify (MfaChallengeService, the one gate).
-    const mfaToken = await this.mfaChallenges.challengeFor(user);
+    // The challenge keeps the rememberMe chosen here, for the session the code opens.
+    const mfaToken = await this.mfaChallenges.challengeFor(user, {
+      rememberMe: loginDto.rememberMe === true,
+    });
     if (mfaToken !== null) {
       await Promise.all([
         this.authSecurityService.clearLoginAttempts(ipAddress, loginDto.email),
@@ -651,6 +661,7 @@ export class AuthService {
   async completeMfaLogin(
     userId: string,
     requestInfo: { ipAddress: string; userAgent: string },
+    rememberMe = false,
   ): Promise<LoginResponse> {
     const user = await this.usersService.findOne(userId);
     if (!user) {
@@ -680,7 +691,7 @@ export class AuthService {
         undefined,
         undefined,
         user.tokenRevocationVersion || 0,
-        false,
+        rememberMe,
         user.requiresPasswordChange ?? false,
         user.organizationId?.toString(),
         user.assignedEstablishmentId?.toString(),
@@ -800,19 +811,131 @@ export class AuthService {
    * before the send inside `sending`, so no link goes out for a token that was
    * not stored.
    */
-  private sendAuthEmailInBackground(kind: string, userId: string, sending: Promise<unknown>): void {
+  private sendAuthEmailInBackground(
+    kind: string,
+    userId: string,
+    sending: Promise<unknown>,
+    correlationId?: string,
+  ): void {
+    const context = correlationId === undefined ? { userId } : { userId, correlationId };
     void sending
       .then(sent => {
         if (sent === false) {
-          this.logger.error(`Failed to send ${kind} email`, { userId });
+          this.logger.error(`Failed to send ${kind} email`, context);
         }
       })
       .catch((error: unknown) => {
         this.logger.error(`Failed to send ${kind} email`, {
-          userId,
+          ...context,
           error: error instanceof Error ? error.message : String(error),
         });
       });
+  }
+
+  /**
+   * What follows a saved two-step change (turned on, off, or new backup
+   * codes), called by the controller once the change went through. Returns
+   * what happened to the account's other sessions, which the answer carries.
+   *
+   * Turning two-step on or off ends every other session of the account
+   * (OWASP session management: renew sessions on a privilege change); the
+   * caller's own session (`currentSessionId`) stays. New backup codes end
+   * nothing ('unchanged').
+   *
+   * Then the owner is emailed, in the background: a mail failure is logged
+   * and never changes the answer. Only an account in MAILABLE_STATUSES is
+   * mailed, read when the email is sent. The email says sessions were signed
+   * out only when one the devices list showed was (or every one was).
+   *
+   * Never throws: the change is already saved, so a failure here must not
+   * read as the change failing.
+   */
+  async afterMfaChange(
+    userId: string,
+    change: MfaChange,
+    currentSessionId: string | undefined,
+    correlationId?: string,
+  ): Promise<OtherSessionsOutcome> {
+    const at = new Date();
+    const otherSessions = mfaChangeSignsOut(change)
+      ? await this.endOtherSessions(userId, currentSessionId, correlationId)
+      : 'unchanged';
+    this.sendAuthEmailInBackground(
+      `two-step ${change}`,
+      userId,
+      (async () => {
+        const user = await this.usersService.findOne(userId);
+        if (!MAILABLE_STATUSES.has(user.status)) {
+          this.logger.warn('No two-step change email for an inactive account', {
+            userId,
+            status: user.status,
+            ...(correlationId === undefined ? {} : { correlationId }),
+          });
+          return undefined;
+        }
+        const sent = await this.emailService.sendMfaChangedEmail(
+          user,
+          change,
+          at,
+          otherSessions !== 'unchanged',
+        );
+        return sent;
+      })(),
+      correlationId,
+    );
+    return otherSessions;
+  }
+
+  /**
+   * Ends every session of the account but `currentSessionId`: 'ended' when
+   * at least one the devices list showed was, 'unchanged' otherwise (hidden
+   * ones end all the same: endOtherListedSessions). An access token from
+   * before sessions were named (no `sid`) cannot say which session is the
+   * caller's, so every session ends, the caller's too ('all-ended'), as a
+   * sign-out from every device does: failing closed is the safe side of a
+   * privilege change. The same fallback runs when the other sessions cannot
+   * be listed. When even that fails, nothing ended: 'unchanged', logged as an
+   * error (the change itself stands).
+   */
+  private async endOtherSessions(
+    userId: string,
+    currentSessionId: string | undefined,
+    correlationId: string | undefined,
+  ): Promise<OtherSessionsOutcome> {
+    const context = correlationId === undefined ? { userId } : { userId, correlationId };
+    if (currentSessionId !== undefined) {
+      try {
+        // A failed write still marks the open sessions ended (refused at
+        // once): for a two-step change that counts as ended (decision S1).
+        const { shown, ended } = await this.endOtherListedSessions(
+          userId,
+          currentSessionId,
+          MFA_CHANGED_REVOKE_REASON,
+        );
+        this.logger.log('Two-step change ended the other sessions', {
+          ...context,
+          sessions: ended,
+          shown,
+        });
+        return shown > 0 ? 'ended' : 'unchanged';
+      } catch (error) {
+        this.logger.error('Could not list the other sessions: ending every session', {
+          ...context,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    try {
+      await this.logoutAllDevices(userId);
+      this.logger.warn('Two-step change: every session ended, the current one too', context);
+      return 'all-ended';
+    } catch (error) {
+      this.logger.error('Could not end the sessions after a two-step change', {
+        ...context,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return 'unchanged';
+    }
   }
 
   async forgotPassword(forgotPasswordDto: ForgotPasswordDto) {
@@ -840,9 +963,10 @@ export class AuthService {
       };
     }
 
-    // OAuth accounts have no password — send a "sign in with <provider>" email instead
-    // of a reset link that would fail at the reset step.
-    if (user.authProvider !== 'local') {
+    // A social account gets a "sign in with <provider>" email instead of a reset
+    // link that would fail at the reset step. The two-step change email reads the
+    // same rule (socialSignInProvider), so it never promises a reset this refuses.
+    if (socialSignInProvider(user) !== null) {
       this.logger.warn('Password reset requested for OAuth account', {
         userId: user._id.toString(),
         authProvider: user.authProvider,
@@ -1064,6 +1188,7 @@ export class AuthService {
       false,
       user.organizationId?.toString(),
       user.assignedEstablishmentId?.toString(),
+      validationResult.authTime ?? null, // A refresh is not a sign-in: keep its time
     );
 
     // A sign-out (or a reuse revocation) that landed while this refresh was
@@ -1186,20 +1311,121 @@ export class AuthService {
    * from another account, an unknown id and an already ended session all read
    * as not found, and end nothing.
    *
+   * Another device's session is ended only after re-authentication
+   * (assertRecentAuthentication, OWASP ASVS 4.0.3 3.3.4), so a stolen
+   * session cannot sign its owner out; a refusal throws before anything is
+   * ended. The caller's own session (`caller.sessionId`) needs none: it is a
+   * sign-out.
+   *
    * This used to delete a separate device record in Redis and nothing else:
    * the "terminated" device stayed signed in until its refresh token expired.
    */
   async terminateSession(
     userId: string,
     sessionId: string,
+    caller: { sessionId: string; currentPassword: string | undefined },
   ): Promise<'ended' | 'not-found' | 'failed'> {
     const live = await this.tokenService.findLiveSessionIds([{ userId, sessionId }]);
     if (!live.has(sessionId)) {
       return 'not-found';
     }
+    if (sessionId !== caller.sessionId) {
+      await this.reauthentication.assert(userId, caller.sessionId, caller.currentPassword);
+    }
     const ended = await this.tokenService.endFamily(userId, sessionId, SESSION_TERMINATED_REASON);
     this.logger.log('Session terminated from the sessions list', { userId, sessionId, ended });
     return ended ? 'ended' : 'failed';
+  }
+
+  /**
+   * Ends every session of the account but the caller's, after
+   * re-authentication (as terminateSession; a refusal ends nothing). Returns
+   * how many of the sessions the list showed ended (endOtherListedSessions).
+   * 500 INTERNAL_ERROR when the revocation could not be
+   * stored: the sessions are refused at once all the same (endOtherFamilies
+   * marks them ended), but the answer is never a success while their refresh
+   * tokens are unrevoked in the database.
+   *
+   * The caller's session id is required (AuthController.callerSessionId).
+   */
+  async endOtherSessionsOf(
+    userId: string,
+    callerSessionId: string,
+    currentPassword: string | undefined,
+  ): Promise<number> {
+    await this.reauthentication.assert(userId, callerSessionId, currentPassword);
+    const { shown, ended, stored } = await this.endOtherListedSessions(
+      userId,
+      callerSessionId,
+      SESSION_TERMINATED_REASON,
+    );
+    this.logger.log('Other sessions ended from the sessions list', {
+      userId,
+      sessions: ended,
+      shown,
+      stored,
+    });
+    if (!stored) {
+      throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+    }
+    return shown;
+  }
+
+  /**
+   * Ends every session of the account but `keepSessionId`
+   * (TokenService.endOtherFamilies) and says how many of the ended ones the
+   * devices list showed (listSessions, read just before). The write also
+   * stamps families the list hides (expired, below the revocation version,
+   * before the last invalidation, rotated long ago, or caught between a
+   * rotation and its next token), and counting those would say "devices were
+   * signed out" when none the user could see was. The one rule for every
+   * answer and email that reports the other devices signed out. Throws,
+   * before anything is ended, when the list cannot be read.
+   */
+  private async endOtherListedSessions(
+    userId: string,
+    keepSessionId: string,
+    reason: string,
+  ): Promise<{ shown: number; ended: number; stored: boolean }> {
+    const listed = new Set((await this.listSessions(userId)).map(session => session.sessionId));
+    const { familyIds, stored } = await this.tokenService.endOtherFamilies(
+      userId,
+      keepSessionId,
+      reason,
+    );
+    const shown = familyIds.filter(familyId => listed.has(familyId)).length;
+    return { shown, ended: familyIds.length, stored };
+  }
+
+  /**
+   * "Sign out of every device", this one included, after re-authentication
+   * (as terminateSession; a refusal ends nothing), so a stolen session cannot
+   * throw its owner out of every device (OWASP ASVS 4.0.3 3.3.4). Then
+   * logoutAllDevices.
+   */
+  async endAllSessionsOf(
+    userId: string,
+    callerSessionId: string,
+    currentPassword: string | undefined,
+  ): Promise<void> {
+    await this.reauthentication.assert(userId, callerSessionId, currentPassword);
+    await this.logoutAllDevices(userId);
+  }
+
+  /**
+   * Closes the caller's own account after re-authentication (OWASP ASVS
+   * 4.0.3 3.3.4; a refusal closes nothing): UsersService.softDelete, whose
+   * revocation-version bump ends every session. An admin can restore the
+   * account for 30 days; the daily task then anonymises it.
+   */
+  async closeOwnAccount(
+    userId: string,
+    caller: { sessionId: string | undefined; currentPassword: string | undefined },
+    reason: string,
+    auditData: { ipAddress: string; userAgent: string },
+  ): Promise<void> {
+    await this.reauthentication.assert(userId, caller.sessionId, caller.currentPassword);
+    await this.usersService.softDelete(userId, reason, auditData);
   }
 
   /**

@@ -141,6 +141,21 @@ appended to `migrations/index.ts` (the registry test fails otherwise):
 - **Prove it** in `database/__tests__` against a real replica set, and run
   `db:migrate:status` against production before merging anything heavy.
 
+**Release steps** (`src/database/release-steps/`, listed in its `index.ts`) run
+after the migrations, under the same lock, on **every** deploy, and are never
+recorded. Use one for work that must converge rather than run once: it is
+idempotent, batched and compare-and-set, converts nothing while its feature is
+off (guards still run), and a throw fails the release like a failed migration.
+The first is `mfa-secrets-at-rest` (two-step secrets sealed while
+`MFA_SECRETS_AT_REST` is on, from the deploy after the first one of that code;
+it refuses to start when a stored value names a key id that is not configured,
+whatever the setting). The runner renews its lock while steps run. A change
+whose new stored form the version before cannot read uses a reader marker
+(`database/release-markers.ts`): the app records its boot, the next release arms
+it, and only then is the new form written. Proven by
+`database/__tests__/migration-runner.integration.spec.ts` and each step's own
+spec.
+
 The scripts in `scripts/migrations/` predate this and were run by hand.
 
 ## `required: true` does nothing for existing documents

@@ -520,9 +520,10 @@ export class User {
       trustDeviceDays: { type: Number, default: 30 },
       // Additional fields for MFA service compatibility
       pendingTotpSecret: String,
+      // When the pending secret was made: it is confirmed within ten minutes or not at all.
+      pendingTotpCreatedAt: Date,
       totpSecret: String,
       backupCodes: [String],
-      emergencyTokens: [String],
     },
   })
   mfaSettings?: {
@@ -543,9 +544,9 @@ export class User {
     trustDeviceDays: number;
     // Additional fields for MFA service compatibility
     pendingTotpSecret?: string;
+    pendingTotpCreatedAt?: Date;
     totpSecret?: string;
     backupCodes?: string[];
-    emergencyTokens?: string[];
   };
 
   // Trusted Devices Management

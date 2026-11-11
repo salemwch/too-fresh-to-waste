@@ -147,9 +147,9 @@ describe('deleteAccountAsync (the user deletes the account)', () => {
     await store.dispatch(deleteAccountAsync());
     await flush();
     expect(signOutSteps).toEqual([
+      'delete-account',
       'cancel',
       'query-clear',
-      'delete-account',
       'clear',
       'device-unlink',
     ]);
@@ -157,15 +157,54 @@ describe('deleteAccountAsync (the user deletes the account)', () => {
     expect(store.getState().auth.flowState).toBe(AuthFlowState.UNAUTHENTICATED);
   });
 
-  it('keeps the phone linked when the deletion fails: the user is still signed in', async () => {
+  /*
+   * A refused deletion (a wrong password, a sign-in too old, no connection)
+   * tears nothing down: the user stays signed in, with the requests in flight
+   * and the cached data they had, so the screen they are on still works.
+   */
+  it('keeps everything when the deletion fails: no request cancelled, no cache cleared, the phone still linked, still signed in', async () => {
     givenUnlink('ok');
     mockDeleteAccount.mockRejectedValueOnce(new Error('offline'));
     const store = signedIn();
     await store.dispatch(deleteAccountAsync());
     await flush();
-    expect(signOutSteps).toEqual(['cancel', 'query-clear']);
+    expect(signOutSteps).toEqual([]);
+    expect(clearAll).not.toHaveBeenCalled();
     expect(capturedAccessTokens).toEqual([]);
     expect(store.getState().auth.flowState).toBe(AuthFlowState.AUTHENTICATED);
+    expect(store.getState().auth.isAuthenticated).toBe(true);
+  });
+
+  it('sends the password typed, and a refusal carries the code and status, never the password', async () => {
+    givenUnlink('ok');
+    mockDeleteAccount.mockRejectedValueOnce(
+      Object.assign(new Error('That password is not correct.'), {
+        code: 400,
+        errorCode: 'CURRENT_PASSWORD_INCORRECT',
+      }),
+    );
+    const store = signedIn();
+    const action = await store.dispatch(deleteAccountAsync({ currentPassword: 'Typed#Pass1' }));
+
+    expect(mockDeleteAccount).toHaveBeenCalledWith('jwt', 'Typed#Pass1');
+    expect(action.payload).toEqual({
+      message: 'That password is not correct.',
+      errorCode: 'CURRENT_PASSWORD_INCORRECT',
+      status: 400,
+    });
+    // RTK keeps the argument on the action's meta (as loginAsync's): the
+    // action is never persisted. What is kept, the rejection and the state, never holds it.
+    expect(JSON.stringify(action.payload)).not.toContain('Typed#Pass1');
+    expect(JSON.stringify(store.getState())).not.toContain('Typed#Pass1');
+    expect(signOutSteps).toEqual([]);
+    expect(store.getState().auth.flowState).toBe(AuthFlowState.AUTHENTICATED);
+  });
+
+  it('with no input, sends no password', async () => {
+    givenUnlink('ok');
+    const store = signedIn();
+    await store.dispatch(deleteAccountAsync());
+    expect(mockDeleteAccount).toHaveBeenCalledWith('jwt', undefined);
   });
 
   it('never waits for a hung unlink', async () => {
@@ -174,9 +213,9 @@ describe('deleteAccountAsync (the user deletes the account)', () => {
     await store.dispatch(deleteAccountAsync());
     expect(store.getState().auth.flowState).toBe(AuthFlowState.UNAUTHENTICATED);
     expect(signOutSteps).toEqual([
+      'delete-account',
       'cancel',
       'query-clear',
-      'delete-account',
       'clear',
       'device-unlink',
     ]);

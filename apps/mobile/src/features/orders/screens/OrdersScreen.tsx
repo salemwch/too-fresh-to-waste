@@ -15,7 +15,15 @@
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, RefreshControl, Platform, Pressable } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  RefreshControl,
+  Platform,
+  Pressable,
+  ScrollView,
+  type RefreshControlProps,
+} from 'react-native';
 
 import { BusyIndicator, Text, Icon, Button } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
@@ -106,86 +114,104 @@ const OrdersErrorState: React.FC<{ onRetry: () => void }> = ({ onRetry }) => {
 interface EmptyStateProps {
   tab: TabKey;
   onBrowse: () => void;
+  /** The list's own pull-to-refresh, so an order placed elsewhere can be pulled in here too. */
+  refreshControl: React.ReactElement<RefreshControlProps>;
 }
 
-const EmptyState: React.FC<EmptyStateProps> = ({ tab, onBrowse }) => {
+/**
+ * Scrolls, and clears the floating tab bar, like the list it replaces. It was a
+ * fixed centred View: in French, or at a large font size, the "How it works"
+ * card ran under the tab bar and its third step could not be reached.
+ * `flexGrow` keeps it centred while it fits. It takes the list's pull to
+ * refresh (usePullToRefresh): with no orders yet there was no way to read the
+ * list again short of leaving the tab.
+ */
+const EmptyState: React.FC<EmptyStateProps> = ({ tab, onBrowse, refreshControl }) => {
   const { t } = useTranslation();
   const theme = useTheme();
+  const contentStyle = useFloatingTabBarContentInset(styles.emptyScrollContent);
 
   return (
-    <View style={styles.emptyState}>
-      <View style={[styles.emptyIconCircle, { backgroundColor: theme.colors.surfaceContainer }]}>
-        <Icon
-          name={tab === 'active' ? 'receipt-outline' : 'time-outline'}
-          family='Ionicons'
-          size={56}
-          color={colorTokens.light.onSurfaceVariant}
-        />
-      </View>
-
-      <Text variant='sectionTitle' style={styles.emptyTitle}>
-        {tab === 'active' ? t('orders.noActiveOrders') : t('orders.noOrderHistory')}
-      </Text>
-
-      <Text variant='body.medium' style={styles.emptySubtitle}>
-        {tab === 'active' ? t('orders.activeEmptyMessage') : t('orders.historyEmptyMessage')}
-      </Text>
-
-      {tab === 'active' && (
-        <Button
-          variant='primary'
-          size='lg'
-          onPress={onBrowse}
-          leftIcon='restaurant-outline'
-          leftIconFamily='Ionicons'
-          style={styles.browseButton}
-          accessibilityLabel={t('orders.browseOffers')}
-          accessibilityHint={t('orders.a11yDiscoverOffersHint')}
-        >
-          {t('orders.browseOffers')}
-        </Button>
-      )}
-
-      {/* How It Works card (only on active tab) */}
-      {tab === 'active' && (
-        <View style={styles.howItWorksCard}>
-          <Text variant='cardTitle' style={styles.howItWorksTitle}>
-            {t('orders.howItWorks')}
-          </Text>
-
-          <View style={styles.stepRow}>
-            <View style={styles.stepDot}>
-              <Text variant='number' style={styles.stepNum}>
-                1
-              </Text>
-            </View>
-            <Text variant='body.medium' style={styles.stepText}>
-              {t('orders.step1')}
-            </Text>
-          </View>
-          <View style={styles.stepRow}>
-            <View style={styles.stepDot}>
-              <Text variant='number' style={styles.stepNum}>
-                2
-              </Text>
-            </View>
-            <Text variant='body.medium' style={styles.stepText}>
-              {t('orders.step2')}
-            </Text>
-          </View>
-          <View style={styles.stepRow}>
-            <View style={styles.stepDot}>
-              <Text variant='number' style={styles.stepNum}>
-                3
-              </Text>
-            </View>
-            <Text variant='body.medium' style={styles.stepText}>
-              {t('orders.step3')}
-            </Text>
-          </View>
+    <ScrollView
+      contentContainerStyle={contentStyle}
+      showsVerticalScrollIndicator={false}
+      refreshControl={refreshControl}
+      testID='orders-empty-scroll'
+    >
+      <View style={styles.emptyState}>
+        <View style={[styles.emptyIconCircle, { backgroundColor: theme.colors.surfaceContainer }]}>
+          <Icon
+            name={tab === 'active' ? 'receipt-outline' : 'time-outline'}
+            family='Ionicons'
+            size={56}
+            color={colorTokens.light.onSurfaceVariant}
+          />
         </View>
-      )}
-    </View>
+
+        <Text variant='sectionTitle' style={styles.emptyTitle}>
+          {tab === 'active' ? t('orders.noActiveOrders') : t('orders.noOrderHistory')}
+        </Text>
+
+        <Text variant='body.medium' style={styles.emptySubtitle}>
+          {tab === 'active' ? t('orders.activeEmptyMessage') : t('orders.historyEmptyMessage')}
+        </Text>
+
+        {tab === 'active' && (
+          <Button
+            variant='primary'
+            size='lg'
+            onPress={onBrowse}
+            leftIcon='restaurant-outline'
+            leftIconFamily='Ionicons'
+            style={styles.browseButton}
+            accessibilityLabel={t('orders.browseOffers')}
+            accessibilityHint={t('orders.a11yDiscoverOffersHint')}
+          >
+            {t('orders.browseOffers')}
+          </Button>
+        )}
+
+        {/* How It Works card (only on active tab) */}
+        {tab === 'active' && (
+          <View style={styles.howItWorksCard}>
+            <Text variant='cardTitle' style={styles.howItWorksTitle}>
+              {t('orders.howItWorks')}
+            </Text>
+
+            <View style={styles.stepRow}>
+              <View style={styles.stepDot}>
+                <Text variant='number' style={styles.stepNum}>
+                  1
+                </Text>
+              </View>
+              <Text variant='body.medium' style={styles.stepText}>
+                {t('orders.step1')}
+              </Text>
+            </View>
+            <View style={styles.stepRow}>
+              <View style={styles.stepDot}>
+                <Text variant='number' style={styles.stepNum}>
+                  2
+                </Text>
+              </View>
+              <Text variant='body.medium' style={styles.stepText}>
+                {t('orders.step2')}
+              </Text>
+            </View>
+            <View style={styles.stepRow}>
+              <View style={styles.stepDot}>
+                <Text variant='number' style={styles.stepNum}>
+                  3
+                </Text>
+              </View>
+              <Text variant='body.medium' style={styles.stepText}>
+                {t('orders.step3')}
+              </Text>
+            </View>
+          </View>
+        )}
+      </View>
+    </ScrollView>
   );
 };
 
@@ -287,6 +313,16 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ navigation }) => {
   // Render
   // ---------------------------------------------------------------------------
 
+  // One pull-to-refresh for the list and its empty state: it spins only for a pull.
+  const refreshControl = (
+    <RefreshControl
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
+      tintColor={theme.colors.primary}
+      colors={[theme.colors.primary]}
+    />
+  );
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* ── Tab Bar ── */}
@@ -317,7 +353,11 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ navigation }) => {
          */
         <OrdersErrorState onRetry={handleRefresh} />
       ) : currentOrders.length === 0 ? (
-        <EmptyState tab={selectedTab} onBrowse={handleBrowseOffers} />
+        <EmptyState
+          tab={selectedTab}
+          onBrowse={handleBrowseOffers}
+          refreshControl={refreshControl}
+        />
       ) : (
         <FlashList
           data={currentOrders}
@@ -336,14 +376,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ navigation }) => {
               </View>
             ) : null
           }
-          refreshControl={
-            <RefreshControl
-              refreshing={pull.refreshing}
-              onRefresh={pull.onRefresh}
-              tintColor={theme.colors.primary}
-              colors={[theme.colors.primary]}
-            />
-          }
+          refreshControl={refreshControl}
         />
       )}
     </View>
@@ -418,6 +451,9 @@ const styles = StyleSheet.create({
   },
 
   // Empty state
+  emptyScrollContent: {
+    flexGrow: 1,
+  },
   emptyState: {
     flex: 1,
     justifyContent: 'center',

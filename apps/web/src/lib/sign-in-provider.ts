@@ -21,3 +21,30 @@ export const SOCIAL_PROVIDER_NAMES: Readonly<Record<SocialProvider, string>> = {
 export function socialProviderOf(authProvider: string | null | undefined): SocialProvider | null {
   return SOCIAL_PROVIDERS.find(provider => provider === authProvider) ?? null;
 }
+
+/**
+ * What the web can tell about the account's password, for a step that asks
+ * who it is again (signing devices out, deleting the account, two-step).
+ *
+ * The API asks for the password whenever the account has one, whatever its
+ * provider, and the web cannot see that. It reads `authProvider` the way the
+ * server's `socialSignInProvider` does:
+ * - `'password'`: `local`, a password account.
+ * - `'reads-local'`: missing or empty, local by the server's rule (an account
+ *   stored before the field). Almost always a password, but not certainly, so
+ *   the field shows and an empty answer may still be sent.
+ * - `'social'`: any other value (Google, Facebook, Apple). No field at first;
+ *   a CURRENT_PASSWORD_INCORRECT reply (a linked password) opens it.
+ * - `'unknown'`: the profile is not read (loading, or it failed).
+ */
+export type AccountPassword = 'password' | 'reads-local' | 'social' | 'unknown';
+
+export function accountPasswordOf(
+  profile: { readonly authProvider?: string | null } | undefined,
+): AccountPassword {
+  if (profile === undefined) return 'unknown';
+  const provider = profile.authProvider;
+  if (provider === 'local') return 'password';
+  if (provider === undefined || provider === null || provider === '') return 'reads-local';
+  return 'social';
+}

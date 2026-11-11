@@ -859,7 +859,7 @@ class AdminActivityStatsResponseDto {
 
   @ApiProperty({
     description: 'Admin email address',
-    example: 'admin@foodwaste.com',
+    example: 'admin@toofreshtowaste.com',
   })
   @IsString()
   adminEmail!: string;
@@ -993,7 +993,7 @@ export class AuditLogItemResponseDto {
 
   @ApiProperty({
     description: 'Admin email address',
-    example: 'admin@foodwaste.com',
+    example: 'admin@toofreshtowaste.com',
   })
   @IsString()
   adminEmail!: string;

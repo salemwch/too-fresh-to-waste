@@ -83,7 +83,7 @@ const EarnCard: React.FC<{ method: EarnMethod; points: string; onPress?: () => v
       <Text variant='label.large' style={styles.earnLabel}>
         {t(method.labelKey)}
       </Text>
-      <Text variant='number' style={{ color: method.color }}>
+      <Text variant='number' style={[styles.earnPoints, { color: method.color }]}>
         {points}
       </Text>
     </Card>
@@ -163,7 +163,12 @@ const styles = StyleSheet.create({
   cardWrapper: {
     width: '47%',
   },
+  // The cells of a row stretch to the tallest one (a label that wraps in French
+  // or at a large font size); the card fills its cell so the two cards of a row
+  // stay the same height, and the points sit on its bottom edge, level across
+  // the row.
   earnCard: {
+    flex: 1,
     width: '100%',
     padding: 16,
     alignItems: 'center',
@@ -180,5 +185,8 @@ const styles = StyleSheet.create({
   earnLabel: {
     marginBottom: 4,
     textAlign: 'center',
+  },
+  earnPoints: {
+    marginTop: 'auto',
   },
 });

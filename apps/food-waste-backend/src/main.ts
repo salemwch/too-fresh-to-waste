@@ -4,7 +4,7 @@ import { join } from 'path';
 import { VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import compression from 'compression';
@@ -17,10 +17,16 @@ import { createAppValidationPipe } from './common/errors/validation-pipe';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { MetricsInterceptor } from './common/interceptors/metrics.interceptor';
 import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor';
+import { PRODUCT_NAME } from './common/constants/product.constant';
 import { TransformInterceptor } from './common/interceptors/transFormInterceptor';
 import { AppLoggerService } from './common/services/logger.service';
 import { PrometheusMetricsService } from './common/services/prometheus-metrics.service';
 import { resolveHttpsOptions } from './common/utils/https-options';
+import {
+  buildSwaggerConfig,
+  LOCAL_API_URL,
+  SWAGGER_SITE_TITLE,
+} from './common/utils/swagger-document';
 import { swaggerEnabledFor } from './common/utils/swagger-exposure';
 import {
   formatReleaseIdentity,
@@ -314,7 +320,7 @@ async function bootstrap() {
         if (req.method === 'GET') {
           res.status(200).json({
             status: 'ok',
-            service: 'Too Fresh To Waste API',
+            service: `${PRODUCT_NAME} API`,
             // Only where Swagger is mounted: never a link to a 404 (F-21).
             ...(swaggerEnabled ? { docs: '/api/v1/api-docs' } : {}),
             health: '/health',
@@ -434,84 +440,9 @@ async function bootstrap() {
       configuredApiBaseUrl !== undefined &&
       configuredApiBaseUrl.length > 0
         ? configuredApiBaseUrl
-        : 'http://localhost:3000';
+        : LOCAL_API_URL;
 
-    const config = new DocumentBuilder()
-      .setTitle('Food Waste API')
-      .setDescription(
-        `**Enterprise-grade API for Food Waste Reduction Platform**
-
-This API provides comprehensive endpoints for:
-- 🔐 **Authentication & Authorization**: JWT-based auth with MFA support
-- 👥 **User Management**: Consumer and establishment profiles
-- 🏪 **Establishments**: Restaurant and merchant management
-- 🎁 **Offers**: Surplus food listings and reservations
-- 📦 **Orders**: Order processing and fulfillment
-- ⭐ **Reviews**: Rating and review system
-- 📍 **Geolocation**: Location-based search and proximity matching
-- 🔔 **Notifications**: Real-time alerts and messaging
-- 💳 **Payments**: Payment processing and refunds
-- 📊 **Analytics**: Business intelligence and reporting
-- 🎯 **Loyalty**: Rewards and gamification
-
-**Base URL**: \`${apiBaseUrl}\`
-
-**Versioning**: All endpoints use URI versioning (\`/api/v1/...\`)
-
-**Rate Limiting**:
-- Authentication endpoints: 5 requests/5min
-- Public endpoints: 50 requests/1min
-- Authenticated endpoints: 200 requests/1min
-
-**Support**: support@foodwaste.app
-`,
-      )
-      .setVersion('1.0.0')
-      .setContact('Food Waste Platform Team', 'https://foodwaste.app', 'support@foodwaste.app')
-      .setLicense('Proprietary', 'https://foodwaste.app/license')
-      .addBearerAuth(
-        {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          name: 'JWT',
-          description: 'Enter JWT access token',
-          in: 'header',
-        },
-        'JWT-auth', // Security scheme ID
-      )
-      .addApiKey(
-        {
-          type: 'apiKey',
-          name: 'X-API-Key',
-          in: 'header',
-          description: 'API Key for service-to-service authentication',
-        },
-        'API-Key',
-      )
-      .addServer('http://localhost:3000', 'Local Development')
-      .addServer('https://staging-api.foodwaste.app', 'Staging Environment')
-      .addServer('https://api.foodwaste.app', 'Production')
-      .addTag('Authentication', 'User authentication and authorization endpoints')
-      .addTag('👥 User Management', 'User profile and preferences management')
-      .addTag('🏪 Establishments Management', 'Restaurant and merchant management')
-      .addTag('Offers Management', 'Surplus food offers and listings')
-      .addTag('Orders', 'Order creation and management')
-      .addTag('Reviews', 'Review and rating system')
-      .addTag('Favorites', 'User favorites and bookmarks')
-      .addTag('Geolocation', 'Location-based services and search')
-      .addTag('Notifications', 'Push notifications and alerts')
-      .addTag('Payments', 'Payment processing')
-      .addTag('Loyalty', 'Loyalty program and rewards')
-      .addTag('Analytics', 'Business analytics and reporting')
-      .addTag('Admin', 'Administrative operations (admin only)')
-      .addTag('🔍 Advanced Search', 'Global search functionality')
-      .addTag('Donations', 'Food donation features')
-      .addTag('Inventory', 'Inventory management')
-      .addTag('Moderation - Actions', 'Moderation actions')
-      .addTag('Moderation - Logs', 'Moderation audit logs')
-      .addTag('Moderation - Reports', 'Content reports and reviews')
-      .build();
+    const config = buildSwaggerConfig(apiBaseUrl);
 
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup('api/v1/api-docs', app, document, {
@@ -524,7 +455,7 @@ This API provides comprehensive endpoints for:
         showRequestDuration: true, // Show request duration in Try it out
         tryItOutEnabled: true, // Enable Try it out by default
       },
-      customSiteTitle: 'Food Waste API Documentation',
+      customSiteTitle: SWAGGER_SITE_TITLE,
       customCss: `
             .swagger-ui .topbar { display: none }
             .swagger-ui .info .title { color: #2c3e50; }
@@ -571,7 +502,7 @@ This API provides comprehensive endpoints for:
   }
 
   await app.listen(port, '0.0.0.0');
-  logger.startup(`Food Waste API running on ${protocol} port ${port}`, {
+  logger.startup(`${PRODUCT_NAME} API running on ${protocol} port ${port}`, {
     port,
     protocol,
     environment,

@@ -5,6 +5,7 @@ import { Model, Types, Connection, ClientSession } from 'mongoose';
 
 import { MOBILE_APP_SCHEME, OrderStatus, PaymentStatus } from '@foodwaste/shared';
 
+import { PRODUCT_NAME } from '../../common/constants/product.constant';
 import { perfLog, perfStart } from '../../common/utils/perf-log.util';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import { KonnectService, toMillimes } from '../../subscription/services/konnect.service';
@@ -120,7 +121,7 @@ export class KonnectOrderService implements OnModuleInit {
           lastName: user.lastName,
           email: user.email,
           orderId: order.orderNumber,
-          description: `Too Fresh To Waste - ${order.orderNumber}`,
+          description: `${PRODUCT_NAME} - ${order.orderNumber}`,
         },
         {
           successUrl: `${this.mobileDeepLink}://order-payment-success?orderId=${orderId}`,

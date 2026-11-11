@@ -12,7 +12,6 @@ import { OrderIssuesModule } from '../order-issues/order-issues.module';
 import { PrivacyController } from './controllers/privacy.controller';
 import { USERS_SERVICE_TOKEN } from './interfaces';
 import { User, UserSchema } from './schemas/user.schema';
-import { MfaService } from './services/mfa.service';
 import { PrivacyComplianceService } from './services/privacy-compliance.service';
 import { ClosedAccountAnonymizationTask } from './tasks/closed-account-anonymization.task';
 import { UserPreferencesService } from './services/user-preferences.service';
@@ -40,7 +39,6 @@ import { UsersService } from './user.service';
     // Keep concrete class for backward compatibility during migration
     UsersService,
     PrivacyComplianceService,
-    MfaService,
     PasswordPolicyService,
     PasswordHistoryService,
     UserPreferencesService,
@@ -51,7 +49,6 @@ import { UsersService } from './user.service';
     USERS_SERVICE_TOKEN, // Export interface token for interface-based consumption
     UsersService, // Export concrete class for backward compatibility
     PrivacyComplianceService,
-    MfaService,
     PasswordPolicyService,
     UserPreferencesService,
   ],

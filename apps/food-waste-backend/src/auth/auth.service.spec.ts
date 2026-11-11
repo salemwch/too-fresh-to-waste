@@ -27,6 +27,7 @@ import type { TestingModule } from '@nestjs/testing';
 
 import { appError } from '../common/errors';
 import { EN } from '../common/errors/catalog/en';
+import { ReauthenticationService } from './services/reauthentication.service';
 jest.mock('argon2', () => ({
   verify: jest.fn(),
   // Login verifies against a dummy hash for unknown emails (timing parity).
@@ -110,6 +111,7 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        { provide: ReauthenticationService, useValue: {} },
         {
           provide: UsersService,
           useValue: {
@@ -212,7 +214,7 @@ describe('AuthService', () => {
         {
           provide: MerchantAccountService,
           useValue: {
-            assertPlaceFree: jest.fn().mockResolvedValue(undefined),
+            assertBusinessLocation: jest.fn().mockResolvedValue(undefined),
             // Runs the caller's user write in a stand-in session, as the real one does.
             commit: jest.fn(async (writeUser: (session: unknown) => Promise<unknown>) => {
               const user = await writeUser(MOCK_SESSION);
@@ -1327,6 +1329,7 @@ describe('AuthService', () => {
       });
 
       it('should generate new tokens in the same family with parent JTI link', async () => {
+        const signedInAt = new Date('2026-11-01T08:00:00Z');
         jest
           .spyOn(usersService, 'findOneWithTokens')
           .mockResolvedValue(createMockUser() as unknown as UserDocument);
@@ -1336,6 +1339,7 @@ describe('AuthService', () => {
           jti: 'old-jti-123',
           familyId: 'family-abc',
           rememberMe: true,
+          authTime: signedInAt,
         });
         jest.spyOn(tokenService, 'rotateToken').mockResolvedValue(true);
 
@@ -1356,6 +1360,7 @@ describe('AuthService', () => {
           false, // requiresPasswordChange
           undefined, // organizationId
           undefined, // assignedEstablishmentId
+          signedInAt, // the sign-in time, carried: a refresh is not a sign-in
         );
       });
 
@@ -1637,6 +1642,7 @@ describe('AuthService', () => {
           expect.anything(),
           'org-123',
           'est-456',
+          null, // a token with no sign-in time passes none on
         );
       });
     });

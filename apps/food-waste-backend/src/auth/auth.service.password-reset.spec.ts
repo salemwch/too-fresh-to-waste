@@ -38,6 +38,7 @@ import { TokenService } from './services/token.service';
 
 import type { UserDocument } from '../users/schemas/user.schema';
 import type { TestingModule } from '@nestjs/testing';
+import { ReauthenticationService } from './services/reauthentication.service';
 
 const USER_ID = '507f1f77bcf86c0012345678';
 const EMAIL = 'test@example.com';
@@ -71,6 +72,7 @@ describe('AuthService — password reset actor matrix', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        { provide: ReauthenticationService, useValue: {} },
         {
           provide: UsersService,
           useValue: {

@@ -1,3 +1,8 @@
+import {
+  DEFAULT_ESTABLISHMENT_LOCATION_SOURCE,
+  type EstablishmentLocationSource,
+} from '@foodwaste/shared';
+
 import { EstablishmentType, EstablishmentStatus } from '../interfaces/establishment.interface';
 
 import type {
@@ -17,6 +22,7 @@ interface EstablishmentLike {
   contactInfo?: { phone?: string };
   type?: IEstablishment['type'];
   status?: IEstablishment['status'];
+  locationSource?: EstablishmentLocationSource;
   address?: {
     street?: string;
     city?: string;
@@ -90,6 +96,8 @@ export class EstablishmentMapper {
       phone: document.phone ?? document.contactInfo?.phone ?? '',
       type: document.type ?? EstablishmentType.OTHER,
       status: document.status ?? EstablishmentStatus.PENDING,
+      // An aggregate reads stored documents raw: one from before the field is a Places one.
+      locationSource: document.locationSource ?? DEFAULT_ESTABLISHMENT_LOCATION_SOURCE,
       address: {
         street: document.address?.street ?? '',
         city: document.address?.city ?? '',

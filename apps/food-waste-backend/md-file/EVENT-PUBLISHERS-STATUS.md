@@ -92,12 +92,21 @@ listeners no module registered (`src/users/events/user.events.ts`)
 **Listeners:** none. The three users listeners (lifecycle, security, privacy)
 were registered in no module, only logged, and were deleted.
 
+**What is published today (2026-11-10), from
+`src/common/events/user.events.ts`:** `user.registered` (AuthService,
+GoogleAuthService; loyalty listens) and `user.referral-submitted`
+(`USER_REFERRAL_SUBMITTED_EVENT`, GoogleAuthService on a merchant take-over
+whose sign-up named no code; loyalty listens). The emit and `@OnEvent` share the
+constant; `referral-submitted.integration.spec.ts` sends it through the real
+emitter to the real listener.
+
 **Publishers:** ❌ **NOT IMPLEMENTED**
 
 **Files that SHOULD emit events but DON'T:**
 
 - `src/users/user.service.ts` - No EventBusService import
-- `src/users/services/mfa.service.ts` - No EventBusService import
+- `src/auth/services/mfa.service.ts` (two-step; the users copy was deleted on
+  2026-11-10) - No EventBusService import
 - `src/users/services/privacy-compliance.service.ts` - No EventBusService import
 
 ### What's Missing
@@ -174,8 +183,8 @@ export class UserService {
 | UserService    | `updateStatus()`        | `user.status.changed`          | HIGH     |
 | UserService    | `update()`              | `user.profile.updated`         | MEDIUM   |
 | UserService    | `restore()`             | `user.account.restored`        | LOW      |
-| MfaService     | `verifyTotpSetup()`     | `user.mfa.enabled`             | MEDIUM   |
-| MfaService     | `disableMfa()`          | `user.mfa.disabled`            | MEDIUM   |
+| MfaService     | `activateSetup()`       | `user.mfa.enabled`             | MEDIUM   |
+| MfaService     | `disable()`             | `user.mfa.disabled`            | MEDIUM   |
 | PrivacyService | `recordConsent()`       | `user.privacy_consent.updated` | HIGH     |
 | PrivacyService | `processDataDeletion()` | `user.data_deletion.requested` | CRITICAL |
 | PrivacyService | `processDataDeletion()` | `user.data_deletion.completed` | CRITICAL |

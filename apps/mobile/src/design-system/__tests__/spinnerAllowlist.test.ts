@@ -79,6 +79,10 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   'features/auth/screens/VerifyEmailScreen.tsx': 2, // resend the code
   'features/auth/screens/VerifyPhoneScreen.tsx': 3, // send, verify, resend the code
   'features/profile/screens/SecurityScreen.tsx': 1, // change the password
+  // Two-step: turn on and continue with the password (re-authenticate),
+  // confirm the first code, turn off or make new backup codes with a code.
+  // A refusal keeps the step open (the password, the secret on screen).
+  'features/profile/components/TwoStepSection.tsx': 4,
   // Signs in or creates the account: the answer picks the next screen (MFA,
   // verify the email, locked, a field error, the app), and what was typed
   // stays on the form after a failure.
@@ -89,8 +93,14 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   // before the flow state flips; delete awaits DELETE /auth/me, and a refused
   // deletion leaves the user signed in.
   'features/profile/screens/ProfileScreen.tsx': 1, // sign out
-  // Delete the account, and "export my data" (next category): two entries.
-  'features/profile/screens/PrivacyScreen.tsx': 2,
+  // The confirm of the re-authentication step (ReauthConfirmStep): signs
+  // another device, or every other device, out (Security, the row stays until
+  // the server ends its session) or deletes the account (Privacy, awaits
+  // DELETE /auth/me). A refusal keeps the step open, and the password field
+  // with it. One spinner per step: the row and Delete buttons only disable.
+  'features/profile/components/ReauthConfirmStep.tsx': 1,
+  // "Export my data" (next category).
+  'features/profile/screens/PrivacyScreen.tsx': 1,
   // Hands the user their data: "export my data" (PrivacyScreen, counted
   // above) waits for the server's export, and its answer is the share sheet,
   // or a message that it failed or is too large to share.

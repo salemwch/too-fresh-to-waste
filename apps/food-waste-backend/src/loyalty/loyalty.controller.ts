@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { PRODUCT_WEBSITE_URL } from '../common/constants/product.constant';
 
 import {
   CreateLoyaltyAccountDto,
@@ -164,8 +165,7 @@ export class LoyaltyController {
   @ApiResponse({ status: 200, description: 'Referral link retrieved successfully' })
   async getReferralLink(@GetUser('id') userId: string) {
     const code = await this.gamificationService.getReferralCode(userId);
-    const baseUrl = 'https://toofreshtowaste.com';
-    const referralLink = `${baseUrl}/r/${code}`;
+    const referralLink = `${PRODUCT_WEBSITE_URL}/r/${code}`;
     return {
       message: 'Referral link retrieved successfully',
       data: { referralCode: code, referralLink },

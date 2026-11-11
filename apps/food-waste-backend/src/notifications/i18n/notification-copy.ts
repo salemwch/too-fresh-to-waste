@@ -13,6 +13,7 @@ import { SocialPostKind, SocialPostRefusalReason } from '@foodwaste/shared';
 
 import { DEFAULT_APP_LOCALE, type AppLocale } from '../../common/i18n/request-locale';
 import type { ReviewHighlight } from '../../reviews/utils/review-highlights';
+import { PRODUCT_NAME } from '../../common/constants/product.constant';
 
 export interface NoticeCopy {
   title: string;
@@ -827,19 +828,19 @@ export function noticeWrapperCopy(locale: AppLocale): NoticeWrapperCopy {
     case 'fr':
       return {
         viewDetails: 'Voir les détails',
-        rights: '© 2024 Too Fresh To Waste. Tous droits réservés.',
+        rights: `© 2024 ${PRODUCT_NAME}. Tous droits réservés.`,
         why: 'Vous recevez cet e-mail car vous êtes abonné à nos notifications.',
       };
     case 'ar':
       return {
         viewDetails: 'عرض التفاصيل',
-        rights: '© 2024 Too Fresh To Waste. جميع الحقوق محفوظة.',
+        rights: `© 2024 ${PRODUCT_NAME}. جميع الحقوق محفوظة.`,
         why: 'تصلك هذه الرسالة لأنك مشترك في إشعاراتنا.',
       };
     default:
       return {
         viewDetails: 'View Details',
-        rights: '© 2024 Too Fresh To Waste. All rights reserved.',
+        rights: `© 2024 ${PRODUCT_NAME}. All rights reserved.`,
         why: "You're receiving this email because you're subscribed to our notifications.",
       };
   }

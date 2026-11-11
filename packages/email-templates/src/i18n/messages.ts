@@ -11,6 +11,13 @@
  */
 import type { EmailLocale } from './locale';
 
+/** What one two-step change says: its subject, inbox preview and first paragraph. */
+export interface MfaChangeCopy {
+  subject: string;
+  preview: string;
+  body: string;
+}
+
 export interface EmailMessages {
   common: {
     /** Used for {name} when the account has no first name. */
@@ -56,6 +63,39 @@ export interface EmailMessages {
     body: string;
     notice: string;
     text: readonly string[];
+  };
+  /**
+   * Two-step verification turned on or off, or new backup codes: sent to the
+   * account's owner after the change is saved. Never carries a code, a secret
+   * or an IP address. {time} is the change's time in Tunis.
+   */
+  mfaChanged: {
+    enabled: MfaChangeCopy;
+    disabled: MfaChangeCopy;
+    backupCodes: MfaChangeCopy;
+    greeting: string;
+    when: string;
+    /** Only when two-step was turned on or off: the other sessions were ended. */
+    signedOut: string;
+    /**
+     * "This was not you", for a local account (forgot-password sends it a
+     * reset link): reset the password (the button), which signs every
+     * device out, then support.
+     */
+    notice: string;
+    button: string;
+    /**
+     * "This was not you", for a Google, Facebook or Apple account, even one
+     * that linked a password (forgot-password sends it no reset link): secure
+     * the provider's account, which signs nobody out here, so also sign out
+     * the unknown devices or ask support to. No button. Where depends on the
+     * role (`mfaRecoveryFor`): `providerNotice` names the app's Security
+     * screen only (a consumer has no settings on the website);
+     * `providerNoticeWebsite` names the app or the settings on the website
+     * (an account with a web dashboard).
+     */
+    providerNotice: string;
+    providerNoticeWebsite: string;
   };
   oauthSignIn: {
     subject: string;
@@ -182,6 +222,32 @@ const en: EmailMessages = {
       'Best regards,',
       'The Too Fresh To Waste Team',
     ],
+  },
+  mfaChanged: {
+    enabled: {
+      subject: 'Two-step verification is on for your Too Fresh To Waste account',
+      preview: 'Two-step verification was turned on for your account',
+      body: 'Two-step verification was turned on for your account. From now on, signing in asks for a code from your authenticator app or one of your backup codes.',
+    },
+    disabled: {
+      subject: 'Two-step verification is off for your Too Fresh To Waste account',
+      preview: 'Two-step verification was turned off for your account',
+      body: 'Two-step verification was turned off for your account. Signing in no longer asks for a code.',
+    },
+    backupCodes: {
+      subject: 'New backup codes for your Too Fresh To Waste account',
+      preview: 'New two-step verification backup codes were made for your account',
+      body: 'New two-step verification backup codes were made for your account. The previous codes no longer work.',
+    },
+    greeting: 'Hi {name},',
+    when: 'This happened on {time} (Tunis time).',
+    signedOut: 'For your security, every other device signed in to your account was signed out.',
+    notice: '**Was this not you?** Reset your password now, then contact us at {email}.',
+    button: 'Reset my password',
+    providerNotice:
+      '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app, or contact us at {email} and we will.',
+    providerNoticeWebsite:
+      '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app or in your settings on our website, or contact us at {email} and we will.',
   },
   oauthSignIn: {
     subject: 'Sign in to Too Fresh To Waste with {provider}',
@@ -339,6 +405,34 @@ const fr: EmailMessages = {
       "L'équipe Too Fresh To Waste",
     ],
   },
+  mfaChanged: {
+    enabled: {
+      subject: 'La validation en deux étapes est activée sur votre compte Too Fresh To Waste',
+      preview: 'La validation en deux étapes a été activée sur votre compte',
+      body: "La validation en deux étapes a été activée sur votre compte. Désormais, la connexion demande un code de votre application d'authentification ou l'un de vos codes de secours.",
+    },
+    disabled: {
+      subject: 'La validation en deux étapes est désactivée sur votre compte Too Fresh To Waste',
+      preview: 'La validation en deux étapes a été désactivée sur votre compte',
+      body: 'La validation en deux étapes a été désactivée sur votre compte. La connexion ne demande plus de code.',
+    },
+    backupCodes: {
+      subject: 'Nouveaux codes de secours pour votre compte Too Fresh To Waste',
+      preview: 'De nouveaux codes de secours ont été créés pour votre compte',
+      body: 'De nouveaux codes de secours de la validation en deux étapes ont été créés pour votre compte. Les anciens codes ne fonctionnent plus.',
+    },
+    greeting: 'Bonjour {name},',
+    when: "Cela s'est produit le {time} (heure de Tunis).",
+    signedOut:
+      'Par sécurité, tous les autres appareils connectés à votre compte ont été déconnectés.',
+    notice:
+      "**Ce n'était pas vous ?** Réinitialisez votre mot de passe dès maintenant, puis contactez-nous à {email}.",
+    button: 'Réinitialiser mon mot de passe',
+    providerNotice:
+      "**Ce n'était pas vous ?** Sécurisez dès maintenant votre compte {provider} : changez son mot de passe et vérifiez les appareils qui y sont connectés. Cela ne déconnecte personne ici : déconnectez les appareils que vous ne reconnaissez pas depuis l'écran Sécurité de notre application, ou écrivez-nous à {email} et nous le ferons.",
+    providerNoticeWebsite:
+      "**Ce n'était pas vous ?** Sécurisez dès maintenant votre compte {provider} : changez son mot de passe et vérifiez les appareils qui y sont connectés. Cela ne déconnecte personne ici : déconnectez les appareils que vous ne reconnaissez pas depuis l'écran Sécurité de notre application ou depuis vos paramètres sur notre site, ou écrivez-nous à {email} et nous le ferons.",
+  },
   oauthSignIn: {
     subject: 'Connectez-vous à Too Fresh To Waste avec {provider}',
     preview: 'Connectez-vous à Too Fresh To Waste avec {provider}',
@@ -492,6 +586,32 @@ const ar: EmailMessages = {
       'مع أطيب التحيات،',
       'فريق Too Fresh To Waste',
     ],
+  },
+  mfaChanged: {
+    enabled: {
+      subject: 'تمّ تفعيل التحقق بخطوتين في حسابك على Too Fresh To Waste',
+      preview: 'تمّ تفعيل التحقق بخطوتين في حسابك',
+      body: 'تمّ تفعيل التحقق بخطوتين في حسابك. من الآن فصاعدًا، يُطلب عند تسجيل الدخول رمز من تطبيق المصادقة أو أحد رموزك الاحتياطية.',
+    },
+    disabled: {
+      subject: 'تمّ إيقاف التحقق بخطوتين في حسابك على Too Fresh To Waste',
+      preview: 'تمّ إيقاف التحقق بخطوتين في حسابك',
+      body: 'تمّ إيقاف التحقق بخطوتين في حسابك. لم يعد تسجيل الدخول يطلب أي رمز.',
+    },
+    backupCodes: {
+      subject: 'رموز احتياطية جديدة لحسابك على Too Fresh To Waste',
+      preview: 'تمّ إنشاء رموز احتياطية جديدة للتحقق بخطوتين في حسابك',
+      body: 'تمّ إنشاء رموز احتياطية جديدة للتحقق بخطوتين في حسابك. لم تعد الرموز السابقة تعمل.',
+    },
+    greeting: 'مرحبًا {name}،',
+    when: 'حدث ذلك في {time} (بتوقيت تونس).',
+    signedOut: 'من أجل أمانك، تمّ تسجيل الخروج من كل الأجهزة الأخرى المتصلة بحسابك.',
+    notice: '**لست أنت من قام بذلك؟** أعد تعيين كلمة المرور الآن، ثم تواصل معنا على {email}.',
+    button: 'إعادة تعيين كلمة المرور',
+    providerNotice:
+      '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من شاشة «الأمان» في تطبيقنا، أو راسلنا على {email} وسنقوم بذلك.',
+    providerNoticeWebsite:
+      '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من شاشة «الأمان» في تطبيقنا أو من إعداداتك على موقعنا، أو راسلنا على {email} وسنقوم بذلك.',
   },
   oauthSignIn: {
     subject: 'سجّل الدخول إلى Too Fresh To Waste عبر {provider}',

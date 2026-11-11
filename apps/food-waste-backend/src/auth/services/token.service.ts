@@ -73,6 +73,8 @@ export interface TokenValidationResult {
   error?: string;
   shouldRevokeFamily?: boolean; // True if token reuse detected
   rememberMe?: boolean; // Persisted flag — propagated to rotated tokens
+  /** The session's sign-in time (null when the token predates it): propagated to rotated tokens. */
+  authTime?: Date | null;
 }
 
 // Which revocation reasons continue a session: see session-reasons.ts.
@@ -83,6 +85,9 @@ export const LOGOUT_REVOKE_REASON = 'User logout';
 
 /** The reason ending another device's session from the sessions list records. Terminal. */
 export const SESSION_TERMINATED_REASON = 'Session terminated by the user';
+
+/** The reason the other sessions record when two-step is turned on or off. Terminal. */
+export const MFA_CHANGED_REVOKE_REASON = 'Two-step verification changed';
 
 /**
  * How long a token revoked by rotation keeps its session live without a stored
@@ -185,6 +190,9 @@ export class TokenService {
    * @param tokenRevocationVersion - User's current token revocation version
    * @param rememberMe - Whether to issue long-lived refresh token
    * @param requiresPasswordChange - Embed into access token for admin-created accounts
+   * @param carriedAuthTime - On a rotation (parentJti set), the sign-in time of
+   *   the token it replaces; null or absent stores none (read as not recent).
+   *   A new session (no parentJti) is a sign-in: its time is now.
    * @returns Token pair with metadata
    */
   async generateTokenPair(
@@ -199,8 +207,10 @@ export class TokenService {
     requiresPasswordChange: boolean = false,
     organizationId?: string,
     assignedEstablishmentId?: string,
+    carriedAuthTime?: Date | null,
   ): Promise<TokenPair> {
     const now = Math.floor(Date.now() / 1000);
+    const authTime = parentJti === undefined ? new Date() : (carriedAuthTime ?? undefined);
 
     // Generate unique JTI and family ID
     const jti = uuidv4();
@@ -271,6 +281,7 @@ export class TokenService {
       // issued in the same second as an invalidation, after it (the forced
       // password change does both), was otherwise refused as older.
       issuedAt: new Date(),
+      authTime,
       expiresAt: new Date((now + refreshExpiresInSec) * 1000),
       tokenVersion: tokenRevocationVersion,
       deviceInfo,
@@ -510,6 +521,7 @@ export class TokenService {
         familyId: tokenRecord.familyId,
         payload,
         rememberMe: tokenRecord.rememberMe ?? false,
+        authTime: tokenRecord.authTime ?? null,
       };
     } catch (error) {
       this.logger.warn(`Token validation failed`, {
@@ -664,6 +676,66 @@ export class TokenService {
   }
 
   /**
+   * Ends every session of `userId` except `keepFamilyId` (the caller's own),
+   * as endFamily ends one, in one write: every refresh token of another
+   * family that is unrevoked or revoked by rotation (a session in its
+   * rotation grace) gets the terminal `reason`. One write, not a list then a
+   * write, so a session signed in between the two cannot survive. The
+   * sessions it ended are read back (the tokens it stamped, by reason and
+   * time) and their access tokens refused at once (markEnded). Returns their
+   * ids, and `stored: true`.
+   *
+   * When the write fails, the sessions open at that moment are listed and
+   * marked ended for as long as a refresh token can live, so a refresh of
+   * them is refused, and `stored` is false (their refresh tokens are still
+   * unrevoked in the database, as endFamily reports false). Throws only when
+   * the sessions cannot be listed (after the write, or after a failed one):
+   * the caller must fail closed.
+   */
+  async endOtherFamilies(
+    userId: string,
+    keepFamilyId: string,
+    reason: string,
+  ): Promise<{ familyIds: string[]; stored: boolean }> {
+    const others = {
+      userId,
+      familyId: { $ne: keepFamilyId },
+      $or: [{ isRevoked: false }, { revokedReason: { $in: SESSION_CONTINUING_REASONS } }],
+    };
+    const revokedAt = new Date();
+    let modified: number;
+    try {
+      const result = await this.refreshTokenModel.updateMany(others, {
+        $set: { isRevoked: true, revokedAt, revokedReason: reason },
+      });
+      modified = result.modifiedCount;
+    } catch (error) {
+      this.logger.error('Error ending the other sessions', {
+        userId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      const open = (await this.refreshTokenModel.distinct('familyId', others)).map(String);
+      await this.endedSessions.markEnded(open, this.longestRefreshLifetimeSeconds());
+      return { familyIds: open, stored: false };
+    }
+    const stamped = await this.refreshTokenModel.distinct('familyId', {
+      userId,
+      familyId: { $ne: keepFamilyId },
+      revokedReason: reason,
+      revokedAt,
+    });
+    const familyIds = stamped.map(String);
+    this.logger.log('Other sessions ended', {
+      userId,
+      sessions: familyIds.length,
+      count: modified,
+      reason,
+    });
+    await this.endedSessions.markEnded(familyIds);
+    return { familyIds, stored: true };
+  }
+
+  /**
    * Whether the session has ended: a token of the family was revoked for a
    * reason that ends a session, or the family is on the ended-session list.
    * The list also holds a session whose database write failed (endFamily
@@ -682,6 +754,38 @@ export class TokenService {
       this.endedSessions.isEnded(userId, familyId),
     ]);
     return stored !== null || listed;
+  }
+
+  /**
+   * When the session (refresh-token family) was signed in: the sign-in time
+   * (authTime) its current token carries, copied through every refresh. The
+   * current token is the newest unrevoked one or, inside a refresh (between
+   * revoking the old token and storing the new one), the one rotation revoked
+   * less than ROTATION_GRACE_MS ago: the session is live then too
+   * (findLiveSessionIds), and its sign-in time has not changed. Null when the
+   * session has neither, or its token predates the field: callers read null
+   * as "not recent" (fail closed). Not the oldest stored token: tokens are
+   * purged once their own expiry passes, so after a refresh near expiry the
+   * oldest left is the refresh itself.
+   */
+  async sessionAuthTime(userId: string, familyId: string): Promise<Date | null> {
+    const current = await this.refreshTokenModel
+      .findOne({
+        userId,
+        familyId,
+        $or: [
+          { isRevoked: false },
+          {
+            revokedReason: { $in: SESSION_CONTINUING_REASONS },
+            revokedAt: { $gt: new Date(Date.now() - ROTATION_GRACE_MS) },
+          },
+        ],
+      })
+      .sort({ issuedAt: -1 })
+      .select({ authTime: 1 })
+      .lean<{ authTime?: Date | null }>()
+      .exec();
+    return current?.authTime instanceof Date ? current.authTime : null;
   }
 
   /**
@@ -964,6 +1068,7 @@ export class TokenService {
     userId: string;
     familyId: string;
     issuedAt: Date;
+    authTime?: Date | undefined;
     expiresAt: Date;
     tokenVersion: number;
     deviceInfo?: DeviceInfo | undefined;

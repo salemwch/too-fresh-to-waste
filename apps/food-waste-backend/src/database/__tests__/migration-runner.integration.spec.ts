@@ -19,6 +19,9 @@ import {
   type RunOptions,
 } from '../migration-runner';
 import type { Migration } from '../migrations/migration';
+import { RELEASE_STEPS } from '../release-steps';
+import { mfaSecretsAtRest } from '../release-steps/mfa-secrets-at-rest';
+import type { ReleaseStep } from '../release-steps/release-step';
 
 const MONGO_URI = requireMongoTestUri();
 const silent = () => undefined;
@@ -50,6 +53,7 @@ describe('Release step (runMigrations) - against a real MongoDB replica set', ()
       connection,
       models: [{ collectionName: 'widgets', schema: widgetSchema() }],
       migrations: [],
+      releaseSteps: [],
       maxDocsToBuild: 100_000,
       allowLargeIndexBuilds: false,
       dryRun: false,
@@ -183,6 +187,62 @@ describe('Release step (runMigrations) - against a real MongoDB replica set', ()
     expect(calls).toEqual([]);
   });
 
+  const pause = async (ms: number): Promise<void> => {
+    await new Promise(resolve => setTimeout(resolve, ms));
+  };
+
+  it('renews the lock while a long release step runs, so another instance waits instead of running beside it', async () => {
+    const calls: string[] = [];
+    const long: ReleaseStep = {
+      name: 'long',
+      description: 'runs past the lock TTL',
+      run: async () => {
+        calls.push('long');
+        await pause(700);
+        calls.push('long done');
+      },
+    };
+    const other: ReleaseStep = {
+      name: 'other',
+      description: 'the second instance',
+      run: async () => {
+        calls.push('other');
+        await Promise.resolve();
+      },
+    };
+
+    const first = run({ releaseSteps: [long], lockTtlMs: 200 });
+    // Past the first TTL: without renewal the lock has expired by now.
+    await pause(400);
+    const second = await run({ releaseSteps: [other], lockTtlMs: 200, lockWaitMs: 100 });
+
+    expect(second.ok).toBe(false);
+    expect(second.errors[0]).toContain('Timed out waiting');
+    expect((await first).ok).toBe(true);
+    expect(calls).toEqual(['long', 'long done']);
+    expect(await db().collection(LOCK_COLLECTION).countDocuments()).toBe(0);
+  });
+
+  it('fails the release when another instance took the lock while it ran', async () => {
+    const stolen: ReleaseStep = {
+      name: 'stolen',
+      description: 'its lock is taken over',
+      run: async ({ db: database }) => {
+        await database
+          .collection<{ _id: string; owner: string }>(LOCK_COLLECTION)
+          .updateOne({ _id: 'release' }, { $set: { owner: 'another instance' } });
+        await pause(300);
+      },
+    };
+
+    const result = await run({ releaseSteps: [stolen], lockTtlMs: 150 });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual([
+      'Lost the release lock while running (another instance took it): run the release again.',
+    ]);
+  });
+
   it('takes over a lock whose holder died (lockedUntil passed)', async () => {
     await db()
       .collection<{ _id: string; owner: string; lockedUntil: Date }>(LOCK_COLLECTION)
@@ -275,5 +335,75 @@ describe('Release step (runMigrations) - against a real MongoDB replica set', ()
     const collections = (await db().listCollections().toArray()).map(c => c.name);
     expect(collections).not.toContain('widgets');
     expect(collections).not.toContain(LOCK_COLLECTION);
+  });
+
+  /** A release step that records each run and whether it was told to write nothing. */
+  const releaseStep = (name: string, runs: boolean[], fail = false): ReleaseStep => ({
+    name,
+    description: `release step ${name}`,
+    run: async ({ dryRun }) => {
+      runs.push(dryRun);
+      if (fail) {
+        throw new Error(`${name} refused`);
+      }
+      await Promise.resolve();
+    },
+  });
+
+  it('registers the two-step conversion as a release step, so every deploy runs it', () => {
+    expect(RELEASE_STEPS).toContain(mfaSecretsAtRest);
+  });
+
+  it('runs every release step on every release, after the migrations, and never records it', async () => {
+    const calls: string[] = [];
+    const runs: boolean[] = [];
+    const options = {
+      migrations: [step('20261015-01-a', calls)],
+      releaseSteps: [releaseStep('converge', runs)],
+    };
+
+    const first = await run(options);
+    const second = await run(options);
+
+    expect([first.ok, second.ok]).toEqual([true, true]);
+    expect(runs).toEqual([false, false]);
+    expect(first.releaseSteps).toEqual(['converge']);
+    expect(second.releaseSteps).toEqual(['converge']);
+    expect(await recorded()).toEqual(['20261015-01-a']);
+  });
+
+  it('a release step that throws fails the release, before the indexes, and frees the lock', async () => {
+    const runs: boolean[] = [];
+
+    const result = await run({
+      releaseSteps: [releaseStep('guard', runs, true), releaseStep('next', runs)],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual(['Release step guard failed: guard refused']);
+    expect(runs).toEqual([false]);
+    expect(result.indexesCreated).toEqual([]);
+    expect(await db().collection(LOCK_COLLECTION).countDocuments()).toBe(0);
+  });
+
+  it('a release step does not run after a failed migration', async () => {
+    const runs: boolean[] = [];
+
+    const result = await run({
+      migrations: [step('20261015-01-broken', [], true)],
+      releaseSteps: [releaseStep('converge', runs)],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(runs).toEqual([]);
+  });
+
+  it('a dry run runs the release steps read-only', async () => {
+    const runs: boolean[] = [];
+
+    const result = await run({ releaseSteps: [releaseStep('converge', runs)], dryRun: true });
+
+    expect(runs).toEqual([true]);
+    expect(result.releaseSteps).toEqual(['converge']);
   });
 });

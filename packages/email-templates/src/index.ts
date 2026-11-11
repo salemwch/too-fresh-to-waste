@@ -17,6 +17,17 @@ export { OAuthSignInEmail } from './templates/OAuthSignInEmail';
 export type { OAuthSignInEmailProps } from './templates/OAuthSignInEmail';
 
 export {
+  MFA_CHANGES,
+  MfaChangedEmail,
+  formatEmailDateTime,
+  mfaChangeCopy,
+  mfaChangeSignsOut,
+  mfaChangedText,
+  mfaRecoveryFor,
+} from './templates/MfaChangedEmail';
+export type { MfaChange, MfaChangedEmailProps, MfaRecovery } from './templates/MfaChangedEmail';
+
+export {
   DEFAULT_EMAIL_LOCALE,
   EMAIL_LOCALES,
   emailDirection,
@@ -26,6 +37,6 @@ export {
 } from './i18n/locale';
 export type { EmailLocale } from './i18n/locale';
 export { EMAIL_MESSAGES, emailMessages } from './i18n/messages';
-export type { EmailMessages } from './i18n/messages';
+export type { EmailMessages, MfaChangeCopy } from './i18n/messages';
 export { plainTextEmail } from './i18n/rich-text';
 export { oauthProviderLabel } from './templates/OAuthSignInEmail';

@@ -129,7 +129,8 @@ describe('Migration 20261108-01 backfill order item impact (real MongoDB replica
   };
 
   it('is registered after the migrations before it, so the release step runs it', () => {
-    expect(MIGRATIONS.at(-1)).toBe(backfillOrderItemImpact);
+    // Registry order (by id) is migrations-registry.spec.ts; a later migration may follow it.
+    expect(MIGRATIONS).toContain(backfillOrderItemImpact);
   });
 
   it('fills a line with no impact and keeps an order-time one untouched', async () => {

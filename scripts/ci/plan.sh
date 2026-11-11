@@ -66,10 +66,20 @@ classify_diff() {
       # scripts/__tests__/plan.test.mjs scans every test for such reads and
       # fails when one is missing here. Codes and constants both sides need
       # belong in packages/shared (which runs everything), not in a new arm.
-      apps/web/public/.well-known/apple-app-site-association | \
-        apps/web/public/.well-known/assetlinks.json)
+      # Backend website-link.spec.ts: the App Link paths in the AASA and the
+      # Android manifest match APP_LINK_PATHS.
+      apps/web/public/.well-known/apple-app-site-association)
         web=true
         mobile=true
+        backend=true
+        ;;
+      apps/web/public/.well-known/assetlinks.json)
+        web=true
+        mobile=true
+        ;;
+      apps/mobile/android/app/src/main/AndroidManifest.xml)
+        mobile=true
+        backend=true
         ;;
       # Mobile appIcons.test.ts: the manifest and layout name the web icons,
       # and the icons are hash-locked outputs of mobile's icons:generate.

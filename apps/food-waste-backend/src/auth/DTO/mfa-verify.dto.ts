@@ -1,3 +1,4 @@
+import { MFA_CODE_PATTERN } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, Length, Matches } from 'class-validator';
 
@@ -6,9 +7,6 @@ import {
   GoogleSignInTokensDto,
   GoogleSignInUserDto,
 } from './google-auth-response.dto';
-
-/** Six digits from the authenticator app, or one of the eight-character backup codes. */
-const MFA_CODE_PATTERN = /^(?:\d{6}|[A-Z0-9]{8})$/;
 
 /** `POST /auth/mfa/verify`: the challenge a sign-in returned, and the code. */
 export class MfaVerifyDto {

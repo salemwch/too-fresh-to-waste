@@ -17,6 +17,10 @@ jest.mock('@/services/user.service', () => ({ userService: { changePassword: jes
 jest.mock('@/hooks/use-settings', () => ({
   useProfile: () => ({ data: { authProvider: 'local' }, isLoading: false }),
 }));
+// Covered by its own suite (two-step-section.test.tsx); here only its place on the page.
+jest.mock('@/components/dashboard/security/two-step-section', () => ({
+  TwoStepSection: () => <section aria-label='two-step verification' />,
+}));
 
 function renderPage(locale: 'en' | 'ar' = 'en') {
   const messages = locale === 'ar' ? ar : en;
@@ -50,4 +54,9 @@ it('the toggles are named in the page language', () => {
   renderPage('ar');
   expect(screen.getAllByRole('button', { name: ar.common.showPassword })).toHaveLength(3);
   expect(screen.queryByRole('button', { name: 'Show password' })).toBeNull();
+});
+
+it('the security page carries the two-step verification section', () => {
+  renderPage();
+  expect(screen.getByRole('region', { name: 'two-step verification' })).toBeInTheDocument();
 });

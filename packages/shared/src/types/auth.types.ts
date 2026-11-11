@@ -1,4 +1,5 @@
 import type { UserResponse } from './user.types';
+import type { EstablishmentLocationSource } from '../constants/establishment-location.constants';
 import type { EstablishmentType } from '../enums/establishment.enum';
 import type { UserRole } from '../enums/user.enum';
 
@@ -9,9 +10,16 @@ export interface LoginRequest {
   captchaToken?: string;
 }
 
+/**
+ * The business a merchant sign-up describes. `locationSource` absent is read as
+ * `google_places`, which needs `googlePlaceId`; `manual` (a business Google
+ * Maps does not list) has none and needs `establishmentType`, the street line in
+ * `formattedAddress` and `addressComponents.city`, with the pin inside Tunisia.
+ */
 export interface BusinessInfo {
   name: string;
-  googlePlaceId: string;
+  locationSource?: EstablishmentLocationSource | undefined;
+  googlePlaceId?: string | undefined;
   latitude: number;
   longitude: number;
   formattedAddress: string;

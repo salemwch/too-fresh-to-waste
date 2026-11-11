@@ -1,4 +1,10 @@
-import { readApiError } from '@foodwaste/shared';
+import {
+  ESTABLISHMENT_LOCATION_ERROR_CODES,
+  readApiError,
+  type EstablishmentLocationErrorCode,
+} from '@foodwaste/shared';
+
+import { manualFieldOf, type ManualBusinessErrors } from './manual-business';
 
 /**
  * Where a refused merchant sign-up (`POST /auth/register` or
@@ -16,6 +22,13 @@ import { readApiError } from '@foodwaste/shared';
  * - `account`: the Google account or the email already has an account.
  * - `use-email`: Google cannot be used for this sign-up; the email path can.
  * - `paused`: sign-up is switched off since the page loaded.
+ * - `location`: a hand-placed pin the API refuses (outside Tunisia); the page
+ *   shows its own copy for the code on the pin. Checked before the Google
+ *   nonce is used, like `business`.
+ * - `business-fields`: `VALIDATION_FAILED` naming fields of the business form
+ *   (`businessInfo.name`, `.formattedAddress`, `.addressComponents.city`, the
+ *   coordinates), each with the API's message for it. Refused by the
+ *   validation pipe, before the nonce is used.
  */
 export type SignupFailure =
   | { kind: 'phone'; message: string | null }
@@ -24,13 +37,37 @@ export type SignupFailure =
   | { kind: 'account'; message: string | null }
   | { kind: 'use-email'; message: string | null; switchesChanged: boolean }
   | { kind: 'paused'; message: string | null }
+  | { kind: 'location'; code: EstablishmentLocationErrorCode }
+  | { kind: 'business-fields'; fields: ManualBusinessErrors }
   | { kind: 'other'; message: string | null };
+
+const BUSINESS_INFO_PREFIX = 'businessInfo.';
+
+const isLocationCode = (code: string | undefined): code is EstablishmentLocationErrorCode =>
+  (ESTABLISHMENT_LOCATION_ERROR_CODES as readonly (string | undefined)[]).includes(code);
+
+/** The business-form fields a validation refusal names, with the API's message for each. */
+function businessFieldErrors(fieldErrors: Readonly<Record<string, string>>): ManualBusinessErrors {
+  const fields: ManualBusinessErrors = {};
+  for (const [path, message] of Object.entries(fieldErrors)) {
+    if (!path.startsWith(BUSINESS_INFO_PREFIX)) continue;
+    const field = manualFieldOf(path.slice(BUSINESS_INFO_PREFIX.length));
+    if (field && fields[field] === undefined) fields[field] = message;
+  }
+  return fields;
+}
 
 export function signupFailure(error: unknown): SignupFailure {
   const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response;
   const status = response?.status ?? 0;
   const info = readApiError(response?.data);
   const message = !info.code || status >= 500 ? null : (info.message ?? null);
+
+  if (status < 500 && isLocationCode(info.code)) return { kind: 'location', code: info.code };
+  if (status < 500 && info.code === 'VALIDATION_FAILED') {
+    const fields = businessFieldErrors(info.fieldErrors);
+    if (Object.keys(fields).length > 0) return { kind: 'business-fields', fields };
+  }
 
   switch (info.code) {
     case 'INVALID_PHONE':

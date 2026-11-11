@@ -43,7 +43,11 @@ export class GoogleMerchantSignupDto {
   @MaxLength(32)
   phoneNumber!: string;
 
-  @ApiProperty({ type: () => BusinessInfoDto, description: 'The business, from Google Places' })
+  @ApiProperty({
+    type: () => BusinessInfoDto,
+    description:
+      'The business: picked in Google Places, or entered by hand (locationSource manual)',
+  })
   @IsObject()
   @ValidateNested()
   @Type(() => BusinessInfoDto)

@@ -31,8 +31,8 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import { LoginTicket, OAuth2Client, type TokenPayload } from 'google-auth-library';
-import { Connection, Model } from 'mongoose';
-import * as speakeasy from 'speakeasy';
+import { Connection, Model, Types } from 'mongoose';
+import { Secret, TOTP } from 'otpauth';
 
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -76,7 +76,9 @@ import { PasswordPolicyService } from '../services/password-policy.service';
 import { SessionRevocationService } from '../services/session-revocation.service';
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
+import { MfaSecretVault } from '../utils/mfa-secret-vault';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
+import { ReauthenticationService } from '../services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `mfa_challenge_it_${process.pid}_${Date.now()}`;
@@ -120,6 +122,10 @@ interface Reply {
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
+/** The app's key, drawn per run (no key literal in the repository), and what it seals with. */
+const MFA_KEY = randomBytes(32).toString('base64');
+const vault = new MfaSecretVault(MFA_KEY);
+
 const authCookieNames = [COOKIE_NAMES.ACCESS_TOKEN, COOKIE_NAMES.REFRESH_TOKEN];
 /** Auth cookies the reply set with a value (a cleared cookie has none). */
 const authCookiesSet = (reply: Reply): string[] =>
@@ -138,6 +144,12 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
   let verifyIdToken: jest.SpyInstance;
 
   const issued = new Map<string, TokenPayload>();
+  /**
+   * How `anAccount({ mfa: true })` stores two-step: the legacy form (what
+   * the version before encryption, and this one with MFA_SECRETS_AT_REST off,
+   * write) or sealed and peppered. The sign-in suite runs on both.
+   */
+  let mfaShape: 'legacy' | 'sealed' = 'legacy';
   const touchedKeys: string[] = [];
   const createdIds: string[] = [];
   let seq = 0;
@@ -213,9 +225,12 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
   ): Promise<Account> => {
     const email = freshEmail();
     const sub = freshSub();
-    const secret = speakeasy.generateSecret({ length: 20 }).base32;
+    const secret = new Secret({ size: 20 }).base32;
     const backupCodes = ['BACKUP01', 'BACKUP02'];
+    const _id = new Types.ObjectId();
+    const sealed = mfaShape === 'sealed';
     const user = await userModel.create({
+      _id,
       email,
       password: await argon2.hash(PASSWORD, USER_PASSWORD_HASH_OPTIONS),
       firstName: 'Amel',
@@ -229,8 +244,10 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
         ? {
             mfaSettings: {
               isEnabled: true,
-              totpSecret: secret,
-              backupCodes: backupCodes.map(sha256),
+              totpSecret: sealed ? vault.sealTotpSecret(secret, _id.toHexString()) : secret,
+              backupCodes: backupCodes.map(code =>
+                sealed ? vault.pepperCode(code) : sha256(code),
+              ),
             },
           }
         : {}),
@@ -240,12 +257,11 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
   };
 
   const codeFor = (account: Account, offsetSeconds = 0): string =>
-    speakeasy.totp({
-      secret: account.secret,
-      encoding: 'base32',
-      time: Math.floor(Date.now() / 1000) + offsetSeconds,
+    TOTP.generate({
+      secret: Secret.fromBase32(account.secret),
+      timestamp: Date.now() + offsetSeconds * 1000,
     });
-  /** Ten minutes ahead: outside the window of two 30-second steps. */
+  /** Ten minutes ahead: outside the window of one 30-second step either side. */
   const wrongCodeFor = (account: Account): string => {
     const right = new Set([-60, -30, 0, 30, 60].map(o => codeFor(account, o)));
     let code = codeFor(account, 600);
@@ -319,6 +335,8 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
       REDIS_HOST: process.env['REDIS_HOST'] ?? 'localhost',
       REDIS_PORT: process.env['REDIS_PORT'] ?? '6379',
       REDIS_PASSWORD: process.env['REDIS_PASSWORD'] ?? '',
+      MFA_ENCRYPTION_KEY: MFA_KEY,
+      MFA_SECRETS_AT_REST: 'true',
     };
 
     const moduleRef = await Test.createTestingModule({
@@ -338,6 +356,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
       controllers: [AuthController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,
@@ -460,6 +479,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
       expect(await redis.hGetAll(challengeKey(mfaToken))).toEqual({
         userId: account.id,
         attempts: '0',
+        rememberMe: '0',
       });
       const ttl = await redis.ttl(challengeKey(mfaToken));
       expect(ttl).toBeGreaterThan(290);
@@ -522,7 +542,21 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
 
   // ─── POST /auth/mfa/verify ─────────────────────────────────────────────────
 
-  describe('POST /auth/mfa/verify', () => {
+  describe.each(['legacy', 'sealed'] as const)('POST /auth/mfa/verify (%s data)', shape => {
+    beforeAll(() => {
+      mfaShape = shape;
+    });
+    afterAll(() => {
+      mfaShape = 'legacy';
+    });
+
+    it('the account is stored in that shape', async () => {
+      const account = await anAccount({ mfa: true });
+      const stored = await userModel.collection.findOne({ _id: new Types.ObjectId(account.id) });
+      const totpSecret = String((stored?.['mfaSettings'] as { totpSecret?: string }).totpSecret);
+      expect(totpSecret.startsWith('enc:v1:')).toBe(shape === 'sealed');
+    });
+
     it('the right code: the session, cookies that work on /auth/me, and the challenge spent', async () => {
       const account = await anAccount({ mfa: true });
       const mfaToken = expectChallenge(await passwordLogin(account.email), account);
@@ -628,7 +662,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
       expect(replay.status).toBe(400);
       expect(replay.body['code']).toBe('VERIFICATION_CODE_INVALID');
       expect(await sessionsOf(account.id)).toBe(1);
-      // The used-code mark lasts the code's validity (window 2: 150 s), no longer.
+      // The used-code mark outlives the code's validity (90 s with window 1): 150 s.
       const ttl = await redis.ttl(`${USED_CODE_PREFIX}${account.id}:${sha256(code)}`);
       expect(ttl).toBeGreaterThan(140);
       expect(ttl).toBeLessThanOrEqual(150);

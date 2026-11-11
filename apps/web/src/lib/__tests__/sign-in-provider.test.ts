@@ -2,7 +2,7 @@
  * How an account signs in, as the settings pages read it to decide between the
  * password form and the "you sign in with Google" notice.
  */
-import { SOCIAL_PROVIDER_NAMES, socialProviderOf } from '../sign-in-provider';
+import { SOCIAL_PROVIDER_NAMES, accountPasswordOf, socialProviderOf } from '../sign-in-provider';
 
 it.each([
   ['google', 'google'],
@@ -27,4 +27,22 @@ it.each([
 
 it('names every provider by its brand, the same in every locale', () => {
   expect(SOCIAL_PROVIDER_NAMES).toEqual({ google: 'Google', facebook: 'Facebook', apple: 'Apple' });
+});
+
+describe('accountPasswordOf: the password step, read as the server reads the provider', () => {
+  it.each([
+    ['local', { authProvider: 'local' }, 'password'],
+    // socialSignInProvider: missing or empty is local, but the password is not certain.
+    ['missing', {}, 'reads-local'],
+    ['null', { authProvider: null }, 'reads-local'],
+    ['empty', { authProvider: '' }, 'reads-local'],
+    ['google', { authProvider: 'google' }, 'social'],
+    ['facebook', { authProvider: 'facebook' }, 'social'],
+    ['apple', { authProvider: 'apple' }, 'social'],
+    // Any other stored value is a provider to the server too.
+    ['unknown', { authProvider: 'github' }, 'social'],
+    ['a profile not read', undefined, 'unknown'],
+  ] as const)('%s', (_label, profile, expected) => {
+    expect(accountPasswordOf(profile)).toBe(expected);
+  });
 });

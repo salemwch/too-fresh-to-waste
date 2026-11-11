@@ -28,6 +28,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { AuthSecurityService } from './services/auth-security.service';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { USER_EXCLUDED_FIELDS } from '../common/utils/query-optimization.util';
 
 interface AuthenticatedRequest extends ExpressRequest {
   user: AuthUser;
@@ -126,7 +127,7 @@ export class AdminAuthController {
         deletedAt: null,
         accountLockedUntil: { $gt: currentDate },
       })
-      .select('-password -emailVerificationToken -passwordResetToken')
+      .select(USER_EXCLUDED_FIELDS)
       .skip(skip)
       .limit(limit)
       .sort({ accountLockedUntil: -1 })

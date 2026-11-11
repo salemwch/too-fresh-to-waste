@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { BedDouble, Bike, Dumbbell, Gift, Smartphone, Ticket } from 'lucide-react';
 import Image from 'next/image';
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 
 import { HandNote } from '@/components/handdrawn';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
@@ -240,7 +241,7 @@ export default function Section5() {
             <div className='mt-2xl flex flex-col items-center gap-xs md:items-start'>
               <HandNote label={t('ctaNote')} tone='green' arrow='down' className='md:ms-lg' />
               <a
-                href='mailto:support@toofreshtowaste.com?subject=Support Inquiry - Too Fresh To Waste'
+                href={`mailto:${SUPPORT_EMAIL}?subject=Support Inquiry - Too Fresh To Waste`}
                 className='inline-block text-center md:text-start px-2xl py-md bg-primary-500 text-white rounded-full font-bold text-sm md:text-base transition-all duration-300 hover:bg-primary-600 hover:scale-105 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
                 aria-label={t('ctaButton')}
               >

@@ -14,8 +14,15 @@ import {
   type TextInputInstance,
   type TextInputKeyPressEvent,
 } from 'react-native';
+import {
+  MFA_APP_CODE_LENGTH,
+  MFA_BACKUP_CODE_LENGTH,
+  isMfaAppCode,
+  isMfaBackupCode,
+  normalizeMfaCode,
+} from '@foodwaste/shared';
 
-import { Button, Text, Card, Icon } from '@/design-system/components/atoms';
+import { Button, Text, Card, Icon, Input } from '@/design-system/components/atoms';
 import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInputReset';
 import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
@@ -45,7 +52,18 @@ interface MFAVerificationScreenProps {
   route: MFAVerificationRouteProp;
 }
 
-const CODE_LENGTH = 6;
+const CODE_LENGTH = MFA_APP_CODE_LENGTH;
+const EMPTY_CODE: readonly string[] = Object.freeze(['', '', '', '', '', '']);
+
+/**
+ * Refusals no code can fix: the challenge is expired, used or locked, or
+ * two-step was turned off elsewhere since it was issued. The only way on is a
+ * new sign-in.
+ */
+const RESTART_CODES: ReadonlySet<unknown> = new Set([
+  'VERIFICATION_SESSION_EXPIRED',
+  'MFA_NOT_ENABLED',
+]);
 
 export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
   navigation,
@@ -60,8 +78,12 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
   const { mfaToken } = route.params;
 
   // State
-  const [code, setCode] = useState(['', '', '', '', '', '']);
+  const [code, setCode] = useState<readonly string[]>(EMPTY_CODE);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  /** A backup code instead of the app's six digits (the web's sign-in step has the same choice). */
+  const [backup, setBackup] = useState(false);
+  const [backupCode, setBackupCode] = useState('');
+  const [backupError, setBackupError] = useState<string | undefined>(undefined);
 
   // Refs for input fields
   const inputRefs = useRef<(TextInputInstance | null)[]>([]);
@@ -88,9 +110,13 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
    */
   const handleVerifyMFA = useCallback(
     async (verificationCode?: string) => {
-      const fullCode = verificationCode ?? code.join('');
+      const fullCode = verificationCode ?? (backup ? backupCode : code.join(''));
 
-      if (fullCode.length !== CODE_LENGTH) {
+      if (backup && !isMfaBackupCode(fullCode)) {
+        setBackupError(t('mfa.invalidBackupCode'));
+        return;
+      }
+      if (!backup && !isMfaAppCode(fullCode)) {
         showErrorAlert(t('mfa.invalidCodeTitle'), t('mfa.invalidCode'));
         return;
       }
@@ -112,9 +138,9 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           resolveAuthError(t, typeof failure.message === 'string' ? failure.message : undefined) ??
           t('mfa.invalidVerification');
 
-        if (failure.type === 'VERIFICATION_SESSION_EXPIRED') {
-          // Expired, used or locked: no code can fix it, so the only way on
-          // is a new sign-in, offered without the "are you sure" step.
+        if (RESTART_CODES.has(failure.type)) {
+          // No code can fix it, so the only way on is a new sign-in, offered
+          // without the "are you sure" step.
           showAlert(
             t('mfa.verifyFailedTitle'),
             errorMessage,
@@ -126,20 +152,25 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
 
         showErrorAlert(t('mfa.verifyFailedTitle'), errorMessage);
 
-        // Clear code and focus first input
-        setCode(['', '', '', '', '', '']);
-        inputRefs.current[0]?.focus();
+        // Clear the code for the next try
+        if (backup) {
+          setBackupCode('');
+        } else {
+          setCode(EMPTY_CODE);
+          inputRefs.current[0]?.focus();
+        }
       }
     },
-    [code, dispatch, leaveForLogin, mfaToken, t],
+    [backup, backupCode, code, dispatch, leaveForLogin, mfaToken, t],
   );
 
   /**
    * Handle code change
    */
   const handleCodeChange = useCallback(
-    (value: string, index: number) => {
-      // Only allow digits
+    (typed: string, index: number) => {
+      // Only digits; an Arabic keyboard's Arabic-Indic digits count as theirs.
+      const value = normalizeMfaCode(typed);
       if (value.length > 0 && !/^\d+$/.test(value)) {
         return;
       }
@@ -187,8 +218,24 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
    * Clear code
    */
   const handleClear = useCallback(() => {
-    setCode(['', '', '', '', '', '']);
+    setCode(EMPTY_CODE);
+    setBackupCode('');
+    setBackupError(undefined);
     inputRefs.current[0]?.focus();
+  }, []);
+
+  /** Switches between the app's six digits and a backup code; what was typed is dropped. */
+  const toggleBackup = useCallback(() => {
+    setBackup(value => !value);
+    setCode(EMPTY_CODE);
+    setBackupCode('');
+    setBackupError(undefined);
+  }, []);
+
+  const handleBackupChange = useCallback((typed: string) => {
+    // No maxLength on the field: it would cut "ab3d-ef7h" before the dash is dropped.
+    setBackupCode(normalizeMfaCode(typed).slice(0, MFA_BACKUP_CODE_LENGTH));
+    setBackupError(undefined);
   }, []);
 
   /**
@@ -211,7 +258,8 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
   }, [leaveForLogin, t]);
 
   // Check if code is complete
-  const isCodeComplete = code.every(digit => digit !== '');
+  const isCodeComplete = backup ? backupCode !== '' : code.every(digit => digit !== '');
+  const isCodeEmpty = backup ? backupCode === '' : code.every(digit => digit === '');
   const hasErrorMessage = error != null && error.length > 0;
 
   return (
@@ -241,7 +289,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
 
           {/* Description */}
           <Text variant='body.medium' color='secondary' align='center' style={styles.description}>
-            {t('mfa.description')}
+            {backup ? t('mfa.backupDescription') : t('mfa.description')}
           </Text>
 
           {/* Error Banner */}
@@ -254,37 +302,55 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           )}
 
           {/* Code Input Fields */}
-          <View style={styles.codeContainer}>
-            {code.map((digit, index) => (
-              <TextInput
-                accessibilityLabel={t('auth.a11yOtpInput')}
-                accessibilityHint={t('auth.a11yOtpInputHint')}
-                key={index}
-                ref={ref => {
-                  inputRefs.current[index] = ref;
-                }}
-                style={[
-                  styles.codeInput,
-                  {
-                    backgroundColor: theme.colors.surfaceContainer,
-                    borderColor:
-                      focusedIndex === index ? theme.colors.primary : theme.colors.outline,
-                    color: theme.colors.onSurface,
-                  },
-                  focusedIndex === index && styles.codeInputFocused,
-                ]}
-                value={digit}
-                onChangeText={value => handleCodeChange(value, index)}
-                onKeyPress={e => handleKeyPress(e, index)}
-                onFocus={() => setFocusedIndex(index)}
-                keyboardType='number-pad'
-                maxLength={1}
-                selectTextOnFocus
-                editable={!isLoading}
-                testID={`mfa-code-input-${index}`}
-              />
-            ))}
-          </View>
+          {backup ? (
+            <Input
+              label={t('mfa.backupCodeLabel')}
+              value={backupCode}
+              onChangeText={handleBackupChange}
+              onSubmitEditing={handleSubmit}
+              error={backupError}
+              autoCapitalize='characters'
+              autoCorrect={false}
+              autoComplete='one-time-code'
+              textContentType='oneTimeCode'
+              autoFocus
+              editable={!isLoading}
+              style={styles.backupField}
+              testID='mfa-backup-code-input'
+            />
+          ) : (
+            <View style={styles.codeContainer}>
+              {code.map((digit, index) => (
+                <TextInput
+                  accessibilityLabel={t('auth.a11yOtpInput')}
+                  accessibilityHint={t('auth.a11yOtpInputHint')}
+                  key={index}
+                  ref={ref => {
+                    inputRefs.current[index] = ref;
+                  }}
+                  style={[
+                    styles.codeInput,
+                    {
+                      backgroundColor: theme.colors.surfaceContainer,
+                      borderColor:
+                        focusedIndex === index ? theme.colors.primary : theme.colors.outline,
+                      color: theme.colors.onSurface,
+                    },
+                    focusedIndex === index && styles.codeInputFocused,
+                  ]}
+                  value={digit}
+                  onChangeText={value => handleCodeChange(value, index)}
+                  onKeyPress={e => handleKeyPress(e, index)}
+                  onFocus={() => setFocusedIndex(index)}
+                  keyboardType='number-pad'
+                  maxLength={1}
+                  selectTextOnFocus
+                  editable={!isLoading}
+                  testID={`mfa-code-input-${index}`}
+                />
+              ))}
+            </View>
+          )}
 
           {/* Action Buttons */}
           <View style={styles.actions}>
@@ -306,11 +372,23 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
               variant='ghost'
               size='md'
               onPress={handleClear}
-              disabled={isLoading || code.every(d => d === '')}
+              disabled={isLoading || isCodeEmpty}
               style={styles.clearButton}
             >
               {t('mfa.clearCode')}
             </Button>
+
+            <Pressable
+              accessibilityRole='button'
+              style={styles.toggleContainer}
+              onPress={toggleBackup}
+              disabled={isLoading}
+              testID='mfa-toggle-backup'
+            >
+              <Text variant='body.small' color='primary' weight='medium' align='center'>
+                {backup ? t('mfa.useAppCode') : t('mfa.useBackupCode')}
+              </Text>
+            </Pressable>
           </View>
 
           {/* Help Info */}
@@ -433,6 +511,15 @@ const styles = StyleSheet.create({
   },
   clearButton: {
     marginTop: 4,
+  },
+  backupField: {
+    marginBottom: 32,
+  },
+  toggleContainer: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
   },
   helpContainer: {
     flexDirection: 'row',

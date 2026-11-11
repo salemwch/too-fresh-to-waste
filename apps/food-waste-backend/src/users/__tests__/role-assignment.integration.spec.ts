@@ -83,6 +83,7 @@ import type { CreateUserDto } from '../DTO/create-user.dto';
 import { User, UserSchema, type UserDocument } from '../schemas/user.schema';
 import { UsersController } from '../user.controller';
 import { UsersService } from '../user.service';
+import { ReauthenticationService } from '../../auth/services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `role_assignment_it_${process.pid}_${Date.now()}`;
@@ -286,6 +287,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
       controllers: [AuthController, UsersController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,

@@ -79,6 +79,7 @@ import { SessionRevocationService } from '../services/session-revocation.service
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
 import { accessTokenSignOptions } from '../utils/access-token-keys';
+import { ReauthenticationService } from '../services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `access_revocation_it_${process.pid}_${Date.now()}`;
@@ -177,7 +178,7 @@ describe.each(ACCESS_TOKEN_MODES)(
       let refreshTokenModel: Model<RefreshTokenDocument>;
       let redisService: RedisService;
       let revocation: SessionRevocationService;
-      let mfa: { verifyTotp: jest.Mock };
+      let mfa: { checkAccountCode: jest.Mock };
       let mfaChallenges: MfaChallengeService;
 
       /** Tokens captured from outgoing email, by address and kind. */
@@ -356,6 +357,7 @@ describe.each(ACCESS_TOKEN_MODES)(
           controllers: [AuthController, UsersController],
           providers: [
             AuthService,
+            ReauthenticationService,
             UsersService,
             TokenService,
             JwtStrategy,
@@ -423,7 +425,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         );
         redisService = moduleRef.get(RedisService);
         revocation = moduleRef.get(SessionRevocationService);
-        mfa = moduleRef.get(MfaService) as unknown as { verifyTotp: jest.Mock };
+        mfa = moduleRef.get(MfaService) as unknown as { checkAccountCode: jest.Mock };
         mfaChallenges = moduleRef.get(MfaChallengeService);
         // Fail rather than pass on the in-process fallback.
         expect(redisService.isConnected()).toBe(true);
@@ -549,6 +551,8 @@ describe.each(ACCESS_TOKEN_MODES)(
 
             const logoutAll = await call('POST', '/auth/logout-all', {
               bearer: consumer.session.accessToken,
+              // Re-authentication first (V8): the account's password.
+              body: { currentPassword: PASSWORD },
               ...(withCookie
                 ? { cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${consumer.session.refreshToken}` }
                 : {}),
@@ -893,6 +897,8 @@ describe.each(ACCESS_TOKEN_MODES)(
           const consumer = await aConsumer();
           const logoutAll = await call('POST', '/auth/logout-all', {
             bearer: consumer.session.accessToken,
+            // Re-authentication first (V8): the account's password.
+            body: { currentPassword: PASSWORD },
           });
           expect(logoutAll.status).toBe(200);
 
@@ -922,6 +928,8 @@ describe.each(ACCESS_TOKEN_MODES)(
 
           const logoutAll = await call('POST', '/auth/logout-all', {
             bearer: consumer.session.accessToken,
+            // Re-authentication first (V8): the account's password.
+            body: { currentPassword: PASSWORD },
           });
           expect(logoutAll.status).toBe(200);
 
@@ -940,6 +948,8 @@ describe.each(ACCESS_TOKEN_MODES)(
 
           const logoutAll = await call('POST', '/auth/logout-all', {
             bearer: consumer.session.accessToken,
+            // Re-authentication first (V8): the account's password.
+            body: { currentPassword: PASSWORD },
           });
 
           expect(logoutAll.status).toBeGreaterThanOrEqual(500);
@@ -951,6 +961,8 @@ describe.each(ACCESS_TOKEN_MODES)(
           const browser = await anotherSession(consumer.email);
           const logoutAll = await call('POST', '/auth/logout-all', {
             bearer: consumer.session.accessToken,
+            // Re-authentication first (V8): the account's password.
+            body: { currentPassword: PASSWORD },
           });
           expect(logoutAll.status).toBe(200);
 
@@ -1549,9 +1561,12 @@ describe.each(ACCESS_TOKEN_MODES)(
           return reply.body['sessions'] as ListedSession[];
         };
 
+        // Signing another device out re-authenticates (OWASP ASVS 3.3.4, proven in
+        // signed-in-devices.integration.spec.ts): every account here has PASSWORD.
         const terminate = async (accessToken: string, sessionId: string): Promise<Reply> => {
           const reply = await call('POST', `/auth/terminate-session/${sessionId}`, {
             bearer: accessToken,
+            body: { currentPassword: PASSWORD },
           });
           return reply;
         };
@@ -1932,7 +1947,10 @@ describe.each(ACCESS_TOKEN_MODES)(
 
         it("terminating the browser's own session clears its cookies; terminating another device does not", async () => {
           const { phone, phoneId, laptopId } = await onTwoDevices();
-          const asBrowser = { cookie: `${COOKIE_NAMES.ACCESS_TOKEN}=${phone.accessToken}` };
+          const asBrowser = {
+            cookie: `${COOKIE_NAMES.ACCESS_TOKEN}=${phone.accessToken}`,
+            body: { currentPassword: PASSWORD },
+          };
 
           const other = await call('POST', `/auth/terminate-session/${laptopId}`, asBrowser);
           expect(other.status).toBe(200);
@@ -1992,6 +2010,7 @@ describe.each(ACCESS_TOKEN_MODES)(
           ).toContain(sessionId);
           const ended = await call('POST', `/auth/terminate-session/${String(sessionId)}`, {
             bearer: consumer.session.accessToken,
+            body: { currentPassword: PASSWORD },
           });
           expect(ended.status).toBe(200);
         });
@@ -2015,7 +2034,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         it('a sign-in completed by MFA returns its session id and records one history entry', async () => {
           const consumer = await aConsumer();
           const before = (await stored(consumer.email))?.loginHistory?.length ?? 0;
-          mfa.verifyTotp.mockResolvedValueOnce({ isValid: true });
+          mfa.checkAccountCode.mockResolvedValueOnce({ isValid: true, backupCodeHash: null });
           // The challenge a sign-in with two-step verification on returns.
           const mfaToken = await mfaChallenges.challengeFor({
             _id: consumer.id,

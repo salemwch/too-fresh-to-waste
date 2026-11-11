@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { LegalDocument } from '@/components/legal/legal-document';
 
@@ -20,13 +21,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 }
 
-const SECURITY_EMAIL = 'support@toofreshtowaste.com';
-
 export default async function SecurityPage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
   return (
-    <LegalDocument locale={locale as Locale} document='security' contactEmail={SECURITY_EMAIL} />
+    <LegalDocument locale={locale as Locale} document='security' contactEmail={SUPPORT_EMAIL} />
   );
 }

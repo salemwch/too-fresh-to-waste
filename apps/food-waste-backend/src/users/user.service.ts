@@ -28,6 +28,7 @@ import {
   USER_LOCATION_HISTORY_MAX,
 } from '../common/constants/document-limits.constant';
 import { AdminUserDeletedEvent, AdminUserRestoredEvent } from '../common/events/admin-user.events';
+import { USER_EXCLUDED_FIELDS } from '../common/utils/query-optimization.util';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../common/services/phone-number.service';
 import { CryptoUtil } from '../common/utils/crypto.util';
@@ -46,6 +47,7 @@ import {
 
 import { appError } from '../common/errors';
 import { USER_PASSWORD_HASH_OPTIONS } from '../auth/utils/password-hash';
+import type { ReauthAccount } from '../auth/utils/recent-authentication';
 interface IPaginationMeta {
   page: number;
   limit: number;
@@ -164,6 +166,25 @@ export interface GoogleUserData {
   lastName: string;
   picture?: string;
   referredByCode?: string;
+}
+
+/** An account as the two-step checks read it (UsersService.findMfaAccount). */
+export interface MfaAccount {
+  _id: unknown;
+  email: string;
+  password?: string | null;
+  mfaSettings?: {
+    isEnabled?: boolean;
+    totpSecret?: string | null;
+    pendingTotpSecret?: string | null;
+    pendingTotpCreatedAt?: Date | null;
+    backupCodes?: string[];
+    /**
+     * The methods the flow before 2026-11 wrote: an account it turned on keeps
+     * its secret only in the active TOTP method (read by `totpSecretOf`).
+     */
+    methods?: Array<{ type?: string; isActive?: boolean; secret?: string | null }> | null;
+  } | null;
 }
 
 /** What a Google take-over of an unverified merchant writes besides the link itself. */
@@ -520,10 +541,7 @@ export class UsersService implements IUsersService {
     return user as User;
   }
   async findOneWithTokens(id: string): Promise<User> {
-    const user = await this.userModel
-      .findById(id)
-      .select('-password -emailVerificationToken -phoneVerificationCode -passwordResetToken')
-      .exec();
+    const user = await this.userModel.findById(id).select(USER_EXCLUDED_FIELDS).exec();
 
     if (!user) {
       throw new NotFoundException(appError('USER_NOT_FOUND'));
@@ -1375,7 +1393,7 @@ export class UsersService implements IUsersService {
   async updateStatus(id: string, status: UserStatus): Promise<User> {
     const user = await this.userModel
       .findByIdAndUpdate(id, { status }, { new: true })
-      .select('-password -emailVerificationToken -phoneVerificationCode -passwordResetToken')
+      .select(USER_EXCLUDED_FIELDS)
       .exec();
 
     if (!user) {
@@ -1819,7 +1837,7 @@ export class UsersService implements IUsersService {
         },
         { new: true },
       )
-      .select('-password -emailVerificationToken -phoneVerificationCode -passwordResetToken');
+      .select(USER_EXCLUDED_FIELDS);
     return restored;
   }
 
@@ -2204,94 +2222,227 @@ export class UsersService implements IUsersService {
     }
   }
 
-  async updateMfaSettings(userId: string, mfaUpdate: Record<string, unknown>): Promise<void> {
-    try {
-      const updateData: Record<string, unknown> = {};
+  /**
+   * Two-step verification writes. Each one is a single conditional update
+   * that says whether it applied; the ones a concurrent request could
+   * overwrite (setup, renewal) compare the value the caller read, so two
+   * requests racing on the same account cannot both win. Secrets and codes
+   * are never logged.
+   */
 
-      // Map the simplified MFA structure to the schema structure
-      if (mfaUpdate['pendingTotpSecret'] !== undefined) {
-        updateData['mfaSettings.pendingTotpSecret'] = mfaUpdate['pendingTotpSecret'];
-      }
-      if (mfaUpdate['backupCodes'] !== undefined) {
-        updateData['mfaSettings.backupCodes'] = mfaUpdate['backupCodes'];
-      }
-      if (mfaUpdate['emergencyTokens'] !== undefined) {
-        updateData['mfaSettings.emergencyTokens'] = mfaUpdate['emergencyTokens'];
-      }
-      if (mfaUpdate['lastUsedAt'] !== undefined) {
-        updateData['mfaSettings.lastAuthAt'] = mfaUpdate['lastUsedAt'];
-      }
-
-      await this.userModel.findByIdAndUpdate(userId, updateData);
-      this.logger.log(`MFA settings updated for user ${userId}`);
-    } catch (error) {
-      this.logger.error(`Error updating MFA settings for user ${userId}:`, error);
-      throw error;
+  /**
+   * What re-authentication reads of an account (ReauthenticationService):
+   * its password hash, if it has one, and nothing else. 404 USER_NOT_FOUND
+   * for no such account or a closed one.
+   */
+  async findReauthAccount(userId: string): Promise<ReauthAccount> {
+    const user = await this.userModel
+      .findOne({ _id: userId, deletedAt: null })
+      .select({ password: 1 })
+      .lean<ReauthAccount>()
+      .exec();
+    if (!user) {
+      throw new NotFoundException(appError('USER_NOT_FOUND'));
     }
+    return user;
   }
 
-  async activateMfa(userId: string, mfaData: Record<string, unknown>): Promise<void> {
-    try {
-      const isEnabled = mfaData['isEnabled'];
-      const totpSecret =
-        typeof mfaData['totpSecret'] === 'string' ? mfaData['totpSecret'] : undefined;
-      const activatedAtValue = mfaData['activatedAt'];
-      const activatedAt = activatedAtValue instanceof Date ? activatedAtValue : new Date();
+  /**
+   * What the two-step checks read of an account: its email (the authenticator
+   * label), whether it has a password, and its two-step state. 404
+   * USER_NOT_FOUND for no such account or a closed one.
+   */
+  async findMfaAccount(userId: string): Promise<MfaAccount> {
+    const user = await this.userModel
+      .findOne({ _id: userId, deletedAt: null })
+      .select({
+        email: 1,
+        password: 1,
+        'mfaSettings.isEnabled': 1,
+        'mfaSettings.totpSecret': 1,
+        'mfaSettings.pendingTotpSecret': 1,
+        'mfaSettings.pendingTotpCreatedAt': 1,
+        'mfaSettings.backupCodes': 1,
+        'mfaSettings.methods.type': 1,
+        'mfaSettings.methods.isActive': 1,
+        'mfaSettings.methods.secret': 1,
+      })
+      .lean<MfaAccount>()
+      .exec();
+    if (!user) {
+      throw new NotFoundException(appError('USER_NOT_FOUND'));
+    }
+    return user;
+  }
 
-      const updateData: Record<string, unknown> = {
-        'mfaSettings.isEnabled': typeof isEnabled === 'boolean' ? isEnabled : true,
-      };
-
-      if (totpSecret !== null && totpSecret !== undefined) {
-        // Add or update TOTP method
-        updateData['mfaSettings.methods'] = [
-          {
-            type: 'totp',
-            isActive: true,
-            secret: totpSecret,
-            createdAt: activatedAt,
-            verified: true,
+  /**
+   * Starts a setup: the pending secret and when it was made (it is confirmed
+   * within ten minutes or not at all). Compare-and-swap on the pending secret
+   * the caller read (`expectedPending`, null for none): a setup already
+   * pending is replaced only by a request that saw it, so of two setups
+   * racing one wins. False when nothing was written: two-step is on, or the
+   * pending secret changed since it was read.
+   */
+  async startTotpSetup(
+    userId: string,
+    expectedPending: string | null,
+    pendingSecret: string,
+    createdAt: Date,
+  ): Promise<boolean> {
+    const result = await this.userModel
+      .updateOne(
+        {
+          _id: userId,
+          'mfaSettings.isEnabled': { $ne: true },
+          // null also matches a missing field: no setup pending.
+          'mfaSettings.pendingTotpSecret': expectedPending,
+        },
+        {
+          $set: {
+            'mfaSettings.pendingTotpSecret': pendingSecret,
+            'mfaSettings.pendingTotpCreatedAt': createdAt,
           },
-        ];
-      }
-
-      await this.userModel.findByIdAndUpdate(userId, {
-        $set: updateData,
-        $unset: { 'mfaSettings.pendingTotpSecret': 1 },
-      });
-      this.logger.log(`MFA activated for user ${userId}`);
-    } catch (error) {
-      this.logger.error(`Error activating MFA for user ${userId}:`, error);
-      throw error;
-    }
+        },
+      )
+      .exec();
+    return result.matchedCount === 1;
   }
 
-  async updateMfaLastUsed(userId: string): Promise<void> {
-    try {
-      await this.userModel.findByIdAndUpdate(userId, {
-        'mfaSettings.lastAuthAt': new Date(),
-      });
-    } catch (error) {
-      this.logger.error(`Error updating MFA last used for user ${userId}:`, error);
-      throw error;
-    }
+  /**
+   * Turns two-step on: `totpSecret` (sealed by MfaService) and the hashed
+   * backup codes, while `pendingSecret`, as stored, is still the pending
+   * secret the first code was checked against. False when it no longer is (a
+   * new setup, a concurrent confirm) or two-step is on.
+   */
+  async activatePendingTotp(
+    userId: string,
+    pendingSecret: string,
+    totpSecret: string,
+    hashedBackupCodes: string[],
+    activatedAt: Date,
+  ): Promise<boolean> {
+    const result = await this.userModel
+      .updateOne(
+        {
+          _id: userId,
+          'mfaSettings.pendingTotpSecret': pendingSecret,
+          'mfaSettings.isEnabled': { $ne: true },
+        },
+        {
+          $set: {
+            'mfaSettings.isEnabled': true,
+            'mfaSettings.totpSecret': totpSecret,
+            'mfaSettings.backupCodes': hashedBackupCodes,
+            'mfaSettings.lastAuthAt': activatedAt,
+          },
+          $unset: {
+            'mfaSettings.pendingTotpSecret': 1,
+            'mfaSettings.pendingTotpCreatedAt': 1,
+          },
+        },
+      )
+      .exec();
+    return result.modifiedCount === 1;
   }
 
-  async disableMfa(userId: string): Promise<void> {
-    try {
-      await this.userModel.findByIdAndUpdate(userId, {
-        'mfaSettings.isEnabled': false,
-        'mfaSettings.methods': [],
-        'mfaSettings.totpSecret': null,
-        'mfaSettings.pendingTotpSecret': null,
-        'mfaSettings.backupCodes': [],
-        'mfaSettings.emergencyTokens': [],
-      });
-      this.logger.log(`MFA disabled for user ${userId}`);
-    } catch (error) {
-      this.logger.error(`Error disabling MFA for user ${userId}:`, error);
-      throw error;
-    }
+  /**
+   * Spends one backup code (its hash), atomically: of two requests with the
+   * same code only one removes it. The codes left after it, or null when the
+   * account has no such code or two-step is off (nothing written).
+   */
+  async consumeBackupCode(userId: string, hashedCode: string): Promise<string[] | null> {
+    const updated = await this.userModel
+      .findOneAndUpdate(
+        { _id: userId, 'mfaSettings.isEnabled': true, 'mfaSettings.backupCodes': hashedCode },
+        {
+          $pull: { 'mfaSettings.backupCodes': hashedCode },
+          $set: { 'mfaSettings.lastAuthAt': new Date() },
+        },
+        { new: true, projection: { 'mfaSettings.backupCodes': 1 } },
+      )
+      .lean<{ mfaSettings?: { backupCodes?: string[] } }>()
+      .exec();
+    return updated === null ? null : (updated.mfaSettings?.backupCodes ?? []);
+  }
+
+  /**
+   * Puts back a backup code spent for an action that did not go through.
+   * Only into the set it came from: `left` is what consumeBackupCode
+   * returned, and a set renewed since (none of those codes in it) or two-step
+   * turned off is left alone, so a code never comes back into a new set.
+   */
+  async restoreBackupCode(userId: string, hashedCode: string, left: string[]): Promise<boolean> {
+    const result = await this.userModel
+      .updateOne(
+        {
+          _id: userId,
+          'mfaSettings.isEnabled': true,
+          'mfaSettings.backupCodes':
+            left.length > 0 ? { $in: left, $ne: hashedCode } : { $size: 0 },
+        },
+        { $addToSet: { 'mfaSettings.backupCodes': hashedCode } },
+      )
+      .exec();
+    return result.modifiedCount === 1;
+  }
+
+  /** Records that a two-step code was accepted now. */
+  async recordMfaUse(userId: string): Promise<void> {
+    await this.userModel
+      .updateOne({ _id: userId }, { $set: { 'mfaSettings.lastAuthAt': new Date() } })
+      .exec();
+  }
+
+  /**
+   * Replaces the backup codes (hashed). Compare-and-swap on the codes the
+   * caller read (`expected`, in stored order): of two renewals racing, the
+   * one that wrote first wins and the other changes nothing. False when
+   * nothing was written: two-step is off, or the codes changed since.
+   */
+  async replaceBackupCodes(
+    userId: string,
+    expected: string[],
+    hashedBackupCodes: string[],
+  ): Promise<boolean> {
+    const result = await this.userModel
+      .updateOne(
+        {
+          _id: userId,
+          'mfaSettings.isEnabled': true,
+          // None left: an empty list, or no list at all (never written).
+          'mfaSettings.backupCodes': expected.length > 0 ? expected : { $in: [null, []] },
+        },
+        { $set: { 'mfaSettings.backupCodes': hashedBackupCodes } },
+      )
+      .exec();
+    return result.matchedCount === 1;
+  }
+
+  /**
+   * Turns two-step off and removes its secret, pending setup and backup codes
+   * (`$unset`: an `undefined` in an update is dropped by Mongoose). False
+   * when it was already off. Emergency tokens (retired, E10) are removed by
+   * the release step.
+   */
+  async disableMfa(userId: string): Promise<boolean> {
+    const result = await this.userModel
+      .updateOne(
+        { _id: userId, 'mfaSettings.isEnabled': true },
+        {
+          $set: {
+            'mfaSettings.isEnabled': false,
+            'mfaSettings.methods': [],
+            'mfaSettings.backupCodes': [],
+          },
+          $unset: {
+            'mfaSettings.totpSecret': 1,
+            'mfaSettings.pendingTotpSecret': 1,
+            'mfaSettings.pendingTotpCreatedAt': 1,
+          },
+        },
+      )
+      .exec();
+    return result.matchedCount === 1;
   }
 
   /**
@@ -2366,10 +2517,11 @@ export class UsersService implements IUsersService {
 
   /**
    * Google merchant sign-up taking over a merchant row that registered by
-   * email and never verified it (Google proves the address, so the name and
-   * referral are the Google owner's). Inside the sign-up transaction. Null
-   * when the row is no longer a PENDING, unverified merchant (verified or
-   * changed meanwhile): the caller refuses and aborts.
+   * email and never verified it (Google proves the address, so the name is
+   * the Google owner's; the caller passes a referral code only when the row
+   * has none). Inside the sign-up transaction. Null when the row is no longer
+   * a PENDING, unverified merchant (verified or changed meanwhile): the
+   * caller refuses and aborts.
    */
   async takeOverPendingMerchant(
     userId: string,

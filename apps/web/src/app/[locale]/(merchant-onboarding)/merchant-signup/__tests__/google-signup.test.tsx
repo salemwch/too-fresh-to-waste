@@ -233,6 +233,7 @@ describe('Google path', () => {
       idToken: 'id-token-1',
       phoneNumber: LISTING_PHONE,
       businessInfo: {
+        locationSource: 'google_places',
         name: 'Boulangerie Lac',
         googlePlaceId: 'place-1',
         latitude: 36.8,

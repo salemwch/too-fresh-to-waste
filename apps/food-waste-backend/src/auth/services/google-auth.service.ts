@@ -10,7 +10,11 @@ import { ConfigService } from '@nestjs/config';
 import { OAuth2Client, TokenPayload } from 'google-auth-library';
 
 import { EstablishmentStatus, UserRole, UserStatus } from '@foodwaste/shared';
-import { UserRegisteredEvent } from 'src/common/events';
+import {
+  USER_REFERRAL_SUBMITTED_EVENT,
+  UserReferralSubmittedEvent,
+  UserRegisteredEvent,
+} from 'src/common/events';
 import { EventBusService } from 'src/common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from 'src/common/services/phone-number.service';
 import { EmailService } from 'src/email/email.service';
@@ -208,7 +212,7 @@ export class GoogleAuthService {
     // As POST /auth/register refuses it (UsersService.create): a number another
     // account verified is that account's.
     await this.usersService.assertNoVerifiedHolder(phoneNumber);
-    await this.merchantAccounts.assertPlaceFree(dto.businessInfo.googlePlaceId);
+    await this.merchantAccounts.assertBusinessLocation(dto.businessInfo);
 
     const identity = await this.verifyIdentity(dto.idToken, nonceCookie, 'required');
 
@@ -224,12 +228,17 @@ export class GoogleAuthService {
       this.assertNotStaff(existing);
     }
     const takeOver = existing ? await this.takeOverTarget(existing) : undefined;
+    // A take-over keeps the referral code the email sign-up already named: it
+    // went out with that sign-up's user.registered (loyalty credited it), so a
+    // second code neither replaces it nor goes out on its own event.
+    const referralCode =
+      takeOver !== undefined && existing?.referredByCode ? undefined : dto.referralCode;
 
     const { user } = await this.merchantAccounts.commit(
       async session => {
         if (takeOver) {
-          // Google proves who owns the address: the name and referral are
-          // theirs, not what the unverified registrant typed.
+          // Google proves who owns the address: the name is theirs, not what
+          // the unverified registrant typed (the referral: see referralCode).
           const taken = await this.usersService.takeOverPendingMerchant(
             takeOver.userId,
             identity.googleId,
@@ -237,7 +246,7 @@ export class GoogleAuthService {
               phoneNumber,
               firstName: identity.firstName,
               lastName: identity.lastName,
-              ...(dto.referralCode ? { referredByCode: dto.referralCode } : {}),
+              ...(referralCode ? { referredByCode: referralCode } : {}),
             },
             session,
           );
@@ -269,9 +278,12 @@ export class GoogleAuthService {
       email: maskEmail(user.email),
       takeOver: takeOver !== undefined,
     });
-    // A take-over is the same never-used sign-up: its user.registered already went out.
+    // A take-over is the same never-used sign-up: its user.registered already
+    // went out, so a referral code sent now goes on its own event.
     if (!takeOver) {
       await this.announceRegistered(user, dto.referralCode, phoneNumber);
+    } else if (referralCode) {
+      await this.announceReferral(user, referralCode, phoneNumber);
     }
 
     const result = await this.issueSession(user, requestInfo);
@@ -419,6 +431,34 @@ export class GoogleAuthService {
       this.logger.error(
         `Failed to emit user registered event for Google user: ${(eventError as Error).message}`,
       );
+    }
+  }
+
+  /**
+   * The referral code a take-over brings, for the loyalty listener to process
+   * as it does at registration. Never fails the sign-up.
+   */
+  private async announceReferral(
+    user: UserDocument,
+    referralCode: string,
+    phoneNumber: string,
+  ): Promise<void> {
+    try {
+      await this.eventBus.emit(
+        USER_REFERRAL_SUBMITTED_EVENT,
+        new UserReferralSubmittedEvent(
+          user._id.toString(),
+          user.email,
+          user.role as string,
+          referralCode,
+          phoneNumber,
+        ),
+      );
+    } catch (eventError) {
+      this.logger.error('Failed to emit the referral of a merchant take-over', {
+        userId: user._id.toString(),
+        error: eventError instanceof Error ? eventError.message : String(eventError),
+      });
     }
   }
 

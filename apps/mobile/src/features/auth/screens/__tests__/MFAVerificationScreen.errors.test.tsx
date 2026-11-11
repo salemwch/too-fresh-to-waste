@@ -222,6 +222,110 @@ describe.each(LOCALES)('MFAVerificationScreen failures in %s', (locale, bundle) 
   });
 });
 
+describe.each(LOCALES)(
+  'MFAVerificationScreen backup code and keyboards in %s',
+  (locale, bundle) => {
+    beforeEach(async () => {
+      await i18next.changeLanguage(locale);
+    });
+
+    it('two-step turned off since the code was asked: says so and offers to sign in again', async () => {
+      mockVerifyMFA.mockRejectedValueOnce(backendError('MFA_NOT_ENABLED'));
+      const store = renderScreen();
+
+      typeCode();
+
+      await waitFor(() => {
+        expect(mockShowAlert).toHaveBeenCalledTimes(1);
+      });
+      expect(mockShowErrorAlert).not.toHaveBeenCalled();
+      const [title, message, buttons] = mockShowAlert.mock.calls[0] as [
+        string,
+        string,
+        { text: string; onPress?: () => void }[],
+      ];
+      expect(title).toBe(bundle.mfa.verifyFailedTitle);
+      expect(message).toBe(bundle.mfa.errorNoLongerOn);
+      expect(buttons.map(b => b.text)).toEqual([bundle.mfa.signInAgain]);
+
+      buttons[0]?.onPress?.();
+      expect(mockNavigate).toHaveBeenCalledWith('Login');
+      expect(store.getState().auth.flowState).toBe(AuthFlowState.UNAUTHENTICATED);
+    });
+
+    it('digits from an Arabic keyboard fill the boxes and are sent as ASCII', async () => {
+      mockVerifyMFA.mockRejectedValueOnce(backendError('VERIFICATION_CODE_INVALID'));
+      renderScreen();
+
+      typeCode('١٢٣٤٥٦');
+
+      await waitFor(() => {
+        expect(mockVerifyMFA).toHaveBeenCalledWith({ mfaToken: 'opaque-mfa', code: '123456' });
+      });
+    });
+
+    it('a backup code: typed in lower case with a dash, sent as the server reads it', async () => {
+      mockVerifyMFA.mockRejectedValueOnce(backendError('VERIFICATION_CODE_INVALID'));
+      renderScreen();
+
+      fireEvent.press(screen.getByText(bundle.mfa.useBackupCode));
+      expect(screen.getByText(bundle.mfa.backupDescription)).toBeTruthy();
+      expect(screen.queryByTestId('mfa-code-input-0')).toBeNull();
+
+      fireEvent.changeText(screen.getByTestId('mfa-backup-code-input'), 'ab3d-ef7h');
+      fireEvent.press(screen.getByTestId('mfa-submit-button'));
+
+      await waitFor(() => {
+        expect(mockVerifyMFA).toHaveBeenCalledWith({ mfaToken: 'opaque-mfa', code: 'AB3DEF7H' });
+      });
+      // A wrong backup code empties the field for the next try.
+      await waitFor(() => {
+        expect(mockShowErrorAlert).toHaveBeenCalledWith(
+          bundle.mfa.verifyFailedTitle,
+          bundle.mfa.invalidVerification,
+        );
+      });
+      expect(screen.getByTestId('mfa-backup-code-input').props['value']).toBe('');
+    });
+
+    it('a backup code with Arabic-Indic digits is read as ASCII', async () => {
+      mockVerifyMFA.mockRejectedValueOnce(backendError('VERIFICATION_CODE_INVALID'));
+      renderScreen();
+
+      fireEvent.press(screen.getByText(bundle.mfa.useBackupCode));
+      fireEvent.changeText(screen.getByTestId('mfa-backup-code-input'), 'ab3d ٤٥٦٧');
+      fireEvent.press(screen.getByTestId('mfa-submit-button'));
+
+      await waitFor(() => {
+        expect(mockVerifyMFA).toHaveBeenCalledWith({ mfaToken: 'opaque-mfa', code: 'AB3D4567' });
+      });
+    });
+
+    it('six digits are not a backup code: not sent, the field says what it needs', () => {
+      renderScreen();
+
+      fireEvent.press(screen.getByText(bundle.mfa.useBackupCode));
+      fireEvent.changeText(screen.getByTestId('mfa-backup-code-input'), '123456');
+      fireEvent.press(screen.getByTestId('mfa-submit-button'));
+
+      expect(mockVerifyMFA).not.toHaveBeenCalled();
+      expect(screen.getByText(bundle.mfa.invalidBackupCode)).toBeTruthy();
+    });
+
+    it('back to the app code: the six boxes return, empty', () => {
+      renderScreen();
+
+      fireEvent.press(screen.getByText(bundle.mfa.useBackupCode));
+      fireEvent.changeText(screen.getByTestId('mfa-backup-code-input'), 'AB3D');
+      fireEvent.press(screen.getByText(bundle.mfa.useAppCode));
+
+      expect(screen.queryByTestId('mfa-backup-code-input')).toBeNull();
+      expect(screen.getByTestId('mfa-code-input-0').props['value']).toBe('');
+      expect(screen.getByText(bundle.mfa.description)).toBeTruthy();
+    });
+  },
+);
+
 describe('MFAVerificationScreen back to login', () => {
   it('after the confirmation, leaves the challenge: signed out, on Login', () => {
     const store = renderScreen();

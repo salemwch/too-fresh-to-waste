@@ -1,4 +1,8 @@
-import { EstablishmentType, EstablishmentStatus } from '@foodwaste/shared';
+import {
+  EstablishmentType,
+  EstablishmentStatus,
+  type EstablishmentLocationSource,
+} from '@foodwaste/shared';
 
 export { EstablishmentType, EstablishmentStatus };
 
@@ -10,6 +14,8 @@ export interface IEstablishment {
   readonly phone: string;
   readonly type: EstablishmentType;
   readonly status: EstablishmentStatus;
+  /** `manual`: entered by hand at sign-up, no Google place (the review shows "Added by hand"). */
+  readonly locationSource: EstablishmentLocationSource;
   readonly address: IEstablishmentAddress;
   readonly businessHours: IBusinessHours;
   readonly verificationStatus: IVerificationStatus;

@@ -121,6 +121,12 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   MFA_NO_BACKUP_CODES: 'Il n’y a pas de codes de secours pour ce compte.',
   MFA_SETUP_NOT_FOUND: 'Aucune configuration de vérification en deux étapes n’est en cours.',
   MFA_METHOD_NOT_FOUND: 'Cette méthode de vérification n’est pas configurée.',
+  MFA_ALREADY_ENABLED: 'La vérification en deux étapes est déjà activée pour ce compte.',
+  RECENT_SIGN_IN_REQUIRED:
+    'Pour votre sécurité, déconnectez-vous, reconnectez-vous, puis réessayez.',
+  MFA_TEMPORARILY_LOCKED:
+    'Trop de codes incorrects. La vérification en deux étapes est suspendue sur ce compte pendant 15 minutes.',
+  REAUTH_TEMPORARILY_LOCKED: 'Trop de mots de passe incorrects. Réessayez dans 15 minutes.',
   PASSWORD_RESET_FAILED: 'Impossible de réinitialiser votre mot de passe. Réessayez plus tard.',
   RESET_EMAIL_FAILED: 'Impossible d’envoyer l’e-mail de réinitialisation. Réessayez plus tard.',
   SESSION_SETUP_FAILED: 'Impossible de démarrer votre session. Veuillez réessayer.',
@@ -191,6 +197,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DOCUMENT_PDF_ONLY: 'Les documents légaux doivent être au format PDF.',
   LOCATION_ALREADY_REGISTERED:
     'Cette adresse commerciale est déjà enregistrée. Si c’est la vôtre, contactez le support.',
+  LOCATION_OUTSIDE_TUNISIA: 'Placez le repère sur votre commerce, en Tunisie, puis réessayez.',
   ESTABLISHMENT_LIMIT_REACHED:
     'Vous avez déjà un établissement. Créez une organisation pour ajouter d’autres adresses.',
   INVALID_NUMBER: 'Saisissez un nombre valide.',

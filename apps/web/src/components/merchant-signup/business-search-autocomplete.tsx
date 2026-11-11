@@ -21,6 +21,8 @@ interface BusinessSearchAutocompleteProps {
   onSelect: (details: PlaceDetails) => void;
   onClear: () => void;
   selectedBusiness: PlaceDetails | null;
+  /** Offered when the search finds nothing or fails: enter the business by hand. */
+  onNotListed?: () => void;
 }
 
 /** Generate a UUID v4 for session token */
@@ -46,6 +48,7 @@ export function BusinessSearchAutocomplete({
   onSelect,
   onClear,
   selectedBusiness,
+  onNotListed,
 }: BusinessSearchAutocompleteProps) {
   const t = useTranslations('merchantSignup');
 
@@ -234,6 +237,19 @@ export function BusinessSearchAutocomplete({
     onClear();
   }, [onClear]);
 
+  const notListedAction = onNotListed ? (
+    <button
+      type='button'
+      onClick={() => {
+        setShowDropdown(false);
+        onNotListed();
+      }}
+      className='mt-xs min-h-11 font-medium text-primary underline underline-offset-2 hover:text-primary/80'
+    >
+      {t('notListedAddByHand')}
+    </button>
+  ) : null;
+
   // Selected business card
   if (selectedBusiness) {
     return (
@@ -317,12 +333,18 @@ export function BusinessSearchAutocomplete({
               {t('searchLoading')}
             </div>
           ) : hasError ? (
-            <div className='flex items-center gap-sm px-lg py-md text-sm text-destructive'>
-              <CircleAlert className='h-4 w-4 shrink-0' />
-              {t('searchError')}
+            <div className='px-lg py-md text-sm'>
+              <p className='flex items-center gap-sm text-destructive'>
+                <CircleAlert className='h-4 w-4 shrink-0' />
+                {t('searchError')}
+              </p>
+              {notListedAction}
             </div>
           ) : suggestions.length === 0 ? (
-            <div className='px-lg py-md text-sm text-muted-foreground'>{t('searchNoResults')}</div>
+            <div className='px-lg py-md text-sm text-muted-foreground'>
+              <p>{t('searchNoResults')}</p>
+              {notListedAction}
+            </div>
           ) : (
             <ul className='max-h-64 overflow-y-auto'>
               {suggestions.map(suggestion => (

@@ -37,6 +37,7 @@ import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
 import { usePrefetchFavoriteBackConsent } from '@/features/notifications/hooks/useFavoriteBackConsent';
 import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
 import { usePrefetchNotificationPreferences } from '@/features/profile/hooks/useNotificationPreferences';
+import { usePrefetchSignedInDevices } from '@/features/profile/hooks/useSignedInDevices';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { BiometricAuth, BiometricType } from '@/services/BiometricAuth';
@@ -230,6 +231,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
   // (and again on the tap), each a no-op inside its freshness window.
   const prefetchNotificationPreferences = usePrefetchNotificationPreferences();
   const prefetchFavoriteBackConsent = usePrefetchFavoriteBackConsent();
+  const prefetchSignedInDevices = usePrefetchSignedInDevices();
   const isConsumer = useAppSelector(s => s.auth.user?.role) === UserRole.CONSUMER;
   const prefetchSettings = useCallback(() => {
     prefetchNotificationPreferences();
@@ -369,8 +371,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
    * Navigate to security
    */
   const handleNavigateToSecurity = useCallback(() => {
+    // Security opens with its devices list already here (a no-op while fresh).
+    prefetchSignedInDevices();
     navigation.navigate('Security');
-  }, [navigation]);
+  }, [navigation, prefetchSignedInDevices]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>

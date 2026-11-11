@@ -33,6 +33,11 @@ function getStoredLanguage(): AppLanguage | undefined {
   return undefined;
 }
 
+/** True once the user picked a language in Settings; until then the app follows the device. */
+export function hasChosenLanguage(): boolean {
+  return getStoredLanguage() !== undefined;
+}
+
 export function setStoredLanguage(lang: AppLanguage): void {
   mmkvStorage.setString(STORAGE_KEY, lang);
 }

@@ -9,6 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { PRODUCT_NAME } from '../../common/constants/product.constant';
 import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
@@ -163,7 +164,7 @@ export class SubscriptionService {
       lastName: merchant.lastName ?? '',
       email: merchant.email,
       orderId: token,
-      description: `Too Fresh To Waste — Abonnement ${tierLabel} (${cycleLabel})`,
+      description: `${PRODUCT_NAME} — Abonnement ${tierLabel} (${cycleLabel})`,
     });
 
     await this.establishmentModel

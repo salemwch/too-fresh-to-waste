@@ -66,6 +66,7 @@ import { UsersController } from '../../users/user.controller';
 import { UsersService } from '../../users/user.service';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { KillSwitch } from '../feature-flags';
+import { ReauthenticationService } from '../../auth/services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `kill_switches_it_${process.pid}_${Date.now()}`;
@@ -223,6 +224,7 @@ describe('Kill switches on the real sign-up and Google paths', () => {
       controllers: [AuthController, UsersController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,

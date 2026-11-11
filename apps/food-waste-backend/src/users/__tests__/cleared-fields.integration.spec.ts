@@ -145,19 +145,51 @@ describe('Cleared account fields are removed (real MongoDB)', () => {
   });
 
   describe('MFA activation', () => {
-    it('removes the pending TOTP secret and keeps the active one', async () => {
+    it('removes the pending TOTP secret and its time, and stores the active one it is given', async () => {
       const id = await withPhoneCode({
-        mfaSettings: { isEnabled: false, pendingTotpSecret: 'PENDINGSECRETBASE32' },
+        mfaSettings: {
+          isEnabled: false,
+          pendingTotpSecret: 'PENDINGSECRETBASE32',
+          pendingTotpCreatedAt: new Date(),
+        },
       });
 
-      await usersService.activateMfa(id, { totpSecret: 'PENDINGSECRETBASE32', isEnabled: true });
+      const activated = await usersService.activatePendingTotp(
+        id,
+        'PENDINGSECRETBASE32',
+        'enc:v1:sealed-active-secret',
+        ['hashed-code'],
+        new Date(),
+      );
 
+      expect(activated).toBe(true);
       const mfa = (await raw(id))['mfaSettings'] as Record<string, unknown>;
       expect(mfa['isEnabled']).toBe(true);
+      expect(mfa['totpSecret']).toBe('enc:v1:sealed-active-secret');
+      expect(mfa['backupCodes']).toEqual(['hashed-code']);
       expect(mfa).not.toHaveProperty('pendingTotpSecret');
-      expect(mfa['methods']).toEqual([
-        expect.objectContaining({ type: 'totp', secret: 'PENDINGSECRETBASE32', isActive: true }),
-      ]);
+      expect(mfa).not.toHaveProperty('pendingTotpCreatedAt');
+    });
+  });
+
+  describe('MFA disable', () => {
+    it('removes the secret and the pending setup instead of writing null', async () => {
+      const id = await withPhoneCode({
+        mfaSettings: {
+          isEnabled: true,
+          totpSecret: 'ACTIVESECRETBASE32',
+          pendingTotpSecret: 'PENDINGSECRETBASE32',
+          backupCodes: ['hashed-code'],
+        },
+      });
+
+      expect(await usersService.disableMfa(id)).toBe(true);
+
+      const mfa = (await raw(id))['mfaSettings'] as Record<string, unknown>;
+      expect(mfa['isEnabled']).toBe(false);
+      expect(mfa).not.toHaveProperty('totpSecret');
+      expect(mfa).not.toHaveProperty('pendingTotpSecret');
+      expect(mfa['backupCodes']).toEqual([]);
     });
   });
 

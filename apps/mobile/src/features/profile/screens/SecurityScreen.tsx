@@ -1,6 +1,8 @@
 /**
  * Security Screen
- * Allows the user to set a new password without entering the old one.
+ * The password change (local accounts), two-step verification
+ * (TwoStepSection) and the signed-in devices (SignedInDevicesSection), each
+ * for every account.
  */
 
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -8,7 +10,7 @@ import { useMutation } from '@tanstack/react-query';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Controller, useForm } from 'react-hook-form';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import * as yup from 'yup';
 
 import type { Translate } from '@/i18n/translate';
@@ -16,7 +18,11 @@ import type { Translate } from '@/i18n/translate';
 import { Text, Button, Card, Input, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { logoutAsync } from '@/features/auth/store/authSlice';
+import { SignedInDevicesSection } from '@/features/profile/components/SignedInDevicesSection';
+import { TwoStepSection } from '@/features/profile/components/TwoStepSection';
 import { userService } from '@/features/profile/services/userService';
+import { useAppDispatch } from '@/hooks/redux';
 import { passwordHint, passwordRule } from '@/utils/validation/schemas';
 
 import type { MainStackParamList } from '@/navigation/types';
@@ -112,6 +118,12 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
       ? PROVIDER_DISPLAY[user.authProvider]
       : null;
   const isOAuthAccount = provider !== null;
+  // Re-authentication asks for the password from the start only for an
+  // account known to be local. Any other (a social account, or a stored user
+  // with no authProvider, which the server reads as local) confirms first and
+  // gets the field when the server answers CURRENT_PASSWORD_INCORRECT, so a
+  // passwordless account is never made to type text the server ignores.
+  const passwordExpected = user?.authProvider === 'local';
   const schema = useMemo(() => createSchema(t), [t]);
   const unavailablePlaceholder = provider
     ? t('profile.securityScreen.notAvailableFor', { provider: provider.name })
@@ -120,6 +132,13 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+
+  // RECENT_SIGN_IN_REQUIRED from two-step setup: the profile's sign-out;
+  // RootNavigator then shows sign-in. A failed logout still clears the session.
+  const handleSignInAgain = useCallback(() => {
+    void dispatch(logoutAsync({}));
+  }, [dispatch]);
 
   const {
     control,
@@ -160,7 +179,14 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
   }, [handleSubmit, onSubmit]);
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <KeyboardAvoidingView
+      // iOS does not resize the window for the keyboard: without this the
+      // password fields of the two-step and devices steps sit under it.
+      // Android resizes on its own (adjustResize), so nothing is added there.
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+      testID='security-keyboard-avoiding'
+    >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps='handled'
@@ -364,8 +390,19 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
             {isOAuthAccount ? t('common.goBack') : t('common.cancel')}
           </Button>
         </Card>
+
+        <Card style={[styles.card, styles.sectionCard]}>
+          <TwoStepSection passwordExpected={passwordExpected} onSignInAgain={handleSignInAgain} />
+        </Card>
+
+        <Card style={[styles.card, styles.sectionCard]}>
+          <SignedInDevicesSection
+            passwordExpected={passwordExpected}
+            onSignInAgain={handleSignInAgain}
+          />
+        </Card>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -383,6 +420,9 @@ const styles = StyleSheet.create({
   },
   card: {
     padding: sp[5],
+  },
+  sectionCard: {
+    marginTop: sp.md,
   },
   sectionTitle: {
     marginBottom: 4,

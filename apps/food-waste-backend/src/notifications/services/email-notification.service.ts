@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import axios, { AxiosInstance } from 'axios';
 import { isEmail } from 'class-validator';
 
+import { PRODUCT_NAME } from '../../common/constants/product.constant';
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
 import { NotificationFailure } from '../notifications.constants';
 import { noticeLocale, noticeWrapperCopy } from '../i18n/notification-copy';
@@ -207,7 +208,7 @@ export class EmailNotificationService implements INotificationProvider {
   ): Promise<NotificationResult> {
     const templates = {
       order_confirmation: {
-        subject: 'Order Confirmation - Too Fresh To Waste',
+        subject: `Order Confirmation - ${PRODUCT_NAME}`,
         htmlBody: this.getOrderConfirmationTemplate(data),
       },
       pickup_reminder: {
@@ -215,11 +216,11 @@ export class EmailNotificationService implements INotificationProvider {
         htmlBody: this.getPickupReminderTemplate(data),
       },
       password_reset: {
-        subject: 'Password Reset - Too Fresh To Waste',
+        subject: `Password Reset - ${PRODUCT_NAME}`,
         htmlBody: this.getPasswordResetTemplate(data),
       },
       welcome: {
-        subject: 'Welcome to Too Fresh To Waste!',
+        subject: `Welcome to ${PRODUCT_NAME}!`,
         htmlBody: this.getWelcomeTemplate(data),
       },
     };
@@ -400,7 +401,7 @@ export class EmailNotificationService implements INotificationProvider {
   }
 
   private getDefaultFromAddress(): string {
-    const fromName = this.configService.get<string>('EMAIL_FROM_NAME', 'Too Fresh To Waste');
+    const fromName = this.configService.get<string>('EMAIL_FROM_NAME', PRODUCT_NAME);
     const fromEmail = this.getDefaultSenderEmail();
     return `${fromName} <${fromEmail}>`;
   }
@@ -471,7 +472,7 @@ export class EmailNotificationService implements INotificationProvider {
     return `
       <h2>Password Reset Request</h2>
       <p>Hi ${data['userName']},</p>
-      <p>You requested a password reset for your Too Fresh To Waste account.</p>
+      <p>You requested a password reset for your ${PRODUCT_NAME} account.</p>
       <p>Click the button below to reset your password:</p>
       <a href="${data['resetLink']}" class="button">Reset Password</a>
       <p>This link will expire in 1 hour.</p>
@@ -481,7 +482,7 @@ export class EmailNotificationService implements INotificationProvider {
 
   private getWelcomeTemplate(data: Record<string, unknown>): string {
     return `
-      <h2>Welcome to Too Fresh To Waste!</h2>
+      <h2>Welcome to ${PRODUCT_NAME}!</h2>
       <p>Hi ${data['userName']},</p>
       <p>Welcome to our community dedicated to reducing food waste!</p>
       <p>You can now:</p>

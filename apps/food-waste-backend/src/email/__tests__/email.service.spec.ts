@@ -116,13 +116,13 @@ describe('EmailService', () => {
     it('builds links on the configured frontend without a doubled slash', async () => {
       await build().sendPasswordResetEmail(user(), 'tok');
 
-      expect(sent().text).toContain('https://toofreshtowaste.com/reset-password?token=tok');
+      expect(sent().text).toContain('https://toofreshtowaste.com/reset-password?token=tok&lang=en');
     });
 
     it('falls back to the local frontend when WEB_FRONTEND_URL is blank', async () => {
       await build({ ...CONFIG, WEB_FRONTEND_URL: '  ' }).sendPasswordResetEmail(user(), 'tok');
 
-      expect(sent().text).toContain('http://localhost:3001/reset-password?token=tok');
+      expect(sent().text).toContain('http://localhost:3001/reset-password?token=tok&lang=en');
     });
   });
 
@@ -140,7 +140,7 @@ describe('EmailService', () => {
           return ok;
         },
         subject: 'Reset your Too Fresh To Waste password',
-        link: `https://toofreshtowaste.com/reset-password?token=${ENCODED}`,
+        link: `https://toofreshtowaste.com/reset-password?token=${ENCODED}&lang=en`,
       },
       {
         name: 'email verification',
@@ -149,7 +149,7 @@ describe('EmailService', () => {
           return ok;
         },
         subject: 'Verify your Too Fresh To Waste account',
-        link: `https://toofreshtowaste.com/verify-email?token=${ENCODED}`,
+        link: `https://toofreshtowaste.com/verify-email?token=${ENCODED}&lang=en`,
       },
       {
         name: 'welcome',
@@ -158,7 +158,7 @@ describe('EmailService', () => {
           return ok;
         },
         subject: 'Welcome to Too Fresh To Waste — Account Verified!',
-        link: 'https://toofreshtowaste.com',
+        link: 'https://toofreshtowaste.com/en',
       },
       {
         name: 'OAuth sign-in hint',
@@ -167,7 +167,7 @@ describe('EmailService', () => {
           return ok;
         },
         subject: 'Sign in to Too Fresh To Waste with Google',
-        link: 'https://toofreshtowaste.com/login',
+        link: 'https://toofreshtowaste.com/login?lang=en',
       },
     ])('$name: one mail to the user, the link in both the HTML and the text', async c => {
       const ok = await c.send(build());

@@ -142,7 +142,12 @@ export function unwrapBackendResponse<T>(
     const error = new Error(
       `Invalid response: missing data field${context ? ` for ${context}` : ''}`,
     );
-    Logger.error('Response unwrapping failed: missing data field', { context, backendResponse });
+    // Only the field names: a reply without `data` may still carry a token or a
+    // two-step secret at the top level, and logs leave the phone.
+    Logger.error('Response unwrapping failed: missing data field', {
+      context,
+      fields: Object.keys(backendResponse),
+    });
     throw error;
   }
 

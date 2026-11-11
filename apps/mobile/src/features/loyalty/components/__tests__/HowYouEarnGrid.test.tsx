@@ -16,6 +16,7 @@
  */
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -28,10 +29,14 @@ jest.mock('@/design-system/components/atoms', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
   const mockRN = jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    Text: ({ children }: { children?: unknown }) =>
-      mockReact.createElement(mockRN.Text, null, children as React.ReactNode),
-    Card: ({ children }: { children?: unknown }) =>
-      mockReact.createElement(mockRN.View, null, children as React.ReactNode),
+    Text: ({ children, style }: { children?: unknown; style?: StyleProp<TextStyle> }) =>
+      mockReact.createElement(mockRN.Text, { style }, children as React.ReactNode),
+    Card: ({ children, style }: { children?: unknown; style?: StyleProp<ViewStyle> }) =>
+      mockReact.createElement(
+        mockRN.View,
+        { style, testID: 'earn-card' },
+        children as React.ReactNode,
+      ),
     Icon: () => null,
   };
 });
@@ -99,4 +104,28 @@ it('opens Write Review from its card, and the referral sheet from its own', () =
 
   fireEvent.press(getByLabelText(en.loyalty.earnReferFriend));
   expect(onReferPress).toHaveBeenCalledTimes(1);
+});
+
+/*
+ * "Connexion quotidienne" wraps to two lines in French and made its card
+ * taller than the one beside it. A row's cells stretch to the tallest; each
+ * card must fill its cell, with its points on the bottom edge so they line up
+ * across the row. Jest cannot measure, so the styles that do it are held here.
+ */
+it('keeps the cards of a row the same height, points level', async () => {
+  await i18n.changeLanguage('fr');
+  const { getAllByTestId, getByText } = render(<HowYouEarnGrid />);
+
+  const cards = getAllByTestId('earn-card');
+  expect(cards).toHaveLength(4);
+  for (const card of cards) {
+    expect(StyleSheet.flatten(card.props['style'] as StyleProp<ViewStyle>)).toMatchObject({
+      flex: 1,
+    });
+  }
+  expect(
+    StyleSheet.flatten(getByText(signedPoints('fr', 2)).props['style'] as StyleProp<TextStyle>),
+  ).toMatchObject({
+    marginTop: 'auto',
+  });
 });

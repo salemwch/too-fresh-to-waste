@@ -233,8 +233,10 @@ export function SanitizePhoneNumber(): PropertyDecorator {
         return value;
       }
 
-      // Keep only digits, +, spaces, hyphens, parentheses (libphonenumber handles these)
-      return value.trim().replace(/[^\d\s\-+()]/g, '');
+      // Keep only digits, +, spaces, hyphens, parentheses (libphonenumber handles these),
+      // then trim: trimming first left the spaces around removed letters, so a
+      // second ValidationPipe pass answered differently (transform-idempotence.spec).
+      return value.replace(/[^\d\s\-+()]/g, '').trim();
     },
     { toClassOnly: true },
   );

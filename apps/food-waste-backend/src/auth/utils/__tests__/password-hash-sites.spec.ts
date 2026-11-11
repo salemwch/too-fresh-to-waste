@@ -9,8 +9,8 @@
  * reject than an unknown email - an existence oracle - and three more sites
  * repeated the numbers inline, where a change to the constant would not reach.
  *
- * Hashes of things that are not user passwords (MFA backup codes, phone
- * verification codes) are listed below with the reason, so a new call site has
+ * Hashes of things that are not user passwords (phone verification codes)
+ * are listed below with the reason, so a new call site has
  * to be one or the other.
  */
 
@@ -21,7 +21,6 @@ const SRC = join(__dirname, '../../..');
 
 /** `file: first argument` of hash calls that are not user passwords. */
 const NOT_A_PASSWORD = new Set([
-  'users/services/mfa.service.ts: code', // MFA backup codes
   'users/user.service.ts: verificationCode', // phone verification code
 ]);
 

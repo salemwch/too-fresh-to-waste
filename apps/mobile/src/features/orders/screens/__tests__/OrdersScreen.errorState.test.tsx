@@ -12,9 +12,12 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
+import en from '@/i18n/locales/en.json';
+import { getFloatingTabBarLayout } from '@/navigation/utils/floatingTabBarLayout';
 
 import { OrdersScreen } from '../OrdersScreen';
 
@@ -107,5 +110,64 @@ describe('when the request succeeded with no orders', () => {
     mockOrders.error = null;
     renderScreen();
     expect(screen.queryByTestId('orders-error-state')).toBeNull();
+  });
+
+  /*
+   * The empty state was a fixed centred View: in French the "How it works"
+   * card ran under the floating tab bar and its third step could not be
+   * scrolled to. Jest cannot measure, so this holds the two things that make it
+   * reachable: every step is inside a scroll view, and that scroll view's
+   * content ends with room for the whole bar.
+   */
+  it('scrolls, every step included, clear of the floating tab bar', () => {
+    renderScreen();
+
+    const scroll = screen.getByTestId('orders-empty-scroll');
+    expect(within(scroll).getByText(en.orders.step3)).toBeTruthy();
+
+    const content = StyleSheet.flatten(scroll.props['contentContainerStyle']) as {
+      flexGrow?: number;
+      paddingBottom?: number;
+    };
+    expect(content.flexGrow).toBe(1);
+    expect(content.paddingBottom).toBeGreaterThanOrEqual(
+      getFloatingTabBarLayout({ bottomInset: 0 }).containerHeight,
+    );
+  });
+
+  /*
+   * The list could be pulled to read the orders again; its empty state could
+   * not, so an order placed on another device never appeared without leaving
+   * the tab. Same pull as the list: it spins only for a pull.
+   */
+  it('pulls to refresh, as the list does, and spins only for the pull', async () => {
+    let finish: () => void = () => undefined;
+    mockRefetch.mockReturnValue(
+      new Promise<void>(resolve => {
+        finish = resolve;
+      }),
+    );
+    renderScreen();
+
+    const control = () =>
+      screen.getByTestId('orders-empty-scroll').props['refreshControl'] as React.ReactElement<{
+        refreshing: boolean;
+        onRefresh: () => void;
+      }>;
+    expect(control().props.refreshing).toBe(false);
+
+    await act(async () => {
+      control().props.onRefresh();
+      await Promise.resolve();
+    });
+
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(control().props.refreshing).toBe(true);
+
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    expect(control().props.refreshing).toBe(false);
   });
 });

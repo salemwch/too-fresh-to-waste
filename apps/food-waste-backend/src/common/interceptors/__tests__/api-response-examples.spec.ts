@@ -141,7 +141,10 @@ function controllerNamed(name: string): object {
 describe('API docs: every success example is the envelope a client receives', () => {
   it('finds the examples (the scan reads the decorators at all)', () => {
     // 19 on 2026-10-25. A scan that found none would pass every rule below.
-    expect(EXAMPLES.length).toBeGreaterThanOrEqual(19);
+    // 18 since 2026-11-11: DELETE /auth/me documents its body with a response
+    // DTO (AccountDeletedResponseDto, held to real responses by its HTTP spec's
+    // contract check) instead of a hand-written example.
+    expect(EXAMPLES.length).toBeGreaterThanOrEqual(18);
   });
 
   it('tells a handler that sends its own response from one the interceptor wraps', () => {
