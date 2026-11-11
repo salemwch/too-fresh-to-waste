@@ -5054,6 +5054,19 @@
       "h:44": 3
     }
   },
+  "apps/web/src/components/dashboard/security/other-devices-signed-out.tsx": {
+    "A": {
+      "gap:4": 2,
+      "mt:2": 2,
+      "space-y:4": 1
+    },
+    "B": {
+      "size:16": 2
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
   "apps/web/src/components/dashboard/security/two-step-panel.tsx": {
     "A": {
       "gap:4": 1,

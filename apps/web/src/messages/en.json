@@ -2563,6 +2563,8 @@
       "regenerateDescription": "Your current backup codes stop working and you get 10 new ones. Enter a code to confirm.",
       "signInAgain": "Sign in again",
       "startAgain": "Start again",
+      "otherDevicesSignedOut": "Your other devices were signed out.",
+      "signedOutEverywhere": "Every device was signed out, this one too. Sign in again to continue.",
       "errors": {
         "generic": "Something went wrong. Please try again.",
         "currentPasswordIncorrect": "That password is not right. Check it and try again.",

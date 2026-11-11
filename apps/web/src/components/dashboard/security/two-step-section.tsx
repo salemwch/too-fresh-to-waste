@@ -5,14 +5,15 @@ import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { CircleAlert, RotateCw, ShieldCheck, ShieldOff } from 'lucide-react';
 import { Button } from '@foodwaste/ui';
-import type { MfaSettingsErrorCode } from '@foodwaste/shared';
 
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/hooks/use-auth';
 import { useMfaStatus, useProfile } from '@/hooks/use-settings';
 
+import { OtherDevicesSignedOut, SignedOutEverywhere } from './other-devices-signed-out';
 import { MFA_ERROR_COPY } from './two-step-errors';
-import type { TwoStepPanelProps, TwoStepPanelStart } from './two-step-panel';
+import type { TwoStepNotice, TwoStepPanelProps, TwoStepPanelStart } from './two-step-panel';
 
 type PanelComponent = ComponentType<TwoStepPanelProps>;
 
@@ -116,34 +117,51 @@ const preloadPanel = () => {
 export function TwoStepSection() {
   const t = useTranslations('dashboard.twoStep');
   const status = useMfaStatus();
+  const { logout } = useAuth();
   // Read ahead for the form: whether the password is required is known before it opens.
   useProfile();
 
   const [panel, setPanel] = useState<TwoStepPanelStart | null>(null);
-  /** Why a form closed on its own (the status had changed elsewhere). */
-  const [notice, setNotice] = useState<MfaSettingsErrorCode | null>(null);
+  /** What a closed form left to say: a refusal, or what happened to the sessions. */
+  const [notice, setNotice] = useState<TwoStepNotice | null>(null);
+
+  // "Your other devices were signed out" belongs to turning it off here. When
+  // the status turns on underneath (another tab, the phone), it goes, and it
+  // does not come back if the status turns off again elsewhere. Adjusted
+  // while rendering, as React advises for state derived from a change.
+  const isEnabled = status.data?.isEnabled;
+  const [seenEnabled, setSeenEnabled] = useState(isEnabled);
+  if (isEnabled !== seenEnabled) {
+    setSeenEnabled(isEnabled);
+    if (isEnabled === true && notice?.kind === 'signed-out-others') setNotice(null);
+  }
 
   function open(next: TwoStepPanelStart) {
     setNotice(null);
     setPanel(next);
   }
 
-  function closePanel(reason: MfaSettingsErrorCode | null) {
+  function closePanel(next: TwoStepNotice | null) {
     setPanel(null);
-    setNotice(reason);
+    setNotice(next);
   }
 
   const panelButton = { onPointerEnter: preloadPanel, onFocus: preloadPanel } as const;
 
-  const noticeBox = notice ? (
-    <div
-      role='alert'
-      className='flex items-start gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-sm text-destructive'
-    >
-      <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
-      <p>{t(MFA_ERROR_COPY[notice])}</p>
-    </div>
-  ) : null;
+  const noticeBox =
+    notice?.kind === 'signed-out-others' ? (
+      <OtherDevicesSignedOut />
+    ) : notice?.kind === 'signed-out-everywhere' ? (
+      <SignedOutEverywhere onSignInAgain={logout} />
+    ) : notice?.kind === 'refused' ? (
+      <div
+        role='alert'
+        className='flex items-start gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-sm text-destructive'
+      >
+        <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
+        <p>{t(MFA_ERROR_COPY[notice.code])}</p>
+      </div>
+    ) : null;
 
   const renderStatus = () => {
     // Offline with nothing cached the query is paused, not failed: it would

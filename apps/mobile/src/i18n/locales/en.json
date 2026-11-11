@@ -1104,6 +1104,8 @@
       "disablePrompt": "Enter a code to turn off two-step verification.",
       "regeneratePrompt": "Enter a code to make new backup codes. Your old codes will stop working.",
       "turnedOff": "Two-step verification is off.",
+      "otherDevicesSignedOut": "Your other devices were signed out.",
+      "signedOutEverywhere": "Every device was signed out, this one too. Sign in again to continue.",
       "signInAgain": "Sign in again",
       "startAgain": "Start again",
       "errors": {

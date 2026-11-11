@@ -123,7 +123,10 @@ async function openSetup(passwordExpected = true) {
 
 async function openCodes() {
   await openSetup();
-  service.confirmSetup.mockResolvedValue({ backupCodes: [...BACKUP_CODES] });
+  service.confirmSetup.mockResolvedValue({
+    backupCodes: [...BACKUP_CODES],
+    otherSessions: 'ended',
+  });
   service.getStatus.mockResolvedValue({ isEnabled: true, backupCodesRemaining: 10 });
   fireEvent.changeText(screen.getByTestId('two-step-setup-code'), '123456');
   fireEvent.press(button(s.confirm));
@@ -363,7 +366,10 @@ describe('the setup step', () => {
 
   it('a code pasted as "123 456" keeps all six digits', async () => {
     await openSetup();
-    service.confirmSetup.mockResolvedValue({ backupCodes: [...BACKUP_CODES] });
+    service.confirmSetup.mockResolvedValue({
+      backupCodes: [...BACKUP_CODES],
+      otherSessions: 'ended',
+    });
     paste('two-step-setup-code', '123 456');
     expect(isDisabled(s.confirm)).toBe(false);
     fireEvent.press(button(s.confirm));
@@ -373,7 +379,10 @@ describe('the setup step', () => {
 
   it('a code from an Arabic keyboard (Arabic-Indic digits) is sent as ASCII', async () => {
     await openSetup();
-    service.confirmSetup.mockResolvedValue({ backupCodes: [...BACKUP_CODES] });
+    service.confirmSetup.mockResolvedValue({
+      backupCodes: [...BACKUP_CODES],
+      otherSessions: 'ended',
+    });
 
     fireEvent.changeText(screen.getByTestId('two-step-setup-code'), '١٢٣٤٥٦');
     expect(isDisabled(s.confirm)).toBe(false);
@@ -468,7 +477,7 @@ describe('the backup codes', () => {
 describe('turning it off and new codes', () => {
   it('turns off with a code, says so, and shows it off', async () => {
     await openOwner('turnOff');
-    service.disable.mockResolvedValue({ ...OFF });
+    service.disable.mockResolvedValue({ ...OFF, otherSessions: 'ended' });
     // Shown from the answer itself: no second read is needed.
     service.getStatus.mockReturnValue(new Promise(() => undefined));
 
@@ -483,7 +492,7 @@ describe('turning it off and new codes', () => {
 
   it('turns off with a code pasted as "654-321" in Arabic-Indic digits', async () => {
     await openOwner('turnOff');
-    service.disable.mockResolvedValue({ ...OFF });
+    service.disable.mockResolvedValue({ ...OFF, otherSessions: 'ended' });
     paste('two-step-owner-code', '٦٥٤-٣٢١');
     fireEvent.press(button(s.turnOff));
 
@@ -569,7 +578,10 @@ describe('the secret lives only in the section', () => {
     await openSetup();
     for (const secret of [...secrets, 'Current-Pass-1']) expect(clientText()).not.toContain(secret);
 
-    service.confirmSetup.mockResolvedValue({ backupCodes: [...BACKUP_CODES] });
+    service.confirmSetup.mockResolvedValue({
+      backupCodes: [...BACKUP_CODES],
+      otherSessions: 'ended',
+    });
     fireEvent.changeText(screen.getByTestId('two-step-setup-code'), '123456');
     fireEvent.press(button(s.confirm));
     await screen.findByTestId('two-step-backup-codes');
@@ -658,5 +670,158 @@ describe.each([
     expect(await screen.findByText(bundle.profile.twoStep.onStatus)).toBeTruthy();
     expect(screen.getByTestId('two-step-remaining')).toHaveTextContent(/3/u);
     expect(screen.queryAllByText(/\{\{/u)).toHaveLength(0);
+  });
+});
+
+describe('other devices signed out', () => {
+  it('turning it on says so with the backup codes', async () => {
+    await openCodes();
+
+    expect(screen.getByTestId('two-step-signed-out')).toHaveTextContent(s.otherDevicesSignedOut);
+  });
+
+  it('turning it off says so on the status, until the next action', async () => {
+    await openOwner('turnOff');
+    service.disable.mockResolvedValue({ ...OFF, otherSessions: 'ended' });
+    service.getStatus.mockResolvedValue({ ...OFF });
+    fireEvent.changeText(screen.getByTestId('two-step-owner-code'), '654321');
+    fireEvent.press(button(s.turnOff));
+
+    expect(await screen.findByText(s.offDescription)).toBeTruthy();
+    expect(screen.getByTestId('two-step-signed-out')).toHaveTextContent(s.otherDevicesSignedOut);
+
+    service.startSetup.mockReturnValue(new Promise(() => undefined));
+    fireEvent.press(button(s.turnOn));
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+  });
+
+  it('new backup codes sign nothing out, so they do not say it', async () => {
+    await openOwner('newCodes');
+    service.regenerateBackupCodes.mockResolvedValue({ backupCodes: [...BACKUP_CODES] });
+    fireEvent.changeText(screen.getByTestId('two-step-owner-code'), '654321');
+    fireEvent.press(button(s.newCodes));
+
+    expect(await screen.findByTestId('two-step-backup-codes')).toBeTruthy();
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+    fireEvent.press(button(s.saved));
+    expect(await screen.findByTestId('two-step-remaining')).toBeTruthy();
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+  });
+
+  it('a refused turn off does not say it', async () => {
+    await openOwner('turnOff');
+    service.disable.mockRejectedValue(refused(400, 'MFA_NOT_ENABLED'));
+    service.getStatus.mockResolvedValue({ ...OFF });
+    fireEvent.changeText(screen.getByTestId('two-step-owner-code'), '654321');
+    fireEvent.press(button(s.turnOff));
+
+    expect(await screen.findByText(s.offDescription)).toBeTruthy();
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+  });
+
+  it.each([
+    ['fr', fr],
+    ['ar', ar],
+  ] as const)('turning it off in %s says it in that language', async (locale, bundle) => {
+    await i18n.changeLanguage(locale);
+    const copy = bundle.profile.twoStep;
+    service.getStatus.mockResolvedValue({ ...ON });
+    service.disable.mockResolvedValue({ ...OFF, otherSessions: 'ended' });
+    renderSection();
+    fireEvent.press(await screen.findByText(copy.turnOff));
+    await screen.findByTestId('two-step-owner-code');
+    service.getStatus.mockResolvedValue({ ...OFF });
+    fireEvent.changeText(screen.getByTestId('two-step-owner-code'), '654321');
+    fireEvent.press(button(copy.turnOff));
+
+    expect(await screen.findByText(copy.offDescription)).toBeTruthy();
+    expect(screen.getByTestId('two-step-signed-out')).toHaveTextContent(copy.otherDevicesSignedOut);
+    expect(copy.otherDevicesSignedOut).not.toBe(s.otherDevicesSignedOut);
+  });
+
+  type OtherSessions = 'ended' | 'all-ended' | 'unchanged';
+
+  /** Turns it on from the setup step with the given answer. */
+  async function turnOnWith(otherSessions: OtherSessions) {
+    await openSetup();
+    service.confirmSetup.mockResolvedValue({ backupCodes: [...BACKUP_CODES], otherSessions });
+    service.getStatus.mockResolvedValue({ isEnabled: true, backupCodesRemaining: 10 });
+    fireEvent.changeText(screen.getByTestId('two-step-setup-code'), '123456');
+    fireEvent.press(button(s.confirm));
+    await screen.findByTestId('two-step-backup-codes');
+  }
+
+  /** Turns it off from the status with the given answer. */
+  async function turnOffWith(otherSessions: OtherSessions) {
+    await openOwner('turnOff');
+    service.disable.mockResolvedValue({ ...OFF, otherSessions });
+    service.getStatus.mockResolvedValue({ ...OFF });
+    fireEvent.changeText(screen.getByTestId('two-step-owner-code'), '654321');
+    fireEvent.press(button(s.turnOff));
+    expect(await screen.findByText(s.offDescription)).toBeTruthy();
+  }
+
+  it('turning it on with no other session signed out does not say it', async () => {
+    await turnOnWith('unchanged');
+
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+    expect(screen.queryByTestId('two-step-signed-out-everywhere')).toBeNull();
+  });
+
+  it('turning it off with no other session signed out does not say it', async () => {
+    await turnOffWith('unchanged');
+
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+    expect(screen.queryByTestId('two-step-signed-out-everywhere')).toBeNull();
+    expect(showSuccessToast).toHaveBeenCalledWith(s.turnedOff);
+  });
+
+  it('turning it on when this device was signed out too: says so with the codes, and "I saved them" signs in again', async () => {
+    await turnOnWith('all-ended');
+
+    expect(screen.getByTestId('two-step-signed-out-everywhere')).toHaveTextContent(
+      s.signedOutEverywhere,
+    );
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+    // Nothing is read with a dead session while the codes are on screen.
+    expect(service.getStatus).toHaveBeenCalledTimes(1);
+    expect(onSignInAgain).not.toHaveBeenCalled();
+    fireEvent.press(button(s.saved));
+    expect(onSignInAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('turning it off when this device was signed out too: says so, and offers to sign in again', async () => {
+    await turnOffWith('all-ended');
+
+    expect(screen.getByTestId('two-step-signed-out-everywhere')).toHaveTextContent(
+      s.signedOutEverywhere,
+      { exact: false },
+    );
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+    fireEvent.press(button(s.signInAgain));
+    expect(onSignInAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('the line goes when the status changes underneath (turned on elsewhere), and does not come back', async () => {
+    await turnOffWith('ended');
+    expect(screen.getByTestId('two-step-signed-out')).toBeTruthy();
+
+    service.getStatus.mockResolvedValue({ ...ON });
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    expect(await screen.findByTestId('two-step-remaining')).toBeTruthy();
+
+    service.getStatus.mockResolvedValue({ ...OFF });
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    expect(await screen.findByText(s.offDescription)).toBeTruthy();
+    expect(screen.queryByTestId('two-step-signed-out')).toBeNull();
+  });
+
+  it('signed out everywhere is written in French and Arabic', () => {
+    expect(fr.profile.twoStep.signedOutEverywhere).not.toBe(s.signedOutEverywhere);
+    expect(ar.profile.twoStep.signedOutEverywhere).not.toBe(s.signedOutEverywhere);
   });
 });

@@ -51,6 +51,13 @@ const SETUP = envelope({
   manualEntryKey: 'JBSWY3DPEHPK3PXP',
 });
 const CODES = ['K7Q2M9XA', 'P4D8W1ZC', 'A1B2C3D4', 'E5F6G7H8', 'J9K8L7M6'];
+/** What turning it on or off answers: the codes or the status, and what happened to the other sessions. */
+type OtherSessions = 'ended' | 'all-ended' | 'unchanged';
+const enabled = (otherSessions: OtherSessions) => envelope({ backupCodes: CODES, otherSessions });
+const disabled = (otherSessions: OtherSessions) =>
+  envelope({ isEnabled: false, backupCodesRemaining: 0, otherSessions });
+const ENABLED = enabled('ended');
+const DISABLED = disabled('ended');
 
 let client: QueryClient;
 const writeText = jest.fn();
@@ -237,7 +244,7 @@ describe('turning it on', () => {
   });
 
   it('confirms, shows the backup codes once, and they are gone after "I saved them"', async () => {
-    mockConfirmMfaSetup.mockResolvedValue(envelope({ backupCodes: CODES }));
+    mockConfirmMfaSetup.mockResolvedValue(ENABLED);
     await reachScan();
     mockGetMfaStatus.mockResolvedValue(envelope({ isEnabled: true, backupCodesRemaining: 5 }));
     type(tt.setupCodeLabel, '123 456');
@@ -266,7 +273,7 @@ describe('turning it on', () => {
   });
 
   it('confirms with a code typed in Arabic-Indic digits', async () => {
-    mockConfirmMfaSetup.mockResolvedValue(envelope({ backupCodes: CODES }));
+    mockConfirmMfaSetup.mockResolvedValue(ENABLED);
     await reachScan();
     type(tt.setupCodeLabel, '١٢٣٤٥٦');
     await submit(tt.turnOn);
@@ -282,7 +289,7 @@ describe('turning it on', () => {
   });
 
   it('downloads the codes as a .txt and releases the file once the download has started', async () => {
-    mockConfirmMfaSetup.mockResolvedValue(envelope({ backupCodes: CODES }));
+    mockConfirmMfaSetup.mockResolvedValue(ENABLED);
     const createObjectURL = jest.fn(() => 'blob:codes');
     const revokeObjectURL = jest.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
@@ -321,7 +328,7 @@ describe('turning it on', () => {
   });
 
   it('a failed copy offers the download instead', async () => {
-    mockConfirmMfaSetup.mockResolvedValue(envelope({ backupCodes: CODES }));
+    mockConfirmMfaSetup.mockResolvedValue(ENABLED);
     writeText.mockRejectedValue(new Error('denied'));
     await reachScan();
     type(tt.setupCodeLabel, '123456');
@@ -436,7 +443,7 @@ describe('when it is on', () => {
   beforeEach(() => mockGetMfaStatus.mockResolvedValue(ON));
 
   it('turns it off with an app code, then reads the status again', async () => {
-    mockDisableMfa.mockResolvedValue(envelope({ isEnabled: false, backupCodesRemaining: 0 }));
+    mockDisableMfa.mockResolvedValue(DISABLED);
     renderSection();
     await openForm(tt.turnOff);
     expect(screen.getByText(tt.disableDescription)).toBeInTheDocument();
@@ -449,7 +456,7 @@ describe('when it is on', () => {
   });
 
   it('turns it off with a backup code typed in lower case with a dash', async () => {
-    mockDisableMfa.mockResolvedValue(envelope({ isEnabled: false, backupCodesRemaining: 0 }));
+    mockDisableMfa.mockResolvedValue(DISABLED);
     renderSection();
     await openForm(tt.turnOff);
     type(tt.anyCodeLabel, 'k7q2-m9xa');
@@ -458,7 +465,7 @@ describe('when it is on', () => {
   });
 
   it('turns it off with an app code typed on an Arabic keyboard', async () => {
-    mockDisableMfa.mockResolvedValue(envelope({ isEnabled: false, backupCodesRemaining: 0 }));
+    mockDisableMfa.mockResolvedValue(DISABLED);
     renderSection();
     await openForm(tt.turnOff);
     type(tt.anyCodeLabel, '٦٥٤ ٣٢١');
@@ -518,5 +525,214 @@ describe('when it is on', () => {
     type(tt.anyCodeLabel, '654321');
     await submit(tt.newCodes);
     expect(screen.getByRole('alert')).toHaveTextContent(tt.errors.locked);
+  });
+});
+
+describe('other devices signed out', () => {
+  /** The line the server's rule earns: turning two-step on or off ends every other session. */
+  const signedOutLine = () => screen.queryByText(tt.otherDevicesSignedOut);
+
+  it('turning it on says so with the backup codes', async () => {
+    mockConfirmMfaSetup.mockResolvedValue(ENABLED);
+    await reachScan();
+    mockGetMfaStatus.mockResolvedValue(envelope({ isEnabled: true, backupCodesRemaining: 5 }));
+    type(tt.setupCodeLabel, '123456');
+    await submit(tt.turnOn);
+
+    await screen.findByRole('list', { name: tt.codes.title });
+    expect(screen.getByRole('status')).toHaveTextContent(tt.otherDevicesSignedOut);
+  });
+
+  it('turning it off says so on the status', async () => {
+    mockGetMfaStatus.mockResolvedValue(ON);
+    mockDisableMfa.mockResolvedValue(DISABLED);
+    renderSection();
+    await openForm(tt.turnOff);
+    mockGetMfaStatus.mockResolvedValue(OFF);
+    type(tt.anyCodeLabel, '654321');
+    await submit(tt.turnOff);
+
+    expect(await screen.findByText(tt.offDescription)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(tt.otherDevicesSignedOut);
+    // Gone once another form opens.
+    await openForm(tt.turnOn);
+    expect(signedOutLine()).toBeNull();
+  });
+
+  it('new backup codes sign nothing out, so they do not say it', async () => {
+    mockGetMfaStatus.mockResolvedValue(ON);
+    mockRegenerateBackupCodes.mockResolvedValue(envelope({ backupCodes: CODES }));
+    renderSection();
+    await openForm(tt.newCodes);
+    type(tt.anyCodeLabel, '654321');
+    await submit(tt.newCodes);
+
+    expect(await screen.findByRole('list', { name: tt.codes.title })).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+    click(tt.codes.saved);
+    expect(await screen.findByText(tt.onDescription)).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+  });
+
+  it('a refused turn off does not say it', async () => {
+    mockGetMfaStatus.mockResolvedValue(ON);
+    mockDisableMfa.mockRejectedValue(refusal(400, 'MFA_NOT_ENABLED'));
+    renderSection();
+    await openForm(tt.turnOff);
+    type(tt.anyCodeLabel, '654321');
+    mockGetMfaStatus.mockResolvedValue(OFF);
+    await submit(tt.turnOff);
+
+    expect(await screen.findByText(tt.offDescription)).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+  });
+
+  it('is written in French and Arabic', () => {
+    expect(fr.dashboard.twoStep.otherDevicesSignedOut).not.toBe(tt.otherDevicesSignedOut);
+    expect(ar.dashboard.twoStep.otherDevicesSignedOut).not.toBe(tt.otherDevicesSignedOut);
+  });
+
+  it('turning it off in Arabic says it in Arabic', async () => {
+    mockGetMfaStatus.mockResolvedValue(ON);
+    mockDisableMfa.mockResolvedValue(DISABLED);
+    renderSection('ar');
+    const at = ar.dashboard.twoStep;
+    fireEvent.click(await screen.findByRole('button', { name: at.turnOff }));
+    await screen.findByRole('button', { name: at.cancel });
+    mockGetMfaStatus.mockResolvedValue(OFF);
+    type(at.anyCodeLabel, '654321');
+    await submit(at.turnOff);
+
+    expect(await screen.findByText(at.offDescription)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(at.otherDevicesSignedOut);
+  });
+
+  /** Turns two-step on from the QR step with the given answer. */
+  async function turnOnWith(answer: OtherSessions) {
+    mockConfirmMfaSetup.mockResolvedValue(enabled(answer));
+    await reachScan();
+    mockGetMfaStatus.mockResolvedValue(envelope({ isEnabled: true, backupCodesRemaining: 5 }));
+    type(tt.setupCodeLabel, '123456');
+    await submit(tt.turnOn);
+    await screen.findByRole('list', { name: tt.codes.title });
+  }
+
+  /** Turns two-step off from the status with the given answer. */
+  async function turnOffWith(answer: OtherSessions) {
+    mockGetMfaStatus.mockResolvedValue(ON);
+    mockDisableMfa.mockResolvedValue(disabled(answer));
+    renderSection();
+    await openForm(tt.turnOff);
+    mockGetMfaStatus.mockResolvedValue(OFF);
+    type(tt.anyCodeLabel, '654321');
+    await submit(tt.turnOff);
+  }
+
+  it('turning it on with no other session signed out does not say it', async () => {
+    await turnOnWith('unchanged');
+    expect(signedOutLine()).toBeNull();
+    expect(screen.queryByText(tt.signedOutEverywhere)).toBeNull();
+  });
+
+  it('turning it off with no other session signed out does not say it', async () => {
+    await turnOffWith('unchanged');
+    expect(await screen.findByText(tt.offDescription)).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+    expect(screen.queryByText(tt.signedOutEverywhere)).toBeNull();
+  });
+
+  it('turning it on when this device was signed out too: says so with the codes, and "I saved them" signs in again', async () => {
+    await turnOnWith('all-ended');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(tt.signedOutEverywhere);
+    expect(signedOutLine()).toBeNull();
+    // The codes stay on screen: nothing is read that a dead session would turn into a sign-out.
+    expect(mockGetMfaStatus).toHaveBeenCalledTimes(1);
+    expect(mockLogout).not.toHaveBeenCalled();
+    click(tt.codes.saved);
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('turning it off when this device was signed out too: says so, and offers to sign in again', async () => {
+    await turnOffWith('all-ended');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(tt.signedOutEverywhere);
+    expect(screen.getByText(tt.offDescription)).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+    expect(mockGetMfaStatus).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(alert).getByRole('button', { name: tt.signInAgain }));
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('the line goes when the status changes underneath (turned on elsewhere)', async () => {
+    await turnOffWith('ended');
+    expect(await screen.findByText(tt.offDescription)).toBeInTheDocument();
+    expect(signedOutLine()).not.toBeNull();
+
+    mockGetMfaStatus.mockResolvedValue(ON);
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+
+    expect(await screen.findByText(tt.onDescription)).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+    // Off again elsewhere: the old line does not come back.
+    mockGetMfaStatus.mockResolvedValue(OFF);
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    expect(await screen.findByText(tt.offDescription)).toBeInTheDocument();
+    expect(signedOutLine()).toBeNull();
+  });
+
+  it('signed out everywhere is written in French and Arabic', () => {
+    expect(fr.dashboard.twoStep.signedOutEverywhere).not.toBe(tt.signedOutEverywhere);
+    expect(ar.dashboard.twoStep.signedOutEverywhere).not.toBe(tt.signedOutEverywhere);
+  });
+});
+
+describe('the sessions list after a change', () => {
+  const SESSIONS = ['settings', 'sessions'];
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      'turning it on',
+      async () => {
+        mockConfirmMfaSetup.mockResolvedValue(ENABLED);
+        await reachScan();
+        client.setQueryData(SESSIONS, []);
+        type(tt.setupCodeLabel, '123456');
+        await submit(tt.turnOn);
+        await screen.findByRole('list', { name: tt.codes.title });
+      },
+    ],
+    [
+      'turning it off',
+      async () => {
+        mockGetMfaStatus.mockResolvedValue(ON);
+        mockDisableMfa.mockResolvedValue(DISABLED);
+        renderSection();
+        await openForm(tt.turnOff);
+        client.setQueryData(SESSIONS, []);
+        type(tt.anyCodeLabel, '654321');
+        await submit(tt.turnOff);
+      },
+    ],
+  ])('%s reads it again: the ended devices leave it', async (_label, change) => {
+    await change();
+    await waitFor(() => expect(client.getQueryState(SESSIONS)?.isInvalidated).toBe(true));
+  });
+
+  it('new backup codes end nothing: the list is kept', async () => {
+    mockGetMfaStatus.mockResolvedValue(ON);
+    mockRegenerateBackupCodes.mockResolvedValue(envelope({ backupCodes: CODES }));
+    renderSection();
+    await openForm(tt.newCodes);
+    client.setQueryData(SESSIONS, []);
+    type(tt.anyCodeLabel, '654321');
+    await submit(tt.newCodes);
+    await screen.findByRole('list', { name: tt.codes.title });
+    expect(client.getQueryState(SESSIONS)?.isInvalidated).toBe(false);
   });
 });

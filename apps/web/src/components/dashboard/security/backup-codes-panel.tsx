@@ -5,15 +5,29 @@ import { useTranslations } from 'next-intl';
 import { Copy, Download, KeyRound } from 'lucide-react';
 import { Button } from '@foodwaste/ui';
 
+import type { OtherSessionsOutcome } from '@/types/settings';
+
+import { OtherDevicesSignedOut, SignedOutEverywhere } from './other-devices-signed-out';
+
 const FILE_NAME = 'too-fresh-to-waste-backup-codes.txt';
 const REVOKE_FILE_AFTER_MS = 40_000;
 
 /**
  * The backup codes, shown once: after "I saved them" they are gone from the
  * page, and the API keeps only their hashes. They are copied or downloaded
- * from component state; nothing logs or stores them.
+ * from component state; nothing logs or stores them. `otherSessions` (two-step
+ * was just turned on; null for new codes) says what happened to the other
+ * sessions: the other devices signed out, or every device, this one too.
  */
-export function BackupCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+export function BackupCodesPanel({
+  codes,
+  otherSessions,
+  onDone,
+}: {
+  codes: string[];
+  otherSessions: OtherSessionsOutcome | null;
+  onDone: () => void;
+}) {
   const t = useTranslations('dashboard.twoStep');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
@@ -48,6 +62,8 @@ export function BackupCodesPanel({ codes, onDone }: { codes: string[]; onDone: (
           <p className='text-sm text-muted-foreground'>{t('codes.description')}</p>
         </div>
       </div>
+      {otherSessions === 'ended' && <OtherDevicesSignedOut />}
+      {otherSessions === 'all-ended' && <SignedOutEverywhere />}
 
       <ol
         dir='ltr'

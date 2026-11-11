@@ -11,7 +11,11 @@ import { authKeys } from '@/features/auth/queryKeys';
 import { Freshness } from '@/lib/react-query/freshness';
 import { OWN_ERROR_UI_META } from '@/lib/react-query/mutationMeta';
 
-import { mfaSettingsService, type MfaStatus } from '../services/mfaSettingsService';
+import {
+  mfaSettingsService,
+  type MfaDisabled,
+  type MfaStatus,
+} from '../services/mfaSettingsService';
 
 /**
  * Two-step settings. Only the status is a query; it is keyed under 'auth',
@@ -63,12 +67,20 @@ export function useStartMfaSetup() {
   });
 }
 
+/**
+ * Turning it on re-reads the status, unless every session ended, this one
+ * too ('all-ended'): the request would only meet a dead session, and its
+ * refusal would sign the app out under the backup codes still on screen.
+ * The section sends the user to sign in again once the codes are saved.
+ */
 export function useConfirmMfaSetup() {
   const refresh = useRefreshMfaStatus();
   return useMutation({
     ...SECRET_MUTATION,
     mutationFn: (code: string) => mfaSettingsService.confirmSetup(code),
-    onSuccess: () => refresh(),
+    onSuccess: ({ otherSessions }) => {
+      if (otherSessions !== 'all-ended') refresh();
+    },
   });
 }
 
@@ -82,13 +94,14 @@ export function useDisableMfa() {
     ...SECRET_MUTATION,
     mutationFn: (code: string) => mfaSettingsService.disable(code),
     onMutate: () => ({ statusQuery: findStatusQuery(queryClient) }),
-    // The answer is the new status: written as is, no second read. Only into
+    // The answer carries the new status: written, no second read. Only into
     // the status query that was there when it was asked: sign-out clears the
     // client (the query is gone, or a new one belongs to the next account),
     // and the server's answer never lands in a cache sign-out cleared.
-    onSuccess: (status: MfaStatus, _code, context) => {
+    onSuccess: ({ isEnabled, backupCodesRemaining }: MfaDisabled, _code, context) => {
       const current = findStatusQuery(queryClient);
       if (current === undefined || current !== context?.statusQuery) return;
+      const status: MfaStatus = { isEnabled, backupCodesRemaining };
       queryClient.setQueryData(authKeys.mfaStatus(), status);
     },
   });

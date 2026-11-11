@@ -2563,6 +2563,8 @@
       "regenerateDescription": "Vos codes de secours actuels ne fonctionneront plus et vous en recevrez 10 nouveaux. Saisissez un code pour confirmer.",
       "signInAgain": "Se reconnecter",
       "startAgain": "Recommencer",
+      "otherDevicesSignedOut": "Vos autres appareils ont été déconnectés.",
+      "signedOutEverywhere": "Tous les appareils ont été déconnectés, celui-ci aussi. Reconnectez-vous pour continuer.",
       "errors": {
         "generic": "Une erreur est survenue. Veuillez réessayer.",
         "currentPasswordIncorrect": "Ce mot de passe n’est pas le bon. Vérifiez-le et réessayez.",

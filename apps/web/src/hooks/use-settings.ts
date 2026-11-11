@@ -12,6 +12,7 @@ import type {
   MfaSetupPayload,
   MfaConfirmSetupPayload,
   MfaCodePayload,
+  OtherSessionsOutcome,
 } from '@/types/settings';
 
 const settingsKeys = {
@@ -122,6 +123,19 @@ function refreshMfaStatus(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: settingsKeys.mfaStatus() });
 }
 
+/**
+ * After two-step was turned on or off. The sessions list is read again: the
+ * other devices the change signed out leave it. When every session ended,
+ * this one too ('all-ended'), nothing is read: the request would only meet a
+ * dead session, and its refusal would sign the page out under the backup
+ * codes still on screen. The section sends the user to sign in again instead.
+ */
+function afterSessionsChange(queryClient: QueryClient, otherSessions: OtherSessionsOutcome) {
+  if (otherSessions === 'all-ended') return;
+  refreshMfaStatus(queryClient);
+  void queryClient.invalidateQueries({ queryKey: settingsKeys.sessions() });
+}
+
 function refreshIfStale(queryClient: QueryClient, error: unknown) {
   const code = apiErrorCode(error);
   if (code !== undefined && STALE_STATUS_CODES.has(code)) refreshMfaStatus(queryClient);
@@ -147,7 +161,7 @@ export function useConfirmMfaSetup() {
       return response.data.data;
     },
     gcTime: 0,
-    onSuccess: () => refreshMfaStatus(queryClient),
+    onSuccess: ({ otherSessions }) => afterSessionsChange(queryClient, otherSessions),
     onError: error => refreshIfStale(queryClient, error),
   });
 }
@@ -160,7 +174,15 @@ export function useDisableMfa() {
       return response.data.data;
     },
     gcTime: 0,
-    onSuccess: () => refreshMfaStatus(queryClient),
+    // The answer is the new status: written at once, so the section never
+    // shows the old "on" under what turning it off said.
+    onSuccess: ({ isEnabled, backupCodesRemaining, otherSessions }) => {
+      queryClient.setQueryData<MfaStatus>(settingsKeys.mfaStatus(), {
+        isEnabled,
+        backupCodesRemaining,
+      });
+      afterSessionsChange(queryClient, otherSessions);
+    },
     onError: error => refreshIfStale(queryClient, error),
   });
 }

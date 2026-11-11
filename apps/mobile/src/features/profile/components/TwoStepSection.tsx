@@ -44,7 +44,7 @@ import {
   mfaSettingsErrorCode,
 } from '../utils/mfaSettingsErrors';
 
-import type { MfaSetup } from '../services/mfaSettingsService';
+import type { MfaSetup, OtherSessionsOutcome } from '../services/mfaSettingsService';
 
 const { base: sp, radius, sizing } = spacingTokens;
 
@@ -57,7 +57,12 @@ type Stage =
   | { readonly kind: 'idle' }
   | { readonly kind: 'password' }
   | { readonly kind: 'setup'; readonly setup: MfaSetup }
-  | { readonly kind: 'codes'; readonly codes: readonly string[] }
+  /** `otherSessions`: what turning it on did to the other sessions; null for new codes. */
+  | {
+      readonly kind: 'codes';
+      readonly codes: readonly string[];
+      readonly otherSessions: OtherSessionsOutcome | null;
+    }
   | { readonly kind: 'owner'; readonly action: OwnerAction };
 
 const IDLE: Stage = Object.freeze({ kind: 'idle' });
@@ -115,6 +120,21 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
   const [linkedPassword, setLinkedPassword] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  /** Two-step was just turned off and the server ended other sessions (this one stays). */
+  const [signedOutOthers, setSignedOutOthers] = useState(false);
+  /** Two-step was just turned off and every session ended, this one too: sign in again. */
+  const [signedOutEverywhere, setSignedOutEverywhere] = useState(false);
+
+  // "Your other devices were signed out" belongs to turning it off here. When
+  // the status turns on underneath (the web, another phone), it goes, and it
+  // does not come back if the status turns off again elsewhere. Adjusted
+  // while rendering, as React advises for state derived from a change.
+  const isEnabled = status.data?.isEnabled;
+  const [seenEnabled, setSeenEnabled] = useState(isEnabled);
+  if (isEnabled !== seenEnabled) {
+    setSeenEnabled(isEnabled);
+    if (isEnabled === true && signedOutOthers) setSignedOutOthers(false);
+  }
 
   const askPassword = passwordExpected || linkedPassword;
 
@@ -125,6 +145,8 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
     setCode('');
     setFailure(null);
     setOpenFailed(false);
+    setSignedOutOthers(false);
+    setSignedOutEverywhere(false);
   }, []);
 
   const begin = useCallback(
@@ -161,6 +183,8 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
   );
 
   const handleTurnOn = useCallback(() => {
+    setSignedOutOthers(false);
+    setSignedOutEverywhere(false);
     if (askPassword) {
       setFailure(null);
       setStage({ kind: 'password' });
@@ -177,10 +201,11 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
   const handleConfirmSetup = useCallback(() => {
     setFailure(null);
     confirmSetup.mutate(code, {
-      onSuccess: ({ backupCodes }) => {
+      onSuccess: ({ backupCodes, otherSessions }) => {
         confirmSetup.reset();
         setCode('');
-        setStage({ kind: 'codes', codes: backupCodes });
+        // The server says whether turning it on ended other sessions, or this one too.
+        setStage({ kind: 'codes', codes: backupCodes, otherSessions });
       },
       onError: error => {
         confirmSetup.reset();
@@ -211,9 +236,12 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
       };
       if (action === 'disable') {
         disable.mutate(code, {
-          onSuccess: () => {
+          onSuccess: ({ otherSessions }) => {
             disable.reset();
             close();
+            // Said only when it happened: the server says what turning it off ended.
+            setSignedOutOthers(otherSessions === 'ended');
+            setSignedOutEverywhere(otherSessions === 'all-ended');
             showSuccessToast(t('profile.twoStep.turnedOff'));
           },
           onError,
@@ -224,7 +252,8 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
         onSuccess: ({ backupCodes }) => {
           regenerate.reset();
           setCode('');
-          setStage({ kind: 'codes', codes: backupCodes });
+          // New codes end no session.
+          setStage({ kind: 'codes', codes: backupCodes, otherSessions: null });
         },
         onError,
       });
@@ -314,6 +343,52 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
         </View>
       </View>
     );
+
+  const signedOutNote = (
+    <View testID='two-step-signed-out' accessibilityLiveRegion='polite' style={styles.signedOutRow}>
+      <Icon
+        name='log-out-outline'
+        family='Ionicons'
+        size={16}
+        color={theme.colors.onSurfaceVariant}
+      />
+      <Text variant='body.small' color='secondary' style={styles.statusText}>
+        {t('profile.twoStep.otherDevicesSignedOut')}
+      </Text>
+    </View>
+  );
+
+  /** Every session ended, this one too; with a button when nothing else on screen signs in again. */
+  const signedOutEverywhereNote = (withButton: boolean) => (
+    <View
+      testID='two-step-signed-out-everywhere'
+      accessibilityRole='alert'
+      style={styles.signedOutRow}
+    >
+      <Icon
+        name='log-out-outline'
+        family='Ionicons'
+        size={16}
+        color={theme.colors.onSurfaceVariant}
+      />
+      <View style={styles.noticeBody}>
+        <Text variant='body.small' style={styles.statusText}>
+          {t('profile.twoStep.signedOutEverywhere')}
+        </Text>
+        {withButton && (
+          <Button
+            variant='outline'
+            size='md'
+            onPress={handleSignInAgain}
+            disabled={signingOut}
+            style={styles.noticeAction}
+          >
+            {t('profile.twoStep.signInAgain')}
+          </Button>
+        )}
+      </View>
+    </View>
+  );
 
   const renderBody = (): React.ReactNode => {
     switch (stage.kind) {
@@ -450,6 +525,8 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
             <Text variant='body.medium' color='secondary' style={styles.paragraph}>
               {t('profile.twoStep.backupDescription')}
             </Text>
+            {stage.otherSessions === 'ended' && signedOutNote}
+            {stage.otherSessions === 'all-ended' && signedOutEverywhereNote(false)}
             <View
               style={[styles.secretBox, { backgroundColor: theme.colors.surfaceVariant }]}
               testID='two-step-backup-codes'
@@ -482,7 +559,12 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
                 {t('profile.twoStep.share')}
               </Button>
             </View>
-            <Button variant='primary' size='lg' onPress={close}>
+            <Button
+              variant='primary'
+              size='lg'
+              // This session ended too: once the codes are saved, sign in again.
+              onPress={stage.otherSessions === 'all-ended' ? handleSignInAgain : close}
+            >
               {t('profile.twoStep.saved')}
             </Button>
           </>
@@ -579,6 +661,8 @@ export const TwoStepSection: React.FC<TwoStepSectionProps> = ({
           <Text variant='body.medium' color='secondary' style={styles.paragraph}>
             {t('profile.twoStep.offDescription')}
           </Text>
+          {signedOutOthers && signedOutNote}
+          {signedOutEverywhere && signedOutEverywhereNote(true)}
           {errorBox}
           <Button
             variant='primary'
@@ -714,5 +798,11 @@ const styles = StyleSheet.create({
   },
   statusText: {
     flex: 1,
+  },
+  signedOutRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: sp.sm,
+    marginBottom: sp.md,
   },
 });

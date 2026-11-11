@@ -20,13 +20,30 @@ import {
   useStartMfaSetup,
 } from '@/hooks/use-settings';
 import { socialProviderOf } from '@/lib/sign-in-provider';
-import type { MfaSetup } from '@/types/settings';
+import type { MfaSetup, OtherSessionsOutcome } from '@/types/settings';
 
 import { BackupCodesPanel } from './backup-codes-panel';
 import { MFA_ERROR_COPY, mfaSettingsErrorOf } from './two-step-errors';
 
 /** The panels the section's own buttons open; the others follow from these. */
 export type TwoStepPanelStart = 'start' | 'disable' | 'regenerate';
+
+/**
+ * What the status says once a panel closes: a refusal (the status had changed
+ * elsewhere), or what turning two-step off did to the sessions: the other
+ * devices signed out, or every device, this one too (sign in again).
+ */
+export type TwoStepNotice =
+  | { readonly kind: 'refused'; readonly code: MfaSettingsErrorCode }
+  | { readonly kind: 'signed-out-others' }
+  | { readonly kind: 'signed-out-everywhere' };
+
+/** The status line turning two-step off leaves, from what the server says it did. */
+const NOTICE_AFTER_OFF: Readonly<Record<OtherSessionsOutcome, TwoStepNotice | null>> = {
+  ended: { kind: 'signed-out-others' },
+  'all-ended': { kind: 'signed-out-everywhere' },
+  unchanged: null,
+};
 
 /**
  * What the panel shows. The pending secret and the backup codes live only here,
@@ -36,7 +53,8 @@ export type TwoStepPanelStart = 'start' | 'disable' | 'regenerate';
 type Panel =
   | { kind: 'start' }
   | { kind: 'scan'; setup: MfaSetup }
-  | { kind: 'codes'; codes: string[] }
+  /** `otherSessions`: what turning it on did to the other sessions; null for new codes. */
+  | { kind: 'codes'; codes: string[]; otherSessions: OtherSessionsOutcome | null }
   | { kind: 'disable' }
   | { kind: 'regenerate' };
 
@@ -59,8 +77,8 @@ const INPUT_CLASS = 'h-11 text-md md:text-base aria-[invalid=true]:border-destru
 
 export interface TwoStepPanelProps {
   initial: TwoStepPanelStart;
-  /** Back to the status; `notice` is a refusal the status shows (a stale status). */
-  onClose: (notice: MfaSettingsErrorCode | null) => void;
+  /** Back to the status, with what it should say (nothing: `null`). */
+  onClose: (notice: TwoStepNotice | null) => void;
 }
 
 /**
@@ -123,7 +141,7 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
     if (failure === 'MFA_ALREADY_ENABLED' || failure === 'MFA_NOT_ENABLED') {
       // The status was stale (changed in another tab or on the phone): the
       // panel closes on the status the hook reads again, with the reason.
-      onClose(failure);
+      onClose({ kind: 'refused', code: failure });
       return;
     }
     setFieldError('');
@@ -161,9 +179,10 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
     setFieldError('');
     setFormError(null);
     try {
-      const { backupCodes } = await confirmSetup.mutateAsync({ code: appCode });
+      const { backupCodes, otherSessions } = await confirmSetup.mutateAsync({ code: appCode });
       confirmSetup.reset();
-      open({ kind: 'codes', codes: backupCodes });
+      // The server says whether turning it on ended other sessions, or this one too.
+      open({ kind: 'codes', codes: backupCodes, otherSessions });
     } catch (error: unknown) {
       showFailure(error);
     }
@@ -181,13 +200,14 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
     setFormError(null);
     try {
       if (panel.kind === 'disable') {
-        await disable.mutateAsync({ code: typed });
+        const { otherSessions } = await disable.mutateAsync({ code: typed });
         disable.reset();
-        close();
+        onClose(NOTICE_AFTER_OFF[otherSessions]);
       } else {
         const { backupCodes } = await regenerate.mutateAsync({ code: typed });
         regenerate.reset();
-        open({ kind: 'codes', codes: backupCodes });
+        // New codes end no session.
+        open({ kind: 'codes', codes: backupCodes, otherSessions: null });
       }
     } catch (error: unknown) {
       showFailure(error);
@@ -360,7 +380,14 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
         </form>
       );
     case 'codes':
-      return <BackupCodesPanel codes={panel.codes} onDone={close} />;
+      return (
+        <BackupCodesPanel
+          codes={panel.codes}
+          otherSessions={panel.otherSessions}
+          // This session ended too: once the codes are saved, sign in again.
+          onDone={panel.otherSessions === 'all-ended' ? logout : close}
+        />
+      );
     case 'disable':
     case 'regenerate':
       return (

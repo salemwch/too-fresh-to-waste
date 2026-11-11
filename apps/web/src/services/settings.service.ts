@@ -11,6 +11,8 @@ import type {
   MfaConfirmSetupPayload,
   MfaCodePayload,
   MfaBackupCodes,
+  MfaDisabled,
+  MfaEnabled,
 } from '@/types/settings';
 
 export const settingsService = {
@@ -63,11 +65,11 @@ export const settingsService = {
 
   /** Confirms the pending secret with a code from the app; returns the backup codes once. */
   confirmMfaSetup(payload: MfaConfirmSetupPayload) {
-    return apiClient.post<BackendEnvelope<MfaBackupCodes>>('/auth/mfa/verify-setup', payload);
+    return apiClient.post<BackendEnvelope<MfaEnabled>>('/auth/mfa/verify-setup', payload);
   },
 
   disableMfa(payload: MfaCodePayload) {
-    return apiClient.post<BackendEnvelope<MfaStatus>>('/auth/mfa/disable', payload);
+    return apiClient.post<BackendEnvelope<MfaDisabled>>('/auth/mfa/disable', payload);
   },
 
   regenerateBackupCodes(payload: MfaCodePayload) {

@@ -14,6 +14,12 @@ import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/ser
 export type MfaStatus = ApiSchemas['MfaStatusResponseDto'];
 export type MfaSetup = ApiSchemas['MfaSetupResponseDto'];
 export type MfaBackupCodes = ApiSchemas['MfaBackupCodesResponseDto'];
+/** Turning it on: the backup codes, and what happened to the other sessions. */
+export type MfaEnabled = ApiSchemas['MfaEnabledResponseDto'];
+/** Turning it off: the new status, and what happened to the other sessions. */
+export type MfaDisabled = ApiSchemas['MfaDisabledResponseDto'];
+/** Other sessions ended, every session ended (this one too), or none. */
+export type OtherSessionsOutcome = MfaEnabled['otherSessions'];
 
 export const mfaSettingsService = {
   async getStatus(): Promise<MfaStatus> {
@@ -29,18 +35,21 @@ export const mfaSettingsService = {
     return unwrapBackendResponse(response, 'mfaSetup');
   },
 
-  async confirmSetup(code: string): Promise<MfaBackupCodes> {
+  async confirmSetup(code: string): Promise<MfaEnabled> {
     const body: ApiSchemas['MfaConfirmSetupDto'] = { code };
-    const response = await apiClient.post<BackendApiResponse<MfaBackupCodes>>(
+    const response = await apiClient.post<BackendApiResponse<MfaEnabled>>(
       '/auth/mfa/verify-setup',
       body,
     );
     return unwrapBackendResponse(response, 'mfaConfirmSetup');
   },
 
-  async disable(code: string): Promise<MfaStatus> {
+  async disable(code: string): Promise<MfaDisabled> {
     const body: ApiSchemas['MfaCodeDto'] = { code };
-    const response = await apiClient.post<BackendApiResponse<MfaStatus>>('/auth/mfa/disable', body);
+    const response = await apiClient.post<BackendApiResponse<MfaDisabled>>(
+      '/auth/mfa/disable',
+      body,
+    );
     return unwrapBackendResponse(response, 'mfaDisable');
   },
 

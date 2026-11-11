@@ -1129,6 +1129,8 @@
       "disablePrompt": "Saisissez un code pour désactiver la validation en deux étapes.",
       "regeneratePrompt": "Saisissez un code pour créer de nouveaux codes de secours. Les anciens ne fonctionneront plus.",
       "turnedOff": "La validation en deux étapes est désactivée.",
+      "otherDevicesSignedOut": "Vos autres appareils ont été déconnectés.",
+      "signedOutEverywhere": "Tous les appareils ont été déconnectés, celui-ci aussi. Reconnectez-vous pour continuer.",
       "signInAgain": "Se reconnecter",
       "startAgain": "Recommencer",
       "errors": {

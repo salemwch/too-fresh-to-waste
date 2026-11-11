@@ -90,3 +90,9 @@ export type MfaConfirmSetupPayload = ApiSchemas['MfaConfirmSetupDto'];
 export type MfaCodePayload = ApiSchemas['MfaCodeDto'];
 /** Ten single-use backup codes, shown once. Never stored. */
 export type MfaBackupCodes = ApiSchemas['MfaBackupCodesResponseDto'];
+/** `POST /auth/mfa/verify-setup`: the backup codes, and what happened to the other sessions. */
+export type MfaEnabled = ApiSchemas['MfaEnabledResponseDto'];
+/** `POST /auth/mfa/disable`: the new status, and what happened to the other sessions. */
+export type MfaDisabled = ApiSchemas['MfaDisabledResponseDto'];
+/** Turning two-step on or off: other sessions ended, every session ended (this one too), or none. */
+export type OtherSessionsOutcome = MfaEnabled['otherSessions'];
