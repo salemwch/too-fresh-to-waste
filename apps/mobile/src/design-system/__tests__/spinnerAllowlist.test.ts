@@ -93,8 +93,14 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   // before the flow state flips; delete awaits DELETE /auth/me, and a refused
   // deletion leaves the user signed in.
   'features/profile/screens/ProfileScreen.tsx': 1, // sign out
-  // Delete the account, and "export my data" (next category): two entries.
-  'features/profile/screens/PrivacyScreen.tsx': 2,
+  // The confirm of the re-authentication step (ReauthConfirmStep): signs
+  // another device, or every other device, out (Security, the row stays until
+  // the server ends its session) or deletes the account (Privacy, awaits
+  // DELETE /auth/me). A refusal keeps the step open, and the password field
+  // with it. One spinner per step: the row and Delete buttons only disable.
+  'features/profile/components/ReauthConfirmStep.tsx': 1,
+  // "Export my data" (next category).
+  'features/profile/screens/PrivacyScreen.tsx': 1,
   // Hands the user their data: "export my data" (PrivacyScreen, counted
   // above) waits for the server's export, and its answer is the share sheet,
   // or a message that it failed or is too large to share.

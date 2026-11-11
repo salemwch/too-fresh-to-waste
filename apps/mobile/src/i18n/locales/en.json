@@ -1067,6 +1067,40 @@
       "updateFailed": "We couldn't update your password. Please try again."
     },
     "legal": "Legal",
+    "devices": {
+      "title": "Signed-in devices",
+      "description": "Where your account is signed in now. Sign out any device you do not recognise.",
+      "loading": "Loading your signed-in devices",
+      "thisDevice": "This device",
+      "unknownDevice": "Unknown device",
+      "lastActive": "Last active {{date}} at {{time}}",
+      "signOut": "Sign out",
+      "signOutA11y": "Sign out {{device}}",
+      "signOutHint": "Ends the session on that device. It has to sign in again.",
+      "signedOut": "{{device}} was signed out.",
+      "signOutFailed": "We could not sign out that device. Check your connection and try again.",
+      "signOutOthersFailed": "We could not sign out your other devices. Check your connection and try again.",
+      "loadFailed": "We could not load your signed-in devices. Check your connection and try again.",
+      "empty": "No device is signed in to your account.",
+      "signOutOthers": "Sign out all other devices",
+      "confirmOne": "Enter your password to sign out {{device}}.",
+      "confirmOthers": "Enter your password to sign out every other device.",
+      "passwordPlaceholder": "Enter your current password",
+      "passwordNeeded": "This account also has a password. Enter it to continue.",
+      "othersSignedOut": "Your other devices were signed out.",
+      "noOthersSignedOut": "No other device was signed in.",
+      "signInAgain": "Sign in again",
+      "errors": {
+        "passwordIncorrect": "That password is not correct.",
+        "recentSignInRequired": "For your security, sign in again, then sign out your other devices within 10 minutes.",
+        "locked": "Too many wrong passwords. Wait 15 minutes, then try again.",
+        "tooManyRequests": "Too many attempts. Wait a few minutes, then try again."
+      },
+      "confirmOneNoPassword": "Sign out {{device}}? It will have to sign in again.",
+      "confirmOthersNoPassword": "Sign out every other device? Each will have to sign in again.",
+      "alreadySignedOut": "{{device}} was already signed out.",
+      "refreshFailed": "We could not refresh your signed-in devices, so this list may be out of date. Check your connection and try again."
+    },
     "twoStep": {
       "title": "Two-step verification",
       "offDescription": "Add a second step to signing in: after your password, a 6-digit code from an authenticator app on your phone. Someone who learns your password still cannot get in.",
@@ -1116,7 +1150,18 @@
         "setupExpired": "This setup expired after 10 minutes. Start again to get a new key.",
         "codeInvalid": "That code is not correct. Check the app and try again.",
         "locked": "Too many wrong codes. Wait 15 minutes, then try again.",
-        "generic": "Something went wrong. Please try again."
+        "generic": "Something went wrong. Please try again.",
+        "passwordLocked": "Too many wrong passwords. Wait 15 minutes, then try again."
+      }
+    },
+    "deleteAccountStep": {
+      "passwordPrompt": "Enter your password to delete your account.",
+      "passwordNeeded": "This account also has a password. Enter it to delete your account.",
+      "errors": {
+        "passwordIncorrect": "That password is not correct.",
+        "recentSignInRequired": "For your security, sign in again, then delete your account within 10 minutes.",
+        "locked": "Too many wrong passwords. Wait 15 minutes, then try again.",
+        "tooManyRequests": "Too many attempts. Wait a few minutes, then try again."
       }
     }
   },

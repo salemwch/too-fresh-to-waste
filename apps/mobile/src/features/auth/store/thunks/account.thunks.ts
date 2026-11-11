@@ -21,66 +21,98 @@ import { authKeys } from '../../queryKeys';
 
 import type { User } from '../../types';
 
-export const deleteAccountAsync = createAsyncThunk(
-  'auth/deleteAccount',
-  async (_, { rejectWithValue }) => {
-    // Read access token from Keychain — never from Redux state
-    const accessToken = await SecureStorage.getAccessToken();
+/**
+ * What closing the account sends: the current password for an account that
+ * has one (re-authentication, OWASP ASVS 4.0.3 3.3.4), nothing otherwise.
+ * Passed through to the request only: never logged, stored or put in the
+ * rejection.
+ */
+export interface DeleteAccountInput {
+  currentPassword?: string;
+}
 
-    if (accessToken == null || accessToken === '') {
-      // A key, not a sentence: the screen shows this message (resolveAuthError).
-      return rejectWithValue({ message: 'errors.generic' });
-    }
+/**
+ * Why a deletion was refused: the message to show, the backend's code when it
+ * sent one, and the HTTP status (a throttled request, 429, is mapped by it).
+ */
+export interface DeleteAccountRejection {
+  message: string;
+  errorCode?: string;
+  status?: number;
+}
 
+export const deleteAccountAsync = createAsyncThunk<
+  undefined,
+  DeleteAccountInput | undefined,
+  { rejectValue: DeleteAccountRejection }
+>('auth/deleteAccount', async (input, { rejectWithValue }) => {
+  // Read access token from Keychain — never from Redux state
+  const accessToken = await SecureStorage.getAccessToken();
+
+  if (accessToken == null || accessToken === '') {
+    // A key, not a sentence: the screen shows this message (resolveAuthError).
+    return rejectWithValue({ message: 'errors.generic' });
+  }
+
+  try {
+    Logger.info('[AUTH] Account deletion started');
+
+    // Call backend DELETE /auth/me. Nothing is torn down before it answers:
+    // a refused deletion (a wrong password, a sign-in too old) leaves the
+    // user signed in, with their requests and cached data intact.
+    await authService.deleteAccount(accessToken, input?.currentPassword);
+
+    // Closed: stop what is in flight and drop the cached data, as a logout
+    // does. queryClient is imported statically (App.tsx loads it at startup).
+    cancelInflightRequests();
+    queryClient.clear();
+
+    // Signed out from here on, as a logout is. After the deletion, not
+    // before: a deletion that fails leaves the user signed in with pushes.
+    // The phone's unlink works in the background once the Keychain is
+    // cleared, never waited for. No access token: the deletion made the
+    // account inactive, so a DELETE with it would only be refused; the
+    // server's `admin.user.deleted` listener turns the account's pushes
+    // off, and the FCM token is deleted on the phone.
+    const startDeviceUnlink = beginDeviceSignOut(null);
     try {
-      Logger.info('[AUTH] Account deletion started');
-
-      // Cancel all inflight requests before deletion
-      cancelInflightRequests();
-
-      // Clear TanStack Query cache. Was a dynamic import to defer module
-      // weight; now redundant, since the seed above imports queryClient
-      // statically and App.tsx loads it at startup regardless.
-      queryClient.clear();
-
-      // Call backend DELETE /auth/me
-      await authService.deleteAccount(accessToken);
-
-      // Signed out from here on, as a logout is. After the deletion, not
-      // before: a deletion that fails leaves the user signed in with pushes.
-      // The phone's unlink works in the background once the Keychain is
-      // cleared, never waited for. No access token: the deletion made the
-      // account inactive, so a DELETE with it would only be refused; the
-      // server's `admin.user.deleted` listener turns the account's pushes
-      // off, and the FCM token is deleted on the phone.
-      const startDeviceUnlink = beginDeviceSignOut(null);
-      try {
-        // Clear all local storage (same as logout)
-        await SecureStorage.clearAll();
-      } finally {
-        startDeviceUnlink();
-      }
-
-      Logger.info('[AUTH] Account deletion completed');
-      return undefined;
-    } catch (error) {
-      Logger.error('[AUTH] Account deletion failed', {}, error as Error);
-
-      // A key until a message is found: resolveAuthError translates it.
-      let errorMessage = 'errors.generic';
-      if (error !== null && error !== undefined && typeof error === 'object') {
-        const errObj = error as Record<string, unknown>;
-        if (typeof errObj['message'] === 'string') {
-          errorMessage = errObj['message'];
-        }
-      } else if (error instanceof Error) {
-        errorMessage = error.message;
-      }
-
-      return rejectWithValue({ message: errorMessage });
+      // Clear all local storage (same as logout)
+      await SecureStorage.clearAll();
+    } finally {
+      startDeviceUnlink();
     }
-  },
-);
+
+    Logger.info('[AUTH] Account deletion completed');
+    return undefined;
+  } catch (error) {
+    Logger.error('[AUTH] Account deletion failed', {}, error as Error);
+
+    // A key until a message is found: resolveAuthError translates it.
+    let errorMessage = 'errors.generic';
+    let errorCode: string | undefined;
+    let status: number | undefined;
+    if (error !== null && error !== undefined && typeof error === 'object') {
+      const errObj = error as Record<string, unknown>;
+      if (typeof errObj['message'] === 'string') {
+        errorMessage = errObj['message'];
+      }
+      // authService's AppError carries the backend's code as `errorCode`.
+      if (typeof errObj['errorCode'] === 'string') {
+        errorCode = errObj['errorCode'];
+      }
+      // ...and the HTTP status as `code` (a transport failure's `code` is a string).
+      if (typeof errObj['code'] === 'number') {
+        status = errObj['code'];
+      }
+    }
+
+    return rejectWithValue({
+      message: errorMessage,
+      ...(errorCode !== undefined ? { errorCode } : {}),
+      ...(status !== undefined ? { status } : {}),
+    });
+  }
+});
 
 export const syncCurrentUserAsync = createAsyncThunk(
   'auth/syncCurrentUser',

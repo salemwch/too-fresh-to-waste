@@ -1,7 +1,8 @@
 /**
  * Security Screen
- * The password change (local accounts) and two-step verification
- * (TwoStepSection, every account).
+ * The password change (local accounts), two-step verification
+ * (TwoStepSection) and the signed-in devices (SignedInDevicesSection), each
+ * for every account.
  */
 
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -9,7 +10,7 @@ import { useMutation } from '@tanstack/react-query';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Controller, useForm } from 'react-hook-form';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import * as yup from 'yup';
 
 import type { Translate } from '@/i18n/translate';
@@ -18,6 +19,7 @@ import { Text, Button, Card, Input, Icon } from '@/design-system/components/atom
 import { useTheme } from '@/design-system/providers';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { logoutAsync } from '@/features/auth/store/authSlice';
+import { SignedInDevicesSection } from '@/features/profile/components/SignedInDevicesSection';
 import { TwoStepSection } from '@/features/profile/components/TwoStepSection';
 import { userService } from '@/features/profile/services/userService';
 import { useAppDispatch } from '@/hooks/redux';
@@ -116,6 +118,12 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
       ? PROVIDER_DISPLAY[user.authProvider]
       : null;
   const isOAuthAccount = provider !== null;
+  // Re-authentication asks for the password from the start only for an
+  // account known to be local. Any other (a social account, or a stored user
+  // with no authProvider, which the server reads as local) confirms first and
+  // gets the field when the server answers CURRENT_PASSWORD_INCORRECT, so a
+  // passwordless account is never made to type text the server ignores.
+  const passwordExpected = user?.authProvider === 'local';
   const schema = useMemo(() => createSchema(t), [t]);
   const unavailablePlaceholder = provider
     ? t('profile.securityScreen.notAvailableFor', { provider: provider.name })
@@ -171,7 +179,14 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
   }, [handleSubmit, onSubmit]);
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <KeyboardAvoidingView
+      // iOS does not resize the window for the keyboard: without this the
+      // password fields of the two-step and devices steps sit under it.
+      // Android resizes on its own (adjustResize), so nothing is added there.
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+      testID='security-keyboard-avoiding'
+    >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps='handled'
@@ -376,11 +391,18 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
           </Button>
         </Card>
 
-        <Card style={[styles.card, styles.twoStepCard]}>
-          <TwoStepSection passwordExpected={!isOAuthAccount} onSignInAgain={handleSignInAgain} />
+        <Card style={[styles.card, styles.sectionCard]}>
+          <TwoStepSection passwordExpected={passwordExpected} onSignInAgain={handleSignInAgain} />
+        </Card>
+
+        <Card style={[styles.card, styles.sectionCard]}>
+          <SignedInDevicesSection
+            passwordExpected={passwordExpected}
+            onSignInAgain={handleSignInAgain}
+          />
         </Card>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -399,7 +421,7 @@ const styles = StyleSheet.create({
   card: {
     padding: sp[5],
   },
-  twoStepCard: {
+  sectionCard: {
     marginTop: sp.md,
   },
   sectionTitle: {

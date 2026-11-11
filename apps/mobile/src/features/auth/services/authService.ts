@@ -27,7 +27,7 @@ import type {
   AuthTokens,
 } from '../types';
 import { readApiError } from '@foodwaste/shared';
-import type { ApiResponse } from '@foodwaste/shared';
+import type { ApiResponse, ApiSchemas } from '@foodwaste/shared';
 
 /** First argument that is a non-empty string. */
 function pickString(...values: unknown[]): string | undefined {
@@ -465,43 +465,21 @@ class AuthService {
     return response;
   }
 
-  // Session management
-  public async getSessions(accessToken: string): Promise<Session[]> {
-    Logger.debug('Fetching user sessions');
-
-    const response = await this.makeRequest<Session[]>('GET', '/sessions', undefined, {
-      Authorization: `Bearer ${accessToken}`,
-    });
-
-    Logger.debug('User sessions fetched', { sessionCount: response.length });
-    return response;
-  }
-
-  public async terminateSession(sessionId: string, accessToken: string): Promise<void> {
-    Logger.info('Terminating session', { sessionId });
-
-    await this.makeRequest<void>('POST', `/terminate-session/${sessionId}`, undefined, {
-      Authorization: `Bearer ${accessToken}`,
-    });
-
-    Logger.info('Session terminated', { sessionId });
-  }
-
-  public async terminateAllSessions(accessToken: string): Promise<void> {
-    Logger.info('Terminating all sessions');
-
-    await this.makeRequest<void>('POST', '/logout-all', undefined, {
-      Authorization: `Bearer ${accessToken}`,
-    });
-
-    Logger.info('All sessions terminated');
-  }
-
-  // Account deletion
-  public async deleteAccount(accessToken: string): Promise<void> {
+  /**
+   * Closes the account (`DELETE /auth/me`) after re-authentication: the
+   * current password in the body when there is one, nothing otherwise (an
+   * account without a password needs a recent sign-in instead). The password
+   * goes in the body only: makeRequest logs the URL and method, never the body.
+   */
+  public async deleteAccount(
+    accessToken: string,
+    currentPassword: string | undefined,
+  ): Promise<void> {
     Logger.info('Attempting account deletion');
 
-    await this.makeRequest<void>('DELETE', '/me', undefined, {
+    const body: ApiSchemas['DeleteAccountDto'] =
+      currentPassword !== undefined ? { currentPassword } : {};
+    await this.makeRequest<void>('DELETE', '/me', body, {
       Authorization: `Bearer ${accessToken}`,
     });
 
@@ -586,19 +564,6 @@ class AuthService {
     Logger.info('Phone verification code resent', { phoneNumber: request.phoneNumber });
     return response;
   }
-}
-
-interface Session {
-  readonly id: string;
-  readonly deviceInfo: {
-    readonly platform: string;
-    readonly version: string;
-    readonly deviceId: string;
-    readonly appVersion: string;
-  };
-  readonly lastActivity: string;
-  readonly createdAt: string;
-  readonly isActive: boolean;
 }
 
 // Create and export singleton instance

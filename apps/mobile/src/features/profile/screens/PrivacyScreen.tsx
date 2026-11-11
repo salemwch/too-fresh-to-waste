@@ -1,22 +1,42 @@
 /**
  * Privacy Screen
  * Privacy settings and data management
+ *
+ * Deleting the account confirms inline (ReauthConfirmStep), not in an Alert:
+ * an Alert cannot take a password on Android. The server re-authenticates
+ * first (OWASP ASVS 4.0.3 3.3.4): an account known to be local types its
+ * password in the step; any other confirms with the button, and the server
+ * either needs a recent sign-in (RECENT_SIGN_IN_REQUIRED, "Sign in again") or
+ * answers CURRENT_PASSWORD_INCORRECT when the account has a linked password,
+ * which opens the field. The password lives only in this screen's state:
+ * cleared after every attempt, never logged or stored.
  */
 
+import { ACCOUNT_DELETION_ERROR_CODES, type AccountDeletionErrorCode } from '@foodwaste/shared';
 import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, ScrollView, Pressable, Linking, Share } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  Linking,
+  Share,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 
 import { Text, Button, Card } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 const BORDER = colorTokens.base.neutral[200];
-import { deleteAccountAsync } from '@/features/auth/store/authSlice';
+import { deleteAccountAsync, logoutAsync } from '@/features/auth/store/authSlice';
 import { resolveAuthError } from '@/features/auth/utils/resolveAuthError';
 import { PrivacyConsentModal } from '@/features/leaderboard/components/PrivacyConsentModal';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
 import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
+import { ReauthConfirmStep, ReauthNotice } from '@/features/profile/components/ReauthConfirmStep';
 import { privacyService } from '@/features/profile/services/privacyService';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import { showAlert } from '@/utils/alert';
@@ -39,6 +59,49 @@ interface PrivacyScreenProps {
   navigation: PrivacyScreenNavigationProp;
 }
 
+/** Why the delete step was refused, as shown. */
+interface DeleteFailure {
+  /** Shown with the password field rather than in the box. */
+  readonly field: boolean;
+  readonly message: string;
+  /** RECENT_SIGN_IN_REQUIRED: the box offers "Sign in again". */
+  readonly signInAgain: boolean;
+}
+
+/**
+ * What each re-authentication refusal shows, typed over the shared list so a
+ * code added there does not compile here until it has copy.
+ */
+const DELETE_FAILURE_BY_CODE: Readonly<
+  Record<AccountDeletionErrorCode, { field: boolean; key: string; signInAgain: boolean }>
+> = Object.freeze({
+  CURRENT_PASSWORD_INCORRECT: {
+    field: true,
+    key: 'profile.deleteAccountStep.errors.passwordIncorrect',
+    signInAgain: false,
+  },
+  RECENT_SIGN_IN_REQUIRED: {
+    field: false,
+    key: 'profile.deleteAccountStep.errors.recentSignInRequired',
+    signInAgain: true,
+  },
+  REAUTH_TEMPORARILY_LOCKED: {
+    field: false,
+    key: 'profile.deleteAccountStep.errors.locked',
+    signInAgain: false,
+  },
+});
+
+/** The rejection deleteAccountAsync hands back (DeleteAccountRejection), read defensively. */
+interface Refusal {
+  message?: unknown;
+  errorCode?: unknown;
+  status?: unknown;
+}
+
+const deletionErrorCode = (refusal: Refusal | undefined): AccountDeletionErrorCode | undefined =>
+  ACCOUNT_DELETION_ERROR_CODES.find(known => known === refusal?.errorCode);
+
 export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navigation }) => {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
@@ -46,7 +109,20 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
   const siteLocale = ['en', 'fr', 'ar'].includes(i18n.language) ? i18n.language : 'en';
   const [isExporting, setIsExporting] = useState(false);
   const dispatch = useAppDispatch();
-  const isLoading = useAppSelector(state => state.auth.isLoading);
+  // The restored identity: how the account signs in does not change while
+  // this screen is open, so the stored copy is enough (no /auth/me read).
+  const authProvider = useAppSelector(state => state.auth.user?.authProvider);
+
+  /** The delete step: open, what is typed, and why the last attempt failed. */
+  const [deleteStepOpen, setDeleteStepOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [linkedPassword, setLinkedPassword] = useState(false);
+  const [deleteFailure, setDeleteFailure] = useState<DeleteFailure | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  // Only an account known to be local is asked from the start; any other
+  // (social, or a stored user with no authProvider) once the server says so.
+  const askPassword = authProvider === 'local' || linkedPassword;
 
   const { account } = useLoyalty();
   const [consentModalVisible, setConsentModalVisible] = useState(false);
@@ -79,36 +155,92 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
     }
   }, [t]);
 
+  /** "Delete account": the confirm step opens in place of the button. */
   const handleDeleteAccount = useCallback(() => {
-    showAlert(
-      t('profile.deleteAccountTitle'),
-      t('profile.deleteAccountBody'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('common.delete'),
-          style: 'destructive',
-          onPress: () => {
-            // A refused deletion leaves the user signed in here: say so, as a
-            // failed export does. The reason is the server's sentence (sent in
-            // the reader's language) or the app's own key, resolved here.
-            dispatch(deleteAccountAsync())
-              .unwrap()
-              .catch((failure: unknown) => {
-                const reason = (failure as { message?: string } | undefined)?.message;
-                showAlert(
-                  t('profile.deleteFailedTitle'),
-                  resolveAuthError(t, reason) ?? t('errors.generic'),
-                  undefined,
-                  { type: 'error' },
-                );
-              });
-          },
-        },
-      ],
-      { type: 'error' },
-    );
-  }, [dispatch, t]);
+    setDeleteStepOpen(true);
+    setPassword('');
+    setDeleteFailure(null);
+  }, []);
+
+  const closeDeleteStep = useCallback(() => {
+    setDeleteStepOpen(false);
+    setPassword('');
+    setDeleteFailure(null);
+  }, []);
+
+  const changePassword = useCallback((text: string) => {
+    setPassword(text);
+    setDeleteFailure(null);
+  }, []);
+
+  /**
+   * A refused deletion leaves the user signed in here, with the step open:
+   * say why in the step. A re-authentication refusal has its own copy; any
+   * other is the server's sentence (sent in the reader's language) or the
+   * app's own key, resolved here.
+   */
+  const onDeleteRefused = useCallback(
+    (refusal: Refusal | undefined) => {
+      const code = deletionErrorCode(refusal);
+      if (code === 'CURRENT_PASSWORD_INCORRECT' && !askPassword) {
+        // An account with a linked password: ask for it now.
+        setLinkedPassword(true);
+        setDeleteFailure({
+          field: false,
+          message: t('profile.deleteAccountStep.passwordNeeded'),
+          signInAgain: false,
+        });
+        return;
+      }
+      if (code !== undefined) {
+        const known = DELETE_FAILURE_BY_CODE[code];
+        setDeleteFailure({
+          field: known.field,
+          message: t(known.key),
+          signInAgain: known.signInAgain,
+        });
+        return;
+      }
+      if (refusal?.status === 429) {
+        // The route's own rate limit (TOO_MANY_REQUESTS), mapped by status.
+        setDeleteFailure({
+          field: false,
+          message: t('profile.deleteAccountStep.errors.tooManyRequests'),
+          signInAgain: false,
+        });
+        return;
+      }
+      const reason = typeof refusal?.message === 'string' ? refusal.message : undefined;
+      setDeleteFailure({
+        field: false,
+        message: `${t('profile.deleteFailedTitle')}\n${resolveAuthError(t, reason) ?? t('errors.generic')}`,
+        signInAgain: false,
+      });
+    },
+    [askPassword, t],
+  );
+
+  const confirmDelete = useCallback(() => {
+    const input = askPassword ? { currentPassword: password } : undefined;
+    // Never kept past the attempt, whatever its answer.
+    setPassword('');
+    setDeleteFailure(null);
+    setDeleting(true);
+    dispatch(deleteAccountAsync(input))
+      .unwrap()
+      .then(
+        () => undefined,
+        (refusal: unknown) => onDeleteRefused(refusal as Refusal | undefined),
+      )
+      .finally(() => setDeleting(false));
+  }, [askPassword, dispatch, onDeleteRefused, password]);
+
+  // RECENT_SIGN_IN_REQUIRED: the app's sign-out; RootNavigator then shows
+  // sign-in. A failed logout still clears the session.
+  const handleSignInAgain = useCallback(() => {
+    setSigningIn(true);
+    void dispatch(logoutAsync({}));
+  }, [dispatch]);
 
   const consent = account?.leaderboardConsent;
   const consentLabel = !consent?.given
@@ -118,8 +250,13 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
       : t('profile.consentAnonymous');
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+    <KeyboardAvoidingView
+      // iOS does not resize the window for the keyboard: without this the
+      // delete step's password field sits under it. Android resizes itself.
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps='handled'>
         <Card style={styles.card}>
           <Text variant='screenTitle' style={styles.title}>
             {t('navigation.privacyData')}
@@ -231,16 +368,50 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
             >
               {t('profile.downloadMyData')}
             </Button>
-            <Button
-              variant='outline'
-              size='md'
-              onPress={handleDeleteAccount}
-              loading={isLoading}
-              style={[styles.button, { borderColor: theme.colors.error }]}
-              textStyle={{ color: theme.colors.error }}
-            >
-              {t('profile.deleteAccount')}
-            </Button>
+            {deleteStepOpen ? (
+              <View style={styles.button}>
+                <Text variant='cardTitle' style={{ color: theme.colors.error }}>
+                  {t('profile.deleteAccountTitle')}
+                </Text>
+                <ReauthConfirmStep
+                  testID='delete-account-step'
+                  message={
+                    askPassword
+                      ? `${t('profile.deleteAccountBody')}\n\n${t('profile.deleteAccountStep.passwordPrompt')}`
+                      : t('profile.deleteAccountBody')
+                  }
+                  askPassword={askPassword}
+                  password={password}
+                  onChangePassword={changePassword}
+                  fieldError={deleteFailure?.field === true ? deleteFailure.message : undefined}
+                  notice={
+                    deleteFailure === null || deleteFailure.field ? null : (
+                      <ReauthNotice
+                        testID='delete-account-error'
+                        message={deleteFailure.message}
+                        onSignInAgain={deleteFailure.signInAgain ? handleSignInAgain : undefined}
+                        signingIn={signingIn}
+                      />
+                    )
+                  }
+                  confirmLabel={t('common.delete')}
+                  onConfirm={confirmDelete}
+                  onCancel={closeDeleteStep}
+                  busy={deleting}
+                />
+              </View>
+            ) : (
+              <Button
+                variant='outline'
+                size='md'
+                onPress={handleDeleteAccount}
+                style={[styles.button, { borderColor: theme.colors.error }]}
+                textStyle={{ color: theme.colors.error }}
+                testID='delete-account'
+              >
+                {t('profile.deleteAccount')}
+              </Button>
+            )}
           </Card>
         </Card>
       </ScrollView>
@@ -249,7 +420,7 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
         visible={consentModalVisible}
         onConsentSaved={() => setConsentModalVisible(false)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 

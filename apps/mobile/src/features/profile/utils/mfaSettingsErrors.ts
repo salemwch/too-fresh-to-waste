@@ -22,6 +22,7 @@ export const MFA_SETTINGS_ERROR_KEYS: Readonly<Record<MfaSettingsErrorCode, stri
     MFA_SETUP_NOT_FOUND: 'profile.twoStep.errors.setupExpired',
     VERIFICATION_CODE_INVALID: 'profile.twoStep.errors.codeInvalid',
     MFA_TEMPORARILY_LOCKED: 'profile.twoStep.errors.locked',
+    REAUTH_TEMPORARILY_LOCKED: 'profile.twoStep.errors.passwordLocked',
   });
 
 /** Anything else: no connection, a 5xx, a code this app does not know. */
