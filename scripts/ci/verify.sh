@@ -22,7 +22,10 @@ run_step 'repository scripts lint' pnpm lint:scripts
 run_step 'eslint project service' pnpm check:eslint-project-service
 run_step 'backend format' pnpm --filter @foodwaste/backend check:format
 run_step 'backend types' pnpm --filter @foodwaste/backend check:ts
-run_step 'backend lint' pnpm --filter @foodwaste/backend check:lint
+# Type-aware ESLint over the whole backend outgrew Node's default heap on the
+# runner (2 GB: out of memory at 1.99 GB, run 43026123099, 2026-11-11).
+run_step 'backend lint' env NODE_OPTIONS=--max-old-space-size=4096 \
+  pnpm --filter @foodwaste/backend check:lint
 run_step 'lint and types (web, mobile, packages)' \
   pnpm turbo run lint type-check --filter='!@foodwaste/backend' --continue
 run_step 'dead code (knip)' pnpm knip:strict
