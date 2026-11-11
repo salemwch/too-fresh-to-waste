@@ -786,3 +786,30 @@ Noticed, not fixed (fix wave):
   stay with the integration specs), and the release step's pure helpers moved
   verbatim to `mfa-secrets-at-rest.forms.ts` with their own unit spec. Each spec
   was mutation-checked by hand.
+
+## Fifth round (owner, 2026-11-11): the last two "noticed" items
+
+- [x] The re-authentication bodies are documented as optional:
+      `@ApiBody({     required: false })` on logout-all, terminate-session,
+      sessions/end-others, DELETE me and mfa/setup; openapi.json and the
+      generated types regenerated. `auth-openapi-request-bodies.spec.ts` builds
+      the document from the controller and holds openapi.json to it; the HTTP
+      specs send no body at all (with and without a JSON content type).
+- [x] The `/verify-email` redirect with no `lang`: the backend
+      `GET /auth/verify-email` was removed rather than given a language.
+
+Decisions:
+
+- Owner (2026-11-11) chose removing the GET. Nothing had linked to it since
+  April 2026 (`2ea0ef08`: emails link to the website) and its tokens last 24
+  hours, so no email could still reach it. It verified and set session cookies
+  on a GET, so anything that prefetched the URL used the link up (and a 365-day
+  refresh cookie). Rejected: adding the stored language to a redirect nothing
+  calls. `authorization.spec.ts` fails if a GET route on that path comes back;
+  `docs/security/csrf-design.md` §4.8 notes that step 5 / G1 is closed this way.
+
+Noticed, not fixed:
+
+- The web `/verify-email` page still reads `?status=success|error`, which only
+  that redirect produced; the branches are dead now (a hand-typed
+  `?status=success` shows a success page without verifying anything).

@@ -57,7 +57,6 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'POST /auth/forgot-password': 'Pre-session by definition. Throttled.',
   'POST /auth/reset-password': 'Authenticated by the emailed token. Throttled.',
   'POST /auth/verify-email': 'Authenticated by the emailed token.',
-  'GET /auth/verify-email': 'Email-link redirect target.',
   'POST /auth/resend-verification': 'Pre-verification by definition. Throttled.',
   'GET /auth/csrf-token': 'Issues the CSRF token the login form needs.',
   'GET /auth/password-policy': 'Public policy so the client can validate before submitting.',
@@ -238,6 +237,15 @@ describe('authorization matrix', () => {
         .map(describeRoute);
 
       expect(anonymousDeletes).toEqual([]);
+    });
+
+    it('takes the emailed verification link only as a POST', () => {
+      // The email opens the website (or the app), which posts the token. A GET
+      // that verified and signed the browser in was removed (2026-11-11):
+      // anything that prefetched the URL used the one-time link up.
+      const getVerify = routes.filter(r => r.id === 'GET /auth/verify-email').map(describeRoute);
+
+      expect(getVerify).toEqual([]);
     });
   });
 

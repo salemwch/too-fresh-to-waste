@@ -231,7 +231,6 @@ auth/
 │
 ├── admin-auth.controller.ts            # Admin-specific auth endpoints
 ├── auth.controller.ts                  # Main auth controller
-├── auth-redirect.controller.ts         # OAuth redirect handler
 ├── auth.module.ts                      # NestJS module definition
 ├── auth.service.ts                     # Core authentication service
 ├── auth.service.spec.ts                # Auth service unit tests
@@ -316,10 +315,6 @@ async login(
 
 **Purpose:** Admin-specific authentication endpoints (e.g., admin login with
 enhanced security)
-
-#### `auth-redirect.controller.ts`
-
-**Purpose:** OAuth/SSO redirect handling (future: Google, Facebook login)
 
 ---
 
