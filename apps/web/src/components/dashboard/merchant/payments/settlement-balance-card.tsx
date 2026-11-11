@@ -78,9 +78,10 @@ export function SettlementBalanceCard() {
         While a round is open, the total is two different things: what the
         next orders are covering now, and what was added since (it waits for
         the next round). Shown only then - with no round open the total above
-        is all there is.
+        is all there is. Before collection in rounds is in force
+        (`roundsActive` false) there is no round to describe at all.
       */}
-      {data.commissionCollecting > 0 && (
+      {data.roundsActive && data.commissionCollecting > 0 && (
         <dl aria-label={t('roundTitle')} className='mt-sm space-y-xxs text-xs text-primary-500/65'>
           <div className='flex items-baseline justify-between gap-sm'>
             <dt>{t('collectingNow')}</dt>
@@ -97,11 +98,13 @@ export function SettlementBalanceCard() {
         </dl>
       )}
 
-      <p className='mt-sm text-xs text-primary-500/50'>
-        {t('roundRule', {
-          threshold: formatMoney(locale, data.settlementThreshold, data.currency),
-        })}
-      </p>
+      {data.roundsActive && (
+        <p className='mt-sm text-xs text-primary-500/50'>
+          {t('roundRule', {
+            threshold: formatMoney(locale, data.settlementThreshold, data.currency),
+          })}
+        </p>
+      )}
 
       {/*
         Under "All locations" the balance above sums several shops. Naming

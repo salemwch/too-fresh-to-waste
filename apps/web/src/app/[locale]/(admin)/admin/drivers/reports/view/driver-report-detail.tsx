@@ -2,7 +2,17 @@
 
 import { useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { ArrowLeft, CircleCheck, MapPinOff, Phone, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleCheck,
+  FileQuestion,
+  History,
+  MapPinOff,
+  Phone,
+  Route,
+  TriangleAlert,
+} from 'lucide-react';
+import { apiErrorCode } from '@foodwaste/shared';
 import { toast } from 'sonner';
 import { Badge, Button, Label, Skeleton } from '@foodwaste/ui';
 
@@ -23,6 +33,9 @@ import type { DriverReport, DriverReportDetail } from '@/types/admin';
 const ADMIN_NOTE_MAX = 1000;
 const PLACEHOLDER = '-';
 
+/** The API's answer for an id no report has: retrying cannot find it. */
+const NOT_FOUND_CODE = 'DRIVER_REPORT_NOT_FOUND';
+
 const BACK_LINK_CLASS =
   'inline-flex min-h-11 items-center gap-xs rounded-md text-sm font-medium text-primary-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -34,7 +47,7 @@ const BACK_LINK_CLASS =
  */
 export function DriverReportDetailView({ reportId }: { reportId: string }) {
   const t = useTranslations('adminDrivers.reports');
-  const { data, isLoading, isError, refetch } = useDriverReport(reportId);
+  const { data, isLoading, isError, error, refetch } = useDriverReport(reportId);
   // A link with no id or a malformed one is never fetched; retrying cannot help.
   const badLink = !isDriverReportId(reportId);
 
@@ -44,6 +57,30 @@ export function DriverReportDetailView({ reportId }: { reportId: string }) {
       {t('detail.back')}
     </Link>
   );
+
+  if (isError && apiErrorCode(error) === NOT_FOUND_CODE) {
+    return (
+      <div className='flex flex-col gap-lg'>
+        <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} actions={back} />
+        <section
+          aria-labelledby='report-not-found'
+          className='flex flex-col items-center justify-center gap-sm rounded-lg border border-border py-4xl text-center'
+        >
+          <FileQuestion aria-hidden='true' className='size-12 text-muted-foreground' />
+          <h2 id='report-not-found' className='text-md font-semibold'>
+            {t('detail.notFoundTitle')}
+          </h2>
+          <p className='max-w-xs text-sm text-muted-foreground'>{t('detail.notFoundBody')}</p>
+          <Link
+            href='/admin/drivers/reports'
+            className='inline-flex min-h-11 items-center rounded-md border border-border px-md text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+          >
+            {t('detail.notFoundLink')}
+          </Link>
+        </section>
+      </div>
+    );
+  }
 
   if (badLink || isError) {
     return (
@@ -77,7 +114,7 @@ export function DriverReportDetailView({ reportId }: { reportId: string }) {
 
 function ReportBody({ detail, back }: { detail: DriverReportDetail; back: ReactNode }) {
   const t = useTranslations('adminDrivers.reports');
-  const { report, order, customerPin, store, trail } = detail;
+  const { report, order, customerPin, store, trail, trailTruncated, trailExpired } = detail;
 
   return (
     <div className='flex flex-col gap-lg'>
@@ -95,6 +132,20 @@ function ReportBody({ detail, back }: { detail: DriverReportDetail; back: ReactN
           <MapPinOff aria-hidden='true' className='mt-0.5 size-4 shrink-0 text-muted-foreground' />
           {t('detail.map.noDriverPosition')}
         </p>
+      )}
+      {/*
+        Past the retention the points are removed by a TTL that may lag: only
+        an empty trail is "deleted"; one still holding points is drawn.
+      */}
+      {trailExpired && trail.length === 0 && (
+        <MapNotice icon={<History aria-hidden='true' className={NOTICE_ICON_CLASS} />}>
+          {t('detail.map.trailExpired')}
+        </MapNotice>
+      )}
+      {trailTruncated && (
+        <MapNotice icon={<Route aria-hidden='true' className={NOTICE_ICON_CLASS} />}>
+          {t('detail.map.trailTruncated')}
+        </MapNotice>
       )}
 
       <div className='grid gap-lg lg:grid-cols-[1fr_360px]'>
@@ -120,6 +171,21 @@ function ReportBody({ detail, back }: { detail: DriverReportDetail; back: ReactN
 
       <Timeline reports={detail.otherReports} />
     </div>
+  );
+}
+
+const NOTICE_ICON_CLASS = 'mt-0.5 size-4 shrink-0 text-muted-foreground';
+
+/** A line above the map saying why it shows less than the whole story. */
+function MapNotice({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <p
+      role='status'
+      className='flex items-start gap-sm rounded-lg border border-border bg-muted/40 p-md text-sm text-foreground'
+    >
+      {icon}
+      {children}
+    </p>
   );
 }
 

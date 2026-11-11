@@ -59,8 +59,11 @@ export default function DriverReportsPage() {
     [page, status, kind],
   );
 
-  const { data, isLoading, isError, refetch } = useDriverReports(query);
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useDriverReports(query);
   const rows = data?.rows ?? NO_ROWS;
+  // While another filter or page loads, the rows on hand answer the previous
+  // question: the skeleton stands in for them so they never look current.
+  const showsSkeleton = isLoading || isPlaceholderData;
 
   const chooseStatus = useCallback((value: StatusFilter) => {
     setStatus(value);
@@ -183,7 +186,7 @@ export default function DriverReportsPage() {
         <AdminDataTable
           columns={columns}
           data={rows}
-          isLoading={isLoading}
+          isLoading={showsSkeleton}
           page={page}
           totalPages={data?.totalPages ?? 1}
           total={data?.total ?? 0}

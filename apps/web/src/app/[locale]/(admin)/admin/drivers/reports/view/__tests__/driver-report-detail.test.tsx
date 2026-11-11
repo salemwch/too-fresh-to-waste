@@ -63,6 +63,7 @@ const REPORT: DriverReport = {
   orderId: '66a1b2c3d4e5f6789012cd01',
   driverId: '66a1b2c3d4e5f6789012ef01',
   establishmentId: '66a1b2c3d4e5f6789012aa01',
+  clientReportId: 'c1f2e3d4-0000-4000-8000-000000000001',
   kind: 'REPORT',
   reason: 'CUSTOMER_UNREACHABLE',
   note: 'Rang three times, no answer',
@@ -113,6 +114,8 @@ const makeDetail = (): DriverReportDetail => ({
     position: { lat: 36.83, lng: 10.24 },
   },
   customerPin: { lat: 36.841, lng: 10.231 },
+  trailTruncated: false,
+  trailExpired: false,
   trail: [
     { lat: 36.83, lng: 10.24, at: '2026-11-11T08:50:00.000Z' },
     { lat: 36.835, lng: 10.235, at: '2026-11-11T09:10:00.000Z' },
@@ -123,6 +126,7 @@ const makeDetail = (): DriverReportDetail => ({
       ...REPORT,
       id: '66a1b2c3d4e5f6789012ab02',
       kind: 'FAILURE',
+      clientReportId: null,
       reason: 'CUSTOMER_REFUSED',
       note: 'Gave up',
       distanceToCustomerMeters: 40,
@@ -279,6 +283,7 @@ describe('DriverReportDetailView', () => {
       expect(legend.getByText(label)).toBeTruthy();
     }
     expect(legend.getByText(d.map.legendTrail)).toBeTruthy();
+    expect(legend.queryByText(d.map.legendTrailPoint)).toBeNull();
     expect(screen.queryByText(d.map.noDriverPosition)).toBeNull();
   });
 
@@ -418,6 +423,109 @@ describe('DriverReportDetailView', () => {
     getReport.mockResolvedValue(envelope(makeDetail()));
     fireEvent.click(alert.getByRole('button', { name: r.retry }));
     expect(await screen.findByRole('region', { name: d.report.heading })).toBeTruthy();
+  });
+
+  it('a report the API does not have says so, links back to the list, and offers no retry', async () => {
+    getReport.mockRejectedValue({
+      message: 'Request failed with status code 404',
+      response: {
+        status: 404,
+        data: { status: 404, code: 'DRIVER_REPORT_NOT_FOUND', message: 'Not found' },
+      },
+    });
+    renderView();
+
+    const state = within(await screen.findByRole('region', { name: d.notFoundTitle }));
+    expect(state.getByText(d.notFoundBody)).toBeTruthy();
+    expect(state.getByRole('link', { name: d.notFoundLink }).getAttribute('href')).toBe(
+      '/en/admin/drivers/reports',
+    );
+    expect(screen.queryByRole('button', { name: r.retry })).toBeNull();
+    expect(screen.queryByText(d.errorTitle)).toBeNull();
+  });
+
+  it('any other failure keeps the generic error and its retry', async () => {
+    getReport.mockRejectedValue({
+      response: { status: 404, data: { status: 404, code: 'ROUTE_NOT_FOUND' } },
+    });
+    renderView();
+
+    const alert = within(await screen.findByRole('alert'));
+    expect(alert.getByText(d.errorTitle)).toBeTruthy();
+    expect(alert.getByRole('button', { name: r.retry })).toBeTruthy();
+    expect(screen.queryByText(d.notFoundTitle)).toBeNull();
+  });
+
+  it('an expired, empty trail says it was deleted after its retention period', async () => {
+    const detail = makeDetail();
+    detail.trail = [];
+    detail.trailExpired = true;
+    getReport.mockResolvedValue(envelope(detail));
+    renderView();
+
+    expect(await screen.findByText(d.map.trailExpired)).toBeTruthy();
+    expect(screen.queryByTestId('trail')).toBeNull();
+    expect(screen.queryByText(d.map.trailTruncated)).toBeNull();
+  });
+
+  it('an expired report whose points are still there draws them and claims no deletion', async () => {
+    const detail = makeDetail();
+    detail.trailExpired = true;
+    getReport.mockResolvedValue(envelope(detail));
+    renderView();
+
+    expect((await screen.findByTestId('trail')).getAttribute('data-points')).toBe('3');
+    expect(screen.queryByText(d.map.trailExpired)).toBeNull();
+  });
+
+  it('a truncated trail says only the latest part of the route is shown', async () => {
+    const detail = makeDetail();
+    detail.trailTruncated = true;
+    getReport.mockResolvedValue(envelope(detail));
+    renderView();
+
+    expect(await screen.findByText(d.map.trailTruncated)).toBeTruthy();
+    expect(screen.getByTestId('trail').getAttribute('data-points')).toBe('3');
+  });
+
+  it('a whole trail carries neither notice', async () => {
+    getReport.mockResolvedValue(envelope(makeDetail()));
+    renderView();
+
+    await screen.findByTestId('trail');
+    expect(screen.queryByText(d.map.trailTruncated)).toBeNull();
+    expect(screen.queryByText(d.map.trailExpired)).toBeNull();
+  });
+
+  it('a trail of one point is drawn as a marker with its own legend entry', async () => {
+    const detail = makeDetail();
+    detail.trail = [{ lat: 36.835, lng: 10.235, at: '2026-11-11T09:10:00.000Z' }];
+    getReport.mockResolvedValue(envelope(detail));
+    renderView();
+
+    await screen.findByTestId('google-map');
+    expect(screen.queryByTestId('trail')).toBeNull();
+    const titles = screen.getAllByTestId('marker').map(m => m.getAttribute('title'));
+    expect(titles.filter(title => title === d.map.legendTrailPoint)).toHaveLength(1);
+    const legend = within(screen.getByRole('list', { name: d.map.title }));
+    expect(legend.getByText(d.map.legendTrailPoint)).toBeTruthy();
+    expect(legend.queryByText(d.map.legendTrail)).toBeNull();
+  });
+
+  it('a trail of one point alone is still placed on the map', async () => {
+    const detail = makeDetail();
+    detail.report = { ...detail.report, position: null };
+    detail.customerPin = null;
+    detail.store = { ...detail.store, position: null };
+    detail.trail = [{ lat: 36.835, lng: 10.235, at: '2026-11-11T09:10:00.000Z' }];
+    getReport.mockResolvedValue(envelope(detail));
+    renderView();
+
+    await screen.findByTestId('google-map');
+    expect(screen.getAllByTestId('marker').map(m => m.getAttribute('title'))).toEqual([
+      d.map.legendTrailPoint,
+    ]);
+    expect(screen.queryByText(d.map.noPositionsTitle)).toBeNull();
   });
 
   it.each([[''], ['not-an-id'], ['66a1b2c3d4e5f6789012ab0']])(

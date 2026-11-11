@@ -4355,7 +4355,10 @@
           "noPositionsTitle": "Nothing to place on the map",
           "noPositionsBody": "This report has no driver position, no customer pin, no store position and no route.",
           "noKeyTitle": "Map not configured",
-          "noKeyBody": "Set NEXT_PUBLIC_GOOGLE_MAPS_KEY and redeploy to show the map. The report details below work without it."
+          "noKeyBody": "Set NEXT_PUBLIC_GOOGLE_MAPS_KEY and redeploy to show the map. The report details below work without it.",
+          "legendTrailPoint": "Driver’s route (one point)",
+          "trailTruncated": "Only the latest part of the driver’s route is shown.",
+          "trailExpired": "The driver’s route was deleted after its retention period, so it is not shown."
         },
         "report": {
           "heading": "The report",
@@ -4426,7 +4429,10 @@
           "failed": "Could not save the review. Please try again.",
           "reviewedOn": "Reviewed {when}",
           "adminNote": "Admin note"
-        }
+        },
+        "notFoundTitle": "Report not found",
+        "notFoundBody": "There is no report at this link. Open it from the list.",
+        "notFoundLink": "Back to all reports"
       }
     }
   },

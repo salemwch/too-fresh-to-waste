@@ -1631,28 +1631,11 @@ export interface DriverOrdersQuery {
  * `commissionDue` is what the merchant **owes** the platform, not a balance
  * they hold. Under the commission-wallet model the merchant is credited the
  * full order price on most orders and the 19% accrues here instead.
+ *
+ * The generated DTO, not a hand-written mirror: a backend rename fails
+ * `type-check` here and in every fixture typed with it.
  */
-export interface CommissionMerchantRow {
-  /** Same value as `establishmentId`. AdminDataTable keys its rows on `id`. */
-  id: string;
-  establishmentId: string;
-  establishmentName: string;
-  merchantName: string;
-  city: string | null;
-  commissionDue: number;
-  /** The part of `commissionDue` the open round is collecting now (0: no round open). */
-  commissionCollecting: number;
-  /** `commissionDue - commissionCollecting`: added since, waits for the next round. */
-  commissionWaiting: number;
-  gmv: number;
-  accrued: number;
-  collected: number;
-  /** `collected / gmv`. `null` when the merchant had no sales in the period. */
-  effectiveRate: number | null;
-  /** Orders that accrued commission in the period. */
-  accrualCount: number;
-  lastSettlementAt: string | null;
-}
+export type CommissionMerchantRow = ApiSchemas['CommissionMerchantRowDto'];
 
 export interface CommissionSummary {
   totalDue: number;

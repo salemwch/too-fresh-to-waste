@@ -114,6 +114,7 @@ const mockStatement: MerchantCommissionStatement = {
   commissionCollecting: 0,
   commissionWaiting: 4.75,
   settlementThreshold: 5,
+  roundsActive: true,
   dueByEstablishment: [],
   sales: 35,
   commission: 6.65,
@@ -651,6 +652,25 @@ describe('PaymentsPage', () => {
 
       await screen.findByText(money(4.75));
       expect(screen.queryByLabelText('Collection in progress')).toBeNull();
+    });
+
+    it('before collection in rounds is in force, shows the balance with no round rule and no split', async () => {
+      // A round's numbers on the statement, so only `roundsActive` can hide them.
+      mockGetMyCommission.mockResolvedValue(
+        statementEnvelope({
+          ...mockStatement,
+          roundsActive: false,
+          commissionDue: 4.08,
+          commissionCollecting: 3.7,
+          commissionWaiting: 0.38,
+        }),
+      );
+      renderPage();
+
+      expect(await screen.findByText(money(4.08))).toBeInTheDocument();
+      expect(screen.queryByLabelText('Collection in progress')).toBeNull();
+      expect(screen.queryByText('Being collected now')).toBeNull();
+      expect(screen.queryByText(/When your balance reaches/)).toBeNull();
     });
 
     it('states the rule with the threshold the server sends', async () => {

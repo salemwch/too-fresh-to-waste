@@ -4360,7 +4360,10 @@
           "noPositionsTitle": "Rien à placer sur la carte",
           "noPositionsBody": "Ce signalement n’a ni position du livreur, ni épingle du client, ni position du commerce, ni trajet.",
           "noKeyTitle": "Carte non configurée",
-          "noKeyBody": "Définissez NEXT_PUBLIC_GOOGLE_MAPS_KEY puis redéployez pour afficher la carte. Les détails du signalement ci-dessous fonctionnent sans elle."
+          "noKeyBody": "Définissez NEXT_PUBLIC_GOOGLE_MAPS_KEY puis redéployez pour afficher la carte. Les détails du signalement ci-dessous fonctionnent sans elle.",
+          "legendTrailPoint": "Trajet du livreur (un seul point)",
+          "trailTruncated": "Seule la dernière partie du trajet du livreur est affichée.",
+          "trailExpired": "Le trajet du livreur a été supprimé à la fin de sa durée de conservation : il n’est pas affiché."
         },
         "report": {
           "heading": "Le signalement",
@@ -4431,7 +4434,10 @@
           "failed": "Impossible d’enregistrer le traitement. Veuillez réessayer.",
           "reviewedOn": "Traité {when}",
           "adminNote": "Note de l’administrateur"
-        }
+        },
+        "notFoundTitle": "Signalement introuvable",
+        "notFoundBody": "Aucun signalement à ce lien. Ouvrez-le depuis la liste.",
+        "notFoundLink": "Retour à tous les signalements"
       }
     }
   },

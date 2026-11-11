@@ -723,42 +723,9 @@ export interface PricingSuggestions {
  * ordinary commission arrangement. The per-order lumpiness (full price on most
  * orders, a partial settlement on some) is a payout detail; the month is what
  * reconciles.
+ *
+ * The generated DTO, not a hand-written mirror: a backend rename or a new
+ * required field (`roundsActive`) fails `type-check` here and in every fixture
+ * typed with it (registration-chains.md, "Backend type <-> frontend type").
  */
-export interface MerchantCommissionStatement {
-  /** Still to settle. The merchant owes this - it is not money they hold. */
-  commissionDue: number;
-  /**
-   * The part of `commissionDue` an open round is collecting from the next
-   * eligible orders now (0: none open); `commissionWaiting` is the rest, added
-   * since, for the next round.
-   */
-  commissionCollecting: number;
-  commissionWaiting: number;
-  /** The balance at which a collection round opens. */
-  settlementThreshold: number;
-  /**
-   * The same balance per establishment, largest first, zeros omitted. Under
-   * "All locations" this is what keeps the total from hiding which location
-   * carries it.
-   */
-  dueByEstablishment: {
-    establishmentId: string;
-    name: string;
-    amount: number;
-  }[];
-  sales: number;
-  commission: number;
-  received: number;
-  /** The flat rate, so the merchant can check the arithmetic themselves. */
-  rate: number;
-  fullPriceOrders: number;
-  settledOrders: number;
-  currency: string;
-  recentSettlements: {
-    orderId: string | null;
-    amount: number;
-    merchantAmount: number | null;
-    orderSubtotal: number | null;
-    createdAt: string;
-  }[];
-}
+export type MerchantCommissionStatement = ApiSchemas['MerchantCommissionStatementDto'];

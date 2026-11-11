@@ -160,6 +160,38 @@ describe('DriverReportsPage', () => {
     ).toBe('true');
   });
 
+  it.each([
+    ['status', () => r.filter.status, () => r.reviewStatus.REVIEWED],
+    ['type', () => r.filter.kind, () => r.kind.FAILURE],
+  ])(
+    'switching the %s filter never leaves the previous rows looking current while the new list loads',
+    async (_name, group, option) => {
+      getReports.mockResolvedValueOnce(answer([ROW]));
+      let settle: (value: ReturnType<typeof answer>) => void = () => undefined;
+      getReports.mockReturnValueOnce(
+        new Promise(resolve => {
+          settle = resolve;
+        }),
+      );
+      const { container } = renderPage();
+      await screen.findByText('ORD-1042');
+
+      fireEvent.click(
+        within(screen.getByRole('group', { name: group() })).getByRole('button', {
+          name: option(),
+        }),
+      );
+
+      await waitFor(() => expect(getReports).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText('ORD-1042')).toBeNull();
+      expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+
+      settle(answer([{ ...ROW, id: '66a1b2c3d4e5f6789012ab09', orderNumber: 'ORD-2077' }]));
+      expect(await screen.findByText('ORD-2077')).toBeTruthy();
+      expect(container.querySelectorAll('.animate-pulse')).toHaveLength(0);
+    },
+  );
+
   it('shows the table skeleton while the first page loads', () => {
     getReports.mockReturnValue(new Promise(() => {}));
     const { container } = renderPage();

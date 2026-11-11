@@ -41,7 +41,9 @@ export function useDriverReports(params: DriverReportQuery) {
       return page;
     },
     staleTime: REPORTS_STALE_TIME,
-    // The previous page stays on screen while the next one loads.
+    // The previous answer is kept as placeholder while the next one loads;
+    // the list page reads `isPlaceholderData` and shows its skeleton instead
+    // of those rows, which belong to another filter or page.
     placeholderData: keepPreviousData,
   });
 }

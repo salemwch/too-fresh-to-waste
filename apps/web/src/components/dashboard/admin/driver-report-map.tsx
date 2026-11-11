@@ -58,6 +58,18 @@ const LEGEND_KEY = {
   store: 'legendStore',
 } as const satisfies Record<MarkerKind, string>;
 
+/**
+ * How the route is drawn: a line from two points, a single dot from one (a
+ * polyline of one point draws nothing), nothing from none.
+ */
+type TrailShape = 'line' | 'point' | null;
+
+function trailShape(points: number): TrailShape {
+  if (points >= 2) return 'line';
+  if (points === 1) return 'point';
+  return null;
+}
+
 const MARKER_ORDER: readonly MarkerKind[] = Object.freeze(['store', 'customer', 'driver']);
 
 const MAP_CONTAINER_STYLE = { width: '100%', height: '100%' } as const;
@@ -96,7 +108,7 @@ export function DriverReportMap({ driver, customer, store, trail }: DriverReport
   }, [driver, customer, store]);
 
   const path = useMemo(() => trail.map(p => ({ lat: p.lat, lng: p.lng })), [trail]);
-  const hasTrail = path.length >= 2;
+  const shape = trailShape(path.length);
 
   /** Frame every point once, on load. */
   const onLoad = useCallback(
@@ -158,13 +170,29 @@ export function DriverReportMap({ driver, customer, store, trail }: DriverReport
         onLoad={onLoad}
         options={MAP_OPTIONS}
       >
-        {hasTrail && (
+        {shape === 'line' && (
           <PolylineF
             path={path}
             options={{
               ...(routeColor ? { strokeColor: routeColor } : {}),
               strokeOpacity: 0.6,
               strokeWeight: 3,
+            }}
+          />
+        )}
+        {shape === 'point' && (
+          <MarkerF
+            position={path[0]!}
+            title={t('legendTrailPoint')}
+            // Under every report marker: the driver at the report may stand on it.
+            zIndex={0}
+            icon={{
+              path: google.maps.SymbolPath.CIRCLE,
+              ...(routeColor ? { fillColor: routeColor } : {}),
+              fillOpacity: 0.6,
+              ...(outline ? { strokeColor: outline } : {}),
+              strokeWeight: 1,
+              scale: 5,
             }}
           />
         )}
@@ -189,12 +217,12 @@ export function DriverReportMap({ driver, customer, store, trail }: DriverReport
           );
         })}
       </GoogleMap>
-      <ReportMapLegend kinds={markers.map(m => m.kind)} trail={hasTrail} />
+      <ReportMapLegend kinds={markers.map(m => m.kind)} trail={shape} />
     </div>
   );
 }
 
-function ReportMapLegend({ kinds, trail }: { kinds: MarkerKind[]; trail: boolean }) {
+function ReportMapLegend({ kinds, trail }: { kinds: MarkerKind[]; trail: TrailShape }) {
   const t = useTranslations('adminDrivers.reports.detail.map');
   return (
     <ul
@@ -210,10 +238,16 @@ function ReportMapLegend({ kinds, trail }: { kinds: MarkerKind[]; trail: boolean
           {t(LEGEND_KEY[kind])}
         </li>
       ))}
-      {trail && (
+      {trail === 'line' && (
         <li className='flex items-center gap-xs text-xs text-muted-foreground'>
           <span aria-hidden='true' className='h-1 w-4 shrink-0 rounded-full bg-destructive/60' />
           {t('legendTrail')}
+        </li>
+      )}
+      {trail === 'point' && (
+        <li className='flex items-center gap-xs text-xs text-muted-foreground'>
+          <span aria-hidden='true' className='size-2 shrink-0 rounded-full bg-destructive/60' />
+          {t('legendTrailPoint')}
         </li>
       )}
     </ul>
