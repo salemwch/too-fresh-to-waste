@@ -11,6 +11,14 @@
  * location refused or none came) nothing is sent and the sheet says why, with
  * the button to try again. Every refusal is said here, translated, and the
  * answers stay so the driver can send them again.
+ *
+ * Each report carries a `clientReportId` made when the sheet opens. Every retry
+ * sends the same one, so a report whose answer was lost (a timeout, the
+ * network) is recognised by the API instead of filed twice. A new id is made
+ * after a report is recorded, when the sheet opens again, and when the API says
+ * the id is already used on another order. If the order is no longer the
+ * driver's (404 DRIVER_ORDER_NOT_YOURS) the sheet says so and closes: sending
+ * again cannot succeed, and the hook re-reads the active order.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,12 +27,17 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button, Input, Text } from '@/design-system/components/atoms';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { randomUuidV4 } from '@/utils/randomUuid';
+import { showErrorToast } from '@/utils/toast';
 
 import { useSendDriverReport } from '../hooks/useDriverOrders';
 import type { DriverReportReason } from '../services/driver.service';
 import {
   canSendReport,
+  isReportIdReused,
+  isReportOrderGone,
   REPORT_LIMIT_KEY,
+  REPORT_ORDER_GONE_KEY,
   REPORT_NOTE_MAX,
   REPORT_REASONS,
   reportErrorKey,
@@ -59,9 +72,12 @@ export const DriverReportSheet: React.FC<DriverReportSheetProps> = ({
   // isPending flips on the next render only: two taps in one frame would both
   // pass the disabled check and file two reports.
   const sendingRef = useRef(false);
+  // One report, one id, kept across its retries. Made on open, not per tap.
+  const clientReportIdRef = useRef('');
 
   useEffect(() => {
     if (visible) {
+      clientReportIdRef.current = randomUuidV4();
       setReason(null);
       setNote('');
       setErrorKey(null);
@@ -80,19 +96,33 @@ export const DriverReportSheet: React.FC<DriverReportSheetProps> = ({
     setErrorKey(null);
     const trimmed = note.trim();
     sendReport(
-      { orderId, reason, ...(trimmed ? { note: trimmed } : {}) },
+      {
+        orderId,
+        clientReportId: clientReportIdRef.current,
+        reason,
+        ...(trimmed ? { note: trimmed } : {}),
+      },
       {
         onSuccess: () => {
           sendingRef.current = false;
+          // Recorded: the next report is another one.
+          clientReportIdRef.current = randomUuidV4();
           onSent();
         },
         onError: error => {
           sendingRef.current = false;
+          if (isReportOrderGone(error)) {
+            showErrorToast(t(REPORT_ORDER_GONE_KEY));
+            onClose();
+            return;
+          }
+          // Only a new id can succeed; the answers stay for the next tap.
+          if (isReportIdReused(error)) clientReportIdRef.current = randomUuidV4();
           setErrorKey(reportErrorKey(error));
         },
       },
     );
-  }, [note, onSent, orderId, reason, sendReport]);
+  }, [note, onClose, onSent, orderId, reason, sendReport, t]);
 
   return (
     <DriverSheet

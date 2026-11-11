@@ -155,6 +155,7 @@ describe('the two sheets', () => {
     expect(mockSendReport).toHaveBeenCalledTimes(1);
     expect(mockSendReport.mock.calls[0]?.[0]).toEqual({
       orderId: 'driver-order-1',
+      clientReportId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       reason: 'STORE_CLOSED',
     });
     act(() => mockSendReport.mock.calls[0]?.[1].onSuccess?.());

@@ -4,6 +4,8 @@
  * each refusal. The order keeps its status whatever the answer.
  */
 
+import { apiErrorCode } from '@foodwaste/shared';
+
 import type { DriverReportReason } from '../services/driver.service';
 
 /**
@@ -60,22 +62,43 @@ export function canSendReport(reason: DriverReportReason | null, note: string): 
 
 export const REPORT_LIMIT_KEY = 'driver.reportLimitReached';
 
+/** Shown as the sheet closes: the order is not the driver's any more. */
+export const REPORT_ORDER_GONE_KEY = 'driver.reportOrderNotYours';
+
 /** Every message a report that did not go out can show; each is in en / fr / ar. */
 export const REPORT_ERROR_KEYS = [
   'driver.reportLocationDenied',
   'driver.reportLocationFailed',
   REPORT_LIMIT_KEY,
+  REPORT_ORDER_GONE_KEY,
   'driver.reportFailedBody',
 ] as const;
 export type ReportErrorKey = (typeof REPORT_ERROR_KEYS)[number];
+
+/**
+ * 404: the order was cancelled, unassigned or timed out while the sheet was
+ * open. Sending again cannot succeed, so the sheet closes.
+ */
+export function isReportOrderGone(error: unknown): boolean {
+  return apiErrorCode(error) === 'DRIVER_ORDER_NOT_YOURS';
+}
+
+/**
+ * 409: this `clientReportId` is already a report on another order. Only a new
+ * id can succeed; nothing about it is the driver's to fix.
+ */
+export function isReportIdReused(error: unknown): boolean {
+  return apiErrorCode(error) === 'DRIVER_REPORT_ID_REUSED';
+}
 
 /** The translation key for a report that did not go out. Never the server's text. */
 export function reportErrorKey(error: unknown): ReportErrorKey {
   if (isReportLocationError(error)) {
     return error.denied ? 'driver.reportLocationDenied' : 'driver.reportLocationFailed';
   }
-  const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
-  // 409 DRIVER_REPORT_LIMIT_REACHED, the only conflict this route answers.
-  if (status === 409) return REPORT_LIMIT_KEY;
+  const code = apiErrorCode(error);
+  // Two conflicts share 409: the per-order limit and a reused id (generic).
+  if (code === 'DRIVER_REPORT_LIMIT_REACHED') return REPORT_LIMIT_KEY;
+  if (code === 'DRIVER_ORDER_NOT_YOURS') return REPORT_ORDER_GONE_KEY;
   return 'driver.reportFailedBody';
 }

@@ -13,6 +13,7 @@ jest.mock('@/services/apiClient', () => ({
 import { driverService } from '../driver.service';
 
 const POINT = { lat: 36.81, lng: 10.18, accuracyMeters: 12 };
+const CLIENT_REPORT_ID = '3f0c8a52-6d1e-4b7a-9c2d-1e5f7a9b0c3d';
 const FAILURE = { reason: 'CUSTOMER_REFUSED', recovery: 'RECOVERABLE_PENDING' } as const;
 
 beforeEach(() => mockPost.mockReset());
@@ -21,7 +22,7 @@ describe('driverService.sendReport', () => {
   it('posts the body as given and returns the recorded report', async () => {
     const report = { id: 'report-1', kind: 'REPORT', reason: 'STORE_CLOSED' };
     mockPost.mockResolvedValue({ data: { success: true, data: report } });
-    const body = { reason: 'STORE_CLOSED', ...POINT } as const;
+    const body = { clientReportId: CLIENT_REPORT_ID, reason: 'STORE_CLOSED', ...POINT } as const;
 
     await expect(driverService.sendReport('o-1', body)).resolves.toEqual(report);
 
@@ -34,7 +35,12 @@ describe('driverService.sendReport', () => {
     mockPost.mockRejectedValue(limit);
 
     await expect(
-      driverService.sendReport('o-1', { reason: 'OTHER', note: 'x', ...POINT }),
+      driverService.sendReport('o-1', {
+        clientReportId: CLIENT_REPORT_ID,
+        reason: 'OTHER',
+        note: 'x',
+        ...POINT,
+      }),
     ).rejects.toBe(limit);
   });
 });

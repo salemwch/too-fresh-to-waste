@@ -277,6 +277,8 @@ export function useFailDelivery() {
  * with a `ReportLocationError` and nothing is sent. The sheet says every
  * failure itself (`OWN_ERROR_UI_META`). A 404 means the order moved on (an
  * admin, a timeout): the active order is re-read so the screen follows.
+ * `clientReportId` makes a retry safe: the API answers a repeat with the report
+ * it already stored, so a lost response never files twice.
  */
 export function useSendDriverReport() {
   const queryClient = useQueryClient();
@@ -284,15 +286,19 @@ export function useSendDriverReport() {
   return useMutation({
     mutationFn: async ({
       orderId,
+      clientReportId,
       reason,
       note,
     }: {
       orderId: string;
+      /** The sheet's id for this report, the same on every retry of it. */
+      clientReportId: string;
       reason: DriverReportReason;
       note?: string;
     }): Promise<DriverReport> => {
       const position = await readReportPosition();
       const report = await driverService.sendReport(orderId, {
+        clientReportId,
         reason,
         ...(note ? { note } : {}),
         ...position,

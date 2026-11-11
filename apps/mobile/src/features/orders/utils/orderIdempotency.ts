@@ -1,3 +1,5 @@
+import { randomUuidV4 } from '@/utils/randomUuid';
+
 import type { CreateOrderDto } from '../types/order.types';
 
 /** Header the API reads (food-waste-backend orders/utils/order-idempotency.util.ts). */
@@ -7,25 +9,10 @@ export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
  * A random UUID v4 for one checkout attempt.
  *
  * The API scopes a key to the signed-in customer and it can only ever return
- * that customer's own order, so it needs to be unique, not secret. Hermes has
- * no crypto.randomUUID; getRandomValues is used when present, Math.random
- * otherwise.
+ * that customer's own order, so it needs to be unique, not secret.
  */
 export function createIdempotencyKey(): string {
-  const bytes = new Uint8Array(16);
-  const cryptoApi = (
-    globalThis as { crypto?: { getRandomValues?: (array: Uint8Array) => Uint8Array } }
-  ).crypto;
-  if (typeof cryptoApi?.getRandomValues === 'function') {
-    cryptoApi.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  // Version 4 in the high nibble of byte 6, RFC 4122 variant (10xx) in byte 8.
-  bytes[6] = 0x40 + ((bytes[6] ?? 0) % 0x10);
-  bytes[8] = 0x80 + ((bytes[8] ?? 0) % 0x40);
-  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return randomUuidV4();
 }
 
 /**

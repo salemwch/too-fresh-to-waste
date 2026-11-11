@@ -306,6 +306,8 @@ describe('useFailDelivery', () => {
 describe('useSendDriverReport', () => {
   const REPORT = { id: 'report-1', kind: 'REPORT' };
   type Vars = Parameters<ReturnType<typeof useSendDriverReport>['mutate']>[0];
+  // The sheet makes it; the hook sends it as given, on every retry.
+  const ID = '3f0c8a52-6d1e-4b7a-9c2d-1e5f7a9b0c3d';
 
   const send = async (vars: Vars) => {
     const { result } = renderHook(() => useSendDriverReport(), { wrapper });
@@ -314,14 +316,20 @@ describe('useSendDriverReport', () => {
     return result;
   };
 
-  it('posts the reason, the note and the point to that order', async () => {
+  it('posts the id, the reason, the note and the point to that order', async () => {
     mockPost.mockResolvedValue(envelope(REPORT));
 
-    const result = await send({ orderId: 'order-9', reason: 'OTHER', note: 'Gate locked' });
+    const result = await send({
+      orderId: 'order-9',
+      clientReportId: ID,
+      reason: 'OTHER',
+      note: 'Gate locked',
+    });
 
     expect(result.current.data).toEqual(REPORT);
     expect(mockPost).toHaveBeenCalledTimes(1);
     expect(mockPost).toHaveBeenCalledWith('/drivers/orders/order-9/reports', {
+      clientReportId: ID,
       reason: 'OTHER',
       note: 'Gate locked',
       lat: 36.81,
@@ -333,9 +341,10 @@ describe('useSendDriverReport', () => {
   it('sends no note key when there is none (the API refuses a blank note)', async () => {
     mockPost.mockResolvedValue(envelope(REPORT));
 
-    await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(mockPost).toHaveBeenCalledWith('/drivers/orders/order-9/reports', {
+      clientReportId: ID,
       reason: 'STORE_CLOSED',
       lat: 36.81,
       lng: 10.18,
@@ -350,7 +359,7 @@ describe('useSendDriverReport', () => {
     queryClient.setQueryData(ACTIVE_KEY, order);
     mockPost.mockResolvedValue(envelope(REPORT));
 
-    await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(queryClient.getQueryData(ACTIVE_KEY)).toEqual(order);
     expect(queryClient.getQueryState(ACTIVE_KEY)?.isInvalidated).toBe(false);
@@ -363,7 +372,7 @@ describe('useSendDriverReport', () => {
   ])('%s: sends nothing, and says which', async (_label, positionError, denied) => {
     mockPosition.mockRejectedValue(positionError);
 
-    const result = await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    const result = await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(mockPost).not.toHaveBeenCalled();
     expect(result.current.error).toEqual({ kind: 'report-location', denied });
@@ -372,7 +381,7 @@ describe('useSendDriverReport', () => {
   it('a coordinate out of range: sends nothing', async () => {
     mockPosition.mockResolvedValue({ ...FIX, longitude: 200 });
 
-    const result = await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    const result = await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(mockPost).not.toHaveBeenCalled();
     expect(result.current.error).toEqual({ kind: 'report-location', denied: false });
@@ -382,7 +391,7 @@ describe('useSendDriverReport', () => {
     const limit = refusal(409, 'DRIVER_REPORT_LIMIT_REACHED');
     mockPost.mockRejectedValue(limit);
 
-    const result = await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    const result = await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(result.current.error).toBe(limit);
   });
@@ -396,7 +405,7 @@ describe('useSendDriverReport', () => {
     queryClient.setQueryData(ACTIVE_KEY, makeOutForDeliveryOrder());
     mockPost.mockRejectedValue(refusal(status, 'X'));
 
-    await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(queryClient.getQueryState(ACTIVE_KEY)?.isInvalidated).toBe(reread);
   });
@@ -405,7 +414,7 @@ describe('useSendDriverReport', () => {
     queryClient.setQueryData(ACTIVE_KEY, makeOutForDeliveryOrder());
     mockPosition.mockRejectedValue({ code: 1, message: 'denied' });
 
-    await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(queryClient.getQueryState(ACTIVE_KEY)?.isInvalidated).toBe(false);
   });
@@ -413,7 +422,7 @@ describe('useSendDriverReport', () => {
   it('says its own failures (no second, generic toast)', async () => {
     mockPost.mockResolvedValue(envelope(REPORT));
 
-    await send({ orderId: 'order-9', reason: 'STORE_CLOSED' });
+    await send({ orderId: 'order-9', clientReportId: ID, reason: 'STORE_CLOSED' });
 
     expect(queryClient.getMutationCache().getAll()[0]?.options.meta).toEqual({
       ownErrorUi: true,

@@ -1903,6 +1903,7 @@
     "reportLocationDenied": "The app can't see your location, and a report needs it. Allow location for the app in your phone's settings, then try again.",
     "reportLocationFailed": "We couldn't find your location. Move somewhere open and try again.",
     "reportLimitReached": "Too many reports on this order. Contact support if you need more help.",
+    "reportOrderNotYours": "This order is no longer yours. Nothing was reported.",
     "reportSentTitle": "Report sent",
     "reportSentBody": "The team will look at it. Carry on with the delivery.",
     "payStoreEstimate": "You'll pay the store about {{amount}} {{currency}}, final at pickup"
