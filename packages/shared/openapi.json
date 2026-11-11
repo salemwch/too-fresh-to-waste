@@ -638,7 +638,7 @@
     },
     "/api/v1/auth/mfa/verify-setup": {
       "post": {
-        "description": "Returns the ten backup codes, once. 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.",
+        "description": "Returns the ten backup codes, once. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened (all-ended: an access token naming no session, or the sessions could not be listed, so this one was signed out too). 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.",
         "operationId": "AuthController_verifyMfaSetup_api/v1",
         "parameters": [],
         "requestBody": {
@@ -657,7 +657,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MfaBackupCodesResponseDto"
+                  "$ref": "#/components/schemas/MfaEnabledResponseDto"
                 }
               }
             }
@@ -700,7 +700,7 @@
     },
     "/api/v1/auth/mfa/disable": {
       "post": {
-        "description": "Needs a code from the app or a backup code. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
+        "description": "Needs a code from the app or a backup code. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened, as for verify-setup. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
         "operationId": "AuthController_disableMfa_api/v1",
         "parameters": [],
         "requestBody": {
@@ -719,7 +719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MfaStatusResponseDto"
+                  "$ref": "#/components/schemas/MfaDisabledResponseDto"
                 }
               }
             }
@@ -751,7 +751,7 @@
     },
     "/api/v1/auth/mfa/backup-codes/regenerate": {
       "post": {
-        "description": "Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
+        "description": "Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. The owner is emailed; no session is signed out. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.",
         "operationId": "AuthController_regenerateBackupCodes_api/v1",
         "parameters": [],
         "requestBody": {
@@ -777,18 +777,6 @@
           }
         },
         "summary": "Replace the backup codes",
-        "tags": ["Authentication"]
-      }
-    },
-    "/api/v1/auth/mfa/emergency-tokens": {
-      "post": {
-        "operationId": "AuthController_generateEmergencyTokens_api/v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
         "tags": ["Authentication"]
       }
     },
@@ -19820,17 +19808,17 @@
     }
   },
   "info": {
-    "title": "Food Waste API",
-    "description": "**Enterprise-grade API for Food Waste Reduction Platform**\n\nThis API provides comprehensive endpoints for:\n- 🔐 **Authentication & Authorization**: JWT-based auth with MFA support\n- 👥 **User Management**: Consumer and establishment profiles\n- 🏪 **Establishments**: Restaurant and merchant management\n- 🎁 **Offers**: Surplus food listings and reservations\n- 📦 **Orders**: Order processing and fulfillment\n- ⭐ **Reviews**: Rating and review system\n- 📍 **Geolocation**: Location-based search and proximity matching\n- 🔔 **Notifications**: Real-time alerts and messaging\n- 💳 **Payments**: Payment processing and refunds\n- 📊 **Analytics**: Business intelligence and reporting\n- 🎯 **Loyalty**: Rewards and gamification\n\n**Base URL**: `http://localhost:3000`\n\n**Versioning**: All endpoints use URI versioning (`/api/v1/...`)\n\n**Rate Limiting**:\n- Authentication endpoints: 5 requests/5min\n- Public endpoints: 50 requests/1min\n- Authenticated endpoints: 200 requests/1min\n\n**Support**: support@foodwaste.app\n",
+    "title": "Too Fresh To Waste API",
+    "description": "**The API of Too Fresh To Waste, the food waste reduction marketplace**\n\nThis API provides comprehensive endpoints for:\n- 🔐 **Authentication & Authorization**: JWT-based auth with MFA support\n- 👥 **User Management**: Consumer and establishment profiles\n- 🏪 **Establishments**: Restaurant and merchant management\n- 🎁 **Offers**: Surplus food listings and reservations\n- 📦 **Orders**: Order processing and fulfillment\n- ⭐ **Reviews**: Rating and review system\n- 📍 **Geolocation**: Location-based search and proximity matching\n- 🔔 **Notifications**: Real-time alerts and messaging\n- 💳 **Payments**: Payment processing and refunds\n- 📊 **Analytics**: Business intelligence and reporting\n- 🎯 **Loyalty**: Rewards and gamification\n\n**Base URL**: `http://localhost:3000`\n\n**Versioning**: All endpoints use URI versioning (`/api/v1/...`)\n\n**Rate Limiting**:\n- Authentication endpoints: 5 requests/5min\n- Public endpoints: 50 requests/1min\n- Authenticated endpoints: 200 requests/1min\n\n**Support**: support@toofreshtowaste.com\n",
     "version": "1.0.0",
     "contact": {
-      "name": "Food Waste Platform Team",
-      "url": "https://foodwaste.app",
-      "email": "support@foodwaste.app"
+      "name": "Too Fresh To Waste",
+      "url": "https://toofreshtowaste.com",
+      "email": "support@toofreshtowaste.com"
     },
     "license": {
       "name": "Proprietary",
-      "url": "https://foodwaste.app/license"
+      "url": "https://toofreshtowaste.com/terms-and-conditions"
     }
   },
   "tags": [
@@ -19917,11 +19905,7 @@
       "description": "Local Development"
     },
     {
-      "url": "https://staging-api.foodwaste.app",
-      "description": "Staging Environment"
-    },
-    {
-      "url": "https://api.foodwaste.app",
+      "url": "https://api.toofreshtowaste.com",
       "description": "Production"
     }
   ],
@@ -20424,6 +20408,26 @@
         },
         "required": ["backupCodes"]
       },
+      "MfaEnabledResponseDto": {
+        "type": "object",
+        "properties": {
+          "backupCodes": {
+            "description": "Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.",
+            "example": ["K7Q2M9XA", "P4D8W1ZC"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "otherSessions": {
+            "type": "string",
+            "enum": ["ended", "all-ended", "unchanged"],
+            "example": "ended",
+            "description": "What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)"
+          }
+        },
+        "required": ["backupCodes", "otherSessions"]
+      },
       "MfaVerifyDto": {
         "type": "object",
         "properties": {
@@ -20491,6 +20495,27 @@
           }
         },
         "required": ["isEnabled", "backupCodesRemaining"]
+      },
+      "MfaDisabledResponseDto": {
+        "type": "object",
+        "properties": {
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "backupCodesRemaining": {
+            "type": "number",
+            "example": 10,
+            "description": "Backup codes not yet used; 0 when two-step is off"
+          },
+          "otherSessions": {
+            "type": "string",
+            "enum": ["ended", "all-ended", "unchanged"],
+            "example": "ended",
+            "description": "What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)"
+          }
+        },
+        "required": ["isEnabled", "backupCodesRemaining", "otherSessions"]
       },
       "CreateUserDto": {
         "type": "object",
@@ -25952,7 +25977,7 @@
           "adminEmail": {
             "type": "string",
             "description": "Admin email address",
-            "example": "admin@foodwaste.com"
+            "example": "admin@toofreshtowaste.com"
           },
           "adminFirstName": {
             "type": "string",

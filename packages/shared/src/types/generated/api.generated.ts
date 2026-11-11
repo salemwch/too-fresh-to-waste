@@ -485,7 +485,7 @@ export interface paths {
     put?: never;
     /**
      * Confirm the setup with a first code: two-step verification is on
-     * @description Returns the ten backup codes, once. 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.
+     * @description Returns the ten backup codes, once. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened (all-ended: an access token naming no session, or the sessions could not be listed, so this one was signed out too). 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.
      */
     post: operations['AuthController_verifyMfaSetup_api/v1'];
     delete?: never;
@@ -525,7 +525,7 @@ export interface paths {
     put?: never;
     /**
      * Turn two-step verification off
-     * @description Needs a code from the app or a backup code. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.
+     * @description Needs a code from the app or a backup code. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened, as for verify-setup. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.
      */
     post: operations['AuthController_disableMfa_api/v1'];
     delete?: never;
@@ -562,25 +562,9 @@ export interface paths {
     put?: never;
     /**
      * Replace the backup codes
-     * @description Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.
+     * @description Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. The owner is emailed; no session is signed out. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.
      */
     post: operations['AuthController_regenerateBackupCodes_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/auth/mfa/emergency-tokens': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['AuthController_generateEmergencyTokens_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -8286,6 +8270,22 @@ export interface components {
        */
       backupCodes: string[];
     };
+    MfaEnabledResponseDto: {
+      /**
+       * @description Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.
+       * @example [
+       *       "K7Q2M9XA",
+       *       "P4D8W1ZC"
+       *     ]
+       */
+      backupCodes: string[];
+      /**
+       * @description What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)
+       * @example ended
+       * @enum {string}
+       */
+      otherSessions: 'ended' | 'all-ended' | 'unchanged';
+    };
     MfaVerifyDto: {
       /** @description The opaque `mfaToken` a sign-in returned with `requiresMFA`. Single use, valid five minutes, five codes at most. */
       mfaToken: string;
@@ -8319,6 +8319,21 @@ export interface components {
        * @example 10
        */
       backupCodesRemaining: number;
+    };
+    MfaDisabledResponseDto: {
+      /** @example true */
+      isEnabled: boolean;
+      /**
+       * @description Backup codes not yet used; 0 when two-step is off
+       * @example 10
+       */
+      backupCodesRemaining: number;
+      /**
+       * @description What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)
+       * @example ended
+       * @enum {string}
+       */
+      otherSessions: 'ended' | 'all-ended' | 'unchanged';
     };
     CreateUserDto: Record<string, never>;
     UpdateUserDto: Record<string, never>;
@@ -11294,7 +11309,7 @@ export interface components {
       adminId: string;
       /**
        * @description Admin email address
-       * @example admin@foodwaste.com
+       * @example admin@toofreshtowaste.com
        */
       adminEmail: string;
       /**
@@ -12958,7 +12973,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['MfaBackupCodesResponseDto'];
+          'application/json': components['schemas']['MfaEnabledResponseDto'];
         };
       };
     };
@@ -13004,7 +13019,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['MfaStatusResponseDto'];
+          'application/json': components['schemas']['MfaDisabledResponseDto'];
         };
       };
     };
@@ -13048,23 +13063,6 @@ export interface operations {
         content: {
           'application/json': components['schemas']['MfaBackupCodesResponseDto'];
         };
-      };
-    };
-  };
-  'AuthController_generateEmergencyTokens_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
       };
     };
   };
