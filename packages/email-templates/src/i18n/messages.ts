@@ -88,10 +88,14 @@ export interface EmailMessages {
      * "This was not you", for a Google, Facebook or Apple account, even one
      * that linked a password (forgot-password sends it no reset link): secure
      * the provider's account, which signs nobody out here, so also sign out
-     * the unknown devices (the web Sessions page) or ask support to. No
-     * button.
+     * the unknown devices or ask support to. No button. Where depends on the
+     * role (`mfaRecoveryFor`): `providerNotice` names the app's Security
+     * screen only (a consumer has no settings on the website);
+     * `providerNoticeWebsite` names the app or the settings on the website
+     * (an account with a web dashboard).
      */
     providerNotice: string;
+    providerNoticeWebsite: string;
   };
   oauthSignIn: {
     subject: string;
@@ -241,7 +245,9 @@ const en: EmailMessages = {
     notice: '**Was this not you?** Reset your password now, then contact us at {email}.',
     button: 'Reset my password',
     providerNotice:
-      '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise in the Sessions tab of your settings on our website, or contact us at {email} and we will.',
+      '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app, or contact us at {email} and we will.',
+    providerNoticeWebsite:
+      '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app or in your settings on our website, or contact us at {email} and we will.',
   },
   oauthSignIn: {
     subject: 'Sign in to Too Fresh To Waste with {provider}',
@@ -423,7 +429,9 @@ const fr: EmailMessages = {
       "**Ce n'était pas vous ?** Réinitialisez votre mot de passe dès maintenant, puis contactez-nous à {email}.",
     button: 'Réinitialiser mon mot de passe',
     providerNotice:
-      "**Ce n'était pas vous ?** Sécurisez dès maintenant votre compte {provider} : changez son mot de passe et vérifiez les appareils qui y sont connectés. Cela ne déconnecte personne ici : déconnectez les appareils que vous ne reconnaissez pas dans l'onglet Sessions de vos paramètres sur notre site, ou écrivez-nous à {email} et nous le ferons.",
+      "**Ce n'était pas vous ?** Sécurisez dès maintenant votre compte {provider} : changez son mot de passe et vérifiez les appareils qui y sont connectés. Cela ne déconnecte personne ici : déconnectez les appareils que vous ne reconnaissez pas depuis l'écran Sécurité de notre application, ou écrivez-nous à {email} et nous le ferons.",
+    providerNoticeWebsite:
+      "**Ce n'était pas vous ?** Sécurisez dès maintenant votre compte {provider} : changez son mot de passe et vérifiez les appareils qui y sont connectés. Cela ne déconnecte personne ici : déconnectez les appareils que vous ne reconnaissez pas depuis l'écran Sécurité de notre application ou depuis vos paramètres sur notre site, ou écrivez-nous à {email} et nous le ferons.",
   },
   oauthSignIn: {
     subject: 'Connectez-vous à Too Fresh To Waste avec {provider}',
@@ -601,7 +609,9 @@ const ar: EmailMessages = {
     notice: '**لست أنت من قام بذلك؟** أعد تعيين كلمة المرور الآن، ثم تواصل معنا على {email}.',
     button: 'إعادة تعيين كلمة المرور',
     providerNotice:
-      '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من تبويب الجلسات في إعداداتك على موقعنا، أو راسلنا على {email} وسنقوم بذلك.',
+      '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من شاشة «الأمان» في تطبيقنا، أو راسلنا على {email} وسنقوم بذلك.',
+    providerNoticeWebsite:
+      '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من شاشة «الأمان» في تطبيقنا أو من إعداداتك على موقعنا، أو راسلنا على {email} وسنقوم بذلك.',
   },
   oauthSignIn: {
     subject: 'سجّل الدخول إلى Too Fresh To Waste عبر {provider}',

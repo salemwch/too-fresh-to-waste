@@ -53,26 +53,66 @@ export function mfaChangeSignsOut(change: MfaChange): boolean {
   return change !== 'backup-codes';
 }
 
+/**
+ * Where an account signs its devices out: the app's Security screen only, or
+ * also the settings on the website (an account with a web dashboard).
+ */
+type SignOutPlace = 'app' | 'app-or-website';
+
 /** How the owner takes the account back if the change was not theirs. */
 export type MfaRecovery =
   | { readonly kind: 'reset-password'; readonly resetUrl: string }
-  /** `provider` is the sign-in provider's key (`google`, `facebook`, `apple`). */
-  | { readonly kind: 'provider'; readonly provider: string };
+  /**
+   * `provider` is the sign-in provider's key (`google`, `facebook`, `apple`);
+   * `signOutOn` where the notice sends the owner to sign the devices out.
+   */
+  | { readonly kind: 'provider'; readonly provider: string; readonly signOutOn: SignOutPlace };
+
+/**
+ * The roles with settings on the website (the merchant and admin dashboards).
+ * A consumer or a driver has only the app. Admins and moderators cannot sign
+ * in with Google, but are told the same as a merchant if they get here.
+ */
+const WEBSITE_SETTINGS_ROLES: ReadonlySet<string> = new Set([
+  'merchant',
+  'location_manager',
+  'admin',
+  'moderator',
+]);
+
+/**
+ * Where an account of `role` signs devices out. A role not stored reads as the
+ * schema's default, consumer: the app only.
+ */
+function signOutPlaceFor(role: string | null | undefined): SignOutPlace {
+  return typeof role === 'string' && WEBSITE_SETTINGS_ROLES.has(role) ? 'app-or-website' : 'app';
+}
 
 /**
  * The way back for an account, the one forgot-password gives it. A social
  * account (Google, Facebook or Apple) secures that provider's account:
  * forgot-password sends it "sign in with <provider>", never a reset link,
- * even when it linked a password. A local account resets its password.
+ * even when it linked a password; it then signs the unknown devices out
+ * where its role can (`signOutPlaceFor`). A local account resets its
+ * password, which signs every device out.
  *
  * `socialProvider` is the backend's `socialSignInProvider` (null: local), the
  * rule forgot-password itself reads, so the two cannot drift.
  */
-export function mfaRecoveryFor(socialProvider: string | null, resetUrl: string): MfaRecovery {
+export function mfaRecoveryFor(
+  socialProvider: string | null,
+  resetUrl: string,
+  role: string | null | undefined,
+): MfaRecovery {
   if (socialProvider !== null) {
-    return { kind: 'provider', provider: socialProvider };
+    return { kind: 'provider', provider: socialProvider, signOutOn: signOutPlaceFor(role) };
   }
   return { kind: 'reset-password', resetUrl };
+}
+
+/** The provider notice for where the owner signs devices out. */
+function providerNoticeOf(m: EmailMessages, signOutOn: SignOutPlace): string {
+  return signOutOn === 'app' ? m.mfaChanged.providerNotice : m.mfaChanged.providerNoticeWebsite;
 }
 
 export interface MfaChangedEmailProps {
@@ -114,7 +154,7 @@ export function MfaChangedEmail({
         {recovery.kind === 'provider' ? (
           <Section style={styles.notice}>
             <Text style={styles.noticeText}>
-              {richText(m.mfaChanged.providerNotice, {
+              {richText(providerNoticeOf(m, recovery.signOutOn), {
                 provider: oauthProviderLabel(recovery.provider),
                 email: supportEmail,
               })}
@@ -153,7 +193,7 @@ export function mfaChangedText(
   const { recovery } = props;
   const wayBack =
     recovery.kind === 'provider'
-      ? [m.mfaChanged.providerNotice]
+      ? [providerNoticeOf(m, recovery.signOutOn)]
       : [m.mfaChanged.notice, `${m.mfaChanged.button}: {url}`];
   const lines = [
     m.mfaChanged.greeting,

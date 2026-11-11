@@ -12,6 +12,7 @@ export const MFA_SETTINGS_ERROR_CODES = Object.freeze([
   'MFA_SETUP_NOT_FOUND',
   'VERIFICATION_CODE_INVALID',
   'MFA_TEMPORARILY_LOCKED',
+  'REAUTH_TEMPORARILY_LOCKED',
 ] as const);
 
 export type MfaSettingsErrorCode = (typeof MFA_SETTINGS_ERROR_CODES)[number];

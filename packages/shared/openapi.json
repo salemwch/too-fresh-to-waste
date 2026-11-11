@@ -441,30 +441,59 @@
     },
     "/api/v1/auth/logout-all": {
       "post": {
+        "description": "Ends every session of the account at once (refresh and access tokens) and clears this browser's cookies. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
         "operationId": "AuthController_logoutAll_api/v1",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllSessionsEndedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign every device out, this one too",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/sessions": {
       "get": {
+        "description": "401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
         "operationId": "AuthController_getActiveSessions_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveSessionsResponseDto"
+                }
+              }
+            }
           }
         },
+        "summary": "The account's signed-in devices",
         "tags": ["Authentication"]
       }
     },
     "/api/v1/auth/terminate-session/{sessionId}": {
       "post": {
+        "description": "Ends that session at once (refresh and access tokens). 403 SESSION_NOT_FOUND when it is not a live session of this account (already ended, unknown, or another account). Another device needs re-authentication first. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. The session of this request needs none, and ending it also clears its cookies. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
         "operationId": "AuthController_terminateSession_api/v1",
         "parameters": [
           {
@@ -476,11 +505,60 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": ""
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationDto"
+              }
+            }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTerminatedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign one device out",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/sessions/end-others": {
+      "post": {
+        "description": "Ends every session of the account but this one, at once (refresh and access tokens, sessions inside a refresh too); endedCount counts those the session list showed. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 500 INTERNAL_ERROR when the revocation could not be stored. Signing this device out too is POST /auth/logout-all. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).",
+        "operationId": "AuthController_endOtherSessions_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherSessionsEndedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign every other device out",
         "tags": ["Authentication"]
       }
     },
@@ -496,23 +574,26 @@
         "tags": ["Authentication"]
       },
       "delete": {
-        "description": "Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies.",
+        "description": "Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account.",
         "operationId": "AuthController_deleteAccount_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Account deleted successfully",
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "example": {
-                    "status": 200,
-                    "message": "Account deleted successfully",
-                    "data": {
-                      "success": true
-                    },
-                    "timestamp": "2026-10-25T10:00:00.000Z"
-                  }
+                  "$ref": "#/components/schemas/AccountDeletedResponseDto"
                 }
               }
             }
@@ -20334,6 +20415,153 @@
         "type": "object",
         "properties": {}
       },
+      "ReauthenticationDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED)."
+          }
+        }
+      },
+      "AllSessionsEndedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["success"]
+      },
+      "SessionDeviceInfoDto": {
+        "type": "object",
+        "properties": {
+          "deviceName": {
+            "type": "string",
+            "example": "Pixel 8"
+          },
+          "platform": {
+            "type": "string",
+            "description": "Read from the recorded user agent first",
+            "example": "Android"
+          },
+          "browser": {
+            "type": "string",
+            "example": "Chrome"
+          },
+          "ipAddress": {
+            "type": "string",
+            "example": "197.0.0.10"
+          }
+        }
+      },
+      "ActiveSessionDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "The refresh-token family (uuid v4), which access tokens carry as `sid`; the id terminate-session takes",
+            "example": "0b8f0a52-3c1e-4d6f-9a7b-2e4c5d6f7a8b"
+          },
+          "deviceInfo": {
+            "$ref": "#/components/schemas/SessionDeviceInfoDto"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the device signed in (the oldest token of the session still stored)"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the device last refreshed its session"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the device is signed out unless it refreshes first"
+          },
+          "isCurrentSession": {
+            "type": "boolean",
+            "description": "True for the session this request came from"
+          }
+        },
+        "required": [
+          "sessionId",
+          "deviceInfo",
+          "createdAt",
+          "lastActivityAt",
+          "expiresAt",
+          "isCurrentSession"
+        ]
+      },
+      "ActiveSessionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "sessions": {
+            "description": "Every live session of the account",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveSessionDto"
+            }
+          }
+        },
+        "required": ["success", "sessions"]
+      },
+      "SessionTerminatedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["success"]
+      },
+      "OtherSessionsEndedResponseDto": {
+        "type": "object",
+        "properties": {
+          "endedCount": {
+            "type": "number",
+            "example": 2,
+            "description": "How many other sessions were signed out (0 when there was none); this one stays"
+          }
+        },
+        "required": ["endedCount"]
+      },
+      "DeleteAccountDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why the account is closed, in the user’s words"
+          },
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED)."
+          }
+        }
+      },
+      "AccountDeletedResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["success"]
+      },
       "GeneratePasswordDto": {
         "type": "object",
         "properties": {
@@ -20393,20 +20621,6 @@
           }
         },
         "required": ["code"]
-      },
-      "MfaBackupCodesResponseDto": {
-        "type": "object",
-        "properties": {
-          "backupCodes": {
-            "description": "Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.",
-            "example": ["K7Q2M9XA", "P4D8W1ZC"],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": ["backupCodes"]
       },
       "MfaEnabledResponseDto": {
         "type": "object",
@@ -20481,21 +20695,6 @@
         },
         "required": ["code"]
       },
-      "MfaStatusResponseDto": {
-        "type": "object",
-        "properties": {
-          "isEnabled": {
-            "type": "boolean",
-            "example": true
-          },
-          "backupCodesRemaining": {
-            "type": "number",
-            "example": 10,
-            "description": "Backup codes not yet used; 0 when two-step is off"
-          }
-        },
-        "required": ["isEnabled", "backupCodesRemaining"]
-      },
       "MfaDisabledResponseDto": {
         "type": "object",
         "properties": {
@@ -20516,6 +20715,35 @@
           }
         },
         "required": ["isEnabled", "backupCodesRemaining", "otherSessions"]
+      },
+      "MfaStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "isEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "backupCodesRemaining": {
+            "type": "number",
+            "example": 10,
+            "description": "Backup codes not yet used; 0 when two-step is off"
+          }
+        },
+        "required": ["isEnabled", "backupCodesRemaining"]
+      },
+      "MfaBackupCodesResponseDto": {
+        "type": "object",
+        "properties": {
+          "backupCodes": {
+            "description": "Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.",
+            "example": ["K7Q2M9XA", "P4D8W1ZC"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["backupCodes"]
       },
       "CreateUserDto": {
         "type": "object",

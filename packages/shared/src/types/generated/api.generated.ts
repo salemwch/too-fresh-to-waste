@@ -315,6 +315,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Sign every device out, this one too
+     * @description Ends every session of the account at once (refresh and access tokens) and clears this browser's cookies. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).
+     */
     post: operations['AuthController_logoutAll_api/v1'];
     delete?: never;
     options?: never;
@@ -329,6 +333,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /**
+     * The account's signed-in devices
+     * @description 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).
+     */
     get: operations['AuthController_getActiveSessions_api/v1'];
     put?: never;
     post?: never;
@@ -347,7 +355,31 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Sign one device out
+     * @description Ends that session at once (refresh and access tokens). 403 SESSION_NOT_FOUND when it is not a live session of this account (already ended, unknown, or another account). Another device needs re-authentication first. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. The session of this request needs none, and ending it also clears its cookies. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).
+     */
     post: operations['AuthController_terminateSession_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/sessions/end-others': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign every other device out
+     * @description Ends every session of the account but this one, at once (refresh and access tokens, sessions inside a refresh too); endedCount counts those the session list showed. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 500 INTERNAL_ERROR when the revocation could not be stored. Signing this device out too is POST /auth/logout-all. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).
+     */
+    post: operations['AuthController_endOtherSessions_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -366,7 +398,7 @@ export interface paths {
     post?: never;
     /**
      * Delete own account (self-service)
-     * @description Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies.
+     * @description Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies. Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing. 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account.
      */
     delete: operations['AuthController_deleteAccount_api/v1'];
     options?: never;
@@ -8221,6 +8253,85 @@ export interface components {
     };
     ForgotPasswordDto: Record<string, never>;
     ResetPasswordDto: Record<string, never>;
+    ReauthenticationDto: {
+      /**
+       * Format: password
+       * @description The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED).
+       */
+      currentPassword?: string;
+    };
+    AllSessionsEndedResponseDto: {
+      /** @example true */
+      success: boolean;
+    };
+    SessionDeviceInfoDto: {
+      /** @example Pixel 8 */
+      deviceName?: string;
+      /**
+       * @description Read from the recorded user agent first
+       * @example Android
+       */
+      platform?: string;
+      /** @example Chrome */
+      browser?: string;
+      /** @example 197.0.0.10 */
+      ipAddress?: string;
+    };
+    ActiveSessionDto: {
+      /**
+       * @description The refresh-token family (uuid v4), which access tokens carry as `sid`; the id terminate-session takes
+       * @example 0b8f0a52-3c1e-4d6f-9a7b-2e4c5d6f7a8b
+       */
+      sessionId: string;
+      deviceInfo: components['schemas']['SessionDeviceInfoDto'];
+      /**
+       * Format: date-time
+       * @description When the device signed in (the oldest token of the session still stored)
+       */
+      createdAt: string;
+      /**
+       * Format: date-time
+       * @description When the device last refreshed its session
+       */
+      lastActivityAt: string;
+      /**
+       * Format: date-time
+       * @description When the device is signed out unless it refreshes first
+       */
+      expiresAt: string;
+      /** @description True for the session this request came from */
+      isCurrentSession: boolean;
+    };
+    ActiveSessionsResponseDto: {
+      /** @example true */
+      success: boolean;
+      /** @description Every live session of the account */
+      sessions: components['schemas']['ActiveSessionDto'][];
+    };
+    SessionTerminatedResponseDto: {
+      /** @example true */
+      success: boolean;
+    };
+    OtherSessionsEndedResponseDto: {
+      /**
+       * @description How many other sessions were signed out (0 when there was none); this one stays
+       * @example 2
+       */
+      endedCount: number;
+    };
+    DeleteAccountDto: {
+      /** @description Why the account is closed, in the user’s words */
+      reason?: string;
+      /**
+       * Format: password
+       * @description The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED).
+       */
+      currentPassword?: string;
+    };
+    AccountDeletedResponseDto: {
+      /** @example true */
+      success: boolean;
+    };
     GeneratePasswordDto: {
       /**
        * @description Length of the generated password.
@@ -8259,16 +8370,6 @@ export interface components {
        * @example 123456
        */
       code: string;
-    };
-    MfaBackupCodesResponseDto: {
-      /**
-       * @description Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.
-       * @example [
-       *       "K7Q2M9XA",
-       *       "P4D8W1ZC"
-       *     ]
-       */
-      backupCodes: string[];
     };
     MfaEnabledResponseDto: {
       /**
@@ -8311,15 +8412,6 @@ export interface components {
        */
       code: string;
     };
-    MfaStatusResponseDto: {
-      /** @example true */
-      isEnabled: boolean;
-      /**
-       * @description Backup codes not yet used; 0 when two-step is off
-       * @example 10
-       */
-      backupCodesRemaining: number;
-    };
     MfaDisabledResponseDto: {
       /** @example true */
       isEnabled: boolean;
@@ -8334,6 +8426,25 @@ export interface components {
        * @enum {string}
        */
       otherSessions: 'ended' | 'all-ended' | 'unchanged';
+    };
+    MfaStatusResponseDto: {
+      /** @example true */
+      isEnabled: boolean;
+      /**
+       * @description Backup codes not yet used; 0 when two-step is off
+       * @example 10
+       */
+      backupCodesRemaining: number;
+    };
+    MfaBackupCodesResponseDto: {
+      /**
+       * @description Ten single-use backup codes (eight characters, A-Z and 0-9). Shown once: only their hashes are kept.
+       * @example [
+       *       "K7Q2M9XA",
+       *       "P4D8W1ZC"
+       *     ]
+       */
+      backupCodes: string[];
     };
     CreateUserDto: Record<string, never>;
     UpdateUserDto: Record<string, never>;
@@ -12749,13 +12860,19 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReauthenticationDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AllSessionsEndedResponseDto'];
+        };
       };
     };
   };
@@ -12772,7 +12889,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ActiveSessionsResponseDto'];
+        };
       };
     };
   };
@@ -12785,13 +12904,42 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReauthenticationDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SessionTerminatedResponseDto'];
+        };
+      };
+    };
+  };
+  'AuthController_endOtherSessions_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReauthenticationDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OtherSessionsEndedResponseDto'];
+        };
       };
     };
   };
@@ -12819,15 +12967,18 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeleteAccountDto'];
+      };
+    };
     responses: {
-      /** @description Account deleted successfully */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['AccountDeletedResponseDto'];
         };
       };
       /** @description Invalid or missing JWT token */
