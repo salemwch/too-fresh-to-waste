@@ -1006,3 +1006,22 @@ loads `node:crypto` alone, checked in the published tarball).
 
 `pnpm audit --audit-level=high` exits 0 after it (1 low, 6 moderate, 3 of them
 already accepted).
+
+## mongoose 8.24.7 inside its major (2026-11-11)
+
+**Why.** `pnpm audit` (CI `security`, run 43026123099) failed on five mongoose
+advisories, all for `>=8.0.0` below a patch of the 8.24 line:
+GHSA-pcrw-h46h-c93h (critical, fixed in 8.24.3), GHSA-gg4r-jv3p-qx3c and
+GHSA-8332-j7wj-wjw4 (high: inherited properties walked when hydrating, setting
+and merging), and GHSA-wr5m-5jph-8m96 and GHSA-6972-9mcm-vhwj (moderate), all
+fixed in 8.24.7. The backend loads mongoose at runtime on every request
+(`pnpm why mongoose -P`: the backend only).
+
+**How.** The backend manifest `^8.24.1` becomes exactly `8.24.7` (a caret took
+8.24.8 of 2026-11-02, under the two-week minimum), the lowest version fixing all
+five (2026-10-23). Besides mongoose only `mquery` moves (5.0.0 to 5.0.1). It
+keeps the MongoDB driver at `~6.20.0` (6.20.0 resolved before and after), so the
+driver does not move. Proven by the backend unit suites and the full
+real-replica-set `test:db:local`. Left as it was: the low `fast-xml-parser`
+advisory (GHSA-474x-hrwr-fgx4, via `firebase-admin` > `@google-cloud/storage`),
+under the audit level.
