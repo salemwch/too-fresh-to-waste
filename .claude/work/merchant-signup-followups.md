@@ -305,3 +305,434 @@ Open (non-blocking, later PR):
 - Email the owner when two-step is turned on, off or codes replaced, and revoke
   other sessions on disable (OWASP MFA cheat sheet): needs templates in three
   languages.
+
+## Second round (owner, 2026-11-10): the four items left for later
+
+Owner: "go ahead fix those using best practice". Same PR (#178), one push.
+
+### Tasks & Acceptance
+
+- [x] R1 Two-step secrets encrypted at rest, backup codes peppered; a release
+      migration converts stored data; HTTP specs and a migration spec on a
+      replica set, red first.
+- [x] R2 `speakeasy` replaced by a maintained TOTP library, exact pin, lockfile,
+      ADR, `dependency-history.md` entry; existing secrets keep working (spec
+      with a secret made the old way).
+- [x] R3 The owner is emailed (en / fr / ar) when two-step is turned on, off, or
+      the backup codes are replaced; turning it on or off signs out every other
+      session; specs.
+- [x] R4 Swagger names the real product, domains and `SUPPORT_EMAIL`.
+- [x] R5 Web and mobile say "other devices were signed out" after on / off.
+- [x] Gate, the four lenses once, one fix wave, push to #178.
+
+### Decisions (2026-11-10)
+
+- R1 key: one env secret `MFA_ENCRYPTION_KEY` (32 random bytes, base64),
+  required in production by `env.validation.ts`; optional
+  `MFA_ENCRYPTION_KEY_PREVIOUS` for rotation. Two purpose keys derived with
+  HKDF-SHA256 (RFC 5869): one for AES-256-GCM, one for HMAC-SHA256. Each stored
+  value names its key by a short fingerprint, so a rotated key keeps reading old
+  values. Rejected: a cloud KMS with envelope encryption (none on Render's plan;
+  the platform's secret store is the env), two separate env secrets (two things
+  for the owner to rotate in step).
+- R1 TOTP secrets (`totpSecret`, `pendingTotpSecret`, legacy
+  `methods[].secret`): AES-256-GCM, a fresh 96-bit IV per write, the user id as
+  additional authenticated data (a ciphertext copied to another account does not
+  decrypt). Stored as `enc:v1:<keyId>:<iv>:<tag>:<ciphertext>`.
+- R1 backup codes: HMAC-SHA256 with the derived pepper over the existing SHA-256
+  of the code, stored as `<keyId>:<hex>`. The migration wraps the stored SHA-256
+  hashes the same way, so no user loses a code. Rejected: argon2id per code (ten
+  slow verifies per attempt; an 8-character code with a secret pepper cannot be
+  brute-forced offline without the key).
+- R1 deploy: expand/contract. The new code still reads a plaintext secret and an
+  unwrapped hash (the old version serves during the deploy); the migration
+  converts everything; a later release drops the legacy reads. Without the key
+  the migration fails and Render keeps the old version. Rollback after the
+  migration locks two-step users out of the old code: roll forward instead.
+- R2 RFC 6238 window: one step either side (RFC 6238 section 5.2 recommends at
+  most one step of network delay); speakeasy allowed two. Secrets stay 160-bit
+  base32 (RFC 4226 section 4), so stored secrets carry over unchanged.
+- R3 Emails go out after the change is saved, fire-and-forget (a mail failure is
+  logged, never undoes the change), only to `MAILABLE_STATUSES`, in the user's
+  language, with a "this was not you" path (reset password, support). Turning
+  two-step on or off revokes every other session (OWASP session management:
+  renew on a privilege change); the current one stays. New backup codes email
+  but do not revoke.
+- R3 (2026-11-10): the hook is in the controller with a direct fire-and-forget
+  `EmailService` call, like the password-reset and Google-linked emails.
+  Rejected: a domain event (no security email goes that way). Other sessions end
+  per refresh-token family (revoke and mark ended), no revocation-version bump,
+  so the caller stays signed in; a token without `sid` ends every session, the
+  caller's too (fail closed).
+
+### Second-round fix list (found while building)
+
+- [x] F1 The two-step change email tells a Google / Facebook / Apple-only
+      account to "reset the password": word the "this was not you" path per
+      provider (auth-scenarios: OAuth users get a provider-specific answer).
+- [x] F2 `loyalty.controller.ts` hardcodes `https://toofreshtowaste.com`, a
+      second copy of `PRODUCT_WEBSITE_URL`: read the constant.
+- [x] F3 Rotation is read-only: nothing re-seals TOTP secrets written under
+      `MFA_ENCRYPTION_KEY_PREVIOUS`, so it can never be removed. Add an
+      idempotent re-seal (secrets re-encrypted under the current key) and say in
+      `auth.md` that peppered backup codes keep the previous key until their
+      owner replaces them (an HMAC cannot be re-keyed without the code).
+- [x] F4 `MFA_ISSUER_NAME` in `.env.example` looks unused: remove it if no code
+      reads it.
+- [x] F5 `knip:strict` fails on three unused `PRODUCT_*` exports in
+      `common/utils/swagger-document.ts`.
+- R1/R2 (2026-11-10): `otpauth` 9.5.2 (ADR 0005). Rejected `otplib` 13.x: eight
+  packages, and its CommonJS build requires the ESM-only `@noble/hashes` 2,
+  which Jest cannot load without config changes. `MFA_ENCRYPTION_KEY` is
+  required everywhere except development and test (staging too); dev and test
+  use a public key derived from a label, so no key literal is in the repo.
+
+### R1 deploy, reversed (2026-11-10, after the encryption review)
+
+The "expand/contract" decision above is wrong: the migration converts data while
+the old version still serves (Render keeps it up until the new one is healthy)
+and on any rollback, and the old version cannot read a sealed secret or a
+peppered code, so every two-step account fails in that window. Expand must ship
+and be live everywhere before anything is written in the new form.
+
+- New contract: a setting `MFA_SECRETS_AT_REST` (`true` to turn on; off by
+  default). Off: the code reads both forms and still writes the legacy form;
+  nothing is converted. On: every write seals and peppers, and the release step
+  runs an idempotent conversion on every deploy (not a one-shot recorded
+  migration), so values the old version wrote late, and values under
+  `MFA_ENCRYPTION_KEY_PREVIOUS`, converge to the current key. Order for the
+  owner: set the key, merge and deploy (off), then turn the setting on. Rolling
+  back past this PR is safe only while the setting is off.
+- The release step refuses to start (the deploy fails, the old version keeps
+  serving) when a stored value names a key id that is not configured, so a
+  changed key can never lock accounts out. It logs the count per key id;
+  `MFA_ENCRYPTION_KEY_PREVIOUS` can go once its count is zero. Backup codes
+  peppered under a previous key keep it until replaced (an HMAC cannot be
+  re-keyed without the code); the count says how many.
+- Rejected: two PRs (the same split with a release in between; the setting gives
+  the owner the switch without a second review cycle).
+- F1 (2026-11-10): the email's "this was not you" path and forgot-password read
+  one rule, `socialSignInProvider` (`users/utils/sign-in-provider.ts`): a social
+  account (password linked or not) is told to secure that provider account, a
+  local one gets the reset link. An HTTP spec drives both routes from one table.
+  Rejected: deciding by "a password is stored" (the email would promise a reset
+  that forgot-password does not send).
+- Non-blocking - accounts stored before `authProvider` existed read as Google in
+  both routes (forgot-password's existing behaviour). Count them in production
+  (read-only) before deciding a backfill.
+- Non-blocking (owner) - a Google account that linked a password can never reset
+  it through forgot-password; offering one is a product decision.
+- R1 fix wave (2026-11-10): the conversion is a release step
+  (`database/release-steps/`, run on every deploy, never recorded), not
+  migration 20261110-01 (deleted before it ran anywhere). With the setting off
+  the step and its key guard do nothing (no key needed). Rejected: a one-shot
+  migration re-registered under a new id each release. A user whose `_id` is not
+  an ObjectId is skipped and counted (the app cannot address it).
+
+### Second-round review findings (2026-11-11) - one fix wave
+
+Notes: session scratchpad `r2-lens3.md` (claims) and `r2-lens12.md` (deletions,
+edges). Lens 4 ran on R1/R2 before (`r-lens14.md`).
+
+Encryption and release step:
+
+- [x] E1 The key guard runs whatever the setting, whenever a sealed or peppered
+      value exists (off after on, a removed key).
+- [x] E2 "Reader first" is enforced, not documented: conversion and sealed
+      writes start only once a version that reads both forms has booted (a
+      marker written at boot); the first deploy of this code never converts,
+      even with the setting on.
+- [x] E3 The public development key is refused outside development and test by
+      `MfaService` and the release step too, not only Joi.
+- [x] E4 One parser for `MFA_SECRETS_AT_REST` for the app and the release step
+      ('' and spaces read the same way).
+- [x] E5 The census counts skipped (`_id` not an ObjectId) and unreadable values
+      apart, so "previous key: 0" is reachable.
+- [x] E6 `restoreBackupCode`'s retry writes through `storedCode`.
+- [x] E7 Docs: rollback past this PR is safe only if the setting was never on;
+      JSDoc claims fixed (dev key, product spec name, notice wording).
+- [x] E8 `migrate --status` says it reads this shell's env and that counts are
+      before pending migrations.
+- [x] E9 The migration lock is renewed while a long release step runs; the
+      step's scans are bounded.
+- [x] E10 Emergency tokens (stored, accepted nowhere) are retired: route, DTO
+      and service removed, stored tokens unset by the release step.
+
+Sessions, email, names:
+
+- [x] S1 Turning on or off says what happened to other sessions
+      (`otherSessions: 'ended' | 'all-ended' | 'unchanged'` in the response);
+      the clients and the email say "signed out" only when it happened.
+- [x] S2 Other sessions end in one update (no list-then-update gap), grace-
+      period tokens included.
+- [x] S4 The web sessions list refreshes after on / off.
+- [x] S5 The provider notice also points to the sessions page to sign out other
+      devices (securing the provider ends nothing here).
+- [x] S6 A missing or empty `authProvider` reads as local everywhere (the schema
+      default, what forgot-password does on a hydrated document).
+- [x] S7 The email's forgot-password link carries the user's locale.
+- [x] S8 The "signed out" line clears when the status changes underneath.
+- [x] N1 The remaining product-name copies read `PRODUCT_NAME`; the guard
+      catches a copy anywhere in a string.
+
+### Second-round fix wave decisions (2026-11-11)
+
+- E2: the "reader first" marker lives in `schema_release_markers` with three
+  states: the app records "booted" at boot, the next release step arms it, and
+  only an armed marker plus the setting on seals and converts. Rejected: reading
+  the marker before writing at boot (a second PM2 worker or restart in the first
+  deploy would seal while the old version serves), and keying on the release
+  commit (an env-only redeploy would never turn it on).
+- S2: the ended sessions are found by `revokedReason` + `revokedAt` read back
+  after the one write. Rejected: listing the families first (a session made
+  between the list and the write would be missed).
+- S1: a failed revocation still marks the open families ended in Redis (fails
+  closed) and answers `unchanged` with a 200; the change itself stands.
+  Rejected: answering `unchanged` while those sessions stay valid.
+- S1: `all-ended` reuses the existing logout. Rejected: a new sign-out path.
+- S5: the provider notice names the website Sessions tab, with support as the
+  fallback. Rejected: a mobile link (mobile has no sessions screen).
+- E10: `POST /auth/mfa/emergency-tokens` removed; nothing in web, mobile or
+  shared called it. `openapi.json` regenerated from real `@nestjs/swagger`
+  output, not edited by hand.
+
+Noticed, not fixed (later PRs):
+
+- The Sessions tab exists only in merchant settings on the web; consumers and
+  mobile have none, so for them the S5 notice falls back to support.
+- verify-email, reset-password and login links in the other emails are not
+  locale-prefixed (S7 covered only this email).
+- `query-optimization.util.ts` still excludes `mfaSettings.emergencyTokens`;
+  harmless once the release step has unset the field.
+- The enterprise email subject keeps its existing em dash bytes (N1 kept
+  existing bytes).
+
+## Third round (owner, 2026-11-11): the two items noticed in round two
+
+### Tasks & Acceptance
+
+- [x] T1 Mobile "Signed-in devices" on the Security screen (inline, every
+      account): each device with its name and last activity, "This device"
+      marked, "Sign out" on each other one; empty, loading (skeleton) and error
+      states; en / fr / ar. `GET /auth/sessions` and
+      `POST /auth/terminate-session/:id` get response DTOs, `openapi.json`
+      regenerated, `assertFetchContract` in their HTTP spec; mobile reads the
+      generated types. The unused session methods in mobile `authService.ts`
+      (they read the wrong shape) are removed.
+- [x] T2 Web: the sessions list becomes one shared component in
+      `components/dashboard/security/`; merchant settings keeps it, admin
+      security gains it (admins and moderators had none).
+- [x] T3 The email notice for a social account names where to sign devices out:
+      the app's Security screen, or the website's settings (en / fr / ar).
+- [x] T4 Every link to the website in an email carries the user's language. The
+      three the app opens itself stay at the root path; the others use the
+      `/{locale}/` prefix. A spec ties the root-path list to the Android
+      manifest's `pathPrefix` entries.
+- [x] T5 Signing devices out follows OWASP ASVS 4.0.3 3.3.4: re-authenticate
+      first (the password; an account without one, a sign-in less than ten
+      minutes old: the rule two-step setup uses, moved to one shared check), and
+      "Sign out all other devices" next to the list (web and mobile). Signing
+      out the device in hand needs no re-authentication.
+- [x] T6 Orders tab empty state scrolls and clears the floating tab bar (owner
+      report 2026-11-11: step 3 of "How it works" hidden under the bar in fr).
+- [x] T7 Points "How to earn" cards: both cards of a row the same height, points
+      level (owner report: "Connexion quotidienne" wraps in fr).
+- [x] T8 Deleting the account re-authenticates (owner, 2026-11-11):
+      `DELETE     /auth/me` takes `currentPassword` beside `reason` (a validated
+      DTO, not an inline type), the shared rule, the per-account wrong-password
+      limit and the per-user throttle. Web: the existing delete dialog gains the
+      field. Mobile: an inline step on Privacy (no Alert can take a password); a
+      failed deletion leaves the cache and session untouched.
+- [x] Gate, the four lenses once, one fix wave, push to #178.
+
+### Decisions (2026-11-11)
+
+- T4: `/verify-email`, `/reset-password` and `/login` are Android App Links at
+  the root path (`AndroidManifest.xml`, `linking.ts`). A `/{locale}/` prefix
+  would make every installed app hand those emails to the browser, and no
+  installed version can learn a new path without an update. They carry
+  `?lang=<locale>` instead; the web middleware, for a path with no locale,
+  redirects to that locale (ahead of the cookie, since the link was written for
+  this reader), keeping the other query parameters. Rejected: prefixing them and
+  widening the manifest and `linking.ts` (breaks every install until it updates,
+  and needs iOS associated-domain work too).
+- T1: inline on the Security screen, not a new screen (fewer screens). Matches
+  the web: one device at a time; "sign out everywhere" stays the existing
+  logout-all.
+- T5 (owner, 2026-11-11), reverses the "one device at a time" half of T1: follow
+  ASVS 4.0.3 3.3.4 ("view and (having re-entered login credentials) log out of
+  any or all currently active sessions and devices"), so a stolen session cannot
+  sign the owner out. Rejected: the button without re-authentication, and
+  keeping one device at a time with none. A web bundle from before the deploy
+  sends no password and gets the translated CURRENT_PASSWORD_INCORRECT; accepted
+  (web deploys with the API).
+- T5 web: a social account also gets the optional password field, as two-step
+  does: the web cannot tell whether it also set a password, and the API asks for
+  one whenever it exists. Rejected: hiding the field.
+- T4: the root-path links carry `lang` after their other parameters
+  (`?token=..&lang=..`); the middleware keeps the rest of the query in order.
+  The invitation email (`/accept-invitation`) stays unprefixed: it is
+  English-only HTML and the reader's language is unknown, so a fixed `/en/`
+  would override cookie detection for no one.
+
+Noticed, not fixed (third round):
+
+- `auth-redirect.controller` redirects to `/verify-email?status=` with no `lang`
+  (a redirect, not an email).
+- `email-notification.service` `getPasswordResetTemplate` / `getWelcomeTemplate`
+  read `resetLink` / `appLink`, which no caller passes (dead, English-only).
+- Mobile receives `lang` as an extra route param on the three app links and
+  ignores it; it could switch the app's language.
+- `notification-copy.spec.ts` reads mobile files with a fixed `../` count and
+  will fail under Stryker (the new `test/helpers/repo-path.ts` fixes that).
+- T5 backend: the shared re-authentication is a pure function in
+  `auth/utils/recent-authentication.ts`, not a new injectable (no DI churn in
+  every TestingModule). A missing sid on end-others is 401 SESSION_EXPIRED. Both
+  routes are throttled like two-step setup (5 per 10 minutes).
+- T5 mobile: a passwordless account gets no confirm step; a
+  CURRENT_PASSWORD_INCORRECT reply (a linked password) then opens the field.
+  Success is a toast, failures inline. Prefetch on the tap toward Security, not
+  on Profile focus.
+- One shared `SESSION_SIGN_OUT_ERROR_CODES` list in `packages/shared`, with
+  `SESSION_GONE_ERROR_CODE`, registered in `shared-error-codes.spec.ts`; web and
+  mobile both read it.
+- T6: a ScrollView with `flexGrow: 1` content and the floating tab bar inset, so
+  the state stays centred while it fits and scrolls when it does not (French,
+  large font). Rejected: shortening the copy, or hiding the card.
+- T7: each card fills its cell (a row's cells stretch to the tallest), points
+  pinned to the bottom (`marginTop: 'auto'`). Rejected: `numberOfLines={1}`
+  (cuts the French label) and a fixed card height (breaks at large font).
+
+Noticed, not fixed (third round, mobile agent):
+
+- `openapi.json` marks the request body of terminate-session and end-others
+  `required: true`, though `{}` is valid.
+- Web `reauth-sign-out-form` compares CURRENT_PASSWORD_INCORRECT /
+  RECENT_SIGN_IN_REQUIRED as plain strings rather than the shared type.
+- `mutate:changed` with STRYKER_SUITE=db: the auth.service dry run passes the
+  default 5-minute timeout.
+
+### Third-round review findings (2026-11-11) - one fix wave
+
+Edge cases (lens 1):
+
+- [x] E1 A token without `sid`: its own row reads as another device (needs
+      re-auth, no cookie clear, wrong toast).
+- [x] E2 The caller's own session inside its rotation grace has no live token:
+      `sessionAuthTime` is null and a recent social sign-in gets
+      RECENT_SIGN_IN_REQUIRED.
+- [x] E3 `endedCount` counts families the list hides (below the revocation
+      version, before `lastTokenInvalidation`, stale rotated tokens).
+- [x] E4 Session routes throttle per IP (`ThrottlerGuard`), not per user: shared
+      NAT budgets; more than 5 single sign-outs hit 429; neither client
+      maps 429.
+- [x] E5 A wrong `currentPassword` on the session routes does not count toward
+      any per-account limit (only per IP, per route).
+- [x] E6 `authProvider` missing on the stored user / profile reads as local on
+      mobile and web: a passwordless social account must type text the server
+      ignores.
+- [x] E7 Mobile SESSION_NOT_FOUND closes the step silently; a failed refetch
+      leaves the row with no message.
+- [x] E8 Mobile: a failed background refetch with cached data shows the stale
+      list, no error, no Retry.
+- [x] E9 Mobile: the password step has no keyboard avoidance on iOS.
+- [x] E10 Orders empty state has no pull-to-refresh (the list has one).
+- [x] E11 Web: while one sign-out is pending, the other Terminate / "Sign out
+      all" buttons stay enabled and their forms cross-close.
+- [x] E12 Web: a refetch that drops the session being confirmed unmounts its
+      form with no "already signed out" notice.
+- [x] E13 Middleware reads only the first `lang` (`?lang=zz&lang=fr`).
+
+Deletions (lens 2):
+
+- [x] D1 `user.service.ts`: the `findMfaAccount` doc comment now sits above
+      `findReauthAccount`.
+
+Claims (lens 3):
+
+- [x] C1 `website-link.ts` and its spec say every email link goes through
+      `websiteLink`; the invitation link deliberately does not (Decisions). Make
+      the comments say so.
+- [x] C2 Web and mobile differ for an account without a password: web opens a
+      confirm form with an optional field, mobile signs out on the first tap.
+      One behaviour on both: an inline confirm for every account; the field
+      shown when the account has a password; for a social account no field, and
+      a CURRENT_PASSWORD_INCORRECT reply (linked password) opens it.
+- [x] C3 Web maps CURRENT_PASSWORD_INCORRECT / RECENT_SIGN_IN_REQUIRED through
+      the two-step list, not `SESSION_SIGN_OUT_ERROR_CODES`: a code added to the
+      session list fails only mobile's type-check. Web gets a `Record` over the
+      session list.
+- [x] C4 The email `providerNotice` sends a social consumer to "your settings on
+      our website", a page a consumer does not have. The sender picks the copy
+      by role: a consumer is pointed to the app's Security screen only; a
+      merchant to the app or the website settings.
+
+Verification gaps (lens 4):
+
+- [x] V1 Web `settings.service` terminateSession / endOtherSessions (path, body)
+      are mocked away in every test.
+- [x] V2 Mobile `sessionsService` (paths, body, unwrap) has no test.
+- [x] V3 Mobile `SecurityScreen` wiring (section present, `passwordExpected`) is
+      not asserted.
+- [x] V4 The session routes' throttle is not asserted (the HTTP spec skips
+      throttling).
+- [x] V5 `CurrentPasswordField` MaxLength is not asserted.
+- [x] V6 = C1 (invitation link).
+- [x] V7 = C3 (web on the shared session list).
+- [x] V8 `POST /auth/logout-all` signs out every device with no
+      re-authentication: a stolen session can still throw the owner out, which
+      undoes T5. Same rule there ("any or all"); the web merchant "Log out all
+      devices" button gets the inline confirm.
+- [x] V9 `apple-app-site-association` `paths` duplicates `APP_LINK_PATHS` and
+      nothing compares them.
+
+## Open questions (third round)
+
+- Resolved (owner, 2026-11-11): in this PR, see T8. Was: `DELETE /auth/me`
+  (account deletion) asks for no re-authentication on web or mobile. ASVS treats
+  it as a sensitive action. Outside this round's scope; not started.
+- T8 (owner, 2026-11-11): account deletion follows the same re-authentication as
+  signing devices out. The route stays `DELETE /auth/me` with its body (it
+  already took `reason`). An app below the minimum version is refused by
+  `AppVersionGuard` before this; an older install above it gets the translated
+  CURRENT_PASSWORD_INCORRECT until it updates. Rejected: a new POST route (two
+  deletion routes to keep), and recent-sign-in only for every account (weaker
+  than the password a local account has).
+- Fix wave web (2026-11-11): one re-authentication step on web
+  (`security/reauth-step.tsx`) serves the sessions sign-outs, "log out all
+  devices" and the delete dialog. A missing provider shows the field but can be
+  sent empty (only `local` or a linked password blocks an empty try); rejected:
+  required, which locks out a social account with no provider stored. E11
+  through `useIsMutating` on one sign-out mutation key (right even when the form
+  unmounts mid-request). C4: the role list lives in email-templates; an unknown
+  role reads as app only.
+- The delete confirm word is the one the label names in the reader's language
+  (`security.deleteConfirmWord`: DELETE / SUPPRIMER / حذف), spaces and Latin
+  case aside. It was always the English DELETE while fr and ar told the reader
+  to type their own word, so the button never enabled for them (found by the web
+  agent, an existing bug, fixed here because T8 touches the dialog).
+- `.claude/rules/auth-scenarios.md`: the delete row and one paragraph on the
+  shared re-authentication.
+- Fix wave backend + mobile (2026-11-11): E1 a token without `sid` gets 401
+  SESSION_EXPIRED on the session routes (rejected: serving the list with no
+  current row). E3 `endedCount` counts only families the list showed just before
+  the write. E5 only a non-empty password, for an account that has one, is
+  counted; one key covers the session routes, delete and two-step setup, and the
+  right password clears it (rejected: counting a missing password, which would
+  make C2's first passwordless try cost an attempt). Per-user throttle 5 / 10
+  min on terminate-session, end-others, logout-all and DELETE /auth/me. One
+  `ReauthConfirmStep` on mobile for devices and delete. 429 mapped by HTTP
+  status on both clients.
+- The fail-closed Redis wrapper of the two limits is one helper,
+  `auth/utils/fail-closed-redis.ts` (it was copied in MfaChallengeService and
+  ReauthenticationService).
+- Accepted: RTK keeps a thunk's argument in `action.meta.arg`, so the delete and
+  login passwords are visible in Redux DevTools in a dev build. Nothing records
+  actions in the app (no Sentry Redux enhancer, no logger), nothing persists
+  them, and login already worked this way.
+
+Noticed, not fixed (fix wave):
+
+- The two-step change notice's `otherSessions: 'ended'` can count families the
+  list hides (same cause as E3, on the two-step path).
+- openapi marks the re-auth request bodies `required` although `{}` is valid.
