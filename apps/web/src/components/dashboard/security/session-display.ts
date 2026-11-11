@@ -4,8 +4,8 @@ import { formatDate } from '@/lib/format';
 /**
  * Presentation helpers for an active session row.
  *
- * Extracted from settings-page.tsx because they are pure: testing them there
- * would drag framer-motion, next-intl, sonner and the whole settings screen into
+ * Kept apart from sessions-list.tsx because they are pure: testing them there
+ * would drag framer-motion, next-intl, sonner and the query client into
  * a unit test that only needs two functions.
  *
  * Both are deliberately total — the merchant Settings page crashed outright when

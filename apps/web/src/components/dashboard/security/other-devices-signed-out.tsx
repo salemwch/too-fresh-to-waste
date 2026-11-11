@@ -30,16 +30,25 @@ export function SignedOutEverywhere({ onSignInAgain }: { onSignInAgain?: () => v
       <LogOut className='mt-xxs size-4 shrink-0' aria-hidden='true' />
       <div className='space-y-xs'>
         <p>{t('signedOutEverywhere')}</p>
-        {onSignInAgain && (
-          <button
-            type='button'
-            onClick={onSignInAgain}
-            className='min-h-11 font-medium underline underline-offset-2'
-          >
-            {t('signInAgain')}
-          </button>
-        )}
+        {onSignInAgain && <SignInAgainButton onClick={onSignInAgain} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * "Sign in again": the way out when a change needs a fresher sign-in, or when
+ * every session ended. Goes through the usual sign-out.
+ */
+export function SignInAgainButton({ onClick }: { onClick: () => void }) {
+  const t = useTranslations('dashboard.twoStep');
+  return (
+    <button
+      type='button'
+      onClick={onClick}
+      className='min-h-11 font-medium underline underline-offset-2'
+    >
+      {t('signInAgain')}
+    </button>
   );
 }

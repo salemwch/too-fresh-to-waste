@@ -78,6 +78,15 @@ export interface ActiveSessionsResponse {
   sessions?: ActiveSession[];
 }
 
+/**
+ * Signing a device out (`POST /auth/terminate-session/:id`, `POST
+ * /auth/sessions/end-others`): the current password when the account has one,
+ * nothing for an account without (it needs a sign-in under 10 minutes old).
+ */
+export type ReauthenticationPayload = ApiSchemas['ReauthenticationDto'];
+/** `POST /auth/sessions/end-others`: how many other devices were signed out. */
+export type OtherSessionsEnded = ApiSchemas['OtherSessionsEndedResponseDto'];
+
 /** `GET /auth/mfa/status` (and `POST /auth/mfa/disable`): `{ isEnabled, backupCodesRemaining }`. */
 export type MfaStatus = ApiSchemas['MfaStatusResponseDto'];
 /** `POST /auth/mfa/setup`: the current password when the account has one. */

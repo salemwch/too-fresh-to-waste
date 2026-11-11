@@ -36,6 +36,7 @@ jest.mock('@/hooks/use-settings', () => ({
   useTerminateSession: () => idleMutation,
   useLogoutAll: () => idleMutation,
   useDeleteAccount: () => idleMutation,
+  useSignOutPending: () => false,
 }));
 
 const withMessages = (page: React.ReactNode) =>

@@ -5,6 +5,8 @@ import type {
   UpdateProfilePayload,
   ChangePasswordPayload,
   ActiveSessionsResponse,
+  ReauthenticationPayload,
+  OtherSessionsEnded,
   MfaStatus,
   MfaSetupPayload,
   MfaSetup,
@@ -40,18 +42,28 @@ export const settingsService = {
     return apiClient.get<BackendEnvelope<ActiveSessionsResponse>>('/auth/sessions');
   },
 
-  terminateSession(sessionId: string) {
-    return apiClient.post<BackendEnvelope<{ message: string }>>(
-      `/auth/terminate-session/${sessionId}`,
+  terminateSession(sessionId: string, payload: ReauthenticationPayload) {
+    return apiClient.post<BackendEnvelope<{ success: boolean }>>(
+      `/auth/terminate-session/${encodeURIComponent(sessionId)}`,
+      payload,
     );
   },
 
-  logoutAll() {
-    return apiClient.post<BackendEnvelope<{ message: string }>>('/auth/logout-all');
+  endOtherSessions(payload: ReauthenticationPayload) {
+    return apiClient.post<BackendEnvelope<OtherSessionsEnded>>(
+      '/auth/sessions/end-others',
+      payload,
+    );
   },
 
-  deleteAccount() {
-    return apiClient.delete<BackendEnvelope<{ message: string }>>('/auth/me');
+  /** Signs every device out, this one too: re-authenticated like the two above. */
+  logoutAll(payload: ReauthenticationPayload) {
+    return apiClient.post<BackendEnvelope<{ message: string }>>('/auth/logout-all', payload);
+  },
+
+  /** Closes the account, re-authenticated like signing devices out (the body of a DELETE). */
+  deleteAccount(payload: ReauthenticationPayload) {
+    return apiClient.delete<BackendEnvelope<{ message: string }>>('/auth/me', { data: payload });
   },
 
   getMfaStatus() {

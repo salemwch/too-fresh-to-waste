@@ -216,6 +216,21 @@ describe('turning it on', () => {
     },
   );
 
+  it('an account stored with no provider reads as local, and may still send no password', async () => {
+    // The server's socialSignInProvider reads a missing provider as local, but
+    // re-authenticates by whether a password exists: empty is not refused here.
+    mockGetProfile.mockResolvedValue(envelope({}));
+    mockStartMfaSetup.mockResolvedValue(SETUP);
+    renderSection();
+    await openForm(tt.turnOn);
+    await waitFor(() => expect(mockGetProfile).toHaveBeenCalled());
+    expect(await screen.findByLabelText(tt.passwordLabel)).toBeInTheDocument();
+    expect(screen.queryByText(tt.passwordOptionalHint)).toBeNull();
+    await submit(tt.continue);
+    expect(screen.queryByText(tt.passwordRequired)).toBeNull();
+    expect(mockStartMfaSetup).toHaveBeenCalledWith({});
+  });
+
   it('a social account with a password sends it', async () => {
     mockGetProfile.mockResolvedValue(envelope({ authProvider: 'google' }));
     mockStartMfaSetup.mockResolvedValue(SETUP);

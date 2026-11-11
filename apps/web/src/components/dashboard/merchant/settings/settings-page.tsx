@@ -1,21 +1,9 @@
 'use client';
 
 import { useState, useRef, type FormEvent } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { motion } from 'framer-motion';
-import {
-  User,
-  Shield,
-  Monitor,
-  Camera,
-  Lock,
-  Trash2,
-  LogOut,
-  CircleAlert,
-  Smartphone,
-  Globe,
-  Laptop,
-} from 'lucide-react';
+import { User, Shield, Monitor, Camera, Lock, LogOut, CircleAlert } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,15 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import {
@@ -39,17 +18,18 @@ import {
   useUpdateProfile,
   useUploadProfileImage,
   useChangePassword,
-  useSessions,
-  useTerminateSession,
-  useLogoutAll,
-  useDeleteAccount,
+  useSignOutPending,
 } from '@/hooks/use-settings';
 import { TwoStepSection } from '@/components/dashboard/security/two-step-section';
+import { SessionsList } from '@/components/dashboard/security/sessions-list';
+import {
+  ReauthSignOutForm,
+  type SignOutTarget,
+} from '@/components/dashboard/security/reauth-sign-out-form';
+import { DeleteAccountDialog } from '@/components/dashboard/merchant/settings/delete-account-dialog';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
-import { SOCIAL_PROVIDER_NAMES, socialProviderOf } from '@/lib/sign-in-provider';
+import { SOCIAL_PROVIDER_NAMES, accountPasswordOf, socialProviderOf } from '@/lib/sign-in-provider';
 import { SocialSignInNotice } from '@/components/dashboard/merchant/social-sign-in-notice';
-import { describeDevice, formatSessionDate } from './session-display';
-import type { ActiveSession, SessionDeviceInfo } from '@/types/settings';
 
 // ─── Skeleton ───────────────────────────────────────────────────────────────
 
@@ -242,22 +222,25 @@ function ProfileTab() {
 
 // ─── Security Tab ───────────────────────────────────────────────────────────
 
+/** "Log out all devices": every session, this one too. */
+const ALL_DEVICES: SignOutTarget = Object.freeze({ kind: 'all' });
+
 function SecurityTab() {
   const t = useTranslations('dashboard.settings');
   const { data: profile, isLoading: profileLoading } = useProfile();
   const changePassword = useChangePassword();
-  const logoutAll = useLogoutAll();
-  const deleteAccount = useDeleteAccount();
+  const signOutPending = useSignOutPending();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [deleteConfirmText, setDeleteConfirmText] = useState('');
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  /** "Log out all devices" asks who it is first, inline (as the Sessions tab does). */
+  const [confirmingAll, setConfirmingAll] = useState(false);
 
   if (profileLoading) return <SettingsSkeleton />;
 
   const socialProvider = socialProviderOf(profile?.authProvider);
+  const account = accountPasswordOf(profile);
 
   function handleChangePassword(e: FormEvent) {
     e.preventDefault();
@@ -281,22 +264,6 @@ function SecurityTab() {
         onError: () => toast.error(t('security.passwordError')),
       },
     );
-  }
-
-  function handleLogoutAll() {
-    logoutAll.mutate(undefined, {
-      onSuccess: () => {
-        toast.success(t('security.logoutAllConfirm'));
-      },
-    });
-  }
-
-  function handleDeleteAccount() {
-    deleteAccount.mutate(undefined, {
-      onSuccess: () => {
-        window.location.href = '/';
-      },
-    });
   }
 
   return (
@@ -372,22 +339,31 @@ function SecurityTab() {
       <div className='rounded-2xl border border-destructive/20 bg-destructive/5 p-[24px]'>
         <h3 className='font-semibold text-destructive mb-lg'>{t('security.dangerZone')}</h3>
         <div className='space-y-lg'>
-          {/* Logout all */}
-          <div className='flex items-center justify-between'>
-            <div>
-              <p className='text-sm font-medium'>{t('security.logoutAll')}</p>
-              <p className='text-xs text-muted-foreground'>{t('security.logoutAllConfirm')}</p>
+          {/* Log out all devices: asks who it is first, inline */}
+          <div className='space-y-md'>
+            <div className='flex items-center justify-between'>
+              <div>
+                <p className='text-sm font-medium'>{t('security.logoutAll')}</p>
+                <p className='text-xs text-muted-foreground'>{t('security.logoutAllConfirm')}</p>
+              </div>
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => setConfirmingAll(true)}
+                disabled={confirmingAll || signOutPending}
+                className='border-destructive/30 text-destructive hover:bg-destructive/10'
+              >
+                <LogOut className='size-4 me-sm' />
+                {t('security.logoutAll')}
+              </Button>
             </div>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={handleLogoutAll}
-              disabled={logoutAll.isPending}
-              className='border-destructive/30 text-destructive hover:bg-destructive/10'
-            >
-              <LogOut className='size-4 me-sm' />
-              {t('security.logoutAll')}
-            </Button>
+            {confirmingAll && (
+              <ReauthSignOutForm
+                target={ALL_DEVICES}
+                account={account}
+                onClose={() => setConfirmingAll(false)}
+              />
+            )}
           </div>
 
           <Separator />
@@ -398,175 +374,9 @@ function SecurityTab() {
               <p className='text-sm font-medium text-destructive'>{t('security.deleteAccount')}</p>
               <p className='text-xs text-muted-foreground'>{t('security.deleteWarning')}</p>
             </div>
-            <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-              <DialogTrigger asChild>
-                <Button variant='destructive' size='sm'>
-                  <Trash2 className='size-4 me-sm' />
-                  {t('security.deleteAccount')}
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>{t('security.deleteAccount')}</DialogTitle>
-                  <DialogDescription>{t('security.deleteWarning')}</DialogDescription>
-                </DialogHeader>
-                <div className='space-y-sm py-lg'>
-                  <Label>{t('security.deleteConfirm')}</Label>
-                  <Input
-                    value={deleteConfirmText}
-                    onChange={e => setDeleteConfirmText(e.target.value)}
-                    placeholder='DELETE'
-                  />
-                </div>
-                <DialogFooter>
-                  <Button
-                    variant='destructive'
-                    disabled={deleteConfirmText !== 'DELETE' || deleteAccount.isPending}
-                    onClick={handleDeleteAccount}
-                  >
-                    {deleteAccount.isPending ? t('security.deleting') : t('security.deleteAccount')}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <DeleteAccountDialog account={account} />
           </div>
         </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── Sessions Tab ───────────────────────────────────────────────────────────
-
-/**
- * Icon for the device a session came from.
- *
- * Literal JSX tags rather than returning a component and rendering the result
- * through a capitalised local. A dynamic tag is not statically determinable, so
- * the React Compiler could not tell a stable imported icon from a component
- * defined during render.
- */
-function DeviceIcon({
-  device,
-  className,
-}: {
-  device: SessionDeviceInfo | undefined;
-  className?: string;
-}) {
-  const haystack = describeDevice(device)?.toLowerCase();
-  if (!haystack) return <Monitor className={className} />;
-  if (
-    haystack.includes('mobile') ||
-    haystack.includes('android') ||
-    haystack.includes('iphone') ||
-    haystack.includes('ios')
-  )
-    return <Smartphone className={className} />;
-  if (
-    haystack.includes('chrome') ||
-    haystack.includes('firefox') ||
-    haystack.includes('safari') ||
-    haystack.includes('edge')
-  )
-    return <Globe className={className} />;
-  return <Laptop className={className} />;
-}
-
-function SessionCard({ session }: { session: ActiveSession }) {
-  const t = useTranslations('dashboard.settings.sessions');
-  const locale = useLocale();
-  const terminateSession = useTerminateSession();
-  const deviceLabel = describeDevice(session.deviceInfo);
-  const ipAddress = session.deviceInfo?.ipAddress;
-  // Falls back to when the session started: a session with no recorded activity
-  // is still worth dating, and showing nothing looks like a rendering fault.
-  const lastActiveDate =
-    formatSessionDate(locale, session.lastActivityAt) ??
-    formatSessionDate(locale, session.createdAt);
-
-  return (
-    <div className='flex items-center justify-between rounded-xl border border-border p-lg'>
-      <div className='flex items-center gap-md'>
-        <div className='size-10 rounded-lg bg-primary-500/[0.08] flex items-center justify-center'>
-          <DeviceIcon device={session.deviceInfo} className='size-5 text-primary-500' />
-        </div>
-        <div>
-          <div className='flex items-center gap-sm'>
-            <p className='text-sm font-medium'>{deviceLabel ?? t('unknownDevice')}</p>
-            {session.isCurrentSession && (
-              <Badge
-                variant='default'
-                className='text-xs bg-emerald-500/10 text-emerald-600 border-emerald-200'
-              >
-                {t('currentSession')}
-              </Badge>
-            )}
-          </div>
-          <p className='text-xs text-muted-foreground'>
-            {ipAddress && <span>{ipAddress} · </span>}
-            {lastActiveDate ? t('lastActive', { date: lastActiveDate }) : t('lastActiveUnknown')}
-          </p>
-        </div>
-      </div>
-      {!session.isCurrentSession && (
-        <Button
-          variant='outline'
-          size='sm'
-          onClick={() =>
-            terminateSession.mutate(session.sessionId, {
-              onSuccess: () => toast.success(t('terminateSuccess')),
-            })
-          }
-          disabled={terminateSession.isPending}
-          className='text-destructive border-destructive/30 hover:bg-destructive/10'
-        >
-          {t('terminate')}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function SessionsTab() {
-  const t = useTranslations('dashboard.settings.sessions');
-  const { data: sessions, isLoading, isError, refetch } = useSessions();
-
-  if (isLoading) {
-    return (
-      <div className='glass rounded-2xl p-[24px] shadow-soft space-y-md'>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className='h-16 w-full rounded-xl' />
-        ))}
-      </div>
-    );
-  }
-
-  if (isError) {
-    return <ErrorState message={t('error')} onRetry={() => void refetch()} />;
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
-      <div className='glass rounded-2xl p-[24px] shadow-soft'>
-        <h2 className='font-display text-xl text-primary-500 font-semibold'>{t('title')}</h2>
-        <p className='text-sm text-muted-foreground mt-xs mb-2xl'>{t('subtitle')}</p>
-
-        {!sessions || sessions.length === 0 ? (
-          <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
-            <Monitor className='size-12 text-muted-foreground' />
-            <p className='text-sm text-muted-foreground'>{t('noSessions')}</p>
-          </div>
-        ) : (
-          <div className='space-y-md'>
-            {sessions.map(session => (
-              <SessionCard key={session.sessionId} session={session} />
-            ))}
-          </div>
-        )}
       </div>
     </motion.div>
   );
@@ -615,7 +425,7 @@ export function SettingsPage() {
           <SecurityTab />
         </TabsContent>
         <TabsContent value='sessions'>
-          <SessionsTab />
+          <SessionsList />
         </TabsContent>
       </Tabs>
     </div>

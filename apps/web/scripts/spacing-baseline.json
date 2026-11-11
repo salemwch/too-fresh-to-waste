@@ -4607,6 +4607,17 @@
       "end:96": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/settings/delete-account-dialog.tsx": {
+    "A": {
+      "me:8": 1,
+      "space-y:16": 1,
+      "py:24": 1,
+      "space-y:8": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
   "apps/web/src/components/dashboard/merchant/settings/settings-page.tsx": {
     "A": {
       "space-y:40": 3,
@@ -4614,29 +4625,26 @@
       "gap:24": 3,
       "pt:24": 1,
       "mt:24": 1,
-      "py:96": 2,
-      "gap:16": 4,
-      "mt:4": 4,
+      "py:96": 1,
+      "gap:16": 2,
+      "mt:4": 3,
       "mt:40": 1,
       "my:40": 1,
-      "space-y:8": 8,
+      "space-y:8": 7,
       "mb:4": 1,
-      "mb:40": 3,
+      "mb:40": 2,
       "mb:24": 1,
-      "me:8": 2,
-      "py:24": 1,
-      "p:24": 1,
-      "gap:8": 4,
-      "space-y:16": 2
+      "space-y:16": 1,
+      "me:8": 1,
+      "gap:8": 3
     },
     "B": {
-      "size:48": 2,
+      "size:48": 1,
       "size:64": 2,
       "size:28": 1,
       "size:14": 1,
-      "size:20": 2,
-      "size:16": 5,
-      "size:40": 1
+      "size:20": 1,
+      "size:16": 4
     },
     "C": {
       "h:24": 1,
@@ -4644,8 +4652,7 @@
       "h:16": 1,
       "w:256": 1,
       "h:40": 5,
-      "w:128": 1,
-      "h:64": 1
+      "w:128": 1
     },
     "D": {
       "bottom:4": 1,
@@ -5054,6 +5061,19 @@
       "h:44": 3
     }
   },
+  "apps/web/src/components/dashboard/security/current-password-field.tsx": {
+    "A": {
+      "space-y:4": 1,
+      "gap:4": 1,
+      "mt:2": 1
+    },
+    "B": {
+      "size:16": 1
+    },
+    "C": {
+      "h:44": 1
+    }
+  },
   "apps/web/src/components/dashboard/security/other-devices-signed-out.tsx": {
     "A": {
       "gap:4": 2,
@@ -5067,6 +5087,56 @@
       "min-h:44": 1
     }
   },
+  "apps/web/src/components/dashboard/security/reauth-sign-out-form.tsx": {
+    "A": {
+      "space-y:16": 1,
+      "p:24": 1,
+      "gap:8": 1,
+      "me:8": 1
+    },
+    "B": {
+      "size:16": 1
+    },
+    "C": {
+      "h:44": 2
+    }
+  },
+  "apps/web/src/components/dashboard/security/reauth-step.tsx": {
+    "A": {
+      "gap:8": 1,
+      "px:16": 1,
+      "py:8": 1,
+      "mt:2": 1,
+      "space-y:4": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
+  "apps/web/src/components/dashboard/security/sessions-list.tsx": {
+    "A": {
+      "space-y:16": 4,
+      "p:24": 1,
+      "gap:16": 3,
+      "gap:8": 1,
+      "py:96": 2,
+      "mt:4": 1,
+      "mb:40": 1,
+      "mb:24": 2,
+      "gap:4": 1,
+      "mt:2": 1,
+      "me:8": 1
+    },
+    "B": {
+      "size:40": 1,
+      "size:20": 1,
+      "size:48": 2,
+      "size:16": 2
+    },
+    "C": {
+      "h:64": 1
+    }
+  },
   "apps/web/src/components/dashboard/security/two-step-panel.tsx": {
     "A": {
       "gap:4": 1,
@@ -5074,7 +5144,7 @@
       "gap:8": 3,
       "px:16": 1,
       "py:8": 1,
-      "space-y:4": 4,
+      "space-y:4": 3,
       "me:8": 2,
       "space-y:16": 3,
       "px:8": 1,
@@ -5086,7 +5156,7 @@
     },
     "C": {
       "h:44": 4,
-      "min-h:44": 2
+      "min-h:44": 1
     }
   },
   "apps/web/src/components/dashboard/security/two-step-section.tsx": {

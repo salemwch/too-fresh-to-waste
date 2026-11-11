@@ -860,11 +860,13 @@
         "dangerZone": "Danger Zone",
         "deleteAccount": "Delete Account",
         "deleteWarning": "Your account is closed straight away and you are signed out everywhere. After 30 days your personal details are erased for good. Your order and payment records are kept, no longer linked to your name, as the law requires.",
-        "deleteConfirm": "Type DELETE to confirm",
+        "deleteConfirm": "Type {word} to confirm",
+        "deleteConfirmWord": "DELETE",
         "deleting": "Deleting...",
         "logoutAll": "Log Out All Devices",
         "logoutAllConfirm": "This will terminate all active sessions",
-        "passwordRequirements": "Password must be at least {min} characters and include uppercase, lowercase, number and special character (@$!%*?&.)"
+        "passwordRequirements": "Password must be at least {min} characters and include uppercase, lowercase, number and special character (@$!%*?&.)",
+        "deleteRecentSignInRequired": "For your safety, sign in again, then delete your account within 10 minutes."
       },
       "sessions": {
         "title": "Active Sessions",
@@ -876,7 +878,17 @@
         "noSessions": "No other active sessions",
         "error": "Failed to load sessions",
         "unknownDevice": "Unknown device",
-        "lastActiveUnknown": "Activity date unavailable"
+        "lastActiveUnknown": "Activity date unavailable",
+        "endOthers": "Sign out all other devices",
+        "confirmOne": "To sign out {device}, confirm it is you.",
+        "confirmOthers": "To sign out every other device, confirm it is you.",
+        "confirmAll": "To sign out every device, this one too, confirm it is you.",
+        "signOut": "Sign out",
+        "endOthersSuccess": "{count, plural, =0 {No other device was signed in.} one {# other device was signed out.} other {# other devices were signed out.}}",
+        "errors": {
+          "recentSignInRequired": "For your safety, sign in again, then sign the device out within 10 minutes.",
+          "sessionGone": "That device was already signed out."
+        }
       }
     },
     "logout": "Log Out",
@@ -2573,7 +2585,8 @@
         "notEnabled": "Two-step verification is already off.",
         "setupExpired": "This setup expired after 10 minutes. Start again to get a new code.",
         "codeInvalid": "That code is not right. Check your app and try again.",
-        "locked": "Too many wrong codes. Wait 15 minutes, then try again."
+        "locked": "Too many wrong codes. Wait 15 minutes, then try again.",
+        "reauthLocked": "Too many wrong passwords. Wait 15 minutes, then try again."
       },
       "codes": {
         "title": "Your backup codes",
@@ -2584,6 +2597,13 @@
         "copyFailed": "Could not copy. Download them instead.",
         "saved": "I saved them",
         "fileHeading": "Too Fresh To Waste - two-step verification backup codes. Each works once."
+      }
+    },
+    "reauth": {
+      "passwordNeeded": "This account also has a password. Enter it to continue.",
+      "errors": {
+        "tooManyAttempts": "Too many attempts. Wait a few minutes, then try again.",
+        "generic": "Something went wrong. Please try again."
       }
     }
   },

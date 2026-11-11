@@ -26,6 +26,7 @@ import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kp
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { TwoStepSection } from '@/components/dashboard/security/two-step-section';
+import { SessionsList } from '@/components/dashboard/security/sessions-list';
 import type { LockedAccount } from '@/types/admin';
 import {
   useSecurityStats,
@@ -360,12 +361,13 @@ export default function SecurityPage() {
         />
       </div>
 
-      {/* The admin's own account: two-step verification */}
+      {/* The admin's own account: two-step verification and signed-in devices */}
       <div className='space-y-md'>
         <h2 className='text-lg font-semibold'>{t('yourAccount')}</h2>
         <div className='max-w-md'>
           <TwoStepSection />
         </div>
+        <SessionsList titleAs='h3' />
       </div>
 
       {/* LockOpen Dialog */}

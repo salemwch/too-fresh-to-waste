@@ -17,6 +17,7 @@ export const MFA_ERROR_COPY = {
   MFA_SETUP_NOT_FOUND: 'errors.setupExpired',
   VERIFICATION_CODE_INVALID: 'errors.codeInvalid',
   MFA_TEMPORARILY_LOCKED: 'errors.locked',
+  REAUTH_TEMPORARILY_LOCKED: 'errors.reauthLocked',
 } as const satisfies Record<MfaSettingsErrorCode, string>;
 
 /** The settings code a failed request carries, or `null` (no answer, a 5xx, another code). */

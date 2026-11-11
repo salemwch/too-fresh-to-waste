@@ -19,10 +19,12 @@ import {
   useRegenerateBackupCodes,
   useStartMfaSetup,
 } from '@/hooks/use-settings';
-import { socialProviderOf } from '@/lib/sign-in-provider';
+import { accountPasswordOf } from '@/lib/sign-in-provider';
 import type { MfaSetup, OtherSessionsOutcome } from '@/types/settings';
 
 import { BackupCodesPanel } from './backup-codes-panel';
+import { CurrentPasswordField } from './current-password-field';
+import { SignInAgainButton } from './other-devices-signed-out';
 import { MFA_ERROR_COPY, mfaSettingsErrorOf } from './two-step-errors';
 
 /** The panels the section's own buttons open; the others follow from these. */
@@ -108,9 +110,12 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
   const [formError, setFormError] = useState<FormError | null>(null);
   const [keyCopied, setKeyCopied] = useState(false);
 
-  // A profile that cannot be read is treated as social: the field is then optional.
-  const hasPasswordForSure =
-    profile.data !== undefined && socialProviderOf(profile.data.authProvider) === null;
+  // Two-step always shows the field: optional, with the hint, for a social
+  // account or an unread profile. Only a certain password blocks an empty
+  // try; an account stored with no provider (local to the server) may have none.
+  const account = accountPasswordOf(profile.data);
+  const hasPasswordForSure = account === 'password';
+  const passwordExpected = account === 'password' || account === 'reads-local';
   const busy =
     startSetup.isPending || confirmSetup.isPending || disable.isPending || regenerate.isPending;
 
@@ -245,15 +250,7 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
       <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
       <div className='space-y-xs'>
         <p>{formError.code ? t(MFA_ERROR_COPY[formError.code]) : t('errors.generic')}</p>
-        {formError.code === 'RECENT_SIGN_IN_REQUIRED' && (
-          <button
-            type='button'
-            onClick={logout}
-            className='min-h-11 font-medium underline underline-offset-2'
-          >
-            {t('signInAgain')}
-          </button>
-        )}
+        {formError.code === 'RECENT_SIGN_IN_REQUIRED' && <SignInAgainButton onClick={logout} />}
         {formError.code === 'MFA_SETUP_NOT_FOUND' && (
           <button
             type='button'
@@ -313,27 +310,16 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
     case 'start':
       return (
         <form onSubmit={handleStart} className='space-y-md' noValidate>
-          <div className='space-y-xs'>
-            <Label htmlFor={PASSWORD_ID}>
-              {hasPasswordForSure ? t('passwordLabel') : t('passwordOptionalLabel')}
-            </Label>
-            {!hasPasswordForSure && (
-              <p className='text-sm text-muted-foreground'>{t('passwordOptionalHint')}</p>
-            )}
-            <Input
-              id={PASSWORD_ID}
-              type='password'
-              value={password}
-              onChange={event => {
-                setPassword(event.target.value);
-                setFieldError('');
-              }}
-              autoComplete='current-password'
-              className={INPUT_CLASS}
-              {...invalidProps}
-            />
-            {fieldErrorLine}
-          </div>
+          <CurrentPasswordField
+            id={PASSWORD_ID}
+            value={password}
+            onChange={value => {
+              setPassword(value);
+              setFieldError('');
+            }}
+            required={passwordExpected}
+            error={fieldError}
+          />
           {formErrorBox}
           {actions(t('continue'), t('working'), startSetup.isPending)}
         </form>

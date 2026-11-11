@@ -860,11 +860,13 @@
         "dangerZone": "Zone dangereuse",
         "deleteAccount": "Supprimer le compte",
         "deleteWarning": "Votre compte est fermé immédiatement et vous êtes déconnecté partout. Au bout de 30 jours, vos données personnelles sont effacées définitivement. Vos commandes et paiements sont conservés, sans lien avec votre nom, comme la loi l’exige.",
-        "deleteConfirm": "Tapez SUPPRIMER pour confirmer",
+        "deleteConfirm": "Tapez {word} pour confirmer",
+        "deleteConfirmWord": "SUPPRIMER",
         "deleting": "Suppression...",
         "logoutAll": "Déconnecter tous les appareils",
         "logoutAllConfirm": "Cela terminera toutes les sessions actives",
-        "passwordRequirements": "Le mot de passe doit contenir au moins {min} caractères avec majuscule, minuscule, chiffre et caractère spécial (@$!%*?&.)"
+        "passwordRequirements": "Le mot de passe doit contenir au moins {min} caractères avec majuscule, minuscule, chiffre et caractère spécial (@$!%*?&.)",
+        "deleteRecentSignInRequired": "Par sécurité, reconnectez-vous, puis supprimez votre compte dans les 10 minutes."
       },
       "sessions": {
         "title": "Sessions actives",
@@ -876,7 +878,17 @@
         "noSessions": "Aucune autre session active",
         "error": "Échec du chargement des sessions",
         "unknownDevice": "Appareil inconnu",
-        "lastActiveUnknown": "Date d'activité indisponible"
+        "lastActiveUnknown": "Date d'activité indisponible",
+        "endOthers": "Déconnecter tous les autres appareils",
+        "confirmOne": "Pour déconnecter {device}, confirmez que c'est bien vous.",
+        "confirmOthers": "Pour déconnecter tous les autres appareils, confirmez que c'est bien vous.",
+        "confirmAll": "Pour déconnecter tous les appareils, celui-ci compris, confirmez que c'est bien vous.",
+        "signOut": "Déconnecter",
+        "endOthersSuccess": "{count, plural, =0 {Aucun autre appareil n'était connecté.} one {# autre appareil a été déconnecté.} other {# autres appareils ont été déconnectés.}}",
+        "errors": {
+          "recentSignInRequired": "Par sécurité, reconnectez-vous, puis déconnectez l'appareil dans les 10 minutes.",
+          "sessionGone": "Cet appareil était déjà déconnecté."
+        }
       }
     },
     "logout": "Se déconnecter",
@@ -2573,7 +2585,8 @@
         "notEnabled": "La validation en deux étapes est déjà désactivée.",
         "setupExpired": "Cette configuration a expiré au bout de 10 minutes. Recommencez pour obtenir un nouveau code.",
         "codeInvalid": "Ce code n’est pas le bon. Vérifiez votre application et réessayez.",
-        "locked": "Trop de codes erronés. Attendez 15 minutes, puis réessayez."
+        "locked": "Trop de codes erronés. Attendez 15 minutes, puis réessayez.",
+        "reauthLocked": "Trop de mots de passe erronés. Attendez 15 minutes, puis réessayez."
       },
       "codes": {
         "title": "Vos codes de secours",
@@ -2584,6 +2597,13 @@
         "copyFailed": "Copie impossible. Téléchargez-les plutôt.",
         "saved": "Je les ai enregistrés",
         "fileHeading": "Too Fresh To Waste - codes de secours de la validation en deux étapes. Chacun ne sert qu’une fois."
+      }
+    },
+    "reauth": {
+      "passwordNeeded": "Ce compte a aussi un mot de passe. Saisissez-le pour continuer.",
+      "errors": {
+        "tooManyAttempts": "Trop de tentatives. Attendez quelques minutes, puis réessayez.",
+        "generic": "Une erreur est survenue. Veuillez réessayer."
       }
     }
   },

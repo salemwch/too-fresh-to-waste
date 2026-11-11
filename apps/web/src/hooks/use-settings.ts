@@ -1,7 +1,13 @@
 'use client';
 
-import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { apiErrorCode } from '@foodwaste/shared';
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { SESSION_GONE_ERROR_CODE, apiErrorCode } from '@foodwaste/shared';
 import { settingsService } from '@/services/settings.service';
 import type {
   UserProfile,
@@ -13,6 +19,7 @@ import type {
   MfaConfirmSetupPayload,
   MfaCodePayload,
   OtherSessionsOutcome,
+  ReauthenticationPayload,
 } from '@/types/settings';
 
 const settingsKeys = {
@@ -20,6 +27,8 @@ const settingsKeys = {
   profile: () => [...settingsKeys.all, 'profile'] as const,
   sessions: () => [...settingsKeys.all, 'sessions'] as const,
   mfaStatus: () => [...settingsKeys.all, 'mfa-status'] as const,
+  /** Every sign-out of devices (one, the others, all): one at a time across the page. */
+  signOut: () => [...settingsKeys.all, 'sign-out'] as const,
 };
 
 export function useProfile() {
@@ -72,29 +81,66 @@ export function useSessions() {
   });
 }
 
+/**
+ * Signing devices out. Another device needs the current password (or a recent
+ * sign-in), so the variables can hold it: `gcTime: 0` drops each finished
+ * mutation, password included, from the mutation cache at once. The list is
+ * read again after an answer and after "already gone" (403 SESSION_NOT_FOUND);
+ * a refused password changes nothing, so nothing is read.
+ */
+function refreshSessionsAfter(queryClient: QueryClient, error?: unknown) {
+  if (error === undefined || apiErrorCode(error) === SESSION_GONE_ERROR_CODE) {
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.sessions() });
+  }
+}
+
 export function useTerminateSession() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (sessionId: string) => settingsService.terminateSession(sessionId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: settingsKeys.sessions() });
-    },
+    mutationFn: ({ sessionId, ...payload }: ReauthenticationPayload & { sessionId: string }) =>
+      settingsService.terminateSession(sessionId, payload),
+    mutationKey: settingsKeys.signOut(),
+    gcTime: 0,
+    onSuccess: () => refreshSessionsAfter(queryClient),
+    onError: error => refreshSessionsAfter(queryClient, error),
   });
 }
 
-export function useLogoutAll() {
+export function useEndOtherSessions() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => settingsService.logoutAll(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: settingsKeys.sessions() });
+    mutationFn: async (payload: ReauthenticationPayload) => {
+      const response = await settingsService.endOtherSessions(payload);
+      return response.data.data;
     },
+    mutationKey: settingsKeys.signOut(),
+    gcTime: 0,
+    onSuccess: () => refreshSessionsAfter(queryClient),
   });
 }
 
+/**
+ * Signs every device out, this one too: the page then signs out locally, so
+ * nothing is read again. Holds the password like the two above (`gcTime: 0`).
+ */
+export function useLogoutAll() {
+  return useMutation({
+    mutationFn: (payload: ReauthenticationPayload) => settingsService.logoutAll(payload),
+    mutationKey: settingsKeys.signOut(),
+    gcTime: 0,
+  });
+}
+
+/** Whether a sign-out of devices is on its way: the other sign-out buttons wait for it. */
+export function useSignOutPending(): boolean {
+  return useIsMutating({ mutationKey: settingsKeys.signOut() }) > 0;
+}
+
+/** Closes the account after re-authentication; the password is dropped with the mutation. */
 export function useDeleteAccount() {
   return useMutation({
-    mutationFn: () => settingsService.deleteAccount(),
+    mutationFn: (payload: ReauthenticationPayload) => settingsService.deleteAccount(payload),
+    gcTime: 0,
   });
 }
 

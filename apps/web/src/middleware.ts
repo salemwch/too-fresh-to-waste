@@ -60,6 +60,9 @@ const REFRESH_TOKEN_COOKIE =
  */
 const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
 
+/** The reader's language on a link to a path with no locale. Must match the backend's `websiteLink`. */
+const LANG_QUERY_PARAM = 'lang';
+
 // Routes that require authentication (checked here via JWT verification) come
 // from lib/session-hint.ts, which the AuthProvider reads too.
 
@@ -215,8 +218,23 @@ export default async function middleware(request: NextRequest) {
     locale => pathname.startsWith(`/${locale}/`) || pathname === `/${locale}`,
   );
 
-  // If no locale in pathname, check cookie for user preference
   if (!pathnameHasLocale) {
+    // A link written for one reader (an email) names their language in `lang`:
+    // the paths the app opens itself (/verify-email, /reset-password, /login)
+    // must stay at the root, so the language cannot be in the path. It goes
+    // there now, ahead of the cookie, and `lang` is dropped; the rest of the
+    // query is kept. Repeated, the first valid value wins and every `lang` is
+    // dropped; with no valid one, nothing changes. The backend writes these
+    // links with `websiteLink` (common/utils/website-link.ts).
+    const linkLocale = request.nextUrl.searchParams.getAll(LANG_QUERY_PARAM).find(isValidLocale);
+    if (linkLocale !== undefined) {
+      const newUrl = request.nextUrl.clone();
+      newUrl.pathname = `/${linkLocale}${pathname}`;
+      newUrl.searchParams.delete(LANG_QUERY_PARAM);
+      return NextResponse.redirect(newUrl);
+    }
+
+    // Otherwise the cookie holds the user's preference.
     const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
 
     // If cookie exists and is valid, redirect to that locale (preserving query params)
