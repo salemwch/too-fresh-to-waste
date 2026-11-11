@@ -26,8 +26,15 @@
  *     five wrong codes) shows that in place of the field, until support unlocks
  *     it: the server's flag decides, so it holds across a remount.
  *   - Before pickup: "Unassign" → returns the order to the pool.
- *     After pickup: "Report a problem" → ReportProblemSheet. A collected order
- *     cannot go back to the pool: the merchant has been paid from the float.
+ *     After pickup: "Can't complete delivery" → ReportProblemSheet, which fails
+ *     (cancels) the order, with the GPS point when the phone can give one. A
+ *     collected order cannot go back to the pool: the merchant has been paid
+ *     from the float.
+ *   - In both stages: "Report a problem" → DriverReportSheet. The order keeps
+ *     its status; the team sees the report and where the driver was.
+ *   - Before pickup the store's name, and "You'll pay the store about x TND"
+ *     from the backend's estimate (`payMerchantEstimate`). After pickup the
+ *     money card shows the frozen figures instead.
  *
  * Money model: .claude/work/commission-settlement-model.md ("Driver cash").
  */
@@ -53,11 +60,12 @@ import { shouldStackAtFontScale } from '@/design-system/utils/largeFontScale';
 import { CommonActions } from '@react-navigation/native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 
-import { Icon, Text } from '@/design-system/components/atoms';
+import { Button, Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useIsKeyboardShown } from '@/hooks/useIsKeyboardShown';
 import { textAlignEnd } from '@/utils/rtl';
+import { showSuccessToast } from '@/utils/toast';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import type {
@@ -70,6 +78,8 @@ import { isCompleteHandoverCode } from '@/utils/handoverCode';
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
 import { DeliveryCodeField } from '../components/DeliveryCodeField';
 import { DeliveryMoneyCard } from '../components/DeliveryMoneyCard';
+import { DriverReportSheet } from '../components/DriverReportSheet';
+import { PayStoreEstimate } from '../components/PayStoreEstimate';
 import { ReportProblemSheet } from '../components/ReportProblemSheet';
 import {
   useActiveOrder,
@@ -80,6 +90,7 @@ import {
 } from '../hooks/useDriverOrders';
 import { deliveryErrorKey, isWrongDeliveryCode } from '../utils/deliveryCodeErrors';
 import type { DeliveryFailureReason, DeliveryRecovery } from '../utils/deliveryCash';
+import { getDriverStoreName, getPayStoreEstimate } from '../utils/storeInfo';
 
 // ---------------------------------------------------------------------------
 // Design tokens
@@ -106,6 +117,11 @@ interface Props {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** The stages a driver holds an order in; a report can be filed in either. */
+function canReportIn(status: string | undefined): boolean {
+  return status === 'driver_assigned' || status === 'out_for_delivery';
+}
 
 function extractLatLng(
   coords:
@@ -229,6 +245,7 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   const { mutate: failDelivery, isPending: isReporting } = useFailDelivery();
 
   const [problemSheetOpen, setProblemSheetOpen] = useState(false);
+  const [reportSheetOpen, setReportSheetOpen] = useState(false);
   // The customer's code, typed at the door, and the last refusal's copy key.
   const [deliveryCode, setDeliveryCode] = useState('');
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
@@ -373,6 +390,15 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
     [failDelivery, orderId, resetToList, t],
   );
 
+  const openReportSheet = useCallback(() => setReportSheetOpen(true), []);
+  const closeReportSheet = useCallback(() => setReportSheetOpen(false), []);
+
+  // The order goes on: close the sheet and say it was received, nothing else.
+  const handleReportSent = useCallback(() => {
+    setReportSheetOpen(false);
+    showSuccessToast(t('driver.reportSentTitle'), t('driver.reportSentBody'));
+  }, [t]);
+
   const handleUnassign = useCallback(() => {
     // Before pickup only: nothing has been paid and the food is still at the store.
     Alert.alert(t('driver.unassignTitle'), t('driver.unassignBody'), [
@@ -454,6 +480,10 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
 
   const pickupCity = order?.establishmentAddress?.city;
   const pickupStreet = order?.establishmentAddress?.street;
+  // Before pickup only: after it the money card holds the final figures.
+  const storeName = hasCollected ? null : getDriverStoreName(order);
+  const payStoreEstimate = hasCollected ? null : getPayStoreEstimate(order);
+  const canReport = canReportIn(order.status);
   const earnings =
     order?.driverEarnings != null
       ? `${order.driverEarnings.toFixed(3)} ${t('common.currency')}`
@@ -585,8 +615,9 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
           ) : null}
 
           {/* ── Pickup location ── */}
-          {(pickupCity ?? pickupStreet) ? (
+          {(storeName ?? pickupCity ?? pickupStreet) ? (
             <SectionCard title={t('driver.pickupLocation')}>
+              {storeName ? <InfoRow label={t('driver.establishment')} value={storeName} /> : null}
               {pickupCity ? <InfoRow label={t('driver.city')} value={pickupCity} /> : null}
               {pickupStreet ? <InfoRow label={t('driver.street')} value={pickupStreet} /> : null}
               {order?.collectionStartTime ? (
@@ -595,6 +626,7 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
                   <InfoRow label={t('driver.window')} value={`${startTime} → ${endTime}`} />
                 </>
               ) : null}
+              {payStoreEstimate !== null ? <PayStoreEstimate amount={payStoreEstimate} /> : null}
             </SectionCard>
           ) : null}
 
@@ -631,6 +663,22 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
                 </Text>
               </View>
             </View>
+          ) : null}
+
+          {/* ── Report a problem: the order goes on ── */}
+          {canReport ? (
+            <Button
+              variant='outline'
+              size='lg'
+              fullWidth
+              onPress={openReportSheet}
+              disabled={isBusy}
+              accessibilityLabel={t('driver.reportProblem')}
+              accessibilityHint={t('driver.a11yReportIssueHint')}
+              testID='driver-report-action'
+            >
+              {t('driver.reportProblem')}
+            </Button>
           ) : null}
 
           {/* Spacer for the sticky footer: its measured height once laid out */}
@@ -710,12 +758,13 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
               disabled={isBusy}
               activeOpacity={0.85}
               accessibilityRole='button'
-              accessibilityLabel={t('driver.reportProblem')}
+              accessibilityLabel={t('driver.cantCompleteDelivery')}
               accessibilityHint={t('driver.a11yReportProblemHint')}
               accessibilityState={{ disabled: isBusy }}
+              testID='driver-fail-action'
             >
               <Text variant='button' style={styles.unassignText}>
-                {t('driver.reportProblem')}
+                {t('driver.cantCompleteDelivery')}
               </Text>
             </TouchableOpacity>
           ) : (
@@ -745,6 +794,13 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
           isSubmitting={isReporting}
           onClose={closeProblemSheet}
           onSubmit={handleReportProblem}
+        />
+
+        <DriverReportSheet
+          visible={reportSheetOpen}
+          orderId={orderId}
+          onClose={closeReportSheet}
+          onSent={handleReportSent}
         />
       </View>
     </KeyboardAvoidingView>

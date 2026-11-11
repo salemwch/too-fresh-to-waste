@@ -38,8 +38,10 @@ import {
   useSetOnlineStatus,
 } from '../hooks/useDriverOrders';
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
+import { PayStoreEstimate, payStoreEstimateText } from '../components/PayStoreEstimate';
 import { useLocationHeartbeat } from '../hooks/useLocationHeartbeat';
 import type { DriverAvailableOrder } from '../services/driver.service';
+import { getDriverStoreName, getPayStoreEstimate } from '../utils/storeInfo';
 
 import { useTheme } from '@/design-system/providers';
 
@@ -121,9 +123,31 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
   const { t } = useTranslation();
   const city = item.establishmentAddress?.city ?? t('driver.unknownLocation');
   const street = item.establishmentAddress?.street;
+  const storeName = getDriverStoreName(item);
+  const payStoreEstimate = getPayStoreEstimate(item);
   const start = formatTime(item.collectionStartTime);
   const end = formatTime(item.collectionEndTime);
   const earnings = item.driverEarnings != null ? item.driverEarnings.toFixed(3) : null;
+  // The card speaks as one button: the store and the estimate join its label.
+  const cardLabel = t('driver.a11yOrderCard', {
+    city,
+    start,
+    end,
+    earningsSuffix:
+      earnings != null
+        ? t('driver.a11yOrderCardEarnings', {
+            amount: earnings,
+            currency: t('common.currency'),
+          })
+        : '',
+  });
+  const a11yLabel = [
+    storeName,
+    cardLabel,
+    payStoreEstimate !== null ? payStoreEstimateText(t, payStoreEstimate) : null,
+  ]
+    .filter(Boolean)
+    .join('. ');
 
   return (
     <TouchableOpacity
@@ -131,18 +155,7 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
       onPress={() => onPress(item)}
       activeOpacity={0.75}
       accessibilityRole='button'
-      accessibilityLabel={t('driver.a11yOrderCard', {
-        city,
-        start,
-        end,
-        earningsSuffix:
-          earnings != null
-            ? t('driver.a11yOrderCardEarnings', {
-                amount: earnings,
-                currency: t('common.currency'),
-              })
-            : '',
-      })}
+      accessibilityLabel={a11yLabel}
       accessibilityHint={t('driver.a11yOrderCardHint')}
     >
       <View style={styles.cardRow}>
@@ -155,6 +168,11 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
           </Text>
         ) : null}
       </View>
+      {storeName ? (
+        <Text variant='body.medium' weight='semibold' style={styles.storeText} numberOfLines={1}>
+          {storeName}
+        </Text>
+      ) : null}
       {street ? (
         <Text variant='body.small' style={styles.streetText} numberOfLines={1}>
           {street}
@@ -177,6 +195,11 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
           <Text variant='price' style={styles.earningsAmount}>
             {earnings} {t('common.currency')}
           </Text>
+        </View>
+      ) : null}
+      {payStoreEstimate !== null ? (
+        <View style={styles.estimateRow}>
+          <PayStoreEstimate amount={payStoreEstimate} />
         </View>
       ) : null}
     </TouchableOpacity>
@@ -1021,7 +1044,9 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     cityText: { color: c.primary, flex: 1 },
     orderNumberText: { color: c.onSurfaceVariant, marginStart: sp.xs },
+    storeText: { color: c.onSurface, marginBottom: sp.xxs },
     streetText: { color: c.onSurfaceVariant, marginBottom: sp.xs },
+    estimateRow: { marginTop: sp.xs },
     divider: { height: 1, backgroundColor: c.outlineVariant, marginVertical: sp.sm },
     windowLabel: { color: c.onSurfaceVariant },
     windowTime: { color: c.onSurface },

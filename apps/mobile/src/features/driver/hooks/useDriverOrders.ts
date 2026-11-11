@@ -12,12 +12,17 @@ import type { DeliveryFailureReason, DeliveryRecovery } from '../utils/deliveryC
 
 import { Freshness } from '@/lib/react-query/freshness';
 import { useQueryWithFocus } from '@/lib/react-query/hooks';
+import { OWN_ERROR_UI_META } from '@/lib/react-query/mutationMeta';
 import { Logger } from '@/utils/logger';
 
 import { isDeliveryLockedError } from '../utils/deliveryCodeErrors';
+import { isReportLocationError } from '../utils/driverReport';
+import { readReportPosition, tryReadReportPosition } from '../utils/reportPosition';
 import {
   driverService,
   type DriverAvailableOrder,
+  type DriverReport,
+  type DriverReportReason,
   type DriverEarningsSummary,
   type DriverOrderHistoryPage,
   type DriverProfile,
@@ -224,12 +229,18 @@ export function useMarkDelivered() {
   });
 }
 
-/** The delivery failed after pickup: out_for_delivery → cancelled, reason required. */
+/**
+ * The delivery failed after pickup: out_for_delivery → cancelled, reason required.
+ *
+ * Sends where the driver was when the phone can say (one fix, bounded by its
+ * timeout). A refused or failed location sends the failure without it: a
+ * delivery that cannot finish is never held back by GPS.
+ */
 export function useFailDelivery() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       orderId,
       ...input
     }: {
@@ -237,7 +248,11 @@ export function useFailDelivery() {
       reason: DeliveryFailureReason;
       recovery: DeliveryRecovery;
       notes?: string;
-    }): Promise<DriverAvailableOrder> => driverService.failDelivery(orderId, input),
+    }): Promise<DriverAvailableOrder> => {
+      const position = await tryReadReportPosition();
+      const failed = await driverService.failDelivery(orderId, input, position);
+      return failed;
+    },
 
     onSuccess: () => {
       queryClient.setQueryData(driverOrdersKeys.active(), null);
@@ -250,6 +265,56 @@ export function useFailDelivery() {
         undefined,
         error as Error,
       );
+    },
+  });
+}
+
+/**
+ * A problem on the way that does not end the delivery: the order keeps its
+ * status, so no cache changes on success.
+ *
+ * The GPS point is required by the API, so a refused or failed fix rejects
+ * with a `ReportLocationError` and nothing is sent. The sheet says every
+ * failure itself (`OWN_ERROR_UI_META`). A 404 means the order moved on (an
+ * admin, a timeout): the active order is re-read so the screen follows.
+ */
+export function useSendDriverReport() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      orderId,
+      reason,
+      note,
+    }: {
+      orderId: string;
+      reason: DriverReportReason;
+      note?: string;
+    }): Promise<DriverReport> => {
+      const position = await readReportPosition();
+      const report = await driverService.sendReport(orderId, {
+        reason,
+        ...(note ? { note } : {}),
+        ...position,
+      });
+      return report;
+    },
+
+    meta: OWN_ERROR_UI_META,
+
+    onError: error => {
+      // No fix is the phone's state, not a fault: nothing was sent.
+      if (isReportLocationError(error)) {
+        Logger.debug('[useSendDriverReport] No location, report not sent', {
+          denied: error.denied,
+        });
+        return;
+      }
+      const status = (error as { response?: { status?: unknown } }).response?.status;
+      if (status === 404) {
+        void queryClient.invalidateQueries({ queryKey: driverOrdersKeys.active() });
+      }
+      Logger.error('[useSendDriverReport] Failed to send a report', undefined, error as Error);
     },
   });
 }
