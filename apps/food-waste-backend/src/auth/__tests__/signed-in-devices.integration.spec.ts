@@ -911,6 +911,87 @@ describe('Signed-in devices: list, sign one out, sign the others out (replica se
     });
   });
 
+  // ─── No body at all (the body is optional on every route that asks for a password) ──
+
+  describe('a request with no body: read as no password, never a validation error', () => {
+    /** The route, sent with no body, with or without a JSON content type. */
+    const sendBare = async (
+      method: HttpMethod,
+      path: string,
+      bearer: string,
+      contentType: boolean,
+    ): Promise<Reply> => {
+      const res = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          ...(contentType ? { 'content-type': 'application/json' } : {}),
+        },
+      });
+      const text = await res.text();
+      return {
+        status: res.status,
+        body: text ? (JSON.parse(text) as Json) : {},
+        setCookies: res.headers.getSetCookie(),
+      };
+    };
+
+    const routes: Array<[string, HttpMethod, (phone: Device, laptop: Device) => string]> = [
+      [
+        'signing one device out',
+        'POST',
+        (_phone, laptop) => `/auth/terminate-session/${laptop.sessionId}`,
+      ],
+      ['signing the others out', 'POST', () => '/auth/sessions/end-others'],
+      ['signing every device out', 'POST', () => '/auth/logout-all'],
+      ['closing the account', 'DELETE', () => '/auth/me'],
+    ];
+
+    describe.each([
+      ['a JSON content type', true],
+      ['no content type', false],
+    ])('with %s', (_label, contentType) => {
+      it.each(routes)(
+        '%s: an account without a password and a recent sign-in goes ahead',
+        async (_route, method, pathOf) => {
+          const account = await anAccount({ password: false });
+          const phone = await signIn(account);
+          const laptop = await signIn(account);
+          await signedInAgo(phone, 9);
+
+          const reply = await sendBare(
+            method,
+            pathOf(phone, laptop),
+            phone.accessToken,
+            contentType,
+          );
+
+          expect(reply.status).toBe(200);
+        },
+      );
+
+      it.each(routes)(
+        '%s: an account with a password is asked for it (400 CURRENT_PASSWORD_INCORRECT), nothing ended',
+        async (_route, method, pathOf) => {
+          const account = await anAccount({ password: true });
+          const phone = await signIn(account);
+          const laptop = await signIn(account);
+
+          const reply = await sendBare(
+            method,
+            pathOf(phone, laptop),
+            phone.accessToken,
+            contentType,
+          );
+
+          expectRefused(reply, 400, 'CURRENT_PASSWORD_INCORRECT');
+          expect(await usableTokens(laptop.sessionId)).toBe(1);
+          expect(await statusOf(account)).toBe(UserStatus.ACTIVE);
+        },
+      );
+    });
+  });
+
   // ─── Wrong passwords, per account (E5) ─────────────────────────────────────
 
   describe('wrong passwords count per account, on every route that asks for one', () => {

@@ -584,6 +584,30 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       },
     );
 
+    it.each([
+      ['a JSON content type', true],
+      ['no content type', false],
+    ])(
+      'no body at all, with %s: read as no password (400 CURRENT_PASSWORD_INCORRECT), never a validation error',
+      async (_l, contentType) => {
+        const account = await anAccount();
+
+        const res = await fetch(`${baseUrl}/auth/mfa/setup`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${await sessionFor(account)}`,
+            ...(contentType ? { 'content-type': 'application/json' } : {}),
+          },
+        });
+
+        expect({ status: res.status, code: ((await res.json()) as Json)['code'] }).toEqual({
+          status: 400,
+          code: 'CURRENT_PASSWORD_INCORRECT',
+        });
+        expect(await mfaOf(account.id)).toEqual({});
+      },
+    );
+
     it('wrong passwords count toward the account limit the session routes share: past ten, 429 REAUTH_TEMPORARILY_LOCKED even for the right one', async () => {
       const account = await anAccount();
       touchedKeys.push(reauthFailuresKey(account.id));

@@ -29,6 +29,7 @@ import {
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
   ApiTooManyRequestsResponse,
+  ApiBody,
 } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Response as ExpressResponse, Request as ExpressRequest } from 'express';
@@ -892,6 +893,7 @@ export class AuthController {
     description: `Ends every session of the account at once (refresh and access tokens) and clears this browser's cookies. ${REAUTHENTICATION_RULE} ${SESSION_ROUTE_LIMITS}`,
   })
   @ApiOkResponse({ type: AllSessionsEndedResponseDto })
+  @ApiBody({ type: ReauthenticationDto, required: false })
   async logoutAll(
     @Request() req: AuthenticatedRequest,
     @Body() body: ReauthenticationDto,
@@ -977,6 +979,7 @@ export class AuthController {
     description: `Ends that session at once (refresh and access tokens). 403 SESSION_NOT_FOUND when it is not a live session of this account (already ended, unknown, or another account). Another device needs re-authentication first. ${REAUTHENTICATION_RULE} The session of this request needs none, and ending it also clears its cookies. ${SESSION_ROUTE_LIMITS}`,
   })
   @ApiOkResponse({ type: SessionTerminatedResponseDto })
+  @ApiBody({ type: ReauthenticationDto, required: false })
   async terminateSession(
     // nosemgrep: wfa-route-id-must-be-validated -- a refresh-token family id (uuid v4), not an ObjectId
     @Param('sessionId') sessionId: string,
@@ -1019,6 +1022,7 @@ export class AuthController {
     description: `Ends every session of the account but this one, at once (refresh and access tokens, sessions inside a refresh too); endedCount counts those the session list showed. ${REAUTHENTICATION_RULE} 500 INTERNAL_ERROR when the revocation could not be stored. Signing this device out too is POST /auth/logout-all. ${SESSION_ROUTE_LIMITS}`,
   })
   @ApiOkResponse({ type: OtherSessionsEndedResponseDto })
+  @ApiBody({ type: ReauthenticationDto, required: false })
   async endOtherSessions(
     @Request() req: AuthenticatedRequest,
     @Body() body: ReauthenticationDto,
@@ -1063,6 +1067,7 @@ export class AuthController {
     description: `Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies. ${REAUTHENTICATION_RULE} 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account.`,
   })
   @ApiOkResponse({ type: AccountDeletedResponseDto })
+  @ApiBody({ type: DeleteAccountDto, required: false })
   @ApiUnauthorizedResponse({ description: 'Invalid or missing JWT token' })
   async deleteAccount(
     @Request() req: AuthenticatedRequest,
@@ -1228,6 +1233,7 @@ export class AuthController {
       'Re-authentication first: an account with a password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google, Facebook, Apple) needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED: sign out and in again). 409 MFA_ALREADY_ENABLED when it is on. Stores a pending secret for ten minutes (a second setup replaces it); nothing is on until POST /auth/mfa/verify-setup.',
   })
   @ApiOkResponse({ type: MfaSetupResponseDto })
+  @ApiBody({ type: MfaSetupDto, required: false })
   async setupMfa(
     @Request() req: AuthenticatedRequest,
     @Body() body: MfaSetupDto,
