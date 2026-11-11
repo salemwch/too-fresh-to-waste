@@ -736,3 +736,53 @@ Noticed, not fixed (fix wave):
 - The two-step change notice's `otherSessions: 'ended'` can count families the
   list hides (same cause as E3, on the two-step path).
 - openapi marks the re-auth request bodies `required` although `{}` is valid.
+
+## Fourth round (owner, 2026-11-11): the two "noticed, not fixed" items
+
+- [x] F1 The two-step change answer and email say "other devices signed out"
+      only when a session the devices list showed was. Hidden families (expired,
+      below the revocation version, before the last invalidation, rotated long
+      ago, between a rotation and its next token) still end. Proof:
+      `mfa-change-notice.integration.spec.ts` (hidden only, listed + hidden,
+      each failing read), red on the old count.
+- [x] F2 An email link's `?lang=` reaches the app: `i18n/linkLanguage.ts`,
+      applied in `linkingConfig.getStateFromPath` (cold, warm and recovered
+      links). Proof: `i18n/__tests__/linkLanguage.test.ts` (every input of the
+      rule, the parser's edge cases, through `linkingConfig`).
+
+### Decisions (fourth round)
+
+- F1: one helper, `AuthService.endOtherListedSessions`, for both answers that
+  report a sign-out of the other devices (end-others' `endedCount` and the
+  two-step `otherSessions`). The list is read before the write; a failed read
+  takes the existing fail-closed path (every session ends). Rejected: counting
+  rotation-grace families as shown (the list does not show them, and the window
+  is milliseconds).
+- F2: the app's language belongs to the user (Android per-app language
+  preferences), so a link never overrides it. The link's language is used only
+  when nothing was picked in Settings (the app is guessing from the device) and
+  the text direction stays the same: a change to or from Arabic needs a restart
+  (SettingsScreen), which would break the reset or verification the link opened.
+  It is not stored: the next launch follows the device; Settings decides.
+  Rejected: always switching (overrides a choice, restarts mid-flow); storing it
+  (a link becomes a silent setting).
+- `LINK_LANGUAGE_PARAM` moved to `packages/shared` (backend `websiteLink`, the
+  app). The web middleware keeps a copy so the edge bundle does not pull in the
+  shared barrel (CommonJS, not tree-shaken); `middleware-lang-query.test.ts`
+  builds its link from the shared name.
+- CI on the third-round push (run 43026123099) failed on three things this
+  branch either caused or met first, fixed here: `plan.sh` did not run the
+  backend for the files `website-link.spec.ts` reads (the AASA and the Android
+  manifest; `plan.test.mjs` caught it); backend ESLint ran out of the runner's 2
+  GB default heap (`verify.sh` gives that step 4 GB); five new mongoose
+  advisories (1 critical, 2 high), fixed by mongoose 8.24.7 inside its major
+  (`docs/decisions/dependency-history.md`).
+- Backend unit coverage fell under its floor (lines 24.76 / 25, functions 14.83
+  / 15): the branch's code is proven by the real-database suites, which the unit
+  floor does not count. Owner (2026-11-11) chose unit tests over lowering the
+  floor or counting the database suites: unit specs for MfaChallengeService and
+  ReauthenticationService over one shared in-memory Redis with the scripts'
+  semantics (`test/helpers/failure-window-redis.ts`, the scripts on a real Redis
+  stay with the integration specs), and the release step's pure helpers moved
+  verbatim to `mfa-secrets-at-rest.forms.ts` with their own unit spec. Each spec
+  was mutation-checked by hand.
