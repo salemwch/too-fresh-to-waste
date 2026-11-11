@@ -5,6 +5,7 @@ import { ClientSession, Model, Types } from 'mongoose';
 import { OrderStatus } from '@foodwaste/shared';
 
 import { appError } from '../../common/errors';
+import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 import type { LatLng } from '../../common/utils/geo.util';
 import {
   Establishment,
@@ -37,6 +38,7 @@ import {
   toGeoPoint,
   type OrderPoints,
 } from '../utils/driver-location.util';
+import { DRIVER_TRAIL_RETENTION_SECONDS } from '../schemas/driver-trail-point.schema';
 import { DriverTrailService } from './driver-trail.service';
 
 import type { DeliveryFailureReason } from './driver-cash.service';
@@ -99,16 +101,29 @@ export class DriverReportsService {
    *
    * The cap counts this driver's REPORT rows on the order. Two requests racing
    * at 19 can both pass: the cap bounds abuse, it is not an invariant.
+   *
+   * Idempotent per `clientReportId`: a repeat (a retry, or a copy racing this
+   * one into the unique index) answers the report already stored, unchanged,
+   * whatever the order's status is now, and is never a second row, so it never
+   * counts toward the cap twice. The same id on another order is refused
+   * (DRIVER_REPORT_ID_REUSED): one id names one report.
    */
   async create(
     orderId: string,
     driverId: string,
-    input: { reason: DriverReportReason; note?: string } & ReportedPosition,
+    input: { clientReportId: string; reason: DriverReportReason; note?: string } & ReportedPosition,
   ): Promise<DriverReportDto> {
     const driver = new Types.ObjectId(driverId);
+    const orderObjectId = new Types.ObjectId(orderId);
+
+    const earlier = await this.existing(driver, input.clientReportId, orderObjectId);
+    if (earlier) {
+      return earlier;
+    }
+
     const order = await this.orderModel
       .findOne({
-        _id: new Types.ObjectId(orderId),
+        _id: orderObjectId,
         driverId: driver,
         status: { $in: REPORTABLE_STATUSES },
       })
@@ -127,10 +142,42 @@ export class DriverReportsService {
       throw new ConflictException(appError('DRIVER_REPORT_LIMIT_REACHED'));
     }
 
-    const created = await this.reportModel.create(
-      this.row(order, driver, 'REPORT', input.reason, input.note, input),
-    );
-    return DriverReportsService.toDto(created.toObject<StoredReport>());
+    try {
+      const created = await this.reportModel.create({
+        ...this.row(order, driver, 'REPORT', input.reason, input.note, input),
+        clientReportId: input.clientReportId,
+      });
+      return DriverReportsService.toDto(created.toObject<StoredReport>());
+    } catch (error) {
+      // The copy that lost the race into `uniq_driver_reports_client_id`.
+      if (!isDuplicateKeyError(error)) {
+        throw error;
+      }
+      const winner = await this.existing(driver, input.clientReportId, orderObjectId);
+      if (!winner) {
+        throw error;
+      }
+      return winner;
+    }
+  }
+
+  /**
+   * The report this driver already stored under this id, or null. On another
+   * order it is DRIVER_REPORT_ID_REUSED, never that order's report.
+   */
+  private async existing(
+    driverId: Types.ObjectId,
+    clientReportId: string,
+    orderId: Types.ObjectId,
+  ): Promise<DriverReportDto | null> {
+    const row = await this.reportModel.findOne({ driverId, clientReportId }).lean<StoredReport>();
+    if (!row) {
+      return null;
+    }
+    if (!row.orderId.equals(orderId)) {
+      throw new ConflictException(appError('DRIVER_REPORT_ID_REUSED'));
+    }
+    return DriverReportsService.toDto(row);
   }
 
   /**
@@ -272,8 +319,13 @@ export class DriverReportsService {
     };
   }
 
-  /** The report and everything the review map and the follow-up call need. */
-  async detail(reportId: string): Promise<DriverReportDetailDto> {
+  /**
+   * The report and everything the review map and the follow-up call need.
+   * The trail is the reporting driver's only, his latest points; once the
+   * report is older than the trail's retention its points are gone, which
+   * `trailExpired` tells apart from a driver whose app sent no heartbeat.
+   */
+  async detail(reportId: string, now: Date = new Date()): Promise<DriverReportDetailDto> {
     const report = await this.reportModel.findById(reportId).lean<StoredReport>();
     if (!report) {
       throw new NotFoundException(appError('DRIVER_REPORT_NOT_FOUND'));
@@ -306,7 +358,7 @@ export class DriverReportsService {
         .findById(report.establishmentId)
         .select('name')
         .lean<{ _id: Types.ObjectId; name?: string }>(),
-      this.driverTrail.trailFor(report.orderId),
+      this.driverTrail.trailFor(report.orderId, report.driverId),
       this.reportModel
         .find({ orderId: report.orderId, _id: { $ne: report._id } })
         .sort({ createdAt: -1, _id: -1 })
@@ -343,20 +395,34 @@ export class DriverReportsService {
         position: storePointOf(order),
       },
       customerPin: customerPinOf(order),
-      trail: trail.map(point => ({ lat: point.lat, lng: point.lng, at: point.at.toISOString() })),
+      trail: trail.points.map(point => ({
+        lat: point.lat,
+        lng: point.lng,
+        at: point.at.toISOString(),
+      })),
+      trailTruncated: trail.truncated,
+      trailExpired:
+        now.getTime() - report.createdAt.getTime() > DRIVER_TRAIL_RETENTION_SECONDS * 1000,
       otherReports: others.map(other => DriverReportsService.toDto(other)),
     };
   }
 
-  /** Marks a report reviewed, by this admin, now. Never touches the order. */
+  /**
+   * Marks an OPEN report reviewed, by this admin, now. Never touches the order.
+   *
+   * Once: the claim filters on `reviewStatus: 'OPEN'`, so a second review (a
+   * repeat, or another admin racing this one) never overwrites the first
+   * reviewer, time or note. It answers the report as the first review left
+   * it, unchanged.
+   */
   async review(
     reportId: string,
     adminId: string,
     input: { adminNote?: string },
   ): Promise<DriverReportDto> {
     const updated = await this.reportModel
-      .findByIdAndUpdate(
-        reportId,
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(reportId), reviewStatus: 'OPEN' },
         {
           $set: {
             reviewStatus: 'REVIEWED',
@@ -368,10 +434,15 @@ export class DriverReportsService {
         { new: true, runValidators: true },
       )
       .lean<StoredReport>();
-    if (!updated) {
+    if (updated) {
+      return DriverReportsService.toDto(updated);
+    }
+
+    const reviewed = await this.reportModel.findById(reportId).lean<StoredReport>();
+    if (!reviewed) {
       throw new NotFoundException(appError('DRIVER_REPORT_NOT_FOUND'));
     }
-    return DriverReportsService.toDto(updated);
+    return DriverReportsService.toDto(reviewed);
   }
 
   // ─── Views ────────────────────────────────────────────────────────────────
@@ -383,6 +454,7 @@ export class DriverReportsService {
       driverId: row.driverId.toString(),
       establishmentId: row.establishmentId.toString(),
       kind: row.kind,
+      clientReportId: row.clientReportId ?? null,
       reason: row.reason,
       note: row.note ?? null,
       position: fromGeoPoint(row.position),

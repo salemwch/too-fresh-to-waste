@@ -36,6 +36,7 @@ import {
   type CommissionLedgerDocument,
 } from '../schemas/commission-ledger.schema';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { CommissionService } from '../services/commission.service';
 import { MerchantCommissionService } from '../services/merchant-commission.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -103,7 +104,18 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
       CommissionLedgerSchema,
     ) as unknown as Model<CommissionLedgerDocument>;
 
-    service = new MerchantCommissionService(establishmentModel, ledgerModel);
+    service = new MerchantCommissionService(
+      establishmentModel,
+      ledgerModel,
+      // Model unset; `roundsActive` is proved over HTTP in commission-statement-rounds.
+      new CommissionService(
+        establishmentModel,
+        ledgerModel,
+        {} as never,
+        {} as never,
+        { get: () => undefined } as never,
+      ),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -194,9 +206,11 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
       const statement = await service.getStatement(undefined, owner.toString());
 
       expect(statement).toMatchObject({
+        // Net: the credit lowers the total owed...
         commissionDue: -1,
         commissionCollecting: 1,
-        commissionWaiting: -2,
+        // ...but never makes a wait negative: Lac waits 0, the credit waits nothing.
+        commissionWaiting: 0,
       });
     });
 

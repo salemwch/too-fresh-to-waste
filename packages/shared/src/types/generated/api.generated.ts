@@ -9606,6 +9606,52 @@ export interface components {
       /** @description true grants the customer's request for more time, false declines it. */
       approved: boolean;
     };
+    EstablishmentCommissionDueDto: {
+      establishmentId: string;
+      name: string;
+      /** @description Its outstanding balance, TND. Never 0 here. */
+      amount: number;
+    };
+    RecentCommissionSettlementDto: {
+      orderId: string | null;
+      /** @description Commission collected from this order, TND. */
+      amount: number;
+      /** @description What the order paid the store. */
+      merchantAmount: number | null;
+      orderSubtotal: number | null;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    MerchantCommissionStatementDto: {
+      /** @description What the merchant owes, net over every establishment in scope: a location in credit (negative) lowers it. Not always collecting + waiting (see commissionWaiting). */
+      commissionDue: number;
+      /** @description The part of the balance an open collection round is taking from the next eligible orders now; 0 when no round is open. Never more than a location owes. */
+      commissionCollecting: number;
+      /** @description Owed outside the open round, collected by the next one: per location max(due, 0) - collecting, summed. Never negative; a credit is not "waiting". */
+      commissionWaiting: number;
+      /** @description The balance at which a collection round opens, TND. */
+      settlementThreshold: number;
+      /** @description Whether collection in rounds is in force now (the commission model is active). False: hide the round rule. */
+      roundsActive: boolean;
+      /** @description The balance per establishment, largest first, zero balances omitted. */
+      dueByEstablishment: components['schemas']['EstablishmentCommissionDueDto'][];
+      /** @description Food sales in the period. */
+      sales: number;
+      /** @description Commission charged on those sales. */
+      commission: number;
+      /** @description Sales minus commission. */
+      received: number;
+      /** @description The headline commission rate (0.19). */
+      rate: number;
+      /** @description Orders in the period that paid the full price. */
+      fullPriceOrders: number;
+      /** @description Orders in the period that settled part of the balance. */
+      settledOrders: number;
+      /** @example TND */
+      currency: string;
+      /** @description The latest settlements in the period, newest first, at most 10. */
+      recentSettlements: components['schemas']['RecentCommissionSettlementDto'][];
+    };
     InitiateSubscriptionDto: {
       /**
        * @description Subscription tier
@@ -11947,6 +11993,30 @@ export interface components {
       /** @description Internal admin notes */
       notes?: string;
     };
+    CommissionMerchantRowDto: {
+      /** @description Duplicate of establishmentId; the table keys on it. */
+      id: string;
+      establishmentId: string;
+      establishmentName: string;
+      merchantName: string;
+      city: string | null;
+      /** @description Outstanding balance the store owes; negative: a credit. */
+      commissionDue: number;
+      /** @description The part of commissionDue the open collection round is taking now; 0 when none is open. */
+      commissionCollecting: number;
+      /** @description commissionDue - commissionCollecting: waits for the next round (negative: a credit). */
+      commissionWaiting: number;
+      /** @description Food subtotal across the period. */
+      gmv: number;
+      accrued: number;
+      collected: number;
+      /** @description collected / gmv; drifts from 0.19 when something is wrong. Null with no sales. */
+      effectiveRate: number | null;
+      /** @description Orders that accrued commission in the period. */
+      accrualCount: number;
+      /** Format: date-time */
+      lastSettlementAt: string | null;
+    };
     AdminBroadcastDto: {
       title: string;
       body: string;
@@ -12159,6 +12229,11 @@ export interface components {
       | 'VEHICLE_PROBLEM'
       | 'OTHER';
     CreateDriverReportDto: {
+      /**
+       * Format: uuid
+       * @description A UUID v4 the app makes once per report and sends again on every retry: a repeat answers 201 with the report already stored, unchanged, and never counts twice.
+       */
+      clientReportId: string;
       reason: components['schemas']['DriverReportReason'];
       /** @description Required (not blank) when the reason is OTHER. Omit it rather than send "". */
       note?: string;
@@ -12208,6 +12283,8 @@ export interface components {
       driverId: string;
       establishmentId: string;
       kind: components['schemas']['DriverReportKind'];
+      /** @description The app's id for a REPORT (its retries answer this row); null on a FAILURE row. */
+      clientReportId: string | null;
       /** @description A report's reason, or on a FAILURE row the failed delivery's reason. */
       reason: components['schemas']['DriverReportRowReason'];
       note: string | null;
@@ -12332,8 +12409,12 @@ export interface components {
         lat: number;
         lng: number;
       } | null;
-      /** @description The driver's route on this order, oldest first, at most 1000 points. */
+      /** @description The reporting driver's route on this order, oldest first: his latest 1000 points at most. Another driver's points on the order (before a reassignment) are never included. */
       trail: components['schemas']['DriverTrailPointDto'][];
+      /** @description True when the driver has more points on this order than were sent. */
+      trailTruncated: boolean;
+      /** @description True when the report is older than the trail retention (90 days): an empty trail means expired, not that the app sent no position. */
+      trailExpired: boolean;
       /** @description The other reports and failure on the same order, newest first. */
       otherReports: components['schemas']['DriverReportDto'][];
     };
@@ -17292,7 +17373,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MerchantCommissionStatementDto'];
+        };
       };
       /** @description Not your establishment */
       403: {
@@ -17320,7 +17403,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MerchantCommissionStatementDto'];
+        };
       };
     };
   };
@@ -24036,12 +24121,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Merchant commission rows retrieved */
+      /** @description Merchant commission rows; `meta` carries the pagination */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['CommissionMerchantRowDto'][];
+        };
       };
     };
   };
@@ -25022,7 +25109,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Report stored */
+      /** @description Report stored. A repeat with the same clientReportId answers 201 with the report already stored, unchanged. */
       201: {
         headers: {
           [name: string]: unknown;
@@ -25038,7 +25125,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description DRIVER_REPORT_LIMIT_REACHED */
+      /** @description DRIVER_REPORT_LIMIT_REACHED, or DRIVER_REPORT_ID_REUSED (the id names a report on another order) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -25242,7 +25329,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The report, reviewed */
+      /** @description The report, reviewed. Already reviewed: the report as the first review left it (its reviewer, time and note kept), unchanged. */
       200: {
         headers: {
           [name: string]: unknown;

@@ -23,7 +23,10 @@ import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { DriverProfile, DriverProfileDocument } from './schemas/driver-profile.schema';
-import { CommissionService } from '../payments/services/commission.service';
+import {
+  CommissionService,
+  type EstimateOrderInput,
+} from '../payments/services/commission.service';
 import { DriverNotificationsService } from './services/driver-notifications.service';
 import { DriverReportsService, type ReportedPosition } from './services/driver-reports.service';
 import { DriverTrailService } from './services/driver-trail.service';
@@ -248,23 +251,41 @@ export class DriversService {
    * Each order as JSON plus `payMerchantEstimate`, from one batched read of
    * the stores (`estimateMerchantPay`). A Mongoose document would drop a field
    * its schema does not declare, hence the plain object.
+   *
+   * The estimate is a hint, never a gate: an order whose store no longer
+   * exists (populated as null) is quoted its subtotal without a read, and a
+   * failed read quotes every order its subtotal and is logged, so the pool and
+   * the active order still answer.
    */
   private async withPayEstimates(
     orders: OrderDocument[],
     now: Date = new Date(),
   ): Promise<DriverOrderView[]> {
-    const estimates = await this.commissionService.estimateMerchantPay(
-      orders.map(order => ({
+    const inputs: EstimateOrderInput[] = orders.map(order => {
+      // Populated: the store's `{ _id, name }`, or null once it was deleted.
+      const storeId = idOf(order.establishmentId);
+      return {
         orderId: order._id.toString(),
-        establishmentId: new Types.ObjectId(idOf(order.establishmentId)),
+        establishmentId: storeId ? new Types.ObjectId(storeId) : null,
         subtotal: order.pricing.subtotal,
         controlledBy: order.paymentControl?.controlledBy,
-      })),
-      now,
-    );
+      };
+    });
+
+    let estimates: Map<string, number>;
+    try {
+      estimates = await this.commissionService.estimateMerchantPay(inputs, now);
+    } catch (error) {
+      this.logger.error(
+        `Pay estimate failed for ${inputs.length} order(s); quoting the subtotal: ${
+          (error as Error).message
+        }`,
+      );
+      estimates = this.commissionService.subtotalEstimates(inputs);
+    }
     return orders.map(order => ({
       ...(order.toJSON() as Record<string, unknown>),
-      // Every order passed has an entry (estimateMerchantPay's contract).
+      // Every order passed has an entry (both calls' contract).
       payMerchantEstimate: estimates.get(order._id.toString()) ?? order.pricing.subtotal,
     }));
   }

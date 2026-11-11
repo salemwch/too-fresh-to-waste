@@ -96,6 +96,47 @@ describe('toDriverView', () => {
     expect(toDriverView(map)).toBe(map);
   });
 
+  it("drops the store's commission decision and what the order settled, at any depth", () => {
+    const order = {
+      commission: { dueBefore: 5.7, dueAfter: 1.9, collectingBefore: 5.7, collectingAfter: 0 },
+      pricing: { subtotal: 10, commissionSettled: 5.7, merchantAmount: 4.3 },
+      driverInstruction: { payMerchant: 4.3 },
+      payMerchantEstimate: 4.3,
+    };
+
+    expect(toDriverView({ orders: [order], total: 1 })).toEqual({
+      orders: [
+        {
+          pricing: { subtotal: 10, merchantAmount: 4.3 },
+          driverInstruction: { payMerchant: 4.3 },
+          payMerchantEstimate: 4.3,
+        },
+      ],
+      total: 1,
+    });
+    // The input is not changed.
+    expect(order.pricing.commissionSettled).toBe(5.7);
+  });
+
+  it('drops a stored decision from a Mongoose order', () => {
+    const doc = orderDoc();
+    doc.set('commission', {
+      model: 'V2',
+      kind: 'SETTLEMENT',
+      accrued: 1.9,
+      settled: 5.7,
+      merchantAmount: 4.3,
+      dueBefore: 5.7,
+      dueAfter: 1.9,
+      collectingBefore: 5.7,
+      collectingAfter: 0,
+      appliedAt: new Date(),
+    });
+    expect(JSON.stringify(doc)).toContain('dueBefore'); // not vacuous
+
+    expect(JSON.stringify(toDriverView(doc))).not.toContain('dueBefore');
+  });
+
   it('leaves a pickupDetails that is not an object alone', () => {
     expect(toDriverView({ pickupDetails: 'n/a' })).toEqual({ pickupDetails: 'n/a' });
   });

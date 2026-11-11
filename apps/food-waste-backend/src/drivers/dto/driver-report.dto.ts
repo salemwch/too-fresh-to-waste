@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -30,6 +31,16 @@ import {
 
 /** `POST /drivers/orders/:id/reports`. The position is required: a report says where the driver was. */
 export class CreateDriverReportDto {
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    description:
+      'A UUID v4 the app makes once per report and sends again on every retry: a repeat ' +
+      'answers 201 with the report already stored, unchanged, and never counts twice.',
+  })
+  @IsUUID('4')
+  clientReportId!: string;
+
   @ApiProperty({ enum: DRIVER_REPORT_REASONS, enumName: 'DriverReportReason' })
   @IsIn(DRIVER_REPORT_REASONS)
   reason!: DriverReportReason;

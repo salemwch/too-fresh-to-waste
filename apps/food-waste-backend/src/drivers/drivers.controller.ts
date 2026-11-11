@@ -164,15 +164,26 @@ export class DriversController {
    * ends a delivery.
    */
   @Post('orders/:id/reports')
-  @ApiResponse({ status: 201, description: 'Report stored', type: DriverReportDto })
+  @ApiResponse({
+    status: 201,
+    description:
+      'Report stored. A repeat with the same clientReportId answers 201 with the report ' +
+      'already stored, unchanged.',
+    type: DriverReportDto,
+  })
   @ApiResponse({ status: 404, description: 'DRIVER_ORDER_NOT_YOURS' })
-  @ApiResponse({ status: 409, description: 'DRIVER_REPORT_LIMIT_REACHED' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'DRIVER_REPORT_LIMIT_REACHED, or DRIVER_REPORT_ID_REUSED (the id names a report on another order)',
+  })
   async createReport(
     @ObjectIdParam('id') orderId: string,
     @GetUser('id') driverId: string,
     @Body() dto: CreateDriverReportDto,
   ): Promise<DriverReportDto> {
     const result = await this.driverReports.create(orderId, driverId, {
+      clientReportId: dto.clientReportId,
       reason: dto.reason,
       lat: dto.lat,
       lng: dto.lng,

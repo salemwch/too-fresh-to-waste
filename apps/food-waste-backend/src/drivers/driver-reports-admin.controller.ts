@@ -63,7 +63,13 @@ export class DriverReportsAdminController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Mark a report reviewed, with an optional note' })
-  @ApiResponse({ status: 200, description: 'The report, reviewed', type: DriverReportDto })
+  @ApiResponse({
+    status: 200,
+    description:
+      'The report, reviewed. Already reviewed: the report as the first review left it ' +
+      '(its reviewer, time and note kept), unchanged.',
+    type: DriverReportDto,
+  })
   @ApiResponse({ status: 404, description: 'DRIVER_REPORT_NOT_FOUND' })
   async review(
     @ObjectIdParam('id') reportId: string,

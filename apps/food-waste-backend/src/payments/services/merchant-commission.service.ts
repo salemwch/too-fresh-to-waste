@@ -20,51 +20,11 @@ import {
 } from '../schemas/commission-ledger.schema';
 
 import { appError } from '../../common/errors';
-export interface EstablishmentCommissionDue {
-  establishmentId: string;
-  name: string;
-  amount: number;
-}
+import type { MerchantCommissionStatementDto } from '../dto/merchant-commission-statement.dto';
+import { CommissionService } from './commission.service';
 
-export interface MerchantCommissionStatement {
-  /** What the merchant still owes, summed over every establishment in scope. */
-  commissionDue: number;
-  /**
-   * The part of `commissionDue` an open collection round is taking from the
-   * next eligible orders now (0: no round open). `commissionWaiting` is the
-   * rest: added since the round opened, collected by the next round.
-   */
-  commissionCollecting: number;
-  commissionWaiting: number;
-  /** The balance at which a collection round opens. */
-  settlementThreshold: number;
-  /**
-   * The same balance per establishment, largest first, zero balances omitted.
-   * Present so an all-locations statement never hides which location carries
-   * the balance - the reason the statement used to be single-location only.
-   */
-  dueByEstablishment: EstablishmentCommissionDue[];
-  /** Food sales in the period. */
-  sales: number;
-  /** Commission charged on those sales. */
-  commission: number;
-  /** Sales minus commission - what the merchant keeps. */
-  received: number;
-  /** The headline rate, so the merchant can check the arithmetic themselves. */
-  rate: number;
-  /** Orders in the period that paid the merchant the full price. */
-  fullPriceOrders: number;
-  /** Orders in the period that settled part of the balance. */
-  settledOrders: number;
-  currency: string;
-  recentSettlements: {
-    orderId: string | null;
-    amount: number;
-    merchantAmount: number | null;
-    orderSubtotal: number | null;
-    createdAt: string;
-  }[];
-}
+/** The statement's shape: its response DTO, so the two cannot drift. */
+export type MerchantCommissionStatement = MerchantCommissionStatementDto;
 
 type OwnedEstablishment = Pick<
   EstablishmentDocument,
@@ -92,6 +52,7 @@ export class MerchantCommissionService {
     private readonly establishmentModel: Model<EstablishmentDocument>,
     @InjectModel(CommissionLedger.name)
     private readonly ledgerModel: Model<CommissionLedgerDocument>,
+    private readonly commissionService: CommissionService,
   ) {}
 
   private round(value: number): number {
@@ -282,20 +243,30 @@ export class MerchantCommissionService {
     const commissionDue = this.round(
       establishments.reduce((sum, e) => sum + (e.commissionDue ?? 0), 0),
     );
-    // Read through the same clamp the engine uses: a round never exceeds its
-    // own establishment's balance.
-    const commissionCollecting = this.round(
-      establishments.reduce(
-        (sum, e) => sum + clampCollecting(e.commissionCollecting ?? 0, e.commissionDue ?? 0),
-        0,
-      ),
-    );
+    /*
+     * Per establishment, through the same clamp the engine uses (a round never
+     * exceeds its own establishment's balance), then summed. Waiting is what a
+     * location owes outside its round, `max(due, 0) - collecting`: a location
+     * in credit owes nothing and waits for nothing, so another location's round
+     * never shows as a negative wait. `commissionDue` stays the net total, so
+     * with a location in credit it is less than collecting + waiting.
+     */
+    let collecting = 0;
+    let waiting = 0;
+    for (const e of establishments) {
+      const due = e.commissionDue ?? 0;
+      const inRound = clampCollecting(e.commissionCollecting ?? 0, due);
+      collecting += inRound;
+      waiting += Math.max(due, 0) - inRound;
+    }
 
     return {
       commissionDue,
-      commissionCollecting,
-      commissionWaiting: this.round(commissionDue - commissionCollecting),
+      commissionCollecting: this.round(collecting),
+      commissionWaiting: this.round(waiting),
       settlementThreshold: SETTLEMENT_THRESHOLD,
+      // The round rule is shown only while the model that runs it is in force.
+      roundsActive: this.commissionService.isModelActiveAt(now),
       dueByEstablishment,
       sales: roundedSales,
       commission: roundedCommission,

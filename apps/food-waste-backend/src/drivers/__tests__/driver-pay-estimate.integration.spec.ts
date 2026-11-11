@@ -67,6 +67,19 @@ describe('driver pay estimate (real MongoDB, HTTP)', () => {
   const balanceReads = (find: jest.SpyInstance): unknown[][] =>
     find.mock.calls.filter((args: unknown[]) => args[1] === undefined);
 
+  /** The estimate's balance read throws; the store-name populate still works. */
+  const failBalanceReads = (): void => {
+    const find = h.models.establishment.find.bind(h.models.establishment) as (
+      ...args: unknown[]
+    ) => unknown;
+    jest.spyOn(h.models.establishment, 'find').mockImplementation(((...args: unknown[]) => {
+      if (args[1] === undefined) {
+        throw new Error('balance read down');
+      }
+      return find(...args);
+    }) as never);
+  };
+
   describe('GET /drivers/orders/available', () => {
     it('an idle store is paid the whole subtotal', async () => {
       const driverId = await seedDriver(h.models);
@@ -211,16 +224,34 @@ describe('driver pay estimate (real MongoDB, HTTP)', () => {
       expect(byId(rows, order)?.['payMerchantEstimate']).toBe(10);
     });
 
-    it('a store that no longer exists: the whole subtotal', async () => {
+    it('a store that no longer exists: the whole subtotal, and no balance read for it', async () => {
       const driverId = await seedDriver(h.models);
       const order = await seedOrder(h.models, {
         establishmentId: new Types.ObjectId(),
         subtotal: 10,
       });
+      const find = jest.spyOn(h.models.establishment, 'find');
 
       const rows = await available(driverId);
 
       expect(byId(rows, order)?.['payMerchantEstimate']).toBe(10);
+      // Populated as null: never turned into a made-up id and looked up.
+      expect(balanceReads(find)).toHaveLength(0);
+    });
+
+    it('a failed balance read still answers the pool, each order at its subtotal', async () => {
+      const driverId = await seedDriver(h.models);
+      const store = await seedEstablishment(h.models, {
+        commissionDue: 5.7,
+        commissionCollecting: 5.7,
+      });
+      const order = await seedOrder(h.models, { establishmentId: store, subtotal: 10.12345 });
+      failBalanceReads();
+
+      const rows = await available(driverId);
+
+      expect(byId(rows, order)?.['payMerchantEstimate']).toBe(10.123);
+      expect((byId(rows, order)?.['establishmentId'] as Json)['name']).toBe('Boulangerie du Lac');
     });
 
     it('names the store and nothing else about it, and still hides the codes', async () => {
@@ -292,6 +323,25 @@ describe('driver pay estimate (real MongoDB, HTTP)', () => {
       expect(order).not.toHaveProperty('payMerchantEstimate');
       expect((order?.['establishmentId'] as Json)['name']).toBe('Boulangerie du Lac');
       expect(balanceReads(find)).toHaveLength(0);
+    });
+
+    it('a failed balance read still answers the active order, at its subtotal', async () => {
+      const driverId = await seedDriver(h.models);
+      const store = await seedEstablishment(h.models, {
+        commissionDue: 5.7,
+        commissionCollecting: 5.7,
+      });
+      await seedOrder(h.models, {
+        establishmentId: store,
+        subtotal: 10,
+        status: OrderStatus.DRIVER_ASSIGNED,
+        driverId,
+      });
+      failBalanceReads();
+
+      const order = await active(driverId);
+
+      expect(order?.['payMerchantEstimate']).toBe(10);
     });
 
     it('no active order: null', async () => {

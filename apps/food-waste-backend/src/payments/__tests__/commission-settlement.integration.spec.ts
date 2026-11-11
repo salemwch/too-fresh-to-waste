@@ -554,5 +554,79 @@ describe('CommissionService — against a real MongoDB replica set', () => {
       expect(await balanceOf(est)).toBe(20);
       expect(await roundOf(est)).toBe(10);
     });
+
+    /** Reverses `ratio` of an order in its own transaction, as a refund does. */
+    const refund = async (
+      est: Types.ObjectId,
+      orderId: Types.ObjectId,
+      subtotal: number,
+      ratio: number,
+    ): Promise<void> => {
+      const session = await connection.startSession();
+      try {
+        await session.withTransaction(async () => {
+          await service.reverseForOrder(
+            { establishmentId: est, merchantId, orderId, subtotal },
+            ratio,
+            session,
+          );
+        });
+      } finally {
+        await session.endSession();
+      }
+    };
+
+    it('a refund that takes the balance under the open round shrinks the round to it', async () => {
+      const est = await freshEstablishment(0);
+      const merchantSale = new Types.ObjectId();
+      // 5.70 accrued on a merchant-controlled sale, then a TFTW order opens a
+      // round of 5.70 and collects 2 of it: due 4.08, round 3.70.
+      await applyOrder(est, merchantSale, { subtotal: 30, controlledBy: 'MERCHANT' });
+      await applyOrder(est, new Types.ObjectId(), { subtotal: 2, controlledBy: 'TFTW' });
+      expect([await balanceOf(est), await roundOf(est)]).toEqual([4.08, 3.7]);
+
+      // Half the merchant sale refunded: 2.85 of its accrual comes off.
+      await refund(est, merchantSale, 30, 0.5);
+
+      expect(await balanceOf(est)).toBe(1.23);
+      // Never collect more than is owed: the stored round is cut to the balance.
+      expect(await roundOf(est)).toBe(1.23);
+    });
+
+    it('a refund that turns the balance into a credit closes the round', async () => {
+      const est = await freshEstablishment(0);
+      const merchantSale = new Types.ObjectId();
+      await applyOrder(est, merchantSale, { subtotal: 30, controlledBy: 'MERCHANT' });
+      await applyOrder(est, new Types.ObjectId(), { subtotal: 2, controlledBy: 'TFTW' });
+
+      await refund(est, merchantSale, 30, 1);
+
+      expect(await balanceOf(est)).toBe(-1.62);
+      expect(await roundOf(est)).toBe(0);
+    });
+  });
+
+  describe('the pre-cutoff engine while a round is open', () => {
+    it('keeps the stored round within the balance it leaves', async () => {
+      // No cutoff: the LEGACY engine, which knows no rounds.
+      const est = await freshEstablishment(5.7);
+      await establishmentModel.collection.updateOne(
+        { _id: est },
+        { $set: { commissionCollecting: 5.7 } },
+      );
+
+      // 5.70 + 0.38 accrued = 6.08 >= 5: it settles the whole 2 of this order.
+      const outcome = await applyOrder(est, new Types.ObjectId(), { subtotal: 2 });
+
+      expect(outcome).toMatchObject({
+        model: 'LEGACY',
+        settled: 2,
+        dueAfter: 4.08,
+        collectingBefore: 5.7,
+        collectingAfter: 4.08,
+      });
+      expect(await balanceOf(est)).toBe(4.08);
+      expect(await roundOf(est)).toBe(4.08);
+    });
   });
 });

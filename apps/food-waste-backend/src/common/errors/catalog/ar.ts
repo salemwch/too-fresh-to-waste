@@ -171,6 +171,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DRIVER_REPORT_LIMIT_REACHED:
     'لقد أرسلت أقصى عدد مسموح به من البلاغات لهذا الطلب. اتصل بفريق TFTW إذا استمرت المشكلة.',
   DRIVER_REPORT_NOT_FOUND: 'لم نعثر على بلاغ السائق هذا.',
+  DRIVER_REPORT_ID_REUSED: 'تعذّر إرسال هذا البلاغ. حاول مرة أخرى.',
   DOCUMENT_ID_REQUIRED: 'حدد المستند الإضافي المقصود.',
   DOCUMENT_TYPE_INVALID: 'نوع المستند هذا غير صالح.',
   DOCUMENT_REQUIRED: 'اختر مستندًا لرفعه.',

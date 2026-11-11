@@ -9,7 +9,7 @@ export const DRIVER_TRAIL_RETENTION_SECONDS = 90 * 24 * 60 * 60;
 /** At most one point per order in this window (the heartbeat runs more often). */
 export const DRIVER_TRAIL_MIN_INTERVAL_MS = 20_000;
 
-/** The most points the admin detail returns for one order. */
+/** The most points the admin detail returns for one order (the latest ones). */
 export const DRIVER_TRAIL_READ_LIMIT = 1000;
 
 /**
@@ -36,8 +36,15 @@ export class DriverTrailPoint {
 export type DriverTrailPointDocument = HydratedDocument<DriverTrailPoint>;
 export const DriverTrailPointSchema = SchemaFactory.createForClass(DriverTrailPoint);
 
-/** One order's trail in time order, and its last point (the 20 s skip). */
-DriverTrailPointSchema.index({ orderId: 1, at: 1 }, { name: 'idx_driver_trail_order_at' });
+/**
+ * One driver's trail on one order in time order (the admin map, latest first
+ * then reversed), and his last point there (the 20 s skip). After a
+ * reassignment each driver's points stay apart.
+ */
+DriverTrailPointSchema.index(
+  { orderId: 1, driverId: 1, at: 1 },
+  { name: 'idx_driver_trail_order_driver_at' },
+);
 DriverTrailPointSchema.index(
   { at: 1 },
   { name: 'ttl_driver_trail_at', expireAfterSeconds: DRIVER_TRAIL_RETENTION_SECONDS },

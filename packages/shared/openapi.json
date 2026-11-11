@@ -6146,7 +6146,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Commission statement retrieved"
+            "description": "Commission statement retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCommissionStatementDto"
+                }
+              }
+            }
           },
           "403": {
             "description": "Not your establishment"
@@ -6185,7 +6192,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Commission statement retrieved"
+            "description": "Commission statement retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCommissionStatementDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16083,7 +16097,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Merchant commission rows retrieved"
+            "description": "Merchant commission rows; `meta` carries the pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommissionMerchantRowDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17496,7 +17520,7 @@
         },
         "responses": {
           "201": {
-            "description": "Report stored",
+            "description": "Report stored. A repeat with the same clientReportId answers 201 with the report already stored, unchanged.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17509,7 +17533,7 @@
             "description": "DRIVER_ORDER_NOT_YOURS"
           },
           "409": {
-            "description": "DRIVER_REPORT_LIMIT_REACHED"
+            "description": "DRIVER_REPORT_LIMIT_REACHED, or DRIVER_REPORT_ID_REUSED (the id names a report on another order)"
           }
         },
         "tags": ["Drivers"]
@@ -17779,7 +17803,7 @@
         },
         "responses": {
           "200": {
-            "description": "The report, reviewed",
+            "description": "The report, reviewed. Already reviewed: the report as the first review left it (its reviewer, time and note kept), unchanged.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23147,6 +23171,133 @@
         },
         "required": ["approved"]
       },
+      "EstablishmentCommissionDueDto": {
+        "type": "object",
+        "properties": {
+          "establishmentId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Its outstanding balance, TND. Never 0 here."
+          }
+        },
+        "required": ["establishmentId", "name", "amount"]
+      },
+      "RecentCommissionSettlementDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number",
+            "description": "Commission collected from this order, TND."
+          },
+          "merchantAmount": {
+            "type": "number",
+            "nullable": true,
+            "description": "What the order paid the store."
+          },
+          "orderSubtotal": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["orderId", "amount", "merchantAmount", "orderSubtotal", "createdAt"]
+      },
+      "MerchantCommissionStatementDto": {
+        "type": "object",
+        "properties": {
+          "commissionDue": {
+            "type": "number",
+            "description": "What the merchant owes, net over every establishment in scope: a location in credit (negative) lowers it. Not always collecting + waiting (see commissionWaiting)."
+          },
+          "commissionCollecting": {
+            "type": "number",
+            "description": "The part of the balance an open collection round is taking from the next eligible orders now; 0 when no round is open. Never more than a location owes."
+          },
+          "commissionWaiting": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Owed outside the open round, collected by the next one: per location max(due, 0) - collecting, summed. Never negative; a credit is not \"waiting\"."
+          },
+          "settlementThreshold": {
+            "type": "number",
+            "description": "The balance at which a collection round opens, TND."
+          },
+          "roundsActive": {
+            "type": "boolean",
+            "description": "Whether collection in rounds is in force now (the commission model is active). False: hide the round rule."
+          },
+          "dueByEstablishment": {
+            "description": "The balance per establishment, largest first, zero balances omitted.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstablishmentCommissionDueDto"
+            }
+          },
+          "sales": {
+            "type": "number",
+            "description": "Food sales in the period."
+          },
+          "commission": {
+            "type": "number",
+            "description": "Commission charged on those sales."
+          },
+          "received": {
+            "type": "number",
+            "description": "Sales minus commission."
+          },
+          "rate": {
+            "type": "number",
+            "description": "The headline commission rate (0.19)."
+          },
+          "fullPriceOrders": {
+            "type": "number",
+            "description": "Orders in the period that paid the full price."
+          },
+          "settledOrders": {
+            "type": "number",
+            "description": "Orders in the period that settled part of the balance."
+          },
+          "currency": {
+            "type": "string",
+            "example": "TND"
+          },
+          "recentSettlements": {
+            "description": "The latest settlements in the period, newest first, at most 10.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentCommissionSettlementDto"
+            }
+          }
+        },
+        "required": [
+          "commissionDue",
+          "commissionCollecting",
+          "commissionWaiting",
+          "settlementThreshold",
+          "roundsActive",
+          "dueByEstablishment",
+          "sales",
+          "commission",
+          "received",
+          "rate",
+          "fullPriceOrders",
+          "settledOrders",
+          "currency",
+          "recentSettlements"
+        ]
+      },
       "InitiateSubscriptionDto": {
         "type": "object",
         "properties": {
@@ -27041,6 +27192,80 @@
         },
         "required": ["reason"]
       },
+      "CommissionMerchantRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Duplicate of establishmentId; the table keys on it."
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "establishmentName": {
+            "type": "string"
+          },
+          "merchantName": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "commissionDue": {
+            "type": "number",
+            "description": "Outstanding balance the store owes; negative: a credit."
+          },
+          "commissionCollecting": {
+            "type": "number",
+            "description": "The part of commissionDue the open collection round is taking now; 0 when none is open."
+          },
+          "commissionWaiting": {
+            "type": "number",
+            "description": "commissionDue - commissionCollecting: waits for the next round (negative: a credit)."
+          },
+          "gmv": {
+            "type": "number",
+            "description": "Food subtotal across the period."
+          },
+          "accrued": {
+            "type": "number"
+          },
+          "collected": {
+            "type": "number"
+          },
+          "effectiveRate": {
+            "type": "number",
+            "nullable": true,
+            "description": "collected / gmv; drifts from 0.19 when something is wrong. Null with no sales."
+          },
+          "accrualCount": {
+            "type": "number",
+            "description": "Orders that accrued commission in the period."
+          },
+          "lastSettlementAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "establishmentId",
+          "establishmentName",
+          "merchantName",
+          "city",
+          "commissionDue",
+          "commissionCollecting",
+          "commissionWaiting",
+          "gmv",
+          "accrued",
+          "collected",
+          "effectiveRate",
+          "accrualCount",
+          "lastSettlementAt"
+        ]
+      },
       "AdminBroadcastDto": {
         "type": "object",
         "properties": {
@@ -27486,6 +27711,11 @@
       "CreateDriverReportDto": {
         "type": "object",
         "properties": {
+          "clientReportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A UUID v4 the app makes once per report and sends again on every retry: a repeat answers 201 with the report already stored, unchanged, and never counts twice."
+          },
           "reason": {
             "allOf": [
               {
@@ -27514,7 +27744,7 @@
             "maximum": 10000
           }
         },
-        "required": ["reason", "lat", "lng"]
+        "required": ["clientReportId", "reason", "lat", "lng"]
       },
       "DriverReportKind": {
         "type": "string",
@@ -27581,6 +27811,11 @@
                 "$ref": "#/components/schemas/DriverReportKind"
               }
             ]
+          },
+          "clientReportId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The app's id for a REPORT (its retries answer this row); null on a FAILURE row."
           },
           "reason": {
             "description": "A report's reason, or on a FAILURE row the failed delivery's reason.",
@@ -27664,6 +27899,7 @@
           "driverId",
           "establishmentId",
           "kind",
+          "clientReportId",
           "reason",
           "note",
           "position",
@@ -28013,11 +28249,19 @@
             "description": "The customer's checkout pin; null when none was stored."
           },
           "trail": {
-            "description": "The driver's route on this order, oldest first, at most 1000 points.",
+            "description": "The reporting driver's route on this order, oldest first: his latest 1000 points at most. Another driver's points on the order (before a reassignment) are never included.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DriverTrailPointDto"
             }
+          },
+          "trailTruncated": {
+            "type": "boolean",
+            "description": "True when the driver has more points on this order than were sent."
+          },
+          "trailExpired": {
+            "type": "boolean",
+            "description": "True when the report is older than the trail retention (90 days): an empty trail means expired, not that the app sent no position."
           },
           "otherReports": {
             "description": "The other reports and failure on the same order, newest first.",
@@ -28035,6 +28279,8 @@
           "store",
           "customerPin",
           "trail",
+          "trailTruncated",
+          "trailExpired",
           "otherReports"
         ]
       },

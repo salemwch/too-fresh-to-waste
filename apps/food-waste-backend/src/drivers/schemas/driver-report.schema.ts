@@ -44,6 +44,14 @@ export class DriverReport {
   @Prop({ type: String, enum: DRIVER_REPORT_KINDS, required: true })
   kind!: DriverReportKind;
 
+  /**
+   * The id the driver app gave this report (UUID v4), so a retried request is
+   * the same report. REPORT rows only; a FAILURE row has none (`fail` is
+   * idempotent through the order's status).
+   */
+  @Prop({ type: String, default: undefined })
+  clientReportId?: string;
+
   @Prop({ type: String, enum: DRIVER_REPORT_ROW_REASONS, required: true })
   reason!: DriverReportRowReason;
 
@@ -89,5 +97,18 @@ export const DriverReportSchema = SchemaFactory.createForClass(DriverReport);
 DriverReportSchema.index({ createdAt: -1 }, { name: 'idx_driver_reports_recent' });
 /** One order's reports (detail, the per-driver cap). */
 DriverReportSchema.index({ orderId: 1, createdAt: -1 }, { name: 'idx_driver_reports_order' });
+/**
+ * One report per id the driver app sent: a retry, or two copies racing, is the
+ * report already stored (`DriverReportsService.create`). Partial: FAILURE rows
+ * and rows written before the id existed carry none, and are not one null each.
+ */
+DriverReportSchema.index(
+  { driverId: 1, clientReportId: 1 },
+  {
+    name: 'uniq_driver_reports_client_id',
+    unique: true,
+    partialFilterExpression: { clientReportId: { $type: 'string' } },
+  },
+);
 /** The admin list filtered to what is still open. */
 DriverReportSchema.index({ reviewStatus: 1, createdAt: -1 }, { name: 'idx_driver_reports_review' });

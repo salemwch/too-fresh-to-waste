@@ -74,6 +74,13 @@ export class DriverReportDto {
   kind!: DriverReportKind;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The app's id for a REPORT (its retries answer this row); null on a FAILURE row.",
+  })
+  clientReportId!: string | null;
+
+  @ApiProperty({
     enum: DRIVER_REPORT_ROW_REASONS,
     enumName: 'DriverReportRowReason',
     description: "A report's reason, or on a FAILURE row the failed delivery's reason.",
@@ -319,9 +326,25 @@ export class DriverReportDetailDto {
   @ApiProperty({
     type: () => DriverTrailPointDto,
     isArray: true,
-    description: "The driver's route on this order, oldest first, at most 1000 points.",
+    description:
+      "The reporting driver's route on this order, oldest first: his latest 1000 points at most. " +
+      "Another driver's points on the order (before a reassignment) are never included.",
   })
   trail!: DriverTrailPointDto[];
+
+  @ApiProperty({
+    type: Boolean,
+    description: 'True when the driver has more points on this order than were sent.',
+  })
+  trailTruncated!: boolean;
+
+  @ApiProperty({
+    type: Boolean,
+    description:
+      'True when the report is older than the trail retention (90 days): an empty trail means ' +
+      'expired, not that the app sent no position.',
+  })
+  trailExpired!: boolean;
 
   @ApiProperty({
     type: () => DriverReportDto,

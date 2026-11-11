@@ -20,6 +20,7 @@ import {
   type CommissionSortKey,
 } from '../services/commission-management.service';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
+import { CommissionMerchantRowDto } from '../dto/commission-management-response.dto';
 
 @ApiTags('Admin — Commission')
 @Controller('admin/commission')
@@ -44,7 +45,12 @@ export class CommissionManagementController {
 
   @Get('merchants')
   @ApiOperation({ summary: 'Per-merchant commission balances, filterable' })
-  @ApiResponse({ status: 200, description: 'Merchant commission rows retrieved' })
+  @ApiResponse({
+    status: 200,
+    description: 'Merchant commission rows; `meta` carries the pagination',
+    type: CommissionMerchantRowDto,
+    isArray: true,
+  })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'search', required: false, type: String })

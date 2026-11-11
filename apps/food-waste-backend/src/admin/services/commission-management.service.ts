@@ -6,6 +6,7 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import type { CommissionMerchantRowDto } from '../dto/commission-management-response.dto';
 import { clampCollecting } from '../../orders/utils/commission-model.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
 import {
@@ -22,29 +23,8 @@ const searchRegex = new RegexSecurityUtil();
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export interface CommissionMerchantRow {
-  /** Duplicate of `establishmentId`. The admin table keys its rows on `id`. */
-  id: string;
-  establishmentId: string;
-  establishmentName: string;
-  merchantName: string;
-  city: string | null;
-  /** Outstanding balance the merchant owes. */
-  commissionDue: number;
-  /** The part of `commissionDue` the open round is collecting now (0: none open). */
-  commissionCollecting: number;
-  /** `commissionDue - commissionCollecting`: waits for the next round. */
-  commissionWaiting: number;
-  /** Food subtotal across the period. */
-  gmv: number;
-  accrued: number;
-  collected: number;
-  /** `collected / gmv`. Drifts from 0.19 when something is wrong. */
-  effectiveRate: number | null;
-  /** Orders that accrued commission in the period. */
-  accrualCount: number;
-  lastSettlementAt: string | null;
-}
+/** A row of the merchant list: its response DTO, so the two cannot drift. */
+export type CommissionMerchantRow = CommissionMerchantRowDto;
 
 export interface CommissionSummary {
   totalDue: number;

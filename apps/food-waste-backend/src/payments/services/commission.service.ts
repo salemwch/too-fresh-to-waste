@@ -59,7 +59,8 @@ export interface ApplyCommissionInput extends CommissionOrderRef {
 /** One order to estimate (`CommissionService.estimateMerchantPay`). */
 export interface EstimateOrderInput {
   orderId: string;
-  establishmentId: Types.ObjectId;
+  /** `null`: the store no longer exists (populated as null); never read. */
+  establishmentId: Types.ObjectId | null;
   /** Food subtotal. Never `pricing.total`. */
   subtotal: number;
   /** `order.paymentControl?.controlledBy`; undefined is never guessed. */
@@ -158,11 +159,12 @@ export class CommissionService {
     orders: ReadonlyArray<EstimateOrderInput>,
     now: Date = new Date(),
   ): Promise<Map<string, number>> {
-    const estimates = new Map<string, number>();
-    for (const order of orders) {
-      estimates.set(order.orderId, this.round(order.subtotal));
-    }
-    const decidable = orders.filter(order => order.controlledBy !== undefined);
+    const estimates = this.subtotalEstimates(orders);
+    const decidable = orders.flatMap(order =>
+      order.controlledBy !== undefined && order.establishmentId !== null
+        ? [{ ...order, establishmentId: order.establishmentId }]
+        : [],
+    );
     if (decidable.length === 0 || !this.isModelActiveAt(now)) {
       return estimates;
     }
@@ -192,6 +194,14 @@ export class CommissionService {
       estimates.set(order.orderId, decision.merchantAmount);
     }
     return estimates;
+  }
+
+  /**
+   * Every order quoted its whole subtotal: what `estimateMerchantPay` starts
+   * from, and what a caller falls back to when that read fails.
+   */
+  subtotalEstimates(orders: ReadonlyArray<EstimateOrderInput>): Map<string, number> {
+    return new Map(orders.map(order => [order.orderId, this.round(order.subtotal)]));
   }
 
   /** TND is quoted to three decimals. Matches `round()` in `order-pricing.util.ts`. */

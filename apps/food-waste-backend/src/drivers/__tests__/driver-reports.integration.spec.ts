@@ -17,11 +17,17 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/drivers/__tests__/driver-reports
  */
+import { randomUUID } from 'crypto';
+
 import { UserRole } from '@foodwaste/shared';
 import { Types } from 'mongoose';
 
 import { assertResponseContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { OrderStatus } from '../../orders/schemas/order.schema';
+import {
+  DRIVER_TRAIL_READ_LIMIT,
+  DRIVER_TRAIL_RETENTION_SECONDS,
+} from '../schemas/driver-trail-point.schema';
 import {
   CUSTOMER_PIN,
   type DriverHttpApp,
@@ -102,7 +108,7 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
       'POST',
       `/drivers/orders/${orderId.toString()}/reports`,
       asDriver(driverId),
-      { reason: 'CUSTOMER_UNREACHABLE', ...SOUTH_OF_PIN, ...body },
+      { clientReportId: randomUUID(), reason: 'CUSTOMER_UNREACHABLE', ...SOUTH_OF_PIN, ...body },
     );
     return reply;
   };
@@ -250,6 +256,13 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
         ['no position', { lat: undefined, lng: undefined }],
         ['a negative accuracy', { accuracyMeters: -1 }],
         ['an accuracy above 10 km', { accuracyMeters: 10_001 }],
+        ['no clientReportId', { clientReportId: undefined }],
+        ['a clientReportId that is not a UUID', { clientReportId: 'retry-1' }],
+        // A v1 UUID: the app makes v4 ids.
+        [
+          'a clientReportId that is not v4',
+          { clientReportId: 'a8098c1a-f86e-11da-bd1a-00112444be1e' },
+        ],
       ])('refuses %s with 400, writing nothing', async (_label, body) => {
         const driverId = await seedDriver(h.models);
         const { orderId } = await heldOrder(driverId);
@@ -325,6 +338,152 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
         const res = await report(driverId, orderId);
 
         expect(res.status).toBe(201);
+      });
+
+      it('a repeat of the 20th is the 20th, not a refused 21st', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        await seedReports(orderId, driverId, 19);
+        const clientReportId = randomUUID();
+
+        const first = await report(driverId, orderId, { clientReportId });
+        const repeat = await report(driverId, orderId, { clientReportId });
+
+        expect(first.status).toBe(201);
+        expect(repeat.status).toBe(201);
+        expect(repeat.body['data']).toEqual(first.body['data']);
+        expect(await h.models.report.countDocuments({ orderId })).toBe(20);
+      });
+    });
+
+    describe('the same clientReportId', () => {
+      it('a retry answers 201 with the stored report, unchanged, and stores nothing new', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        const clientReportId = randomUUID();
+
+        const first = await report(driverId, orderId, { clientReportId, note: 'Ring twice' });
+        // A retry carrying other values is still the same report.
+        const retry = await report(driverId, orderId, {
+          clientReportId,
+          reason: 'WRONG_ADDRESS',
+          note: 'Changed',
+        });
+
+        expect(first.status).toBe(201);
+        expect((first.body['data'] as Json)['clientReportId']).toBe(clientReportId);
+        expect(retry.status).toBe(201);
+        expect(retry.body['data']).toEqual(first.body['data']);
+        expect(await h.models.report.countDocuments({})).toBe(1);
+      });
+
+      it('a retry after the order was delivered still answers the stored report', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId, OrderStatus.OUT_FOR_DELIVERY);
+        const clientReportId = randomUUID();
+        const first = await report(driverId, orderId, { clientReportId });
+        await h.models.order.collection.updateOne(
+          { _id: orderId },
+          { $set: { status: OrderStatus.DELIVERED } },
+        );
+
+        const retry = await report(driverId, orderId, { clientReportId });
+
+        expect(retry.status).toBe(201);
+        expect(retry.body['data']).toEqual(first.body['data']);
+      });
+
+      it('two copies racing: one row, both answer it', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        const clientReportId = randomUUID();
+
+        const replies = await Promise.all(
+          Array.from({ length: 4 }, async () => {
+            const reply = await report(driverId, orderId, { clientReportId });
+            return reply;
+          }),
+        );
+
+        expect(replies.map(r => r.status)).toEqual([201, 201, 201, 201]);
+        const ids = new Set(replies.map(idOf));
+        expect(ids.size).toBe(1);
+        expect(await h.models.report.countDocuments({ orderId })).toBe(1);
+      });
+
+      it('the loser of the race into the unique index answers the winner', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        const clientReportId = randomUUID();
+        // Both copies pass the "already stored?" read before either writes.
+        const findOne = h.models.report.findOne.bind(h.models.report) as (
+          ...args: unknown[]
+        ) => unknown;
+        let misses = 2;
+        jest.spyOn(h.models.report, 'findOne').mockImplementation(((...args: unknown[]) => {
+          if (misses > 0) {
+            misses -= 1;
+            // `await` of a non-promise resolves to it: "not stored yet".
+            return { lean: () => null };
+          }
+          return findOne(...args);
+        }) as never);
+
+        const [a, b] = await Promise.all([
+          report(driverId, orderId, { clientReportId }),
+          report(driverId, orderId, { clientReportId }),
+        ]);
+
+        expect([a.status, b.status]).toEqual([201, 201]);
+        expect(idOf(a)).toBe(idOf(b));
+        expect(await h.models.report.countDocuments({ orderId })).toBe(1);
+      });
+
+      it("another driver's same id is his own report", async () => {
+        const driverId = await seedDriver(h.models);
+        const other = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        const { orderId: otherOrder } = await heldOrder(other);
+        const clientReportId = randomUUID();
+
+        const mine = await report(driverId, orderId, { clientReportId });
+        const theirs = await report(other, otherOrder, { clientReportId });
+
+        expect(theirs.status).toBe(201);
+        expect(idOf(theirs)).not.toBe(idOf(mine));
+      });
+
+      it('on another order of his is refused with DRIVER_REPORT_ID_REUSED, storing nothing', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        const { orderId: secondOrder } = await heldOrder(driverId, OrderStatus.OUT_FOR_DELIVERY);
+        const clientReportId = randomUUID();
+        await report(driverId, orderId, { clientReportId });
+
+        const res = await report(driverId, secondOrder, { clientReportId });
+
+        expect(res.status).toBe(409);
+        expect(res.body['code']).toBe('DRIVER_REPORT_ID_REUSED');
+        expect(await h.models.report.countDocuments({ orderId: secondOrder })).toBe(0);
+      });
+
+      it('FAILURE rows and older rows with no id never collide in the index', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        const row = {
+          orderId,
+          driverId,
+          establishmentId: new Types.ObjectId(),
+          kind: 'FAILURE',
+          reason: 'CUSTOMER_UNREACHABLE',
+          orderStatusAtReport: OrderStatus.OUT_FOR_DELIVERY,
+          reviewStatus: 'OPEN',
+          createdAt: new Date(),
+        };
+
+        await h.models.report.collection.insertMany([{ ...row }, { ...row }]);
+
+        expect(await h.models.report.countDocuments({ orderId })).toBe(2);
       });
     });
   });
@@ -568,6 +727,21 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
       await heartbeat(driverId);
 
       expect(await h.models.trail.countDocuments({ orderId })).toBe(2);
+    });
+
+    it("the previous driver's fresh point does not hold the new driver's trail back", async () => {
+      const driverId = await seedDriver(h.models);
+      const { orderId } = await heldOrder(driverId);
+      await h.models.trail.collection.insertOne({
+        orderId,
+        driverId: new Types.ObjectId(),
+        position: { type: 'Point', coordinates: [STORE.lng, STORE.lat] },
+        at: new Date(),
+      });
+
+      await heartbeat(driverId);
+
+      expect(await h.models.trail.countDocuments({ orderId, driverId })).toBe(1);
     });
 
     it("another order's fresh point does not hold this order's trail back", async () => {
@@ -839,6 +1013,13 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
             position: { type: 'Point', coordinates: [0, 0] },
             at: new Date(t0),
           },
+          // The driver before a reassignment: his route is not this report's.
+          {
+            orderId: s.orderId,
+            driverId: new Types.ObjectId(),
+            position: { type: 'Point', coordinates: [1, 1] },
+            at: new Date(t0 + 30_000),
+          },
         ]);
 
         const res = await call('GET', `/admin/driver-reports/${s.reportId}`, asAdmin());
@@ -877,7 +1058,83 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
           { lat: STORE.lat, lng: STORE.lng, at: new Date(t0).toISOString() },
           { lat: 36.805, lng: 10.185, at: new Date(t0 + 60_000).toISOString() },
         ]);
+        expect(data['trailTruncated']).toBe(false);
+        expect(data['trailExpired']).toBe(false);
         expect((data['otherReports'] as Json[]).map(r => r['id'])).toEqual([secondId]);
+      });
+
+      describe('the trail', () => {
+        /** `count` points one second apart, the last one a minute ago. */
+        const seedTrail = async (
+          orderId: Types.ObjectId,
+          driverId: Types.ObjectId,
+          count: number,
+        ): Promise<number> => {
+          const last = Date.now() - 60_000;
+          await h.models.trail.collection.insertMany(
+            Array.from({ length: count }, (_, i) => ({
+              orderId,
+              driverId,
+              position: { type: 'Point', coordinates: [STORE.lng, STORE.lat] },
+              at: new Date(last - (count - 1 - i) * 1000),
+            })),
+          );
+          return last;
+        };
+
+        const detail = async (reportId: string): Promise<Json> => {
+          const res = await call('GET', `/admin/driver-reports/${reportId}`, asAdmin());
+          expect(res.status).toBe(200);
+          return res.body['data'] as Json;
+        };
+
+        it('more than the limit: the latest points, oldest first, marked truncated', async () => {
+          const s = await scenario();
+          const last = await seedTrail(s.orderId, s.driverId, DRIVER_TRAIL_READ_LIMIT + 1);
+
+          const data = await detail(s.reportId);
+
+          const trail = data['trail'] as Json[];
+          expect(trail).toHaveLength(DRIVER_TRAIL_READ_LIMIT);
+          // The oldest point is the one left out; the newest is kept, last.
+          expect(trail[0]?.['at']).toBe(
+            new Date(last - (DRIVER_TRAIL_READ_LIMIT - 1) * 1000).toISOString(),
+          );
+          expect(trail[trail.length - 1]?.['at']).toBe(new Date(last).toISOString());
+          expect(data['trailTruncated']).toBe(true);
+        });
+
+        it('exactly the limit: every point, not truncated', async () => {
+          const s = await scenario();
+          await seedTrail(s.orderId, s.driverId, DRIVER_TRAIL_READ_LIMIT);
+
+          const data = await detail(s.reportId);
+
+          expect(data['trail']).toHaveLength(DRIVER_TRAIL_READ_LIMIT);
+          expect(data['trailTruncated']).toBe(false);
+        });
+
+        it.each<[string, number, boolean]>([
+          ['older than the trail retention: expired', 60, true],
+          ['just inside the trail retention: not expired', -60, false],
+        ])('a report %s', async (_label, pastRetentionSeconds, expired) => {
+          const s = await scenario();
+          await h.models.report.collection.updateOne(
+            { _id: new Types.ObjectId(s.reportId) },
+            {
+              $set: {
+                createdAt: new Date(
+                  Date.now() - (DRIVER_TRAIL_RETENTION_SECONDS + pastRetentionSeconds) * 1000,
+                ),
+              },
+            },
+          );
+
+          const data = await detail(s.reportId);
+
+          expect(data['trailExpired']).toBe(expired);
+          expect(data['trail']).toEqual([]);
+        });
       });
 
       it("shows a failed delivery's reason and note on the order", async () => {
@@ -988,6 +1245,60 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
         expect(stored?.['reviewStatus']).toBe('REVIEWED');
         expect(stored?.['reviewedAt']).toBeInstanceOf(Date);
         expect(await statusOf(s.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      });
+
+      it('a second review by another admin keeps the first reviewer, time and note', async () => {
+        const s = await scenario();
+        const first = await call('PATCH', `/admin/driver-reports/${s.reportId}`, asAdmin(), {
+          reviewStatus: 'REVIEWED',
+          adminNote: 'Called the customer',
+        });
+        const otherAdmin = await seedUser(h.models, UserRole.ADMIN);
+
+        const second = await call(
+          'PATCH',
+          `/admin/driver-reports/${s.reportId}`,
+          h.as(otherAdmin, UserRole.ADMIN),
+          { reviewStatus: 'REVIEWED', adminNote: 'Driver was wrong' },
+        );
+
+        expect(second.status).toBe(200);
+        expect(second.body['data']).toEqual(first.body['data']);
+        const stored = await h.models.report.collection.findOne({
+          _id: new Types.ObjectId(s.reportId),
+        });
+        expect(stored?.['reviewedBy']).toEqual(adminId);
+        expect(stored?.['adminNote']).toBe('Called the customer');
+      });
+
+      it('two admins in parallel: one review wins, both answer it', async () => {
+        const s = await scenario();
+        const admins = await Promise.all([
+          seedUser(h.models, UserRole.ADMIN),
+          seedUser(h.models, UserRole.ADMIN),
+        ]);
+
+        const replies = await Promise.all(
+          admins.map(async (id, i) => {
+            const reply = await call(
+              'PATCH',
+              `/admin/driver-reports/${s.reportId}`,
+              h.as(id, UserRole.ADMIN),
+              { reviewStatus: 'REVIEWED', adminNote: `note ${i}` },
+            );
+            return reply;
+          }),
+        );
+
+        expect(replies.map(r => r.status)).toEqual([200, 200]);
+        expect(replies[0]?.body['data']).toEqual(replies[1]?.body['data']);
+        const stored = await h.models.report.collection.findOne({
+          _id: new Types.ObjectId(s.reportId),
+        });
+        const winner = admins.findIndex(id => id.equals(stored?.['reviewedBy'] as Types.ObjectId));
+        expect(winner).toBeGreaterThanOrEqual(0);
+        expect(stored?.['adminNote']).toBe(`note ${winner}`);
+        expect((replies[0]?.body['data'] as Json)['adminNote']).toBe(`note ${winner}`);
       });
 
       it('a second review without a note keeps the first note', async () => {
