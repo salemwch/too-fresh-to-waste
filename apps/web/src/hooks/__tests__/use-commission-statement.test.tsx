@@ -28,6 +28,9 @@ const mockGetMyCommission = dashboardService.getMyCommission as jest.MockedFunct
 
 const STATEMENT: MerchantCommissionStatement = {
   commissionDue: 4.75,
+  commissionCollecting: 0,
+  commissionWaiting: 4.75,
+  settlementThreshold: 5,
   dueByEstablishment: [
     { establishmentId: 'est-big', name: 'Big', amount: 3.8 },
     { establishmentId: 'est-small', name: 'Small', amount: 0.95 },

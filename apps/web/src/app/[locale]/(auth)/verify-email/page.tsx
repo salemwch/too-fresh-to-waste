@@ -103,30 +103,15 @@ function VerifyEmailInner() {
   const pathname = usePathname();
 
   const token = searchParams.get('token') ?? '';
-  const statusParam = searchParams.get('status');
 
   /*
-   * Most outcomes are decided by the URL alone: the backend GET redirect
-   * reports success or failure in `status`, and a link with no token cannot
-   * be verified at all - nor can one whose `status` is neither of the two
-   * (`?status=expired`), which used to leave the spinner up for good. Only a
-   * direct link carrying a token needs a request.
-   *
-   * Those are resolved in the initialiser rather than by an effect that
-   * corrected the state one commit later. That correction is what react-hooks
-   * reports, and it was visible: the page flashed its loading spinner before
-   * showing an outcome it already knew.
+   * The emailed link carries a token and nothing else; the page posts it. A
+   * link with no token cannot be verified at all, which the initialiser
+   * decides rather than an effect correcting the state one commit later (that
+   * correction flashed the loading spinner before an outcome already known).
    */
-  const initialErrorMessage =
-    statusParam === 'error'
-      ? t('verifyEmailFailedMessage')
-      : statusParam === 'success' || token
-        ? ''
-        : statusParam
-          ? t('verifyEmailFailedMessage')
-          : t('verifyEmailMissingToken');
-  const initialState: VerifyState =
-    statusParam === 'success' ? 'success-consumer' : initialErrorMessage ? 'error' : 'loading';
+  const initialErrorMessage = token ? '' : t('verifyEmailMissingToken');
+  const initialState: VerifyState = initialErrorMessage ? 'error' : 'loading';
 
   const [state, setState] = useState<VerifyState>(initialState);
   const [errorMessage, setErrorMessage] = useState(initialErrorMessage);
@@ -136,9 +121,8 @@ function VerifyEmailInner() {
   useEffect(() => {
     if (calledRef.current) return;
 
-    // The status-param and missing-token outcomes are already resolved in the
-    // initialiser above; this effect exists only for the POST verification.
-    if (statusParam === 'success' || statusParam === 'error') return;
+    // The missing-token outcome is resolved in the initialiser above; this
+    // effect exists only for the POST verification.
     if (!token) return;
 
     calledRef.current = true;
@@ -163,7 +147,7 @@ function VerifyEmailInner() {
     }
 
     verify();
-  }, [token, statusParam, t]);
+  }, [token, t]);
 
   // On mobile browsers: try to open the app after successful consumer verification.
   // If the app is installed, the custom scheme redirect opens it; otherwise nothing happens.
@@ -177,17 +161,16 @@ function VerifyEmailInner() {
   }, [state]);
 
   /*
-   * A success spends the link: the token is consumed, and `status=success`
-   * would open the app again. Both leave the URL, replacing the history
-   * entry so Back does not bring them back either, and a reload or a
-   * language switch (which keeps the query string) no longer posts a spent
-   * token or re-opens the app. The outcome stays on screen: the page stays
+   * A success spends the link: the token is consumed, so it leaves the URL,
+   * replacing the history entry so Back does not bring it back either, and a
+   * reload or a language switch (which keeps the query string) no longer
+   * posts a spent token. The outcome stays on screen: the page stays
    * mounted, and `calledRef` / `appRedirectAttempted` hold. A failure keeps
    * its URL. A reload after this shows the "link incomplete" state with the
    * resend form, not a false failure of a link that worked.
    */
   const succeeded = state === 'success-consumer' || state === 'success-merchant';
-  const urlCarriesLink = Boolean(token || statusParam);
+  const urlCarriesLink = Boolean(token);
   useEffect(() => {
     if (succeeded && urlCarriesLink) router.replace(pathname);
   }, [succeeded, urlCarriesLink, router, pathname]);

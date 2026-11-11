@@ -15,6 +15,9 @@ const statement = (
   over: Partial<MerchantCommissionStatement> = {},
 ): MerchantCommissionStatement => ({
   commissionDue: 0,
+  commissionCollecting: 0,
+  commissionWaiting: 0,
+  settlementThreshold: 5,
   dueByEstablishment: [],
   sales: 35,
   commission: 6.65,
