@@ -1,3 +1,5 @@
+import { LINK_LANGUAGE_PARAM } from '@foodwaste/shared';
+
 import type { AppLocale } from '../i18n/request-locale';
 
 /**
@@ -9,9 +11,6 @@ import type { AppLocale } from '../i18n/request-locale';
  * `website-link.spec.ts` fails when this list and the manifest disagree.
  */
 export const APP_LINK_PATHS = ['/verify-email', '/reset-password', '/login'] as const;
-
-/** Must match `LANG_QUERY_PARAM` in `apps/web/src/middleware.ts`. */
-const LANG_QUERY_PARAM = 'lang';
 
 /** Android's `pathPrefix` matches every path that starts with it, so this does too. */
 function isAppLinkPath(path: string): boolean {
@@ -44,7 +43,7 @@ export function websiteLink(
   const origin = base.replace(/\/+$/u, '');
   const params = new URLSearchParams(query);
   if (isAppLinkPath(path)) {
-    params.set(LANG_QUERY_PARAM, locale);
+    params.set(LINK_LANGUAGE_PARAM, locale);
     return `${origin}${path}?${params.toString()}`;
   }
   const search = params.toString();

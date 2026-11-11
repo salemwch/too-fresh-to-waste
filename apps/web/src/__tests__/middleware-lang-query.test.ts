@@ -14,6 +14,7 @@
  * machine or from an old visit. The backend's side is `websiteLink`
  * (apps/food-waste-backend/src/common/utils/website-link.ts).
  */
+import { LINK_LANGUAGE_PARAM } from '@foodwaste/shared';
 import { NextRequest, NextResponse } from 'next/server';
 
 // next-intl's middleware is a separate concern: a pass-through, so a response
@@ -56,6 +57,13 @@ describe('middleware: ?lang= on a path with no locale', () => {
 
   afterAll(() => {
     process.env = originalEnv;
+  });
+
+  it('reads the parameter the backend writes (LINK_LANGUAGE_PARAM, the shared name)', async () => {
+    const response = await runMiddleware(
+      requestFor(`/verify-email?token=t1&${LINK_LANGUAGE_PARAM}=ar`, { NEXT_LOCALE: 'fr' }),
+    );
+    expect(target(response)).toBe('/ar/verify-email?token=t1');
   });
 
   it.each([

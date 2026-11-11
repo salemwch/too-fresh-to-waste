@@ -60,7 +60,7 @@ const REFRESH_TOKEN_COOKIE =
  */
 const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
 
-/** The reader's language on a link to a path with no locale. Must match the backend's `websiteLink`. */
+/** The reader's language on a link to a path with no locale: `LINK_LANGUAGE_PARAM` in `@foodwaste/shared`, kept as a copy so the edge bundle does not pull that package in (`middleware-lang-query.test.ts` holds the two together). */
 const LANG_QUERY_PARAM = 'lang';
 
 // Routes that require authentication (checked here via JWT verification) come
