@@ -23,7 +23,10 @@ import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { DriverProfile, DriverProfileDocument } from './schemas/driver-profile.schema';
+import { CommissionService } from '../payments/services/commission.service';
 import { DriverNotificationsService } from './services/driver-notifications.service';
+import { DriverReportsService, type ReportedPosition } from './services/driver-reports.service';
+import { DriverTrailService } from './services/driver-trail.service';
 import {
   DriverCashService,
   type DeliveryFailureReason,
@@ -56,6 +59,14 @@ export interface DriverEarningsSummary {
   currency: 'TND';
 }
 
+/**
+ * An order as the driver's pool and active order answer it: the stored order
+ * plus, before pickup, roughly what he will pay the store
+ * (`CommissionService.estimateMerchantPay`). After pickup the figure is the
+ * frozen `driverInstruction.payMerchant`, so no estimate is sent.
+ */
+export type DriverOrderView = Record<string, unknown> & { payMerchantEstimate: number };
+
 export interface PaginatedOrders {
   orders: OrderDocument[];
   total: number;
@@ -77,11 +88,23 @@ export class DriversService {
     private readonly driverCash: DriverCashService,
     private readonly eventBus: EventBusService,
     private readonly cacheService: CacheService,
+    private readonly commissionService: CommissionService,
+    private readonly driverReports: DriverReportsService,
+    private readonly driverTrail: DriverTrailService,
   ) {}
 
   private static readonly CUSTOMER_POPULATE = {
     path: 'customerId',
     select: 'firstName lastName phoneNumber',
+  };
+
+  /**
+   * The store's name and nothing else: its commission balance and round are
+   * its own business (owner, 2026-11-11), never a driver's.
+   */
+  private static readonly STORE_NAME_POPULATE = {
+    path: 'establishmentId',
+    select: 'name',
   };
 
   // ===========================================================================
@@ -125,7 +148,7 @@ export class DriversService {
   async updateLocation(driverId: string, lat: number, lng: number): Promise<void> {
     // A raw driver write. It was written to get around the old inline
     // `lastKnownLocation` declaration, which stripped `coordinates`; the field
-    // is now a proper GeoPoint sub-schema (driver-profile.schema.ts), and this
+    // is now a proper GeoPoint sub-schema (schemas/geo-point.ts), and this
     // already writes exactly that shape.
     const result = await this.driverProfileModel.collection.updateOne(
       { userId: new Types.ObjectId(driverId) },
@@ -139,6 +162,19 @@ export class DriversService {
     );
     if (result.matchedCount === 0) {
       throw new NotFoundException(appError('DRIVER_PROFILE_NOT_FOUND'));
+    }
+
+    /*
+     * The held order's trail (admin report map). Evidence, never a gate: the
+     * position is saved above, and a trail that cannot be written is logged,
+     * not answered as a failed heartbeat.
+     */
+    try {
+      await this.driverTrail.recordHeartbeat(driverId, { lat, lng });
+    } catch (error) {
+      this.logger.warn(
+        `Trail point not recorded for driver ${driverId}: ${(error as Error).message}`,
+      );
     }
   }
 
@@ -157,7 +193,7 @@ export class DriversService {
   async getAvailableOrders(
     query: AvailableOrdersQueryDto,
     driverId: string,
-  ): Promise<OrderDocument[]> {
+  ): Promise<DriverOrderView[]> {
     const { lat, lng, page = 1, limit = 20 } = query;
 
     const profile = await this.getProfile(driverId);
@@ -176,8 +212,9 @@ export class DriversService {
       DEFAULT_DRIVER_MAX_RADIUS_METERS;
     const now = new Date();
 
+    let orders: OrderDocument[];
     try {
-      return await this.orderModel
+      orders = await this.orderModel
         .find({
           deliveryMode: 'delivery',
           status: OrderStatus.CONFIRMED,
@@ -192,6 +229,7 @@ export class DriversService {
           },
         })
         .populate(DriversService.CUSTOMER_POPULATE)
+        .populate(DriversService.STORE_NAME_POPULATE)
         .skip((page - 1) * limit)
         .limit(limit)
         .exec();
@@ -202,6 +240,33 @@ export class DriversService {
       this.logger.error('getAvailableOrders geo query failed — returning empty', err);
       return [];
     }
+
+    return this.withPayEstimates(orders, now);
+  }
+
+  /**
+   * Each order as JSON plus `payMerchantEstimate`, from one batched read of
+   * the stores (`estimateMerchantPay`). A Mongoose document would drop a field
+   * its schema does not declare, hence the plain object.
+   */
+  private async withPayEstimates(
+    orders: OrderDocument[],
+    now: Date = new Date(),
+  ): Promise<DriverOrderView[]> {
+    const estimates = await this.commissionService.estimateMerchantPay(
+      orders.map(order => ({
+        orderId: order._id.toString(),
+        establishmentId: new Types.ObjectId(idOf(order.establishmentId)),
+        subtotal: order.pricing.subtotal,
+        controlledBy: order.paymentControl?.controlledBy,
+      })),
+      now,
+    );
+    return orders.map(order => ({
+      ...(order.toJSON() as Record<string, unknown>),
+      // Every order passed has an entry (estimateMerchantPay's contract).
+      payMerchantEstimate: estimates.get(order._id.toString()) ?? order.pricing.subtotal,
+    }));
   }
 
   /**
@@ -210,16 +275,22 @@ export class DriversService {
    * from the available pool, so without this endpoint an active delivery is
    * unreachable once the in-memory navigation param is gone.
    */
-  async getActiveOrder(driverId: string): Promise<OrderDocument | null> {
+  async getActiveOrder(driverId: string): Promise<DriverOrderView | OrderDocument | null> {
     const order = await this.orderModel
       .findOne({
         driverId: new Types.ObjectId(driverId),
         status: { $in: DRIVER_ACTIVE_STATUSES },
       })
       .populate(DriversService.CUSTOMER_POPULATE)
+      .populate(DriversService.STORE_NAME_POPULATE)
       .exec();
 
-    return order;
+    if (order?.status !== OrderStatus.DRIVER_ASSIGNED) {
+      // None, or picked up: `driverInstruction.payMerchant` is the figure now.
+      return order;
+    }
+    const [view] = await this.withPayEstimates([order]);
+    return view ?? null;
   }
 
   // ===========================================================================
@@ -368,10 +439,28 @@ export class DriversService {
   async failDelivery(
     orderId: string,
     driverId: string,
-    input: { reason: DeliveryFailureReason; recovery: DeliveryRecovery; notes?: string },
+    input: {
+      reason: DeliveryFailureReason;
+      recovery: DeliveryRecovery;
+      notes?: string;
+      position?: ReportedPosition;
+    },
   ): Promise<OrderDocument> {
     this.assertOrderId(orderId);
-    await this.driverCash.onFailed(orderId, driverId, input);
+    const { position, ...failure } = input;
+    // The FAILURE row (admin reports) commits with the failure itself.
+    await this.driverCash.onFailed(orderId, driverId, failure, async (failed, session) => {
+      await this.driverReports.recordFailure(
+        failed,
+        driverId,
+        {
+          reason: failure.reason,
+          ...(failure.notes ? { note: failure.notes } : {}),
+          ...(position ? { position } : {}),
+        },
+        session,
+      );
+    });
     await this.cancelDeliveryTimeout(orderId);
     const order = await this.populatedOrder(orderId);
     await this.clearOrderStats(order);

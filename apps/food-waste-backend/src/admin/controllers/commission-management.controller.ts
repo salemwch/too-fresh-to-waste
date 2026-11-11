@@ -132,6 +132,8 @@ export class CommissionManagementController {
         rows: result.data,
         establishmentName: result.establishmentName,
         commissionDue: result.commissionDue,
+        commissionCollecting: result.commissionCollecting,
+        commissionWaiting: result.commissionWaiting,
       },
       meta: QueryOptimizer.getPaginationMeta(result.total, result.page, result.limit),
     };

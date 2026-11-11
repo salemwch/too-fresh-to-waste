@@ -168,6 +168,9 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DELIVERY_CODE_INVALID: 'هذا الرمز غير صحيح. اطلب من الزبون الرمز الظاهر في طلبه.',
   DELIVERY_LOCKED: 'تم قفل هذا التوصيل بعد رموز خاطئة كثيرة. تواصل مع الدعم لفتحه.',
   DRIVER_OFFLINE: 'فعّل وضع الاتصال لقبول الطلبات.',
+  DRIVER_REPORT_LIMIT_REACHED:
+    'لقد أرسلت أقصى عدد مسموح به من البلاغات لهذا الطلب. اتصل بفريق TFTW إذا استمرت المشكلة.',
+  DRIVER_REPORT_NOT_FOUND: 'لم نعثر على بلاغ السائق هذا.',
   DOCUMENT_ID_REQUIRED: 'حدد المستند الإضافي المقصود.',
   DOCUMENT_TYPE_INVALID: 'نوع المستند هذا غير صالح.',
   DOCUMENT_REQUIRED: 'اختر مستندًا لرفعه.',

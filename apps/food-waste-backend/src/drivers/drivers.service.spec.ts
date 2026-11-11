@@ -14,6 +14,9 @@ import { DriverCashService } from './services/driver-cash.service';
 import { CacheService } from '../common/services/cache.service';
 import { DriverNotificationsService } from './services/driver-notifications.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
+import { CommissionService } from '../payments/services/commission.service';
+import { DriverReportsService } from './services/driver-reports.service';
+import { DriverTrailService } from './services/driver-trail.service';
 
 const ORDER_ID = '66a1b2c3d4e5f6789012abcd';
 const DRIVER_ID = '66a1b2c3d4e5f6789012aaaa';
@@ -126,6 +129,13 @@ describe('DriversService', () => {
         { provide: DriverCashService, useValue: mockDriverCash },
         { provide: EventBusService, useValue: mockEventBus },
         { provide: CacheService, useValue: { delByPrefix: jest.fn().mockResolvedValue(0) } },
+        // Proven against MongoDB in __tests__/driver-pay-estimate and driver-reports.
+        {
+          provide: CommissionService,
+          useValue: { estimateMerchantPay: jest.fn().mockResolvedValue(new Map()) },
+        },
+        { provide: DriverReportsService, useValue: { recordFailure: jest.fn() } },
+        { provide: DriverTrailService, useValue: { recordHeartbeat: jest.fn() } },
         {
           provide: ConfigService,
           useValue: {
@@ -340,7 +350,12 @@ describe('DriversService', () => {
 
       await service.failDelivery(ORDER_ID, DRIVER_ID, input);
 
-      expect(mockDriverCash.onFailed).toHaveBeenCalledWith(ORDER_ID, DRIVER_ID, input);
+      expect(mockDriverCash.onFailed).toHaveBeenCalledWith(
+        ORDER_ID,
+        DRIVER_ID,
+        input,
+        expect.any(Function), // the FAILURE row, written in its transaction
+      );
       expect(mockQueue.getJob).toHaveBeenCalledWith(ORDER_ID);
     });
   });

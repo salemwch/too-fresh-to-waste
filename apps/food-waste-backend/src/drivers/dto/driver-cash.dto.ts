@@ -1,9 +1,11 @@
 import { PICKUP_CODE_PATTERN } from '@foodwaste/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsIn,
+  IsLatitude,
+  IsLongitude,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
@@ -14,9 +16,11 @@ import {
   MaxLength,
   Min,
   NotEquals,
+  ValidateIf,
 } from 'class-validator';
 
 import { SanitizeNumeric, SanitizeText } from '../../common/decorators/sanitize.decorator';
+import { MAX_ACCURACY_METERS } from '../constants/driver-report.constants';
 
 /**
  * The driver types, at the door, the code the customer shows him. The code is
@@ -53,17 +57,55 @@ export const DELIVERY_RECOVERIES = [
 ] as const;
 
 export class FailDeliveryDto {
+  @ApiProperty({ enum: DELIVERY_FAILURE_REASONS, enumName: 'DeliveryFailureReason' })
   @IsIn(DELIVERY_FAILURE_REASONS)
   reason!: (typeof DELIVERY_FAILURE_REASONS)[number];
 
+  @ApiProperty({ enum: DELIVERY_RECOVERIES, enumName: 'DeliveryRecovery' })
   @IsIn(DELIVERY_RECOVERIES)
   recovery!: (typeof DELIVERY_RECOVERIES)[number];
 
+  @ApiPropertyOptional({ type: String, maxLength: 500 })
   @IsOptional()
   @IsString()
   @MaxLength(500)
   @SanitizeText()
   notes?: string;
+
+  /*
+   * Where the driver was. Optional because an app from before driver reports
+   * sends none; when one is sent, both are. Stored on the FAILURE row
+   * (`driver_reports`), never on the order.
+   */
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: -90,
+    maximum: 90,
+    description: 'Send with lng, or neither.',
+  })
+  @ValidateIf((dto: FailDeliveryDto) => dto.lat !== undefined || dto.lng !== undefined)
+  @Type(() => Number)
+  @IsLatitude()
+  lat?: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: -180,
+    maximum: 180,
+    description: 'Send with lat, or neither.',
+  })
+  @ValidateIf((dto: FailDeliveryDto) => dto.lat !== undefined || dto.lng !== undefined)
+  @Type(() => Number)
+  @IsLongitude()
+  lng?: number;
+
+  @ApiPropertyOptional({ type: Number, minimum: 0, maximum: MAX_ACCURACY_METERS })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(MAX_ACCURACY_METERS)
+  accuracyMeters?: number;
 }
 
 export class MoveFloatDto {

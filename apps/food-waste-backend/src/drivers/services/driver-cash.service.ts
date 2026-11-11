@@ -405,10 +405,19 @@ export class DriverCashService {
 
   // ─── 3. Failed delivery ───────────────────────────────────────────────────
 
+  /**
+   * OUT_FOR_DELIVERY -> CANCELLED, with the cash, the sale and the stock
+   * settled for the recovery chosen.
+   *
+   * @param inTransaction more work that must commit with the failure or not at
+   *        all (the driver report row); it runs last, inside the transaction,
+   *        with the cancelled order.
+   */
   async onFailed(
     orderId: string,
     driverId: string,
     input: { reason: DeliveryFailureReason; recovery: DeliveryRecovery; notes?: string },
+    inTransaction?: (failed: OrderDocument, session: ClientSession) => Promise<void>,
   ): Promise<OrderDocument> {
     const faultParty = FAULT_PARTY[input.reason];
     if (faultParty === 'MERCHANT' && input.recovery !== 'RETURNED_TO_MERCHANT') {
@@ -473,6 +482,9 @@ export class DriverCashService {
         await this.undoSale(failed, session);
       }
       await this.settleFailedStock(failed, input.recovery, session);
+      if (inTransaction) {
+        await inTransaction(failed, session);
+      }
 
       return failed;
     });

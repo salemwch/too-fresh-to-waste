@@ -54,6 +54,7 @@ import {
   type DriverProfileDocument,
 } from '../../src/drivers/schemas/driver-profile.schema';
 import { DriverCashService } from '../../src/drivers/services/driver-cash.service';
+import { DriverReportsService } from '../../src/drivers/services/driver-reports.service';
 import {
   EstablishmentSchema,
   type EstablishmentDocument,
@@ -439,6 +440,10 @@ describe('order handover code - HTTP, real MongoDB', () => {
       driverCash,
       eventBus as never,
       statsCache as never,
+      commission, // the pool's and active order's pay estimate
+      // The FAILURE row a failed delivery writes; proven in drivers/__tests__/driver-reports.
+      { recordFailure: jest.fn().mockResolvedValue(undefined) } as never,
+      {} as never, // DriverTrailService
     );
 
     const moduleRef = await Test.createTestingModule({
@@ -446,6 +451,8 @@ describe('order handover code - HTTP, real MongoDB', () => {
       providers: [
         { provide: OrdersService, useValue: orders },
         { provide: DriversService, useValue: drivers },
+        // DriversController's report route; this flow files no report.
+        { provide: DriverReportsService, useValue: {} },
         { provide: AppLoggerService, useValue: noopLogger() },
         { provide: KonnectOrderService, useValue: {} },
         { provide: MerchantSalesService, useValue: { cutoff: () => new Date('2026-01-01') } },

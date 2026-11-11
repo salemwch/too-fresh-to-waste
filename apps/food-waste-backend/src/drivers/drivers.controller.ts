@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 
 import { UserRole } from '@foodwaste/shared';
+import { ApiResponse } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -20,6 +21,8 @@ import { GetUser } from '../common/decorators/get-user.decorator';
 import { DriversService } from './drivers.service';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { FailDeliveryDto, MarkDeliveredDto } from './dto/driver-cash.dto';
+import { CreateDriverReportDto } from './dto/driver-report.dto';
+import { DriverReportDto } from './dto/driver-report-response.dto';
 import { DriverOrderViewInterceptor } from './interceptors/driver-order-view.interceptor';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { UnassignOrderDto } from './dto/unassign-order.dto';
@@ -27,6 +30,7 @@ import { UpdateDriverLocationDto } from './dto/update-driver-location.dto';
 import { UpdateOnlineStatusDto } from './dto/update-online-status.dto';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { DriverReportsService } from './services/driver-reports.service';
 
 @Controller('drivers')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -35,7 +39,10 @@ import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 // the customer's code at the door, so he must never be able to read it.
 @UseInterceptors(DriverOrderViewInterceptor)
 export class DriversController {
-  constructor(private readonly driversService: DriversService) {}
+  constructor(
+    private readonly driversService: DriversService,
+    private readonly driverReports: DriverReportsService,
+  ) {}
 
   // ── Availability ──────────────────────────────────────────────────────────
 
@@ -136,6 +143,41 @@ export class DriversController {
       reason: dto.reason,
       recovery: dto.recovery,
       ...(dto.notes ? { notes: dto.notes } : {}),
+      // Both or neither (FailDeliveryDto); an older app sends neither.
+      ...(dto.lat !== undefined && dto.lng !== undefined
+        ? {
+            position: {
+              lat: dto.lat,
+              lng: dto.lng,
+              ...(dto.accuracyMeters !== undefined ? { accuracyMeters: dto.accuracyMeters } : {}),
+            },
+          }
+        : {}),
+    });
+    return result;
+  }
+
+  /**
+   * A problem on the delivery that does not end it (the customer does not
+   * answer, the store is closed...), with where the driver is. From accept to
+   * finish; the order is never changed. `fail` is the separate action that
+   * ends a delivery.
+   */
+  @Post('orders/:id/reports')
+  @ApiResponse({ status: 201, description: 'Report stored', type: DriverReportDto })
+  @ApiResponse({ status: 404, description: 'DRIVER_ORDER_NOT_YOURS' })
+  @ApiResponse({ status: 409, description: 'DRIVER_REPORT_LIMIT_REACHED' })
+  async createReport(
+    @ObjectIdParam('id') orderId: string,
+    @GetUser('id') driverId: string,
+    @Body() dto: CreateDriverReportDto,
+  ): Promise<DriverReportDto> {
+    const result = await this.driverReports.create(orderId, driverId, {
+      reason: dto.reason,
+      lat: dto.lat,
+      lng: dto.lng,
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
+      ...(dto.accuracyMeters !== undefined ? { accuracyMeters: dto.accuracyMeters } : {}),
     });
     return result;
   }

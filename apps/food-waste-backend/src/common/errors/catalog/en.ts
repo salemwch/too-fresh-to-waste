@@ -186,6 +186,9 @@ export const EN = {
   DELIVERY_LOCKED:
     'This delivery is locked after too many wrong codes. Contact support to unlock it.',
   DRIVER_OFFLINE: 'Go online to accept orders.',
+  DRIVER_REPORT_LIMIT_REACHED:
+    'You have sent the most reports allowed for this order. Call the TFTW team if the problem goes on.',
+  DRIVER_REPORT_NOT_FOUND: 'We could not find this driver report.',
   DOCUMENT_ID_REQUIRED: 'Choose which additional document you mean.',
   DOCUMENT_TYPE_INVALID: 'This document type is not valid.',
   DOCUMENT_REQUIRED: 'Choose a document to upload.',

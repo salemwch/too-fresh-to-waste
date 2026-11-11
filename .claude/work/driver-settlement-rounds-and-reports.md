@@ -49,7 +49,7 @@ goes too.
       `commissionWaiting`, `settlementThreshold`) and the web settlement card.
       The admin commission list follows with the admin wave (T6).
 - [ ] T3 Driver estimate: the available-orders list and order detail carry the
-      store name and `estimatedPayMerchant` (from T1's rule, read-only, labelled
+      store name and `payMerchantEstimate` (from T1's rule, read-only, labelled
       an estimate, final at pickup). Mobile detail screen shows "You'll pay the
       store about X TND".
 - [ ] T4 Driver reports: `POST /drivers/orders/:id/reports` (reason, note, GPS
@@ -62,7 +62,7 @@ goes too.
       customer pin, store, trail), reason, note, call info, order and people;
       failed deliveries show their reason and note too.
 - [ ] T7 Mobile driver: "Report a problem" from accept onward, sends GPS.
-- [ ] T8 Web `/verify-email`: drop the `?status=` branches only the removed
+- [x] T8 Web `/verify-email`: drop the `?status=` branches only the removed
       backend GET produced.
 
 ## Worked examples (owner, 2026-11-11) - TFTW-controlled orders
@@ -102,6 +102,29 @@ goes too.
   driver's distance from it answers "did the driver go there".
 - 2026-11-11 (engineering): `waiting` is derived (`due - collecting`), never
   stored, so the two numbers cannot drift from the total.
+
+- 2026-11-11 (engineering), driver contract (T3-T7):
+  - **Estimate**: `CommissionService.estimateMerchantPay` is read-only, takes
+    one batched `$in` read of establishments, and runs `decideCommission` on the
+    current balance and round. When the model is inactive, or the order has no
+    `paymentControl`, the estimate is the subtotal. Available orders and the
+    active order before pickup carry `payMerchantEstimate`. After pickup the
+    final figure is `driverInstruction.payMerchant`. Both lists populate the
+    store's `name`.
+  - **Reports** are their own collection (`driver_reports`), not `OrderIssue`,
+    which is the customer-to-store case flow. A row is `kind: REPORT`
+    (`POST /drivers/orders/:id/reports`, status unchanged) or `kind: FAILURE`
+    (written by `fail` in the same transaction). Each row stores the GPS point,
+    the server-computed distances to the customer's pin and to the store, and
+    the order status at the time. Admins mark a row reviewed.
+  - **Trail**: a separate `driver_trail_points` collection rather than an array
+    on the order (backend rule: cap or move). The heartbeat appends one point
+    while the driver holds an order. A TTL of 90 days applies, since location is
+    personal data.
+  - **Rename**: the mobile post-pickup button "Report a problem" opens the
+    `fail` flow, which cancels the order. It is renamed "Can't complete
+    delivery", and "Report a problem" becomes the new report that does not
+    cancel.
 
 ## Open questions
 

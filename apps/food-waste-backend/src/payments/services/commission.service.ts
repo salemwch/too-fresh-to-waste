@@ -56,6 +56,16 @@ export interface ApplyCommissionInput extends CommissionOrderRef {
   legacyEligible: boolean;
 }
 
+/** One order to estimate (`CommissionService.estimateMerchantPay`). */
+export interface EstimateOrderInput {
+  orderId: string;
+  establishmentId: Types.ObjectId;
+  /** Food subtotal. Never `pricing.total`. */
+  subtotal: number;
+  /** `order.paymentControl?.controlledBy`; undefined is never guessed. */
+  controlledBy: ControlledBy | undefined;
+}
+
 /** What an application decided - the same shape for both engines. */
 export interface CommissionOutcome {
   model: 'LEGACY' | 'V2';
@@ -126,6 +136,62 @@ export class CommissionService {
   isModelActiveAt(appliedAt: Date): boolean {
     const cutoff = this.cutoff();
     return cutoff !== null && appliedAt.getTime() >= cutoff.getTime();
+  }
+
+  /**
+   * What each order's store would be paid if the driver collected it now: the
+   * rule `applyForOrder` will run at pickup (`decideCommission`), run read-only
+   * on each store's balance and round as they are now. The driver sees it as
+   * an estimate; the final figure is frozen at pickup (`driverInstruction`).
+   *
+   * Each order is estimated as the next one its store hands over, so two
+   * orders of one store are each estimated on the same balance.
+   *
+   * The whole subtotal when the model is not active at `now` (delivery never
+   * ran the pre-cutoff engine), when the order has no `paymentControl` (never
+   * guessed, as at pickup) or when its store is missing. One `$in` read of the
+   * stores, and none when the model is inactive.
+   *
+   * @returns order id -> estimated merchant pay, for every order passed
+   */
+  async estimateMerchantPay(
+    orders: ReadonlyArray<EstimateOrderInput>,
+    now: Date = new Date(),
+  ): Promise<Map<string, number>> {
+    const estimates = new Map<string, number>();
+    for (const order of orders) {
+      estimates.set(order.orderId, this.round(order.subtotal));
+    }
+    const decidable = orders.filter(order => order.controlledBy !== undefined);
+    if (decidable.length === 0 || !this.isModelActiveAt(now)) {
+      return estimates;
+    }
+
+    const ids = [
+      ...new Map(decidable.map(o => [o.establishmentId.toString(), o.establishmentId])).values(),
+    ];
+    const stores = await this.establishmentModel
+      .find({ _id: { $in: ids } })
+      .select('commissionDue commissionCollecting')
+      .lean<
+        Array<{ _id: Types.ObjectId; commissionDue?: number; commissionCollecting?: number }>
+      >();
+    const storeById = new Map(stores.map(store => [store._id.toString(), store]));
+
+    for (const order of decidable) {
+      const store = storeById.get(order.establishmentId.toString());
+      if (!store) {
+        continue;
+      }
+      const decision = decideCommission({
+        subtotal: order.subtotal,
+        commissionDue: store.commissionDue ?? 0,
+        commissionCollecting: store.commissionCollecting ?? 0,
+        controlledBy: order.controlledBy as ControlledBy,
+      });
+      estimates.set(order.orderId, decision.merchantAmount);
+    }
+    return estimates;
   }
 
   /** TND is quoted to three decimals. Matches `round()` in `order-pricing.util.ts`. */

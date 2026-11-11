@@ -7100,6 +7100,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/drivers/orders/{id}/reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_createReport_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/drivers/cash': {
     parameters: {
       query?: never;
@@ -7194,6 +7210,41 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['DriverCashAdminController_resolveRecovery_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/driver-reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Driver reports and failed deliveries, newest first */
+    get: operations['DriverReportsAdminController_list_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/driver-reports/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One report with its order, people, store, pin and trail */
+    get: operations['DriverReportsAdminController_detail_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Mark a report reviewed, with an optional note */
+    patch: operations['DriverReportsAdminController_review_api/v1'];
     trace?: never;
   };
   '/api/v1/inventory': {
@@ -12078,11 +12129,220 @@ export interface components {
        */
       deliveryCode: string;
     };
-    FailDeliveryDto: Record<string, never>;
+    /** @enum {string} */
+    DeliveryFailureReason:
+      | 'CUSTOMER_REFUSED'
+      | 'CUSTOMER_UNREACHABLE'
+      | 'CUSTOMER_UNAVAILABLE'
+      | 'MERCHANT_FAULT'
+      | 'DRIVER_FAULT';
+    /** @enum {string} */
+    DeliveryRecovery: 'RECOVERABLE_PENDING' | 'RETURNED_TO_MERCHANT' | 'UNRECOVERABLE';
+    FailDeliveryDto: {
+      reason: components['schemas']['DeliveryFailureReason'];
+      recovery: components['schemas']['DeliveryRecovery'];
+      notes?: string;
+      /** @description Send with lng, or neither. */
+      lat?: number;
+      /** @description Send with lat, or neither. */
+      lng?: number;
+      accuracyMeters?: number;
+    };
+    /** @enum {string} */
+    DriverReportReason:
+      | 'CUSTOMER_UNREACHABLE'
+      | 'CUSTOMER_NOT_AT_ADDRESS'
+      | 'WRONG_ADDRESS'
+      | 'STORE_CLOSED'
+      | 'ORDER_NOT_READY'
+      | 'ITEMS_MISSING'
+      | 'VEHICLE_PROBLEM'
+      | 'OTHER';
+    CreateDriverReportDto: {
+      reason: components['schemas']['DriverReportReason'];
+      /** @description Required (not blank) when the reason is OTHER. Omit it rather than send "". */
+      note?: string;
+      lat: number;
+      lng: number;
+      accuracyMeters?: number;
+    };
+    /** @enum {string} */
+    DriverReportKind: 'REPORT' | 'FAILURE';
+    /**
+     * @description A report's reason, or on a FAILURE row the failed delivery's reason.
+     * @enum {string}
+     */
+    DriverReportRowReason:
+      | 'CUSTOMER_UNREACHABLE'
+      | 'CUSTOMER_NOT_AT_ADDRESS'
+      | 'WRONG_ADDRESS'
+      | 'STORE_CLOSED'
+      | 'ORDER_NOT_READY'
+      | 'ITEMS_MISSING'
+      | 'VEHICLE_PROBLEM'
+      | 'OTHER'
+      | 'CUSTOMER_REFUSED'
+      | 'CUSTOMER_UNAVAILABLE'
+      | 'MERCHANT_FAULT'
+      | 'DRIVER_FAULT';
+    /** @enum {string} */
+    OrderStatus:
+      | 'pending'
+      | 'pending_payment'
+      | 'reserved'
+      | 'confirmed'
+      | 'ready_for_pickup'
+      | 'picked_up'
+      | 'completed'
+      | 'driver_assigned'
+      | 'out_for_delivery'
+      | 'delivered'
+      | 'cancelled'
+      | 'expired'
+      | 'refunded';
+    /** @enum {string} */
+    DriverReportReviewStatus: 'OPEN' | 'REVIEWED';
+    DriverReportDto: {
+      id: string;
+      orderId: string;
+      driverId: string;
+      establishmentId: string;
+      kind: components['schemas']['DriverReportKind'];
+      /** @description A report's reason, or on a FAILURE row the failed delivery's reason. */
+      reason: components['schemas']['DriverReportRowReason'];
+      note: string | null;
+      /** @description Null only on a FAILURE row from an app that sent no position. */
+      position: {
+        lat: number;
+        lng: number;
+      } | null;
+      accuracyMeters: number | null;
+      /** @description Whole metres from the customer's checkout pin; null when the order has none. */
+      distanceToCustomerMeters: number | null;
+      /** @description Whole metres from the store; null when the order has no store position. */
+      distanceToStoreMeters: number | null;
+      orderStatusAtReport: components['schemas']['OrderStatus'];
+      reviewStatus: components['schemas']['DriverReportReviewStatus'];
+      reviewedBy: string | null;
+      /** Format: date-time */
+      reviewedAt: string | null;
+      adminNote: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
     UnassignOrderDto: Record<string, never>;
     MoveFloatDto: Record<string, never>;
     RecordHandoverDto: Record<string, never>;
     ResolveRecoveryDto: Record<string, never>;
+    DriverReportListItemDto: {
+      id: string;
+      orderId: string;
+      orderNumber: string | null;
+      driverId: string;
+      driverName: string | null;
+      storeName: string | null;
+      kind: components['schemas']['DriverReportKind'];
+      reason: components['schemas']['DriverReportRowReason'];
+      distanceToCustomerMeters: number | null;
+      orderStatusAtReport: components['schemas']['OrderStatus'];
+      reviewStatus: components['schemas']['DriverReportReviewStatus'];
+      /** Format: date-time */
+      createdAt: string;
+    };
+    DriverReportOrderDto: {
+      id: string;
+      orderNumber: string;
+      status: components['schemas']['OrderStatus'];
+      /** Format: date-time */
+      createdAt: string | null;
+      /** Format: date-time */
+      driverAssignedAt: string | null;
+      /** Format: date-time */
+      driverPickedUpAt: string | null;
+      /** Format: date-time */
+      deliveredAt: string | null;
+      /** Format: date-time */
+      cancelledAt: string | null;
+      /** @description Why the delivery failed; null unless it did. */
+      deliveryFailure: {
+        /** @enum {string} */
+        reason:
+          | 'CUSTOMER_REFUSED'
+          | 'CUSTOMER_UNREACHABLE'
+          | 'CUSTOMER_UNAVAILABLE'
+          | 'MERCHANT_FAULT'
+          | 'DRIVER_FAULT';
+        /** @enum {string} */
+        faultParty: 'CUSTOMER' | 'MERCHANT' | 'DRIVER';
+        /** @enum {string} */
+        recovery: 'RECOVERABLE_PENDING' | 'RETURNED_TO_MERCHANT' | 'UNRECOVERABLE';
+        notes: string | null;
+        /** Format: date-time */
+        recordedAt: string;
+      } | null;
+      /** @description The money figures frozen at pickup; null before it. */
+      driverInstruction: {
+        payMerchant: number;
+        collectFromCustomer: number;
+        driverKeeps: number;
+        /** Format: date-time */
+        frozenAt: string;
+      } | null;
+    };
+    DriverReportDriverDto: {
+      id: string;
+      name: string | null;
+      phone: string | null;
+    };
+    DriverReportCustomerDto: {
+      id: string;
+      firstName: string | null;
+      phone: string | null;
+    };
+    DriverReportStoreDto: {
+      id: string;
+      name: string | null;
+      address: {
+        street: string | null;
+        city: string | null;
+        postalCode: string | null;
+        country: string | null;
+      } | null;
+      position: {
+        lat: number;
+        lng: number;
+      } | null;
+    };
+    DriverTrailPointDto: {
+      lat: number;
+      lng: number;
+      /** Format: date-time */
+      at: string;
+    };
+    DriverReportDetailDto: {
+      report: components['schemas']['DriverReportDto'];
+      order: components['schemas']['DriverReportOrderDto'];
+      driver: components['schemas']['DriverReportDriverDto'];
+      customer: components['schemas']['DriverReportCustomerDto'];
+      store: components['schemas']['DriverReportStoreDto'];
+      /** @description The customer's checkout pin; null when none was stored. */
+      customerPin: {
+        lat: number;
+        lng: number;
+      } | null;
+      /** @description The driver's route on this order, oldest first, at most 1000 points. */
+      trail: components['schemas']['DriverTrailPointDto'][];
+      /** @description The other reports and failure on the same order, newest first. */
+      otherReports: components['schemas']['DriverReportDto'][];
+    };
+    /** @enum {string} */
+    DriverReportReviewAction: 'REVIEWED';
+    ReviewDriverReportDto: {
+      reviewStatus: components['schemas']['DriverReportReviewAction'];
+      adminNote?: string;
+    };
     CreateInventoryItemDto: {
       offerId: string;
       establishmentId: string;
@@ -24747,6 +25007,46 @@ export interface operations {
       };
     };
   };
+  'DriversController_createReport_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateDriverReportDto'];
+      };
+    };
+    responses: {
+      /** @description Report stored */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DriverReportDto'];
+        };
+      };
+      /** @description DRIVER_ORDER_NOT_YOURS */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DRIVER_REPORT_LIMIT_REACHED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'DriversController_getCashSummary_api/v1': {
     parameters: {
       query?: never;
@@ -24866,6 +25166,93 @@ export interface operations {
     };
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriverReportsAdminController_list_api/v1': {
+    parameters: {
+      query?: {
+        reviewStatus?: components['schemas']['DriverReportReviewStatus'];
+        kind?: components['schemas']['DriverReportKind'];
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of reports; `meta` carries the pagination */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DriverReportListItemDto'][];
+        };
+      };
+    };
+  };
+  'DriverReportsAdminController_detail_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The report */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DriverReportDetailDto'];
+        };
+      };
+      /** @description DRIVER_REPORT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriverReportsAdminController_review_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewDriverReportDto'];
+      };
+    };
+    responses: {
+      /** @description The report, reviewed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DriverReportDto'];
+        };
+      };
+      /** @description DRIVER_REPORT_NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };

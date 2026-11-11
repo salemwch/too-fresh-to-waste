@@ -6,6 +6,7 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import { clampCollecting } from '../../orders/utils/commission-model.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
 import {
   CommissionLedger,
@@ -30,6 +31,10 @@ export interface CommissionMerchantRow {
   city: string | null;
   /** Outstanding balance the merchant owes. */
   commissionDue: number;
+  /** The part of `commissionDue` the open round is collecting now (0: none open). */
+  commissionCollecting: number;
+  /** `commissionDue - commissionCollecting`: waits for the next round. */
+  commissionWaiting: number;
   /** Food subtotal across the period. */
   gmv: number;
   accrued: number;
@@ -103,6 +108,22 @@ export class CommissionManagementService {
   /** TND is quoted to three decimals. Matches `round()` in `order-pricing.util.ts`. */
   private round(value: number): number {
     return parseFloat(value.toFixed(3));
+  }
+
+  /**
+   * The open round and what waits outside it, as the store's statement shows
+   * them (`MerchantCommissionService`): the round clamped to
+   * `0 <= collecting <= max(due, 0)`, waiting derived, never stored.
+   */
+  private roundSplit(
+    due: number,
+    collecting: number,
+  ): { commissionCollecting: number; commissionWaiting: number } {
+    const commissionCollecting = clampCollecting(collecting, due);
+    return {
+      commissionCollecting,
+      commissionWaiting: this.round(due - commissionCollecting),
+    };
   }
 
   /**
@@ -202,6 +223,7 @@ export class CommissionManagementService {
               $project: {
                 name: 1,
                 commissionDue: 1,
+                commissionCollecting: 1,
                 ownerId: 1,
                 'address.city': 1,
               },
@@ -226,6 +248,7 @@ export class CommissionManagementService {
           establishmentName: { $ifNull: ['$_establishment.name', 'Unknown'] },
           city: { $ifNull: ['$_establishment.address.city', null] },
           commissionDue: { $ifNull: ['$_establishment.commissionDue', 0] },
+          commissionCollecting: { $ifNull: ['$_establishment.commissionCollecting', 0] },
           merchantName: {
             $trim: {
               input: {
@@ -310,6 +333,7 @@ export class CommissionManagementService {
       merchantName: string;
       city: string | null;
       commissionDue: number;
+      commissionCollecting: number;
       gmv: number;
       accrued: number;
       collected: number;
@@ -333,6 +357,7 @@ export class CommissionManagementService {
         merchantName: row.merchantName || 'Unknown',
         city: row.city,
         commissionDue: this.round(row.commissionDue),
+        ...this.roundSplit(row.commissionDue, row.commissionCollecting),
         gmv: this.round(row.gmv),
         accrued: this.round(row.accrued),
         collected: this.round(row.collected),
@@ -485,6 +510,8 @@ export class CommissionManagementService {
     limit: number;
     establishmentName: string;
     commissionDue: number;
+    commissionCollecting: number;
+    commissionWaiting: number;
   }> {
     if (!isValidObjectId(establishmentId)) {
       throw new BadRequestException(appError('INVALID_ID'));
@@ -492,7 +519,7 @@ export class CommissionManagementService {
 
     const establishment = await this.establishmentModel
       .findById(establishmentId)
-      .select('name commissionDue')
+      .select('name commissionDue commissionCollecting')
       .lean();
 
     if (!establishment) {
@@ -537,6 +564,7 @@ export class CommissionManagementService {
       limit: safeLimit,
       establishmentName: establishment.name,
       commissionDue: this.round(establishment.commissionDue ?? 0),
+      ...this.roundSplit(establishment.commissionDue ?? 0, establishment.commissionCollecting ?? 0),
     };
   }
 

@@ -17471,6 +17471,50 @@
         "tags": ["Drivers"]
       }
     },
+    "/api/v1/drivers/orders/{id}/reports": {
+      "post": {
+        "operationId": "DriversController_createReport_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDriverReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Report stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverReportDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DRIVER_ORDER_NOT_YOURS"
+          },
+          "409": {
+            "description": "DRIVER_REPORT_LIMIT_REACHED"
+          }
+        },
+        "tags": ["Drivers"]
+      }
+    },
     "/api/v1/drivers/cash": {
       "get": {
         "operationId": "DriversController_getCashSummary_api/v1",
@@ -17617,6 +17661,139 @@
           }
         },
         "tags": ["DriverCashAdmin"]
+      }
+    },
+    "/api/v1/admin/driver-reports": {
+      "get": {
+        "operationId": "DriverReportsAdminController_list_api/v1",
+        "parameters": [
+          {
+            "name": "reviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DriverReportReviewStatus"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DriverReportKind"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of reports; `meta` carries the pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DriverReportListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Driver reports and failed deliveries, newest first",
+        "tags": ["Admin - Driver reports"]
+      }
+    },
+    "/api/v1/admin/driver-reports/{id}": {
+      "get": {
+        "operationId": "DriverReportsAdminController_detail_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverReportDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DRIVER_REPORT_NOT_FOUND"
+          }
+        },
+        "summary": "One report with its order, people, store, pin and trail",
+        "tags": ["Admin - Driver reports"]
+      },
+      "patch": {
+        "operationId": "DriverReportsAdminController_review_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDriverReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The report, reviewed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverReportDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DRIVER_REPORT_NOT_FOUND"
+          }
+        },
+        "summary": "Mark a report reviewed, with an optional note",
+        "tags": ["Admin - Driver reports"]
       }
     },
     "/api/v1/inventory": {
@@ -27238,9 +27415,269 @@
         },
         "required": ["deliveryCode"]
       },
+      "DeliveryFailureReason": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER_REFUSED",
+          "CUSTOMER_UNREACHABLE",
+          "CUSTOMER_UNAVAILABLE",
+          "MERCHANT_FAULT",
+          "DRIVER_FAULT"
+        ]
+      },
+      "DeliveryRecovery": {
+        "type": "string",
+        "enum": ["RECOVERABLE_PENDING", "RETURNED_TO_MERCHANT", "UNRECOVERABLE"]
+      },
       "FailDeliveryDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryFailureReason"
+              }
+            ]
+          },
+          "recovery": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryRecovery"
+              }
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Send with lng, or neither."
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Send with lat, or neither."
+          },
+          "accuracyMeters": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": ["reason", "recovery"]
+      },
+      "DriverReportReason": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER_UNREACHABLE",
+          "CUSTOMER_NOT_AT_ADDRESS",
+          "WRONG_ADDRESS",
+          "STORE_CLOSED",
+          "ORDER_NOT_READY",
+          "ITEMS_MISSING",
+          "VEHICLE_PROBLEM",
+          "OTHER"
+        ]
+      },
+      "CreateDriverReportDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportReason"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required (not blank) when the reason is OTHER. Omit it rather than send \"\"."
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracyMeters": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": ["reason", "lat", "lng"]
+      },
+      "DriverReportKind": {
+        "type": "string",
+        "enum": ["REPORT", "FAILURE"]
+      },
+      "DriverReportRowReason": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER_UNREACHABLE",
+          "CUSTOMER_NOT_AT_ADDRESS",
+          "WRONG_ADDRESS",
+          "STORE_CLOSED",
+          "ORDER_NOT_READY",
+          "ITEMS_MISSING",
+          "VEHICLE_PROBLEM",
+          "OTHER",
+          "CUSTOMER_REFUSED",
+          "CUSTOMER_UNAVAILABLE",
+          "MERCHANT_FAULT",
+          "DRIVER_FAULT"
+        ],
+        "description": "A report's reason, or on a FAILURE row the failed delivery's reason."
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "pending_payment",
+          "reserved",
+          "confirmed",
+          "ready_for_pickup",
+          "picked_up",
+          "completed",
+          "driver_assigned",
+          "out_for_delivery",
+          "delivered",
+          "cancelled",
+          "expired",
+          "refunded"
+        ]
+      },
+      "DriverReportReviewStatus": {
+        "type": "string",
+        "enum": ["OPEN", "REVIEWED"]
+      },
+      "DriverReportDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "driverId": {
+            "type": "string"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportKind"
+              }
+            ]
+          },
+          "reason": {
+            "description": "A report's reason, or on a FAILURE row the failed delivery's reason.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportRowReason"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lng": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lng"],
+            "description": "Null only on a FAILURE row from an app that sent no position."
+          },
+          "accuracyMeters": {
+            "type": "number",
+            "nullable": true
+          },
+          "distanceToCustomerMeters": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole metres from the customer's checkout pin; null when the order has none."
+          },
+          "distanceToStoreMeters": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole metres from the store; null when the order has no store position."
+          },
+          "orderStatusAtReport": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "reviewStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportReviewStatus"
+              }
+            ]
+          },
+          "reviewedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "adminNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "driverId",
+          "establishmentId",
+          "kind",
+          "reason",
+          "note",
+          "position",
+          "accuracyMeters",
+          "distanceToCustomerMeters",
+          "distanceToStoreMeters",
+          "orderStatusAtReport",
+          "reviewStatus",
+          "reviewedBy",
+          "reviewedAt",
+          "adminNote",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "UnassignOrderDto": {
         "type": "object",
@@ -27257,6 +27694,370 @@
       "ResolveRecoveryDto": {
         "type": "object",
         "properties": {}
+      },
+      "DriverReportListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "driverId": {
+            "type": "string"
+          },
+          "driverName": {
+            "type": "string",
+            "nullable": true
+          },
+          "storeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportKind"
+              }
+            ]
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportRowReason"
+              }
+            ]
+          },
+          "distanceToCustomerMeters": {
+            "type": "number",
+            "nullable": true
+          },
+          "orderStatusAtReport": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "reviewStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportReviewStatus"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "driverId",
+          "driverName",
+          "storeName",
+          "kind",
+          "reason",
+          "distanceToCustomerMeters",
+          "orderStatusAtReport",
+          "reviewStatus",
+          "createdAt"
+        ]
+      },
+      "DriverReportOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "driverAssignedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "driverPickedUpAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "deliveryFailure": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "CUSTOMER_REFUSED",
+                  "CUSTOMER_UNREACHABLE",
+                  "CUSTOMER_UNAVAILABLE",
+                  "MERCHANT_FAULT",
+                  "DRIVER_FAULT"
+                ]
+              },
+              "faultParty": {
+                "type": "string",
+                "enum": ["CUSTOMER", "MERCHANT", "DRIVER"]
+              },
+              "recovery": {
+                "type": "string",
+                "enum": ["RECOVERABLE_PENDING", "RETURNED_TO_MERCHANT", "UNRECOVERABLE"]
+              },
+              "notes": {
+                "type": "string",
+                "nullable": true
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": ["reason", "faultParty", "recovery", "notes", "recordedAt"],
+            "description": "Why the delivery failed; null unless it did."
+          },
+          "driverInstruction": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "payMerchant": {
+                "type": "number"
+              },
+              "collectFromCustomer": {
+                "type": "number"
+              },
+              "driverKeeps": {
+                "type": "number"
+              },
+              "frozenAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": ["payMerchant", "collectFromCustomer", "driverKeeps", "frozenAt"],
+            "description": "The money figures frozen at pickup; null before it."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "status",
+          "createdAt",
+          "driverAssignedAt",
+          "driverPickedUpAt",
+          "deliveredAt",
+          "cancelledAt",
+          "deliveryFailure",
+          "driverInstruction"
+        ]
+      },
+      "DriverReportDriverDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "name", "phone"]
+      },
+      "DriverReportCustomerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "firstName", "phone"]
+      },
+      "DriverReportStoreDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "street": {
+                "type": "string",
+                "nullable": true
+              },
+              "city": {
+                "type": "string",
+                "nullable": true
+              },
+              "postalCode": {
+                "type": "string",
+                "nullable": true
+              },
+              "country": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["street", "city", "postalCode", "country"]
+          },
+          "position": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lng": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lng"]
+          }
+        },
+        "required": ["id", "name", "address", "position"]
+      },
+      "DriverTrailPointDto": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["lat", "lng", "at"]
+      },
+      "DriverReportDetailDto": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/DriverReportDto"
+          },
+          "order": {
+            "$ref": "#/components/schemas/DriverReportOrderDto"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/DriverReportDriverDto"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/DriverReportCustomerDto"
+          },
+          "store": {
+            "$ref": "#/components/schemas/DriverReportStoreDto"
+          },
+          "customerPin": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lng": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lng"],
+            "description": "The customer's checkout pin; null when none was stored."
+          },
+          "trail": {
+            "description": "The driver's route on this order, oldest first, at most 1000 points.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriverTrailPointDto"
+            }
+          },
+          "otherReports": {
+            "description": "The other reports and failure on the same order, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriverReportDto"
+            }
+          }
+        },
+        "required": [
+          "report",
+          "order",
+          "driver",
+          "customer",
+          "store",
+          "customerPin",
+          "trail",
+          "otherReports"
+        ]
+      },
+      "DriverReportReviewAction": {
+        "type": "string",
+        "enum": ["REVIEWED"]
+      },
+      "ReviewDriverReportDto": {
+        "type": "object",
+        "properties": {
+          "reviewStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DriverReportReviewAction"
+              }
+            ]
+          },
+          "adminNote": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": ["reviewStatus"]
       },
       "CreateInventoryItemDto": {
         "type": "object",

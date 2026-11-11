@@ -1,3 +1,4 @@
+import { haversineMeters } from '../../common/utils/geo.util';
 import { DistanceUnit } from '../interfaces/geolocation.interface';
 
 import type { GeoCoordinate, Distance } from '../interfaces/geolocation.interface';
@@ -43,18 +44,10 @@ export class DistanceCalculator {
    * Calculate distance using Haversine formula (returns meters)
    */
   private static haversineDistance(point1: GeoCoordinate, point2: GeoCoordinate): number {
-    const lat1Rad = this.degreesToRadians(point1.latitude);
-    const lat2Rad = this.degreesToRadians(point2.latitude);
-    const deltaLatRad = this.degreesToRadians(point2.latitude - point1.latitude);
-    const deltaLngRad = this.degreesToRadians(point2.longitude - point1.longitude);
-
-    const a =
-      Math.sin(deltaLatRad / 2) * Math.sin(deltaLatRad / 2) +
-      Math.cos(lat1Rad) * Math.cos(lat2Rad) * Math.sin(deltaLngRad / 2) * Math.sin(deltaLngRad / 2);
-
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-    return EARTH_RADIUS.METERS * c;
+    return haversineMeters(
+      { lat: point1.latitude, lng: point1.longitude },
+      { lat: point2.latitude, lng: point2.longitude },
+    );
   }
 
   /**
