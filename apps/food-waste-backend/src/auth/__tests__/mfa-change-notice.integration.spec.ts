@@ -92,6 +92,7 @@ import {
 } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
+import { ReauthenticationService } from '../services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `mfa_change_notice_it_${process.pid}_${Date.now()}`;
@@ -431,6 +432,7 @@ describe('Two-step change: owner email and other sessions signed out (replica se
       controllers: [AuthController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,

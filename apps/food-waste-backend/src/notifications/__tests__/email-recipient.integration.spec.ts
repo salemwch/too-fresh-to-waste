@@ -492,10 +492,34 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
           const ownerId = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
           await act(await establishment(status, ownerId));
 
-          // The web route is /[locale]/merchant/dashboard; the old link went to
+          // The web route is /[locale]/merchant/dashboard, in the owner's
+          // language (English when none is stored); the old link went to
           // /establishment/dashboard on a domain we do not own, and never
           // reached the email at all.
-          expect(mailedHtml()).toContain('href="https://toofreshtowaste.com/merchant/dashboard"');
+          expect(mailedHtml()).toContain(
+            'href="https://toofreshtowaste.com/en/merchant/dashboard"',
+          );
+        } finally {
+          delete CONFIG['WEB_FRONTEND_URL'];
+        }
+      },
+    );
+
+    it.each(ownerEmailActions)(
+      "links the %s email to the dashboard in the owner's language",
+      async (_label, status, act) => {
+        CONFIG['WEB_FRONTEND_URL'] = 'https://toofreshtowaste.com';
+        try {
+          const ownerId = await user({
+            email: 'owner@lac.tn',
+            role: UserRole.MERCHANT,
+            preferences: { language: 'ar' },
+          });
+          await act(await establishment(status, ownerId));
+
+          expect(mailedHtml()).toContain(
+            'href="https://toofreshtowaste.com/ar/merchant/dashboard"',
+          );
         } finally {
           delete CONFIG['WEB_FRONTEND_URL'];
         }

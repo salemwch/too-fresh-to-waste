@@ -27,6 +27,7 @@ import type { TestingModule } from '@nestjs/testing';
 
 import { appError } from '../common/errors';
 import { EN } from '../common/errors/catalog/en';
+import { ReauthenticationService } from './services/reauthentication.service';
 jest.mock('argon2', () => ({
   verify: jest.fn(),
   // Login verifies against a dummy hash for unknown emails (timing parity).
@@ -110,6 +111,7 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        { provide: ReauthenticationService, useValue: {} },
         {
           provide: UsersService,
           useValue: {

@@ -290,7 +290,9 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     );
     // A stored comment is never quoted: the apps no longer show it either.
     expect(mails.some(m => m.html.includes('the croissants were still warm'))).toBe(false);
-    expect(toOwner?.html).toContain(`${WEB}/merchant/reviews`);
+    // Each in the reader's language, as the copy is.
+    expect(toOwner?.html).toContain(`href="${WEB}/ar/merchant/reviews"`);
+    expect(toManager?.html).toContain(`href="${WEB}/fr/merchant/reviews"`);
     expect(queued().every(r => r.trigger === NotificationTrigger.NEW_REVIEW)).toBe(true);
     expect(queued().every(r => r.priority === 'medium')).toBe(true);
 

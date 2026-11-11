@@ -78,6 +78,7 @@ import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
 import { MfaSecretVault } from '../utils/mfa-secret-vault';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
+import { ReauthenticationService } from '../services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `mfa_challenge_it_${process.pid}_${Date.now()}`;
@@ -355,6 +356,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
       controllers: [AuthController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,

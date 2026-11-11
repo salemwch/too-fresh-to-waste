@@ -91,6 +91,11 @@ import { JwtStrategy } from '../strategies/jwt.strategie';
 import { MfaSecretVault } from '../utils/mfa-secret-vault';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
 import { mfaSecretsAtRest } from '../../database/release-steps/mfa-secrets-at-rest';
+import {
+  REAUTH_MAX_FAILURES,
+  ReauthenticationService,
+  reauthFailuresKey,
+} from '../services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `mfa_settings_it_${process.pid}_${Date.now()}`;
@@ -404,6 +409,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       controllers: [AuthController, UsersController, AdminAuthController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,
@@ -577,6 +583,30 @@ describe('Two-step settings, per-account code limit and remember me (replica set
         expect(await mfaOf(account.id)).toEqual({});
       },
     );
+
+    it('wrong passwords count toward the account limit the session routes share: past ten, 429 REAUTH_TEMPORARILY_LOCKED even for the right one', async () => {
+      const account = await anAccount();
+      touchedKeys.push(reauthFailuresKey(account.id));
+      const bearer = await sessionFor(account);
+      for (let i = 0; i < REAUTH_MAX_FAILURES; i += 1) {
+        expectRefused(
+          await call('POST', '/auth/mfa/setup', {
+            bearer,
+            body: { currentPassword: `Wrong@Password${i}` },
+          }),
+          400,
+          'CURRENT_PASSWORD_INCORRECT',
+        );
+      }
+
+      const reply = await call('POST', '/auth/mfa/setup', {
+        bearer,
+        body: { currentPassword: PASSWORD },
+      });
+
+      expectRefused(reply, 429, 'REAUTH_TEMPORARILY_LOCKED');
+      expect(await mfaOf(account.id)).toEqual({});
+    });
 
     it('an account with two-step on: 409 MFA_ALREADY_ENABLED, its secret and backup codes kept', async () => {
       const account = await anAccount({ mfa: true });

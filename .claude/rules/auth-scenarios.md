@@ -112,7 +112,18 @@ If you cannot answer all five from the code, the implementation is incomplete.
 | Reset password      | ✅                  | ❌ blocked in `updatePassword` (`authProvider !== 'local'` guard in `forgotPassword` prevents reaching this) | same                                   | same                                |
 | Change password     | ✅                  | ❌ `updatePassword` throws — UI must hide this option for OAuth users                                        | same                                   | same                                |
 | Login with password | ✅                  | ❌ generic `INVALID_CREDENTIALS` (no hint - enumeration), counted as a failed attempt                        | same                                   | same                                |
-| Delete account      | ✅                  | ✅ (no password confirmation needed)                                                                         | ✅                                     | ✅                                  |
+| Delete account      | ✅ current password | ✅ sign-in < 10 min (or its linked password)                                                                 | same                                   | same                                |
+
+### Re-authentication before a sensitive action (2026-11-11)
+
+Signing another device out, signing out all other devices, "log out all
+devices", deleting the account and turning two-step on all run one check,
+`auth/utils/recent-authentication.ts` (OWASP ASVS 4.0.3 3.3.4): an account with
+a password sends it (400 `CURRENT_PASSWORD_INCORRECT`); one without (Google,
+Facebook, Apple) needs a sign-in less than ten minutes old (403
+`RECENT_SIGN_IN_REQUIRED`). Wrong passwords count per account
+(`REAUTH_TEMPORARILY_LOCKED`). A new sensitive route uses the same check, never
+its own.
 
 ### Login attempt limit (2026-09-26)
 

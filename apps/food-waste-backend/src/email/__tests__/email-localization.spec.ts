@@ -7,6 +7,8 @@
  * translation cannot drop a placeholder (the link or the name) or a bold span.
  * Only the HTTP call to Resend is replaced.
  */
+import { readFileSync } from 'node:fs';
+
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance } from 'axios';
@@ -23,8 +25,9 @@ import {
   type EmailMessages,
   type MfaChange,
 } from '@foodwaste/email-templates';
-import { SUPPORT_EMAIL } from '@foodwaste/shared';
+import { SUPPORT_EMAIL, UserRole } from '@foodwaste/shared';
 
+import { repoPath } from '../../../test/helpers/repo-path';
 import type { User } from '../../users/schemas/user.schema';
 import { EmailService } from '../email.service';
 
@@ -77,6 +80,25 @@ function leaves(value: unknown, path = ''): Array<[string, string]> {
   }
   return [];
 }
+
+/** Every `href` in the HTML, entities decoded. */
+const hrefs = (html: string): string[] =>
+  [...html.matchAll(/href="([^"]*)"/g)].map(([, href = '']) => href.replace(/&amp;/g, '&'));
+
+/** Every http(s) URL in a plain-text body. */
+const urlsIn = (text: string): string[] => text.match(/https?:\/\/[^\s<>"]+/g) ?? [];
+
+/** The language a website link names: its `lang` query, or its first path segment. */
+function localeOfLink(url: string): string | null {
+  const parsed = new URL(url);
+  return parsed.searchParams.get('lang') ?? parsed.pathname.split('/')[1] ?? null;
+}
+
+/** The mobile app's own copy, for the names of its screens. */
+const mobileMessages = (locale: EmailLocale): { navigation: { security: string } } =>
+  JSON.parse(readFileSync(repoPath(`apps/mobile/src/i18n/locales/${locale}.json`), 'utf8')) as {
+    navigation: { security: string };
+  };
 
 const placeholders = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();
 const boldCount = (text: string): number => (text.match(/\*\*/g) ?? []).length;
@@ -144,8 +166,16 @@ describe('EmailService in the reader language', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  /**
+   * Each email's link to the website, in the reader's language: the paths the
+   * app opens itself stay at the root with `?lang=`, every other page is under
+   * `/{locale}`. `null`: the email has no link.
+   */
+  type LinkFor = ((locale: EmailLocale) => string) | null;
+  const WEB = 'https://toofreshtowaste.com';
+
   const SENDERS: Array<
-    [string, (service: EmailService, locale: string | undefined) => Promise<boolean>, string]
+    [string, (service: EmailService, locale: string | undefined) => Promise<boolean>, LinkFor]
   > = [
     [
       'verification',
@@ -153,7 +183,7 @@ describe('EmailService in the reader language', () => {
         const sentOk = await s.sendVerificationEmail(userIn(l), 'tok-123');
         return sentOk;
       },
-      '/verify-email?token=tok-123',
+      l => `${WEB}/verify-email?token=tok-123&lang=${l}`,
     ],
     [
       'welcome',
@@ -161,7 +191,7 @@ describe('EmailService in the reader language', () => {
         const sentOk = await s.sendWelcomeEmail(userIn(l));
         return sentOk;
       },
-      'https://toofreshtowaste.com',
+      l => `${WEB}/${l}`,
     ],
     [
       'reset password',
@@ -169,7 +199,7 @@ describe('EmailService in the reader language', () => {
         const sentOk = await s.sendPasswordResetEmail(userIn(l), 'tok-456');
         return sentOk;
       },
-      '/reset-password?token=tok-456',
+      l => `${WEB}/reset-password?token=tok-456&lang=${l}`,
     ],
     [
       'OAuth sign-in hint',
@@ -177,7 +207,7 @@ describe('EmailService in the reader language', () => {
         const sentOk = await s.sendOAuthSignInEmail(userIn(l, { authProvider: 'google' }));
         return sentOk;
       },
-      '/login',
+      l => `${WEB}/login?lang=${l}`,
     ],
     [
       'Google linked',
@@ -185,10 +215,10 @@ describe('EmailService in the reader language', () => {
         const sentOk = await s.sendGoogleLinkedEmail('amira@example.tn', 'Amira', l);
         return sentOk;
       },
-      '',
+      null,
     ],
     ...MFA_CHANGES.map(
-      (change): [string, (s: EmailService, l: string | undefined) => Promise<boolean>, string] => [
+      (change): [string, (s: EmailService, l: string | undefined) => Promise<boolean>, LinkFor] => [
         `two-step ${change}`,
         async (s, l) => {
           const sentOk = await s.sendMfaChangedEmail(
@@ -199,8 +229,7 @@ describe('EmailService in the reader language', () => {
           );
           return sentOk;
         },
-        // In the reader's language: /en/, /fr/ or /ar/ (checked per locale below).
-        '/forgot-password',
+        l => `${WEB}/${l}/forgot-password`,
       ],
     ),
   ];
@@ -271,10 +300,24 @@ describe('EmailService in the reader language', () => {
       expect(subject).not.toMatch(/\{\w+\}/);
       expect(text).not.toMatch(/\{\w+\}|\*\*/);
       if (link) {
-        expect(html).toContain(link);
-        expect(text).toContain(link);
+        expect(hrefs(html)).toContain(link(locale));
+        expect(urlsIn(text ?? '')).toContain(link(locale));
       }
     });
+
+    it.each(EMAIL_LOCALES)(
+      'in %s, every link to the website carries that language',
+      async locale => {
+        await send(build(), locale);
+        const { html, text = '' } = sent();
+        const links = [...hrefs(html), ...urlsIn(text)].filter(url => url.startsWith(WEB));
+
+        expect(links.length > 0).toBe(link !== null);
+        for (const url of links) {
+          expect({ url, locale: localeOfLink(url) }).toEqual({ url, locale });
+        }
+      },
+    );
 
     it.each([
       ['no stored language', undefined],
@@ -285,6 +328,9 @@ describe('EmailService in the reader language', () => {
 
       expect(sent().html).toContain('lang="en"');
       expect(prose(sent().html)).toContain(EMAIL_MESSAGES.en.common.signOff);
+      if (link) {
+        expect(hrefs(sent().html)).toContain(link('en'));
+      }
     });
   });
 
@@ -297,7 +343,7 @@ describe('EmailService in the reader language', () => {
         'Hello Amira,',
         '',
         'Welcome to Too Fresh To Waste! Please verify your email address by visiting:',
-        'https://toofreshtowaste.com/verify-email?token=tok-123',
+        'https://toofreshtowaste.com/verify-email?token=tok-123&lang=en',
         '',
         'This link expires in 24 hours.',
         '',
@@ -432,28 +478,56 @@ describe('the two-step change email', () => {
    * Google, Facebook or Apple account is never sent a reset link there, even
    * with a linked password, so its email must not promise one.
    */
+  /**
+   * Where the unknown devices are signed out depends on the role: a consumer
+   * (or a driver) has only the app's Security screen; a merchant, a location
+   * manager, an admin or a moderator also has the settings on the website.
+   * Admins and moderators cannot use Google sign-in, but are told the same if
+   * they get here. A role not stored reads as the schema default, consumer.
+   */
+  const NOTICE_BY_ROLE: ReadonlyArray<[string, UserRole | undefined, 'app' | 'website']> = [
+    ['consumer', UserRole.CONSUMER, 'app'],
+    ['driver', UserRole.DRIVER, 'app'],
+    ['role not stored', undefined, 'app'],
+    ['merchant', UserRole.MERCHANT, 'website'],
+    ['location manager', UserRole.LOCATION_MANAGER, 'website'],
+    ['admin', UserRole.ADMIN, 'website'],
+    ['moderator', UserRole.MODERATOR, 'website'],
+  ];
+
+  const providerNoticeFor = (m: EmailMessages['mfaChanged'], place: 'app' | 'website') =>
+    place === 'app' ? m.providerNotice : m.providerNoticeWebsite;
+
   describe.each<[string, string]>([
     ['google', 'Google'],
     ['facebook', 'Facebook'],
     ['apple', 'Apple'],
   ])('a %s account', (authProvider, label) => {
-    it.each(EMAIL_LOCALES)(
-      '%s: secure the provider account and write to support; no reset link, no reset button',
-      async locale => {
+    it.each(EMAIL_LOCALES.flatMap(locale => NOTICE_BY_ROLE.map(row => [locale, ...row] as const)))(
+      '%s, %s: secure the provider account and write to support; no reset link, no reset button',
+      async (locale, _role, role, place) => {
         for (const change of MFA_CHANGES) {
           post.mockClear();
           await build().sendMfaChangedEmail(
-            userIn(locale, { authProvider }),
+            userIn(locale, { authProvider, ...(role === undefined ? {} : { role }) }),
             change,
             CHANGED_AT,
             mfaChangeSignsOut(change),
           );
           const m = EMAIL_MESSAGES[locale].mfaChanged;
           const { html, text = '' } = sent();
-          const notice = readable(m.providerNotice, { provider: label, email: SUPPORT_EMAIL });
+          const notice = readable(providerNoticeFor(m, place), {
+            provider: label,
+            email: SUPPORT_EMAIL,
+          });
+          const other = readable(providerNoticeFor(m, place === 'app' ? 'website' : 'app'), {
+            provider: label,
+            email: SUPPORT_EMAIL,
+          });
 
           for (const body of [visible(html), text]) {
             expect(body).toContain(notice);
+            expect(body).not.toContain(other);
             expect(body).toContain(label);
             expect(body).not.toContain('/forgot-password');
             expect(body).not.toContain(m.button);
@@ -466,29 +540,71 @@ describe('the two-step change email', () => {
     );
   });
 
-  it('keeps the English plain text of a Google account exactly, line by line', async () => {
-    await build().sendMfaChangedEmail(
-      userIn('en', { authProvider: 'google' }),
-      'enabled',
-      CHANGED_AT,
-      true,
-    );
+  it.each<[string, UserRole, string]>([
+    [
+      'a consumer',
+      UserRole.CONSUMER,
+      'Was this not you? Secure your Google account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app, or contact us at support@toofreshtowaste.com and we will.',
+    ],
+    [
+      'a merchant',
+      UserRole.MERCHANT,
+      'Was this not you? Secure your Google account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app or in your settings on our website, or contact us at support@toofreshtowaste.com and we will.',
+    ],
+  ])(
+    'keeps the English plain text for %s with Google exactly, line by line',
+    async (_label, role, wayBack) => {
+      await build().sendMfaChangedEmail(
+        userIn('en', { authProvider: 'google', role }),
+        'enabled',
+        CHANGED_AT,
+        true,
+      );
 
-    expect(sent().text).toBe(
-      [
-        'Hi Amira,',
-        '',
-        'Two-step verification was turned on for your account. From now on, signing in asks for a code from your authenticator app or one of your backup codes.',
-        `This happened on ${formatEmailDateTime(CHANGED_AT, 'en')} (Tunis time).`,
-        'For your security, every other device signed in to your account was signed out.',
-        '',
-        'Was this not you? Secure your Google account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise in the Sessions tab of your settings on our website, or contact us at support@toofreshtowaste.com and we will.',
-        '',
-        'Best regards,',
-        'The Too Fresh To Waste Team',
-      ].join('\n'),
-    );
-  });
+      expect(sent().text).toBe(
+        [
+          'Hi Amira,',
+          '',
+          'Two-step verification was turned on for your account. From now on, signing in asks for a code from your authenticator app or one of your backup codes.',
+          `This happened on ${formatEmailDateTime(CHANGED_AT, 'en')} (Tunis time).`,
+          'For your security, every other device signed in to your account was signed out.',
+          '',
+          wayBack,
+          '',
+          'Best regards,',
+          'The Too Fresh To Waste Team',
+        ].join('\n'),
+      );
+    },
+  );
+
+  /**
+   * Securing the provider signs no one out here, so the notice names where a
+   * device can be signed out: the app's Security screen, by the title the app
+   * itself shows in that language, and, for an account with a web dashboard
+   * only, the settings on the website. A consumer has no such page, so its
+   * notice never mentions one. Support stays the fallback.
+   */
+  it.each<[EmailLocale, RegExp]>([
+    ['en', /website/],
+    ['fr', /site/],
+    ['ar', /موقع/],
+  ])(
+    "%s: each provider notice names the app's Security screen; only the dashboard one names the website",
+    (locale, website) => {
+      const m = EMAIL_MESSAGES[locale].mfaChanged;
+      const appTitle = mobileMessages(locale).navigation.security;
+
+      for (const notice of [m.providerNotice, m.providerNoticeWebsite]) {
+        expect(notice).toContain(appTitle);
+        expect(notice).toContain('{email}');
+        expect(notice).toContain('{provider}');
+        expect(notice).not.toMatch(/Sessions|الجلسات/);
+      }
+      expect(m.providerNotice).not.toMatch(website);
+      expect(m.providerNoticeWebsite).toMatch(website);
+    },
+  );
 
   /** An Arabic reader's account as stored before authProvider existed. */
   const { authProvider: _none, ...storedBeforeProvider } = userIn('ar');

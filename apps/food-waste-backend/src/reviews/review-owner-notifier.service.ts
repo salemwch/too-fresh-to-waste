@@ -6,7 +6,9 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { FilterQuery, Model, Types } from 'mongoose';
 
+import type { AppLocale } from '../common/i18n/request-locale';
 import { nextSweepAt } from '../common/utils/sweep-backoff.util';
+import { websiteLink } from '../common/utils/website-link';
 
 import {
   Establishment,
@@ -213,11 +215,12 @@ export class ReviewOwnerNotifier {
       .lean<Recipient[]>()
       .exec();
 
-    const clickAction = this.reviewsPageUrl();
     const highlights = highlightsOf(review.tags);
     let failed = 0;
     for (const recipient of recipients) {
-      const copy = newReviewCopy(noticeLocale(recipient.preferences?.language), {
+      const locale = noticeLocale(recipient.preferences?.language);
+      const clickAction = this.reviewsPageUrl(locale);
+      const copy = newReviewCopy(locale, {
         name: establishment.name,
         rating: review.overallRating,
         highlights,
@@ -395,12 +398,11 @@ export class ReviewOwnerNotifier {
   }
 
   /**
-   * The web merchant reviews page, where the owner reads it. Without the
-   * locale, which the web adds on arrival; no button when the web URL is not
-   * configured.
+   * The web merchant reviews page, where the reader reads it, in their
+   * language; no button when the web URL is not configured.
    */
-  private reviewsPageUrl(): string | undefined {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim().replace(/\/+$/u, '');
-    return base ? `${base}/merchant/reviews` : undefined;
+  private reviewsPageUrl(locale: AppLocale): string | undefined {
+    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
+    return base ? websiteLink(base, locale, '/merchant/reviews') : undefined;
   }
 }

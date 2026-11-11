@@ -1,16 +1,11 @@
 import { createHash, randomBytes } from 'crypto';
 
-import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 
 import { appError } from '../../common/errors';
 import { RedisService } from '../../redis/redis.service';
+import { withFailClosedRedis, type RedisClient } from '../utils/fail-closed-redis';
+import { GIVE_BACK_SCRIPT, RESERVE_FAILURE_SCRIPT } from '../utils/failure-window-scripts';
 
 import { MfaService, type MfaCodeCheck } from './mfa.service';
 
@@ -82,44 +77,6 @@ if attempts > tonumber(ARGV[1]) then
   redis.call('DEL', KEYS[1])
 end
 return { userId, attempts, fields[2] or '0' }
-`;
-
-/**
- * Reserves one failure slot for an account before its code is checked,
- * atomically: -1 when the window already holds the maximum (the code is not
- * checked at all), else the new count. A right code clears the key once its
- * action went through; a check that could not run, or a right code whose
- * action did not go through, gives its slot back, so what stays counted is
- * the wrong codes and the replays. The window starts with the first slot and
- * is never extended. Reserving before checking keeps concurrent wrong codes
- * from passing the cap.
- */
-const RESERVE_FAILURE_SCRIPT = `
-local count = tonumber(redis.call('GET', KEYS[1]) or '0')
-if count >= tonumber(ARGV[1]) then
-  return -1
-end
-count = redis.call('INCR', KEYS[1])
-if redis.call('TTL', KEYS[1]) < 0 then
-  redis.call('EXPIRE', KEYS[1], ARGV[2])
-end
-return count
-`;
-
-/**
- * Gives back, in one step, a slot reserved for a code that was not wrong (its
- * check could not run, or its action did not go through) and, when KEYS[2] is
- * given, that code's used mark, so the same code can be sent again.
- */
-const GIVE_BACK_SCRIPT = `
-local count = redis.call('DECR', KEYS[1])
-if count <= 0 then
-  redis.call('DEL', KEYS[1])
-end
-if KEYS[2] then
-  redis.call('DEL', KEYS[2])
-end
-return count
 `;
 
 /** A challenge answered with the right code: whose session to issue, and for how long. */
@@ -424,29 +381,14 @@ export class MfaChallengeService {
   }
 
   /** Runs one Redis step; a Redis failure is 503, never a pass. */
-  private async withRedis<T>(
-    step: string,
-    fn: (client: Awaited<ReturnType<RedisService['getClient']>>) => Promise<T>,
-  ): Promise<T> {
-    let client: Awaited<ReturnType<RedisService['getClient']>>;
-    try {
-      client = await this.redisService.getClient();
-    } catch (error) {
-      throw this.unavailable(step, error);
-    }
-    try {
-      const value = await fn(client);
-      return value;
-    } catch (error) {
-      throw this.unavailable(step, error);
-    }
-  }
-
-  private unavailable(step: string, error: unknown): ServiceUnavailableException {
-    this.logger.error('Two-step verification store unavailable', {
+  private async withRedis<T>(step: string, fn: (client: RedisClient) => Promise<T>): Promise<T> {
+    const value = await withFailClosedRedis(
+      this.redisService,
+      this.logger,
+      'Two-step verification store',
       step,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return new ServiceUnavailableException(appError('SERVICE_UNAVAILABLE'));
+      fn,
+    );
+    return value;
   }
 }

@@ -683,14 +683,20 @@ export class TokenService {
    * write, so a session signed in between the two cannot survive. The
    * sessions it ended are read back (the tokens it stamped, by reason and
    * time) and their access tokens refused at once (markEnded). Returns their
-   * ids.
+   * ids, and `stored: true`.
    *
    * When the write fails, the sessions open at that moment are listed and
    * marked ended for as long as a refresh token can live, so a refresh of
-   * them is refused. Throws only when the sessions cannot be listed (after
-   * the write, or after a failed one): the caller must fail closed.
+   * them is refused, and `stored` is false (their refresh tokens are still
+   * unrevoked in the database, as endFamily reports false). Throws only when
+   * the sessions cannot be listed (after the write, or after a failed one):
+   * the caller must fail closed.
    */
-  async endOtherFamilies(userId: string, keepFamilyId: string, reason: string): Promise<string[]> {
+  async endOtherFamilies(
+    userId: string,
+    keepFamilyId: string,
+    reason: string,
+  ): Promise<{ familyIds: string[]; stored: boolean }> {
     const others = {
       userId,
       familyId: { $ne: keepFamilyId },
@@ -710,7 +716,7 @@ export class TokenService {
       });
       const open = (await this.refreshTokenModel.distinct('familyId', others)).map(String);
       await this.endedSessions.markEnded(open, this.longestRefreshLifetimeSeconds());
-      return open;
+      return { familyIds: open, stored: false };
     }
     const stamped = await this.refreshTokenModel.distinct('familyId', {
       userId,
@@ -726,7 +732,7 @@ export class TokenService {
       reason,
     });
     await this.endedSessions.markEnded(familyIds);
-    return familyIds;
+    return { familyIds, stored: true };
   }
 
   /**
@@ -752,15 +758,29 @@ export class TokenService {
 
   /**
    * When the session (refresh-token family) was signed in: the sign-in time
-   * (authTime) its current token carries, copied through every refresh. Null
-   * when the session has no live token, or its token predates the field:
-   * callers read null as "not recent" (fail closed). Not the oldest stored
-   * token: tokens are purged once their own expiry passes, so after a refresh
-   * near expiry the oldest left is the refresh itself.
+   * (authTime) its current token carries, copied through every refresh. The
+   * current token is the newest unrevoked one or, inside a refresh (between
+   * revoking the old token and storing the new one), the one rotation revoked
+   * less than ROTATION_GRACE_MS ago: the session is live then too
+   * (findLiveSessionIds), and its sign-in time has not changed. Null when the
+   * session has neither, or its token predates the field: callers read null
+   * as "not recent" (fail closed). Not the oldest stored token: tokens are
+   * purged once their own expiry passes, so after a refresh near expiry the
+   * oldest left is the refresh itself.
    */
   async sessionAuthTime(userId: string, familyId: string): Promise<Date | null> {
     const current = await this.refreshTokenModel
-      .findOne({ userId, familyId, isRevoked: false })
+      .findOne({
+        userId,
+        familyId,
+        $or: [
+          { isRevoked: false },
+          {
+            revokedReason: { $in: SESSION_CONTINUING_REASONS },
+            revokedAt: { $gt: new Date(Date.now() - ROTATION_GRACE_MS) },
+          },
+        ],
+      })
       .sort({ issuedAt: -1 })
       .select({ authTime: 1 })
       .lean<{ authTime?: Date | null }>()

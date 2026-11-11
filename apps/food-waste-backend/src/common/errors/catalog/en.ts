@@ -127,6 +127,7 @@ export const EN = {
   RECENT_SIGN_IN_REQUIRED: 'For your security, sign out, sign in again, then try once more.',
   MFA_TEMPORARILY_LOCKED:
     'Too many wrong codes. Two-step verification is paused on this account for 15 minutes.',
+  REAUTH_TEMPORARILY_LOCKED: 'Too many wrong passwords. Try again in 15 minutes.',
   PASSWORD_RESET_FAILED: 'Could not reset your password. Please try again later.',
   RESET_EMAIL_FAILED: 'Could not send the reset email. Please try again later.',
   SESSION_SETUP_FAILED: 'Could not start your session. Please try again.',

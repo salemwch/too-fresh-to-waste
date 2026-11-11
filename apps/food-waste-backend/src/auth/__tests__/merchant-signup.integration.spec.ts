@@ -71,6 +71,7 @@ import { PasswordPolicyService } from '../services/password-policy.service';
 import { SessionRevocationService } from '../services/session-revocation.service';
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
+import { ReauthenticationService } from '../services/reauthentication.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `merchant_signup_it_${process.pid}_${Date.now()}`;
@@ -346,6 +347,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       controllers: [AuthController],
       providers: [
         AuthService,
+        ReauthenticationService,
         UsersService,
         TokenService,
         JwtStrategy,

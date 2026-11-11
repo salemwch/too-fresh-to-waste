@@ -3,10 +3,12 @@ import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 
+import type { RedisService } from '../../../redis/redis.service';
 import type { UsersService } from '../../../users/user.service';
 import { MFA_DEVELOPMENT_KEY } from '../../utils/mfa-secret-vault';
 import type { TokenService } from '../token.service';
 import { MfaService } from '../mfa.service';
+import { ReauthenticationService } from '../reauthentication.service';
 
 /**
  * How MfaService reads its settings (`.claude/work/merchant-signup-followups.md`,
@@ -17,7 +19,7 @@ import { MfaService } from '../mfa.service';
 const build = (config: Record<string, unknown>): MfaService =>
   new MfaService(
     {} as UsersService,
-    {} as TokenService,
+    {} as ReauthenticationService,
     new ConfigService(config),
     {} as Connection,
   );
@@ -104,9 +106,11 @@ describe('MfaService configuration', () => {
         return at;
       },
     } as unknown as TokenService;
+    // An account without a password: re-authentication reads its sign-in time, never Redis.
+    const reauthentication = new ReauthenticationService(users, tokens, {} as RedisService);
     const service = new MfaService(
       users,
-      tokens,
+      reauthentication,
       new ConfigService({ NODE_ENV: 'test', MFA_SECRETS_AT_REST: true }),
       { db: undefined } as unknown as Connection,
     );

@@ -53,6 +53,7 @@ import {
   noticeLocale,
 } from '../../notifications/i18n/notification-copy';
 import type { AppLocale } from '../../common/i18n/request-locale';
+import { websiteLink } from '../../common/utils/website-link';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
@@ -1330,13 +1331,15 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
   /**
    * The email's "View details" button, to the web merchant dashboard where the
-   * owner sees the establishment's status. Same base URL as every other email
-   * link (WEB_FRONTEND_URL); without the locale, which the web adds on arrival.
-   * No button when the web URL is not configured: none beats one to localhost.
+   * owner sees the establishment's status, in the owner's language. Same base
+   * URL as every other email link (WEB_FRONTEND_URL). No button when the web
+   * URL is not configured: none beats one to localhost.
    */
-  private merchantDashboardAction(): { clickAction: string } | Record<string, never> {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim().replace(/\/+$/, '');
-    return base ? { clickAction: `${base}/merchant/dashboard` } : {};
+  private merchantDashboardAction(
+    locale: AppLocale,
+  ): { clickAction: string } | Record<string, never> {
+    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
+    return base ? { clickAction: websiteLink(base, locale, '/merchant/dashboard') } : {};
   }
 
   private async sendApprovalNotification(
@@ -1381,7 +1384,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         payload: {
           title: copy.title,
           body: copy.body,
-          ...this.merchantDashboardAction(),
+          ...this.merchantDashboardAction(owner.language),
           data: {
             establishmentId: establishment._id.toString(),
             establishmentName: establishment.name,
@@ -1462,7 +1465,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         payload: {
           title: copy.title,
           body: copy.body,
-          ...this.merchantDashboardAction(),
+          ...this.merchantDashboardAction(owner.language),
           data: {
             establishmentId: establishment._id.toString(),
             establishmentName: establishment.name,

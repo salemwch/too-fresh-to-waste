@@ -4,7 +4,6 @@ import { MFA_BACKUP_CODE_LENGTH, isMfaBackupCode } from '@foodwaste/shared';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   Logger,
   type OnApplicationBootstrap,
@@ -29,22 +28,14 @@ import {
   sha256Hex,
   type MfaSecretVault,
 } from '../utils/mfa-secret-vault';
-import { verifyUserPassword } from '../utils/password-hash';
 
-import { TokenService } from './token.service';
+import { ReauthenticationService } from './reauthentication.service';
 
 /** The name the authenticator app shows above the code. */
 export const MFA_ISSUER = PRODUCT_NAME;
 
 /** A setup is confirmed within ten minutes of starting, or started again. */
 export const MFA_SETUP_TTL_MS = 10 * 60 * 1000;
-
-/**
- * How recent a sign-in must be for an account without a password to start a
- * setup: the sign-in time its session's refresh token carries (authTime) is
- * less than ten minutes ago.
- */
-export const MFA_RECENT_SIGN_IN_MS = 10 * 60 * 1000;
 
 export const MFA_BACKUP_CODES_COUNT = 10;
 
@@ -202,7 +193,7 @@ export class MfaService implements OnApplicationBootstrap {
 
   constructor(
     private readonly usersService: UsersService,
-    private readonly tokenService: TokenService,
+    private readonly reauthentication: ReauthenticationService,
     configService: ConfigService,
     @InjectConnection() private readonly connection: Connection,
   ) {
@@ -248,7 +239,8 @@ export class MfaService implements OnApplicationBootstrap {
    * password sends it (400 CURRENT_PASSWORD_INCORRECT); one without (Google,
    * Facebook, Apple) needs a session signed in less than ten minutes ago (403
    * RECENT_SIGN_IN_REQUIRED). Only a pending secret is stored, for ten
-   * minutes; the backup codes come with the confirmation.
+   * minutes; the backup codes come with the confirmation. Wrong passwords
+   * count toward the per-account limit (429 REAUTH_TEMPORARILY_LOCKED).
    */
   async startSetup(
     userId: string,
@@ -259,7 +251,7 @@ export class MfaService implements OnApplicationBootstrap {
     if (isMfaOn(account.mfaSettings)) {
       throw new ConflictException(appError('MFA_ALREADY_ENABLED'));
     }
-    await this.assertRecentAuthentication(account, userId, sessionId, currentPassword);
+    await this.reauthentication.assertFor(account, userId, sessionId, currentPassword);
 
     const secret = toBase32(randomBytes(TOTP_SECRET_BYTES));
     const otpauthUrl = otpauthUrlFor(secret, account.email);
@@ -460,35 +452,6 @@ export class MfaService implements OnApplicationBootstrap {
       isEnabled,
       backupCodesRemaining: codes.filter(entry => this.vault.isReadableCode(entry)).length,
     };
-  }
-
-  /**
-   * Re-authentication for setup. The password, when the account has one;
-   * otherwise a recent sign-in: the session the access token names was
-   * signed in less than ten minutes ago, by the sign-in time its refresh
-   * token carries (copied through every refresh, so a refresh does not make
-   * it younger; a token without one is not recent).
-   */
-  private async assertRecentAuthentication(
-    account: MfaAccount,
-    userId: string,
-    sessionId: string | undefined,
-    currentPassword: string | undefined,
-  ): Promise<void> {
-    if (typeof account.password === 'string' && account.password !== '') {
-      const matches =
-        currentPassword !== undefined &&
-        (await verifyUserPassword(account.password, currentPassword));
-      if (!matches) {
-        throw new BadRequestException(appError('CURRENT_PASSWORD_INCORRECT'));
-      }
-      return;
-    }
-    const signedInAt =
-      sessionId !== undefined ? await this.tokenService.sessionAuthTime(userId, sessionId) : null;
-    if (signedInAt === null || Date.now() - signedInAt.getTime() >= MFA_RECENT_SIGN_IN_MS) {
-      throw new ForbiddenException(appError('RECENT_SIGN_IN_REQUIRED'));
-    }
   }
 
   /** A TOTP secret as it is written: sealed while sealing is on (`atRest`), plaintext otherwise. */

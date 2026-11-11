@@ -126,6 +126,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Pour votre sécurité, déconnectez-vous, reconnectez-vous, puis réessayez.',
   MFA_TEMPORARILY_LOCKED:
     'Trop de codes incorrects. La vérification en deux étapes est suspendue sur ce compte pendant 15 minutes.',
+  REAUTH_TEMPORARILY_LOCKED: 'Trop de mots de passe incorrects. Réessayez dans 15 minutes.',
   PASSWORD_RESET_FAILED: 'Impossible de réinitialiser votre mot de passe. Réessayez plus tard.',
   RESET_EMAIL_FAILED: 'Impossible d’envoyer l’e-mail de réinitialisation. Réessayez plus tard.',
   SESSION_SETUP_FAILED: 'Impossible de démarrer votre session. Veuillez réessayer.',

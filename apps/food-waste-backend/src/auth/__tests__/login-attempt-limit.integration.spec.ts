@@ -51,6 +51,7 @@ import { TokenService } from '../services/token.service';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
 
 import type { TestingModule } from '@nestjs/testing';
+import { ReauthenticationService } from '../services/reauthentication.service';
 
 const PASSWORD = 'Correct-horse-9!';
 const WRONG = 'Wrong-password-1!';
@@ -95,6 +96,7 @@ describe('login attempt limit (real Redis)', () => {
     module = await Test.createTestingModule({
       providers: [
         AuthService,
+        ReauthenticationService,
         AuthSecurityService,
         RedisService,
         {

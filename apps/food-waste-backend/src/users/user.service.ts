@@ -47,6 +47,7 @@ import {
 
 import { appError } from '../common/errors';
 import { USER_PASSWORD_HASH_OPTIONS } from '../auth/utils/password-hash';
+import type { ReauthAccount } from '../auth/utils/recent-authentication';
 interface IPaginationMeta {
   page: number;
   limit: number;
@@ -2228,6 +2229,23 @@ export class UsersService implements IUsersService {
    * requests racing on the same account cannot both win. Secrets and codes
    * are never logged.
    */
+
+  /**
+   * What re-authentication reads of an account (ReauthenticationService):
+   * its password hash, if it has one, and nothing else. 404 USER_NOT_FOUND
+   * for no such account or a closed one.
+   */
+  async findReauthAccount(userId: string): Promise<ReauthAccount> {
+    const user = await this.userModel
+      .findOne({ _id: userId, deletedAt: null })
+      .select({ password: 1 })
+      .lean<ReauthAccount>()
+      .exec();
+    if (!user) {
+      throw new NotFoundException(appError('USER_NOT_FOUND'));
+    }
+    return user;
+  }
 
   /**
    * What the two-step checks read of an account: its email (the authenticator

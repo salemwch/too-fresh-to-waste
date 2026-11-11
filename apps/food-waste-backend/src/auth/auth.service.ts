@@ -8,6 +8,7 @@ import {
   BadRequestException,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -45,6 +46,7 @@ import { CaptchaService } from './services/captcha.service';
 import { MerchantAccountService } from './services/merchant-account.service';
 import { MfaChallengeService } from './services/mfa-challenge.service';
 import { PasswordPolicyService } from './services/password-policy.service';
+import { ReauthenticationService } from './services/reauthentication.service';
 import {
   TokenService,
   MFA_CHANGED_REVOKE_REASON,
@@ -178,6 +180,7 @@ export class AuthService {
     private readonly eventBus: EventBusService,
     private readonly merchantAccounts: MerchantAccountService,
     private readonly mfaChallenges: MfaChallengeService,
+    private readonly reauthentication: ReauthenticationService,
   ) {
     void this.captchaService;
     void this._generateTokens;
@@ -901,7 +904,9 @@ export class AuthService {
     const context = correlationId === undefined ? { userId } : { userId, correlationId };
     if (currentSessionId !== undefined) {
       try {
-        const ended = await this.tokenService.endOtherFamilies(
+        // A failed write still marks the open sessions ended (refused at
+        // once): for a two-step change that counts as ended (decision S1).
+        const { familyIds: ended } = await this.tokenService.endOtherFamilies(
           userId,
           currentSessionId,
           MFA_CHANGED_REVOKE_REASON,
@@ -1304,20 +1309,98 @@ export class AuthService {
    * from another account, an unknown id and an already ended session all read
    * as not found, and end nothing.
    *
+   * Another device's session is ended only after re-authentication
+   * (assertRecentAuthentication, OWASP ASVS 4.0.3 3.3.4), so a stolen
+   * session cannot sign its owner out; a refusal throws before anything is
+   * ended. The caller's own session (`caller.sessionId`) needs none: it is a
+   * sign-out.
+   *
    * This used to delete a separate device record in Redis and nothing else:
    * the "terminated" device stayed signed in until its refresh token expired.
    */
   async terminateSession(
     userId: string,
     sessionId: string,
+    caller: { sessionId: string; currentPassword: string | undefined },
   ): Promise<'ended' | 'not-found' | 'failed'> {
     const live = await this.tokenService.findLiveSessionIds([{ userId, sessionId }]);
     if (!live.has(sessionId)) {
       return 'not-found';
     }
+    if (sessionId !== caller.sessionId) {
+      await this.reauthentication.assert(userId, caller.sessionId, caller.currentPassword);
+    }
     const ended = await this.tokenService.endFamily(userId, sessionId, SESSION_TERMINATED_REASON);
     this.logger.log('Session terminated from the sessions list', { userId, sessionId, ended });
     return ended ? 'ended' : 'failed';
+  }
+
+  /**
+   * Ends every session of the account but the caller's, after
+   * re-authentication (as terminateSession; a refusal ends nothing). Returns
+   * how many of the sessions the list showed (listSessions, read just before)
+   * ended: the write also stamps families the list hides (expired, below the
+   * revocation version, before the last invalidation, rotated long ago), and
+   * counting those would say "devices were signed out" when none the user
+   * could see was. 500 INTERNAL_ERROR when the revocation could not be
+   * stored: the sessions are refused at once all the same (endOtherFamilies
+   * marks them ended), but the answer is never a success while their refresh
+   * tokens are unrevoked in the database.
+   *
+   * The caller's session id is required (AuthController.callerSessionId).
+   */
+  async endOtherSessionsOf(
+    userId: string,
+    callerSessionId: string,
+    currentPassword: string | undefined,
+  ): Promise<number> {
+    await this.reauthentication.assert(userId, callerSessionId, currentPassword);
+    const shown = new Set((await this.listSessions(userId)).map(session => session.sessionId));
+    const { familyIds, stored } = await this.tokenService.endOtherFamilies(
+      userId,
+      callerSessionId,
+      SESSION_TERMINATED_REASON,
+    );
+    this.logger.log('Other sessions ended from the sessions list', {
+      userId,
+      sessions: familyIds.length,
+      stored,
+    });
+    if (!stored) {
+      throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+    }
+    return familyIds.filter(familyId => shown.has(familyId)).length;
+  }
+
+  /**
+   * "Sign out of every device", this one included, after re-authentication
+   * (as terminateSession; a refusal ends nothing), so a stolen session cannot
+   * throw its owner out of every device (OWASP ASVS 4.0.3 3.3.4). Then
+   * logoutAllDevices.
+   */
+  async endAllSessionsOf(
+    userId: string,
+    callerSessionId: string,
+    currentPassword: string | undefined,
+  ): Promise<void> {
+    await this.reauthentication.assert(userId, callerSessionId, currentPassword);
+    await this.logoutAllDevices(userId);
+  }
+
+  /**
+   * Closes the caller's own account after re-authentication (OWASP ASVS
+   * 4.0.3 3.3.4; a refusal closes nothing): UsersService.softDelete, whose
+   * revocation-version bump ends every session. An admin can restore the
+   * account for 30 days; the daily task then anonymises it.
+   */
+  async closeOwnAccount(
+    userId: string,
+    caller: { sessionId: string | undefined; currentPassword: string | undefined },
+    reason: string,
+    auditData: { ipAddress: string; userAgent: string },
+  ): Promise<void> {
+    await this.reauthentication.assert(userId, caller.sessionId, caller.currentPassword);
+    await this.usersService.softDelete(userId, reason, auditData);
   }
 
   /**

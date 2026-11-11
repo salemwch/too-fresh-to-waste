@@ -1,20 +1,13 @@
-import { MFA_APP_CODE_PATTERN, MFA_CODE_PATTERN, PASSWORD_MAX_LENGTH } from '@foodwaste/shared';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { MFA_APP_CODE_PATTERN, MFA_CODE_PATTERN } from '@foodwaste/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsString, Matches } from 'class-validator';
 import { PRODUCT_NAME } from '../../common/constants/product.constant';
+
+import { CurrentPasswordField } from './reauthentication.dto';
 
 /** `POST /auth/mfa/setup`: re-authentication before a new secret is made. */
 export class MfaSetupDto {
-  @ApiPropertyOptional({
-    type: String,
-    format: 'password',
-    maxLength: PASSWORD_MAX_LENGTH,
-    description:
-      'The current password, required when the account has one (400 CURRENT_PASSWORD_INCORRECT). An account without a password (Google, Facebook, Apple) sends none and needs a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED).',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(PASSWORD_MAX_LENGTH)
+  @CurrentPasswordField()
   currentPassword?: string;
 }
 

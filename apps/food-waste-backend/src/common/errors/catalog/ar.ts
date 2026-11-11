@@ -113,6 +113,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   RECENT_SIGN_IN_REQUIRED: 'لحماية حسابك، سجّل الخروج ثم سجّل الدخول مجددًا، وحاول مرة أخرى.',
   MFA_TEMPORARILY_LOCKED:
     'رموز خاطئة كثيرة. تم إيقاف التحقق بخطوتين مؤقتًا على هذا الحساب لمدة 15 دقيقة.',
+  REAUTH_TEMPORARILY_LOCKED: 'كلمات مرور خاطئة كثيرة. حاول مجددًا بعد 15 دقيقة.',
   PASSWORD_RESET_FAILED: 'تعذّرت إعادة تعيين كلمة المرور. حاول لاحقًا.',
   RESET_EMAIL_FAILED: 'تعذّر إرسال بريد إعادة التعيين. حاول لاحقًا.',
   SESSION_SETUP_FAILED: 'تعذّر بدء جلستك. حاول مرة أخرى.',

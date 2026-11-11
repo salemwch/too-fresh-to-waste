@@ -16,6 +16,7 @@ import {
   Param,
   BadRequestException,
   InternalServerErrorException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -37,6 +38,7 @@ import { UsersService } from 'src/users/user.service';
 import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { CookieSecurityUtil } from '../common/utils/cookie-security.util';
 
 import { supportedLocaleFromHeader } from '../common/i18n/request-locale';
@@ -66,6 +68,14 @@ import {
   MfaStatusResponseDto,
 } from './DTO/mfa-settings.dto';
 import { MfaVerifyDto, MfaVerifyResponseDto } from './DTO/mfa-verify.dto';
+import { ReauthenticationDto } from './DTO/reauthentication.dto';
+import { AccountDeletedResponseDto, DeleteAccountDto } from './DTO/account-deletion.dto';
+import {
+  ActiveSessionsResponseDto,
+  AllSessionsEndedResponseDto,
+  OtherSessionsEndedResponseDto,
+  SessionTerminatedResponseDto,
+} from './DTO/sessions-response.dto';
 import { CsrfService } from './services/csrf.service';
 import { deviceInfoFrom } from './utils/device-info';
 import { GoogleAuthService, type GoogleSignInResult } from './services/google-auth.service';
@@ -81,6 +91,22 @@ import { COOKIE_NAMES } from '../common/utils/cookie-security.util';
 
 import { appError, toHttpException } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
+
+/**
+ * The routes that sign devices out or close the account: 5 per 10 minutes,
+ * as two-step setup, counted per account (UserThrottlerGuard), so people
+ * behind one address do not share a budget.
+ */
+const SESSION_ROUTE_THROTTLE = { default: { limit: 5, ttl: 600000 } } as const;
+
+/** Re-authentication as every such route documents it (ReauthenticationService). */
+const REAUTHENTICATION_RULE =
+  'Re-authentication first (OWASP ASVS 4.0.3 3.3.4): the current password when the account has one (400 CURRENT_PASSWORD_INCORRECT), otherwise a sign-in less than ten minutes old (403 RECENT_SIGN_IN_REQUIRED); 429 REAUTH_TEMPORARILY_LOCKED after ten wrong passwords on the account in 15 minutes (every route that asks for it counts together); a refusal changes nothing.';
+
+/** The limits every such route answers with. */
+const SESSION_ROUTE_LIMITS =
+  '429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account; 401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).';
+
 /**
  * AUTHENTICATION CONTROLLER
  *
@@ -858,29 +884,68 @@ export class AuthController {
   }
 
   @Post('logout-all')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign every device out, this one too',
+    description: `Ends every session of the account at once (refresh and access tokens) and clears this browser's cookies. ${REAUTHENTICATION_RULE} ${SESSION_ROUTE_LIMITS}`,
+  })
+  @ApiOkResponse({ type: AllSessionsEndedResponseDto })
   async logoutAll(
     @Request() req: AuthenticatedRequest,
+    @Body() body: ReauthenticationDto,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<{ success: boolean; message: string }> {
     const userId = req.user.userId;
 
     this.logger.log('Logout from all devices initiated', { userId });
 
+    // Re-authentication first: a refusal ends nothing and clears no cookie.
     // Ending every token is what logs the other devices out, so it must succeed
     // or the request fails: answering "logged out" after a failed revocation
     // would leave the user believing a stolen session was gone.
-    await this.authService.logoutAllDevices(userId);
+    await this.authService.endAllSessionsOf(
+      userId,
+      this.callerSessionId(req),
+      body.currentPassword,
+    );
 
     this.clearCookiesSafely(res);
 
     return { success: true, message: 'Logged out from all devices' };
   }
 
+  /**
+   * The session (refresh-token family) the caller's access token names, which
+   * the session routes need: it is "this device" in the list, the session a
+   * sign-out of the device in hand ends (cookies cleared, no re-authentication)
+   * and the one whose sign-in time re-authenticates an account without a
+   * password. A token without `sid` (issued before sessions were named; every
+   * token issued since carries it, and they live 15 minutes) cannot say which
+   * session it is: 401 SESSION_EXPIRED, which both apps answer with a refresh,
+   * whose new token names the session, and a retry (E1, decision 2026-11-11).
+   */
+  private callerSessionId(req: AuthenticatedRequest): string {
+    const { sessionId } = req.user;
+    if (sessionId === undefined || sessionId === '') {
+      throw new UnauthorizedException(appError('SESSION_EXPIRED'));
+    }
+    return sessionId;
+  }
+
   @Get('sessions')
   @UseGuards(JwtAuthGuard)
-  async getActiveSessions(@Request() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary: "The account's signed-in devices",
+    description:
+      '401 SESSION_EXPIRED for an access token that names no session (refresh, then retry).',
+  })
+  @ApiOkResponse({ type: ActiveSessionsResponseDto })
+  async getActiveSessions(
+    @Request() req: AuthenticatedRequest,
+  ): Promise<ActiveSessionsResponseDto> {
+    const callerSessionId = this.callerSessionId(req);
     // The signed-in devices are the live refresh-token families: what actually
     // keeps a device signed in, and what terminate-session ends. This list used
     // to read the Redis device records of SessionManagementService (removed
@@ -894,28 +959,40 @@ export class AuthController {
       sessions: sessions.map(session => ({
         sessionId: session.sessionId,
         deviceInfo: session.deviceInfo,
-        createdAt: session.startedAt,
-        lastActivityAt: session.lastActivityAt,
-        expiresAt: session.expiresAt,
-        isCurrentSession: session.sessionId === req.user.sessionId,
+        // The same strings JSON gives a Date, typed as the contract documents them.
+        createdAt: session.startedAt.toISOString(),
+        lastActivityAt: session.lastActivityAt.toISOString(),
+        expiresAt: session.expiresAt.toISOString(),
+        isCurrentSession: session.sessionId === callerSessionId,
       })),
     };
   }
 
   @Post('terminate-session/:sessionId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign one device out',
+    description: `Ends that session at once (refresh and access tokens). 403 SESSION_NOT_FOUND when it is not a live session of this account (already ended, unknown, or another account). Another device needs re-authentication first. ${REAUTHENTICATION_RULE} The session of this request needs none, and ending it also clears its cookies. ${SESSION_ROUTE_LIMITS}`,
+  })
+  @ApiOkResponse({ type: SessionTerminatedResponseDto })
   async terminateSession(
     // nosemgrep: wfa-route-id-must-be-validated -- a refresh-token family id (uuid v4), not an ObjectId
     @Param('sessionId') sessionId: string,
     @Request() req: AuthenticatedRequest,
+    @Body() body: ReauthenticationDto,
     @Response({ passthrough: true }) res: ExpressResponse,
   ) {
-    const outcome = await this.authService.terminateSession(req.user.userId, sessionId);
+    const callerSessionId = this.callerSessionId(req);
+    const outcome = await this.authService.terminateSession(req.user.userId, sessionId, {
+      sessionId: callerSessionId,
+      currentPassword: body.currentPassword,
+    });
     if (outcome === 'not-found') {
       throw new ForbiddenException(appError('SESSION_NOT_FOUND'));
     }
-    if (sessionId === req.user.sessionId) {
+    if (sessionId === callerSessionId) {
       // Ending the session this request came from is a sign-out: drop the
       // browser's cookies too, rather than leave it holding dead tokens. Even
       // when the write failed: its access token is already refused.
@@ -933,6 +1010,27 @@ export class AuthController {
     };
   }
 
+  @Post('sessions/end-others')
+  @UseGuards(JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign every other device out',
+    description: `Ends every session of the account but this one, at once (refresh and access tokens, sessions inside a refresh too); endedCount counts those the session list showed. ${REAUTHENTICATION_RULE} 500 INTERNAL_ERROR when the revocation could not be stored. Signing this device out too is POST /auth/logout-all. ${SESSION_ROUTE_LIMITS}`,
+  })
+  @ApiOkResponse({ type: OtherSessionsEndedResponseDto })
+  async endOtherSessions(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: ReauthenticationDto,
+  ): Promise<OtherSessionsEndedResponseDto> {
+    const endedCount = await this.authService.endOtherSessionsOf(
+      req.user.userId,
+      this.callerSessionId(req),
+      body.currentPassword,
+    );
+    return { endedCount };
+  }
+
   @Get('me')
   @UseGuards(AppVersionGuard, JwtAuthGuard)
   async getProfile(@Request() req: AuthenticatedRequest) {
@@ -946,51 +1044,48 @@ export class AuthController {
   /**
    * SELF-DELETE ACCOUNT
    *
-   * Allows authenticated users to soft-delete their own account.
+   * Allows authenticated users to soft-delete their own account, after
+   * re-authentication (T8: a stolen session must not be able to close it).
    * - Closes the account; an admin can restore it for 30 days, then the daily
    *   task anonymises it (the row is never removed: orders and payments point at it)
    * - Destroys all active sessions
    * - Clears auth cookies
+   * A refused re-authentication closes nothing and clears no cookie.
    *
    * @security Requires valid JWT. User can only delete their own account.
    */
   @Delete('me')
-  @UseGuards(AppVersionGuard, JwtAuthGuard)
+  @UseGuards(AppVersionGuard, JwtAuthGuard, UserThrottlerGuard)
+  @Throttle(SESSION_ROUTE_THROTTLE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Delete own account (self-service)',
-    description:
-      "Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies.",
+    description: `Soft-deletes the authenticated user's account, destroys all sessions, and clears cookies. ${REAUTHENTICATION_RULE} 429 TOO_MANY_REQUESTS past 5 requests in 10 minutes per account.`,
   })
-  @ApiOkResponse({
-    description: 'Account deleted successfully',
-    schema: {
-      example: {
-        status: 200,
-        message: 'Account deleted successfully',
-        data: { success: true },
-        timestamp: '2026-10-25T10:00:00.000Z',
-      },
-    },
-  })
+  @ApiOkResponse({ type: AccountDeletedResponseDto })
   @ApiUnauthorizedResponse({ description: 'Invalid or missing JWT token' })
   async deleteAccount(
-    @Request() req: ExpressRequest,
-    @Body() body: { reason?: string },
+    @Request() req: AuthenticatedRequest,
+    @Body() body: DeleteAccountDto,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<{ success: boolean; message: string }> {
-    const userId = (req.user as { userId: string }).userId;
-    const reason = body?.reason ?? 'User requested account deletion';
+    const { userId } = req.user;
+    const reason = body.reason ?? 'User requested account deletion';
     const ipAddress = req.ip ?? req.socket?.remoteAddress ?? 'unknown';
     const userAgent = req.get('User-Agent') ?? 'unknown';
 
-    this.logger.log('Account self-deletion initiated', { userId, reason });
+    this.logger.log('Account self-deletion initiated', { userId });
 
     try {
-      // 1. Soft-delete user (sets status=DELETED, appends audit log). Its
-      // revocation-version bump ends every session: no access or refresh
-      // token issued before it is accepted again.
-      await this.usersService.softDelete(userId, reason, { ipAddress, userAgent });
+      // 1. Re-authenticate, then soft-delete the user (sets status=DELETED,
+      // appends audit log). Its revocation-version bump ends every session:
+      // no access or refresh token issued before it is accepted again.
+      await this.authService.closeOwnAccount(
+        userId,
+        { sessionId: req.user.sessionId, currentPassword: body.currentPassword },
+        reason,
+        { ipAddress, userAgent },
+      );
 
       // 2. Clear auth cookies
       this.clearAuthCookies(res);
@@ -999,15 +1094,15 @@ export class AuthController {
 
       return { success: true, message: 'Account deleted successfully' };
     } catch (error) {
+      if (error instanceof HttpException) {
+        this.logger.warn('Account self-deletion refused', { userId, status: error.getStatus() });
+        throw error;
+      }
+
       this.logger.error('Account self-deletion failed', {
         userId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
       throw new InternalServerErrorException(appError('ACCOUNT_DELETE_FAILED'));
     }
   }

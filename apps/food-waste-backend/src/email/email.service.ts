@@ -27,6 +27,7 @@ import axios, { AxiosInstance } from 'axios';
 import * as React from 'react';
 
 import { PRODUCT_NAME } from '../common/constants/product.constant';
+import { websiteLink } from '../common/utils/website-link';
 import { User } from '../users/schemas/user.schema';
 import { socialSignInProvider } from '../users/utils/sign-in-provider';
 
@@ -78,13 +79,17 @@ export class EmailService implements IEmailService {
   }
 
   /**
-   * A web page in the reader's language: every web route sits under its
-   * locale (`localePrefix: 'always'`), and the email locales are the web's.
-   * Without the prefix the page opens in the browser's language, not the
-   * email's.
+   * A web page in the reader's language (the email locales are the web's).
+   * Without it the page opens in the browser's language, not the email's.
+   * `websiteLink` decides the form: the paths the app opens itself stay at
+   * the root with `?lang=`, every other page is under `/{locale}`.
    */
-  private localizedPageUrl(locale: EmailLocale, path: string): string {
-    return `${this.getFrontendUrl()}/${locale}${path}`;
+  private websiteUrl(
+    locale: EmailLocale,
+    path: string,
+    query: Readonly<Record<string, string>> = {},
+  ): string {
+    return websiteLink(this.getFrontendUrl(), locale, path, query);
   }
 
   private getFromAddress(): string {
@@ -242,7 +247,7 @@ export class EmailService implements IEmailService {
   async sendVerificationEmail(user: User, verificationToken: string): Promise<boolean> {
     const locale = this.localeOf(user);
     const m = emailMessages(locale).verification;
-    const verificationUrl = `${this.getFrontendUrl()}/verify-email?token=${encodeURIComponent(verificationToken)}`;
+    const verificationUrl = this.websiteUrl(locale, '/verify-email', { token: verificationToken });
     const name = this.nameOf(user.firstName, locale);
     const html = await render(
       React.createElement(VerificationEmail, { firstName: name, verificationUrl, locale }),
@@ -258,7 +263,7 @@ export class EmailService implements IEmailService {
   async sendWelcomeEmail(user: User): Promise<boolean> {
     const locale = this.localeOf(user);
     const m = emailMessages(locale).welcome;
-    const appUrl = this.getFrontendUrl();
+    const appUrl = this.websiteUrl(locale, '');
     const name = this.nameOf(user.firstName, locale);
     const html = await render(
       React.createElement(WelcomeEmail, { firstName: name, appUrl, locale }),
@@ -274,7 +279,7 @@ export class EmailService implements IEmailService {
   async sendPasswordResetEmail(user: User, resetToken: string): Promise<boolean> {
     const locale = this.localeOf(user);
     const m = emailMessages(locale).resetPassword;
-    const resetUrl = `${this.getFrontendUrl()}/reset-password?token=${encodeURIComponent(resetToken)}`;
+    const resetUrl = this.websiteUrl(locale, '/reset-password', { token: resetToken });
     const name = this.nameOf(user.firstName, locale);
     const html = await render(
       React.createElement(ResetPasswordEmail, { firstName: name, resetUrl, locale }),
@@ -311,7 +316,7 @@ export class EmailService implements IEmailService {
     // Never null here: forgot-password sends this only to a social account.
     const provider = socialSignInProvider(user) ?? 'google';
     const params = { name, provider: oauthProviderLabel(provider) };
-    const loginUrl = `${this.getFrontendUrl()}/login`;
+    const loginUrl = this.websiteUrl(locale, '/login');
 
     const html = await render(
       React.createElement(OAuthSignInEmail, { firstName: name, provider, loginUrl, locale }),
@@ -332,12 +337,15 @@ export class EmailService implements IEmailService {
    * account (`socialSignInProvider`). A local account resets its password; a
    * Google, Facebook or Apple account secures that provider, even with a
    * linked password, because forgot-password sends it no reset link; the
-   * reset page opens in the email's language. `signedOut`: whether the
+   * reset page opens in the email's language. A social account is sent to
+   * sign the unknown devices out where its role can (`user.role`): the app's
+   * Security screen for a consumer, the app or the website settings for an
+   * account with a web dashboard. `signedOut`: whether the
    * change signed other sessions out (the line is said only then). Carries
    * no code, secret or IP address. Who is mailed is the caller's rule.
    */
   async sendMfaChangedEmail(
-    user: Pick<User, 'email' | 'firstName' | 'preferences' | 'authProvider'>,
+    user: Pick<User, 'email' | 'firstName' | 'preferences' | 'authProvider' | 'role'>,
     change: MfaChange,
     at: Date,
     signedOut: boolean,
@@ -349,7 +357,8 @@ export class EmailService implements IEmailService {
       time: formatEmailDateTime(at, locale),
       recovery: mfaRecoveryFor(
         socialSignInProvider(user),
-        this.localizedPageUrl(locale, '/forgot-password'),
+        this.websiteUrl(locale, '/forgot-password'),
+        user.role,
       ),
       signedOut,
       supportEmail: SUPPORT_EMAIL,
