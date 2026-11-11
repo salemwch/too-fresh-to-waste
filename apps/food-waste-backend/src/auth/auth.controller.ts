@@ -59,6 +59,8 @@ import {
   MfaBackupCodesResponseDto,
   MfaCodeDto,
   MfaConfirmSetupDto,
+  MfaDisabledResponseDto,
+  MfaEnabledResponseDto,
   MfaSetupDto,
   MfaSetupResponseDto,
   MfaStatusResponseDto,
@@ -115,6 +117,12 @@ export class AuthController {
         error: this.getErrorMessage(error),
       });
     });
+  }
+
+  /** The request's correlation id (CorrelationIdMiddleware), for logs written after it. */
+  private correlationIdOf(req: ExpressRequest): string | undefined {
+    const id = (req as ExpressRequest & { correlationId?: unknown }).correlationId;
+    return typeof id === 'string' && id.length > 0 ? id : undefined;
   }
 
   constructor(
@@ -1144,15 +1152,22 @@ export class AuthController {
   @ApiOperation({
     summary: 'Confirm the setup with a first code: two-step verification is on',
     description:
-      'Returns the ten backup codes, once. 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.',
+      'Returns the ten backup codes, once. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened (all-ended: an access token naming no session, or the sessions could not be listed, so this one was signed out too). 400 MFA_SETUP_NOT_FOUND: no setup pending, or started ten minutes ago or more, or replaced by a newer setup (start again). 400 VERIFICATION_CODE_INVALID: the code does not match the pending secret, or was used in the last 150 seconds (counted toward the per-account limit). 429 MFA_TEMPORARILY_LOCKED. 409 MFA_ALREADY_ENABLED.',
   })
-  @ApiOkResponse({ type: MfaBackupCodesResponseDto })
+  @ApiOkResponse({ type: MfaEnabledResponseDto })
   async verifyMfaSetup(
     @Request() req: AuthenticatedRequest,
     @Body() body: MfaConfirmSetupDto,
-  ): Promise<MfaBackupCodesResponseDto> {
-    const backupCodes = await this.mfaChallenges.confirmSetup(req.user.userId, body.code);
-    return { backupCodes };
+  ): Promise<MfaEnabledResponseDto> {
+    const userId = req.user.userId;
+    const backupCodes = await this.mfaChallenges.confirmSetup(userId, body.code);
+    const otherSessions = await this.authService.afterMfaChange(
+      userId,
+      'enabled',
+      req.user.sessionId,
+      this.correlationIdOf(req),
+    );
+    return { backupCodes, otherSessions };
   }
 
   @Post('mfa/verify')
@@ -1208,19 +1223,25 @@ export class AuthController {
   @ApiOperation({
     summary: 'Turn two-step verification off',
     description:
-      'Needs a code from the app or a backup code. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
+      'Needs a code from the app or a backup code. Every other session of the account is signed out (this one stays) and the owner is emailed; otherSessions says what happened, as for verify-setup. 400 VERIFICATION_CODE_INVALID (wrong, or already used in the last 150 seconds), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
   })
-  @ApiOkResponse({ type: MfaStatusResponseDto })
+  @ApiOkResponse({ type: MfaDisabledResponseDto })
   async disableMfa(
     @Request() req: AuthenticatedRequest,
     @Body() body: MfaCodeDto,
-  ): Promise<MfaStatusResponseDto> {
+  ): Promise<MfaDisabledResponseDto> {
     const userId = req.user.userId;
     const status = await this.mfaChallenges.verifyAccountCode(userId, body.code, async () => {
       const disabled = await this.mfaService.disable(userId);
       return disabled;
     });
-    return status;
+    const otherSessions = await this.authService.afterMfaChange(
+      userId,
+      'disabled',
+      req.user.sessionId,
+      this.correlationIdOf(req),
+    );
+    return { ...status, otherSessions };
   }
 
   @Get('mfa/status')
@@ -1239,7 +1260,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Replace the backup codes',
     description:
-      'Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
+      'Needs a code from the app or a backup code (spent). Returns ten new codes, once; the old ones stop working. The owner is emailed; no session is signed out. 400 VERIFICATION_CODE_INVALID (also when another renewal replaced the codes first), 400 MFA_NOT_ENABLED, 429 MFA_TEMPORARILY_LOCKED.',
   })
   @ApiOkResponse({ type: MfaBackupCodesResponseDto })
   async regenerateBackupCodes(
@@ -1251,21 +1272,13 @@ export class AuthController {
       const codes = await this.mfaService.regenerateBackupCodes(userId);
       return codes;
     });
+    await this.authService.afterMfaChange(
+      userId,
+      'backup-codes',
+      req.user.sessionId,
+      this.correlationIdOf(req),
+    );
     return { backupCodes };
-  }
-
-  @Post('mfa/emergency-tokens')
-  @UseGuards(JwtAuthGuard, ThrottlerGuard)
-  @Throttle({ default: { limit: 3, ttl: 600000 } }) // 3 per 10 minutes
-  @HttpCode(HttpStatus.OK)
-  async generateEmergencyTokens(@Request() req: AuthenticatedRequest) {
-    const emergencyTokens = await this.mfaService.generateEmergencyTokens(req.user.userId);
-
-    return {
-      success: true,
-      message: 'Emergency tokens generated. Use these only in case of emergency.',
-      emergencyTokens,
-    };
   }
 
   /**

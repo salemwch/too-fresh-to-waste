@@ -21,9 +21,13 @@ export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 export const MFA_CHALLENGE_MAX_ATTEMPTS = 5;
 
 /**
- * How long a code that opened a session stays refused for that account. The
- * TOTP check accepts two 30-second steps either side of now (window 2), so a
- * code verifies for at most five steps: 150 seconds.
+ * How long a code that opened a session stays refused for that account: at
+ * least as long as it verifies. The TOTP check accepts one 30-second step
+ * either side of now (TOTP_WINDOW 1), so a code verifies for three steps, 90
+ * seconds; the mark keeps the 150 seconds of the two-step window used before
+ * 2026-11-10, so a code accepted by the version before a deploy stays refused
+ * by the one after it. Longer than the validity only refuses a code that no
+ * longer verifies anyway.
  */
 export const MFA_USED_CODE_TTL_SECONDS = 5 * 30;
 

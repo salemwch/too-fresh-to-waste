@@ -1,4 +1,4 @@
-import * as speakeasy from 'speakeasy';
+import { Secret, TOTP } from 'otpauth';
 
 import { toBase32 } from '../mfa.service';
 
@@ -26,9 +26,11 @@ describe('toBase32 (RFC 4648 section 10 test vectors, no padding)', () => {
     const key = toBase32(secret);
 
     expect(key).toBe('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
-    const time = 59;
-    expect(speakeasy.totp({ secret: key, encoding: 'base32', time })).toBe(
-      speakeasy.totp({ secret: secret.toString('ascii'), encoding: 'ascii', time }),
+    const timestamp = 59_000;
+    expect(TOTP.generate({ secret: Secret.fromBase32(key), timestamp })).toBe(
+      TOTP.generate({ secret: new Secret({ buffer: new Uint8Array(secret).buffer }), timestamp }),
     );
+    // RFC 6238 Appendix B, SHA-1 at T=59: 94287082, six digits.
+    expect(TOTP.generate({ secret: Secret.fromBase32(key), timestamp })).toBe('287082');
   });
 });

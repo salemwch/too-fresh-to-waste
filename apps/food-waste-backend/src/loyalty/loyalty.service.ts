@@ -50,6 +50,7 @@ import {
   type OrderCompletionWork,
   type OrderEffect,
 } from './utils/order-points-row.util';
+import { PRODUCT_NAME } from '../common/constants/product.constant';
 /** The wait before an order's first retry, written with its points. */
 const firstRetryDelayMs = (): number => ORDER_COMPLETION_RETRY_DELAYS_MS[0] ?? 0;
 
@@ -723,7 +724,7 @@ export class LoyaltyService {
     return {
       type: BadgeType.NEWCOMER,
       earnedAt: new Date(),
-      name: 'Welcome to Too Fresh To Waste',
+      name: `Welcome to ${PRODUCT_NAME}`,
       description: 'Joined the fight against food waste',
       iconUrl: '/badges/newcomer.png',
     };

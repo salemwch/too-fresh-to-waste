@@ -15,9 +15,15 @@ import {
   EMAIL_LOCALES,
   EMAIL_MESSAGES,
   emailDirection,
+  formatEmailDateTime,
+  MFA_CHANGES,
+  mfaChangeCopy,
+  mfaChangeSignsOut,
   type EmailLocale,
   type EmailMessages,
+  type MfaChange,
 } from '@foodwaste/email-templates';
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 
 import type { User } from '../../users/schemas/user.schema';
 import { EmailService } from '../email.service';
@@ -28,6 +34,9 @@ const CONFIG: Record<string, string> = {
   EMAIL_FROM_NAME: 'Too Fresh To Waste',
   WEB_FRONTEND_URL: 'https://toofreshtowaste.com/',
 };
+
+/** 2026-11-10 13:05 UTC: 14:05 in Tunis (UTC+1, no daylight saving). */
+const CHANGED_AT = new Date('2026-11-10T13:05:00.000Z');
 
 interface SentPayload {
   to: string[];
@@ -178,6 +187,22 @@ describe('EmailService in the reader language', () => {
       },
       '',
     ],
+    ...MFA_CHANGES.map(
+      (change): [string, (s: EmailService, l: string | undefined) => Promise<boolean>, string] => [
+        `two-step ${change}`,
+        async (s, l) => {
+          const sentOk = await s.sendMfaChangedEmail(
+            userIn(l),
+            change,
+            CHANGED_AT,
+            mfaChangeSignsOut(change),
+          );
+          return sentOk;
+        },
+        // In the reader's language: /en/, /fr/ or /ar/ (checked per locale below).
+        '/forgot-password',
+      ],
+    ),
   ];
 
   /** What each email must say in its body and subject, from the catalog of its locale. */
@@ -210,6 +235,16 @@ describe('EmailService in the reader language', () => {
       body: m.googleLinked.body,
       firstLine: m.googleLinked.text[0] ?? '',
     }),
+    ...Object.fromEntries(
+      MFA_CHANGES.map(change => [
+        `two-step ${change}`,
+        (m: EmailMessages) => ({
+          subject: mfaChangeCopy(m, change).subject,
+          body: mfaChangeCopy(m, change).body,
+          firstLine: m.mfaChanged.greeting,
+        }),
+      ]),
+    ),
   };
 
   describe.each(SENDERS)('%s', (name, send, link) => {
@@ -288,5 +323,217 @@ describe('EmailService in the reader language', () => {
     expect(sent().html).toMatch(
       /direction:ltr[^>]*>https:\/\/toofreshtowaste\.com\/reset-password/,
     );
+  });
+});
+
+describe('the two-step change email', () => {
+  let post: jest.Mock;
+  const build = (): EmailService => {
+    const configService = {
+      get: (key: string, fallback?: string) => CONFIG[key] ?? fallback,
+    } as unknown as ConfigService;
+    return new EmailService(configService);
+  };
+  const sent = (): SentPayload => {
+    const args = post.mock.calls[0] as [string, SentPayload] | undefined;
+    if (!args) {
+      throw new Error('nothing was sent');
+    }
+    return args[1];
+  };
+
+  beforeEach(() => {
+    post = jest.fn().mockResolvedValue({ data: { id: 'msg_1' } });
+    jest.spyOn(axios, 'create').mockReturnValue({ post } as unknown as AxiosInstance);
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each<[EmailLocale, string]>([
+    ['en', '10 November 2026 at 14:05'],
+    ['fr', '10 novembre 2026 à 14:05'],
+    ['ar', '10 نوفمبر 2026'],
+  ])('says when, in Tunis time, as a %s reader writes it', (locale, expected) => {
+    expect(formatEmailDateTime(CHANGED_AT, locale)).toContain(expected);
+    expect(formatEmailDateTime(CHANGED_AT, locale)).toContain('14:05');
+  });
+
+  it('writes the Arabic time in Latin digits', () => {
+    expect(formatEmailDateTime(CHANGED_AT, 'ar')).not.toMatch(/[٠-٩]/);
+  });
+
+  it.each<[MfaChange, boolean]>([
+    ['enabled', true],
+    ['enabled', false],
+    ['disabled', true],
+    ['disabled', false],
+    ['backup-codes', false],
+  ])(
+    '%s: the time, the support address, the reset link in the reader language; the sign-out line only when sessions were signed out (%s)',
+    async (change, signedOut) => {
+      for (const locale of ['en', 'fr', 'ar'] as const) {
+        post.mockClear();
+        await build().sendMfaChangedEmail(userIn(locale), change, CHANGED_AT, signedOut);
+        const m = EMAIL_MESSAGES[locale].mfaChanged;
+        const time = formatEmailDateTime(CHANGED_AT, locale);
+        const { html, text = '' } = sent();
+
+        expect(sent().to).toEqual(['amira@example.tn']);
+        for (const body of [prose(html), text]) {
+          expect(body).toContain(m.when.replace('{time}', time));
+          expect(body).toContain(SUPPORT_EMAIL);
+          expect(body).toContain(`https://toofreshtowaste.com/${locale}/forgot-password`);
+          expect(body.includes(m.signedOut)).toBe(signedOut);
+        }
+        expect(prose(html)).toContain(m.button);
+      }
+    },
+  );
+
+  it('keeps the English plain text exactly, line by line', async () => {
+    await build().sendMfaChangedEmail(userIn('en'), 'disabled', CHANGED_AT, true);
+
+    expect(sent().subject).toBe('Two-step verification is off for your Too Fresh To Waste account');
+    expect(sent().text).toBe(
+      [
+        'Hi Amira,',
+        '',
+        'Two-step verification was turned off for your account. Signing in no longer asks for a code.',
+        `This happened on ${formatEmailDateTime(CHANGED_AT, 'en')} (Tunis time).`,
+        'For your security, every other device signed in to your account was signed out.',
+        '',
+        'Was this not you? Reset your password now, then contact us at support@toofreshtowaste.com.',
+        'Reset my password: https://toofreshtowaste.com/en/forgot-password',
+        '',
+        'Best regards,',
+        'The Too Fresh To Waste Team',
+      ].join('\n'),
+    );
+  });
+
+  it('greets a nameless reader with the fallback name of their language', async () => {
+    await build().sendMfaChangedEmail(userIn('fr', { firstName: '' }), 'enabled', CHANGED_AT, true);
+
+    expect(sent().text?.split('\n')[0]).toBe(`Bonjour ${EMAIL_MESSAGES.fr.common.fallbackName},`);
+  });
+
+  /** A catalog line as a reader sees it: placeholders filled, no `**`. */
+  const readable = (line: string, params: Record<string, string>): string =>
+    Object.entries(params).reduce(
+      (text, [key, value]) => text.replace(`{${key}}`, value),
+      line.replace(/\*\*/g, ''),
+    );
+  /** The HTML's text with the markup taken out. */
+  const visible = (html: string): string => prose(html).replace(/<[^>]*>/g, '');
+
+  /**
+   * The way back follows forgot-password's rule (socialSignInProvider): a
+   * Google, Facebook or Apple account is never sent a reset link there, even
+   * with a linked password, so its email must not promise one.
+   */
+  describe.each<[string, string]>([
+    ['google', 'Google'],
+    ['facebook', 'Facebook'],
+    ['apple', 'Apple'],
+  ])('a %s account', (authProvider, label) => {
+    it.each(EMAIL_LOCALES)(
+      '%s: secure the provider account and write to support; no reset link, no reset button',
+      async locale => {
+        for (const change of MFA_CHANGES) {
+          post.mockClear();
+          await build().sendMfaChangedEmail(
+            userIn(locale, { authProvider }),
+            change,
+            CHANGED_AT,
+            mfaChangeSignsOut(change),
+          );
+          const m = EMAIL_MESSAGES[locale].mfaChanged;
+          const { html, text = '' } = sent();
+          const notice = readable(m.providerNotice, { provider: label, email: SUPPORT_EMAIL });
+
+          for (const body of [visible(html), text]) {
+            expect(body).toContain(notice);
+            expect(body).toContain(label);
+            expect(body).not.toContain('/forgot-password');
+            expect(body).not.toContain(m.button);
+            expect(body).not.toContain(readable(m.notice, { email: SUPPORT_EMAIL }));
+            expect(body).not.toMatch(/\{\w+\}/);
+          }
+          expect(html).not.toContain('forgot-password');
+        }
+      },
+    );
+  });
+
+  it('keeps the English plain text of a Google account exactly, line by line', async () => {
+    await build().sendMfaChangedEmail(
+      userIn('en', { authProvider: 'google' }),
+      'enabled',
+      CHANGED_AT,
+      true,
+    );
+
+    expect(sent().text).toBe(
+      [
+        'Hi Amira,',
+        '',
+        'Two-step verification was turned on for your account. From now on, signing in asks for a code from your authenticator app or one of your backup codes.',
+        `This happened on ${formatEmailDateTime(CHANGED_AT, 'en')} (Tunis time).`,
+        'For your security, every other device signed in to your account was signed out.',
+        '',
+        'Was this not you? Secure your Google account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise in the Sessions tab of your settings on our website, or contact us at support@toofreshtowaste.com and we will.',
+        '',
+        'Best regards,',
+        'The Too Fresh To Waste Team',
+      ].join('\n'),
+    );
+  });
+
+  /** An Arabic reader's account as stored before authProvider existed. */
+  const { authProvider: _none, ...storedBeforeProvider } = userIn('ar');
+
+  /** Arabic, each sign-in shape against the path forgot-password gives it. */
+  it.each<[string, User, 'reset' | string]>([
+    [
+      'a local account with a password',
+      userIn('ar', { authProvider: 'local', password: '$argon2id$hash' }),
+      'reset',
+    ],
+    ['a local account without one', userIn('ar', { authProvider: 'local' }), 'reset'],
+    [
+      'a Google account that linked a password',
+      userIn('ar', { authProvider: 'google', password: '$argon2id$hash' }),
+      'Google',
+    ],
+    ['a Google account without one', userIn('ar', { authProvider: 'google' }), 'Google'],
+    // A missing authProvider is local (the schema default), as forgot-password reads it.
+    // User types authProvider as always present; this row is the stored shape that lacks it.
+    ['an account stored before authProvider', storedBeforeProvider as User, 'reset'],
+    ['an empty authProvider', userIn('ar', { authProvider: '' as User['authProvider'] }), 'reset'],
+  ])('%s, in Arabic: the path forgot-password gives it', async (_label, account, wayBack) => {
+    await build().sendMfaChangedEmail(account, 'disabled', CHANGED_AT, true);
+    const m = EMAIL_MESSAGES.ar.mfaChanged;
+    const { html, text = '' } = sent();
+    const reset = readable(m.notice, { email: SUPPORT_EMAIL });
+
+    expect(html.includes('href="https://toofreshtowaste.com/ar/forgot-password"')).toBe(
+      wayBack === 'reset',
+    );
+    for (const body of [visible(html), text]) {
+      if (wayBack === 'reset') {
+        expect(body).toContain(reset);
+        expect(body).toContain(m.button);
+        expect(body).toContain('https://toofreshtowaste.com/ar/forgot-password');
+        expect(body).not.toContain('Google');
+      } else {
+        expect(body).toContain(
+          readable(m.providerNotice, { provider: wayBack, email: SUPPORT_EMAIL }),
+        );
+        expect(body).not.toContain(reset);
+        expect(body).not.toContain(m.button);
+        expect(body).not.toContain('forgot-password');
+      }
+    }
   });
 });

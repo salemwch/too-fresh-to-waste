@@ -1,3 +1,4 @@
+import { mfaChangeSignsOut, type MfaChange } from '@foodwaste/email-templates';
 import { UserRole, UserStatus, type BusinessInfo } from '@foodwaste/shared';
 import {
   Injectable,
@@ -30,6 +31,7 @@ import {
 import type { CreateUserData } from 'src/users/interfaces/users-service.interface';
 import type { UserDocument } from 'src/users/schemas/user.schema';
 import { UsersService } from 'src/users/user.service';
+import { socialSignInProvider } from '../users/utils/sign-in-provider';
 
 import { UserRegisteredEvent } from '../common/events';
 import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../config/token-lifetimes';
@@ -37,6 +39,7 @@ import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../conf
 import type { AppLocale } from '../common/i18n/request-locale';
 import { accessTokenSignOptions } from './utils/access-token-keys';
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
+import type { OtherSessionsOutcome } from './DTO/mfa-settings.dto';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
 import { MerchantAccountService } from './services/merchant-account.service';
@@ -44,6 +47,7 @@ import { MfaChallengeService } from './services/mfa-challenge.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import {
   TokenService,
+  MFA_CHANGED_REVOKE_REASON,
   SESSION_TERMINATED_REASON,
   type LiveSession,
 } from './services/token.service';
@@ -804,19 +808,127 @@ export class AuthService {
    * before the send inside `sending`, so no link goes out for a token that was
    * not stored.
    */
-  private sendAuthEmailInBackground(kind: string, userId: string, sending: Promise<unknown>): void {
+  private sendAuthEmailInBackground(
+    kind: string,
+    userId: string,
+    sending: Promise<unknown>,
+    correlationId?: string,
+  ): void {
+    const context = correlationId === undefined ? { userId } : { userId, correlationId };
     void sending
       .then(sent => {
         if (sent === false) {
-          this.logger.error(`Failed to send ${kind} email`, { userId });
+          this.logger.error(`Failed to send ${kind} email`, context);
         }
       })
       .catch((error: unknown) => {
         this.logger.error(`Failed to send ${kind} email`, {
-          userId,
+          ...context,
           error: error instanceof Error ? error.message : String(error),
         });
       });
+  }
+
+  /**
+   * What follows a saved two-step change (turned on, off, or new backup
+   * codes), called by the controller once the change went through. Returns
+   * what happened to the account's other sessions, which the answer carries.
+   *
+   * Turning two-step on or off ends every other session of the account
+   * (OWASP session management: renew sessions on a privilege change); the
+   * caller's own session (`currentSessionId`) stays. New backup codes end
+   * nothing ('unchanged').
+   *
+   * Then the owner is emailed, in the background: a mail failure is logged
+   * and never changes the answer. Only an account in MAILABLE_STATUSES is
+   * mailed, read when the email is sent. The email says sessions were signed
+   * out only when some were.
+   *
+   * Never throws: the change is already saved, so a failure here must not
+   * read as the change failing.
+   */
+  async afterMfaChange(
+    userId: string,
+    change: MfaChange,
+    currentSessionId: string | undefined,
+    correlationId?: string,
+  ): Promise<OtherSessionsOutcome> {
+    const at = new Date();
+    const otherSessions = mfaChangeSignsOut(change)
+      ? await this.endOtherSessions(userId, currentSessionId, correlationId)
+      : 'unchanged';
+    this.sendAuthEmailInBackground(
+      `two-step ${change}`,
+      userId,
+      (async () => {
+        const user = await this.usersService.findOne(userId);
+        if (!MAILABLE_STATUSES.has(user.status)) {
+          this.logger.warn('No two-step change email for an inactive account', {
+            userId,
+            status: user.status,
+            ...(correlationId === undefined ? {} : { correlationId }),
+          });
+          return undefined;
+        }
+        const sent = await this.emailService.sendMfaChangedEmail(
+          user,
+          change,
+          at,
+          otherSessions !== 'unchanged',
+        );
+        return sent;
+      })(),
+      correlationId,
+    );
+    return otherSessions;
+  }
+
+  /**
+   * Ends every session of the account but `currentSessionId`: 'ended' when
+   * at least one was, 'unchanged' when there was none. An access token from
+   * before sessions were named (no `sid`) cannot say which session is the
+   * caller's, so every session ends, the caller's too ('all-ended'), as a
+   * sign-out from every device does: failing closed is the safe side of a
+   * privilege change. The same fallback runs when the other sessions cannot
+   * be listed. When even that fails, nothing ended: 'unchanged', logged as an
+   * error (the change itself stands).
+   */
+  private async endOtherSessions(
+    userId: string,
+    currentSessionId: string | undefined,
+    correlationId: string | undefined,
+  ): Promise<OtherSessionsOutcome> {
+    const context = correlationId === undefined ? { userId } : { userId, correlationId };
+    if (currentSessionId !== undefined) {
+      try {
+        const ended = await this.tokenService.endOtherFamilies(
+          userId,
+          currentSessionId,
+          MFA_CHANGED_REVOKE_REASON,
+        );
+        this.logger.log('Two-step change ended the other sessions', {
+          ...context,
+          sessions: ended.length,
+        });
+        return ended.length > 0 ? 'ended' : 'unchanged';
+      } catch (error) {
+        this.logger.error('Could not list the other sessions: ending every session', {
+          ...context,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    try {
+      await this.logoutAllDevices(userId);
+      this.logger.warn('Two-step change: every session ended, the current one too', context);
+      return 'all-ended';
+    } catch (error) {
+      this.logger.error('Could not end the sessions after a two-step change', {
+        ...context,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return 'unchanged';
+    }
   }
 
   async forgotPassword(forgotPasswordDto: ForgotPasswordDto) {
@@ -844,9 +956,10 @@ export class AuthService {
       };
     }
 
-    // OAuth accounts have no password — send a "sign in with <provider>" email instead
-    // of a reset link that would fail at the reset step.
-    if (user.authProvider !== 'local') {
+    // A social account gets a "sign in with <provider>" email instead of a reset
+    // link that would fail at the reset step. The two-step change email reads the
+    // same rule (socialSignInProvider), so it never promises a reset this refuses.
+    if (socialSignInProvider(user) !== null) {
       this.logger.warn('Password reset requested for OAuth account', {
         userId: user._id.toString(),
         authProvider: user.authProvider,

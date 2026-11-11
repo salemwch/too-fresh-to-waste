@@ -26,6 +26,8 @@ describe('isSensitiveEnvKey', () => {
     // Named by the review: every secret the code reads.
     'CSRF_SECRET',
     'PRIVACY_ENCRYPTION_KEY',
+    'MFA_ENCRYPTION_KEY',
+    'MFA_ENCRYPTION_KEY_PREVIOUS',
     'RECAPTCHA_SECRET_KEY',
     'MONGODB_URI',
     'RABBITMQ_URL',

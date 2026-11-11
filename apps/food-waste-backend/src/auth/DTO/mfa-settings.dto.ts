@@ -1,6 +1,7 @@
 import { MFA_APP_CODE_PATTERN, MFA_CODE_PATTERN, PASSWORD_MAX_LENGTH } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { PRODUCT_NAME } from '../../common/constants/product.constant';
 
 /** `POST /auth/mfa/setup`: re-authentication before a new secret is made. */
 export class MfaSetupDto {
@@ -55,7 +56,7 @@ export class MfaSetupResponseDto {
 
   @ApiProperty({
     type: String,
-    description: 'otpauth://totp/... with the secret and the issuer "Too Fresh To Waste"',
+    description: `otpauth://totp/... with the secret and the issuer "${PRODUCT_NAME}"`,
     example:
       'otpauth://totp/Too%20Fresh%20To%20Waste%3Aamel%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Too%20Fresh%20To%20Waste',
   })
@@ -69,7 +70,7 @@ export class MfaSetupResponseDto {
   manualEntryKey!: string;
 }
 
-/** `POST /auth/mfa/verify-setup` and `POST /auth/mfa/backup-codes/regenerate`. */
+/** `POST /auth/mfa/backup-codes/regenerate` (and, with `otherSessions`, verify-setup). */
 export class MfaBackupCodesResponseDto {
   @ApiProperty({
     type: [String],
@@ -80,7 +81,7 @@ export class MfaBackupCodesResponseDto {
   backupCodes!: string[];
 }
 
-/** `GET /auth/mfa/status` and `POST /auth/mfa/disable`. */
+/** `GET /auth/mfa/status` (and, with `otherSessions`, `POST /auth/mfa/disable`). */
 export class MfaStatusResponseDto {
   @ApiProperty({ type: Boolean, example: true })
   isEnabled!: boolean;
@@ -91,4 +92,34 @@ export class MfaStatusResponseDto {
     description: 'Backup codes not yet used; 0 when two-step is off',
   })
   backupCodesRemaining!: number;
+}
+
+/**
+ * What turning two-step on or off did to the account's other sessions:
+ * - `ended`: at least one other session was signed out; this one stays;
+ * - `all-ended`: every session was signed out, this one too (the caller
+ *   must sign in again);
+ * - `unchanged`: none was (there was none, or ending them failed).
+ */
+const OTHER_SESSIONS_OUTCOMES = ['ended', 'all-ended', 'unchanged'] as const;
+export type OtherSessionsOutcome = (typeof OTHER_SESSIONS_OUTCOMES)[number];
+
+const OTHER_SESSIONS_PROPERTY = {
+  type: String,
+  enum: OTHER_SESSIONS_OUTCOMES,
+  example: 'ended',
+  description:
+    'What happened to the other sessions: ended (signed out, this one stays), all-ended (every session signed out, this one too: sign in again), unchanged (none signed out)',
+} as const;
+
+/** `POST /auth/mfa/verify-setup`: the backup codes, and what happened to the other sessions. */
+export class MfaEnabledResponseDto extends MfaBackupCodesResponseDto {
+  @ApiProperty(OTHER_SESSIONS_PROPERTY)
+  otherSessions!: OtherSessionsOutcome;
+}
+
+/** `POST /auth/mfa/disable`: the new status, and what happened to the other sessions. */
+export class MfaDisabledResponseDto extends MfaStatusResponseDto {
+  @ApiProperty(OTHER_SESSIONS_PROPERTY)
+  otherSessions!: OtherSessionsOutcome;
 }

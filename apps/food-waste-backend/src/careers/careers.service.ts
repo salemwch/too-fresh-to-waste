@@ -10,6 +10,7 @@ import {
   type CareerPosition,
 } from './dto/create-career-application.dto';
 import { CareerApplication, CareerApplicationDocument } from './schemas/career-application.schema';
+import { PRODUCT_NAME } from '../common/constants/product.constant';
 
 /** How a role reads in the internal notification (the team's language is English). */
 const POSITION_LABEL: Record<CareerPosition, string> = {
@@ -114,7 +115,7 @@ export class CareersService implements BeforeApplicationShutdown {
       <body style="font-family:Arial,sans-serif;background:#f9f3f0;padding:24px;">
         <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;">
           <div style="background:#1E4448;padding:28px 32px;">
-            <p style="color:rgba(255,255,255,0.6);font-size:11px;text-transform:uppercase;letter-spacing:0.2em;margin:0 0 6px;">Too Fresh To Waste - Careers</p>
+            <p style="color:rgba(255,255,255,0.6);font-size:11px;text-transform:uppercase;letter-spacing:0.2em;margin:0 0 6px;">${PRODUCT_NAME} - Careers</p>
             <h1 style="color:#fff;font-size:22px;margin:0;">New application: ${escapeHtml(role)}</h1>
           </div>
           <div style="padding:32px;">

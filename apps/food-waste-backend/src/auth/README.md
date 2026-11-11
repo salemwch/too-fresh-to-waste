@@ -319,9 +319,12 @@ Throttled 5 per 10 minutes.
 #### POST /mfa/verify-setup
 
 **Description:** The first code from the app turns two-step on and returns ten
-backup codes, once (only their hashes are kept). 400 `MFA_SETUP_NOT_FOUND` (no
-pending setup, or ten minutes old), 400 `VERIFICATION_CODE_INVALID`, 409
-`MFA_ALREADY_ENABLED`. Throttled 10 per 10 minutes.
+backup codes, once (only their hashes are kept; with `MFA_SECRETS_AT_REST` on
+the secret is stored encrypted and the hashes peppered, see `auth.md`). 400
+`MFA_SETUP_NOT_FOUND` (no pending setup, ten minutes old, or a pending secret
+that cannot be read: start again; not counted as a wrong code), 400
+`VERIFICATION_CODE_INVALID`, 409 `MFA_ALREADY_ENABLED`. Throttled 10 per 10
+minutes.
 
 **Request:** `{ "code": "123456" }` (six digits)
 
@@ -485,6 +488,23 @@ StrengthResult \`\`\`
 - `verifyTotp(userId, code)` - an app code or a backup code (spent); callers go
   through `MfaChallengeService.verifyAccountCode`
 - `disable(userId)`, `regenerateBackupCodes(userId)`, `getStatus(userId)`
+
+After a change goes through, the controller calls
+`AuthService.afterMfaChange(userId, change, sessionId, correlationId)`: turning
+two-step on or off ends every other session (`TokenService.endOtherFamilies`,
+one write that also takes sessions in their rotation grace; the caller's stays),
+and the owner gets one email in their language
+(`EmailService.sendMfaChangedEmail`, in the background, only to
+`MAILABLE_STATUSES`). It returns `otherSessions`, which verify-setup and disable
+answer with: `ended` (at least one other session ended), `all-ended` (an access
+token with no `sid`, or the sessions could not be listed: every session ended,
+the caller's too, and the apps send it to sign in again) or `unchanged` (none,
+or ending them failed: logged as an error, the 200 stands). The email says
+"signed out" only when something was. New backup codes email but end nothing.
+The "not you" way back follows `socialSignInProvider` (a missing or empty
+`authProvider` is local) and links the reset page in the email's language
+(`/{locale}/forgot-password`). Covered by
+`__tests__/mfa-change-notice.integration.spec.ts`.
 
 ---
 

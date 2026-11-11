@@ -18,7 +18,13 @@ import {
 } from './token-lifetimes';
 import { parseCommissionCutoff } from './commission-cutoff.util';
 import { describeWeakSecret } from './weak-secrets';
+import { PRODUCT_NAME } from '../common/constants/product.constant';
 import { parseAccessTokenKeyPair } from '../auth/utils/access-token-keys';
+import {
+  MFA_DEVELOPMENT_KEY,
+  describeMfaKeyDefect,
+  parseMfaSecretsAtRest,
+} from '../auth/utils/mfa-secret-vault';
 import { KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES } from '../payments/constants/payment-timeout.constant';
 
 /**
@@ -39,6 +45,22 @@ function strongSecret(name: string): Joi.StringSchema {
     })
     .messages({
       'secret.weak': `${name} {{#reason}}. Generate one with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`,
+    });
+}
+
+/**
+ * A two-step encryption key: 32 bytes of standard base64. Empty counts as
+ * unset. Never echoes the value.
+ */
+function mfaKey(name: string): Joi.StringSchema {
+  return Joi.string()
+    .trim()
+    .empty('')
+    .custom((value: string, helpers) =>
+      describeMfaKeyDefect(value) === null ? value : helpers.error('mfaKey.format'),
+    )
+    .messages({
+      'mfaKey.format': `${name} must be 32 random bytes in base64 (44 characters ending in "="): generate one with \`openssl rand -base64 32\``,
     });
 }
 
@@ -158,7 +180,7 @@ export const envValidationSchema = Joi.object({
   EMAIL_FROM_ADDRESS: Joi.string().email().required().messages({
     'any.required': 'EMAIL_FROM_ADDRESS is required for email delivery',
   }),
-  EMAIL_FROM_NAME: Joi.string().default('Too Fresh To Waste'),
+  EMAIL_FROM_NAME: Joi.string().default(PRODUCT_NAME),
 
   // ── URLs ─────────────────────────────────────────────────────────────
   BACKEND_URL: Joi.string().uri().required().messages({
@@ -237,6 +259,42 @@ export const envValidationSchema = Joi.object({
     }),
     otherwise: Joi.string().optional(),
   }),
+
+  // ── Two-step secrets at rest ─────────────────────────────────────────
+  // The key two-step (TOTP) secrets are encrypted and backup codes peppered
+  // with (auth/utils/mfa-secret-vault.ts): 32 random bytes in base64,
+  // `openssl rand -base64 32`. Development and test may leave it unset and
+  // use the public development key; everywhere else it is required and that
+  // key is refused. MFA_ENCRYPTION_KEY_PREVIOUS only during a rotation: the
+  // key before, so values written under it still read.
+  MFA_ENCRYPTION_KEY: Joi.when('NODE_ENV', {
+    is: Joi.valid('development', 'test'),
+    then: mfaKey('MFA_ENCRYPTION_KEY').optional(),
+    otherwise: mfaKey('MFA_ENCRYPTION_KEY').invalid(MFA_DEVELOPMENT_KEY).required().messages({
+      'any.required':
+        'MFA_ENCRYPTION_KEY is required outside development and test (two-step secrets are encrypted with it): generate one with `openssl rand -base64 32`',
+      'any.invalid':
+        'MFA_ENCRYPTION_KEY is the public development key: generate one with `openssl rand -base64 32`',
+    }),
+  }),
+  MFA_ENCRYPTION_KEY_PREVIOUS: mfaKey('MFA_ENCRYPTION_KEY_PREVIOUS').optional(),
+  // Whether two-step secrets are written sealed and backup codes peppered
+  // (`true`), or in the legacy form the version before reads (off, the
+  // default). Declared so it arrives as a boolean: undeclared, "false" is a
+  // truthy string (the CAPTCHA_ENABLED trap, below). Parsed by the release
+  // step's own parser, so the two never read one value two ways (empty is
+  // off, spaces and case do not matter). On, the release step converts what
+  // is stored, from the deploy after the first one of this code (auth.md).
+  MFA_SECRETS_AT_REST: Joi.any()
+    .custom((value: unknown, helpers) => {
+      try {
+        return parseMfaSecretsAtRest(value);
+      } catch {
+        return helpers.error('any.invalid');
+      }
+    })
+    .default(false)
+    .messages({ 'any.invalid': 'MFA_SECRETS_AT_REST must be "true" or "false"' }),
 
   // ── Firebase ─────────────────────────────────────────────────────────
   //

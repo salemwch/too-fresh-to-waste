@@ -28,6 +28,7 @@ import {
 } from './schemas/organization-invitation.schema';
 
 import { appError } from '../common/errors';
+import { PRODUCT_NAME } from '../common/constants/product.constant';
 /** 7 days in milliseconds */
 const INVITATION_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -308,7 +309,7 @@ export class OrganizationsInvitationService {
           <!-- Header -->
           <tr>
             <td style="background-color:#1E4448;padding:32px 40px;text-align:center;">
-              <h1 style="color:#ffffff;font-size:24px;margin:0;font-weight:700;">Too Fresh To Waste</h1>
+              <h1 style="color:#ffffff;font-size:24px;margin:0;font-weight:700;">${PRODUCT_NAME}</h1>
             </td>
           </tr>
           <!-- Body -->
@@ -317,7 +318,7 @@ export class OrganizationsInvitationService {
               <h2 style="color:#1E4448;font-size:20px;margin:0 0 16px;">You've been invited!</h2>
               <p style="color:#374151;font-size:15px;line-height:1.6;margin:0 0 16px;">
                 You have been invited to join <strong>${organizationName}</strong> as a Location Manager
-                on the Too Fresh To Waste platform.
+                on the ${PRODUCT_NAME} platform.
               </p>
               <p style="color:#374151;font-size:15px;line-height:1.6;margin:0 0 32px;">
                 Click the button below to create your account and accept the invitation.
@@ -355,7 +356,7 @@ export class OrganizationsInvitationService {
 </html>`;
 
     const text = [
-      `You've been invited to join ${organizationName} as a Location Manager on Too Fresh To Waste.`,
+      `You've been invited to join ${organizationName} as a Location Manager on ${PRODUCT_NAME}.`,
       '',
       'Accept your invitation by visiting:',
       invitationUrl,
@@ -367,7 +368,7 @@ export class OrganizationsInvitationService {
 
     await this.emailService.sendEmail({
       to: recipientEmail,
-      subject: `You're invited to join ${organizationName} on Too Fresh To Waste`,
+      subject: `You're invited to join ${organizationName} on ${PRODUCT_NAME}`,
       html,
       text,
     });

@@ -31,6 +31,7 @@ import { OptOutManagerService } from './opt-out-manager.service';
 import { PhoneValidatorService } from './phone-validator.service';
 
 import { appError } from '../../common/errors';
+import { PRODUCT_NAME } from '../../common/constants/product.constant';
 type RedisClient = Awaited<ReturnType<RedisService['getClient']>>;
 
 // Enterprise-grade interfaces for type safety
@@ -1596,11 +1597,11 @@ export class SmsNotificationService implements INotificationProvider {
     // The hash ensures only YOUR app (signed with your keystore) can auto-read the SMS
     const smsRetrieverHash = this.configService.get<string>('SMS_RETRIEVER_HASH', '');
 
-    let message = `Your Too Fresh To Waste verification code is: ${code}. This code will expire in 10 minutes.`;
+    let message = `Your ${PRODUCT_NAME} verification code is: ${code}. This code will expire in 10 minutes.`;
 
     // In production, append the SMS Retriever hash for Android autofill security
     if (smsRetrieverHash?.trim().length === 11) {
-      message = `<#> Your Too Fresh To Waste verification code is: ${code}. This code will expire in 10 minutes. ${smsRetrieverHash}`;
+      message = `<#> Your ${PRODUCT_NAME} verification code is: ${code}. This code will expire in 10 minutes. ${smsRetrieverHash}`;
 
       this.logger.debug('SMS sent with Android SMS Retriever hash for enhanced security', {
         phoneNumberMasked: this.phoneValidator.maskPhoneNumber(phoneNumber),
@@ -2674,8 +2675,7 @@ export class SmsNotificationService implements INotificationProvider {
       await this.optOutManager.handleOptIn(optInRequest);
 
       // Send welcome message
-      const welcomeMessage =
-        "You're now subscribed to Too Fresh To Waste SMS notifications. Reply STOP to unsubscribe.";
+      const welcomeMessage = `You're now subscribed to ${PRODUCT_NAME} SMS notifications. Reply STOP to unsubscribe.`;
       await this.sendSms(phoneNumber, welcomeMessage);
     } catch (error) {
       this.logger.error(`Failed to handle opt-in: ${(error as Error).message}`);

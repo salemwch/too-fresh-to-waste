@@ -2257,16 +2257,6 @@ export class UsersService implements IUsersService {
     return user;
   }
 
-  /** Stores the emergency tokens (hashed). Kept for POST /auth/mfa/emergency-tokens. */
-  async updateMfaSettings(userId: string, mfaUpdate: { emergencyTokens: string[] }): Promise<void> {
-    await this.userModel
-      .updateOne(
-        { _id: userId },
-        { $set: { 'mfaSettings.emergencyTokens': mfaUpdate.emergencyTokens } },
-      )
-      .exec();
-  }
-
   /**
    * Starts a setup: the pending secret and when it was made (it is confirmed
    * within ten minutes or not at all). Compare-and-swap on the pending secret
@@ -2301,13 +2291,15 @@ export class UsersService implements IUsersService {
   }
 
   /**
-   * Turns two-step on with the pending secret the first code was checked
-   * against, and the hashed backup codes. False when that secret is no longer
-   * the pending one (a new setup, a concurrent confirm) or two-step is on.
+   * Turns two-step on: `totpSecret` (sealed by MfaService) and the hashed
+   * backup codes, while `pendingSecret`, as stored, is still the pending
+   * secret the first code was checked against. False when it no longer is (a
+   * new setup, a concurrent confirm) or two-step is on.
    */
   async activatePendingTotp(
     userId: string,
-    secret: string,
+    pendingSecret: string,
+    totpSecret: string,
     hashedBackupCodes: string[],
     activatedAt: Date,
   ): Promise<boolean> {
@@ -2315,13 +2307,13 @@ export class UsersService implements IUsersService {
       .updateOne(
         {
           _id: userId,
-          'mfaSettings.pendingTotpSecret': secret,
+          'mfaSettings.pendingTotpSecret': pendingSecret,
           'mfaSettings.isEnabled': { $ne: true },
         },
         {
           $set: {
             'mfaSettings.isEnabled': true,
-            'mfaSettings.totpSecret': secret,
+            'mfaSettings.totpSecret': totpSecret,
             'mfaSettings.backupCodes': hashedBackupCodes,
             'mfaSettings.lastAuthAt': activatedAt,
           },
@@ -2409,9 +2401,10 @@ export class UsersService implements IUsersService {
   }
 
   /**
-   * Turns two-step off and removes its secret, pending setup, backup codes and
-   * emergency tokens (`$unset`: an `undefined` in an update is dropped by
-   * Mongoose). False when it was already off.
+   * Turns two-step off and removes its secret, pending setup and backup codes
+   * (`$unset`: an `undefined` in an update is dropped by Mongoose). False
+   * when it was already off. Emergency tokens (retired, E10) are removed by
+   * the release step.
    */
   async disableMfa(userId: string): Promise<boolean> {
     const result = await this.userModel
@@ -2422,7 +2415,6 @@ export class UsersService implements IUsersService {
             'mfaSettings.isEnabled': false,
             'mfaSettings.methods': [],
             'mfaSettings.backupCodes': [],
-            'mfaSettings.emergencyTokens': [],
           },
           $unset: {
             'mfaSettings.totpSecret': 1,

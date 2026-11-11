@@ -86,6 +86,9 @@ export const LOGOUT_REVOKE_REASON = 'User logout';
 /** The reason ending another device's session from the sessions list records. Terminal. */
 export const SESSION_TERMINATED_REASON = 'Session terminated by the user';
 
+/** The reason the other sessions record when two-step is turned on or off. Terminal. */
+export const MFA_CHANGED_REVOKE_REASON = 'Two-step verification changed';
+
 /**
  * How long a token revoked by rotation keeps its session live without a stored
  * successor. A refresh revokes the old token before it stores the new one; the
@@ -670,6 +673,60 @@ export class TokenService {
       stored ? undefined : this.longestRefreshLifetimeSeconds(),
     );
     return stored;
+  }
+
+  /**
+   * Ends every session of `userId` except `keepFamilyId` (the caller's own),
+   * as endFamily ends one, in one write: every refresh token of another
+   * family that is unrevoked or revoked by rotation (a session in its
+   * rotation grace) gets the terminal `reason`. One write, not a list then a
+   * write, so a session signed in between the two cannot survive. The
+   * sessions it ended are read back (the tokens it stamped, by reason and
+   * time) and their access tokens refused at once (markEnded). Returns their
+   * ids.
+   *
+   * When the write fails, the sessions open at that moment are listed and
+   * marked ended for as long as a refresh token can live, so a refresh of
+   * them is refused. Throws only when the sessions cannot be listed (after
+   * the write, or after a failed one): the caller must fail closed.
+   */
+  async endOtherFamilies(userId: string, keepFamilyId: string, reason: string): Promise<string[]> {
+    const others = {
+      userId,
+      familyId: { $ne: keepFamilyId },
+      $or: [{ isRevoked: false }, { revokedReason: { $in: SESSION_CONTINUING_REASONS } }],
+    };
+    const revokedAt = new Date();
+    let modified: number;
+    try {
+      const result = await this.refreshTokenModel.updateMany(others, {
+        $set: { isRevoked: true, revokedAt, revokedReason: reason },
+      });
+      modified = result.modifiedCount;
+    } catch (error) {
+      this.logger.error('Error ending the other sessions', {
+        userId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      const open = (await this.refreshTokenModel.distinct('familyId', others)).map(String);
+      await this.endedSessions.markEnded(open, this.longestRefreshLifetimeSeconds());
+      return open;
+    }
+    const stamped = await this.refreshTokenModel.distinct('familyId', {
+      userId,
+      familyId: { $ne: keepFamilyId },
+      revokedReason: reason,
+      revokedAt,
+    });
+    const familyIds = stamped.map(String);
+    this.logger.log('Other sessions ended', {
+      userId,
+      sessions: familyIds.length,
+      count: modified,
+      reason,
+    });
+    await this.endedSessions.markEnded(familyIds);
+    return familyIds;
   }
 
   /**

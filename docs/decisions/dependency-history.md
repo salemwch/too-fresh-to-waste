@@ -987,3 +987,22 @@ Added to `pnpm.auditConfig.ignoreGhsas`. Re-check when any of `@sentry/nextjs`,
 or `rimraf` releases on minimatch >= 11.0.1 (take it inside its major then), if
 a minimatch 10.x backport appears, or the day any code passes outside input to
 glob or minimatch.
+
+## speakeasy 2.0.0 replaced by otpauth 9.5.2 (2026-11-10)
+
+**Why.** `speakeasy` (two-step TOTP in the backend) had its last release in
+January 2017 and pulled `base32.js` 0.0.1; it also accepted codes two 30-second
+steps either side of now, wider than RFC 6238 section 5.2 recommends. The choice
+between `otpauth` and `otplib`, with their npm and GitHub figures, is ADR 0005.
+
+**How.** `otpauth` pinned exactly at 9.5.2 (2026-09-03; 9.6.0 of 2026-11-02 is
+under the two-week minimum). `speakeasy` and `@types/speakeasy` removed from the
+backend manifest; `pnpm fix:lockfile` removed `speakeasy`, `@types/speakeasy`
+and `base32.js` and added `otpauth` with its declared `@noble/hashes` 2.4.0
+(ESM-only, required only by otpauth's browser builds: the Node CommonJS build
+loads `node:crypto` alone, checked in the published tarball).
+`pnpm why otpauth -P`: the backend only. Stored secrets carry over unchanged
+(`auth/services/__tests__/mfa-totp.spec.ts`).
+
+`pnpm audit --audit-level=high` exits 0 after it (1 low, 6 moderate, 3 of them
+already accepted).

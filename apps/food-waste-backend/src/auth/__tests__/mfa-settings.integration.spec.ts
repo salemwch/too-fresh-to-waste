@@ -30,15 +30,21 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import { LoginTicket, OAuth2Client, type TokenPayload } from 'google-auth-library';
 import { Connection, Model, Types } from 'mongoose';
-import * as speakeasy from 'speakeasy';
+import { Secret, TOTP } from 'otpauth';
 
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
+import {
+  armMfaReader,
+  armMfaReaderAt,
+  clearMfaReader,
+  mfaReaderMarker,
+} from '../../../test/helpers/mfa-reader-marker';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { KillSwitch } from '../../app-config/feature-flags';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -82,7 +88,9 @@ import { PasswordPolicyService } from '../services/password-policy.service';
 import { SessionRevocationService } from '../services/session-revocation.service';
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
+import { MfaSecretVault } from '../utils/mfa-secret-vault';
 import { USER_PASSWORD_HASH_OPTIONS } from '../utils/password-hash';
+import { mfaSecretsAtRest } from '../../database/release-steps/mfa-secrets-at-rest';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `mfa_settings_it_${process.pid}_${Date.now()}`;
@@ -132,6 +140,32 @@ interface Reply {
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
+/**
+ * The app runs with a key and, as during a rotation, a previous one (drawn per
+ * run: no key literal in the repository). The vaults below are the same
+ * module the app uses: what a value stored under each key looks like.
+ */
+const CURRENT_KEY = randomBytes(32).toString('base64');
+const PREVIOUS_KEY = randomBytes(32).toString('base64');
+const vault = new MfaSecretVault(CURRENT_KEY);
+const previousVault = new MfaSecretVault(PREVIOUS_KEY);
+/** What the app stores for new backup codes. */
+const peppered = (codes: string[]): string[] => codes.map(code => vault.pepperCode(code));
+/** A random 160-bit base32 secret, as setup draws one. */
+const newSecret = (): string => new Secret({ size: 20 }).base32;
+
+/**
+ * A stored TOTP secret is sealed under the current key, holds nothing of the
+ * secret, and opens, for this account only, to the secret the app was shown.
+ */
+const expectSealed = (stored: unknown, userId: string, secret: string): void => {
+  expect(String(stored)).toMatch(
+    new RegExp(`^enc:v1:${vault.currentKeyId}:[\\w-]+:[\\w-]+:[\\w-]+$`),
+  );
+  expect(String(stored)).not.toContain(secret);
+  expect(vault.openTotpSecret(String(stored), userId)).toEqual({ ok: true, secret });
+};
+
 describe('Two-step settings, per-account code limit and remember me (replica set and Redis)', () => {
   let app: INestApplication;
   let baseUrl: string;
@@ -145,6 +179,15 @@ describe('Two-step settings, per-account code limit and remember me (replica set
   let verifyIdToken: jest.SpyInstance;
 
   const issued = new Map<string, TokenPayload>();
+  /**
+   * How `anAccount({ mfa: true })` stores two-step: as the version before
+   * encryption wrote it (and this one writes with the setting off), or
+   * sealed and peppered under the current key. Suites that must hold for
+   * both run once per shape.
+   */
+  let mfaShape: 'legacy' | 'sealed' = 'legacy';
+  const storedCode = (code: string): string =>
+    mfaShape === 'sealed' ? vault.pepperCode(code) : sha256(code);
   const touchedKeys: string[] = [];
   const createdIds: string[] = [];
   let seq = 0;
@@ -154,9 +197,9 @@ describe('Two-step settings, per-account code limit and remember me (replica set
   const call = async (
     method: HttpMethod,
     path: string,
-    options: { body?: unknown; bearer?: string } = {},
+    options: { body?: unknown; bearer?: string; base?: string } = {},
   ): Promise<Reply> => {
-    const res = await fetch(`${baseUrl}${path}`, {
+    const res = await fetch(`${options.base ?? baseUrl}${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
@@ -193,11 +236,13 @@ describe('Two-step settings, per-account code limit and remember me (replica set
   ): Promise<Account> => {
     const email = freshEmail();
     const sub = `google-${randomBytes(8).toString('hex')}`;
-    const secret = speakeasy.generateSecret({ length: 20 }).base32;
+    const secret = newSecret();
     const backupCodes = ['BACKUP01', 'BACKUP02'];
     const hasPassword = options.password !== false;
     const linked = options.googleLinked === true || !hasPassword;
+    const _id = new Types.ObjectId();
     const user = await userModel.create({
+      _id,
       email,
       ...(hasPassword ? { password: await argon2.hash(PASSWORD, USER_PASSWORD_HASH_OPTIONS) } : {}),
       firstName: 'Amel',
@@ -211,8 +256,9 @@ describe('Two-step settings, per-account code limit and remember me (replica set
         ? {
             mfaSettings: {
               isEnabled: true,
-              totpSecret: secret,
-              backupCodes: backupCodes.map(sha256),
+              totpSecret:
+                mfaShape === 'sealed' ? vault.sealTotpSecret(secret, _id.toHexString()) : secret,
+              backupCodes: backupCodes.map(storedCode),
             },
           }
         : {}),
@@ -229,12 +275,11 @@ describe('Two-step settings, per-account code limit and remember me (replica set
   };
 
   const totp = (secret: string, offsetSeconds = 0): string =>
-    speakeasy.totp({
-      secret,
-      encoding: 'base32',
-      time: Math.floor(Date.now() / 1000) + offsetSeconds,
+    TOTP.generate({
+      secret: Secret.fromBase32(secret),
+      timestamp: Date.now() + offsetSeconds * 1000,
     });
-  /** Ten minutes ahead: outside the window of two 30-second steps. */
+  /** Ten minutes ahead: outside the window of one 30-second step either side. */
   const wrongCodeFor = (secret: string): string => {
     const right = new Set([-60, -30, 0, 30, 60].map(o => totp(secret, o)));
     let code = totp(secret, 600);
@@ -258,7 +303,8 @@ describe('Two-step settings, per-account code limit and remember me (replica set
     const codes = ((await mfaOf(id))['backupCodes'] as string[] | undefined) ?? [];
     return [...codes].sort();
   };
-  const hashesOf = (codes: string[]): string[] => codes.map(sha256).sort();
+  /** What the codes are stored as for the current `mfaShape`, sorted. */
+  const hashesOf = (codes: string[]): string[] => codes.map(storedCode).sort();
   /**
    * Every refresh token of the account as if its sign-in was `minutes` ago:
    * issued then, and its sign-in time (authTime) then. Written past the
@@ -312,23 +358,34 @@ describe('Two-step settings, per-account code limit and remember me (replica set
     expect({ status: reply.status, code: reply.body['code'] }).toEqual({ status, code });
   };
 
-  beforeAll(async () => {
-    for (const key of SWITCH_KEYS) {
-      delete process.env[key];
-    }
-    const config = {
-      NODE_ENV: 'test',
-      JWT_SECRET: randomBytes(32).toString('hex'),
-      JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
-      JWT_EXPIRES_IN: '20m',
-      JWT_REFRESH_EXPIRES_IN: '30d',
-      JWT_REFRESH_REMEMBER_ME_EXPIRES_IN: '365d',
-      GOOGLE_CLIENT_ID,
-      REDIS_HOST: process.env['REDIS_HOST'] ?? 'localhost',
-      REDIS_PORT: process.env['REDIS_PORT'] ?? '6379',
-      REDIS_PASSWORD: process.env['REDIS_PASSWORD'] ?? '',
-    };
+  /**
+   * One config for every app this suite boots (same JWT secrets, keys, Mongo
+   * and Redis): the main app writes sealed and peppered
+   * (MFA_SECRETS_AT_REST on); `bootApp({ MFA_SECRETS_AT_REST: 'false' })` is
+   * the same version with the setting off, as it serves before the switch.
+   */
+  const baseConfig = {
+    NODE_ENV: 'test',
+    JWT_SECRET: randomBytes(32).toString('hex'),
+    JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
+    JWT_EXPIRES_IN: '20m',
+    JWT_REFRESH_EXPIRES_IN: '30d',
+    JWT_REFRESH_REMEMBER_ME_EXPIRES_IN: '365d',
+    GOOGLE_CLIENT_ID,
+    REDIS_HOST: process.env['REDIS_HOST'] ?? 'localhost',
+    REDIS_PORT: process.env['REDIS_PORT'] ?? '6379',
+    REDIS_PASSWORD: process.env['REDIS_PASSWORD'] ?? '',
+    MFA_ENCRYPTION_KEY: CURRENT_KEY,
+    MFA_ENCRYPTION_KEY_PREVIOUS: PREVIOUS_KEY,
+    MFA_SECRETS_AT_REST: 'true',
+  };
 
+  /** Apps booted besides the main one, closed with it (they share its Mongo connection pool's server). */
+  const extraApps: INestApplication[] = [];
+  const bootApp = async (
+    overrides: Json = {},
+  ): Promise<{ nest: INestApplication; moduleRef: TestingModule; url: string }> => {
+    const config = { ...baseConfig, ...overrides };
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => config] }),
@@ -398,14 +455,26 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       ],
     }).compile();
 
-    app = moduleRef.createNestApplication({ logger: false });
-    app.use(cookieParser(randomBytes(32).toString('hex')));
-    app.useGlobalPipes(createAppValidationPipe());
-    app.useGlobalFilters(new AllExceptionsFilter());
-    app.useGlobalInterceptors(new TransformInterceptor());
-    await app.listen(0);
-    const { port } = app.getHttpServer().address() as AddressInfo;
-    baseUrl = `http://127.0.0.1:${port}`;
+    const nest = moduleRef.createNestApplication({ logger: false });
+    nest.use(cookieParser(randomBytes(32).toString('hex')));
+    nest.useGlobalPipes(createAppValidationPipe());
+    nest.useGlobalFilters(new AllExceptionsFilter());
+    nest.useGlobalInterceptors(new TransformInterceptor());
+    await nest.listen(0);
+    const { port } = nest.getHttpServer().address() as AddressInfo;
+    return { nest, moduleRef, url: `http://127.0.0.1:${port}` };
+  };
+
+  beforeAll(async () => {
+    for (const key of SWITCH_KEYS) {
+      delete process.env[key];
+    }
+    // Past the first deploy of the at-rest code: the main app writes sealed (E2).
+    await armMfaReaderAt(MONGO_URI, DB_NAME);
+    const booted = await bootApp();
+    app = booted.nest;
+    baseUrl = booted.url;
+    const { moduleRef } = booted;
 
     connection = moduleRef.get<Connection>(getConnectionToken());
     userModel = moduleRef.get<Model<UserDocument>>(getModelToken(User.name));
@@ -453,6 +522,9 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       }
     }
     await connection?.dropDatabase();
+    for (const extra of extraApps) {
+      await extra.close();
+    }
     await app?.close();
   });
 
@@ -481,7 +553,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       expect(decodeURIComponent(url.pathname)).toBe(`/Too Fresh To Waste:${account.email}`);
 
       const mfa = await mfaOf(account.id);
-      expect(mfa['pendingTotpSecret']).toBe(key);
+      expectSealed(mfa['pendingTotpSecret'], account.id, key);
       expect((mfa['pendingTotpCreatedAt'] as Date).getTime()).toBeGreaterThanOrEqual(before - 1000);
       expect(mfa['isEnabled']).not.toBe(true);
       expect(mfa['totpSecret']).toBeUndefined();
@@ -530,7 +602,11 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       });
 
       expect(reply.status).toBe(200);
-      expect((await mfaOf(account.id))['pendingTotpSecret']).toBe(reply.body['manualEntryKey']);
+      expectSealed(
+        (await mfaOf(account.id))['pendingTotpSecret'],
+        account.id,
+        String(reply.body['manualEntryKey']),
+      );
     });
 
     it('a Google-only account whose sign-in is 9 minutes old: the setup starts', async () => {
@@ -678,10 +754,10 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       }
       const mfa = await mfaOf(account.id);
       expect(mfa['isEnabled']).toBe(true);
-      expect(mfa['totpSecret']).toBe(key);
+      expectSealed(mfa['totpSecret'], account.id, key);
       expect(mfa).not.toHaveProperty('pendingTotpSecret');
       expect(mfa).not.toHaveProperty('pendingTotpCreatedAt');
-      expect(mfa['backupCodes']).toEqual(backupCodes.map(sha256));
+      expect(mfa['backupCodes']).toEqual(peppered(backupCodes));
 
       // The secret it stored is the one sign-in checks, and so are the codes.
       // A code from the app records when two-step was last used.
@@ -714,7 +790,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       expectRefused(reply, 400, 'VERIFICATION_CODE_INVALID');
       const mfa = await mfaOf(account.id);
       expect(mfa['isEnabled']).not.toBe(true);
-      expect(mfa['pendingTotpSecret']).toBe(key);
+      expectSealed(mfa['pendingTotpSecret'], account.id, key);
     });
 
     it('a pending secret nine minutes old is still confirmed', async () => {
@@ -815,7 +891,12 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       });
 
       expect(reply.status).toBe(200);
-      expect(reply.body).toEqual({ isEnabled: false, backupCodesRemaining: 0 });
+      // The only session is the caller's, so no other one was ended.
+      expect(reply.body).toEqual({
+        isEnabled: false,
+        backupCodesRemaining: 0,
+        otherSessions: 'unchanged',
+      });
       const mfa = await mfaOf(account.id);
       expect(mfa['isEnabled']).toBe(false);
       expect(mfa['totpSecret'] ?? null).toBeNull();
@@ -907,7 +988,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       expect(reply.status).toBe(200);
       const fresh = reply.body['backupCodes'] as string[];
       expect(fresh).toHaveLength(10);
-      expect((await mfaOf(account.id))['backupCodes']).toEqual(fresh.map(sha256));
+      expect((await mfaOf(account.id))['backupCodes']).toEqual(peppered(fresh));
       const old = await verify(challengeOf(await passwordLogin(account.email)), 'BACKUP01');
       expectRefused(old, 400, 'VERIFICATION_CODE_INVALID');
       const renewed = await verify(
@@ -1371,7 +1452,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
 
     it('only the active TOTP method counts: an inactive one listed first is not its secret', async () => {
       const account = await aLegacyAccount();
-      const abandoned = speakeasy.generateSecret({ length: 20 }).base32;
+      const abandoned = newSecret();
       await userModel.collection.updateOne(
         { _id: new Types.ObjectId(account.id) },
         {
@@ -1449,87 +1530,100 @@ describe('Two-step settings, per-account code limit and remember me (replica set
     });
   });
 
-  describe('a right code is never a failure; a backup code is spent only when the action goes through', () => {
-    it('the used-code mark cannot be stored: 503, the backup code kept, nothing counted, and it works next', async () => {
-      const account = await anAccount({ mfa: true });
-      const bearer = await sessionFor(account);
-      const broken = breakRedis('set');
-
-      const reply = await call('POST', '/auth/mfa/disable', { bearer, body: { code: 'BACKUP01' } });
-
-      expectRefused(reply, 503, 'SERVICE_UNAVAILABLE');
-      expect(await backupCodesOf(account.id)).toEqual(hashesOf(account.backupCodes));
-      expect(await redis.exists(failuresKey(account.id))).toBe(0);
-      broken.mockRestore();
-      const retried = await call('POST', '/auth/mfa/disable', {
-        bearer,
-        body: { code: 'BACKUP01' },
+  describe.each(['legacy', 'sealed'] as const)(
+    'a right code is never a failure; a backup code is spent only when the action goes through (%s data)',
+    shape => {
+      beforeAll(() => {
+        mfaShape = shape;
       });
-      expect(retried.status).toBe(200);
-    });
-
-    it('the challenge cannot be spent: 503, no session, the backup code kept and taken on the same challenge', async () => {
-      const account = await anAccount({ mfa: true });
-      const mfaToken = challengeOf(await passwordLogin(account.email));
-      const broken = breakRedis('del');
-
-      const reply = await verify(mfaToken, 'BACKUP01');
-
-      expectRefused(reply, 503, 'SERVICE_UNAVAILABLE');
-      expect(await sessionsOf(account.id)).toBe(0);
-      expect(await backupCodesOf(account.id)).toEqual(hashesOf(account.backupCodes));
-      expect(await redis.exists(failuresKey(account.id))).toBe(0);
-      expect(await redis.exists(usedCodeKey(account.id, 'BACKUP01'))).toBe(0);
-      broken.mockRestore();
-      expect((await verify(mfaToken, 'BACKUP01')).status).toBe(200);
-      expect((await mfaOf(account.id))['backupCodes']).toEqual(['BACKUP02'].map(sha256));
-    });
-
-    it('a sign-in refused after the code (account locked): the backup code kept, nothing counted', async () => {
-      const account = await anAccount({ mfa: true });
-      const mfaToken = challengeOf(await passwordLogin(account.email));
-      await userModel.updateOne(
-        { _id: account.id },
-        { $set: { accountLockedUntil: new Date(Date.now() + 60 * MINUTE_MS) } },
-      );
-
-      const reply = await verify(mfaToken, 'BACKUP01');
-
-      expectRefused(reply, 401, 'ACCOUNT_LOCKED');
-      expect(await backupCodesOf(account.id)).toEqual(hashesOf(account.backupCodes));
-      expect(await redis.exists(failuresKey(account.id))).toBe(0);
-      expect(await redis.exists(usedCodeKey(account.id, 'BACKUP01'))).toBe(0);
-    });
-
-    it('the count cannot be cleared once two-step is off: the answer is that it is off, not 503', async () => {
-      const account = await anAccount({ mfa: true });
-      const bearer = await sessionFor(account);
-      breakRedis('del');
-
-      const reply = await call('POST', '/auth/mfa/disable', {
-        bearer,
-        body: { code: totp(account.secret) },
+      afterAll(() => {
+        mfaShape = 'legacy';
       });
 
-      expect(reply.status).toBe(200);
-      expect((await mfaOf(account.id))['isEnabled']).toBe(false);
-    });
+      it('the used-code mark cannot be stored: 503, the backup code kept, nothing counted, and it works next', async () => {
+        const account = await anAccount({ mfa: true });
+        const bearer = await sessionFor(account);
+        const broken = breakRedis('set');
 
-    it('two right answers on one challenge (app code and backup code): one session, a losing backup code kept', async () => {
-      const account = await anAccount({ mfa: true });
-      const mfaToken = challengeOf(await passwordLogin(account.email));
+        const reply = await call('POST', '/auth/mfa/disable', {
+          bearer,
+          body: { code: 'BACKUP01' },
+        });
 
-      const [app, backup] = await Promise.all([
-        verify(mfaToken, totp(account.secret)),
-        verify(mfaToken, 'BACKUP01'),
-      ]);
+        expectRefused(reply, 503, 'SERVICE_UNAVAILABLE');
+        expect(await backupCodesOf(account.id)).toEqual(hashesOf(account.backupCodes));
+        expect(await redis.exists(failuresKey(account.id))).toBe(0);
+        broken.mockRestore();
+        const retried = await call('POST', '/auth/mfa/disable', {
+          bearer,
+          body: { code: 'BACKUP01' },
+        });
+        expect(retried.status).toBe(200);
+      });
 
-      expect([app.status, backup.status].filter(s => s === 200)).toHaveLength(1);
-      const left = backup.status === 200 ? ['BACKUP02'] : account.backupCodes;
-      expect(await backupCodesOf(account.id)).toEqual(hashesOf(left));
-      expect(await redis.exists(failuresKey(account.id))).toBe(0);
-    });
-  });
+      it('the challenge cannot be spent: 503, no session, the backup code kept and taken on the same challenge', async () => {
+        const account = await anAccount({ mfa: true });
+        const mfaToken = challengeOf(await passwordLogin(account.email));
+        const broken = breakRedis('del');
+
+        const reply = await verify(mfaToken, 'BACKUP01');
+
+        expectRefused(reply, 503, 'SERVICE_UNAVAILABLE');
+        expect(await sessionsOf(account.id)).toBe(0);
+        expect(await backupCodesOf(account.id)).toEqual(hashesOf(account.backupCodes));
+        expect(await redis.exists(failuresKey(account.id))).toBe(0);
+        expect(await redis.exists(usedCodeKey(account.id, 'BACKUP01'))).toBe(0);
+        broken.mockRestore();
+        expect((await verify(mfaToken, 'BACKUP01')).status).toBe(200);
+        expect((await mfaOf(account.id))['backupCodes']).toEqual(hashesOf(['BACKUP02']));
+      });
+
+      it('a sign-in refused after the code (account locked): the backup code kept, nothing counted', async () => {
+        const account = await anAccount({ mfa: true });
+        const mfaToken = challengeOf(await passwordLogin(account.email));
+        await userModel.updateOne(
+          { _id: account.id },
+          { $set: { accountLockedUntil: new Date(Date.now() + 60 * MINUTE_MS) } },
+        );
+
+        const reply = await verify(mfaToken, 'BACKUP01');
+
+        expectRefused(reply, 401, 'ACCOUNT_LOCKED');
+        expect(await backupCodesOf(account.id)).toEqual(hashesOf(account.backupCodes));
+        expect(await redis.exists(failuresKey(account.id))).toBe(0);
+        expect(await redis.exists(usedCodeKey(account.id, 'BACKUP01'))).toBe(0);
+      });
+
+      it('the count cannot be cleared once two-step is off: the answer is that it is off, not 503', async () => {
+        const account = await anAccount({ mfa: true });
+        const bearer = await sessionFor(account);
+        breakRedis('del');
+
+        const reply = await call('POST', '/auth/mfa/disable', {
+          bearer,
+          body: { code: totp(account.secret) },
+        });
+
+        expect(reply.status).toBe(200);
+        expect((await mfaOf(account.id))['isEnabled']).toBe(false);
+      });
+
+      it('two right answers on one challenge (app code and backup code): one session, a losing backup code kept', async () => {
+        const account = await anAccount({ mfa: true });
+        const mfaToken = challengeOf(await passwordLogin(account.email));
+
+        const [app, backup] = await Promise.all([
+          verify(mfaToken, totp(account.secret)),
+          verify(mfaToken, 'BACKUP01'),
+        ]);
+
+        expect([app.status, backup.status].filter(s => s === 200)).toHaveLength(1);
+        const left = backup.status === 200 ? ['BACKUP02'] : account.backupCodes;
+        expect(await backupCodesOf(account.id)).toEqual(hashesOf(left));
+        expect(await redis.exists(failuresKey(account.id))).toBe(0);
+      });
+    },
+  );
 
   describe('two writers on one account: one wins, the other is refused', () => {
     it('two backup-code renewals with two right codes: one set of codes, the loser refused as a stale code', async () => {
@@ -1554,7 +1648,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
         [400, 'VERIFICATION_CODE_INVALID'],
       ]);
       expect((await mfaOf(account.id))['backupCodes']).toEqual(
-        (winners[0]?.body['backupCodes'] as string[]).map(sha256),
+        peppered(winners[0]?.body['backupCodes'] as string[]),
       );
     });
 
@@ -1577,8 +1671,10 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       const losers = replies.filter(r => r.status !== 200);
       expect(winners).toHaveLength(1);
       expect(losers.map(r => [r.status, r.body['code']])).toEqual([[400, 'MFA_SETUP_NOT_FOUND']]);
-      expect((await mfaOf(account.id))['pendingTotpSecret']).toBe(
-        winners[0]?.body['manualEntryKey'],
+      expectSealed(
+        (await mfaOf(account.id))['pendingTotpSecret'],
+        account.id,
+        String(winners[0]?.body['manualEntryKey']),
       );
     });
 
@@ -1590,7 +1686,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
         body: { currentPassword: PASSWORD },
       });
       const key = String(setup.body['manualEntryKey']);
-      const newer = speakeasy.generateSecret({ length: 20 }).base32;
+      const newer = newSecret();
       const activate = usersService.activatePendingTotp.bind(usersService);
       jest
         .spyOn(usersService, 'activatePendingTotp')
@@ -1692,39 +1788,18 @@ describe('Two-step settings, per-account code limit and remember me (replica set
     });
   });
 
-  describe('POST /auth/mfa/emergency-tokens', () => {
-    it('with two-step on: ten tokens, returned once and stored only hashed', async () => {
+  describe('POST /auth/mfa/emergency-tokens (retired: nothing ever accepted them)', () => {
+    it('is gone: 404, and nothing is stored', async () => {
       const account = await anAccount({ mfa: true });
+      const before = await mfaOf(account.id);
 
       const reply = await call('POST', '/auth/mfa/emergency-tokens', {
         bearer: await sessionFor(account),
         body: {},
       });
 
-      expect(reply.status).toBe(200);
-      const tokens = reply.body['emergencyTokens'] as string[];
-      expect(tokens).toHaveLength(10);
-      expect(new Set(tokens).size).toBe(10);
-      for (const token of tokens) {
-        expect(token).toMatch(/^[A-Z0-9]{8}$/);
-      }
-      const mfa = await mfaOf(account.id);
-      expect(mfa['emergencyTokens']).toEqual(tokens.map(sha256));
-      // Nothing else about two-step changed.
-      expect(mfa['totpSecret']).toBe(account.secret);
-      expect(mfa['backupCodes']).toEqual(account.backupCodes.map(sha256));
-    });
-
-    it('with two-step off: 400 MFA_NOT_ENABLED, nothing stored', async () => {
-      const account = await anAccount();
-
-      const reply = await call('POST', '/auth/mfa/emergency-tokens', {
-        bearer: await sessionFor(account),
-        body: {},
-      });
-
-      expectRefused(reply, 400, 'MFA_NOT_ENABLED');
-      expect(await mfaOf(account.id)).toEqual({});
+      expect(reply.status).toBe(404);
+      expect(await mfaOf(account.id)).toEqual(before);
     });
   });
 
@@ -1753,7 +1828,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
     /** An account holding every two-step secret there is, and those secrets. */
     const anAccountWithSecrets = async (): Promise<{ account: Account; secrets: string[] }> => {
       const account = await anAccount({ mfa: true });
-      const pending = speakeasy.generateSecret({ length: 20 }).base32;
+      const pending = newSecret();
       const emergency = [sha256('EMERG001')];
       const legacyBackup = sha256('LEGACY01');
       await userModel.collection.updateOne(
@@ -1829,6 +1904,619 @@ describe('Two-step settings, per-account code limit and remember me (replica set
       });
 
       expectNoSecret(reply, account, secrets);
+    });
+  });
+
+  // ─── Two-step secrets at rest (R1) ─────────────────────────────────────────
+
+  /**
+   * The release step as a deploy with MFA_SECRETS_AT_REST on runs it, with
+   * this suite's keys (process.env, as migrate.js reads it).
+   */
+  const releaseStep = async (): Promise<void> => {
+    const names = ['MFA_ENCRYPTION_KEY', 'MFA_ENCRYPTION_KEY_PREVIOUS', 'MFA_SECRETS_AT_REST'];
+    const saved = names.map(name => process.env[name]);
+    process.env['MFA_ENCRYPTION_KEY'] = CURRENT_KEY;
+    process.env['MFA_ENCRYPTION_KEY_PREVIOUS'] = PREVIOUS_KEY;
+    process.env['MFA_SECRETS_AT_REST'] = 'true';
+    try {
+      if (!connection.db) {
+        throw new Error('no db');
+      }
+      await mfaSecretsAtRest.run({
+        db: connection.db,
+        connection,
+        dryRun: false,
+        log: () => undefined,
+      });
+    } finally {
+      names.forEach((name, index) => {
+        const value = saved[index];
+        if (value === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = value;
+        }
+      });
+    }
+  };
+
+  describe('two-step secrets at rest: encrypted, codes peppered, every stored shape still reads', () => {
+    /**
+     * Accounts holding values under a key nothing configures: removed after
+     * their test, so the release step's key guard (run by other tests over
+     * this shared database) never meets them.
+     */
+    const underRetiredKey: string[] = [];
+    afterEach(async () => {
+      await userModel.deleteMany({ _id: { $in: underRetiredKey.splice(0) } });
+    });
+
+    type Shape =
+      'plaintext' | 'legacy-method' | 'sealed-current' | 'sealed-previous' | 'sealed-legacy-method';
+
+    const SHAPES: Array<[string, Shape]> = [
+      ['a plaintext secret and bare SHA-256 codes (before encryption)', 'plaintext'],
+      ['a plaintext secret in the legacy TOTP method', 'legacy-method'],
+      ['a secret sealed and codes peppered under the current key', 'sealed-current'],
+      ['a secret sealed and codes peppered under the previous key (rotation)', 'sealed-previous'],
+      ['a sealed secret in the legacy TOTP method (after the migration)', 'sealed-legacy-method'],
+    ];
+
+    /**
+     * An account with two-step on, stored in `shape` (written past the
+     * schema, as stored data is): what the version before encryption wrote,
+     * what this one writes, what it wrote under the previous key, and the
+     * legacy TOTP method before and after the migration.
+     */
+    const anAccountStored = async (shape: Shape): Promise<Account> => {
+      const account = await anAccount();
+      const box = shape === 'sealed-previous' ? previousVault : vault;
+      const sealed = shape.startsWith('sealed');
+      const secret = sealed ? box.sealTotpSecret(account.secret, account.id) : account.secret;
+      const backupCodes = sealed
+        ? account.backupCodes.map(code => box.pepperCode(code))
+        : account.backupCodes.map(sha256);
+      const inMethod = shape === 'legacy-method' || shape === 'sealed-legacy-method';
+      await userModel.collection.updateOne(
+        { _id: new Types.ObjectId(account.id) },
+        {
+          $set: {
+            mfaSettings: {
+              isEnabled: true,
+              ...(inMethod
+                ? { methods: [{ type: 'totp', isActive: true, secret }] }
+                : { totpSecret: secret }),
+              backupCodes,
+            },
+          },
+        },
+      );
+      return account;
+    };
+
+    /** The whole stored account, as text: what a database dump would show. */
+    const storedText = async (id: string): Promise<string> => {
+      const doc = await userModel.collection.findOne({ _id: new Types.ObjectId(id) });
+      return JSON.stringify(doc);
+    };
+
+    it('turning two-step on stores no secret, code or bare code hash: only sealed and peppered values', async () => {
+      const account = await anAccount();
+      const bearer = await sessionFor(account);
+      const setup = await call('POST', '/auth/mfa/setup', {
+        bearer,
+        body: { currentPassword: PASSWORD },
+      });
+      const key = String(setup.body['manualEntryKey']);
+      expect(await storedText(account.id)).not.toContain(key);
+
+      const confirmed = await call('POST', '/auth/mfa/verify-setup', {
+        bearer,
+        body: { code: totp(key) },
+      });
+      const backupCodes = confirmed.body['backupCodes'] as string[];
+
+      const text = await storedText(account.id);
+      for (const value of [key, ...backupCodes]) {
+        expect(text).not.toContain(value);
+        expect(text).not.toContain(sha256(value));
+      }
+      const mfa = await mfaOf(account.id);
+      expectSealed(mfa['totpSecret'], account.id, key);
+      for (const stored of mfa['backupCodes'] as string[]) {
+        expect(stored).toMatch(new RegExp(`^${vault.currentKeyId}:[0-9a-f]{64}$`));
+      }
+    });
+
+    it.each(SHAPES)(
+      '%s: signs in with an app code and with a backup code, which is spent',
+      async (_l, shape) => {
+        const account = await anAccountStored(shape);
+        const stored = (await mfaOf(account.id))['backupCodes'] as string[];
+
+        const viaApp = await verify(
+          challengeOf(await passwordLogin(account.email)),
+          totp(account.secret),
+        );
+        expect(viaApp.status).toBe(200);
+        const viaBackup = await verify(challengeOf(await passwordLogin(account.email)), 'BACKUP02');
+        expect(viaBackup.status).toBe(200);
+
+        // The entry spent is the one stored for that code, whatever its shape.
+        expect((await mfaOf(account.id))['backupCodes']).toEqual([stored[0]]);
+      },
+    );
+
+    it.each(SHAPES)(
+      '%s: new backup codes are peppered under the current key, and work',
+      async (_l, shape) => {
+        const account = await anAccountStored(shape);
+
+        const reply = await call('POST', '/auth/mfa/backup-codes/regenerate', {
+          bearer: await sessionFor(account),
+          body: { code: totp(account.secret) },
+        });
+
+        expect(reply.status).toBe(200);
+        const fresh = reply.body['backupCodes'] as string[];
+        expect((await mfaOf(account.id))['backupCodes']).toEqual(peppered(fresh));
+        const renewed = await verify(
+          challengeOf(await passwordLogin(account.email)),
+          String(fresh[3]),
+        );
+        expect(renewed.status).toBe(200);
+      },
+    );
+
+    it.each(SHAPES)(
+      '%s: an app code turns two-step off and removes every secret',
+      async (_l, shape) => {
+        const account = await anAccountStored(shape);
+
+        const reply = await call('POST', '/auth/mfa/disable', {
+          bearer: await sessionFor(account),
+          body: { code: totp(account.secret) },
+        });
+
+        expect(reply.status).toBe(200);
+        const mfa = await mfaOf(account.id);
+        expect(mfa['isEnabled']).toBe(false);
+        expect(mfa['totpSecret'] ?? null).toBeNull();
+        expect(mfa['methods']).toEqual([]);
+        expect(mfa['backupCodes']).toEqual([]);
+      },
+    );
+
+    it('a sealed secret copied to another account does not verify there; its own backup codes still do', async () => {
+      const owner = await anAccountStored('sealed-current');
+      const other = await anAccountStored('sealed-current');
+      const ownerSecret = (await mfaOf(owner.id))['totpSecret'];
+      await userModel.collection.updateOne(
+        { _id: new Types.ObjectId(other.id) },
+        { $set: { 'mfaSettings.totpSecret': ownerSecret } },
+      );
+
+      const copied = await verify(
+        challengeOf(await passwordLogin(other.email)),
+        totp(owner.secret),
+      );
+      expectRefused(copied, 400, 'VERIFICATION_CODE_INVALID');
+      const recovered = await verify(challengeOf(await passwordLogin(other.email)), 'BACKUP01');
+      expect(recovered.status).toBe(200);
+    });
+
+    it('a pending secret copied to another account cannot be confirmed there (start again, not counted)', async () => {
+      const owner = await anAccount();
+      const setup = await call('POST', '/auth/mfa/setup', {
+        bearer: await sessionFor(owner),
+        body: { currentPassword: PASSWORD },
+      });
+      const key = String(setup.body['manualEntryKey']);
+      const other = await anAccount();
+      await userModel.collection.updateOne(
+        { _id: new Types.ObjectId(other.id) },
+        {
+          $set: {
+            'mfaSettings.pendingTotpSecret': (await mfaOf(owner.id))['pendingTotpSecret'],
+            'mfaSettings.pendingTotpCreatedAt': new Date(),
+          },
+        },
+      );
+
+      const reply = await call('POST', '/auth/mfa/verify-setup', {
+        bearer: await sessionFor(other),
+        body: { code: totp(key) },
+      });
+
+      expectRefused(reply, 400, 'MFA_SETUP_NOT_FOUND');
+      expect((await mfaOf(other.id))['isEnabled']).not.toBe(true);
+    });
+
+    it('after the release step, accounts stored before encryption are sealed and still sign in, turn off and renew', async () => {
+      const shapes: Shape[] = ['plaintext', 'legacy-method'];
+      const accounts = await Promise.all(
+        shapes.map(async shape => {
+          const account = await anAccountStored(shape);
+          return account;
+        }),
+      );
+      await releaseStep();
+
+      const [plain, legacy] = accounts as [Account, Account];
+      const plainMfa = await mfaOf(plain.id);
+      expectSealed(plainMfa['totpSecret'], plain.id, plain.secret);
+      expect(plainMfa['backupCodes']).toEqual(peppered(plain.backupCodes));
+      const legacyMfa = await mfaOf(legacy.id);
+      expectSealed((legacyMfa['methods'] as Json[])[0]?.['secret'], legacy.id, legacy.secret);
+      expect(legacyMfa['backupCodes']).toEqual(peppered(legacy.backupCodes));
+
+      for (const account of accounts) {
+        const viaApp = await verify(
+          challengeOf(await passwordLogin(account.email)),
+          totp(account.secret),
+        );
+        expect(viaApp.status).toBe(200);
+        const viaBackup = await verify(challengeOf(await passwordLogin(account.email)), 'BACKUP01');
+        expect(viaBackup.status).toBe(200);
+      }
+      const renewed = await call('POST', '/auth/mfa/backup-codes/regenerate', {
+        bearer: await sessionFor(plain),
+        body: { code: 'BACKUP02' },
+      });
+      expect(renewed.status).toBe(200);
+      const off = await call('POST', '/auth/mfa/disable', {
+        bearer: await sessionFor(legacy),
+        body: { code: 'BACKUP02' },
+      });
+      expect(off.status).toBe(200);
+      expect((await mfaOf(legacy.id))['isEnabled']).toBe(false);
+    });
+
+    // ─── MFA_SECRETS_AT_REST: the window around turning it on ─────────────
+
+    describe('MFA_SECRETS_AT_REST: off writes the legacy form, and either setting reads what the other wrote', () => {
+      /** The same version with the setting off: what serves before the owner turns it on. */
+      let off: { nest: INestApplication; url: string; usersService: UsersService };
+      beforeAll(async () => {
+        const booted = await bootApp({ MFA_SECRETS_AT_REST: 'false' });
+        off = {
+          nest: booted.nest,
+          url: booted.url,
+          usersService: booted.moduleRef.get(UsersService),
+        };
+        extraApps.push(booted.nest);
+      });
+
+      /** Turns two-step on through `base`: setup, then the first code. */
+      const turnOn = async (
+        base: string,
+      ): Promise<{ account: Account; key: string; backupCodes: string[] }> => {
+        const account = await anAccount();
+        const bearer = await sessionFor(account);
+        const setup = await call('POST', '/auth/mfa/setup', {
+          base,
+          bearer,
+          body: { currentPassword: PASSWORD },
+        });
+        expect(setup.status).toBe(200);
+        const key = String(setup.body['manualEntryKey']);
+        const confirmed = await call('POST', '/auth/mfa/verify-setup', {
+          base,
+          bearer,
+          body: { code: totp(key) },
+        });
+        expect(confirmed.status).toBe(200);
+        return { account, key, backupCodes: confirmed.body['backupCodes'] as string[] };
+      };
+
+      it('off: setup and codes are written as the version before reads them', async () => {
+        const account = await anAccount();
+        const bearer = await sessionFor(account);
+        const setup = await call('POST', '/auth/mfa/setup', {
+          base: off.url,
+          bearer,
+          body: { currentPassword: PASSWORD },
+        });
+        const key = String(setup.body['manualEntryKey']);
+        expect((await mfaOf(account.id))['pendingTotpSecret']).toBe(key);
+
+        const confirmed = await call('POST', '/auth/mfa/verify-setup', {
+          base: off.url,
+          bearer,
+          body: { code: totp(key) },
+        });
+        const codes = confirmed.body['backupCodes'] as string[];
+
+        const mfa = await mfaOf(account.id);
+        // What the version before reads: the base32 secret, and SHA-256 of each code.
+        expect(mfa['totpSecret']).toBe(key);
+        expect(mfa['backupCodes']).toEqual(codes.map(sha256));
+        const renewed = await call('POST', '/auth/mfa/backup-codes/regenerate', {
+          base: off.url,
+          bearer,
+          body: { code: String(codes[0]) },
+        });
+        expect((await mfaOf(account.id))['backupCodes']).toEqual(
+          (renewed.body['backupCodes'] as string[]).map(sha256),
+        );
+      });
+
+      it('off reads what on wrote: sign-in with an app code and a backup code, then new codes in the legacy form', async () => {
+        const { account, key, backupCodes } = await turnOn(baseUrl);
+        expectSealed((await mfaOf(account.id))['totpSecret'], account.id, key);
+
+        const login = async (code: string): Promise<Reply> => {
+          const started = await call('POST', '/auth/login', {
+            base: off.url,
+            body: { email: account.email, password: PASSWORD },
+          });
+          const mfaToken = challengeOf(started);
+          const reply = await call('POST', '/auth/mfa/verify', {
+            base: off.url,
+            body: { mfaToken, code },
+          });
+          return reply;
+        };
+        expect((await login(totp(key, 30))).status).toBe(200);
+        expect((await login(String(backupCodes[0]))).status).toBe(200);
+
+        const renewed = await call('POST', '/auth/mfa/backup-codes/regenerate', {
+          base: off.url,
+          bearer: await sessionFor(account),
+          body: { code: String(backupCodes[1]) },
+        });
+        expect(renewed.status).toBe(200);
+        expect((await mfaOf(account.id))['backupCodes']).toEqual(
+          (renewed.body['backupCodes'] as string[]).map(sha256),
+        );
+        // The sealed secret stays as on wrote it: off only writes what it creates.
+        expectSealed((await mfaOf(account.id))['totpSecret'], account.id, key);
+      });
+
+      it('on reads what off wrote, and after the release step still signs in', async () => {
+        const { account, key, backupCodes } = await turnOn(off.url);
+        expect((await mfaOf(account.id))['totpSecret']).toBe(key);
+
+        expect(
+          (await verify(challengeOf(await passwordLogin(account.email)), totp(key, 30))).status,
+        ).toBe(200);
+        await releaseStep();
+        expectSealed((await mfaOf(account.id))['totpSecret'], account.id, key);
+        expect(
+          (await verify(challengeOf(await passwordLogin(account.email)), String(backupCodes[0])))
+            .status,
+        ).toBe(200);
+      });
+
+      it('a plaintext pending secret (written with the setting off) confirmed with it on is stored sealed', async () => {
+        const account = await anAccount();
+        const bearer = await sessionFor(account);
+        const setup = await call('POST', '/auth/mfa/setup', {
+          base: off.url,
+          bearer,
+          body: { currentPassword: PASSWORD },
+        });
+        const key = String(setup.body['manualEntryKey']);
+        expect((await mfaOf(account.id))['pendingTotpSecret']).toBe(key);
+
+        const confirmed = await call('POST', '/auth/mfa/verify-setup', {
+          bearer,
+          body: { code: totp(key) },
+        });
+
+        expect(confirmed.status).toBe(200);
+        const mfa = await mfaOf(account.id);
+        expectSealed(mfa['totpSecret'], account.id, key);
+        expect(mfa['backupCodes']).toEqual(peppered(confirmed.body['backupCodes'] as string[]));
+      });
+
+      it('off: a backup code put back after the release step wrapped the set meanwhile goes back in the legacy form (E6)', async () => {
+        const account = await anAccountStored('plaintext');
+        const started = await call('POST', '/auth/login', {
+          base: off.url,
+          body: { email: account.email, password: PASSWORD },
+        });
+        const consume = off.usersService.consumeBackupCode.bind(off.usersService);
+        jest
+          .spyOn(off.usersService, 'consumeBackupCode')
+          .mockImplementationOnce(async (userId: string, hashed: string) => {
+            const left = await consume(userId, hashed);
+            // The next deploy converts the set, then the sign-in is refused (account locked).
+            await releaseStep();
+            await userModel.updateOne(
+              { _id: account.id },
+              { $set: { accountLockedUntil: new Date(Date.now() + 60 * MINUTE_MS) } },
+            );
+            return left;
+          });
+
+        const reply = await call('POST', '/auth/mfa/verify', {
+          base: off.url,
+          body: { mfaToken: challengeOf(started), code: 'BACKUP01' },
+        });
+
+        expectRefused(reply, 401, 'ACCOUNT_LOCKED');
+        expect(await backupCodesOf(account.id)).toEqual(
+          [
+            ...peppered(account.backupCodes.filter(code => code !== 'BACKUP01')),
+            sha256('BACKUP01'),
+          ].sort(),
+        );
+      });
+
+      describe('reader first: the first deploy of this code writes the legacy form, whatever the setting (E2)', () => {
+        afterEach(async () => {
+          await armMfaReader(db());
+        });
+
+        const db = () => {
+          if (!connection.db) {
+            throw new Error('no db');
+          }
+          return connection.db;
+        };
+
+        it('on, no reader marker: legacy writes on every boot of that deploy; the release step after it converts, and the app after that seals', async () => {
+          await clearMfaReader(db());
+          const first = await bootApp();
+          extraApps.push(first.nest);
+          expect(await mfaReaderMarker(db())).toEqual({
+            _id: 'mfa-secrets-at-rest',
+            bootedAt: expect.any(Date),
+          });
+
+          const a = await turnOn(first.url);
+          expect((await mfaOf(a.account.id))['totpSecret']).toBe(a.key);
+          expect((await mfaOf(a.account.id))['backupCodes']).toEqual(a.backupCodes.map(sha256));
+
+          // Another worker or a restart within the same deploy: still legacy.
+          const restart = await bootApp();
+          extraApps.push(restart.nest);
+          const b = await turnOn(restart.url);
+          expect((await mfaOf(b.account.id))['totpSecret']).toBe(b.key);
+
+          // The next deploy: its release step arms the marker and converts.
+          await releaseStep();
+          expect((await mfaReaderMarker(db()))?.armedAt).toBeInstanceOf(Date);
+          expectSealed((await mfaOf(a.account.id))['totpSecret'], a.account.id, a.key);
+
+          const next = await bootApp();
+          extraApps.push(next.nest);
+          const c = await turnOn(next.url);
+          expectSealed((await mfaOf(c.account.id))['totpSecret'], c.account.id, c.key);
+          expect((await mfaOf(c.account.id))['backupCodes']).toEqual(peppered(c.backupCodes));
+        });
+      });
+
+      it('a sealed pending secret confirmed with the setting off is stored as plaintext', async () => {
+        const account = await anAccount();
+        const bearer = await sessionFor(account);
+        const setup = await call('POST', '/auth/mfa/setup', {
+          bearer,
+          body: { currentPassword: PASSWORD },
+        });
+        const key = String(setup.body['manualEntryKey']);
+
+        const confirmed = await call('POST', '/auth/mfa/verify-setup', {
+          base: off.url,
+          bearer,
+          body: { code: totp(key) },
+        });
+
+        expect(confirmed.status).toBe(200);
+        expect((await mfaOf(account.id))['totpSecret']).toBe(key);
+      });
+    });
+
+    describe('unreadable values are refused for what they are', () => {
+      it.each([
+        ['empty', () => ''],
+        [
+          'sealed under a key no longer configured',
+          (id: string) =>
+            new MfaSecretVault(randomBytes(32).toString('base64')).sealTotpSecret(newSecret(), id),
+        ],
+        ['sealed empty', (id: string) => vault.sealTotpSecret('', id)],
+      ])(
+        'a pending secret that is %s: 400 MFA_SETUP_NOT_FOUND (start again), not a counted wrong code',
+        async (_label, pendingOf) => {
+          const account = await anAccount();
+          underRetiredKey.push(account.id);
+          await userModel.collection.updateOne(
+            { _id: new Types.ObjectId(account.id) },
+            {
+              $set: {
+                'mfaSettings.pendingTotpSecret': pendingOf(account.id),
+                'mfaSettings.pendingTotpCreatedAt': new Date(),
+              },
+            },
+          );
+
+          const reply = await call('POST', '/auth/mfa/verify-setup', {
+            bearer: await sessionFor(account),
+            body: { code: '123456' },
+          });
+
+          expectRefused(reply, 400, 'MFA_SETUP_NOT_FOUND');
+          expect(await redis.exists(failuresKey(account.id))).toBe(0);
+          expect((await mfaOf(account.id))['isEnabled']).not.toBe(true);
+        },
+      );
+
+      it('status counts only backup codes that can still sign in', async () => {
+        const account = await anAccount();
+        underRetiredKey.push(account.id);
+        const retired = new MfaSecretVault(randomBytes(32).toString('base64'));
+        await userModel.collection.updateOne(
+          { _id: new Types.ObjectId(account.id) },
+          {
+            $set: {
+              mfaSettings: {
+                isEnabled: true,
+                totpSecret: vault.sealTotpSecret(account.secret, account.id),
+                backupCodes: [
+                  sha256('BACKUP01'),
+                  vault.pepperCode('BACKUP02'),
+                  previousVault.pepperCode('BACKUP03'),
+                  retired.pepperCode('BACKUP04'),
+                  'not-a-hash',
+                ],
+              },
+            },
+          },
+        );
+
+        const reply = await call('GET', '/auth/mfa/status', { bearer: await sessionFor(account) });
+
+        expect(reply.status).toBe(200);
+        expect(reply.body).toEqual({ isEnabled: true, backupCodesRemaining: 3 });
+      });
+    });
+
+    it('a backup code spent for a sign-in that fails comes back even when the release step wrapped the set meanwhile', async () => {
+      const account = await anAccountStored('plaintext');
+      const mfaToken = challengeOf(await passwordLogin(account.email));
+      const consume = usersService.consumeBackupCode.bind(usersService);
+      jest
+        .spyOn(usersService, 'consumeBackupCode')
+        .mockImplementationOnce(async (userId: string, hashed: string) => {
+          const left = await consume(userId, hashed);
+          // A deploy converts the set, then the sign-in is refused (account locked).
+          await releaseStep();
+          await userModel.updateOne(
+            { _id: account.id },
+            { $set: { accountLockedUntil: new Date(Date.now() + 60 * MINUTE_MS) } },
+          );
+          return left;
+        });
+
+      const reply = await verify(mfaToken, 'BACKUP01');
+
+      expectRefused(reply, 401, 'ACCOUNT_LOCKED');
+      expect(await backupCodesOf(account.id)).toEqual(peppered(account.backupCodes).sort());
+    });
+
+    it('a secret or code under a key no longer configured is refused, never read as plaintext', async () => {
+      const account = await anAccount();
+      underRetiredKey.push(account.id);
+      const retired = new MfaSecretVault(randomBytes(32).toString('base64'));
+      await userModel.collection.updateOne(
+        { _id: new Types.ObjectId(account.id) },
+        {
+          $set: {
+            mfaSettings: {
+              isEnabled: true,
+              totpSecret: retired.sealTotpSecret(account.secret, account.id),
+              backupCodes: account.backupCodes.map(code => retired.pepperCode(code)),
+            },
+          },
+        },
+      );
+
+      const mfaToken = challengeOf(await passwordLogin(account.email));
+      expectRefused(await verify(mfaToken, totp(account.secret)), 400, 'VERIFICATION_CODE_INVALID');
+      expectRefused(await verify(mfaToken, 'BACKUP01'), 400, 'VERIFICATION_CODE_INVALID');
     });
   });
 });

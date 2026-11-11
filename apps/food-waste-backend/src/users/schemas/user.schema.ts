@@ -524,7 +524,6 @@ export class User {
       pendingTotpCreatedAt: Date,
       totpSecret: String,
       backupCodes: [String],
-      emergencyTokens: [String],
     },
   })
   mfaSettings?: {
@@ -548,7 +547,6 @@ export class User {
     pendingTotpCreatedAt?: Date;
     totpSecret?: string;
     backupCodes?: string[];
-    emergencyTokens?: string[];
   };
 
   // Trusted Devices Management

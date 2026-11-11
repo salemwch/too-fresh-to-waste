@@ -8,6 +8,7 @@ import { EmailService } from '../email/email.service';
 
 import { CreateEnterpriseInquiryDto } from './dto/create-enterprise-inquiry.dto';
 import { EnterpriseInquiry, EnterpriseInquiryDocument } from './schemas/enterprise-inquiry.schema';
+import { PRODUCT_NAME } from '../common/constants/product.constant';
 
 @Injectable()
 export class EnterpriseService {
@@ -46,7 +47,7 @@ export class EnterpriseService {
       <body style="font-family:Arial,sans-serif;background:#f9f3f0;padding:24px;">
         <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;">
           <div style="background:#1E4448;padding:28px 32px;">
-            <p style="color:rgba(255,255,255,0.6);font-size:11px;text-transform:uppercase;letter-spacing:0.2em;margin:0 0 6px;">Too Fresh To Waste</p>
+            <p style="color:rgba(255,255,255,0.6);font-size:11px;text-transform:uppercase;letter-spacing:0.2em;margin:0 0 6px;">${PRODUCT_NAME}</p>
             <h1 style="color:#fff;font-size:22px;margin:0;">New Enterprise Inquiry</h1>
           </div>
           <div style="padding:32px;">
@@ -75,7 +76,7 @@ export class EnterpriseService {
     `;
 
     const text = [
-      'New Enterprise Inquiry — Too Fresh To Waste',
+      `New Enterprise Inquiry — ${PRODUCT_NAME}`,
       '',
       `Company: ${dto.companyName}`,
       `Name: ${dto.firstName} ${dto.lastName}`,

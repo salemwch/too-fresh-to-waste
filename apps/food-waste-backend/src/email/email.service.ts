@@ -6,20 +6,29 @@ import {
   WelcomeEmail,
   GoogleLinkedEmail,
   OAuthSignInEmail,
+  MfaChangedEmail,
   emailMessages,
+  formatEmailDateTime,
+  mfaChangeCopy,
+  mfaChangedText,
+  mfaRecoveryFor,
   formatEmailText,
   oauthProviderLabel,
   plainTextEmail,
   toEmailLocale,
   type EmailLocale,
+  type MfaChange,
 } from '@foodwaste/email-templates';
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { render } from '@react-email/render';
 import axios, { AxiosInstance } from 'axios';
 import * as React from 'react';
 
+import { PRODUCT_NAME } from '../common/constants/product.constant';
 import { User } from '../users/schemas/user.schema';
+import { socialSignInProvider } from '../users/utils/sign-in-provider';
 
 import { IEmailService, EmailOptions } from './interfaces/email-service.interface';
 
@@ -68,8 +77,18 @@ export class EmailService implements IEmailService {
     return url ? url.replace(/\/$/, '') : 'http://localhost:3001';
   }
 
+  /**
+   * A web page in the reader's language: every web route sits under its
+   * locale (`localePrefix: 'always'`), and the email locales are the web's.
+   * Without the prefix the page opens in the browser's language, not the
+   * email's.
+   */
+  private localizedPageUrl(locale: EmailLocale, path: string): string {
+    return `${this.getFrontendUrl()}/${locale}${path}`;
+  }
+
   private getFromAddress(): string {
-    const fromName = this.configService.get<string>('EMAIL_FROM_NAME', 'Too Fresh To Waste');
+    const fromName = this.configService.get<string>('EMAIL_FROM_NAME', PRODUCT_NAME);
     const fromEmail = this.getRequiredConfigValue('EMAIL_FROM_ADDRESS');
     return `${fromName} <${fromEmail}>`;
   }
@@ -289,7 +308,8 @@ export class EmailService implements IEmailService {
     const locale = this.localeOf(user);
     const m = emailMessages(locale).oauthSignIn;
     const name = this.nameOf(user.firstName, locale);
-    const provider = user.authProvider ?? 'google';
+    // Never null here: forgot-password sends this only to a social account.
+    const provider = socialSignInProvider(user) ?? 'google';
     const params = { name, provider: oauthProviderLabel(provider) };
     const loginUrl = `${this.getFrontendUrl()}/login`;
 
@@ -302,6 +322,44 @@ export class EmailService implements IEmailService {
       subject: formatEmailText(m.subject, params),
       html,
       text: plainTextEmail(m.text, { ...params, url: loginUrl }),
+    });
+  }
+
+  /**
+   * Tells the account's owner that two-step verification was turned on, off,
+   * or its backup codes replaced, and when (Tunis time), with a way back if
+   * it was not them, then write to support: the path forgot-password gives the
+   * account (`socialSignInProvider`). A local account resets its password; a
+   * Google, Facebook or Apple account secures that provider, even with a
+   * linked password, because forgot-password sends it no reset link; the
+   * reset page opens in the email's language. `signedOut`: whether the
+   * change signed other sessions out (the line is said only then). Carries
+   * no code, secret or IP address. Who is mailed is the caller's rule.
+   */
+  async sendMfaChangedEmail(
+    user: Pick<User, 'email' | 'firstName' | 'preferences' | 'authProvider'>,
+    change: MfaChange,
+    at: Date,
+    signedOut: boolean,
+  ): Promise<boolean> {
+    const locale = this.localeOf(user);
+    const props = {
+      firstName: this.nameOf(user.firstName, locale),
+      change,
+      time: formatEmailDateTime(at, locale),
+      recovery: mfaRecoveryFor(
+        socialSignInProvider(user),
+        this.localizedPageUrl(locale, '/forgot-password'),
+      ),
+      signedOut,
+      supportEmail: SUPPORT_EMAIL,
+    };
+    const html = await render(React.createElement(MfaChangedEmail, { ...props, locale }));
+    return this.sendEmail({
+      to: user.email,
+      subject: mfaChangeCopy(emailMessages(locale), change).subject,
+      html,
+      text: mfaChangedText(locale, props),
     });
   }
 }

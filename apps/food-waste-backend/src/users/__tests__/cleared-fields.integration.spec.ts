@@ -145,7 +145,7 @@ describe('Cleared account fields are removed (real MongoDB)', () => {
   });
 
   describe('MFA activation', () => {
-    it('removes the pending TOTP secret and its time, and keeps the active one', async () => {
+    it('removes the pending TOTP secret and its time, and stores the active one it is given', async () => {
       const id = await withPhoneCode({
         mfaSettings: {
           isEnabled: false,
@@ -157,6 +157,7 @@ describe('Cleared account fields are removed (real MongoDB)', () => {
       const activated = await usersService.activatePendingTotp(
         id,
         'PENDINGSECRETBASE32',
+        'enc:v1:sealed-active-secret',
         ['hashed-code'],
         new Date(),
       );
@@ -164,7 +165,7 @@ describe('Cleared account fields are removed (real MongoDB)', () => {
       expect(activated).toBe(true);
       const mfa = (await raw(id))['mfaSettings'] as Record<string, unknown>;
       expect(mfa['isEnabled']).toBe(true);
-      expect(mfa['totpSecret']).toBe('PENDINGSECRETBASE32');
+      expect(mfa['totpSecret']).toBe('enc:v1:sealed-active-secret');
       expect(mfa['backupCodes']).toEqual(['hashed-code']);
       expect(mfa).not.toHaveProperty('pendingTotpSecret');
       expect(mfa).not.toHaveProperty('pendingTotpCreatedAt');
