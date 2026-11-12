@@ -354,6 +354,92 @@ describe('driver reports, failures, trail and admin review (real MongoDB, HTTP)'
         expect(repeat.body['data']).toEqual(first.body['data']);
         expect(await h.models.report.countDocuments({ orderId })).toBe(20);
       });
+
+      it('reports racing at 19: exactly one is the 20th, the others are refused', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        await seedReports(orderId, driverId, 19);
+        // Every racer has counted 19 before any of them writes: the race,
+        // made certain instead of left to timing.
+        const racers = 5;
+        const realCount = h.models.report.countDocuments.bind(h.models.report) as (
+          filter: object,
+        ) => Promise<number>;
+        let arrivals = 0;
+        let releaseAll = (): void => undefined;
+        const allCounted = new Promise<void>(resolve => {
+          releaseAll = resolve;
+        });
+        jest.spyOn(h.models.report, 'countDocuments').mockImplementation((async (
+          filter: object,
+        ) => {
+          const counted = await realCount(filter);
+          arrivals += 1;
+          if (arrivals <= racers) {
+            if (arrivals === racers) {
+              releaseAll();
+            }
+            await allCounted;
+          }
+          return counted;
+        }) as never);
+
+        const replies = await Promise.all(
+          Array.from({ length: racers }, async () => {
+            const reply = await report(driverId, orderId);
+            return reply;
+          }),
+        );
+
+        expect(replies.filter(r => r.status === 201)).toHaveLength(1);
+        const refused = replies.filter(r => r.status === 409);
+        expect(refused).toHaveLength(racers - 1);
+        expect(new Set(refused.map(r => r.body['code']))).toEqual(
+          new Set(['DRIVER_REPORT_LIMIT_REACHED']),
+        );
+        expect(await h.models.report.countDocuments({ orderId, kind: 'REPORT' })).toBe(20);
+      });
+
+      it('many reports at once on an empty order store exactly 20', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+
+        const replies = await Promise.all(
+          Array.from({ length: 25 }, async () => {
+            const reply = await report(driverId, orderId);
+            return reply;
+          }),
+        );
+
+        expect(replies.filter(r => r.status === 201)).toHaveLength(20);
+        expect(replies.filter(r => r.status === 409)).toHaveLength(5);
+        expect(await h.models.report.countDocuments({ orderId, kind: 'REPORT' })).toBe(20);
+      });
+
+      it('a numbering gap left by older rows never blocks the next report', async () => {
+        const driverId = await seedDriver(h.models);
+        const { orderId } = await heldOrder(driverId);
+        // Two rows numbered 1 and 3: the count says the next is 3, which is taken.
+        await h.models.report.collection.insertMany(
+          [1, 3].map(slot => ({
+            orderId,
+            driverId,
+            establishmentId: new Types.ObjectId(),
+            kind: 'REPORT',
+            slot,
+            reason: 'OTHER',
+            note: 'seeded',
+            orderStatusAtReport: OrderStatus.DRIVER_ASSIGNED,
+            reviewStatus: 'OPEN',
+            createdAt: new Date(),
+          })),
+        );
+
+        const res = await report(driverId, orderId);
+
+        expect(res.status).toBe(201);
+        expect(await h.models.report.countDocuments({ orderId })).toBe(3);
+      });
     });
 
     describe('the same clientReportId', () => {

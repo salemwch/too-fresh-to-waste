@@ -142,6 +142,17 @@ goes too.
       can both show the same reduction. The copy says final at pickup.
     - The 20-report cap is a count, so two parallel reports at 19 can both pass.
 
+- 2026-11-12 (owner asked to fix it), **reverses "the 20-report cap is a
+  count"** above: each REPORT row takes a numbered `slot` (1 to 20), unique per
+  order and driver (`uniq_driver_reports_slot`, partial on a number). A report
+  that loses a place counts again and aims past the place it lost, so reports
+  racing for the 20th give one 20th and the rest DRIVER_REPORT_LIMIT_REACHED.
+  Rows from before the slot count but hold none; no backfill (the index is
+  partial and the count still sees them). Rejected: a counter document per order
+  and driver with a conditional `$inc` in a transaction (a second collection and
+  a transaction for what one index holds); a counter on the order (a report
+  never touches the order).
+
 ## Open questions
 
 - (non-blocking) A merchant-controlled cash pickup order during a round accrues

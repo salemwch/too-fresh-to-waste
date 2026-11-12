@@ -22,6 +22,19 @@ module.exports = {
   testTimeout: 10_000,
 
   /*
+   * Test code is not code under test. Jest leaves out only the files its own
+   * run executes as tests, so this run counted every `*.integration.spec.ts`
+   * (which only test:db runs) as uncovered source: about half the total
+   * before 2026-11-12, and every real-MongoDB test added lowered the unit
+   * coverage. Helpers under `__tests__` go with them.
+   */
+  collectCoverageFrom: [
+    ...nestBase.collectCoverageFrom,
+    '!src/**/*.spec.ts',
+    '!src/**/__tests__/**',
+  ],
+
+  /*
    * Coverage floor, not a coverage target.
    *
    * The shared base sets 70%. Actual was ~19% across 1423 passing tests, so
@@ -42,13 +55,18 @@ module.exports = {
    * and 15.78% (2026-11-03, 5,309). The code added in that time, the
    * notification engine first, is tested by the real-MongoDB integration
    * suite, which this unit floor does not count. Raise it again from here.
+   *
+   * Raised 2026-11-12 once test files left the count (collectCoverageFrom
+   * above): measured 49.40 / 27.91 / 48.55 / 32.80 (stmts / branches / lines /
+   * funcs), 6,544 tests passed, against 25.64 / 24.47 / 25.07 / 15.29 with
+   * them counted.
    */
   coverageThreshold: {
     global: {
-      statements: 25,
-      branches: 19,
-      lines: 25,
-      functions: 15,
+      statements: 49,
+      branches: 27,
+      lines: 48,
+      functions: 32,
     },
   },
 

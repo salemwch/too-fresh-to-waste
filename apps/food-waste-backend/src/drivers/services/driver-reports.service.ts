@@ -99,8 +99,13 @@ export class DriverReportsService {
    * as every driver action answers, so a driver learns nothing about an order
    * that is not his.
    *
-   * The cap counts this driver's REPORT rows on the order. Two requests racing
-   * at 19 can both pass: the cap bounds abuse, it is not an invariant.
+   * The cap is held by the database, not by the count: each report takes the
+   * next numbered place (`slot`), and `uniq_driver_reports_slot` lets only one
+   * report into each. A report that loses a place to another counts again and
+   * tries the next one, so two reports racing for the 20th give one 20th and
+   * one DRIVER_REPORT_LIMIT_REACHED. Each try aims past the place it lost, so
+   * the loop ends within MAX_DRIVER_REPORTS_PER_ORDER tries whatever the count
+   * says (rows from before the places were numbered count, but hold none).
    *
    * Idempotent per `clientReportId`: a repeat (a retry, or a copy racing this
    * one into the unique index) answers the report already stored, unchanged,
@@ -133,31 +138,37 @@ export class DriverReportsService {
       throw new NotFoundException(appError('DRIVER_ORDER_NOT_YOURS'));
     }
 
-    const filed = await this.reportModel.countDocuments({
-      orderId: order._id,
-      driverId: driver,
-      kind: 'REPORT',
-    });
-    if (filed >= MAX_DRIVER_REPORTS_PER_ORDER) {
-      throw new ConflictException(appError('DRIVER_REPORT_LIMIT_REACHED'));
-    }
-
-    try {
-      const created = await this.reportModel.create({
-        ...this.row(order, driver, 'REPORT', input.reason, input.note, input),
-        clientReportId: input.clientReportId,
+    let lostSlot = 0;
+    for (;;) {
+      const filed = await this.reportModel.countDocuments({
+        orderId: order._id,
+        driverId: driver,
+        kind: 'REPORT',
       });
-      return DriverReportsService.toDto(created.toObject<StoredReport>());
-    } catch (error) {
-      // The copy that lost the race into `uniq_driver_reports_client_id`.
-      if (!isDuplicateKeyError(error)) {
-        throw error;
+      const slot = Math.max(filed, lostSlot) + 1;
+      if (slot > MAX_DRIVER_REPORTS_PER_ORDER) {
+        throw new ConflictException(appError('DRIVER_REPORT_LIMIT_REACHED'));
       }
-      const winner = await this.existing(driver, input.clientReportId, orderObjectId);
-      if (!winner) {
-        throw error;
+
+      try {
+        const created = await this.reportModel.create({
+          ...this.row(order, driver, 'REPORT', input.reason, input.note, input),
+          clientReportId: input.clientReportId,
+          slot,
+        });
+        return DriverReportsService.toDto(created.toObject<StoredReport>());
+      } catch (error) {
+        if (!isDuplicateKeyError(error)) {
+          throw error;
+        }
+        // A copy of this report won the race into `uniq_driver_reports_client_id`.
+        const winner = await this.existing(driver, input.clientReportId, orderObjectId);
+        if (winner) {
+          return winner;
+        }
+        // Another report took this place (`uniq_driver_reports_slot`).
+        lostSlot = slot;
       }
-      return winner;
     }
   }
 
