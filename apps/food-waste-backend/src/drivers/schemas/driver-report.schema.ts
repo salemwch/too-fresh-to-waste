@@ -8,6 +8,7 @@ import {
   DRIVER_REPORT_NOTE_MAX,
   DRIVER_REPORT_REASONS,
   DRIVER_REPORT_REVIEW_STATUSES,
+  MAX_DRIVER_REPORTS_PER_ORDER,
   type DriverReportKind,
   type DriverReportReason,
   type DriverReportReviewStatus,
@@ -51,6 +52,16 @@ export class DriverReport {
    */
   @Prop({ type: String, default: undefined })
   clientReportId?: string;
+
+  /**
+   * This report's place in the driver's cap on the order, 1 to
+   * MAX_DRIVER_REPORTS_PER_ORDER. Unique per order and driver
+   * (`uniq_driver_reports_slot`), so two reports racing for the last place
+   * cannot both take it. REPORT rows only; FAILURE rows and rows written before
+   * the cap was numbered carry none.
+   */
+  @Prop({ type: Number, min: 1, max: MAX_DRIVER_REPORTS_PER_ORDER, default: undefined })
+  slot?: number;
 
   @Prop({ type: String, enum: DRIVER_REPORT_ROW_REASONS, required: true })
   reason!: DriverReportRowReason;
@@ -108,6 +119,20 @@ DriverReportSchema.index(
     name: 'uniq_driver_reports_client_id',
     unique: true,
     partialFilterExpression: { clientReportId: { $type: 'string' } },
+  },
+);
+/**
+ * The cap as a constraint, not a count: one row per place, so no more than
+ * MAX_DRIVER_REPORTS_PER_ORDER reports per order and driver however many
+ * arrive at once (`DriverReportsService.create`). Partial for the same reason
+ * as the id index.
+ */
+DriverReportSchema.index(
+  { orderId: 1, driverId: 1, slot: 1 },
+  {
+    name: 'uniq_driver_reports_slot',
+    unique: true,
+    partialFilterExpression: { slot: { $type: 'number' } },
   },
 );
 /** The admin list filtered to what is still open. */
