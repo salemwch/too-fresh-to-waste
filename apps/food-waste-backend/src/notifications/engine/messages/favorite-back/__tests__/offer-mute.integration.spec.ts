@@ -214,7 +214,15 @@ describe('muting one offer (real MongoDB, HTTP)', () => {
     ).resolves.toBe(200);
     const removed = await favouriteOf({ userId: remover, offerId: muter.offerId });
     await expect(put(remover, String(removed['_id']), { isActive: false })).resolves.toBe(200);
-    await until(async () => (await outcomeOf(removerSend))['favoriteRemovedAt'] !== undefined);
+    // The counter, not the send's mark: the recorder marks the send first and
+    // counts after, so a read between the two saw the count not moved yet,
+    // and the late count landed in the next test's numbers.
+    await until(
+      async () =>
+        (await h.stats.read(tunisDayOf(at), tunisDayOf(at))).total.counts.favoriteRemoved ===
+        before.favoriteRemoved + 1,
+    );
+    expect((await outcomeOf(removerSend))['favoriteRemovedAt']).toBeInstanceOf(Date);
 
     expect(await favouriteOf(muter)).toMatchObject({
       isActive: true,
