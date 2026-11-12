@@ -39,6 +39,7 @@ import { SustainabilityService } from '../services/sustainability.service';
 import { strictValidation } from '../../common/pipes/validation-pipes';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { SALES_PERIODS, resolveSalesPeriod } from '../../merchant-sales/merchant-sales.period';
+import { salesScopeForRequest } from '../../merchant-sales/merchant-sales.scope';
 
 import { appError } from '../../common/errors';
 import { ObjectIdQuery } from '../../common/pipes/object-id.pipe';
@@ -66,13 +67,8 @@ export class SustainabilityController {
     @Request() req: AuthenticatedRequest,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: EsgTierResponse }> {
-    const effectiveEstablishmentId =
-      req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.assignedEstablishmentId
-        : establishmentId;
     const data = await this.sustainabilityService.getEsgTier(
-      req.user.userId,
-      effectiveEstablishmentId,
+      salesScopeForRequest(req.user, establishmentId),
     );
     return { message: 'ESG tier retrieved successfully', data };
   }
@@ -85,13 +81,9 @@ export class SustainabilityController {
     @Request() req: AuthenticatedRequest,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: MonthlyGoalResponse }> {
-    const effectiveEstablishmentId =
-      req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.assignedEstablishmentId
-        : establishmentId;
     const data = await this.sustainabilityService.getMonthlyGoal(
       req.user.userId,
-      effectiveEstablishmentId,
+      salesScopeForRequest(req.user, establishmentId),
     );
     return { message: 'Monthly goal retrieved successfully', data };
   }
@@ -105,14 +97,10 @@ export class SustainabilityController {
     @Body(strictValidation()) dto: UpdateMonthlyGoalDto,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: MonthlyGoalResponse }> {
-    const effectiveEstablishmentId =
-      req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.assignedEstablishmentId
-        : establishmentId;
     const data = await this.sustainabilityService.updateMonthlyGoal(
       req.user.userId,
       dto.targetBagsPerMonth,
-      effectiveEstablishmentId,
+      salesScopeForRequest(req.user, establishmentId),
     );
     return { message: 'Monthly goal updated successfully', data };
   }
@@ -143,14 +131,9 @@ export class SustainabilityController {
       : query.since
         ? new Date(query.since)
         : undefined;
-    const effectiveEstablishmentId =
-      req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.assignedEstablishmentId
-        : query.establishmentId;
     const data = await this.sustainabilityService.getCarbonMetrics(
-      req.user.userId,
+      salesScopeForRequest(req.user, query.establishmentId),
       startDate,
-      effectiveEstablishmentId,
     );
     return { message: 'Carbon metrics retrieved successfully', data };
   }
@@ -177,14 +160,9 @@ export class SustainabilityController {
       : query.since
         ? new Date(query.since)
         : undefined;
-    const effectiveEstablishmentId =
-      req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.assignedEstablishmentId
-        : query.establishmentId;
     const data = await this.sustainabilityService.getSocialImpact(
-      req.user.userId,
+      salesScopeForRequest(req.user, query.establishmentId),
       startDate,
-      effectiveEstablishmentId,
     );
     return { message: 'Social impact retrieved successfully', data };
   }
@@ -286,26 +264,15 @@ export class SustainabilityController {
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const effectiveEstablishmentId =
-      req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.assignedEstablishmentId
-        : establishmentId;
+    const scope = salesScopeForRequest(req.user, establishmentId);
 
     this.logger.log(`Carbon balance PDF requested by merchant ${req.user.userId}`);
 
     const [tier, goal, carbon, social] = await Promise.all([
-      this.sustainabilityService.getEsgTier(req.user.userId, effectiveEstablishmentId),
-      this.sustainabilityService.getMonthlyGoal(req.user.userId, effectiveEstablishmentId),
-      this.sustainabilityService.getCarbonMetrics(
-        req.user.userId,
-        undefined,
-        effectiveEstablishmentId,
-      ),
-      this.sustainabilityService.getSocialImpact(
-        req.user.userId,
-        undefined,
-        effectiveEstablishmentId,
-      ),
+      this.sustainabilityService.getEsgTier(scope),
+      this.sustainabilityService.getMonthlyGoal(req.user.userId, scope),
+      this.sustainabilityService.getCarbonMetrics(scope),
+      this.sustainabilityService.getSocialImpact(scope),
     ]);
 
     const generatedAt = new Date();

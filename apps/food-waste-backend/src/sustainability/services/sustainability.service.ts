@@ -11,6 +11,7 @@ import {
   SUSTAINABILITY_FACTORS,
 } from '../../analytics/constants/sustainability.constants';
 import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import { scopeMatch, type SalesScope } from '../../merchant-sales/merchant-sales.scope';
 import type {
   EsgTierResponse,
   EsgTierInfo,
@@ -53,42 +54,49 @@ export class SustainabilityService {
     @InjectModel(MerchantGoal.name) private readonly goalModel: Model<MerchantGoalDocument>,
   ) {}
 
-  // ── All-time bags saved ───────────────────────────────────────────────────
+  // ── Bags saved ────────────────────────────────────────────────────────────
 
-  async getAllTimeBagsSaved(merchantId: string, establishmentId?: string): Promise<number> {
-    const matchStage: Record<string, unknown> = {
-      merchantId: new Types.ObjectId(merchantId),
-      status: { $in: FULFILLED_STATUSES },
-      isDeleted: { $ne: true },
-    };
-    if (establishmentId) {
-      matchStage['establishmentId'] = new Types.ObjectId(establishmentId);
+  /**
+   * Bags in the scope's fulfilled orders, from `since` when given: the one
+   * count every figure on the page is built from, so they cannot disagree.
+   * The scope is `salesScopeForRequest`'s, the one the earnings summary, chart
+   * and payments read, so a location manager counts their assigned shop's
+   * orders (whose `merchantId` is the owner, never the manager). A scope that
+   * names no one counts nothing, never every order.
+   */
+  private async countBagsSaved(scope: SalesScope, since?: Date): Promise<number> {
+    const scoped = scopeMatch(scope);
+    if (!scoped) {
+      return 0;
     }
 
     const result = await this.orderModel
       .aggregate([
-        { $match: matchStage },
         {
-          $project: {
-            bagCount: { $sum: '$items.quantity' },
+          $match: {
+            ...scoped,
+            status: { $in: FULFILLED_STATUSES },
+            isDeleted: { $ne: true },
+            ...(since ? { createdAt: { $gte: since } } : {}),
           },
         },
-        {
-          $group: {
-            _id: null,
-            total: { $sum: '$bagCount' },
-          },
-        },
+        { $project: { bagCount: { $sum: '$items.quantity' } } },
+        { $group: { _id: null, total: { $sum: '$bagCount' } } },
       ])
       .exec();
 
     return (result[0] as { total?: number } | undefined)?.total ?? 0;
   }
 
+  async getAllTimeBagsSaved(scope: SalesScope): Promise<number> {
+    const bagsSaved = await this.countBagsSaved(scope);
+    return bagsSaved;
+  }
+
   // ── ESG Tier ─────────────────────────────────────────────────────────────
 
-  async getEsgTier(merchantId: string, establishmentId?: string): Promise<EsgTierResponse> {
-    const bagsSaved = await this.getAllTimeBagsSaved(merchantId, establishmentId);
+  async getEsgTier(scope: SalesScope): Promise<EsgTierResponse> {
+    const bagsSaved = await this.countBagsSaved(scope);
 
     // Find current tier (highest threshold not exceeding bagsSaved)
     let currentIndex = 0;
@@ -148,8 +156,14 @@ export class SustainabilityService {
     });
   }
 
-  async getMonthlyGoal(merchantId: string, establishmentId?: string): Promise<MonthlyGoalResponse> {
-    const goal = await this.getOrCreateGoal(merchantId);
+  /**
+   * The target is the caller's own row (`goalHolderId`); the progress is
+   * counted over `scope`. For a merchant both are the merchant. A location
+   * manager keeps their own target, so setting it never changes the one the
+   * owner sees, while the progress counts their assigned shop's orders.
+   */
+  async getMonthlyGoal(goalHolderId: string, scope: SalesScope): Promise<MonthlyGoalResponse> {
+    const goal = await this.getOrCreateGoal(goalHolderId);
 
     // The Tunis month. The server's zone (UTC in production) started it an
     // hour late and labelled the first hour of the 1st with the month before.
@@ -158,29 +172,7 @@ export class SustainabilityService {
     // Never null: `now` is a valid date by construction.
     const monthLabel = TimezoneUtil.getCalendarMonth(now) ?? '';
 
-    const matchStage: Record<string, unknown> = {
-      merchantId: new Types.ObjectId(merchantId),
-      status: { $in: FULFILLED_STATUSES },
-      isDeleted: { $ne: true },
-      createdAt: { $gte: startOfMonth },
-    };
-    if (establishmentId) {
-      matchStage['establishmentId'] = new Types.ObjectId(establishmentId);
-    }
-
-    const result = await this.orderModel
-      .aggregate([
-        { $match: matchStage },
-        {
-          $project: { bagCount: { $sum: '$items.quantity' } },
-        },
-        {
-          $group: { _id: null, total: { $sum: '$bagCount' } },
-        },
-      ])
-      .exec();
-
-    const currentMonthBags = (result[0] as { total?: number } | undefined)?.total ?? 0;
+    const currentMonthBags = await this.countBagsSaved(scope, startOfMonth);
     const targetBags = goal.targetBagsPerMonth;
     const progressPercentage = Math.min(Math.round((currentMonthBags / targetBags) * 100), 100);
     const treesEquivalent = Math.max(1, Math.round(bagImpact(currentMonthBags).treeYears));
@@ -195,49 +187,25 @@ export class SustainabilityService {
   }
 
   async updateMonthlyGoal(
-    merchantId: string,
+    goalHolderId: string,
     targetBagsPerMonth: number,
-    establishmentId?: string,
+    scope: SalesScope,
   ): Promise<MonthlyGoalResponse> {
     await this.goalModel
       .findOneAndUpdate(
-        { merchantId: new Types.ObjectId(merchantId) },
+        { merchantId: new Types.ObjectId(goalHolderId) },
         { targetBagsPerMonth },
         { upsert: true, new: true },
       )
       .exec();
 
-    return this.getMonthlyGoal(merchantId, establishmentId);
+    return this.getMonthlyGoal(goalHolderId, scope);
   }
 
   // ── Carbon metrics ────────────────────────────────────────────────────────
 
-  async getCarbonMetrics(
-    merchantId: string,
-    startDate?: Date,
-    establishmentId?: string,
-  ): Promise<CarbonMetricsResponse> {
-    const matchStage: Record<string, unknown> = {
-      merchantId: new Types.ObjectId(merchantId),
-      status: { $in: FULFILLED_STATUSES },
-      isDeleted: { $ne: true },
-    };
-    if (startDate) {
-      matchStage['createdAt'] = { $gte: startDate };
-    }
-    if (establishmentId) {
-      matchStage['establishmentId'] = new Types.ObjectId(establishmentId);
-    }
-
-    const result = await this.orderModel
-      .aggregate([
-        { $match: matchStage },
-        { $project: { bagCount: { $sum: '$items.quantity' } } },
-        { $group: { _id: null, total: { $sum: '$bagCount' } } },
-      ])
-      .exec();
-
-    const bagsSaved = (result[0] as { total?: number } | undefined)?.total ?? 0;
+  async getCarbonMetrics(scope: SalesScope, startDate?: Date): Promise<CarbonMetricsResponse> {
+    const bagsSaved = await this.countBagsSaved(scope, startDate);
     const foodWeightKg = bagsSaved * AVG_KG_PER_BAG;
     // The admin platform figures derive from the same function and rounding.
     const impact = bagImpact(bagsSaved);
@@ -267,32 +235,8 @@ export class SustainabilityService {
 
   // ── Social impact ─────────────────────────────────────────────────────────
 
-  async getSocialImpact(
-    merchantId: string,
-    startDate?: Date,
-    establishmentId?: string,
-  ): Promise<SocialImpactResponse> {
-    const matchStage: Record<string, unknown> = {
-      merchantId: new Types.ObjectId(merchantId),
-      status: { $in: FULFILLED_STATUSES },
-      isDeleted: { $ne: true },
-    };
-    if (startDate) {
-      matchStage['createdAt'] = { $gte: startDate };
-    }
-    if (establishmentId) {
-      matchStage['establishmentId'] = new Types.ObjectId(establishmentId);
-    }
-
-    const result = await this.orderModel
-      .aggregate([
-        { $match: matchStage },
-        { $project: { bagCount: { $sum: '$items.quantity' } } },
-        { $group: { _id: null, total: { $sum: '$bagCount' } } },
-      ])
-      .exec();
-
-    const bagsSaved = (result[0] as { total?: number } | undefined)?.total ?? 0;
+  async getSocialImpact(scope: SalesScope, startDate?: Date): Promise<SocialImpactResponse> {
+    const bagsSaved = await this.countBagsSaved(scope, startDate);
     const impact = bagImpact(bagsSaved);
     const foodWeightKg = impact.foodKg;
     const mealsDistributed = impact.meals;

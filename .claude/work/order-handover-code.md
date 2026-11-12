@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/mobile
@@ -378,3 +378,9 @@ Web
     URL (the backend still refuses its calls).
   - The banner still says "Choose a plan to reactivate" to a manager above the
     owner note.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

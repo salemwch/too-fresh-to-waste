@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -537,3 +537,11 @@ locations recorded for a manual edit: `hero.trust.share`, `…wins.merchant.what
 Mongo pipelines; a mocked `aggregate` would assert pipeline shape rather than
 behaviour, which `.claude/rules/testing.md` explicitly does not count. Needs an
 integration test against a real Mongo, not a unit test.
+
+## Status note (2026-11-12)
+
+Superseded, not built as written. The commission model shipped as
+`commission-settlement-model.md` and the rounds of PR #181 (`commissionDue` on
+the establishment, `admin/commission`, `commission-management.service.ts`). The
+unchecked tasks here describe the earlier design
+(`MAX_SETTLEMENT_SHARE_OF_ORDER`) and are not to be built.

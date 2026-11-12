@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -272,3 +272,9 @@ for an offer deleted meanwhile is dropped with the counted toast, not retried.
   Deploy note: if production routes `favorite.*` through RabbitMQ
   (`RABBITMQ_ENABLED_EVENTS`), the durable queues
   `foodwaste.offers.favorite-added` / `-removed` no longer have a consumer.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

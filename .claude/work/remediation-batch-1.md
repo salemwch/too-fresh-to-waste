@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate: >-
   GitLab merge request pipeline green (verify, test, build:image, security
@@ -121,3 +121,9 @@ restore and credential-compromise procedures.
 
 - Non-blocking: GitLab.com hosted runners must allow the privileged
   Docker-in-Docker service. The first MR pipeline answers it.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

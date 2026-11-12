@@ -97,7 +97,10 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
     await sold(merchant, '2026-02-28T23:10:00.000Z', 1); // 1 March, 00:10 in Tunis
 
     freezeDate('2026-02-28T23:30:00.000Z'); // 1 March 00:30 in Tunis, still February in UTC
-    const goal = await service.getMonthlyGoal(merchant.toString());
+    const goal = await service.getMonthlyGoal(merchant.toString(), {
+      kind: 'merchant',
+      merchantId: merchant.toString(),
+    });
 
     expect(goal.currentMonthBags).toBe(3);
     expect(goal.month).toBe('2026-03');
@@ -109,7 +112,10 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
     await sold(merchant, '2026-01-31T23:10:00.000Z', 6); // 1 February 00:10 in Tunis
 
     freezeDate('2026-02-28T22:30:00.000Z'); // 28 February 23:30 in Tunis
-    const goal = await service.getMonthlyGoal(merchant.toString());
+    const goal = await service.getMonthlyGoal(merchant.toString(), {
+      kind: 'merchant',
+      merchantId: merchant.toString(),
+    });
 
     expect(goal.currentMonthBags).toBe(6);
     expect(goal.month).toBe('2026-02');
@@ -120,7 +126,10 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
     await sold(merchant, '2026-12-31T23:10:00.000Z', 2); // 1 January 2027, 00:10 in Tunis
 
     freezeDate('2026-12-31T23:30:00.000Z');
-    const goal = await service.getMonthlyGoal(merchant.toString());
+    const goal = await service.getMonthlyGoal(merchant.toString(), {
+      kind: 'merchant',
+      merchantId: merchant.toString(),
+    });
 
     expect(goal.month).toBe('2027-01');
     expect(goal.currentMonthBags).toBe(2);
@@ -131,7 +140,10 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
     await sold(other, '2026-02-28T23:10:00.000Z', 9);
 
     freezeDate('2026-02-28T23:30:00.000Z');
-    const goal = await service.getMonthlyGoal(merchant.toString());
+    const goal = await service.getMonthlyGoal(merchant.toString(), {
+      kind: 'merchant',
+      merchantId: merchant.toString(),
+    });
 
     expect(goal.currentMonthBags).toBe(0);
     expect(goal.month).toBe('2026-03');
@@ -146,8 +158,14 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
       const merchant = new Types.ObjectId().toString();
       expect(marchInTunis?.toISOString()).toBe('2026-02-28T23:00:00.000Z');
 
-      const carbon = await service.getCarbonMetrics(merchant, marchInTunis ?? undefined);
-      const social = await service.getSocialImpact(merchant, marchInTunis ?? undefined);
+      const carbon = await service.getCarbonMetrics(
+        { kind: 'merchant', merchantId: merchant },
+        marchInTunis ?? undefined,
+      );
+      const social = await service.getSocialImpact(
+        { kind: 'merchant', merchantId: merchant },
+        marchInTunis ?? undefined,
+      );
 
       expect(carbon.periodLabel).toBe('Since 2026-03-01');
       expect(social.periodLabel).toBe('Since 2026-03-01');
@@ -157,8 +175,14 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
       const merchant = new Types.ObjectId().toString();
       const since = new Date('2025-01-01'); // `since=2025-01-01`, parsed as UTC midnight
 
-      const carbon = await service.getCarbonMetrics(merchant, since);
-      const social = await service.getSocialImpact(merchant, since);
+      const carbon = await service.getCarbonMetrics(
+        { kind: 'merchant', merchantId: merchant },
+        since,
+      );
+      const social = await service.getSocialImpact(
+        { kind: 'merchant', merchantId: merchant },
+        since,
+      );
 
       expect(carbon.periodLabel).toBe('Since 2025-01-01');
       expect(social.periodLabel).toBe('Since 2025-01-01');
@@ -167,8 +191,8 @@ describe('SustainabilityService - Tunis days and months (real MongoDB)', () => {
     it('says all time when there is no start', async () => {
       const merchant = new Types.ObjectId().toString();
 
-      const carbon = await service.getCarbonMetrics(merchant);
-      const social = await service.getSocialImpact(merchant);
+      const carbon = await service.getCarbonMetrics({ kind: 'merchant', merchantId: merchant });
+      const social = await service.getSocialImpact({ kind: 'merchant', merchantId: merchant });
 
       expect(carbon.periodLabel).toBe('All time');
       expect(social.periodLabel).toBe('All time');

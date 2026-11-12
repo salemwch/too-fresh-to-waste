@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -82,3 +82,9 @@ required before release.
 - Non-blocking: `MonthlyBagGoalBanner.handlePress` on Home is an empty stub
   while announcing "Opens more details". Natural destination is this screen. Out
   of scope here unless asked.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

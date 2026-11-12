@@ -1,3 +1,8 @@
+---
+status: done
+scope: cross-app
+---
+
 # Merchant Community Fund Ledger Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
@@ -1100,11 +1105,7 @@ git commit -m "feat(backend): expose merchant fund ledger endpoint"
 ```ts
 // apps/web/src/types/dashboard.ts
 export type DonationGoalCategory =
-  | 'TSHIRTS'
-  | 'PANTS'
-  | 'SHOES'
-  | 'CHILDREN_STUDIES'
-  | 'MEDICINE';
+  'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
 
 export interface FundedItem {
   category: DonationGoalCategory;
@@ -1481,3 +1482,9 @@ git commit -m "feat(web): community fund ledger card on merchant dashboard"
 - Impact snapshots, share cards, OG routes and the window sticker - sibling
   plan 3.
 - Mobile. The ledger is web-dashboard only in P0.
+
+## Status note (2026-11-12)
+
+Built and merged: `sustainability/services/fund-ledger.service.ts`,
+`GET /sustainability/fund-ledger`, web `fund-ledger-card.tsx` on the merchant
+dashboard, each with tests. The step boxes were never ticked.

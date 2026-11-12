@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate: >-
   pnpm --filter @foodwaste/shared test; pnpm build:deps; pnpm --filter
@@ -597,3 +597,9 @@ fix rounds, not copied from the agents' reports.
   `complete_deletion`, admin hard delete or the 30-day archive purge; all three
   close and anonymise. Tracked in
   `.claude/work/account-closure-anonymisation.md`.
+
+## Status note (2026-11-12)
+
+Merged (`52d4864b` and follow-ups). The four lenses ran 2026-10-22 (Decisions);
+the "second review running" line was never updated after that run. Open product
+items are carried in `open-work-2026-11-12.md`.

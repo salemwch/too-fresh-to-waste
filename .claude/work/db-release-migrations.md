@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -93,3 +93,9 @@ A release step, `node dist/database/migrate.js`, runs once per container start
 - Non-blocking: the 16 legacy scripts in `scripts/migrations/` stay as they are
   (already run by hand, no record of where). New migrations go through the
   registry.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

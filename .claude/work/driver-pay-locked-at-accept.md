@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -89,3 +89,8 @@ driver sees what is left, and a release gives the part back.
 - (non-blocking) The pool figure is what the driver would lock now; if another
   driver of the same store accepts first, the accept answer carries the new
   figure and the active screen shows it.
+
+## Status note (2026-11-12)
+
+Merged in PR #184 (`ef81aa16`, live). The mobile part ships with the next AAB;
+its device check is tracked in `open-work-2026-11-12.md` under owner items.
