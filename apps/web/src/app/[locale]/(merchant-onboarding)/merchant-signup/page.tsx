@@ -944,8 +944,12 @@ function MerchantSignupInner() {
       {/* ================================================================
           RIGHT FORM SECTION — Multi-step
           ================================================================ */}
-      <div className='flex flex-1 flex-col items-center justify-center bg-background px-xl py-2xl sm:p-4xl lg:p-4xl'>
-        <div className='w-full max-w-md space-y-lg sm:space-y-2xl lg:space-y-4xl'>
+      {/* The page is one screen high, so this column scrolls on its own: the
+          manual business form with its map is taller than a laptop screen.
+          `my-auto` centres a short form; unlike `justify-center`, it never
+          pushes a tall one above the top, where nothing can reach it. */}
+      <div className='flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain bg-background px-xl py-2xl sm:p-4xl lg:p-4xl'>
+        <div className='my-auto w-full max-w-md space-y-lg sm:space-y-2xl lg:space-y-4xl'>
           {registeredEmail ? (
             <CheckInbox email={registeredEmail} />
           ) : !signupsOpen ? (
