@@ -17,8 +17,11 @@ import {
   OFFER_TYPE_MULTIPLIERS,
 } from '../../analytics/constants/sustainability.constants';
 import { itemImpactOf } from '../../analytics/utils/item-impact.util';
+import { runMigrations, type RunResult } from '../migration-runner';
 import { MIGRATIONS } from '../migrations';
 import { backfillOrderItemImpact } from '../migrations/20261108-01-backfill-order-item-impact';
+import { backfillOrderItemImpactAgain } from '../migrations/20261112-01-backfill-order-item-impact-again';
+import type { Migration } from '../migrations/migration';
 
 const MONGO_URI = requireMongoTestUri();
 const LONG_AGO = new Date('2026-09-01T09:00:00.000Z');
@@ -282,6 +285,50 @@ describe('Migration 20261108-01 backfill order item impact (real MongoDB replica
 
       const { items } = await stored(id);
       expect(items.map(item => item['impact'])).toEqual([undefined, undefined]);
+    });
+  });
+
+  describe('registered again (20261112-01) for lines the old version wrote during the deploy', () => {
+    const release = async (migrations: readonly Migration[]): Promise<RunResult> => {
+      const result = await runMigrations({
+        connection,
+        models: [],
+        migrations,
+        releaseSteps: [],
+        maxDocsToBuild: 100_000,
+        allowLargeIndexBuilds: false,
+        dryRun: false,
+        log: m => logs.push(m),
+        lockPollMs: 20,
+      });
+      return result;
+    };
+
+    it('runs after 20261108-01 in the registry', () => {
+      const ids = MIGRATIONS.map(m => m.id);
+      expect(ids.indexOf(backfillOrderItemImpactAgain.id)).toBeGreaterThan(
+        ids.indexOf(backfillOrderItemImpact.id),
+      );
+    });
+
+    it('the next release fills a line written after the first run was recorded, and only that line', async () => {
+      const offerId = await offer({ estimatedWeight: '2 kg' });
+      const before = await order([line(offerId)]);
+      expect((await release([backfillOrderItemImpact])).migrations).toEqual([
+        backfillOrderItemImpact.id,
+      ]);
+      const firstRun = await stored(before);
+      // The version still serving during that deploy wrote no impact.
+      const duringDeploy = await order([line(offerId)]);
+
+      const next = await release([backfillOrderItemImpact, backfillOrderItemImpactAgain]);
+
+      expect(next.ok).toBe(true);
+      expect(next.migrations).toEqual([backfillOrderItemImpactAgain.id]);
+      expect((await stored(duringDeploy)).items[0]?.['impact']).toEqual(
+        firstRun.items[0]?.['impact'],
+      );
+      expect(await stored(before)).toEqual(firstRun);
     });
   });
 
