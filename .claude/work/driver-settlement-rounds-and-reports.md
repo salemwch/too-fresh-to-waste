@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -48,20 +48,20 @@ goes too.
 - [x] T2 Store sees both numbers: the statement API (`commissionCollecting`,
       `commissionWaiting`, `settlementThreshold`) and the web settlement card.
       The admin commission list follows with the admin wave (T6).
-- [ ] T3 Driver estimate: the available-orders list and order detail carry the
+- [x] T3 Driver estimate: the available-orders list and order detail carry the
       store name and `payMerchantEstimate` (from T1's rule, read-only, labelled
       an estimate, final at pickup). Mobile detail screen shows "You'll pay the
       store about X TND".
-- [ ] T4 Driver reports: `POST /drivers/orders/:id/reports` (reason, note, GPS
+- [x] T4 Driver reports: `POST /drivers/orders/:id/reports` (reason, note, GPS
       required) from accept to finish, order status unchanged; stored with the
       driver's position, time, and server-computed distance from the customer's
       pin and from the store. `fail` also records GPS + distance.
-- [ ] T5 Per-order driver trail: heartbeats while the driver holds an order are
+- [x] T5 Per-order driver trail: heartbeats while the driver holds an order are
       appended to that order's trail (capped), so the admin sees the route.
-- [ ] T6 Admin: report list + detail with a map (driver position at report,
+- [x] T6 Admin: report list + detail with a map (driver position at report,
       customer pin, store, trail), reason, note, call info, order and people;
       failed deliveries show their reason and note too.
-- [ ] T7 Mobile driver: "Report a problem" from accept onward, sends GPS.
+- [x] T7 Mobile driver: "Report a problem" from accept onward, sends GPS.
 - [x] T8 Web `/verify-email`: drop the `?status=` branches only the removed
       backend GET produced.
 
@@ -125,6 +125,22 @@ goes too.
     `fail` flow, which cancels the order. It is renamed "Can't complete
     delivery", and "Report a problem" becomes the new report that does not
     cancel.
+
+- 2026-11-12 (engineering), review wave (lenses 1 and 4 over the branch):
+  - Drivers never receive `order.commission`, which holds the store's balance
+    and round.
+  - Reports carry a client `clientReportId` (uuid v4, unique per driver). A
+    retry returns the stored report, so a lost response never files twice.
+  - The admin review claims OPEN reports only, so the first reviewer wins.
+  - The report map shows only the reporting driver's latest 1000 points, with
+    truncated and expired flags.
+  - The merchant statement's waiting is summed per location as
+    `max(due, 0) - collecting`; the net `commissionDue` is unchanged. The
+    statement also carries `roundsActive`.
+  - Accepted, not fixed:
+    - The estimate uses the store's balance now, so two held orders of one store
+      can both show the same reduction. The copy says final at pickup.
+    - The 20-report cap is a count, so two parallel reports at 19 can both pass.
 
 ## Open questions
 
