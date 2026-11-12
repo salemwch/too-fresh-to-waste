@@ -58,6 +58,22 @@ export interface PasswordPolicy {
 
 @Injectable()
 export class PasswordValidationService {
+  /**
+   * Words no password may contain, in any letter case. The default policy's
+   * list, and what a generated suggestion is drawn again for.
+   */
+  static readonly DEFAULT_BLACKLISTED_PATTERNS: readonly string[] = Object.freeze([
+    'password',
+    'admin',
+    'user',
+    'login',
+    'welcome',
+    'foodwaste',
+    'app',
+    'mobile',
+    'website',
+  ]);
+
   private readonly logger = new Logger(PasswordValidationService.name);
 
   private readonly defaultPolicy: PasswordPolicy = {
@@ -72,17 +88,7 @@ export class PasswordValidationService {
     passwordHistoryCount: 5, // Remember last 5 passwords
     preventCommonPasswords: false,
     preventPersonalInfoInPassword: false,
-    blacklistedPatterns: [
-      'password',
-      'admin',
-      'user',
-      'login',
-      'welcome',
-      'foodwaste',
-      'app',
-      'mobile',
-      'website',
-    ],
+    blacklistedPatterns: [...PasswordValidationService.DEFAULT_BLACKLISTED_PATTERNS],
   };
 
   // Common passwords to reject
@@ -557,8 +563,30 @@ export class PasswordValidationService {
    * read aloud or copied by hand. The result is guaranteed to satisfy every
    * class requirement in {@link defaultPolicy} (upper, lower, digit, special)
    * regardless of how the draw lands.
+   *
+   * A draw that happens to spell a blocked word ("app", "user", in any case;
+   * about one in 2,000) is drawn again, so the suggestion always passes the
+   * policy it is offered under. Each retry is an independent draw, so the
+   * output stays uniform over the accepted passwords.
    */
   generatePasswordSuggestion(): string {
+    let candidate = this.drawSuggestion();
+    while (this.containsBlockedPattern(candidate, this.defaultPolicy.blacklistedPatterns)) {
+      candidate = this.drawSuggestion();
+    }
+    return candidate;
+  }
+
+  private containsBlockedPattern(password: string, patterns: readonly string[]): boolean {
+    const lowerPassword = password.toLowerCase();
+    return (
+      this.commonPasswords.has(lowerPassword) ||
+      patterns.some(pattern => lowerPassword.includes(pattern.toLowerCase()))
+    );
+  }
+
+  /** One uniform draw; see {@link generatePasswordSuggestion}. */
+  private drawSuggestion(): string {
     const LENGTH = 20;
     const UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I, O
     const LOWER = 'abcdefghijkmnopqrstuvwxyz'; // no l
