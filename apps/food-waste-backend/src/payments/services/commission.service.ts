@@ -8,12 +8,14 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
-import { Order, OrderDocument } from '../../orders/schemas/order.schema';
+import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import {
   clampCollecting,
   decideCommission,
+  decideStorePayLock,
   type CommissionKind,
   type ControlledBy,
+  type StorePayLock,
 } from '../../orders/utils/commission-model.util';
 import { calculateCommissionSettlement } from '../../orders/utils/order-pricing.util';
 import {
@@ -54,9 +56,15 @@ export interface ApplyCommissionInput extends CommissionOrderRef {
    * accrued, and nothing else must start to.
    */
   legacyEligible: boolean;
+  /**
+   * `order.storePayLock.settlement`: what the driver was told at accept goes
+   * to the settlement. Settled exactly (`decideCommission`). Absent on orders
+   * accepted before locks existed.
+   */
+  lockedSettlement?: number;
 }
 
-/** One order to estimate (`CommissionService.estimateMerchantPay`). */
+/** One order to quote or lock (`CommissionService.quoteStorePay` / `lockStorePay`). */
 export interface EstimateOrderInput {
   orderId: string;
   /** `null`: the store no longer exists (populated as null); never read. */
@@ -65,6 +73,13 @@ export interface EstimateOrderInput {
   subtotal: number;
   /** `order.paymentControl?.controlledBy`; undefined is never guessed. */
   controlledBy: ControlledBy | undefined;
+}
+
+/** A store's balance and open round, as the quote and the lock read them. */
+interface StoreBalance {
+  _id: Types.ObjectId;
+  commissionDue?: number;
+  commissionCollecting?: number;
 }
 
 /** What an application decided - the same shape for both engines. */
@@ -140,44 +155,45 @@ export class CommissionService {
   }
 
   /**
-   * What each order's store would be paid if the driver collected it now: the
-   * rule `applyForOrder` will run at pickup (`decideCommission`), run read-only
-   * on each store's balance and round as they are now. The driver sees it as
-   * an estimate; the final figure is frozen at pickup (`driverInstruction`).
+   * What a driver accepting each order now would pay its store
+   * (`decideStorePayLock`): the store's round, less what its orders already
+   * held by drivers locked. This is the figure `lockStorePay` locks if he
+   * accepts now; the pool and the order detail show it.
    *
-   * Each order is estimated as the next one its store hands over, so two
-   * orders of one store are each estimated on the same balance.
+   * Each order is quoted as the next one its store hands over, so two orders
+   * of one store in the pool are each quoted on the same round left.
    *
    * The whole subtotal when the model is not active at `now` (delivery never
    * ran the pre-cutoff engine), when the order has no `paymentControl` (never
    * guessed, as at pickup) or when its store is missing. One `$in` read of the
-   * stores, and none when the model is inactive.
+   * stores and one of their held orders, and none when the model is inactive.
    *
-   * @returns order id -> estimated merchant pay, for every order passed
+   * @returns order id -> what the driver pays the store, for every order passed
    */
-  async estimateMerchantPay(
+  async quoteStorePay(
     orders: ReadonlyArray<EstimateOrderInput>,
     now: Date = new Date(),
-  ): Promise<Map<string, number>> {
-    const estimates = this.subtotalEstimates(orders);
+  ): Promise<Map<string, StorePayLock>> {
+    const quotes = this.subtotalQuotes(orders);
     const decidable = orders.flatMap(order =>
       order.controlledBy !== undefined && order.establishmentId !== null
         ? [{ ...order, establishmentId: order.establishmentId }]
         : [],
     );
     if (decidable.length === 0 || !this.isModelActiveAt(now)) {
-      return estimates;
+      return quotes;
     }
 
     const ids = [
       ...new Map(decidable.map(o => [o.establishmentId.toString(), o.establishmentId])).values(),
     ];
-    const stores = await this.establishmentModel
-      .find({ _id: { $in: ids } })
-      .select('commissionDue commissionCollecting')
-      .lean<
-        Array<{ _id: Types.ObjectId; commissionDue?: number; commissionCollecting?: number }>
-      >();
+    const [stores, reserved] = await Promise.all([
+      this.establishmentModel
+        .find({ _id: { $in: ids } })
+        .select('commissionDue commissionCollecting')
+        .lean<StoreBalance[]>(),
+      this.reservedByStore(ids),
+    ]);
     const storeById = new Map(stores.map(store => [store._id.toString(), store]));
 
     for (const order of decidable) {
@@ -185,23 +201,109 @@ export class CommissionService {
       if (!store) {
         continue;
       }
-      const decision = decideCommission({
-        subtotal: order.subtotal,
-        commissionDue: store.commissionDue ?? 0,
-        commissionCollecting: store.commissionCollecting ?? 0,
-        controlledBy: order.controlledBy as ControlledBy,
-      });
-      estimates.set(order.orderId, decision.merchantAmount);
+      quotes.set(
+        order.orderId,
+        decideStorePayLock({
+          subtotal: order.subtotal,
+          commissionDue: store.commissionDue ?? 0,
+          commissionCollecting: store.commissionCollecting ?? 0,
+          reserved: reserved.get(order.establishmentId.toString()) ?? 0,
+          controlledBy: order.controlledBy as ControlledBy,
+        }),
+      );
     }
-    return estimates;
+    return quotes;
   }
 
   /**
-   * Every order quoted its whole subtotal: what `estimateMerchantPay` starts
-   * from, and what a caller falls back to when that read fails.
+   * Every order quoted its whole subtotal, nothing to the settlement: what
+   * `quoteStorePay` starts from, and what a caller falls back to when that
+   * read fails.
    */
-  subtotalEstimates(orders: ReadonlyArray<EstimateOrderInput>): Map<string, number> {
-    return new Map(orders.map(order => [order.orderId, this.round(order.subtotal)]));
+  subtotalQuotes(orders: ReadonlyArray<EstimateOrderInput>): Map<string, StorePayLock> {
+    return new Map(
+      orders.map(order => [order.orderId, { payStore: this.round(order.subtotal), settlement: 0 }]),
+    );
+  }
+
+  /**
+   * Locks what the driver who just claimed this order pays its store, inside
+   * the accept's transaction (`DriverCashService.onAccept`), from the store's
+   * round less what its other held orders locked (`decideStorePayLock`). The
+   * caller stores the result on the order (`order.storePayLock`).
+   *
+   * Two accepts on one store serialize: the store's `payLockSeq` is bumped in
+   * the same transaction, so the second accept's write conflicts and
+   * `withTransaction` retries it on a snapshot that sees the first lock. The
+   * claimed order itself is never counted as held.
+   *
+   * Nothing settles (the whole subtotal, no store read or write) when the
+   * model is not active at `now`, when TFTW does not control the order's
+   * payment (merchant-controlled, or no `paymentControl`: never guessed), or
+   * when its store is missing: what pickup would then pay the store too.
+   */
+  async lockStorePay(
+    order: EstimateOrderInput,
+    now: Date,
+    session: ClientSession,
+  ): Promise<StorePayLock> {
+    const whole: StorePayLock = { payStore: this.round(order.subtotal), settlement: 0 };
+    if (
+      order.controlledBy !== 'TFTW' ||
+      order.establishmentId === null ||
+      !this.isModelActiveAt(now)
+    ) {
+      return whole;
+    }
+
+    const store = await this.establishmentModel
+      .findOneAndUpdate(
+        { _id: order.establishmentId },
+        { $inc: { payLockSeq: 1 } },
+        { new: true, session, projection: { commissionDue: 1, commissionCollecting: 1 } },
+      )
+      .lean<StoreBalance>();
+    if (!store) {
+      return whole;
+    }
+    const reserved = await this.reservedByStore([order.establishmentId], {
+      session,
+      excludeOrderId: new Types.ObjectId(order.orderId),
+    });
+    const lock = decideStorePayLock({
+      subtotal: order.subtotal,
+      commissionDue: store.commissionDue ?? 0,
+      commissionCollecting: store.commissionCollecting ?? 0,
+      reserved: reserved.get(order.establishmentId.toString()) ?? 0,
+      controlledBy: order.controlledBy,
+    });
+    return lock;
+  }
+
+  /**
+   * What each store's orders held by drivers (DRIVER_ASSIGNED) locked of its
+   * round: the sum of their `storePayLock.settlement`. Derived, never stored,
+   * so every way an order leaves that status frees its part by itself.
+   * Served by the `{ establishmentId, status, createdAt }` index.
+   */
+  private async reservedByStore(
+    storeIds: Types.ObjectId[],
+    options: { session?: ClientSession; excludeOrderId?: Types.ObjectId } = {},
+  ): Promise<Map<string, number>> {
+    const rows = await this.orderModel
+      .aggregate<{ _id: Types.ObjectId; reserved: number }>([
+        {
+          $match: {
+            establishmentId: { $in: storeIds },
+            status: OrderStatus.DRIVER_ASSIGNED,
+            'storePayLock.settlement': { $gt: 0 },
+            ...(options.excludeOrderId ? { _id: { $ne: options.excludeOrderId } } : {}),
+          },
+        },
+        { $group: { _id: '$establishmentId', reserved: { $sum: '$storePayLock.settlement' } } },
+      ])
+      .session(options.session ?? null);
+    return new Map(rows.map(row => [row._id.toString(), this.round(row.reserved)]));
   }
 
   /** TND is quoted to three decimals. Matches `round()` in `order-pricing.util.ts`. */
@@ -307,6 +409,7 @@ export class CommissionService {
       commissionCollecting: currentCollecting,
       // Checked by applyForOrder before this is reached.
       controlledBy: input.controlledBy as ControlledBy,
+      ...(input.lockedSettlement !== undefined ? { lockedSettlement: input.lockedSettlement } : {}),
     });
     return { model: 'V2', ...decision };
   }

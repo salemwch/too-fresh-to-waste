@@ -91,6 +91,8 @@ export interface DriverHttpApp {
   models: DriverHttpModels;
   /** The trail service the app runs, for the clock-sensitive cases HTTP cannot pin. */
   trail: DriverTrailService;
+  /** The drivers service the app runs, for what no route triggers (the timeout sweep). */
+  drivers: DriversService;
   /** `x-test-user` value for this caller. */
   as: (id: Types.ObjectId | string, role: UserRole) => string;
   call: (
@@ -267,6 +269,7 @@ export async function startDriverHttpApp(dbPrefix: string): Promise<DriverHttpAp
   return {
     models,
     trail,
+    drivers,
     as: (id, role) => `${id.toString()}:${role}`,
     call,
     setCutoff: cutoff => {

@@ -630,6 +630,33 @@ export class Order {
   };
 
   /**
+   * What the driver holding this delivery pays the store at pickup, locked
+   * when he accepted it (`CommissionService.lockStorePay`), and the part of the
+   * order that goes to the store's settlement instead. Pickup settles exactly
+   * `settlement`, so `driverInstruction.payMerchant` equals `payStore`.
+   *
+   * While the order is DRIVER_ASSIGNED its `settlement` is held from the
+   * store's round: the next driver is quoted what is left. Leaving that status
+   * (pickup, unassign, timeout, any cancel) stops it counting; a release also
+   * removes it. Absent on orders accepted before locks existed.
+   * Spec: `.claude/work/driver-pay-locked-at-accept.md`.
+   */
+  @Prop({
+    type: {
+      _id: false,
+      payStore: { type: Number, required: true, min: 0 },
+      settlement: { type: Number, required: true, min: 0 },
+      lockedAt: { type: Date, required: true },
+    },
+    default: undefined,
+  })
+  storePayLock?: {
+    payStore: number;
+    settlement: number;
+    lockedAt: Date;
+  };
+
+  /**
    * Why a delivery failed after the driver collected the food, and what
    * happened to the food. Required whenever a delivery fails - see
    * `DriverCashService.failDelivery`.

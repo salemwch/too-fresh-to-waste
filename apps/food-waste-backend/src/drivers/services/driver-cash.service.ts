@@ -154,6 +154,64 @@ export class DriverCashService {
     return isOnlinePaymentOrder(order) ? 'online' : 'pay_on_delivery';
   }
 
+  // ─── 0. Accept: claim the order, lock what the store is paid ──────────────
+
+  /**
+   * CONFIRMED -> DRIVER_ASSIGNED for this driver, and what he will pay the
+   * store at pickup locked onto the order (`order.storePayLock`), in one
+   * transaction: an order is never held without its figure, and two accepts
+   * on one store never lock the same part of its round
+   * (`CommissionService.lockStorePay`).
+   *
+   * The claim's filter carries `driverId: null`, so two drivers racing for one
+   * order cannot both win.
+   *
+   * @returns the claimed order with its lock, or null when it was not
+   *          claimable (taken, cancelled, not a delivery).
+   */
+  async onAccept(orderId: string, driverId: string): Promise<OrderDocument | null> {
+    const claimed = await this.inTransaction(async session => {
+      const now = new Date();
+      const order = await this.orderModel.findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(orderId),
+          driverId: null,
+          status: OrderStatus.CONFIRMED,
+          deliveryMode: 'delivery',
+        },
+        {
+          $set: {
+            driverId: new Types.ObjectId(driverId),
+            status: OrderStatus.DRIVER_ASSIGNED,
+            driverAssignedAt: now,
+          },
+        },
+        { new: true, session },
+      );
+      if (!order) {
+        return null;
+      }
+
+      const storeId = order.establishmentId as Types.ObjectId | null | undefined;
+      const lock = await this.commissionService.lockStorePay(
+        {
+          orderId: order._id.toString(),
+          establishmentId: storeId ?? null,
+          subtotal: order.pricing.subtotal,
+          controlledBy: order.paymentControl?.controlledBy,
+        },
+        now,
+        session,
+      );
+      const storePayLock = { ...lock, lockedAt: now };
+      await this.orderModel.updateOne({ _id: order._id }, { $set: { storePayLock } }, { session });
+      order.storePayLock = storePayLock;
+      return order;
+    });
+
+    return claimed;
+  }
+
   // ─── 1. Merchant pickup: decide, freeze, pay the merchant ─────────────────
 
   /**
@@ -184,7 +242,11 @@ export class DriverCashService {
        * Delivery is never on the pre-cutoff engine's path (it only ever ran
        * for online pickups), so `legacyEligible` is false: before the cutoff
        * this returns null and the order is NORMAL at the full subtotal.
+       *
+       * The figure locked at accept is the one settled, so the driver pays the
+       * store what he was shown (`order.storePayLock`).
        */
+      const lockedSettlement = order.storePayLock?.settlement;
       const commission = await this.commissionService.applyForOrder(
         {
           establishmentId: order.establishmentId as Types.ObjectId,
@@ -194,6 +256,7 @@ export class DriverCashService {
           controlledBy: order.paymentControl?.controlledBy,
           appliedAt: now,
           legacyEligible: false,
+          ...(lockedSettlement !== undefined ? { lockedSettlement } : {}),
         },
         session,
       );

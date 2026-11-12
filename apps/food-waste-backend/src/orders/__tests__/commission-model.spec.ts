@@ -23,6 +23,8 @@ import {
   clampCollecting,
   commissionReversalDelta,
   decideCommission,
+  decideStorePayLock,
+  roundToCollect,
   type CommissionDecision,
   type ControlledBy,
 } from '../utils/commission-model.util';
@@ -498,6 +500,151 @@ describe('clampCollecting', () => {
     [2.0004, 5, 2],
   ])('collecting %p with a balance of %p is %p', (collecting, due, expected) => {
     expect(clampCollecting(collecting, due)).toBe(expected);
+  });
+});
+
+// ─── The driver's figure, locked at accept ──────────────────────────────────
+
+describe('roundToCollect', () => {
+  it.each([
+    ['an open round, whatever the balance', 8, 2, 2],
+    ['no round, a balance at the threshold opens one of all of it', SETTLEMENT_THRESHOLD, 0, 5],
+    ['no round, one millime below the threshold: none', 4.999, 0, 0],
+    ['a round larger than the balance is read clamped', 3, 9, 3],
+    ['a credit: none', -2, 0, 0],
+    ['a corrupt round reads as none', 6, Number.NaN, 6],
+  ])('%s', (_label, due, collecting, expected) => {
+    expect(roundToCollect(due, collecting)).toBe(expected);
+  });
+});
+
+/**
+ * Owner, 2026-11-12: the store owes 5.500 (a round opens). An order of 4.500
+ * pays the store nothing; the next one, of 10.000, pays 9.000, because the
+ * last 1.000 of the round goes to the settlement. Driven through both the lock
+ * at accept and the decision at pickup, so the two cannot disagree.
+ */
+describe('decideStorePayLock', () => {
+  const lock = (over: Partial<Parameters<typeof decideStorePayLock>[0]> = {}) =>
+    decideStorePayLock({
+      subtotal: 10,
+      commissionDue: 5.5,
+      commissionCollecting: 0,
+      reserved: 0,
+      controlledBy: 'TFTW',
+      ...over,
+    });
+
+  it.each([
+    ['owner #1: a 4.500 order inside a 5.500 round pays nothing', 4.5, 0, 0, 4.5],
+    ['owner #2: 1.000 left, a 10.000 order pays 9.000', 10, 4.5, 9, 1],
+    ['the round all held by other drivers: the whole subtotal', 10, 5.5, 10, 0],
+    ['more held than the round (a refund shrank it): the whole subtotal', 10, 7, 10, 0],
+    ['an order the size of what is left takes all of it', 1, 4.5, 0, 1],
+  ])('%s', (_label, subtotal, reserved, payStore, settlement) => {
+    expect(lock({ subtotal, reserved })).toEqual({ payStore, settlement });
+  });
+
+  it('reads an open round, not the whole balance', () => {
+    expect(lock({ commissionDue: 8, commissionCollecting: 2 })).toEqual({
+      payStore: 8,
+      settlement: 2,
+    });
+  });
+
+  it('below the threshold with no round open: the whole subtotal', () => {
+    expect(lock({ commissionDue: 4.999 })).toEqual({ payStore: 10, settlement: 0 });
+  });
+
+  it('a merchant-controlled order never settles', () => {
+    expect(lock({ controlledBy: 'MERCHANT' })).toEqual({ payStore: 10, settlement: 0 });
+  });
+
+  it('quotes to the millime and never below zero', () => {
+    expect(lock({ subtotal: 10.12345, reserved: -3 })).toEqual({
+      payStore: 4.623,
+      settlement: 5.5,
+    });
+    expect(lock({ subtotal: Number.NaN })).toEqual({ payStore: 0, settlement: 0 });
+  });
+
+  it('pickup settles exactly the lock, so the store is paid what the driver was shown', () => {
+    // Two drivers on one store: A locks first, B is quoted what A left.
+    const a = lock({ subtotal: 4.5 });
+    const b = lock({ subtotal: 10, reserved: a.settlement });
+
+    // Either pickup order gives each driver his figure and ends the round.
+    for (const [first, second, firstSub, secondSub] of [
+      [a, b, 4.5, 10],
+      [b, a, 10, 4.5],
+    ] as const) {
+      const one = decideCommission({
+        subtotal: firstSub,
+        commissionDue: 5.5,
+        commissionCollecting: 0,
+        controlledBy: 'TFTW',
+        lockedSettlement: first.settlement,
+      });
+      const two = decideCommission({
+        subtotal: secondSub,
+        commissionDue: one.dueAfter,
+        commissionCollecting: one.collectingAfter,
+        controlledBy: 'TFTW',
+        lockedSettlement: second.settlement,
+      });
+      expect([one.merchantAmount, two.merchantAmount]).toEqual([first.payStore, second.payStore]);
+      expect(two.collectingAfter).toBe(0);
+    }
+  });
+});
+
+describe('decideCommission with a lock', () => {
+  const decideLocked = (
+    lockedSettlement: number,
+    over: Partial<Parameters<typeof decideCommission>[0]> = {},
+  ) =>
+    decideCommission({
+      subtotal: 10,
+      commissionDue: 5.5,
+      commissionCollecting: 5.5,
+      controlledBy: 'TFTW',
+      lockedSettlement,
+      ...over,
+    });
+
+  it('a lock of 0 pays the store everything even with a round open', () => {
+    const d = decideLocked(0);
+    expect(d).toMatchObject({ kind: 'NORMAL', settled: 0, merchantAmount: 10 });
+    expect(d.collectingAfter).toBe(5.5);
+  });
+
+  it('a lock larger than the round left (a refund shrank it) still settles the lock', () => {
+    const d = decideLocked(4, { commissionDue: 1.5, commissionCollecting: 1.5 });
+    expect(d).toMatchObject({ kind: 'SETTLEMENT', settled: 4, merchantAmount: 6 });
+    // The round ends at 0, never below; the balance goes to a credit.
+    expect(d.collectingAfter).toBe(0);
+    expect(d.dueAfter).toBe(round3(1.5 - 4 + 10 * PLATFORM_FOOD_SHARE));
+  });
+
+  it('settles a lock even when no round is open any more', () => {
+    const d = decideLocked(2, { commissionDue: 0, commissionCollecting: 0 });
+    expect(d).toMatchObject({ kind: 'SETTLEMENT', settled: 2, merchantAmount: 8 });
+    expect(d.collectingAfter).toBe(0);
+  });
+
+  it('never settles more than the subtotal', () => {
+    expect(decideLocked(12)).toMatchObject({ settled: 10, merchantAmount: 0 });
+  });
+
+  it('a merchant-controlled order ignores a lock', () => {
+    expect(decideLocked(3, { controlledBy: 'MERCHANT' })).toMatchObject({
+      kind: 'NORMAL',
+      settled: 0,
+    });
+  });
+
+  it.each([-1, Number.NaN])('a lock of %p reads as 0', value => {
+    expect(decideLocked(value)).toMatchObject({ kind: 'NORMAL', settled: 0 });
   });
 });
 

@@ -45,6 +45,22 @@ describe('a driver moving an order clears its cached figures - real MongoDB', ()
     );
   };
   const driverCash = {
+    // The claim as DriverCashService makes it, with a lock so the answer reads
+    // no store (its own spec, driver-pay-lock, proves the lock).
+    onAccept: jest.fn(async (orderId: string, driverId: string) => {
+      const claimed = await orderModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(orderId), driverId: null, status: OrderStatus.CONFIRMED },
+        {
+          $set: {
+            driverId: new Types.ObjectId(driverId),
+            status: OrderStatus.DRIVER_ASSIGNED,
+            storePayLock: { payStore: 10, settlement: 0, lockedAt: new Date() },
+          },
+        },
+        { new: true },
+      );
+      return claimed;
+    }),
     onMerchantPickup: jest.fn(async (orderId: string) => {
       await setStatus(orderId, OrderStatus.OUT_FOR_DELIVERY);
     }),

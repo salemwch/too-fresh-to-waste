@@ -39,10 +39,10 @@ import type {
 } from '@/navigation/types';
 
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
-import { PayStoreEstimate } from '../components/PayStoreEstimate';
+import { StorePayment } from '../components/StorePayment';
 import { useAvailableOrders, useAcceptOrder } from '../hooks/useDriverOrders';
 import { getDriverErrorMessage, type DriverAvailableOrder } from '../services/driver.service';
-import { getDriverStoreName, getPayStoreEstimate } from '../utils/storeInfo';
+import { getDriverStoreName, getStorePay } from '../utils/storeInfo';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 
@@ -274,7 +274,7 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
   const pickupCity = order.establishmentAddress?.city ?? t('driver.unknownLocation');
   const pickupStreet = order.establishmentAddress?.street;
   const storeName = getDriverStoreName(order);
-  const payStoreEstimate = getPayStoreEstimate(order);
+  const storePay = getStorePay(order);
   const deliveryLatLng = extractLatLng(order.deliveryAddress?.coordinates);
   const earnings =
     order.driverEarnings != null
@@ -324,7 +324,7 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
           {pickupStreet ? <InfoRow label={t('driver.street')} value={pickupStreet} /> : null}
           <InfoRow label={t('driver.date')} value={collectionDate} />
           <InfoRow label={t('driver.collectionWindow')} value={`${startTime} → ${endTime}`} />
-          {payStoreEstimate !== null ? <PayStoreEstimate amount={payStoreEstimate} /> : null}
+          {storePay !== null ? <StorePayment pay={storePay} /> : null}
         </SectionCard>
 
         {/* ── Delivery location map ── */}

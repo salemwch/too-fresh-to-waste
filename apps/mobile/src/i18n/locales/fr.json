@@ -1954,7 +1954,11 @@
     "reportOrderNotYours": "Cette commande n'est plus la vôtre. Aucun signalement n'a été envoyé.",
     "reportSentTitle": "Signalement envoyé",
     "reportSentBody": "L'équipe va l'examiner. Poursuivez la livraison.",
-    "payStoreEstimate": "Vous paierez environ {{amount}} {{currency}} au commerce, montant définitif à la récupération"
+    "storePayTitle": "Payez le commerce",
+    "storePayAmount": "{{amount}} {{currency}}",
+    "storePayNothing": "Rien à payer",
+    "storePayPartSettles": "{{amount}} {{currency}} de cette commande vont au règlement du commerce.",
+    "storePayAllSettles": "Toute cette commande va au règlement du commerce. Prenez-la et partez."
   },
   "leaderboard": {
     "a11yCloseDiscount": "Fermer la fenêtre de réduction",

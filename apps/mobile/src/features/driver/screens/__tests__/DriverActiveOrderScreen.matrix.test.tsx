@@ -94,9 +94,13 @@ describe('DriverActiveOrderScreen', () => {
     matrixSnapshotAsync('driver-assigned', screen, FULL_CASES);
   });
 
-  describe('assigned, the store and its pay estimate', () => {
-    beforeAll(() => setState({ order: makeAssignedOrder({ payMerchantEstimate: 9.72 }) }));
-    matrixSnapshotAsync('driver-assigned-estimate', screen, FULL_CASES);
+  describe('assigned, the store and what to pay it, locked', () => {
+    beforeAll(() =>
+      setState({
+        order: makeAssignedOrder({ storePay: { payStore: 9, settlement: 1, locked: true } }),
+      }),
+    );
+    matrixSnapshotAsync('driver-assigned-store-pay', screen, FULL_CASES);
   });
 
   describe('collected, en route to the customer', () => {

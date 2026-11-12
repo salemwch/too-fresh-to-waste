@@ -23,6 +23,7 @@ import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
 import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { DriverProfile, DriverProfileDocument } from './schemas/driver-profile.schema';
+import type { StorePayLock } from '../orders/utils/commission-model.util';
 import {
   CommissionService,
   type EstimateOrderInput,
@@ -63,12 +64,27 @@ export interface DriverEarningsSummary {
 }
 
 /**
- * An order as the driver's pool and active order answer it: the stored order
- * plus, before pickup, roughly what he will pay the store
- * (`CommissionService.estimateMerchantPay`). After pickup the figure is the
- * frozen `driverInstruction.payMerchant`, so no estimate is sent.
+ * What the driver pays the store at pickup, and the part of the order that
+ * goes to the store's settlement instead. `locked`: fixed for him since he
+ * accepted (`order.storePayLock`); otherwise what accepting now would lock
+ * (`CommissionService.quoteStorePay`).
  */
-export type DriverOrderView = Record<string, unknown> & { payMerchantEstimate: number };
+export interface StorePayView {
+  payStore: number;
+  settlement: number;
+  locked: boolean;
+}
+
+/**
+ * An order as the driver's pool, accept and active order answer it before
+ * pickup: the stored order plus `storePay`, and `payMerchantEstimate` (the
+ * same `payStore`) for apps from before the lock. After pickup the figure is
+ * the frozen `driverInstruction.payMerchant`, so neither is sent.
+ */
+export type DriverOrderView = Record<string, unknown> & {
+  payMerchantEstimate: number;
+  storePay: StorePayView;
+};
 
 export interface PaginatedOrders {
   orders: OrderDocument[];
@@ -244,24 +260,26 @@ export class DriversService {
       return [];
     }
 
-    return this.withPayEstimates(orders, now);
+    return this.withStorePay(orders, now);
   }
 
   /**
-   * Each order as JSON plus `payMerchantEstimate`, from one batched read of
-   * the stores (`estimateMerchantPay`). A Mongoose document would drop a field
-   * its schema does not declare, hence the plain object.
+   * Each order as JSON plus what the driver pays its store (`storePay`). An
+   * order he holds answers its lock; the others are quoted from one batched
+   * read of their stores (`quoteStorePay`). A Mongoose document would drop a
+   * field its schema does not declare, hence the plain object.
    *
-   * The estimate is a hint, never a gate: an order whose store no longer
-   * exists (populated as null) is quoted its subtotal without a read, and a
-   * failed read quotes every order its subtotal and is logged, so the pool and
-   * the active order still answer.
+   * A quote is never a gate: an order whose store no longer exists (populated
+   * as null) is quoted its subtotal without a read, and a failed read quotes
+   * every order its subtotal and is logged, so the pool and the active order
+   * still answer. Accepting locks the real figure either way.
    */
-  private async withPayEstimates(
+  private async withStorePay(
     orders: OrderDocument[],
     now: Date = new Date(),
   ): Promise<DriverOrderView[]> {
-    const inputs: EstimateOrderInput[] = orders.map(order => {
+    const toQuote = orders.filter(order => !DriversService.heldLock(order));
+    const inputs: EstimateOrderInput[] = toQuote.map(order => {
       // Populated: the store's `{ _id, name }`, or null once it was deleted.
       const storeId = idOf(order.establishmentId);
       return {
@@ -272,22 +290,43 @@ export class DriversService {
       };
     });
 
-    let estimates: Map<string, number>;
-    try {
-      estimates = await this.commissionService.estimateMerchantPay(inputs, now);
-    } catch (error) {
-      this.logger.error(
-        `Pay estimate failed for ${inputs.length} order(s); quoting the subtotal: ${
-          (error as Error).message
-        }`,
-      );
-      estimates = this.commissionService.subtotalEstimates(inputs);
+    let quotes = new Map<string, StorePayLock>();
+    if (inputs.length > 0) {
+      try {
+        quotes = await this.commissionService.quoteStorePay(inputs, now);
+      } catch (error) {
+        this.logger.error(
+          `Store pay quote failed for ${inputs.length} order(s); quoting the subtotal: ${
+            (error as Error).message
+          }`,
+        );
+        quotes = this.commissionService.subtotalQuotes(inputs);
+      }
     }
-    return orders.map(order => ({
-      ...(order.toJSON() as Record<string, unknown>),
-      // Every order passed has an entry (both calls' contract).
-      payMerchantEstimate: estimates.get(order._id.toString()) ?? order.pricing.subtotal,
-    }));
+    return orders.map(order => {
+      const lock = DriversService.heldLock(order);
+      // Every order quoted has an entry (both calls' contract).
+      const figure = lock ??
+        quotes.get(order._id.toString()) ?? { payStore: order.pricing.subtotal, settlement: 0 };
+      const storePay: StorePayView = {
+        payStore: figure.payStore,
+        settlement: figure.settlement,
+        locked: lock !== undefined,
+      };
+      return {
+        ...(order.toJSON() as Record<string, unknown>),
+        payMerchantEstimate: storePay.payStore,
+        storePay,
+      };
+    });
+  }
+
+  /**
+   * The lock of an order a driver holds now. Only DRIVER_ASSIGNED counts: a
+   * lock left on an order that moved on is history, never a figure to show.
+   */
+  private static heldLock(order: OrderDocument): OrderDocument['storePayLock'] {
+    return order.status === OrderStatus.DRIVER_ASSIGNED ? order.storePayLock : undefined;
   }
 
   /**
@@ -310,7 +349,7 @@ export class DriversService {
       // None, or picked up: `driverInstruction.payMerchant` is the figure now.
       return order;
     }
-    const [view] = await this.withPayEstimates([order]);
+    const [view] = await this.withStorePay([order]);
     return view ?? null;
   }
 
@@ -319,14 +358,14 @@ export class DriversService {
   // ===========================================================================
 
   /**
-   * CONFIRMED → DRIVER_ASSIGNED.
+   * CONFIRMED → DRIVER_ASSIGNED, with what the driver pays the store at pickup
+   * locked for him (`DriverCashService.onAccept`), returned as `storePay`.
    *
    * The driver has committed to the order but has not collected the food yet;
-   * OUT_FOR_DELIVERY is only reached via markPickedUp(). The findOneAndUpdate
-   * filter carries `driverId: null`, so two drivers racing for the same order
-   * cannot both win — the loser gets the ConflictException.
+   * OUT_FOR_DELIVERY is only reached via markPickedUp(). Two drivers racing for
+   * the same order cannot both win — the loser gets the ConflictException.
    */
-  async acceptOrder(orderId: string, driverId: string): Promise<OrderDocument> {
+  async acceptOrder(orderId: string, driverId: string): Promise<DriverOrderView> {
     const profile = await this.getProfile(driverId);
     if (!profile.isOnline) {
       throw new ForbiddenException(appError('DRIVER_OFFLINE'));
@@ -336,34 +375,18 @@ export class DriversService {
       throw new ConflictException(appError('DRIVER_BUSY'));
     }
 
-    const order = await this.orderModel
-      .findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(orderId),
-          driverId: null,
-          status: OrderStatus.CONFIRMED,
-          deliveryMode: 'delivery',
-        },
-        {
-          $set: {
-            driverId: new Types.ObjectId(driverId),
-            status: OrderStatus.DRIVER_ASSIGNED,
-            driverAssignedAt: new Date(),
-          },
-        },
-        { new: true },
-      )
-      .populate(DriversService.CUSTOMER_POPULATE);
-
-    if (!order) {
+    const claimed = await this.driverCash.onAccept(orderId, driverId);
+    if (!claimed) {
       throw new ConflictException(appError('DRIVER_ORDER_TAKEN'));
     }
+    const order = await claimed.populate(DriversService.CUSTOMER_POPULATE);
 
     await this.scheduleDeliveryTimeout(order._id.toString(), driverId);
     await this.clearOrderStats(order);
     void this.driverNotifications.notifyCustomerDriverAssigned(order);
 
-    return order;
+    const [view] = await this.withStorePay([order]);
+    return view as DriverOrderView;
   }
 
   /**
@@ -663,7 +686,8 @@ export class DriversService {
             status: OrderStatus.CONFIRMED,
             driverId: null,
           },
-          $unset: { driverAssignedAt: '', driverPickedUpAt: '' },
+          // The lock was this driver's: the next one is quoted afresh.
+          $unset: { driverAssignedAt: '', driverPickedUpAt: '', storePayLock: '' },
           $inc: { driverCancellationCount: 1 },
           $push: {
             driverUnassignments: {

@@ -12,7 +12,8 @@ const HIDDEN_PICKUP_FIELDS = ['pickupCode', 'qrCode'] as const;
  * after, its collection round) and what this order settled of it
  * (`pricing.commissionSettled`). A store's balance is its own business (owner,
  * 2026-11-11): the driver keeps only what he acts on, `driverInstruction` and,
- * before pickup, `payMerchantEstimate`.
+ * before pickup, `storePay` (what he pays the store, and this order's part
+ * that goes to the store's settlement; never the balance).
  */
 const HIDDEN_ORDER_FIELDS = ['commission'] as const;
 const HIDDEN_PRICING_FIELDS = ['commissionSettled'] as const;

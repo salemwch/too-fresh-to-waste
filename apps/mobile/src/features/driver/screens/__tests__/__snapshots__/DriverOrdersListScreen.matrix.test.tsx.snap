@@ -5952,7 +5952,7 @@ exports[`DriverOrdersListScreen online, orders available populated standard-ligh
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate large-light-en 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay large-light-en 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#F5F5F5",
@@ -6055,6 +6055,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -6153,6 +6164,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "flexDirection": "row",
@@ -6222,16 +6244,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#616161",
+  "store-payment-reason#2": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -6241,7 +6291,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate small-dark-en 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay small-dark-en 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#2C2C2C",
@@ -6344,6 +6394,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -6442,6 +6503,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "flexDirection": "row",
@@ -6511,16 +6583,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#BDBDBD",
+  "store-payment": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#C2DDE0",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#BDBDBD",
+  "store-payment-reason#2": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -6530,7 +6630,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate small-light-en 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay small-light-en 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#F5F5F5",
@@ -6633,6 +6733,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -6731,6 +6842,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "flexDirection": "row",
@@ -6800,16 +6922,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#616161",
+  "store-payment-reason#2": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -6819,7 +6969,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate standard-dark-ar 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay standard-dark-ar 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#2C2C2C",
@@ -6922,6 +7072,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -7020,6 +7181,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "flexDirection": "row",
@@ -7089,16 +7261,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#BDBDBD",
+  "store-payment": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#C2DDE0",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#BDBDBD",
+  "store-payment-reason#2": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -7108,7 +7308,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate standard-dark-en 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay standard-dark-en 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#2C2C2C",
@@ -7211,6 +7411,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -7309,6 +7520,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "flexDirection": "row",
@@ -7378,16 +7600,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#BDBDBD",
+  "store-payment": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#C2DDE0",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#BDBDBD",
+  "store-payment-reason#2": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -7397,7 +7647,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate standard-light-ar 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay standard-light-ar 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#F5F5F5",
@@ -7500,6 +7750,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -7598,6 +7859,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "flexDirection": "row",
@@ -7667,16 +7939,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#616161",
+  "store-payment-reason#2": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -7686,7 +7986,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate standard-light-en 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay standard-light-en 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#F5F5F5",
@@ -7789,6 +8089,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -7887,6 +8198,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "flexDirection": "row",
@@ -7956,16 +8278,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#616161",
+  "store-payment-reason#2": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -7975,7 +8325,7 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
 }
 `;
 
-exports[`DriverOrdersListScreen online, orders with the store and its pay estimate populated-estimate standard-light-fr 1`] = `
+exports[`DriverOrdersListScreen online, orders with the store and what to pay it populated-store-pay standard-light-fr 1`] = `
 {
   "View[0]": {
     "backgroundColor": "#F5F5F5",
@@ -8078,6 +8428,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[0]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -8176,6 +8537,17 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
   "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]": {
     "marginTop": 4,
   },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/RCTScrollView[2]/View[1]/View[1]/View[0]/View[6]/View[0]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "flexDirection": "row",
@@ -8245,16 +8617,44 @@ exports[`DriverOrdersListScreen online, orders with the store and its pay estima
     "height": 8,
     "width": 8,
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment#2": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-figure#2": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
     "lineHeight": 18,
     "textAlign": "left",
   },
-  "pay-store-estimate#2": {
-    "color": "#616161",
+  "store-payment-reason#2": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,

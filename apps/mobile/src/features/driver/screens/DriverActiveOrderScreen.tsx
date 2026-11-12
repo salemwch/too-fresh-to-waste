@@ -32,9 +32,9 @@
  *     from the float.
  *   - In both stages: "Report a problem" → DriverReportSheet. The order keeps
  *     its status; the team sees the report and where the driver was.
- *   - Before pickup the store's name, and "You'll pay the store about x TND"
- *     from the backend's estimate (`payMerchantEstimate`). After pickup the
- *     money card shows the frozen figures instead.
+ *   - Before pickup the store's name, and what the driver pays the store,
+ *     locked for him since he accepted (`storePay`, StorePayment). After
+ *     pickup the money card shows the frozen figures instead.
  *
  * Money model: .claude/work/commission-settlement-model.md ("Driver cash").
  */
@@ -79,7 +79,7 @@ import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
 import { DeliveryCodeField } from '../components/DeliveryCodeField';
 import { DeliveryMoneyCard } from '../components/DeliveryMoneyCard';
 import { DriverReportSheet } from '../components/DriverReportSheet';
-import { PayStoreEstimate } from '../components/PayStoreEstimate';
+import { StorePayment } from '../components/StorePayment';
 import { ReportProblemSheet } from '../components/ReportProblemSheet';
 import {
   useActiveOrder,
@@ -90,7 +90,7 @@ import {
 } from '../hooks/useDriverOrders';
 import { deliveryErrorKey, isWrongDeliveryCode } from '../utils/deliveryCodeErrors';
 import type { DeliveryFailureReason, DeliveryRecovery } from '../utils/deliveryCash';
-import { getDriverStoreName, getPayStoreEstimate } from '../utils/storeInfo';
+import { getDriverStoreName, getStorePay } from '../utils/storeInfo';
 
 // ---------------------------------------------------------------------------
 // Design tokens
@@ -482,7 +482,7 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
   const pickupStreet = order?.establishmentAddress?.street;
   // Before pickup only: after it the money card holds the final figures.
   const storeName = hasCollected ? null : getDriverStoreName(order);
-  const payStoreEstimate = hasCollected ? null : getPayStoreEstimate(order);
+  const storePay = hasCollected ? null : getStorePay(order);
   const canReport = canReportIn(order.status);
   const earnings =
     order?.driverEarnings != null
@@ -626,7 +626,7 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
                   <InfoRow label={t('driver.window')} value={`${startTime} → ${endTime}`} />
                 </>
               ) : null}
-              {payStoreEstimate !== null ? <PayStoreEstimate amount={payStoreEstimate} /> : null}
+              {storePay !== null ? <StorePayment pay={storePay} /> : null}
             </SectionCard>
           ) : null}
 
