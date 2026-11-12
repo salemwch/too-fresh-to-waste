@@ -2098,7 +2098,11 @@
     "reportOrderNotYours": "لم يعد هذا الطلب مسندًا إليك. لم يُرسَل أي بلاغ.",
     "reportSentTitle": "تم إرسال البلاغ",
     "reportSentBody": "سيراجعه الفريق. واصل التوصيل.",
-    "payStoreEstimate": "ستدفع للمتجر حوالي {{amount}} {{currency}}، والمبلغ النهائي عند الاستلام"
+    "storePayTitle": "ادفع للمتجر",
+    "storePayAmount": "{{amount}} {{currency}}",
+    "storePayNothing": "لا شيء للدفع",
+    "storePayPartSettles": "{{amount}} {{currency}} من هذا الطلب تذهب إلى تسوية المتجر.",
+    "storePayAllSettles": "هذا الطلب كله يذهب إلى تسوية المتجر. خذه وانطلق."
   },
   "leaderboard": {
     "a11yCloseDiscount": "إغلاق نافذة الخصم",

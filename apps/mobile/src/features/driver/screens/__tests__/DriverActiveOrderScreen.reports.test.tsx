@@ -86,8 +86,7 @@ const renderScreen = () =>
   );
 
 const d = en.driver;
-const estimateLine = (amount: string) =>
-  d.payStoreEstimate.replace('{{amount}}', amount).replace('{{currency}}', en.common.currency);
+const LOCKED = { payStore: 9, settlement: 1, locked: true };
 const reportAction = () => screen.queryByTestId('driver-report-action');
 const failAction = () => screen.queryByTestId('driver-fail-action');
 
@@ -183,23 +182,30 @@ describe('the two sheets', () => {
 });
 
 describe('the store before pickup', () => {
-  it('names the store and shows the estimate', () => {
-    mockState.order = makeAssignedOrder({ payMerchantEstimate: 9.72 });
+  it('names the store and shows the locked figure', () => {
+    mockState.order = makeAssignedOrder({ storePay: LOCKED });
     renderScreen();
 
     expect(screen.getByText('Boulangerie du Lac')).toBeTruthy();
-    expect(screen.getByText(estimateLine('9.720'))).toBeTruthy();
+    expect(screen.getByText(`9.000 ${en.common.currency}`)).toBeTruthy();
+    expect(
+      screen.getByText(
+        d.storePayPartSettles
+          .replace('{{amount}}', '1.000')
+          .replace('{{currency}}', en.common.currency),
+      ),
+    ).toBeTruthy();
   });
 
   it.each([
     ['absent', {}],
-    ['NaN', { payMerchantEstimate: Number.NaN }],
-  ])('estimate %s: the name, no line', (_label, overrides) => {
+    ['NaN', { storePay: { payStore: Number.NaN, settlement: 1, locked: true } }],
+  ])('store pay %s: the name, no block', (_label, overrides) => {
     mockState.order = makeAssignedOrder(overrides);
     renderScreen();
 
     expect(screen.getByText('Boulangerie du Lac')).toBeTruthy();
-    expect(screen.queryByTestId('pay-store-estimate')).toBeNull();
+    expect(screen.queryByTestId('store-payment')).toBeNull();
   });
 
   it('a blank store name: no name row, the pickup card still shows the city', () => {
@@ -213,7 +219,7 @@ describe('the store before pickup', () => {
 
   it('after pickup neither shows: the money card has the final figures', () => {
     mockState.order = makeOutForDeliveryOrder({
-      payMerchantEstimate: 9.72,
+      storePay: LOCKED,
       paymentControl: { controlledBy: 'TFTW', collector: 'DRIVER' },
       driverInstruction: {
         payMerchant: 5,
@@ -224,7 +230,7 @@ describe('the store before pickup', () => {
     });
     renderScreen();
 
-    expect(screen.queryByTestId('pay-store-estimate')).toBeNull();
+    expect(screen.queryByTestId('store-payment')).toBeNull();
     expect(screen.queryByText('Boulangerie du Lac')).toBeNull();
     expect(screen.getByText(d.payMerchant)).toBeTruthy();
   });

@@ -50,6 +50,7 @@ describe('DriversService', () => {
    * off to it, and keeps the notifications and timeouts that are its own job.
    */
   let mockDriverCash: {
+    onAccept: jest.Mock;
     onMerchantPickup: jest.Mock;
     onDelivered: jest.Mock;
     onFailed: jest.Mock;
@@ -93,6 +94,7 @@ describe('DriversService', () => {
     };
 
     mockDriverCash = {
+      onAccept: jest.fn().mockResolvedValue(null),
       onMerchantPickup: jest.fn().mockResolvedValue({ order: {}, instruction: {} }),
       onDelivered: jest.fn().mockResolvedValue(true),
       onFailed: jest.fn().mockResolvedValue({}),
@@ -132,7 +134,7 @@ describe('DriversService', () => {
         // Proven against MongoDB in __tests__/driver-pay-estimate and driver-reports.
         {
           provide: CommissionService,
-          useValue: { estimateMerchantPay: jest.fn().mockResolvedValue(new Map()) },
+          useValue: { quoteStorePay: jest.fn().mockResolvedValue(new Map()) },
         },
         { provide: DriverReportsService, useValue: { recordFailure: jest.fn() } },
         { provide: DriverTrailService, useValue: { recordHeartbeat: jest.fn() } },
@@ -195,20 +197,28 @@ describe('DriversService', () => {
   });
 
   describe('acceptOrder', () => {
-    it('assigns the driver and schedules the timeout rescue job', async () => {
-      const mockOrder = { _id: ORDER_ID, status: OrderStatus.DRIVER_ASSIGNED };
-      resolveUpdateWith(mockOrder);
+    // The claim and the lock run in one transaction in DriverCashService.onAccept,
+    // proven against MongoDB in __tests__/driver-pay-lock.
+    it('answers the locked figure and schedules the timeout rescue job', async () => {
+      const storePayLock = { payStore: 9, settlement: 1, lockedAt: new Date() };
+      const mockOrder = {
+        _id: ORDER_ID,
+        status: OrderStatus.DRIVER_ASSIGNED,
+        pricing: { subtotal: 10 },
+        storePayLock,
+        toJSON: () => ({ _id: ORDER_ID, status: OrderStatus.DRIVER_ASSIGNED }),
+      };
+      mockDriverCash.onAccept.mockResolvedValue({
+        populate: jest.fn().mockResolvedValue(mockOrder),
+      });
 
       const result = await service.acceptOrder(ORDER_ID, DRIVER_ID);
 
-      expect(result).toEqual(mockOrder);
-      expect(mockOrderModel.findOneAndUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ driverId: null, status: OrderStatus.CONFIRMED }),
-        expect.objectContaining({
-          $set: expect.objectContaining({ status: OrderStatus.DRIVER_ASSIGNED }),
-        }),
-        expect.anything(),
-      );
+      expect(mockDriverCash.onAccept).toHaveBeenCalledWith(ORDER_ID, DRIVER_ID);
+      expect(result).toMatchObject({
+        payMerchantEstimate: 9,
+        storePay: { payStore: 9, settlement: 1, locked: true },
+      });
       expect(mockQueue.add).toHaveBeenCalled();
       expect(mockNotifications.notifyCustomerDriverAssigned).toHaveBeenCalledWith(mockOrder);
     });
@@ -217,20 +227,21 @@ describe('DriversService', () => {
       setOnline(false);
 
       await expect(service.acceptOrder(ORDER_ID, DRIVER_ID)).rejects.toThrow(ForbiddenException);
-      expect(mockOrderModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(mockDriverCash.onAccept).not.toHaveBeenCalled();
     });
 
     it('rejects a driver who already carries an order', async () => {
       setActiveOrderCount(1);
 
       await expect(service.acceptOrder(ORDER_ID, DRIVER_ID)).rejects.toThrow(ConflictException);
-      expect(mockOrderModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(mockDriverCash.onAccept).not.toHaveBeenCalled();
     });
 
     it('throws ConflictException when another driver won the race', async () => {
-      resolveUpdateWith(null);
+      mockDriverCash.onAccept.mockResolvedValue(null);
 
       await expect(service.acceptOrder(ORDER_ID, DRIVER_ID)).rejects.toThrow(ConflictException);
+      expect(mockQueue.add).not.toHaveBeenCalled();
     });
   });
 

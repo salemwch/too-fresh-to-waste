@@ -38,10 +38,10 @@ import {
   useSetOnlineStatus,
 } from '../hooks/useDriverOrders';
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
-import { PayStoreEstimate, payStoreEstimateText } from '../components/PayStoreEstimate';
+import { StorePayment, storePaymentText } from '../components/StorePayment';
 import { useLocationHeartbeat } from '../hooks/useLocationHeartbeat';
 import type { DriverAvailableOrder } from '../services/driver.service';
-import { getDriverStoreName, getPayStoreEstimate } from '../utils/storeInfo';
+import { getDriverStoreName, getStorePay } from '../utils/storeInfo';
 
 import { useTheme } from '@/design-system/providers';
 
@@ -124,11 +124,11 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
   const city = item.establishmentAddress?.city ?? t('driver.unknownLocation');
   const street = item.establishmentAddress?.street;
   const storeName = getDriverStoreName(item);
-  const payStoreEstimate = getPayStoreEstimate(item);
+  const storePay = getStorePay(item);
   const start = formatTime(item.collectionStartTime);
   const end = formatTime(item.collectionEndTime);
   const earnings = item.driverEarnings != null ? item.driverEarnings.toFixed(3) : null;
-  // The card speaks as one button: the store and the estimate join its label.
+  // The card speaks as one button: the store and the store payment join its label.
   const cardLabel = t('driver.a11yOrderCard', {
     city,
     start,
@@ -141,11 +141,7 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
           })
         : '',
   });
-  const a11yLabel = [
-    storeName,
-    cardLabel,
-    payStoreEstimate !== null ? payStoreEstimateText(t, payStoreEstimate) : null,
-  ]
+  const a11yLabel = [storeName, cardLabel, storePay !== null ? storePaymentText(t, storePay) : null]
     .filter(Boolean)
     .join('. ');
 
@@ -197,9 +193,9 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
           </Text>
         </View>
       ) : null}
-      {payStoreEstimate !== null ? (
-        <View style={styles.estimateRow}>
-          <PayStoreEstimate amount={payStoreEstimate} />
+      {storePay !== null ? (
+        <View style={styles.storePayRow}>
+          <StorePayment pay={storePay} />
         </View>
       ) : null}
     </TouchableOpacity>
@@ -1046,7 +1042,7 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     orderNumberText: { color: c.onSurfaceVariant, marginStart: sp.xs },
     storeText: { color: c.onSurface, marginBottom: sp.xxs },
     streetText: { color: c.onSurfaceVariant, marginBottom: sp.xs },
-    estimateRow: { marginTop: sp.xs },
+    storePayRow: { marginTop: sp.xs },
     divider: { height: 1, backgroundColor: c.outlineVariant, marginVertical: sp.sm },
     windowLabel: { color: c.onSurfaceVariant },
     windowTime: { color: c.onSurface },

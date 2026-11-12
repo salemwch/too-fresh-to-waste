@@ -110,39 +110,43 @@ describe('DriverOrderDetailScreen', () => {
     matrixSnapshotAsync('available-no-map', screen, FULL_CASES);
   });
 
-  describe('order available, with the pay estimate', () => {
-    beforeAll(() => setState({ orders: [makeDriverOrder({ payMerchantEstimate: 9.72 })] }));
-    matrixSnapshotAsync('available-estimate', screen, FULL_CASES);
+  describe('order available, with what to pay the store', () => {
+    beforeAll(() =>
+      setState({
+        orders: [makeDriverOrder({ storePay: { payStore: 9, settlement: 1, locked: false } })],
+      }),
+    );
+    matrixSnapshotAsync('available-store-pay', screen, FULL_CASES);
   });
 });
 
 /* What the pickup card says, which the style baselines above cannot see. */
-describe('the pickup card: store and pay estimate', () => {
+describe('the pickup card: store and what to pay it', () => {
   const EN = { device: 'standard', theme: 'light', locale: 'en' } as const;
-  const estimateLine = (amount: string) =>
-    en.driver.payStoreEstimate
-      .replace('{{amount}}', amount)
-      .replace('{{currency}}', en.common.currency);
 
-  it('shows the store by name, and the estimate', async () => {
-    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 12.5 })] });
+  it('shows the store by name, and what to pay it', async () => {
+    setState({
+      orders: [makeDriverOrder({ storePay: { payStore: 12.5, settlement: 0, locked: false } })],
+    });
 
     const { result } = await renderCaseAsync(screen(), EN);
 
     expect(result.getByText(en.driver.establishment)).toBeTruthy();
     expect(result.getByText('Boulangerie du Lac')).toBeTruthy();
-    expect(result.getByText(estimateLine('12.500'))).toBeTruthy();
+    expect(result.getByText(`12.500 ${en.common.currency}`)).toBeTruthy();
+    // Never an estimate any more: no "about", no "final at pickup".
+    expect(result.queryByText(/about|final at pickup/iu)).toBeNull();
   });
 
   it.each([
     ['absent', {}],
-    ['NaN', { payMerchantEstimate: Number.NaN }],
-  ])('estimate %s: no line', async (_label, overrides) => {
+    ['NaN', { storePay: { payStore: Number.NaN, settlement: 0, locked: false } }],
+  ])('store pay %s: no block', async (_label, overrides) => {
     setState({ orders: [makeDriverOrder(overrides)] });
 
     const { result } = await renderCaseAsync(screen(), EN);
 
-    expect(result.queryByTestId('pay-store-estimate')).toBeNull();
+    expect(result.queryByTestId('store-payment')).toBeNull();
   });
 
   it('a store sent as a bare id: no name row', async () => {
@@ -154,10 +158,12 @@ describe('the pickup card: store and pay estimate', () => {
     expect(result.queryByText(/undefined/u)).toBeNull();
   });
 
-  it('in Arabic, the estimate is the Arabic sentence', async () => {
+  it('in Arabic, the reason is the Arabic sentence', async () => {
     i18next.addResourceBundle('ar', 'translation', ar, true, true);
     await i18next.changeLanguage('ar');
-    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 9.72 })] });
+    setState({
+      orders: [makeDriverOrder({ storePay: { payStore: 9, settlement: 1, locked: false } })],
+    });
 
     const { result } = await renderCaseAsync(screen(), {
       device: 'standard',
@@ -165,12 +171,12 @@ describe('the pickup card: store and pay estimate', () => {
       locale: 'ar',
     });
 
-    const line = result.getByTestId('pay-store-estimate');
+    const line = result.getByTestId('store-payment-reason');
     const text: unknown = line.props['children'];
     await i18next.changeLanguage('en');
     expect(text).toBe(
-      ar.driver.payStoreEstimate
-        .replace('{{amount}}', '9.720')
+      ar.driver.storePayPartSettles
+        .replace('{{amount}}', '1.000')
         .replace('{{currency}}', ar.common.currency),
     );
   });

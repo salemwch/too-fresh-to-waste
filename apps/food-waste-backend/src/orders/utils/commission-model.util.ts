@@ -44,6 +44,15 @@ export interface CommissionInput {
    */
   commissionCollecting: number;
   controlledBy: ControlledBy;
+  /**
+   * What the driver was told at accept goes to the store's settlement
+   * (`order.storePayLock.settlement`, `decideStorePayLock`). When given, it is
+   * settled exactly (0: nothing, even with a round open), whatever the round
+   * holds now, so the driver pays the store what he was shown. Absent: an
+   * order accepted before locks existed, or not a delivery; decided from the
+   * round now.
+   */
+  lockedSettlement?: number;
 }
 
 export interface CommissionDecision {
@@ -73,6 +82,20 @@ export function clampCollecting(collecting: number, due: number): number {
   return round3(Math.min(Math.max(finiteOrZero(collecting), 0), Math.max(finiteOrZero(due), 0)));
 }
 
+/**
+ * The round the next TFTW-controlled order collects from: the open one, or,
+ * when none is open, the whole balance once it reaches the threshold (0: no
+ * round). `collecting` is read clamped.
+ */
+export function roundToCollect(due: number, collecting: number): number {
+  const dueNow = round3(finiteOrZero(due));
+  const open = clampCollecting(collecting, dueNow);
+  if (open > 0) {
+    return open;
+  }
+  return dueNow >= SETTLEMENT_THRESHOLD ? dueNow : 0;
+}
+
 export function decideCommission(input: CommissionInput): CommissionDecision {
   const subtotal = Math.max(0, round3(finiteOrZero(input.subtotal)));
   const dueBefore = round3(finiteOrZero(input.commissionDue));
@@ -86,12 +109,19 @@ export function decideCommission(input: CommissionInput): CommissionDecision {
    * with, so it is NORMAL - "SETTLEMENT with settled 0" would break the
    * invariant that a settlement always recovers something.
    */
-  const round =
-    collectingBefore > 0 ? collectingBefore : dueBefore >= SETTLEMENT_THRESHOLD ? dueBefore : 0;
-  const settles = controlledBy === 'TFTW' && round > 0 && subtotal > 0;
+  const round = roundToCollect(dueBefore, collectingBefore);
+  const locked =
+    input.lockedSettlement === undefined
+      ? undefined
+      : Math.max(0, round3(finiteOrZero(input.lockedSettlement)));
+  // A lock is what the driver was shown: exactly that settles, and a round
+  // that shrank meanwhile (a refund) ends at 0 rather than below it.
+  const toSettle = locked ?? round;
+  const settles = controlledBy === 'TFTW' && toSettle > 0 && subtotal > 0;
 
   if (settles) {
-    const settled = round3(Math.min(round, subtotal));
+    const settled = round3(Math.min(toSettle, subtotal));
+    const dueAfter = round3(dueBefore - settled + accrued);
     return {
       kind: 'SETTLEMENT',
       controlledBy,
@@ -99,9 +129,9 @@ export function decideCommission(input: CommissionInput): CommissionDecision {
       settled,
       merchantAmount: round3(subtotal - settled),
       dueBefore,
-      dueAfter: round3(dueBefore - settled + accrued),
+      dueAfter,
       collectingBefore,
-      collectingAfter: round3(round - settled),
+      collectingAfter: clampCollecting(round - settled, dueAfter),
     };
   }
 
@@ -117,6 +147,43 @@ export function decideCommission(input: CommissionInput): CommissionDecision {
     collectingBefore,
     collectingAfter: collectingBefore,
   };
+}
+
+export interface StorePayLockInput {
+  /** `order.pricing.subtotal` - food only. */
+  subtotal: number;
+  commissionDue: number;
+  commissionCollecting: number;
+  /**
+   * What the store's other orders held by drivers already took from the round
+   * (the sum of their `storePayLock.settlement`).
+   */
+  reserved: number;
+  controlledBy: ControlledBy;
+}
+
+export interface StorePayLock {
+  /** What the driver pays the store at pickup: `subtotal - settlement`. */
+  payStore: number;
+  /** The part of this order that goes to the store's settlement instead. */
+  settlement: number;
+}
+
+/**
+ * What a driver accepting this order pays the store, locked for him until he
+ * picks it up (`.claude/work/driver-pay-locked-at-accept.md`). The order takes
+ * `min(round left, subtotal)`, where the round left is the round
+ * `decideCommission` would collect from minus what the store's other held
+ * orders already locked; pickup then settles exactly that.
+ *
+ * Only a TFTW-controlled order settles; any other pays the whole subtotal.
+ */
+export function decideStorePayLock(input: StorePayLockInput): StorePayLock {
+  const subtotal = Math.max(0, round3(finiteOrZero(input.subtotal)));
+  const round = roundToCollect(input.commissionDue, input.commissionCollecting);
+  const left = Math.max(0, round3(round - Math.max(0, finiteOrZero(input.reserved))));
+  const settlement = input.controlledBy === 'TFTW' ? round3(Math.min(left, subtotal)) : 0;
+  return { payStore: round3(subtotal - settlement), settlement };
 }
 
 /**

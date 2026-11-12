@@ -5816,7 +5816,7 @@ exports[`DriverActiveOrderScreen assigned, no coordinates to map no-map standard
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate large-light-en 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay large-light-en 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -6064,6 +6064,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -6189,8 +6200,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -6200,7 +6225,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate small-dark-en 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay small-dark-en 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -6448,6 +6473,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -6573,8 +6609,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#BDBDBD",
+  "store-payment": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#C2DDE0",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -6584,7 +6634,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate small-light-en 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay small-light-en 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -6832,6 +6882,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -6957,8 +7018,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -6968,7 +7043,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate standard-dark-ar 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay standard-dark-ar 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -7216,6 +7291,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -7341,8 +7427,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#BDBDBD",
+  "store-payment": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#C2DDE0",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -7352,7 +7452,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate standard-dark-en 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay standard-dark-en 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -7600,6 +7700,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#C2DDE0",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -7725,8 +7836,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#BDBDBD",
+  "store-payment": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#C2DDE0",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#C2DDE0",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -7736,7 +7861,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate standard-light-ar 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay standard-light-ar 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -7984,6 +8109,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -8109,8 +8245,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -8120,7 +8270,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate standard-light-en 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay standard-light-en 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -8368,6 +8518,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -8493,8 +8654,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,
@@ -8504,7 +8679,7 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
 }
 `;
 
-exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver-assigned-estimate standard-light-fr 1`] = `
+exports[`DriverActiveOrderScreen assigned, the store and what to pay it, locked driver-assigned-store-pay standard-light-fr 1`] = `
 {
   "View[0]": {
     "paddingBottom": 0,
@@ -8752,6 +8927,17 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "lineHeight": 18,
     "textAlign": "right",
   },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[0]/RCTScrollView[0]/View[0]/View[3]/View[6]/View[0]/Text[0]": {
+    "color": "#0B1819",
+    "fontSize": 14,
+    "fontWeight": "700",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
   "View[0]/View[0]/RCTScrollView[0]/View[0]/View[4]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -8877,8 +9063,22 @@ exports[`DriverActiveOrderScreen assigned, the store and its pay estimate driver
     "paddingVertical": 8,
     "width": "100%",
   },
-  "pay-store-estimate": {
-    "color": "#616161",
+  "store-payment": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 8,
+    "paddingHorizontal": 8,
+    "paddingVertical": 4,
+  },
+  "store-payment-figure": {
+    "color": "#0B1819",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 24,
+    "textAlign": "right",
+  },
+  "store-payment-reason": {
+    "color": "#0B1819",
     "fontSize": 12,
     "fontWeight": "400",
     "letterSpacing": 0,

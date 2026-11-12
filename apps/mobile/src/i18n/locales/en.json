@@ -1906,7 +1906,11 @@
     "reportOrderNotYours": "This order is no longer yours. Nothing was reported.",
     "reportSentTitle": "Report sent",
     "reportSentBody": "The team will look at it. Carry on with the delivery.",
-    "payStoreEstimate": "You'll pay the store about {{amount}} {{currency}}, final at pickup"
+    "storePayTitle": "Pay the store",
+    "storePayAmount": "{{amount}} {{currency}}",
+    "storePayNothing": "Nothing to pay",
+    "storePayPartSettles": "{{amount}} {{currency}} of this order goes to the store's settlement.",
+    "storePayAllSettles": "This whole order goes to the store's settlement. Take it and go."
   },
   "leaderboard": {
     "a11yCloseDiscount": "Close discount modal",

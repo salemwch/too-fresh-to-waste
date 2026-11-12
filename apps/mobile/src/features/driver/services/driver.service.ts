@@ -93,16 +93,23 @@ export interface DriverAvailableOrder {
   };
   deliveredAt?: string;
   /**
-   * What the driver will roughly pay the store at pickup, from the store's
-   * current balance. On the available list, and on the active order while it is
-   * `driver_assigned` only: after pickup the final figure is
+   * What the driver pays the store at pickup. On the available list it is what
+   * accepting now locks; from accept to pickup it is locked (`locked: true`)
+   * and pickup pays exactly that. Absent after pickup: the figure is then
    * `driverInstruction.payMerchant`.
    */
-  payMerchantEstimate?: number;
+  storePay?: DriverStorePay;
   /** Five wrong codes at the door: the code field is gone until support unlocks it. */
   pickupLocked?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What the driver pays the store, and this order's part that settles the store's balance. */
+export interface DriverStorePay {
+  payStore: number;
+  settlement: number;
+  locked: boolean;
 }
 
 export interface DriverInstruction {

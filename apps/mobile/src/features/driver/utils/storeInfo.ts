@@ -8,7 +8,7 @@
  * shows no name row instead.
  */
 
-import type { DriverAvailableOrder } from '../services/driver.service';
+import type { DriverAvailableOrder, DriverStorePay } from '../services/driver.service';
 
 /** The store's name, or null when the order carries only its id or a blank name. */
 export function getDriverStoreName(
@@ -20,13 +20,17 @@ export function getDriverStoreName(
   return name.length > 0 ? name : null;
 }
 
+const isAmount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
 /**
- * What the driver will roughly pay the store at pickup, or null when the API
- * sent none (after pickup, or an older API). Only a finite number is shown.
+ * What the driver pays the store at pickup and this order's part that goes to
+ * the store's settlement, or null when the API sent none (after pickup, or an
+ * older API) or sent something that is not two amounts.
  */
-export function getPayStoreEstimate(
-  order: Pick<DriverAvailableOrder, 'payMerchantEstimate'>,
-): number | null {
-  const estimate = order.payMerchantEstimate;
-  return typeof estimate === 'number' && Number.isFinite(estimate) ? estimate : null;
+export function getStorePay(order: Pick<DriverAvailableOrder, 'storePay'>): DriverStorePay | null {
+  const pay = order.storePay;
+  if (typeof pay !== 'object' || pay === null) return null;
+  if (!isAmount(pay.payStore) || !isAmount(pay.settlement)) return null;
+  return pay;
 }

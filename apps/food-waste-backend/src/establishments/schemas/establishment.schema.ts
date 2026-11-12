@@ -363,6 +363,19 @@ export class Establishment {
   @Prop({ default: 0 })
   commissionCollecting!: number;
 
+  /**
+   * Bumped by every driver accept that locks what he pays this store
+   * (`CommissionService.lockStorePay`), inside the accept's transaction. It
+   * carries no meaning of its own: the write is what makes two accepts on one
+   * store conflict, so the second is retried on a snapshot that sees the
+   * first one's lock. An `$inc`: a real change every time, so the conflict
+   * never depends on how the server treats an update that changes nothing.
+   * Proven by the racing test in `drivers/__tests__/driver-pay-lock` (with a
+   * plain read instead, five racers locked 20 TND of a 5.500 round).
+   */
+  @Prop({ default: 0 })
+  payLockSeq!: number;
+
   @Prop({ default: true })
   isActive!: boolean;
 
