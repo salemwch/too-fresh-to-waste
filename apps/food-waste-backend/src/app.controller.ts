@@ -1,5 +1,4 @@
 import { Controller, Get, Head, HttpCode, HttpStatus, VERSION_NEUTRAL } from '@nestjs/common';
-// TODO: remove after Sentry verification
 import { ConfigService } from '@nestjs/config';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 

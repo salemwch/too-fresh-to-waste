@@ -91,8 +91,14 @@ describe('Impact figures agree across admin and merchant surfaces (real MongoDB)
 
   const merchantFigures = async (shop: typeof shopA) => {
     const [carbon, social] = await Promise.all([
-      merchant.getCarbonMetrics(shop.merchantId.toString(), PERIOD.startDate),
-      merchant.getSocialImpact(shop.merchantId.toString(), PERIOD.startDate),
+      merchant.getCarbonMetrics(
+        { kind: 'merchant', merchantId: shop.merchantId.toString() },
+        PERIOD.startDate,
+      ),
+      merchant.getSocialImpact(
+        { kind: 'merchant', merchantId: shop.merchantId.toString() },
+        PERIOD.startDate,
+      ),
     ]);
     return { carbon, social };
   };

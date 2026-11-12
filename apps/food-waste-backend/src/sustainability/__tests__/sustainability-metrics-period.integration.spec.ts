@@ -78,25 +78,37 @@ describe("SustainabilityService — period='7d' boundary against a real MongoDB"
 
   describe('getCarbonMetrics', () => {
     it('excludes the record just before `from` and includes the one just inside it', async () => {
-      const result = await service.getCarbonMetrics(merchantId.toString(), from);
+      const result = await service.getCarbonMetrics(
+        { kind: 'merchant', merchantId: merchantId.toString() },
+        from,
+      );
       // 2 quantity, one order counted -> 2 bags.
       expect(result.bagsSaved).toBe(2);
     });
 
     it('the no-`startDate` call (old, unresolved-period behaviour) still sees both records', async () => {
-      const result = await service.getCarbonMetrics(merchantId.toString());
+      const result = await service.getCarbonMetrics({
+        kind: 'merchant',
+        merchantId: merchantId.toString(),
+      });
       expect(result.bagsSaved).toBe(4);
     });
   });
 
   describe('getSocialImpact', () => {
     it('excludes the record just before `from` and includes the one just inside it', async () => {
-      const result = await service.getSocialImpact(merchantId.toString(), from);
+      const result = await service.getSocialImpact(
+        { kind: 'merchant', merchantId: merchantId.toString() },
+        from,
+      );
       expect(result.bagsSaved).toBe(2);
     });
 
     it('the no-`startDate` call (old, unresolved-period behaviour) still sees both records', async () => {
-      const result = await service.getSocialImpact(merchantId.toString());
+      const result = await service.getSocialImpact({
+        kind: 'merchant',
+        merchantId: merchantId.toString(),
+      });
       expect(result.bagsSaved).toBe(4);
     });
   });

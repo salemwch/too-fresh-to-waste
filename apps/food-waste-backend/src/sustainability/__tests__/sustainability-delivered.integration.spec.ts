@@ -68,23 +68,40 @@ describe('Sustainability figures count a delivered order like a picked-up one (r
 
   it.each(FULFILMENT_KINDS)('getAllTimeBagsSaved and getEsgTier: a %s order', async kind => {
     const { merchant, establishment } = await seed(kind);
-    expect(await service.getAllTimeBagsSaved(merchant)).toBe(expectedBags(kind));
-    expect(await service.getAllTimeBagsSaved(merchant, establishment)).toBe(expectedBags(kind));
-    expect((await service.getEsgTier(merchant)).bagsSaved).toBe(expectedBags(kind));
+    expect(await service.getAllTimeBagsSaved({ kind: 'merchant', merchantId: merchant })).toBe(
+      expectedBags(kind),
+    );
+    expect(
+      await service.getAllTimeBagsSaved({
+        kind: 'merchant',
+        merchantId: merchant,
+        establishmentId: establishment,
+      }),
+    ).toBe(expectedBags(kind));
+    expect((await service.getEsgTier({ kind: 'merchant', merchantId: merchant })).bagsSaved).toBe(
+      expectedBags(kind),
+    );
   });
 
   it.each(FULFILMENT_KINDS)('getMonthlyGoal: a %s order', async kind => {
     const { merchant } = await seed(kind);
-    expect((await service.getMonthlyGoal(merchant)).currentMonthBags).toBe(expectedBags(kind));
+    expect(
+      (await service.getMonthlyGoal(merchant, { kind: 'merchant', merchantId: merchant }))
+        .currentMonthBags,
+    ).toBe(expectedBags(kind));
   });
 
   it.each(FULFILMENT_KINDS)('getCarbonMetrics: a %s order', async kind => {
     const { merchant } = await seed(kind);
-    expect((await service.getCarbonMetrics(merchant)).bagsSaved).toBe(expectedBags(kind));
+    expect(
+      (await service.getCarbonMetrics({ kind: 'merchant', merchantId: merchant })).bagsSaved,
+    ).toBe(expectedBags(kind));
   });
 
   it.each(FULFILMENT_KINDS)('getSocialImpact: a %s order', async kind => {
     const { merchant } = await seed(kind);
-    expect((await service.getSocialImpact(merchant)).bagsSaved).toBe(expectedBags(kind));
+    expect(
+      (await service.getSocialImpact({ kind: 'merchant', merchantId: merchant })).bagsSaved,
+    ).toBe(expectedBags(kind));
   });
 });

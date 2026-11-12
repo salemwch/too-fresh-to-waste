@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 ---
 
@@ -694,3 +694,8 @@ removal (scan test); check-module-readmes; web admin voting save, cycle locks,
 merchant offers errors. Not verified: whether removing the root `@babel/core`
 devDependency fails the mobile suite (lockfile not mutated); Stryker itself has
 no CI run but fails loudly when invoked, so not a silent gap.
+
+## Status note (2026-11-12)
+
+A findings record for PR #159. Its fix waves merged; what stayed open is carried
+in `review-followups-2-2026-10.md` and `open-work-2026-11-12.md`.

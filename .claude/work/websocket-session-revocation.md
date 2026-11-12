@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate: >-
   pnpm --filter @foodwaste/backend check:ts; backend unit tests; test:db
@@ -209,3 +209,9 @@ joined `role-admin`.
 ## Open questions
 
 None blocking.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

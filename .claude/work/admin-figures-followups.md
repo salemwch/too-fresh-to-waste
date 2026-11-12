@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all; pnpm --filter @foodwaste/web
@@ -108,3 +108,9 @@ none is fixed on that branch.
     hand on 2026-11-02 for `revenueGrowthRate` and two descriptions, not fetched
     from a running server) against the DTOs. No HTTP spec calls
     `GET /admin/analytics/platform`, so `assertFetchContract` does not cover it.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

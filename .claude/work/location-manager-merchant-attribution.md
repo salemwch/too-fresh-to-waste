@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: done
 scope: backend
 gate: pnpm --filter @foodwaste/backend check:all
 ---
@@ -93,3 +93,15 @@ rather than being duplicated - it currently lives on `FundLedgerService`.
 - Does any location manager currently rely on the zeros being zero - a dashboard
   that suddenly shows real figures is correct, but worth one line in a release
   note.
+
+## Status note (2026-11-12)
+
+Fixed on `fix/location-manager-sustainability`. Tier, goal, carbon, social and
+the PDF read through `salesScopeForRequest`, the scope sales and payments
+already use, so the fix matches on the assigned establishment rather than
+resolving the owner (decision in `open-work-2026-11-12.md`). Proof:
+`sustainability-location-manager-http.integration.spec.ts`, red on master (4
+manager cases read 0), green on the fix. The task asking for one shared helper
+is met by `salesScopeForRequest`. The fund ledger keeps its owner lookup (it
+reads donations, not orders). The check with a real location-manager account is
+an owner item.

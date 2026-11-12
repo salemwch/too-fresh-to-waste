@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:ts && account-erasure integration spec
@@ -188,3 +188,9 @@ Review fixes (adversarial review, four lenses, 2026-10-22):
   establishments and user donations into `archive_data`.
 - Non-blocking: existing admin audit entries already hold full user snapshots
   (730-day TTL); not rewritten here.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

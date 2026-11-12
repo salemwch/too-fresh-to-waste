@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts && backend jest + test:db && pnpm
@@ -172,3 +172,9 @@ ratchet blind to identifiers, same-constraint params.
   failed attempt: 429 LOGIN_TEMPORARILY_BLOCKED with details.blockedUntil +5min.
   A curl user agent is refused first with 403 ACCESS_BLOCKED_SUSPICIOUS (bot
   defence, blocks the IP 5 minutes) - by design.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.

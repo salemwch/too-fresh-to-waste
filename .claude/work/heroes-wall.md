@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -296,3 +296,11 @@ and error states. Metadata in three locales, sitemap entry, `HEROES_WALL_HREF`
 - Non-blocking: an admin "remove from the wall" action (for a photo that should
   not be public). Today the person can remove themselves; an admin can suspend
   the account, which also removes them.
+
+## Status note (2026-11-12)
+
+Built and merged: backend `loyalty/services/hero-wall.service.ts` with
+`hero-wall.integration.spec.ts`, mobile `HeroWallSettings.tsx` on the Privacy
+screen, web `(marketing)/heroes`. The four lenses ran 2026-10-15 (Decisions).
+The task boxes were never ticked. The owner look at the page is carried in
+`open-work-2026-11-12.md`.

@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate: >-
   backend check:ts, check:lint, check:format, test:ci, test:db, build, boot
@@ -243,3 +243,9 @@ freeze, voting order, referral expiry, waitlist date. Kept below as found.
   since then are READY but were never assigned the domain. Until a current build
   is promoted, do NOT run `docs/runbooks/access-token-keys.md`: the served
   middleware has no ES256 support and every session would be rejected.
+
+## Status note (2026-11-12)
+
+Closed on code evidence in `open-work-2026-11-12.md`: every task is checked and
+the work is on master. Its gate ran when it merged; it was not re-run for this
+note.
