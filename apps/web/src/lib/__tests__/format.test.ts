@@ -7,6 +7,7 @@ import {
   formatDateShortTime,
   formatDateTime,
   formatDecimal,
+  formatDistance,
   formatImpact,
   formatMoney,
   formatMonthYear,
@@ -414,5 +415,36 @@ describe('formatImpact', () => {
 
   it('zero is a figure, not a missing one', () => {
     expect(formatImpact('en', 'foodKg', 0)).toBe('0');
+  });
+});
+
+describe('formatDistance', () => {
+  it('whole metres under a kilometre', () => {
+    expect(formatDistance(EN, 0)).toBe('0 m');
+    expect(formatDistance(EN, 85.4)).toBe('85 m');
+    expect(formatDistance(EN, 999)).toBe('999 m');
+  });
+
+  it('kilometres with one decimal from exactly 1000 m', () => {
+    expect(formatDistance(EN, 1000)).toBe('1 km');
+    expect(formatDistance(EN, 1240)).toBe('1.2 km');
+    expect(formatDistance(EN, 12_500)).toBe('12.5 km');
+  });
+
+  it('caches per (locale, unit): metres after kilometres stay metres', () => {
+    expect(formatDistance(EN, 3450)).toBe('3.5 km');
+    expect(formatDistance(EN, 40)).toBe('40 m');
+  });
+
+  it('honours the locale', () => {
+    // ICU's space before the unit varies by version; the decimal comma is the point.
+    expect(formatDistance('fr', 1240)).toMatch(/^1,2\s*km$/);
+  });
+
+  it('returns null for a missing or unusable value, never "NaN m"', () => {
+    expect(formatDistance(EN, null)).toBeNull();
+    expect(formatDistance(EN, undefined)).toBeNull();
+    expect(formatDistance(EN, Number.NaN)).toBeNull();
+    expect(formatDistance(EN, Number.POSITIVE_INFINITY)).toBeNull();
   });
 });

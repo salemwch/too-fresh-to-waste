@@ -57,10 +57,9 @@ export const makeDriverOrder = (
   items: [
     { offerId: 'offer-1', offerTitle: 'Surprise Bag', quantity: 2, unitPrice: 6, totalPrice: 12 },
   ],
+  // As a delivery order stores it: a city and the pin, no street.
   deliveryAddress: {
-    street: '12 Rue du Lac Turkana',
     city: 'Tunis',
-    postalCode: '1053',
     coordinates: { lat: 36.8325, lng: 10.2345 },
   },
   establishmentAddress: {

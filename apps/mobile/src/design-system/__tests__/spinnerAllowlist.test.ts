@@ -65,7 +65,7 @@ const ALLOWED: Readonly<Record<string, number>> = {
 /** `loading` on a button (or Avatar / Card), by category. */
 const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   // Moves money, stock or an order.
-  // "Report a problem" fails the delivery (`failDelivery`) and books the
+  // "Can't complete delivery" fails the delivery (`failDelivery`) and books the
   // float's loss; the sheet stays open with the answers on a refusal.
   'features/driver/components/ReportProblemSheet.tsx': 1,
   'features/orders/components/ConfirmPickupSection/ConfirmPickupSection.tsx': 1, // pick up
@@ -111,6 +111,9 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   'features/orders/components/AfterPickupSheet.tsx': 1, // send the review
   'features/orders/components/ReviewModal.tsx': 1, // send the review
   'features/orders/screens/ReportProblemScreen.tsx': 1, // the problem report, its text and photo
+  // A driver's report that keeps the order (reason, note, GPS fix): a refusal
+  // (no location, the per-order limit) is said in the sheet, answers kept.
+  'features/driver/components/DriverReportSheet.tsx': 1,
   'features/loyalty/components/SocialPostLinkBox.tsx': 1, // the post link, which earns points
   // Recovers the app's storage: "Try again" awaits the keystore (read, maybe
   // a key write), the store opens and the migration, which is not reliably

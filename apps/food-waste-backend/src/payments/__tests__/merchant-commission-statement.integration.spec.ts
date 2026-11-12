@@ -36,6 +36,7 @@ import {
   type CommissionLedgerDocument,
 } from '../schemas/commission-ledger.schema';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { CommissionService } from '../services/commission.service';
 import { MerchantCommissionService } from '../services/merchant-commission.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -50,6 +51,7 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
     ownerId: Types.ObjectId,
     name: string,
     commissionDue: number,
+    commissionCollecting?: number,
   ): Promise<Types.ObjectId> => {
     const id = new Types.ObjectId();
     await establishmentModel.collection.insertOne({
@@ -57,6 +59,7 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
       name,
       ownerId,
       commissionDue,
+      ...(commissionCollecting === undefined ? {} : { commissionCollecting }),
     } as never);
     return id;
   };
@@ -101,7 +104,18 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
       CommissionLedgerSchema,
     ) as unknown as Model<CommissionLedgerDocument>;
 
-    service = new MerchantCommissionService(establishmentModel, ledgerModel);
+    service = new MerchantCommissionService(
+      establishmentModel,
+      ledgerModel,
+      // Model unset; `roundsActive` is proved over HTTP in commission-statement-rounds.
+      new CommissionService(
+        establishmentModel,
+        ledgerModel,
+        {} as never,
+        {} as never,
+        { get: () => undefined } as never,
+      ),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -168,6 +182,38 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
       expect(statement.sales).toBe(5);
     });
 
+    it('splits the balance into the open round and what waits for the next one', async () => {
+      // Owner's example (2026-11-11): 3.70 of the round left, 0.38 added since.
+      const owner = new Types.ObjectId();
+      await addEstablishment(owner, 'Lac', 4.08, 3.7);
+      await addEstablishment(owner, 'Marsa', 2);
+
+      const statement = await service.getStatement(undefined, owner.toString());
+
+      expect(statement).toMatchObject({
+        commissionDue: 6.08,
+        commissionCollecting: 3.7,
+        commissionWaiting: 2.38,
+        settlementThreshold: 5,
+      });
+    });
+
+    it('reads a stored round above its balance as the balance, never more', async () => {
+      const owner = new Types.ObjectId();
+      await addEstablishment(owner, 'Lac', 1, 4);
+      await addEstablishment(owner, 'Credit', -2, 3);
+
+      const statement = await service.getStatement(undefined, owner.toString());
+
+      expect(statement).toMatchObject({
+        // Net: the credit lowers the total owed...
+        commissionDue: -1,
+        commissionCollecting: 1,
+        // ...but never makes a wait negative: Lac waits 0, the credit waits nothing.
+        commissionWaiting: 0,
+      });
+    });
+
     it('returns an empty month for a merchant with no establishment yet', async () => {
       const statement = await service.getStatement(undefined, new Types.ObjectId().toString());
 
@@ -176,6 +222,8 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
         commission: 0,
         received: 0,
         commissionDue: 0,
+        commissionCollecting: 0,
+        commissionWaiting: 0,
         dueByEstablishment: [],
       });
     });

@@ -55,6 +55,9 @@ describe('DriversService.releaseOverdueAssignments (real MongoDB)', () => {
       {} as never,
       { emit: jest.fn() } as never,
       { delByPrefix: jest.fn().mockResolvedValue(0) } as never, // the stats cache
+      {} as never, // CommissionService: the pool's pay estimate, not read here
+      {} as never, // DriverReportsService
+      {} as never, // DriverTrailService
     );
   });
 

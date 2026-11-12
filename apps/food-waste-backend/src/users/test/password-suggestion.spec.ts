@@ -114,6 +114,30 @@ describe('PasswordValidationService.generatePasswordSuggestion', () => {
     expect(new Set(sample).size).toBe(SAMPLE);
   });
 
+  describe.each(PasswordValidationService.DEFAULT_BLACKLISTED_PATTERNS)(
+    'a draw that spells the blocked word "%s"',
+    pattern => {
+      it('is drawn again, so the user is never offered a password the policy refuses', async () => {
+        // A random 20-character draw spells "app" or "user" about once in
+        // 2,000 suggestions; the validator then refuses it. Scripted here so
+        // the case runs every time instead of by chance.
+        const blocked = `Ab3!${pattern.toUpperCase()}${'x'.repeat(16 - pattern.length)}`;
+        const draw = jest
+          .spyOn(service as unknown as { drawSuggestion: () => string }, 'drawSuggestion')
+          .mockReturnValueOnce(blocked);
+
+        const suggestion = service.generatePasswordSuggestion();
+
+        expect(draw).toHaveBeenCalledTimes(2);
+        expect(suggestion).not.toBe(blocked);
+        expect(suggestion.toLowerCase()).not.toContain(pattern);
+        const result = await service.validatePassword(suggestion);
+        expect(result.requirements.noCommonPatterns).toBe(true);
+        draw.mockRestore();
+      });
+    },
+  );
+
   it('draws from a CSPRNG, not Math.random', () => {
     // Guards the specific regression: seeding Math.random cannot make the
     // output reproducible, because the generator must not consult it.

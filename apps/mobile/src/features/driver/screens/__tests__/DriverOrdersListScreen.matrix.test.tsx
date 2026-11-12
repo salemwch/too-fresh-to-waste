@@ -18,7 +18,8 @@
 
 import React from 'react';
 
-import { matrixSnapshotAsync, FULL_CASES } from '@/test-utils/visualMatrix';
+import en from '@/i18n/locales/en.json';
+import { matrixSnapshotAsync, renderCaseAsync, FULL_CASES } from '@/test-utils/visualMatrix';
 import {
   DRIVER_COORDS,
   makeAssignedOrder,
@@ -175,5 +176,88 @@ describe('DriverOrdersListScreen', () => {
       }),
     );
     matrixSnapshotAsync('populated', screen, FULL_CASES);
+  });
+
+  describe('online, orders with the store and its pay estimate', () => {
+    beforeAll(() =>
+      setState({
+        orders: [
+          makeDriverOrder({ payMerchantEstimate: 9.72 }),
+          makeDriverOrder({
+            _id: 'driver-order-2',
+            orderNumber: 'ORD-5511',
+            payMerchantEstimate: 0,
+          }),
+        ],
+      }),
+    );
+    matrixSnapshotAsync('populated-estimate', screen, FULL_CASES);
+  });
+});
+
+/*
+ * What the card says, which the style baselines above cannot see: the
+ * store's name, and the backend's pay estimate only when it is a number.
+ */
+describe('the order card: store and pay estimate', () => {
+  const EN = { device: 'standard', theme: 'light', locale: 'en' } as const;
+  const estimateLine = (amount: string) =>
+    en.driver.payStoreEstimate
+      .replace('{{amount}}', amount)
+      .replace('{{currency}}', en.common.currency);
+
+  it('shows the store and the estimate, to three decimals', async () => {
+    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 9.72 })] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.getByText('Boulangerie du Lac')).toBeTruthy();
+    expect(result.getByText(estimateLine('9.720'))).toBeTruthy();
+  });
+
+  it('an estimate of 0 is still shown', async () => {
+    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 0 })] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.getByText(estimateLine('0.000'))).toBeTruthy();
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+  ])('estimate %s: no line', async (_label, payMerchantEstimate) => {
+    setState({
+      orders: [makeDriverOrder(payMerchantEstimate === undefined ? {} : { payMerchantEstimate })],
+    });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.queryByTestId('pay-store-estimate')).toBeNull();
+    expect(result.getByText('Boulangerie du Lac')).toBeTruthy();
+  });
+
+  it.each([
+    ['a bare id', 'establishment-1'],
+    ['no name', { _id: 'establishment-1' }],
+    ['a blank name', { _id: 'establishment-1', name: '   ' }],
+  ])('store as %s: no name line, nothing blank', async (_label, establishmentId) => {
+    setState({ orders: [makeDriverOrder({ establishmentId })] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.queryByText('Boulangerie du Lac')).toBeNull();
+    expect(result.queryByText('   ')).toBeNull();
+    expect(result.queryByText(/undefined/u)).toBeNull();
+  });
+
+  it('a screen reader hears the store and the estimate on the card', async () => {
+    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 9.72 })] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    const card = result.getByLabelText(/^Boulangerie du Lac. /u);
+    expect(card.props['accessibilityLabel']).toContain(estimateLine('9.720'));
   });
 });

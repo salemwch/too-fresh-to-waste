@@ -13,7 +13,11 @@
 
 import React from 'react';
 
-import { matrixSnapshotAsync, FULL_CASES } from '@/test-utils/visualMatrix';
+import i18next from 'i18next';
+
+import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
+import { matrixSnapshotAsync, renderCaseAsync, FULL_CASES } from '@/test-utils/visualMatrix';
 import { DRIVER_COORDS, makeDriverOrder } from '@/test-utils/fixtures/driver';
 
 import DriverOrderDetailScreen from '../DriverOrderDetailScreen';
@@ -97,12 +101,77 @@ describe('DriverOrderDetailScreen', () => {
       setState({
         orders: [
           makeDriverOrder({
-            deliveryAddress: { street: '12 Rue du Lac Turkana', city: 'Tunis', postalCode: '1053' },
+            deliveryAddress: { city: 'Tunis' },
             establishmentAddress: { street: '4 Avenue Habib Bourguiba', city: 'Tunis' },
           }),
         ],
       }),
     );
     matrixSnapshotAsync('available-no-map', screen, FULL_CASES);
+  });
+
+  describe('order available, with the pay estimate', () => {
+    beforeAll(() => setState({ orders: [makeDriverOrder({ payMerchantEstimate: 9.72 })] }));
+    matrixSnapshotAsync('available-estimate', screen, FULL_CASES);
+  });
+});
+
+/* What the pickup card says, which the style baselines above cannot see. */
+describe('the pickup card: store and pay estimate', () => {
+  const EN = { device: 'standard', theme: 'light', locale: 'en' } as const;
+  const estimateLine = (amount: string) =>
+    en.driver.payStoreEstimate
+      .replace('{{amount}}', amount)
+      .replace('{{currency}}', en.common.currency);
+
+  it('shows the store by name, and the estimate', async () => {
+    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 12.5 })] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.getByText(en.driver.establishment)).toBeTruthy();
+    expect(result.getByText('Boulangerie du Lac')).toBeTruthy();
+    expect(result.getByText(estimateLine('12.500'))).toBeTruthy();
+  });
+
+  it.each([
+    ['absent', {}],
+    ['NaN', { payMerchantEstimate: Number.NaN }],
+  ])('estimate %s: no line', async (_label, overrides) => {
+    setState({ orders: [makeDriverOrder(overrides)] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.queryByTestId('pay-store-estimate')).toBeNull();
+  });
+
+  it('a store sent as a bare id: no name row', async () => {
+    setState({ orders: [makeDriverOrder({ establishmentId: 'establishment-1' })] });
+
+    const { result } = await renderCaseAsync(screen(), EN);
+
+    expect(result.queryByText(en.driver.establishment)).toBeNull();
+    expect(result.queryByText(/undefined/u)).toBeNull();
+  });
+
+  it('in Arabic, the estimate is the Arabic sentence', async () => {
+    i18next.addResourceBundle('ar', 'translation', ar, true, true);
+    await i18next.changeLanguage('ar');
+    setState({ orders: [makeDriverOrder({ payMerchantEstimate: 9.72 })] });
+
+    const { result } = await renderCaseAsync(screen(), {
+      device: 'standard',
+      theme: 'light',
+      locale: 'ar',
+    });
+
+    const line = result.getByTestId('pay-store-estimate');
+    const text: unknown = line.props['children'];
+    await i18next.changeLanguage('en');
+    expect(text).toBe(
+      ar.driver.payStoreEstimate
+        .replace('{{amount}}', '9.720')
+        .replace('{{currency}}', ar.common.currency),
+    );
   });
 });

@@ -11,7 +11,8 @@ import {
   resolveLocationManagerPoint,
   type EstablishmentScopeCaller,
 } from '../../establishments/utils/establishment-scope.util';
-import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
+import { clampCollecting } from '../../orders/utils/commission-model.util';
+import { PLATFORM_FOOD_SHARE, SETTLEMENT_THRESHOLD } from '../../orders/utils/order-pricing.util';
 import {
   CommissionLedger,
   CommissionLedgerDocument,
@@ -19,44 +20,16 @@ import {
 } from '../schemas/commission-ledger.schema';
 
 import { appError } from '../../common/errors';
-export interface EstablishmentCommissionDue {
-  establishmentId: string;
-  name: string;
-  amount: number;
-}
+import type { MerchantCommissionStatementDto } from '../dto/merchant-commission-statement.dto';
+import { CommissionService } from './commission.service';
 
-export interface MerchantCommissionStatement {
-  /** What the merchant still owes, summed over every establishment in scope. */
-  commissionDue: number;
-  /**
-   * The same balance per establishment, largest first, zero balances omitted.
-   * Present so an all-locations statement never hides which location carries
-   * the balance - the reason the statement used to be single-location only.
-   */
-  dueByEstablishment: EstablishmentCommissionDue[];
-  /** Food sales in the period. */
-  sales: number;
-  /** Commission charged on those sales. */
-  commission: number;
-  /** Sales minus commission - what the merchant keeps. */
-  received: number;
-  /** The headline rate, so the merchant can check the arithmetic themselves. */
-  rate: number;
-  /** Orders in the period that paid the merchant the full price. */
-  fullPriceOrders: number;
-  /** Orders in the period that settled part of the balance. */
-  settledOrders: number;
-  currency: string;
-  recentSettlements: {
-    orderId: string | null;
-    amount: number;
-    merchantAmount: number | null;
-    orderSubtotal: number | null;
-    createdAt: string;
-  }[];
-}
+/** The statement's shape: its response DTO, so the two cannot drift. */
+export type MerchantCommissionStatement = MerchantCommissionStatementDto;
 
-type OwnedEstablishment = Pick<EstablishmentDocument, 'name' | 'commissionDue'> & {
+type OwnedEstablishment = Pick<
+  EstablishmentDocument,
+  'name' | 'commissionDue' | 'commissionCollecting'
+> & {
   _id: Types.ObjectId;
 };
 
@@ -79,6 +52,7 @@ export class MerchantCommissionService {
     private readonly establishmentModel: Model<EstablishmentDocument>,
     @InjectModel(CommissionLedger.name)
     private readonly ledgerModel: Model<CommissionLedgerDocument>,
+    private readonly commissionService: CommissionService,
   ) {}
 
   private round(value: number): number {
@@ -116,7 +90,7 @@ export class MerchantCommissionService {
     }
     const owned = await this.establishmentModel
       .find({ ownerId: new Types.ObjectId(ownerId) })
-      .select('_id name commissionDue')
+      .select('_id name commissionDue commissionCollecting')
       .lean<OwnedEstablishment[]>();
     return owned;
   }
@@ -131,7 +105,7 @@ export class MerchantCommissionService {
 
     const establishment = await this.establishmentModel
       .findById(establishmentId)
-      .select('_id name ownerId commissionDue')
+      .select('_id name ownerId commissionDue commissionCollecting')
       .lean();
 
     if (!establishment) {
@@ -168,7 +142,7 @@ export class MerchantCommissionService {
     const point = await this.managerPoint(caller, establishmentId);
     const establishment = await this.establishmentModel
       .findById(point)
-      .select('_id name commissionDue')
+      .select('_id name commissionDue commissionCollecting')
       .lean<OwnedEstablishment>();
     if (!establishment) {
       throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
@@ -264,10 +238,35 @@ export class MerchantCommissionService {
       .filter(e => e.amount > 0)
       .sort((a, b) => b.amount - a.amount);
 
+    // Summed from the unrounded balances, then rounded once, so the total
+    // cannot drift a millime away from the stored figures.
+    const commissionDue = this.round(
+      establishments.reduce((sum, e) => sum + (e.commissionDue ?? 0), 0),
+    );
+    /*
+     * Per establishment, through the same clamp the engine uses (a round never
+     * exceeds its own establishment's balance), then summed. Waiting is what a
+     * location owes outside its round, `max(due, 0) - collecting`: a location
+     * in credit owes nothing and waits for nothing, so another location's round
+     * never shows as a negative wait. `commissionDue` stays the net total, so
+     * with a location in credit it is less than collecting + waiting.
+     */
+    let collecting = 0;
+    let waiting = 0;
+    for (const e of establishments) {
+      const due = e.commissionDue ?? 0;
+      const inRound = clampCollecting(e.commissionCollecting ?? 0, due);
+      collecting += inRound;
+      waiting += Math.max(due, 0) - inRound;
+    }
+
     return {
-      // Summed from the unrounded balances, then rounded once, so the total
-      // cannot drift a millime away from the stored figures.
-      commissionDue: this.round(establishments.reduce((sum, e) => sum + (e.commissionDue ?? 0), 0)),
+      commissionDue,
+      commissionCollecting: this.round(collecting),
+      commissionWaiting: this.round(waiting),
+      settlementThreshold: SETTLEMENT_THRESHOLD,
+      // The round rule is shown only while the model that runs it is in force.
+      roundsActive: this.commissionService.isModelActiveAt(now),
       dueByEstablishment,
       sales: roundedSales,
       commission: roundedCommission,

@@ -413,6 +413,54 @@
       "h:32": 1
     }
   },
+  "apps/web/src/app/[locale]/(admin)/admin/drivers/reports/page.tsx": {
+    "A": {
+      "gap:4": 2,
+      "gap:16": 1,
+      "gap:24": 1,
+      "gap:8": 1,
+      "py:64": 1,
+      "gap:2": 1
+    },
+    "B": {
+      "size:48": 1
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(admin)/admin/drivers/reports/view/driver-report-detail.tsx": {
+    "A": {
+      "gap:4": 5,
+      "gap:24": 9,
+      "gap:8": 7,
+      "py:64": 2,
+      "px:16": 2,
+      "p:16": 2,
+      "mt:2": 2,
+      "p:24": 2,
+      "mb:16": 1,
+      "py:4": 1,
+      "mt:8": 1,
+      "mt:4": 4,
+      "mt:16": 2,
+      "p:8": 1,
+      "py:8": 1,
+      "gap:16": 1,
+      "ps:16": 1,
+      "gap:2": 1
+    },
+    "B": {
+      "size:48": 2,
+      "size:16": 3
+    },
+    "C": {
+      "min-h:44": 3,
+      "min-w:0": 1,
+      "h:20": 1,
+      "h:160": 1
+    }
+  },
   "apps/web/src/app/[locale]/(admin)/admin/establishments/page.tsx": {
     "A": {
       "gap:10": 2,
@@ -3467,6 +3515,26 @@
       "min-w:0": 1
     }
   },
+  "apps/web/src/components/dashboard/admin/driver-report-map.tsx": {
+    "A": {
+      "gap:8": 1,
+      "px:16": 1,
+      "py:8": 1,
+      "gap:4": 3
+    },
+    "B": {
+      "size:10": 1,
+      "size:8": 1
+    },
+    "C": {
+      "h:4": 1,
+      "w:16": 1
+    },
+    "D": {
+      "bottom:16": 1,
+      "start:16": 1
+    }
+  },
   "apps/web/src/components/dashboard/admin/extend-trial-dialog.tsx": {
     "A": {
       "gap:16": 1,
@@ -4391,9 +4459,9 @@
       "gap:4": 1,
       "mt:2": 1,
       "mt:16": 1,
-      "mt:8": 1,
-      "space-y:2": 1,
-      "gap:8": 1
+      "mt:8": 3,
+      "space-y:2": 2,
+      "gap:8": 3
     },
     "C": {
       "h:16": 1,

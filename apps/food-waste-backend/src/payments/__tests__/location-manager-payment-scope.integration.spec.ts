@@ -57,6 +57,7 @@ import {
 } from '../schemas/merchant-wallet.schema';
 import { PaymentSchema, type PaymentDocument } from '../schemas/payment.schema';
 import { KonnectOrderService } from '../services/konnect-order.service';
+import { CommissionService } from '../services/commission.service';
 import { MerchantCommissionService } from '../services/merchant-commission.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -139,7 +140,18 @@ describe("a location manager sees their own point's money - HTTP, real MongoDB",
         },
         {
           provide: MerchantCommissionService,
-          useValue: new MerchantCommissionService(establishmentModel, ledgerModel),
+          useValue: new MerchantCommissionService(
+            establishmentModel,
+            ledgerModel,
+            // Model unset: only `roundsActive` reads it, and this spec is about scope.
+            new CommissionService(
+              establishmentModel,
+              ledgerModel,
+              {} as never,
+              {} as never,
+              { get: () => undefined } as never,
+            ),
+          ),
         },
         { provide: KonnectOrderService, useValue: {} },
         { provide: MerchantSalesService, useValue: {} },
@@ -408,7 +420,18 @@ describe('a point named in uppercase - HTTP, real MongoDB', () => {
         },
         {
           provide: MerchantCommissionService,
-          useValue: new MerchantCommissionService(establishmentModel, ledgerModel),
+          useValue: new MerchantCommissionService(
+            establishmentModel,
+            ledgerModel,
+            // Model unset: only `roundsActive` reads it, and this spec is about scope.
+            new CommissionService(
+              establishmentModel,
+              ledgerModel,
+              {} as never,
+              {} as never,
+              { get: () => undefined } as never,
+            ),
+          ),
         },
         { provide: KonnectOrderService, useValue: {} },
         { provide: MerchantSalesService, useValue: {} },

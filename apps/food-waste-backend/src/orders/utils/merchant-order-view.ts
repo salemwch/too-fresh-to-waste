@@ -85,6 +85,9 @@ export const KEEP_PATHS: ReadonlySet<string> = new Set([
   'commission.merchantAmount',
   'commission.dueBefore',
   'commission.dueAfter',
+  // The store's own collection round before and after this order.
+  'commission.collectingBefore',
+  'commission.collectingAfter',
   'commission.appliedAt',
   // The food money the driver owes the merchant, and when it was frozen.
   'driverInstruction.payMerchant',

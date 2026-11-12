@@ -56,6 +56,7 @@ jest.mock('../../hooks/useDriverOrders', () => ({
   }),
   useUnassignOrder: () => ({ mutate: jest.fn(), isPending: false }),
   useFailDelivery: () => ({ mutate: jest.fn(), isPending: false }),
+  useSendDriverReport: () => ({ mutate: jest.fn(), isPending: false, reset: jest.fn() }),
 }));
 
 const mockDispatch = jest.fn();
@@ -426,11 +427,11 @@ describe('a locked order', () => {
     expect(screen.queryByTestId('delivery-code-field')).toBeNull();
   });
 
-  it('keeps "Report a problem": the one way out left at the door', () => {
+  it('keeps "Can\'t complete delivery": the one way out left at the door', () => {
     mockState.order = locked();
     renderScreen();
 
-    expect(screen.getAllByLabelText(en.driver.reportProblem).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(en.driver.cantCompleteDelivery).length).toBeGreaterThan(0);
   });
 
   it.each([false, undefined])('pickupLocked %p keeps the field', pickupLocked => {
@@ -550,20 +551,20 @@ describe('the keyboard', () => {
   });
 
   // A small phone at a large font: the footer has to fit above the keyboard.
-  it('folds the hint and "Report a problem" away while typing, and brings them back', () => {
+  it('folds the hint and "Can\'t complete delivery" away while typing, and brings them back', () => {
     renderScreen();
     expect(screen.getByText(en.driver.deliveryCodeHint)).toBeTruthy();
-    expect(screen.queryAllByLabelText(en.driver.reportProblem)).not.toHaveLength(0);
+    expect(screen.queryAllByLabelText(en.driver.cantCompleteDelivery)).not.toHaveLength(0);
 
     fireKeyboard(true);
     expect(screen.queryByText(en.driver.deliveryCodeHint)).toBeNull();
-    expect(screen.queryAllByLabelText(en.driver.reportProblem)).toHaveLength(0);
+    expect(screen.queryAllByLabelText(en.driver.cantCompleteDelivery)).toHaveLength(0);
     expect(codeField()).toBeTruthy();
     expect(deliveredButton()).toBeTruthy();
 
     fireKeyboard(false);
     expect(screen.getByText(en.driver.deliveryCodeHint)).toBeTruthy();
-    expect(screen.queryAllByLabelText(en.driver.reportProblem)).not.toHaveLength(0);
+    expect(screen.queryAllByLabelText(en.driver.cantCompleteDelivery)).not.toHaveLength(0);
   });
 
   it('keeps "Unassign" before pickup: no field, nothing to fold', () => {
@@ -618,12 +619,11 @@ describe('what the driver collects at the door', () => {
 });
 
 describe('after pickup', () => {
-  it('keeps "Report a problem" beside the code', () => {
+  it('keeps "Can\'t complete delivery" beside the code', () => {
     renderScreen();
 
     expect(screen.getByTestId('delivery-code-field')).toBeTruthy();
-    // The footer button (the sheet it opens carries the same label).
-    expect(screen.getAllByLabelText(en.driver.reportProblem).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(en.driver.cantCompleteDelivery).length).toBeGreaterThan(0);
   });
 
   it('never shows a cash field', () => {

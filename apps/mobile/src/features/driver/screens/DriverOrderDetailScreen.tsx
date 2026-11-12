@@ -7,7 +7,9 @@
  *   Accept button → useAcceptOrder(orderId) → navigate to DriverActiveOrder
  *
  * Design spec:
- *   - Summary cards: establishment, collection window, earnings, delivery address
+ *   - Summary cards: the store's name, the collection window, "You'll pay the
+ *     store about x TND" (the backend's estimate, final at pickup), earnings,
+ *     delivery address
  *   - Full-width Accept button (brand primary, disabled while pending)
  *   - Error alert if the order was already taken
  */
@@ -37,8 +39,10 @@ import type {
 } from '@/navigation/types';
 
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
+import { PayStoreEstimate } from '../components/PayStoreEstimate';
 import { useAvailableOrders, useAcceptOrder } from '../hooks/useDriverOrders';
 import { getDriverErrorMessage, type DriverAvailableOrder } from '../services/driver.service';
+import { getDriverStoreName, getPayStoreEstimate } from '../utils/storeInfo';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 
@@ -269,6 +273,8 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
 
   const pickupCity = order.establishmentAddress?.city ?? t('driver.unknownLocation');
   const pickupStreet = order.establishmentAddress?.street;
+  const storeName = getDriverStoreName(order);
+  const payStoreEstimate = getPayStoreEstimate(order);
   const deliveryLatLng = extractLatLng(order.deliveryAddress?.coordinates);
   const earnings =
     order.driverEarnings != null
@@ -313,10 +319,12 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
 
         {/* ── Pickup location ── */}
         <SectionCard title={t('driver.pickupLocation')}>
+          {storeName ? <InfoRow label={t('driver.establishment')} value={storeName} /> : null}
           <InfoRow label={t('driver.city')} value={pickupCity} />
           {pickupStreet ? <InfoRow label={t('driver.street')} value={pickupStreet} /> : null}
           <InfoRow label={t('driver.date')} value={collectionDate} />
           <InfoRow label={t('driver.collectionWindow')} value={`${startTime} → ${endTime}`} />
+          {payStoreEstimate !== null ? <PayStoreEstimate amount={payStoreEstimate} /> : null}
         </SectionCard>
 
         {/* ── Delivery location map ── */}

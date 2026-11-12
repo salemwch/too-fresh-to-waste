@@ -190,6 +190,10 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DELIVERY_LOCKED:
     'Cette livraison est bloquée après trop de codes erronés. Contactez le support pour la débloquer.',
   DRIVER_OFFLINE: 'Passez en ligne pour accepter des commandes.',
+  DRIVER_REPORT_LIMIT_REACHED:
+    'Vous avez envoyé le nombre maximal de signalements pour cette commande. Appelez l’équipe TFTW si le problème continue.',
+  DRIVER_REPORT_NOT_FOUND: 'Nous n’avons pas trouvé ce signalement de livreur.',
+  DRIVER_REPORT_ID_REUSED: 'Ce signalement n’a pas pu être envoyé. Veuillez réessayer.',
   DOCUMENT_ID_REQUIRED: 'Précisez de quel document supplémentaire il s’agit.',
   DOCUMENT_TYPE_INVALID: 'Ce type de document n’est pas valide.',
   DOCUMENT_REQUIRED: 'Choisissez un document à envoyer.',

@@ -20,7 +20,7 @@ jest.mock('@/services/auth.service', () => ({
     verifyEmail: (...args: unknown[]) => mockVerify(...args),
   },
 }));
-let mockSearch = 'status=error';
+let mockSearch = '';
 jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mockSearch),
 }));
@@ -61,7 +61,7 @@ function renderAndResend(email = 'someone@example.tn') {
 }
 
 beforeEach(() => {
-  mockSearch = 'status=error';
+  mockSearch = '';
   mockResend.mockReset();
   mockVerify.mockReset();
   mockReplace.mockReset();
@@ -131,12 +131,17 @@ describe('verify-email outcomes', () => {
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   };
 
-  it('a status it does not know, with no token, is a failure with resend - not an endless spinner', () => {
-    mockSearch = 'status=expired';
-    render(page());
-    expectFailure(en.auth.verifyEmailFailedMessage);
-    expect(mockVerify).not.toHaveBeenCalled();
-  });
+  it.each(['status=success', 'status=error', 'status=expired'])(
+    'a leftover %s with no token is an incomplete link, never a success',
+    search => {
+      setUserAgent(ANDROID);
+      mockSearch = search;
+      render(page());
+      expectFailure(en.auth.verifyEmailMissingToken);
+      expect(mockVerify).not.toHaveBeenCalled();
+      expect(mockAppLink).not.toHaveBeenCalled();
+    },
+  );
 
   it('no token and no status: says the link is incomplete, with resend', () => {
     mockSearch = '';
@@ -182,22 +187,25 @@ describe('verify-email outcomes', () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/verify-email'));
   });
 
-  it("the backend's success redirect: status leaves the URL, the app is opened once on a phone", async () => {
+  it('a consumer verified on a phone: the app is opened once, the token leaves the URL', async () => {
     setUserAgent(ANDROID);
-    mockSearch = 'status=success';
+    mockSearch = 'token=fresh';
+    mockVerify.mockResolvedValue({ data: { data: { user: { role: 'consumer' } } } });
     const { rerender } = render(page());
 
-    expect(screen.getByRole('heading', { name: en.auth.verifyEmailSuccessTitle })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: en.auth.verifyEmailSuccessTitle }),
+    ).toBeTruthy();
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/verify-email'));
     expect(mockAppLink).toHaveBeenCalledTimes(1);
     expect(mockAppLink).toHaveBeenCalledWith('verify-email?status=success');
 
-    // The URL without its parameters: still the success, nothing sent or opened again.
+    // The URL without its token: still the success, nothing sent or opened again.
     mockSearch = '';
     rerender(page());
     expect(screen.getByRole('heading', { name: en.auth.verifyEmailSuccessTitle })).toBeTruthy();
     expect(mockAppLink).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledTimes(1);
-    expect(mockVerify).not.toHaveBeenCalled();
+    expect(mockVerify).toHaveBeenCalledTimes(1);
   });
 });

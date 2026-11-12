@@ -33,6 +33,14 @@ jest.mock('react-native-maps', () => {
   return { __esModule: true, default: View, Marker: View, PROVIDER_GOOGLE: 'google' };
 });
 
+/*
+ * The toast module imports the i18n bootstrap, which records the app's
+ * direction (LTR under Jest) and so overrides the matrix's per-case RTL flag:
+ * every Arabic baseline would silently become an LTR one. The screen only
+ * calls it after a report is sent, which no baseline renders.
+ */
+jest.mock('@/utils/toast', () => ({ showSuccessToast: jest.fn() }));
+
 const mockState = {
   order: undefined as ReturnType<typeof makeAssignedOrder> | undefined,
   isLoading: false,
@@ -44,6 +52,7 @@ jest.mock('../../hooks/useDriverOrders', () => ({
   useMarkDelivered: () => ({ mutate: jest.fn(), isPending: false }),
   useUnassignOrder: () => ({ mutate: jest.fn(), isPending: false }),
   useFailDelivery: () => ({ mutate: jest.fn(), isPending: false }),
+  useSendDriverReport: () => ({ mutate: jest.fn(), isPending: false, reset: jest.fn() }),
 }));
 
 const navigation = {
@@ -83,6 +92,11 @@ describe('DriverActiveOrderScreen', () => {
   describe('assigned, heading to the store', () => {
     beforeAll(() => setState({ order: makeAssignedOrder() }));
     matrixSnapshotAsync('driver-assigned', screen, FULL_CASES);
+  });
+
+  describe('assigned, the store and its pay estimate', () => {
+    beforeAll(() => setState({ order: makeAssignedOrder({ payMerchantEstimate: 9.72 }) }));
+    matrixSnapshotAsync('driver-assigned-estimate', screen, FULL_CASES);
   });
 
   describe('collected, en route to the customer', () => {
@@ -134,7 +148,7 @@ describe('DriverActiveOrderScreen', () => {
     beforeAll(() =>
       setState({
         order: makeAssignedOrder({
-          deliveryAddress: { street: '12 Rue du Lac Turkana', city: 'Tunis', postalCode: '1053' },
+          deliveryAddress: { city: 'Tunis' },
           establishmentAddress: { street: '4 Avenue Habib Bourguiba', city: 'Tunis' },
         }),
       }),

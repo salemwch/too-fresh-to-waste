@@ -4,12 +4,15 @@ import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CommonModule } from '../common/common.module';
 
+import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { PaymentModule } from '../payments/payments.module';
 import { Payment, PaymentSchema } from '../payments/schemas/payment.schema';
+import { User, UserSchema } from '../users/schemas/user.schema';
 import { DriverCashAdminController } from './driver-cash-admin.controller';
+import { DriverReportsAdminController } from './driver-reports-admin.controller';
 import { DriversController } from './drivers.controller';
 import { DriversService } from './drivers.service';
 import { DeliveryOrderListener } from './listeners/delivery-order.listener';
@@ -29,8 +32,12 @@ import {
   DriverFloatMovementSchema,
 } from './schemas/driver-float-movement.schema';
 import { DriverProfile, DriverProfileSchema } from './schemas/driver-profile.schema';
+import { DriverReport, DriverReportSchema } from './schemas/driver-report.schema';
+import { DriverTrailPoint, DriverTrailPointSchema } from './schemas/driver-trail-point.schema';
 import { DriverCashService } from './services/driver-cash.service';
 import { DriverNotificationsService } from './services/driver-notifications.service';
+import { DriverReportsService } from './services/driver-reports.service';
+import { DriverTrailService } from './services/driver-trail.service';
 
 @Module({
   imports: [
@@ -42,8 +49,14 @@ import { DriverNotificationsService } from './services/driver-notifications.serv
       { name: DriverCashHandover.name, schema: DriverCashHandoverSchema },
       { name: DriverFloatMovement.name, schema: DriverFloatMovementSchema },
       { name: Payment.name, schema: PaymentSchema },
+      { name: DriverReport.name, schema: DriverReportSchema },
+      { name: DriverTrailPoint.name, schema: DriverTrailPointSchema },
+      // Read only: names and phones on the admin report view.
+      { name: User.name, schema: UserSchema },
+      { name: Establishment.name, schema: EstablishmentSchema },
     ]),
-    // CommissionService: the delivery commission is decided at merchant pickup.
+    // CommissionService: the delivery commission is decided at merchant pickup,
+    // and estimated read-only for the driver before he accepts.
     PaymentModule,
     // EventBusService: a delivered order emits order.completed.
     CommonModule,
@@ -69,11 +82,13 @@ import { DriverNotificationsService } from './services/driver-notifications.serv
     NotificationsModule,
     ConfigModule,
   ],
-  controllers: [DriversController, DriverCashAdminController],
+  controllers: [DriversController, DriverCashAdminController, DriverReportsAdminController],
   providers: [
     DriversService,
     DriverCashService,
     DriverNotificationsService,
+    DriverReportsService,
+    DriverTrailService,
     DeliveryOrderListener,
     DeliveryTimeoutProcessor,
     DeliveryTimeoutSweepTask,

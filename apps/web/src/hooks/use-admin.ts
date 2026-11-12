@@ -6,6 +6,7 @@ import { dashboardService } from '@/services/dashboard.service';
 import type { BackendEnvelope, DonationStats, MonthlyBagGoalStats } from '@/types/dashboard';
 import type {
   DriverCashQuery,
+  DriverReportQuery,
   AnalyticsPeriod,
   UserSearchParams,
   EstablishmentSearchParams,
@@ -164,6 +165,11 @@ export const adminKeys = {
   drivers: () => [...adminKeys.all, 'drivers'] as const,
   driverCash: (params: DriverCashQuery) => [...adminKeys.all, 'driver-cash', params] as const,
   driverCashAll: () => [...adminKeys.all, 'driver-cash'] as const,
+  /** Prefix of every report list and detail, so one review refreshes them all. */
+  driverReportsAll: () => [...adminKeys.all, 'driver-reports'] as const,
+  driverReports: (params: DriverReportQuery) =>
+    [...adminKeys.all, 'driver-reports', 'list', params] as const,
+  driverReportDetail: (id: string) => [...adminKeys.all, 'driver-reports', 'detail', id] as const,
   liveFleet: () => [...adminKeys.all, 'drivers', 'live'] as const,
   driverDetail: (id: string) => [...adminKeys.all, 'driver', id] as const,
   driverOrders: (id: string, params: DriverOrdersQuery) =>

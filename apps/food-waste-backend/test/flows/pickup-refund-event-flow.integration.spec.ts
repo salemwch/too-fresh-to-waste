@@ -481,7 +481,8 @@ describe('Pickup and admin refund - events, commission and charity against a rea
         }),
         expect.anything(),
       );
-      expect(await balanceOf(establishmentId)).toBe(0);
+      // The 6 owed is collected; this sale's own 19% is what is owed now.
+      expect(await balanceOf(establishmentId)).toBe(1.9);
       expect((await orderModel.findById(orderId).lean())?.commission?.kind).toBe('SETTLEMENT');
     });
 

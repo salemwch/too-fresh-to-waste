@@ -428,4 +428,72 @@ describe('CommissionManagementService — against a real MongoDB', () => {
       );
     });
   });
+
+  /*
+   * The collection round (`.claude/work/driver-settlement-rounds-and-reports.md`):
+   * the admin sees the part of the balance being collected now and the part
+   * waiting for the next round, as the store does. `collecting` is read as
+   * `0 <= collecting <= max(due, 0)` (`clampCollecting`), so a corrupt stored
+   * value never shows more being collected than is owed. Inserted and removed
+   * here so the reconciliation totals above stay as they are.
+   */
+  describe('the collection round', () => {
+    const rounds = [
+      // A round open on part of the balance: 0.38 accrued since waits.
+      { id: new Types.ObjectId(), due: 4.08, collecting: 3.7, shows: [3.7, 0.38] as const },
+      // No round open.
+      { id: new Types.ObjectId(), due: 2.28, collecting: 0, shows: [0, 2.28] as const },
+      // Stored above the balance: clamped to it.
+      { id: new Types.ObjectId(), due: 6.08, collecting: 9, shows: [6.08, 0] as const },
+      // A credit: nothing to collect, the credit is all "waiting".
+      { id: new Types.ObjectId(), due: -2, collecting: 1, shows: [0, -2] as const },
+      // Stored before the field existed.
+      { id: new Types.ObjectId(), due: 5.7, collecting: undefined, shows: [0, 5.7] as const },
+    ];
+
+    beforeAll(async () => {
+      await establishmentModel.collection.insertMany(
+        rounds.map(r => ({
+          _id: r.id,
+          name: `Round ${r.id.toString().slice(-4)}`,
+          ownerId,
+          address: { city: 'Bizerte' },
+          commissionDue: r.due,
+          ...(r.collecting === undefined ? {} : { commissionCollecting: r.collecting }),
+        })) as never[],
+      );
+      await ledgerModel.insertMany(
+        rounds.map(r =>
+          row(r.id, CommissionLedgerType.ADJUSTMENT, Math.abs(r.due), r.due),
+        ) as never[],
+      );
+    });
+
+    afterAll(async () => {
+      const ids = rounds.map(r => r.id);
+      await establishmentModel.collection.deleteMany({ _id: { $in: ids } });
+      await ledgerModel.collection.deleteMany({ establishmentId: { $in: ids } });
+    });
+
+    it.each(rounds.map(r => [r.due, r.collecting, r.shows[0], r.shows[1], r.id] as const))(
+      'list: due %d, stored round %s -> collecting %d, waiting %d',
+      async (_due, _stored, collecting, waiting, id) => {
+        const { data } = await service.listMerchants({ city: 'Bizerte', limit: 50 });
+        const shop = data.find(r => r.establishmentId === id.toString());
+
+        expect(shop?.commissionCollecting).toBe(collecting);
+        expect(shop?.commissionWaiting).toBe(waiting);
+      },
+    );
+
+    it.each(rounds.map(r => [r.due, r.collecting, r.shows[0], r.shows[1], r.id] as const))(
+      'ledger: due %d, stored round %s -> collecting %d, waiting %d',
+      async (_due, _stored, collecting, waiting, id) => {
+        const result = await service.getLedger(id.toString(), 1, 50);
+
+        expect(result.commissionCollecting).toBe(collecting);
+        expect(result.commissionWaiting).toBe(waiting);
+      },
+    );
+  });
 });

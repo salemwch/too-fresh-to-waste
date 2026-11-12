@@ -301,6 +301,32 @@ export function formatPercent(locale: string, fraction: number, maximumFractionD
   return formatter.format(fraction);
 }
 
+const distanceFormatters = new Map<string, Intl.NumberFormat>();
+
+/**
+ * A distance in metres, in the locale's own units: whole metres under a
+ * kilometre (`850 m`), kilometres with one decimal from there (`1.2 km`).
+ * Returns null for a missing or non-finite value so the caller renders its own
+ * placeholder.
+ */
+export function formatDistance(locale: string, meters: number | null | undefined): string | null {
+  if (meters === null || meters === undefined || !Number.isFinite(meters)) return null;
+  const inKm = Math.abs(meters) >= 1000;
+  const unit = inKm ? 'kilometer' : 'meter';
+  const key = `${locale}:${unit}`;
+  let formatter = distanceFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      style: 'unit',
+      unit,
+      unitDisplay: 'short',
+      maximumFractionDigits: inKm ? 1 : 0,
+    });
+    distanceFormatters.set(key, formatter);
+  }
+  return formatter.format(inKm ? meters / 1000 : meters);
+}
+
 const compactFormatters = new Map<string, Intl.NumberFormat>();
 
 /**

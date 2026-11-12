@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
 
+import { haversineKm } from '../../common/utils/geo.util';
 import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 
 import type {
@@ -380,24 +381,7 @@ export class AnalyticsUtil {
    * Calculate distance between two coordinates (Haversine formula)
    */
   static calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 6371; // Earth's radius in kilometers
-    const dLat = this.toRadians(lat2 - lat1);
-    const dLon = this.toRadians(lon2 - lon1);
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(this.toRadians(lat1)) *
-        Math.cos(this.toRadians(lat2)) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  }
-
-  /**
-   * Convert degrees to radians
-   */
-  private static toRadians(degrees: number): number {
-    return degrees * (Math.PI / 180);
+    return haversineKm({ lat: lat1, lng: lon1 }, { lat: lat2, lng: lon2 });
   }
 
   /**

@@ -1104,7 +1104,11 @@
         "title": "Couvert par vos prochaines commandes",
         "body": "La part de TFTW sur vos ventes finalisées. Elle est prélevée sur vos prochaines commandes éligibles - vous ne nous payez jamais directement.",
         "byLocation": "Par établissement",
-        "error": "Impossible de charger votre solde à régler."
+        "error": "Impossible de charger votre solde à régler.",
+        "roundTitle": "Prélèvement en cours",
+        "collectingNow": "En cours de prélèvement",
+        "addedSince": "Ajouté depuis",
+        "roundRule": "Quand votre solde atteint {threshold}, vos prochaines commandes éligibles le couvrent entièrement. Ce que vos ventes ajoutent entre-temps attend la fois suivante."
       },
       "stats": {
         "totalEarned": "Total gagné",
@@ -1255,7 +1259,8 @@
       "gifts": "Cadeaux",
       "commission": "Commission",
       "adminReviews": "Avis",
-      "driverMap": "Carte en direct"
+      "driverMap": "Carte en direct",
+      "driverReports": "Signalements livreurs"
     },
     "stats": {
       "activeOffers": "Offres actives",
@@ -4292,6 +4297,148 @@
       "loadErrorBody": "Google Maps ne s’est pas chargé. Vérifiez que la clé API est valide, que la facturation est activée et que ce domaine est autorisé.",
       "authErrorTitle": "Google a refusé la clé de la carte",
       "authErrorBody": "La clé a été chargée mais refusée. En général, la restriction de référent HTTP n’inclut pas ce domaine, ou la facturation n’est pas activée sur le projet Google Cloud. Vérifiez les deux, puis rechargez."
+    },
+    "reports": {
+      "title": "Signalements des livreurs",
+      "subtitle": "Les problèmes signalés par les livreurs pendant une livraison et les livraisons échouées, du plus récent au plus ancien. Un signalement ne change jamais la commande.",
+      "filter": {
+        "status": "Statut",
+        "kind": "Type",
+        "all": "Tous"
+      },
+      "reviewStatus": {
+        "OPEN": "À traiter",
+        "REVIEWED": "Traité"
+      },
+      "kind": {
+        "REPORT": "Signalement",
+        "FAILURE": "Livraison échouée"
+      },
+      "reason": {
+        "CUSTOMER_UNREACHABLE": "Le client ne répond pas",
+        "CUSTOMER_NOT_AT_ADDRESS": "Le client n’est pas à l’adresse",
+        "WRONG_ADDRESS": "Mauvaise adresse",
+        "STORE_CLOSED": "Commerce fermé",
+        "ORDER_NOT_READY": "Commande pas prête",
+        "ITEMS_MISSING": "Articles manquants",
+        "VEHICLE_PROBLEM": "Problème de véhicule",
+        "OTHER": "Autre",
+        "CUSTOMER_REFUSED": "Le client a refusé la commande",
+        "CUSTOMER_UNAVAILABLE": "Client indisponible",
+        "MERCHANT_FAULT": "Faute du commerce",
+        "DRIVER_FAULT": "Faute du livreur"
+      },
+      "col": {
+        "order": "Commande",
+        "driver": "Livreur",
+        "store": "Commerce",
+        "reason": "Motif",
+        "kind": "Type",
+        "distance": "Depuis l’épingle",
+        "time": "Quand"
+      },
+      "unknown": "Inconnu",
+      "noDistance": "Pas d’épingle",
+      "emptyTitle": "Aucun signalement",
+      "emptyBody": "Les signalements envoyés par les livreurs depuis l’application apparaissent ici.",
+      "errorTitle": "Impossible de charger les signalements",
+      "errorBody": "Veuillez réessayer.",
+      "retry": "Réessayer",
+      "detail": {
+        "back": "Tous les signalements",
+        "title": "Signalement sur la commande {number}",
+        "errorTitle": "Impossible de charger ce signalement",
+        "errorBody": "Il a peut-être été supprimé, ou la connexion a échoué. Veuillez réessayer.",
+        "badLinkBody": "Ce lien ne mène à aucun signalement. Ouvrez le signalement depuis la liste.",
+        "map": {
+          "title": "Carte",
+          "legendDriver": "Livreur au signalement",
+          "legendCustomer": "Épingle du client",
+          "legendStore": "Commerce",
+          "legendTrail": "Trajet du livreur",
+          "noDriverPosition": "Pas de position du livreur : cette livraison échouée vient d’une version de l’application qui n’en envoyait pas. L’épingle, le commerce et le trajet sont affichés sans elle.",
+          "noPositionsTitle": "Rien à placer sur la carte",
+          "noPositionsBody": "Ce signalement n’a ni position du livreur, ni épingle du client, ni position du commerce, ni trajet.",
+          "noKeyTitle": "Carte non configurée",
+          "noKeyBody": "Définissez NEXT_PUBLIC_GOOGLE_MAPS_KEY puis redéployez pour afficher la carte. Les détails du signalement ci-dessous fonctionnent sans elle.",
+          "legendTrailPoint": "Trajet du livreur (un seul point)",
+          "trailTruncated": "Seule la dernière partie du trajet du livreur est affichée.",
+          "trailExpired": "Le trajet du livreur a été supprimé à la fin de sa durée de conservation : il n’est pas affiché."
+        },
+        "report": {
+          "heading": "Le signalement",
+          "reason": "Motif",
+          "note": "Note du livreur",
+          "noNote": "Pas de note",
+          "kind": "Type",
+          "statusAtReport": "Statut de la commande au signalement",
+          "accuracy": "Précision GPS",
+          "noAccuracy": "Non envoyée",
+          "distanceToCustomer": "Depuis l’épingle du client",
+          "distanceToStore": "Depuis le commerce",
+          "noDistance": "Inconnue",
+          "reportedAt": "Signalé"
+        },
+        "order": {
+          "heading": "Commande",
+          "status": "Statut actuel",
+          "placed": "Passée",
+          "assigned": "Livreur assigné",
+          "pickedUp": "Récupérée",
+          "delivered": "Livrée",
+          "cancelled": "Annulée",
+          "failure": "Échec de livraison",
+          "failureReason": "Motif",
+          "failureNotes": "Notes",
+          "noNotes": "Pas de notes",
+          "faultParty": "Responsable",
+          "fault": {
+            "CUSTOMER": "Client",
+            "MERCHANT": "Commerce",
+            "DRIVER": "Livreur"
+          },
+          "recovery": "La nourriture",
+          "recoveryValue": {
+            "RECOVERABLE_PENDING": "À récupérer, pas encore décidé",
+            "RETURNED_TO_MERCHANT": "Rendue au commerce",
+            "UNRECOVERABLE": "Perdue"
+          },
+          "money": "Argent au retrait",
+          "payMerchant": "Payé au commerce",
+          "collectFromCustomer": "À encaisser auprès du client",
+          "driverKeeps": "Le livreur garde",
+          "noMoney": "Pas encore récupérée : les montants sont fixés au retrait."
+        },
+        "people": {
+          "heading": "Personnes",
+          "driver": "Livreur",
+          "customer": "Client",
+          "call": "Appeler {name}",
+          "noPhone": "Pas de numéro",
+          "noName": "Nom indisponible"
+        },
+        "store": {
+          "heading": "Commerce",
+          "noAddress": "Pas d’adresse"
+        },
+        "timeline": {
+          "heading": "Autres signalements sur cette commande",
+          "empty": "Aucun autre signalement sur cette commande."
+        },
+        "review": {
+          "heading": "Traitement",
+          "note": "Note de l’administrateur (facultative)",
+          "hint": "Pour l’équipe. La commande n’est pas modifiée.",
+          "button": "Marquer comme traité",
+          "saved": "Marqué comme traité",
+          "failed": "Impossible d’enregistrer le traitement. Veuillez réessayer.",
+          "reviewedOn": "Traité {when}",
+          "adminNote": "Note de l’administrateur"
+        },
+        "notFoundTitle": "Signalement introuvable",
+        "notFoundBody": "Aucun signalement à ce lien. Ouvrez-le depuis la liste.",
+        "notFoundLink": "Retour à tous les signalements"
+      }
     }
   },
   "audienceSplit": {

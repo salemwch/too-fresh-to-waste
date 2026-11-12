@@ -36,6 +36,7 @@ import { salesScopeForRequest } from '../merchant-sales/merchant-sales.scope';
 
 import { PaymentQueryDto } from './dto/payment-query.dto';
 import { PaymentService } from './payments.service';
+import { MerchantCommissionStatementDto } from './dto/merchant-commission-statement.dto';
 import { MerchantCommissionService } from './services/merchant-commission.service';
 import { KonnectOrderService } from './services/konnect-order.service';
 
@@ -161,7 +162,11 @@ export class PaymentController {
   @ApiParam({ name: 'establishmentId', type: String })
   @ApiQuery({ name: 'from', required: false, type: String })
   @ApiQuery({ name: 'to', required: false, type: String })
-  @ApiResponse({ status: 200, description: 'Commission statement retrieved' })
+  @ApiResponse({
+    status: 200,
+    description: 'Commission statement retrieved',
+    type: MerchantCommissionStatementDto,
+  })
   @ApiResponse({ status: 403, description: 'Not your establishment' })
   @Get('my-commission/:establishmentId')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -197,7 +202,11 @@ export class PaymentController {
   })
   @ApiQuery({ name: 'from', required: false, type: String })
   @ApiQuery({ name: 'to', required: false, type: String })
-  @ApiResponse({ status: 200, description: 'Commission statement retrieved' })
+  @ApiResponse({
+    status: 200,
+    description: 'Commission statement retrieved',
+    type: MerchantCommissionStatementDto,
+  })
   @Get('my-commission')
   @UseGuards(JwtAuthGuard, RolesGuard)
   // A location manager: their assigned point's, the only location they have.

@@ -9,13 +9,11 @@
  * outcome is "not decided yet", which books no loss until an admin decides.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Button, Icon, Input, Text } from '@/design-system/components/atoms';
-import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
-import { useTheme } from '@/design-system/providers';
+import { Button, Input, Text } from '@/design-system/components/atoms';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import {
@@ -26,9 +24,10 @@ import {
   type DeliveryRecovery,
 } from '../utils/deliveryCash';
 
+import { DriverChoice } from './DriverChoice';
 import { DriverSheet } from './DriverSheet';
 
-const { base: sp, radius, touchTarget } = spacingTokens;
+const { base: sp } = spacingTokens;
 
 export interface ReportProblemSheetProps {
   visible: boolean;
@@ -41,48 +40,12 @@ export interface ReportProblemSheetProps {
   }) => void;
 }
 
-interface ChoiceProps {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}
-
-const Choice: React.FC<ChoiceProps> = ({ label, selected, onPress }) => {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const { t } = useTranslation();
-  const hint = t('driver.a11yChoiceHint');
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[styles.choice, selected && styles.choiceSelected]}
-      accessibilityRole='radio'
-      accessibilityState={{ checked: selected }}
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-    >
-      {/* The app's radio pattern (VoteBottomSheet): a check when chosen, a ring
-          when not - both glyph-free or already in the shipped icon subset. */}
-      {selected ? (
-        <Icon name='checkmark-circle' family='Ionicons' size={22} color={colors.primary} />
-      ) : (
-        <View style={styles.radioRing} />
-      )}
-      <Text variant='body.medium' style={styles.choiceText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-};
-
 export const ReportProblemSheet: React.FC<ReportProblemSheetProps> = ({
   visible,
   isSubmitting,
   onClose,
   onSubmit,
 }) => {
-  const styles = useStyles();
   const { t } = useTranslation();
   const [reason, setReason] = useState<DeliveryFailureReason | null>(null);
   const [recovery, setRecovery] = useState<DeliveryRecovery>('RECOVERABLE_PENDING');
@@ -96,13 +59,13 @@ export const ReportProblemSheet: React.FC<ReportProblemSheetProps> = ({
     }
   }, [visible]);
 
-  const chooseReason = (next: DeliveryFailureReason) => {
+  const chooseReason = useCallback((next: DeliveryFailureReason) => {
     setReason(next);
     // Keep a still-allowed choice; otherwise fall back to the safe default.
     setRecovery(current =>
       allowedRecoveries(next).includes(current) ? current : defaultRecovery(next),
     );
-  };
+  }, []);
 
   const submit = () => {
     if (!reason) return;
@@ -132,11 +95,12 @@ export const ReportProblemSheet: React.FC<ReportProblemSheetProps> = ({
     >
       <View accessibilityRole='radiogroup' style={styles.group}>
         {FAILURE_REASONS.map(r => (
-          <Choice
+          <DriverChoice
             key={r}
             label={t(`driver.reason${r}`)}
+            value={r}
             selected={reason === r}
-            onPress={() => chooseReason(r)}
+            onSelect={chooseReason}
           />
         ))}
       </View>
@@ -148,11 +112,12 @@ export const ReportProblemSheet: React.FC<ReportProblemSheetProps> = ({
           </Text>
           <View accessibilityRole='radiogroup' style={styles.group}>
             {allowedRecoveries(reason).map(r => (
-              <Choice
+              <DriverChoice
                 key={r}
                 label={t(`driver.recovery${r}`)}
+                value={r}
                 selected={recovery === r}
-                onPress={() => setRecovery(r)}
+                onSelect={setRecovery}
               />
             ))}
           </View>
@@ -171,37 +136,8 @@ export const ReportProblemSheet: React.FC<ReportProblemSheetProps> = ({
 
 ReportProblemSheet.displayName = 'ReportProblemSheet';
 
-const useStyles = createThemedStyles((c: ThemePalette) =>
-  StyleSheet.create({
-    group: {
-      gap: sp.xs,
-    },
-    choice: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: sp.sm,
-      minHeight: touchTarget.minimum,
-      paddingHorizontal: sp.sm,
-      paddingVertical: sp.xs,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.outlineVariant,
-      backgroundColor: c.surface,
-    },
-    choiceSelected: {
-      borderColor: c.primary,
-      backgroundColor: c.primaryContainer,
-    },
-    radioRing: {
-      width: 22,
-      height: 22,
-      borderRadius: radius.full,
-      borderWidth: 2,
-      borderColor: c.outline,
-    },
-    choiceText: {
-      flex: 1,
-      color: c.onSurface,
-    },
-  }),
-);
+const styles = StyleSheet.create({
+  group: {
+    gap: sp.xs,
+  },
+});

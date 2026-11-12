@@ -83,6 +83,9 @@ describe('a driver moving an order clears its cached figures - real MongoDB', ()
       driverCash as never,
       { emit: jest.fn().mockResolvedValue(undefined) } as never,
       cache as never,
+      {} as never, // CommissionService: the pool's pay estimate, not read here
+      {} as never, // DriverReportsService
+      {} as never, // DriverTrailService
     );
   });
 

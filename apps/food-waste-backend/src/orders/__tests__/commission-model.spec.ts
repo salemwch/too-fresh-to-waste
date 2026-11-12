@@ -1,21 +1,18 @@
 /**
  * The commission-settlement model - pure rules.
  *
- * Source of truth: `.claude/work/commission-settlement-model.md`. Every worked
- * example in that file is a row here, so the document and the code cannot
- * drift without a test going red.
+ * Source of truth: `.claude/work/commission-settlement-model.md`, amended by
+ * `.claude/work/driver-settlement-rounds-and-reports.md`. Every worked example
+ * in them is a row here, so the documents and the code cannot drift without a
+ * test going red.
  *
- * The model in one paragraph: a NORMAL sale pays the merchant in full and adds
- * 19% of the food subtotal to the establishment's `commissionDue`. A SETTLEMENT
- * sale adds nothing - the merchant supplies the food at a reduction of
- * `min(commissionDue, subtotal)`, and that part of the customer's payment is
- * TFTW's. Only a sale whose payment TFTW controls can settle, and "controls" is
+ * The model in one paragraph: every sale adds 19% of its food subtotal to the
+ * establishment's `commissionDue`. The debt is collected in rounds: once the
+ * balance reaches the threshold, a round takes all of it, and every sale whose
+ * payment TFTW controls settles `min(round left, subtotal)` until the round
+ * ends; the 19% accrued meanwhile waits for the next round. "Controls" is
  * decided by who collects the money (`controlledBy`), never by whether it was
  * cash (`paymentMethod`).
- *
- * RED until implementation steps 0 and 1 add `payment-control.util.ts` and
- * `commission-model.util.ts`. The DB-backed half (T2) and the driver cash
- * ledger (T4) wait on the open questions in the work file.
  */
 
 import { BadRequestException } from '@nestjs/common';
@@ -23,6 +20,7 @@ import { getMetadataStorage } from 'class-validator';
 
 import { CreateOrderDto } from '../DTO/create-order.dto';
 import {
+  clampCollecting,
   commissionReversalDelta,
   decideCommission,
   type CommissionDecision,
@@ -138,6 +136,7 @@ describe('resolvePaymentControl', () => {
 type Row = readonly [
   id: string,
   dueBefore: number,
+  collectingBefore: number,
   subtotal: number,
   controlledBy: ControlledBy,
   kind: CommissionDecision['kind'],
@@ -145,14 +144,16 @@ type Row = readonly [
   settled: number,
   merchantAmount: number,
   dueAfter: number,
+  collectingAfter: number,
 ];
 
-/** The worked examples in the work file, row for row. */
+/** The worked examples in the two work files, row for row. */
 const EXAMPLES: readonly Row[] = [
-  ['#1 cash pickup, no balance', 0, 10, 'MERCHANT', 'NORMAL', 1.9, 0, 10, 1.9],
+  ['#1 cash pickup, no balance', 0, 0, 10, 'MERCHANT', 'NORMAL', 1.9, 0, 10, 1.9, 0],
   [
     '#2 cash pickup never settles, however large the balance',
     20,
+    0,
     10,
     'MERCHANT',
     'NORMAL',
@@ -160,39 +161,69 @@ const EXAMPLES: readonly Row[] = [
     0,
     10,
     21.9,
+    0,
   ],
-  ['#3 online, no balance', 0, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 1.9],
-  ['#4 online, balance under the threshold', 3, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 4.9],
-  ['#5 online, one millime under the threshold', 4.99, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 6.89],
-  ['#6 online settles the whole balance', 5, 10, 'TFTW', 'SETTLEMENT', 0, 5, 5, 0],
+  ['#3 online, no balance', 0, 0, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 1.9, 0],
+  ['#4 online, balance under the threshold', 3, 0, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 4.9, 0],
   [
-    '#7 online settles the whole sale, balance carries forward',
-    20,
+    '#5 online, one millime under the threshold',
+    4.99,
+    0,
+    10,
+    'TFTW',
+    'NORMAL',
+    1.9,
+    0,
+    10,
+    6.89,
+    0,
+  ],
+  [
+    '#6 online opens a round of the whole balance and ends it, its own 19% waits',
+    5,
+    0,
     10,
     'TFTW',
     'SETTLEMENT',
+    1.9,
+    5,
+    5,
+    1.9,
+    0,
+  ],
+  [
+    '#7 online settles the whole sale, the round goes on',
+    20,
     0,
     10,
+    'TFTW',
+    'SETTLEMENT',
+    1.9,
+    10,
     0,
+    11.9,
     10,
   ],
   [
     '#8 pay-on-delivery settlement worth exactly the balance',
     57,
+    0,
     57,
     'TFTW',
     'SETTLEMENT',
-    0,
+    10.83,
     57,
     0,
+    10.83,
     0,
   ],
-  ['#9 online with a credit balance', -3, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, -1.1],
-  ['#10 pay-on-delivery settles', 5, 10, 'TFTW', 'SETTLEMENT', 0, 5, 5, 0],
-  ['#11 pay-on-delivery under the threshold', 3, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 4.9],
+  ['#9 online with a credit balance', -3, 0, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, -1.1, 0],
+  ['#10 pay-on-delivery settles', 5, 0, 10, 'TFTW', 'SETTLEMENT', 1.9, 5, 5, 1.9, 0],
+  ['#11 pay-on-delivery under the threshold', 3, 0, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 4.9, 0],
   [
     '#12 cash pickup with the same balance as #10 does not settle',
     5,
+    0,
     10,
     'MERCHANT',
     'NORMAL',
@@ -200,30 +231,122 @@ const EXAMPLES: readonly Row[] = [
     0,
     10,
     6.9,
+    0,
   ],
   // #13 (10 food + 4 delivery fee) is the same call as #3: the fee never
   // reaches this function - `subtotal` is food only. Asserted separately below.
+  // Owner, 2026-11-11 (driver-settlement-rounds-and-reports.md), in order:
+  [
+    '#14 store owes 5.70: an order of 2.00 opens the round and pays the store nothing',
+    5.7,
+    0,
+    2,
+    'TFTW',
+    'SETTLEMENT',
+    0.38,
+    2,
+    0,
+    4.08,
+    3.7,
+  ],
+  [
+    '#15 the round goes on under the threshold: an order of 10.00 takes 3.70, the store gets 6.30',
+    4.08,
+    3.7,
+    10,
+    'TFTW',
+    'SETTLEMENT',
+    1.9,
+    3.7,
+    6.3,
+    2.28,
+    0,
+  ],
+  [
+    '#16 round over, 2.28 waits: under 5, the store is paid in full',
+    2.28,
+    0,
+    10,
+    'TFTW',
+    'NORMAL',
+    1.9,
+    0,
+    10,
+    4.18,
+    0,
+  ],
+  ['#17 4.18 still under 5', 4.18, 0, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 6.08, 0],
+  ['#18 6.08 opens the next round', 6.08, 0, 10, 'TFTW', 'SETTLEMENT', 1.9, 6.08, 3.92, 1.9, 0],
+  [
+    '#19 a cash pickup during a round leaves the round, its 19% waits',
+    4.08,
+    3.7,
+    10,
+    'MERCHANT',
+    'NORMAL',
+    1.9,
+    0,
+    10,
+    5.98,
+    3.7,
+  ],
+  [
+    '#20 a round larger than the balance is cut to the balance',
+    2,
+    9,
+    10,
+    'TFTW',
+    'SETTLEMENT',
+    1.9,
+    2,
+    8,
+    1.9,
+    0,
+  ],
+  ['#21 a round on a credit balance is no round', -1, 3, 10, 'TFTW', 'NORMAL', 1.9, 0, 10, 0.9, 0],
 ];
 
+const decide = (row: Row): CommissionDecision =>
+  decideCommission({
+    subtotal: row[3],
+    commissionDue: row[1],
+    commissionCollecting: row[2],
+    controlledBy: row[4],
+  });
+
 describe('decideCommission', () => {
-  it.each(EXAMPLES)(
-    '%s',
-    (_id, dueBefore, subtotal, controlledBy, kind, accrued, settled, merchantAmount, dueAfter) => {
-      expect(decideCommission({ subtotal, commissionDue: dueBefore, controlledBy })).toEqual({
-        kind,
-        controlledBy,
-        accrued,
-        settled,
-        merchantAmount,
-        dueBefore,
-        dueAfter,
-      });
-    },
-  );
+  // One value per case: jest's tuple typing stops short of eleven columns.
+  it.each(EXAMPLES.map(row => [row[0], row] as const))('%s', (_id, row) => {
+    const [
+      ,
+      dueBefore,
+      collectingBefore,
+      ,
+      controlledBy,
+      kind,
+      accrued,
+      settled,
+      merchantAmount,
+      dueAfter,
+      collectingAfter,
+    ] = row;
+    expect(decide(row)).toEqual({
+      kind,
+      controlledBy,
+      accrued,
+      settled,
+      merchantAmount,
+      dueBefore,
+      dueAfter,
+      collectingBefore: clampCollecting(collectingBefore, dueBefore),
+      collectingAfter,
+    });
+  });
 
   it('#10 vs #12: same cash, same amount, same balance - only the collector decides', () => {
-    const tftw = decideCommission({ subtotal: 10, commissionDue: 5, controlledBy: 'TFTW' });
-    const merchant = decideCommission({ subtotal: 10, commissionDue: 5, controlledBy: 'MERCHANT' });
+    const input = { subtotal: 10, commissionDue: 5, commissionCollecting: 0 };
+    const tftw = decideCommission({ ...input, controlledBy: 'TFTW' });
+    const merchant = decideCommission({ ...input, controlledBy: 'MERCHANT' });
 
     expect(tftw.kind).toBe('SETTLEMENT');
     expect(merchant.kind).toBe('NORMAL');
@@ -235,39 +358,54 @@ describe('decideCommission', () => {
     const input = {
       subtotal: 10,
       commissionDue: 5,
+      commissionCollecting: 0,
       controlledBy: 'TFTW' as const,
       paymentMethod: 'cash_on_pickup',
     };
     expect(decideCommission(input).kind).toBe('SETTLEMENT');
   });
 
-  it('never both accrues and settles on one order', () => {
+  it('charges every order its own 19%, a settling one included', () => {
     for (const due of [-10, 0, 4.999, 5, 5.001, 19, 57, 500]) {
-      for (const subtotal of [0, 0.5, 5, 10, 57]) {
-        for (const controlledBy of ['TFTW', 'MERCHANT'] as const) {
-          const d = decideCommission({ subtotal, commissionDue: due, controlledBy });
-          expect(d.accrued > 0 && d.settled > 0).toBe(false);
+      for (const collecting of [0, 1, 50]) {
+        for (const subtotal of [0, 0.5, 5, 10, 57]) {
+          for (const controlledBy of ['TFTW', 'MERCHANT'] as const) {
+            const d = decideCommission({
+              subtotal,
+              commissionDue: due,
+              commissionCollecting: collecting,
+              controlledBy,
+            });
+            expect(d.accrued).toBe(round3(subtotal * PLATFORM_FOOD_SHARE));
+          }
         }
       }
     }
   });
 
   it.each([0, 4.99, 5, 100])('MERCHANT never settles at a balance of %p', due => {
-    const d = decideCommission({ subtotal: 10, commissionDue: due, controlledBy: 'MERCHANT' });
+    const d = decideCommission({
+      subtotal: 10,
+      commissionDue: due,
+      commissionCollecting: due > 0 ? due : 0,
+      controlledBy: 'MERCHANT',
+    });
     expect(d.kind).toBe('NORMAL');
     expect(d.settled).toBe(0);
     expect(d.merchantAmount).toBe(10);
   });
 
-  it('settles at exactly the threshold and not one millime below it', () => {
+  it('opens a round at exactly the threshold and not one millime below it', () => {
     const at = decideCommission({
       subtotal: 10,
       commissionDue: SETTLEMENT_THRESHOLD,
+      commissionCollecting: 0,
       controlledBy: 'TFTW',
     });
     const below = decideCommission({
       subtotal: 10,
       commissionDue: round3(SETTLEMENT_THRESHOLD - 0.001),
+      commissionCollecting: 0,
       controlledBy: 'TFTW',
     });
 
@@ -275,30 +413,91 @@ describe('decideCommission', () => {
     expect(below.kind).toBe('NORMAL');
   });
 
+  it('an open round goes on below the threshold, down to its last millime', () => {
+    const d = decideCommission({
+      subtotal: 10,
+      commissionDue: 0.001,
+      commissionCollecting: 0.001,
+      controlledBy: 'TFTW',
+    });
+
+    expect(d.kind).toBe('SETTLEMENT');
+    expect(d.settled).toBe(0.001);
+    expect(d.collectingAfter).toBe(0);
+  });
+
   it('accrues 19% of food only - the delivery fee never enters (#13)', () => {
     // 10 TND food + 4 TND delivery: the caller passes pricing.subtotal (10),
     // never pricing.total (14).
-    const d = decideCommission({ subtotal: 10, commissionDue: 0, controlledBy: 'TFTW' });
+    const d = decideCommission({
+      subtotal: 10,
+      commissionDue: 0,
+      commissionCollecting: 0,
+      controlledBy: 'TFTW',
+    });
     expect(d.accrued).toBe(1.9);
     expect(d.accrued).not.toBe(round3(14 * PLATFORM_FOOD_SHARE));
   });
 
-  it('handles a zero-value sale without anything going negative', () => {
-    for (const due of [0, 10]) {
-      const d = decideCommission({ subtotal: 0, commissionDue: due, controlledBy: 'TFTW' });
+  it('handles a zero-value sale without anything going negative or the round moving', () => {
+    for (const [due, collecting] of [
+      [0, 0],
+      [10, 0],
+      [10, 4],
+    ] as const) {
+      const d = decideCommission({
+        subtotal: 0,
+        commissionDue: due,
+        commissionCollecting: collecting,
+        controlledBy: 'TFTW',
+      });
       expect(d.accrued).toBe(0);
       expect(d.settled).toBe(0);
       expect(d.merchantAmount).toBe(0);
       expect(d.kind).toBe('NORMAL');
       expect(d.dueAfter).toBe(due);
+      expect(d.collectingAfter).toBe(collecting);
     }
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -5])(
+    'reads a corrupt round of %p as no round, never more than is owed',
+    collecting => {
+      const d = decideCommission({
+        subtotal: 10,
+        commissionDue: 3,
+        commissionCollecting: collecting,
+        controlledBy: 'TFTW',
+      });
+      expect(d.settled).toBeLessThanOrEqual(3);
+      expect(d.collectingAfter).toBeGreaterThanOrEqual(0);
+      expect(d.collectingAfter).toBeLessThanOrEqual(Math.max(d.dueAfter, 0));
+    },
+  );
 
   it('rounds the accrual to the millime', () => {
     // 7.35 * 0.19 = 1.3965 exactly; 1.3965 in IEEE 754 sits either side of the
     // half - whatever it does, the result has at most 3 decimals.
-    const d = decideCommission({ subtotal: 7.35, commissionDue: 0, controlledBy: 'TFTW' });
+    const d = decideCommission({
+      subtotal: 7.35,
+      commissionDue: 0,
+      commissionCollecting: 0,
+      controlledBy: 'TFTW',
+    });
     expect(d.accrued).toBe(round3(d.accrued));
+  });
+});
+
+describe('clampCollecting', () => {
+  it.each([
+    [3, 5, 3],
+    [9, 5, 5],
+    [-1, 5, 0],
+    [3, -2, 0],
+    [Number.NaN, 5, 0],
+    [2.0004, 5, 2],
+  ])('collecting %p with a balance of %p is %p', (collecting, due, expected) => {
+    expect(clampCollecting(collecting, due)).toBe(expected);
   });
 });
 
@@ -306,18 +505,18 @@ describe('decideCommission', () => {
 
 describe('commissionReversalDelta', () => {
   const decisionFor = (id: string): CommissionDecision => {
-    const row = EXAMPLES.find(r => r[0].startsWith(id));
+    const row = EXAMPLES.find(r => r[0].startsWith(`${id} `));
     if (!row) {
       throw new Error(`no example ${id}`);
     }
-    return decideCommission({ subtotal: row[2], commissionDue: row[1], controlledBy: row[3] });
+    return decide(row);
   };
 
   it.each([
     ['R1 full refund of a NORMAL sale takes its accrual back', '#1', 1, -1.9, 0],
-    ['R2 full refund of a settlement restores the debt it paid', '#6', 1, 5, 5],
-    ['R3 full refund of a partial settlement restores exactly what it took', '#7', 1, 10, 20],
-    ['R4 half refund of a settlement restores half', '#6', 0.5, 2.5, 2.5],
+    ['R2 full refund of a settlement restores the debt, less its own 19%', '#6', 1, 3.1, 5],
+    ['R3 full refund of a partial settlement restores exactly what it took', '#7', 1, 8.1, 20],
+    ['R4 half refund of a settlement restores half', '#6', 0.5, 1.55, 3.45],
   ])('%s', (_label, id, ratio, delta, dueAfterRefund) => {
     const d = decisionFor(id);
     expect(commissionReversalDelta(d, ratio)).toBe(delta);
@@ -329,7 +528,7 @@ describe('commissionReversalDelta', () => {
   });
 
   it('caps the ratio at a full refund', () => {
-    expect(commissionReversalDelta(decisionFor('#6'), 3)).toBe(5);
+    expect(commissionReversalDelta(decisionFor('#6'), 3)).toBe(3.1);
   });
 });
 
@@ -348,15 +547,17 @@ function mulberry32(seed: number): () => number {
 }
 
 describe('the model over 10,000 mixed sales', () => {
-  const random = mulberry32(20260924);
+  const random = mulberry32(20261111);
   const METHODS = ['cash_on_pickup', 'pay_on_delivery', 'online'] as const;
 
   let due = 0;
+  let collecting = 0;
   let sumBalanceDelta = 0;
-  let normalSubtotal = 0;
+  let standingSubtotal = 0;
   let sumAccrued = 0;
   let sumSettled = 0;
   let sumReversed = 0;
+  let roundsEnded = 0;
   const applied: CommissionDecision[] = [];
   const violations: string[] = [];
 
@@ -367,49 +568,73 @@ describe('the model over 10,000 mixed sales', () => {
       const refunded = applied.splice(index, 1)[0] as CommissionDecision;
       const delta = commissionReversalDelta(refunded, 1);
       due = round3(due + delta);
+      // As CommissionService.reverseForOrder: the round never exceeds the balance.
+      collecting = clampCollecting(collecting, due);
       sumBalanceDelta = round3(sumBalanceDelta + delta);
       sumReversed = round3(sumReversed + delta);
-      if (refunded.kind === 'NORMAL') {
-        normalSubtotal = round3(normalSubtotal - refunded.merchantAmount);
-      }
+      standingSubtotal = round3(
+        standingSubtotal - round3(refunded.merchantAmount + refunded.settled),
+      );
       continue;
     }
 
     const subtotal = round3(1 + Math.floor(random() * 58) * 0.5); // 1.0 .. 29.5
     const method = METHODS[Math.floor(random() * METHODS.length)] as (typeof METHODS)[number];
     const { controlledBy } = resolvePaymentControl(method);
-    const d = decideCommission({ subtotal, commissionDue: due, controlledBy });
+    const d = decideCommission({
+      subtotal,
+      commissionDue: due,
+      commissionCollecting: collecting,
+      controlledBy,
+    });
 
     const check = (ok: boolean, what: string) => {
       if (!ok) {
         violations.push(`event ${i}: ${what} ${JSON.stringify(d)}`);
       }
     };
+    const roundBefore =
+      d.collectingBefore > 0
+        ? d.collectingBefore
+        : d.dueBefore >= SETTLEMENT_THRESHOLD
+          ? d.dueBefore
+          : 0;
     check(d.dueBefore === due, 'dueBefore is the running balance');
+    check(d.collectingBefore === collecting, 'collectingBefore is the running round');
     check(
       round3(d.merchantAmount + d.settled) === subtotal,
       'merchantAmount + settled == subtotal',
     );
     check(d.settled <= subtotal, 'settled <= subtotal');
-    check(!(d.accrued > 0 && d.settled > 0), 'never both accrue and settle');
+    check(d.accrued === round3(subtotal * PLATFORM_FOOD_SHARE), 'every order pays its 19%');
     check(d.dueAfter === round3(d.dueBefore + d.accrued - d.settled), 'dueAfter arithmetic');
     check(d.kind !== 'SETTLEMENT' || d.controlledBy === 'TFTW', 'only TFTW settles');
-    check(d.kind !== 'SETTLEMENT' || d.dueBefore >= SETTLEMENT_THRESHOLD, 'threshold');
-    check(d.kind !== 'SETTLEMENT' || d.settled <= d.dueBefore, 'never settles more than is owed');
+    check(d.kind !== 'SETTLEMENT' || roundBefore > 0, 'settles only in a round');
+    check(d.settled <= roundBefore, 'never settles more than the round');
     check(
-      d.kind !== 'NORMAL' || d.accrued === round3(subtotal * PLATFORM_FOOD_SHARE),
-      '19% of NORMAL',
+      d.kind === 'SETTLEMENT' || roundBefore === 0 || controlledBy === 'MERCHANT',
+      'a TFTW order in a round settles',
+    );
+    check(
+      d.collectingAfter >= 0 && d.collectingAfter <= Math.max(d.dueAfter, 0),
+      '0 <= round <= balance',
+    );
+    check(
+      d.kind !== 'SETTLEMENT' || d.collectingAfter === round3(roundBefore - d.settled),
+      'the round shrinks by what it settled',
     );
     check(d.kind !== 'NORMAL' || d.merchantAmount === subtotal, 'NORMAL pays in full');
     check(controlledBy === 'TFTW' || d.settled === 0, 'merchant-collected cash never settles');
 
+    if (d.collectingBefore > 0 && d.collectingAfter === 0) {
+      roundsEnded += 1;
+    }
     due = d.dueAfter;
+    collecting = d.collectingAfter;
     sumBalanceDelta = round3(sumBalanceDelta + d.accrued - d.settled);
     sumAccrued = round3(sumAccrued + d.accrued);
     sumSettled = round3(sumSettled + d.settled);
-    if (d.kind === 'NORMAL') {
-      normalSubtotal = round3(normalSubtotal + subtotal);
-    }
+    standingSubtotal = round3(standingSubtotal + subtotal);
     applied.push(d);
   }
 
@@ -422,13 +647,11 @@ describe('the model over 10,000 mixed sales', () => {
     expect(due).toBe(round3(sumAccrued - sumSettled + sumReversed));
   });
 
-  it('accrues 19% of NORMAL sales still standing, to rounding', () => {
-    const standingAccrued = applied
-      .filter(d => d.kind === 'NORMAL')
-      .reduce((sum, d) => sum + d.accrued, 0);
+  it('earns 19% of every sale still standing, to rounding', () => {
+    const standingAccrued = applied.reduce((sum, d) => sum + d.accrued, 0);
     // Per-order rounding: at most half a millime per order.
     const tolerance = applied.length * 0.0005;
-    expect(Math.abs(standingAccrued - normalSubtotal * PLATFORM_FOOD_SHARE)).toBeLessThanOrEqual(
+    expect(Math.abs(standingAccrued - standingSubtotal * PLATFORM_FOOD_SHARE)).toBeLessThanOrEqual(
       tolerance,
     );
   });
@@ -439,7 +662,14 @@ describe('the model over 10,000 mixed sales', () => {
     expect(applied.some(d => d.kind === 'SETTLEMENT')).toBe(true);
     expect(applied.some(d => d.kind === 'SETTLEMENT' && d.merchantAmount > 0)).toBe(true);
     expect(applied.some(d => d.kind === 'SETTLEMENT' && d.merchantAmount === 0)).toBe(true);
-    expect(applied.some(d => d.controlledBy === 'MERCHANT' && d.dueBefore >= 5)).toBe(true);
+    expect(
+      applied.some(
+        d =>
+          d.kind === 'SETTLEMENT' && d.collectingBefore > 0 && d.dueBefore < SETTLEMENT_THRESHOLD,
+      ),
+    ).toBe(true);
+    expect(applied.some(d => d.controlledBy === 'MERCHANT' && d.collectingBefore > 0)).toBe(true);
+    expect(roundsEnded).toBeGreaterThan(0);
     expect(sumReversed).not.toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { haversineKm } from './geo.util';
+import { haversineKm, haversineMeters } from './geo.util';
 
 describe('haversineKm', () => {
   it('returns 0 for identical coordinates', () => {
@@ -22,5 +22,14 @@ describe('haversineKm', () => {
     const a = { lat: 36.8065, lng: 10.1815 };
     const b = { lat: 35.8256, lng: 10.6369 };
     expect(haversineKm(a, b)).toBeCloseTo(haversineKm(b, a), 5);
+  });
+});
+
+describe('haversineMeters', () => {
+  it('is haversineKm in metres: 0.01 deg of latitude is 1111.95 m', () => {
+    expect(haversineMeters({ lat: 36.8, lng: 10.18 }, { lat: 36.81, lng: 10.18 })).toBeCloseTo(
+      1111.95,
+      1,
+    );
   });
 });

@@ -9,9 +9,17 @@
  * - Money: past deliveries and earnings roll-up
  */
 
+import type { ApiSchemas } from '@foodwaste/shared';
+
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 import { Logger } from '@/utils/logger';
 import type { DeliveryFailureReason, DeliveryRecovery } from '../utils/deliveryCash';
+import type { ReportPosition } from '../utils/reportPosition';
+
+/** `POST /drivers/orders/:id/reports`: a report that leaves the order as it is. */
+export type CreateDriverReportBody = ApiSchemas['CreateDriverReportDto'];
+export type DriverReport = ApiSchemas['DriverReportDto'];
+export type DriverReportReason = CreateDriverReportBody['reason'];
 
 /** Backend may return either a GeoJSON point or a plain lat/lng pair. */
 type DriverCoordinates =
@@ -35,7 +43,8 @@ export interface DriverAvailableOrder {
         lastName?: string;
         phoneNumber?: string;
       };
-  establishmentId: string | Record<string, unknown>;
+  /** The store, populated with its name on the available and active lists. */
+  establishmentId: string | { _id: string; name?: string };
   driverId: string | null;
   deliveryFee?: number;
   driverEarnings?: number;
@@ -48,11 +57,13 @@ export interface DriverAvailableOrder {
     unitPrice: number;
     totalPrice: number;
   }>;
+  /**
+   * The customer's point, as the order stores it: a city and the pin. There is
+   * no street or postal code on a delivery order.
+   */
   deliveryAddress?: {
-    street: string;
-    city: string;
-    postalCode: string;
-    coordinates?: DriverCoordinates;
+    city?: string;
+    coordinates?: { lat: number; lng: number };
   };
   establishmentAddress?: {
     street: string;
@@ -81,6 +92,13 @@ export interface DriverAvailableOrder {
     collector: 'MERCHANT' | 'DRIVER' | 'PAYMENT_GATEWAY';
   };
   deliveredAt?: string;
+  /**
+   * What the driver will roughly pay the store at pickup, from the store's
+   * current balance. On the available list, and on the active order while it is
+   * `driver_assigned` only: after pickup the final figure is
+   * `driverInstruction.payMerchant`.
+   */
+  payMerchantEstimate?: number;
   /** Five wrong codes at the door: the code field is gone until support unlocks it. */
   pickupLocked?: boolean;
   createdAt: string;
@@ -274,18 +292,37 @@ export const driverService = {
   /**
    * The delivery failed after the food was collected (and the merchant paid).
    * Reason and what happened to the food are required; out_for_delivery → cancelled.
+   * `position` is where the driver was, when the phone could say: a failure is
+   * sent without it rather than held back.
    */
   async failDelivery(
     orderId: string,
     input: { reason: DeliveryFailureReason; recovery: DeliveryRecovery; notes?: string },
+    position: ReportPosition | null = null,
   ): Promise<DriverAvailableOrder> {
     Logger.debug('[driverService] Reporting a failed delivery', { orderId, reason: input.reason });
 
+    const body: ApiSchemas['FailDeliveryDto'] = { ...input, ...position };
     const response = await apiClient.post<BackendApiResponse<DriverAvailableOrder>>(
       `/drivers/orders/${orderId}/fail`,
-      input,
+      body,
     );
     return unwrapBackendResponse<DriverAvailableOrder>(response, 'failDelivery');
+  },
+
+  /**
+   * A problem on the way that does not end the delivery: the order keeps its
+   * status. The GPS point is required. Refusals: 404 DRIVER_ORDER_NOT_YOURS
+   * (the order moved on), 409 DRIVER_REPORT_LIMIT_REACHED.
+   */
+  async sendReport(orderId: string, body: CreateDriverReportBody): Promise<DriverReport> {
+    Logger.debug('[driverService] Sending a report', { orderId, reason: body.reason });
+
+    const response = await apiClient.post<BackendApiResponse<DriverReport>>(
+      `/drivers/orders/${orderId}/reports`,
+      body,
+    );
+    return unwrapBackendResponse<DriverReport>(response, 'sendReport');
   },
 
   /**
