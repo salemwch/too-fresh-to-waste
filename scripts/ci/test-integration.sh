@@ -35,8 +35,19 @@ mongo_uri() {
 
 run_step 'mongo replica set' \
   node scripts/ci/mongo-replset-init.cjs "mongodb://127.0.0.1:$MONGO_PORT/?directConnection=true"
-run_step 'backend integration (test:db)' \
-  env MONGO_TEST_URI="$(mongo_uri test_integration)" pnpm --filter @foodwaste/backend test:db
+# A pull request that changed only backend source runs the suites related to
+# the change (CI_AFFECTED_DIR: scripts/ci/plan.sh, affected-tests.mjs). The
+# test-count floor judges the whole suite, so it is left to the full runs.
+if [ -n "${CI_AFFECTED_DIR:-}" ]; then
+  related=$(node scripts/ci/affected-tests.mjs "$CI_AFFECTED_DIR")
+  # shellcheck disable=SC2086 # one argument per path
+  run_step 'backend integration (test:db, suites related to the change)' \
+    env MONGO_TEST_URI="$(mongo_uri test_integration)" pnpm --filter @foodwaste/backend test:db \
+    --reporters=default --passWithNoTests --findRelatedTests $related
+else
+  run_step 'backend integration (test:db)' \
+    env MONGO_TEST_URI="$(mongo_uri test_integration)" pnpm --filter @foodwaste/backend test:db
+fi
 run_step 'indexes: create from schemas' \
   env DATABASE_URL="$(mongo_uri index_gate)" pnpm --filter @foodwaste/backend db:create-indexes
 run_step 'indexes: no drift (strict)' \

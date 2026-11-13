@@ -19,10 +19,23 @@
 #    minutes, never skip a check that was needed.
 # 3. Scheduled and manual runs check everything. Draft pull requests run
 #    nothing: they cannot be merged, and marking one ready starts a full run.
+# 4. A pull request that changes only backend source (src/, test/, Markdown)
+#    runs the backend tests that change can reach, not all of them
+#    (scripts/ci/affected-tests.mjs). Measured 2026-11-13: a backend pull
+#    request billed about 65 minutes, 22 of them the whole real-MongoDB suite
+#    and 12 the three unit shards, whatever its size. The whole unit suite
+#    runs before every push (pre-push), the whole real-MongoDB suite before
+#    every merge (`test:db:local`, owner rule), and both run here on the weekly
+#    schedule, on a manual run and for any change outside backend source; the
+#    coverage and test-count floors are checked on those runs.
+# 5. The production image is built only when something besides source that it
+#    is built from changes (the Dockerfile, a manifest, the lockfile, backend
+#    config). A TypeScript error fails the build step of `integration` first;
+#    what only the image catches comes from the Dockerfile and native modules.
 #
-# Outputs (to $GITHUB_OUTPUT): tree, reuse, code, backend, security,
-# unit_matrix. Runs locally too: GITHUB_OUTPUT=/dev/stdout plus the variables
-# ci.yml passes.
+# Outputs (to $GITHUB_OUTPUT): tree, reuse, code, backend, affected, image,
+# security, unit_matrix. Runs locally too: GITHUB_OUTPUT=/dev/stdout plus the
+# variables ci.yml passes.
 set -eu
 
 output() {
@@ -38,12 +51,25 @@ backend=false
 mobile=false
 web=false
 shared=false
+# Set when the backend must run every suite: a change the related-test
+# selection cannot follow (config, manifests, another app's files).
+backend_full=false
+image=false
 
 everything() {
   backend=true
+  backend_full=true
+  image=true
   mobile=true
   web=true
   shared=true
+}
+
+# Another app's file that a backend test reads: no import leads there, so the
+# related-test selection would not find the reader.
+backend_reads() {
+  backend=true
+  backend_full=true
 }
 
 # Classifies the paths changed between two commits. Not fed by a pipe: the
@@ -71,7 +97,7 @@ classify_diff() {
       apps/web/public/.well-known/apple-app-site-association)
         web=true
         mobile=true
-        backend=true
+        backend_reads
         ;;
       apps/web/public/.well-known/assetlinks.json)
         web=true
@@ -79,7 +105,7 @@ classify_diff() {
         ;;
       apps/mobile/android/app/src/main/AndroidManifest.xml)
         mobile=true
-        backend=true
+        backend_reads
         ;;
       # Mobile appIcons.test.ts: the manifest and layout name the web icons,
       # and the icons are hash-locked outputs of mobile's icons:generate.
@@ -91,13 +117,24 @@ classify_diff() {
         ;;
       apps/mobile/src/i18n/locales/*)
         mobile=true
-        backend=true
+        backend_reads
         ;;
       apps/web/src/messages/*)
         web=true
+        backend_reads
+        ;;
+      # Source, tests and documentation: the related-test selection follows
+      # these (and a spec that reads files runs every time).
+      apps/food-waste-backend/src/* | apps/food-waste-backend/test/* | apps/food-waste-backend/*.md)
         backend=true
         ;;
-      apps/food-waste-backend/*) backend=true ;;
+      # Config, manifest, Dockerfile, scripts: what every suite and the image
+      # are built from.
+      apps/food-waste-backend/*)
+        backend=true
+        backend_full=true
+        image=true
+        ;;
       apps/mobile/*) mobile=true ;;
       apps/web/*) web=true ;;
       *.md | .claude/* | docs/* | .mcp.json) ;;
@@ -162,16 +199,27 @@ case "${GITHUB_EVENT_NAME:-}" in
     ;;
 esac
 
+# Related tests only for a pull request: GitHub's merge commit has the base as
+# its first parent, which is what the selection diffs against. A push to a
+# ci/** branch runs everything.
+affected=false
+if [ "$backend" = true ] && [ "$backend_full" = false ] && [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+  affected=true
+fi
+
 code=false
 if [ "$backend" = true ] || [ "$mobile" = true ] || [ "$web" = true ] || [ "$shared" = true ]; then
   code=true
 fi
 
-# The unit matrix: only the workspaces that changed. The backend runs in three
-# shards (unit-backend joins them), "rest" is every other workspace.
+# The unit matrix: only the workspaces that changed. The whole backend suite
+# runs in three shards (unit-backend joins them and applies the floors), its
+# related tests in one job. "rest" is every other workspace.
 matrix=''
 add() { matrix="${matrix:+$matrix,}$1"; }
-if [ "$backend" = true ]; then
+if [ "$affected" = true ]; then
+  add '{"scope":"backend","affected":"apps/food-waste-backend","filter":"--filter=@foodwaste/backend"}'
+elif [ "$backend" = true ]; then
   for shard in 1 2 3; do
     add "{\"scope\":\"backend-$shard\",\"shard\":$shard,\"filter\":\"--filter=@foodwaste/backend -- --shard=$shard/3 --coverageThreshold={} --coverageReporters=json --json --outputFile=coverage/test-results.json\"}"
   done
@@ -186,5 +234,7 @@ output tree "$tree"
 output reuse "$reuse"
 output code "$code"
 output backend "$backend"
+output affected "$affected"
+output image "$image"
 output security "$security"
 output unit_matrix "[$matrix]"

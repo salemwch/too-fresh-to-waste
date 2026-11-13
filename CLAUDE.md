@@ -143,9 +143,13 @@ rebase/merge, regenerate and verify.
 GitHub Actions minutes are the budget (1,902 went in three days before
 2026-10-15). `scripts/ci/plan.sh` decides what each run needs: only the areas a
 change touches, nothing for a master merge of an already-tested tree (~2 min
-instead of ~48), nothing for drafts. Changing `.github/`, `scripts/`,
-`packages/`, `package.json` or the lockfile runs everything, by design. The
-working habits that keep it there:
+instead of ~48), nothing for drafts. A pull request that changes only backend
+`src/`, `test/` or Markdown runs only the backend tests related to the change
+(`scripts/ci/affected-tests.mjs`) and builds no image; the full unit suite is
+pre-push, the full DB suite `test:db:local` before merge, and both run in CI
+weekly and on manual runs. Changing `.github/`, `scripts/`, `packages/`,
+`package.json` or the lockfile runs everything, by design. The working habits
+that keep it there:
 
 - **Push branches freely; CI runs only for a PR, master and `ci/**`.**
 - **Open the PR once, when the work is done.** Every push to an open PR is

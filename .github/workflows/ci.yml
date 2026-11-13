@@ -67,6 +67,8 @@ jobs:
       reuse: ${{ steps.plan.outputs.reuse }}
       code: ${{ steps.plan.outputs.code }}
       backend: ${{ steps.plan.outputs.backend }}
+      affected: ${{ steps.plan.outputs.affected }}
+      image: ${{ steps.plan.outputs.image }}
       security: ${{ steps.plan.outputs.security }}
       unit_matrix: ${{ steps.plan.outputs.unit_matrix }}
     steps:
@@ -145,13 +147,20 @@ jobs:
       fail-fast: false
       # Built by scripts/ci/plan.sh from what the change touches: the backend
       # in three shards (backend-1..3; each skips the coverage floor, which
-      # unit (backend) applies to the joined result), mobile, web, and "rest"
-      # (every other workspace, so a test:ci added anywhere is still run).
+      # unit (backend) applies to the joined result) or, for a pull request
+      # that changed only backend source, its related tests in one job
+      # ("backend"), mobile, web, and "rest" (every other workspace, so a
+      # test:ci added anywhere is still run).
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.unit_matrix) }}
+    env:
+      CI_AFFECTED_DIR: ${{ matrix.affected }}
     steps:
+      # Depth 2: the related-test selection diffs the pull request's merge
+      # commit against its first parent.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -210,11 +219,12 @@ jobs:
 
   # The backend suite judged as a whole: coverage of the three shards added
   # together against the coverage floor, passed tests summed against the
-  # test-count floor. Needs no install.
+  # test-count floor. Needs no install. Not for a related-tests run, which has
+  # no shards and is not the whole suite.
   unit-backend:
     name: unit (backend)
     needs: [plan, unit]
-    if: needs.plan.outputs.backend == 'true'
+    if: needs.plan.outputs.backend == 'true' && needs.plan.outputs.affected != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -251,9 +261,15 @@ jobs:
       # repeats the services image above (a service image cannot read env).
       MONGO_IMAGE: mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
       REDIS_IMAGE: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+      # Set for a pull request that changed only backend source: the suites
+      # related to the change run instead of all of them (scripts/ci/plan.sh).
+      CI_AFFECTED_DIR: ${{ needs.plan.outputs.affected == 'true' && 'apps/food-waste-backend' || '' }}
     steps:
+      # Depth 2: the related-test selection diffs the pull request's merge
+      # commit against its first parent.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       # Not a service container: services cannot take command arguments, and
       # mongod must start with --replSet (the suites use transactions).
@@ -293,10 +309,12 @@ jobs:
         if: failure()
         run: docker logs --tail 200 mongo
 
+  # Only when something the image is built from besides source changed, and on
+  # the full runs (scripts/ci/plan.sh).
   build-image:
     name: build image
     needs: plan
-    if: needs.plan.outputs.backend == 'true'
+    if: needs.plan.outputs.image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
