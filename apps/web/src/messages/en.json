@@ -2632,7 +2632,8 @@
         "tail": "in your till. Without selling it, that food would have brought {zero}.",
         "emptyMonth": "No sale this month yet. Your next bag starts it.",
         "emptyAll": "Your first sale starts this.",
-        "emptyHint": "Every bag you sell shows here: what it brought you, and who it helped."
+        "emptyHint": "Every bag you sell shows here: what it brought you, and who it helped.",
+        "verifying": "{count, plural, one {One sale is being checked. It shows here once confirmed.} other {# sales are being checked. They show here once confirmed.}}"
       },
       "shopValue": {
         "label": "Shop value of the food you saved",
@@ -2647,7 +2648,8 @@
         "firstTime": "{count} ordered from you for the first time",
         "returning": "{count} came back",
         "rating": "Rated {average} / 5 ({count, plural, one {# review} other {# reviews}})",
-        "noRating": "No review yet"
+        "noRating": "No review yet",
+        "once": "{count, plural, other {# ordered from you once}}"
       },
       "milestones": {
         "title": "Your milestones",
@@ -2667,12 +2669,13 @@
         "title": "Good for others",
         "season": "This season, our shops' sales funded",
         "seasonEmpty": "This season has just started: the next sales fund its first items.",
-        "businesses": "{count, plural, one {Your business feeds this fund.} other {Your business is one of the # businesses whose sales feed this fund.}}",
+        "businesses": "{count, plural, one {Your sales feed this fund.} other {Your business is one of the # businesses whose sales feed this fund.}}",
         "order": "The fund buys, in this order: t-shirts, trousers and shoes for children who have nothing to wear, school kits for children whose families cannot pay for school, then medicine for elderly people who cannot afford it.",
         "mine": "Your sales so far",
         "mineNone": "Not a whole item yet: every sale adds to it.",
         "next": "Next {item}: {percent}% paid by your sales",
-        "unavailable": "The community fund cannot be shown right now."
+        "unavailable": "The community fund cannot be shown right now.",
+        "businessesOthers": "{count, plural, one {One business's sales feed this fund.} other {The sales of # businesses feed this fund.}}"
       },
       "items": {
         "TSHIRTS": "{count, plural, one {# t-shirt} other {# t-shirts}}",

@@ -70,6 +70,15 @@ describe('EarningsCard', () => {
     expect(mockUseMyWallet).not.toHaveBeenCalled();
   });
 
+  it('links to the My wins page', () => {
+    mockUseSalesSummary.mockReturnValue({ data: summary, isLoading: false, isError: false });
+    renderCard();
+    expect(screen.getByRole('link', { name: 'See my wins' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/merchant\/wins$/),
+    );
+  });
+
   it('shows the verification notice when sales are left out', () => {
     mockUseSalesSummary.mockReturnValue({
       data: { ...summary, unverifiedOrders: 2 },

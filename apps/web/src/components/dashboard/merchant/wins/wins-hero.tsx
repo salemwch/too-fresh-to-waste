@@ -16,12 +16,25 @@ export function WinsHero({ data, period }: { data: MerchantWins; period: WinsPer
   const t = useTranslations('dashboard.merchantWins');
   const fmt = useFormat();
 
+  // Sales still being verified are in no figure yet: say so rather than "no sale".
+  const verifying =
+    data.unverified > 0 ? (
+      <p
+        role='status'
+        data-testid='wins-verifying'
+        className='mt-sm rounded-xl bg-warning/10 px-md py-sm text-sm text-primary-500'
+      >
+        {t('hero.verifying', { count: data.unverified })}
+      </p>
+    ) : null;
+
   if (data.orders === 0) {
     return (
       <section data-testid='wins-empty' className='glass rounded-2xl shadow-soft p-lg'>
         <h2 className='font-heading text-xl text-primary-500'>
           {period === 'month' ? t('hero.emptyMonth') : t('hero.emptyAll')}
         </h2>
+        {verifying}
         <p className='mt-sm text-sm text-primary-500/65'>{t('hero.emptyHint')}</p>
       </section>
     );
@@ -43,6 +56,7 @@ export function WinsHero({ data, period }: { data: MerchantWins; period: WinsPer
       <p className='mt-xs text-sm text-primary-500/65'>
         {t('hero.tail', { zero: fmt.money(0, data.currency) })}
       </p>
+      {verifying}
     </section>
   );
 }

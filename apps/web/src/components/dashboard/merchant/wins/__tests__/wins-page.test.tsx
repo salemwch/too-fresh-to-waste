@@ -31,6 +31,7 @@ const wins = (over: Partial<MerchantWins> = {}): MerchantWins => ({
   earned: 90,
   shopValue: 180,
   orders: 30,
+  unverified: 0,
   bags: 36,
   customers: { total: 23, firstTime: 9, returning: 14 },
   rating: { average: 4.7, count: 31 },
@@ -43,7 +44,12 @@ const wins = (over: Partial<MerchantWins> = {}): MerchantWins => ({
     tiers: TIERS.map(t => ({ ...t, reached: t.threshold <= 312 })),
   },
   fund: {
-    mine: { totalItems: 1, items: [{ category: 'TSHIRTS', count: 1 }], nextItemProgress: 18 },
+    mine: {
+      totalItems: 1,
+      items: [{ category: 'TSHIRTS', count: 1 }],
+      nextItemProgress: 18,
+      contributed: true,
+    },
     season: {
       activeCategory: 'PANTS',
       items: [
@@ -171,7 +177,10 @@ describe('My wins page', () => {
     mockUseMerchantWins.mockReturnValue(
       loaded(
         wins({
-          fund: { mine: { totalItems: 0, items: [], nextItemProgress: 0 }, season: null },
+          fund: {
+            mine: { totalItems: 0, items: [], nextItemProgress: 0, contributed: false },
+            season: null,
+          },
         }),
       ),
     );
@@ -192,6 +201,87 @@ describe('My wins page', () => {
 
     expect(screen.queryByTestId('wins-mine')).toBeNull();
     expect(screen.getByTestId('wins-season')).toBeInTheDocument();
+  });
+
+  it('since joining: the greeting says so, and the one-order customers are "once", not "first time"', () => {
+    mockUseMerchantWins.mockReturnValue(loaded(wins({ period: 'all' })));
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Since you joined' }));
+
+    expect(
+      screen.getByText(
+        'Bravo, Boulangerie El Menzah - since you joined, you gave 36 bags a second chance.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('9 ordered from you once')).toBeInTheDocument();
+    expect(screen.queryByText(/first time/)).toBeNull();
+  });
+
+  it('since joining with no sale: the all-time empty line', () => {
+    mockUseMerchantWins.mockReturnValue(loaded(wins({ orders: 0, bags: 0, earned: 0 })));
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Since you joined' }));
+
+    expect(screen.getByTestId('wins-empty')).toHaveTextContent('Your first sale starts this.');
+  });
+
+  it('sales being verified are said to be checked, not "no sale" left alone', () => {
+    mockUseMerchantWins.mockReturnValue(
+      loaded(wins({ orders: 0, bags: 0, earned: 0, unverified: 2 })),
+    );
+    renderPage();
+
+    expect(screen.getByTestId('wins-verifying')).toHaveTextContent(
+      '2 sales are being checked. They show here once confirmed.',
+    );
+  });
+
+  it('no verification line when nothing is being checked', () => {
+    mockUseMerchantWins.mockReturnValue(loaded(wins()));
+    renderPage();
+
+    expect(screen.queryByTestId('wins-verifying')).toBeNull();
+  });
+
+  it('leaves out a customer line with nobody in it', () => {
+    mockUseMerchantWins.mockReturnValue(
+      loaded(wins({ customers: { total: 4, firstTime: 4, returning: 0 } })),
+    );
+    renderPage();
+
+    expect(screen.getByText('4 ordered from you for the first time')).toBeInTheDocument();
+    expect(screen.queryByText(/came back/)).toBeNull();
+  });
+
+  it('a shop that has not fed the fund yet is not told it is "one of" the businesses', () => {
+    const season = wins().fund.season;
+    mockUseMerchantWins.mockReturnValue(
+      loaded(
+        wins({
+          fund: {
+            mine: { totalItems: 0, items: [], nextItemProgress: 0, contributed: false },
+            season,
+          },
+        }),
+      ),
+    );
+    renderPage();
+
+    expect(screen.getByTestId('wins-businesses')).toHaveTextContent(
+      'The sales of 41 businesses feed this fund.',
+    );
+  });
+
+  it('no business line when no business has fed the fund', () => {
+    const season = wins().fund.season;
+    mockUseMerchantWins.mockReturnValue(
+      loaded(wins({ fund: { mine: null, season: season && { ...season, businesses: 0 } } })),
+    );
+    renderPage();
+
+    expect(screen.queryByTestId('wins-businesses')).toBeNull();
   });
 
   it('loading: a skeleton, no figure', () => {

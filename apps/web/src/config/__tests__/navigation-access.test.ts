@@ -243,6 +243,7 @@ describe('the real merchant navigation', () => {
       'payments',
       'reviews',
       'settings',
+      'wins',
     ]);
   });
 

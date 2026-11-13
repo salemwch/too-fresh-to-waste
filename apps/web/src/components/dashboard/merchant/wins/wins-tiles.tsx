@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 
+import type { WinsPeriod } from '@/hooks/use-merchant-wins';
 import { useFormat } from '@/lib/use-format';
 import type { MerchantWins } from '@/services/dashboard.service';
 
@@ -30,9 +31,11 @@ function Tile({
 /**
  * Three proofs under the big number: the shop value of the food (its price
  * before the discount, a value and never called earnings), the commission
- * that never left the merchant's pocket, and the customers it won.
+ * that never left the merchant's pocket, and the customers it won. Since
+ * joining, everyone ordered a first time, so that line says "once" instead;
+ * a line with nobody in it is left out.
  */
-export function WinsTiles({ data }: { data: MerchantWins }) {
+export function WinsTiles({ data, period }: { data: MerchantWins; period: WinsPeriod }) {
   const t = useTranslations('dashboard.merchantWins');
   const fmt = useFormat();
 
@@ -57,8 +60,16 @@ export function WinsTiles({ data }: { data: MerchantWins }) {
         value={fmt.decimal(data.customers.total, 0)}
         testId='wins-customers'
       >
-        <p>{t('customers.firstTime', { count: data.customers.firstTime })}</p>
-        <p>{t('customers.returning', { count: data.customers.returning })}</p>
+        {data.customers.firstTime > 0 && (
+          <p>
+            {t(period === 'all' ? 'customers.once' : 'customers.firstTime', {
+              count: data.customers.firstTime,
+            })}
+          </p>
+        )}
+        {data.customers.returning > 0 && (
+          <p>{t('customers.returning', { count: data.customers.returning })}</p>
+        )}
         <p>
           {data.rating
             ? t('customers.rating', {

@@ -80,7 +80,7 @@ export function WinsPage() {
       ) : (
         <>
           <WinsHero data={wins.data} period={period} />
-          {wins.data.orders > 0 && <WinsTiles data={wins.data} />}
+          {wins.data.orders > 0 && <WinsTiles data={wins.data} period={period} />}
           <WinsMilestones milestones={wins.data.milestones} />
           <WinsCommunity fund={wins.data.fund} />
         </>

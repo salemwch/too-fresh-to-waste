@@ -2632,7 +2632,8 @@
         "tail": "dans votre caisse. Sans les vendre, ils vous auraient rapporté {zero}.",
         "emptyMonth": "Pas encore de vente ce mois-ci. Votre prochain panier lance le compteur.",
         "emptyAll": "Votre première vente lance tout.",
-        "emptyHint": "Chaque panier vendu apparaît ici : ce qu'il vous a rapporté et qui il a aidé."
+        "emptyHint": "Chaque panier vendu apparaît ici : ce qu'il vous a rapporté et qui il a aidé.",
+        "verifying": "{count, plural, one {Une vente est en cours de vérification. Elle apparaîtra ici une fois confirmée.} other {# ventes sont en cours de vérification. Elles apparaîtront ici une fois confirmées.}}"
       },
       "shopValue": {
         "label": "Valeur en boutique des produits sauvés",
@@ -2647,7 +2648,8 @@
         "firstTime": "{count, plural, one {# a commandé chez vous pour la première fois} other {# ont commandé chez vous pour la première fois}}",
         "returning": "{count, plural, one {# est revenu} other {# sont revenus}}",
         "rating": "Noté {average} / 5 ({count} avis)",
-        "noRating": "Pas encore d'avis"
+        "noRating": "Pas encore d'avis",
+        "once": "{count, plural, one {# a commandé chez vous une fois} other {# ont commandé chez vous une fois}}"
       },
       "milestones": {
         "title": "Vos paliers",
@@ -2667,12 +2669,13 @@
         "title": "Du bien pour les autres",
         "season": "Cette saison, les ventes de nos commerces ont financé",
         "seasonEmpty": "La saison vient de commencer : les prochaines ventes financent ses premiers articles.",
-        "businesses": "{count, plural, one {Votre commerce alimente ce fonds.} other {Votre commerce fait partie des # commerces dont les ventes alimentent ce fonds.}}",
+        "businesses": "{count, plural, one {Vos ventes alimentent ce fonds.} other {Votre commerce fait partie des # commerces dont les ventes alimentent ce fonds.}}",
         "order": "Le fonds achète, dans cet ordre : des t-shirts, des pantalons et des chaussures pour les enfants qui n'ont rien à porter, des kits scolaires pour les enfants dont la famille ne peut pas payer l'école, puis des médicaments pour les personnes âgées qui n'en ont pas les moyens.",
         "mine": "Vos ventes jusqu'ici",
         "mineNone": "Pas encore un article entier : chaque vente s'y ajoute.",
         "next": "Prochain article ({item}) : {percent} % payé par vos ventes",
-        "unavailable": "Le fonds solidaire ne peut pas être affiché pour le moment."
+        "unavailable": "Le fonds solidaire ne peut pas être affiché pour le moment.",
+        "businessesOthers": "{count, plural, one {Les ventes d'un commerce alimentent ce fonds.} other {Les ventes de # commerces alimentent ce fonds.}}"
       },
       "items": {
         "TSHIRTS": "{count, plural, one {# t-shirt} other {# t-shirts}}",

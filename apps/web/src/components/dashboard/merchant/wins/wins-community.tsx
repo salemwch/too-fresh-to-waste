@@ -40,9 +40,14 @@ export function WinsCommunity({ fund }: { fund: Fund }) {
           ) : (
             <p className='mt-sm text-md text-white'>{t('community.seasonEmpty')}</p>
           )}
-          <p className='mt-xs text-sm text-primary-100'>
-            {t('community.businesses', { count: fund.season.businesses })}
-          </p>
+          {/* "One of N" only for a shop whose sales are among them. */}
+          {fund.season.businesses > 0 && (
+            <p data-testid='wins-businesses' className='mt-xs text-sm text-primary-100'>
+              {t(fund.mine?.contributed ? 'community.businesses' : 'community.businessesOthers', {
+                count: fund.season.businesses,
+              })}
+            </p>
+          )}
         </>
       ) : (
         <p data-testid='wins-season-unavailable' className='mt-sm text-sm text-primary-100'>

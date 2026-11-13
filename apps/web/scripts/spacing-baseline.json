@@ -4946,8 +4946,10 @@
   },
   "apps/web/src/components/dashboard/merchant/wins/wins-hero.tsx": {
     "A": {
+      "mt:8": 2,
+      "px:16": 1,
+      "py:8": 1,
       "p:24": 2,
-      "mt:8": 1,
       "mt:16": 1,
       "mt:4": 2
     }

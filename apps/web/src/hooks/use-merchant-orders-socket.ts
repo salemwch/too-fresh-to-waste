@@ -256,6 +256,9 @@ export function useMerchantOrdersSocket() {
         queryKey: [...dashboardKeys.all, 'business-metrics'],
       });
       void queryClient.invalidateQueries({
+        queryKey: [...dashboardKeys.all, 'wins'],
+      });
+      void queryClient.invalidateQueries({
         queryKey: [...paymentKeys.all, 'stats'],
       });
       void queryClient.invalidateQueries({
