@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -192,7 +192,7 @@ Lean: interfaces and test cases here, no code (owner's lean-process rule).
 - [x] Earnings card label + link.
 - [x] Tests: page renders each block from a fixture; empty state; error state;
       last tier has no bar; ar renders RTL.
-- [ ] Gate + `check:bundle` (new route) + adversarial lenses.
+- [x] Gate + `check:bundle` (new route) + adversarial lenses.
 
 ## Decisions
 
