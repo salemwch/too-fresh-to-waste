@@ -180,16 +180,16 @@ allprojects {
             // Fixes Snyk-flagged io.netty, protobuf, and junit vulnerabilities
             // from AGP test infrastructure and Firebase/gRPC transitive deps.
             // ================================================================
-            force("io.netty:netty-codec-http2:4.2.19.Final")
-            force("io.netty:netty-codec-http:4.2.19.Final")
-            force("io.netty:netty-codec:4.2.19.Final")
-            force("io.netty:netty-handler:4.2.19.Final")
-            force("io.netty:netty-handler-proxy:4.2.19.Final")
-            force("io.netty:netty-common:4.2.19.Final")
-            force("io.netty:netty-transport:4.2.19.Final")
-            force("io.netty:netty-transport-native-unix-common:4.2.19.Final")
-            force("io.netty:netty-buffer:4.2.19.Final")
-            force("io.netty:netty-resolver:4.2.19.Final")
+            force("io.netty:netty-codec-http2:4.2.20.Final")
+            force("io.netty:netty-codec-http:4.2.20.Final")
+            force("io.netty:netty-codec:4.2.20.Final")
+            force("io.netty:netty-handler:4.2.20.Final")
+            force("io.netty:netty-handler-proxy:4.2.20.Final")
+            force("io.netty:netty-common:4.2.20.Final")
+            force("io.netty:netty-transport:4.2.20.Final")
+            force("io.netty:netty-transport-native-unix-common:4.2.20.Final")
+            force("io.netty:netty-buffer:4.2.20.Final")
+            force("io.netty:netty-resolver:4.2.20.Final")
             // protobuf-java: a security FLOOR per major line, not a force.
             // GHSA-735f-pc8j-v9w8 (CVE-2024-7254) is patched in 3.25.5, 4.27.5 and
             // 4.28.2. A blanket force("...:3.25.5") also DOWNGRADED the Unified Test
