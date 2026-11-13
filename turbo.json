@@ -113,7 +113,7 @@
         "$TURBO_ROOT$/scripts/ci/lib.sh",
         "$TURBO_ROOT$/scripts/ci/mongo-replset-init.cjs"
       ],
-      "env": ["MONGO_IMAGE", "REDIS_IMAGE"],
+      "env": ["MONGO_IMAGE", "REDIS_IMAGE", "CI_AFFECTED_DIR"],
       "passThroughEnv": ["MONGO_PORT", "REDIS_HOST", "REDIS_PORT"],
       "outputs": []
     }

@@ -67,7 +67,7 @@ function pullRequest(files) {
   return { cwd, base };
 }
 
-/** @typedef {{ scope: string, shard?: number, filter: string }} MatrixEntry */
+/** @typedef {{ scope: string, shard?: number, affected?: string, filter: string }} MatrixEntry */
 
 /** @param {string} json @returns {MatrixEntry[]} */
 const matrixOf = json => {
@@ -77,13 +77,14 @@ const matrixOf = json => {
   const entries = [];
   for (const item of /** @type {unknown[]} */ (parsed)) {
     // The shape ci.yml's unit job reads; anything else is a plan.sh bug.
-    const { scope, shard, filter } = /** @type {Record<string, unknown>} */ (item);
+    const { scope, shard, affected, filter } = /** @type {Record<string, unknown>} */ (item);
     assert.equal(typeof scope, 'string', `entry without a scope: ${json}`);
     assert.equal(typeof filter, 'string', `entry without a filter: ${json}`);
     entries.push({
       scope: String(scope),
       filter: String(filter),
       ...(typeof shard === 'number' ? { shard } : {}),
+      ...(typeof affected === 'string' ? { affected } : {}),
     });
   }
   return entries;
@@ -99,7 +100,7 @@ function plan(cwd, env = {}) {
   assert.equal(r.status, 0, r.stderr || r.stdout);
   const out = {};
   for (const line of r.stdout.split('\n')) {
-    const m = /^(tree|reuse|code|backend|security|unit_matrix)=(.*)$/.exec(line);
+    const m = /^(tree|reuse|code|backend|affected|image|security|unit_matrix)=(.*)$/.exec(line);
     if (m) out[m[1]] = m[2];
   }
   out.scopes = matrixOf(out.unit_matrix).map(entry => entry.scope);
@@ -119,12 +120,56 @@ describe('plan.sh classifies a pull request by what it changes', () => {
     assert.equal(p.backend, 'false');
   });
 
-  it('runs the backend shards, integration and the image for a backend change', () => {
+  it('runs the related backend tests, and no image, for a backend source change', () => {
     const { cwd } = pullRequest(['apps/food-waste-backend/src/orders/order.service.ts']);
     const p = plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' });
 
-    assert.deepEqual(p.scopes, ['backend-1', 'backend-2', 'backend-3']);
+    assert.deepEqual(matrixOf(p.unit_matrix), [
+      {
+        scope: 'backend',
+        affected: 'apps/food-waste-backend',
+        filter: '--filter=@foodwaste/backend',
+      },
+    ]);
     assert.equal(p.backend, 'true');
+    assert.equal(p.affected, 'true');
+    assert.equal(p.image, 'false');
+  });
+
+  it('runs the related backend tests for a backend test or Markdown change', () => {
+    const { cwd } = pullRequest([
+      'apps/food-waste-backend/test/helpers/x.ts',
+      'apps/food-waste-backend/src/orders/README.md',
+    ]);
+    const p = plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' });
+
+    assert.deepEqual(p.scopes, ['backend']);
+    assert.equal(p.image, 'false');
+  });
+
+  for (const path of [
+    'apps/food-waste-backend/package.json',
+    'apps/food-waste-backend/Dockerfile',
+    'apps/food-waste-backend/jest.config.js',
+    'apps/food-waste-backend/scripts/create-indexes.ts',
+  ]) {
+    it(`runs every backend suite and builds the image when ${path} changes`, () => {
+      const { cwd } = pullRequest(['apps/food-waste-backend/src/a.ts', path]);
+      const p = plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' });
+
+      assert.deepEqual(p.scopes, ['backend-1', 'backend-2', 'backend-3']);
+      assert.equal(p.affected, 'false');
+      assert.equal(p.image, 'true');
+    });
+  }
+
+  it('runs every backend suite, without the image, when another app file a backend spec reads changes', () => {
+    const { cwd } = pullRequest(['apps/web/src/messages/en.json']);
+    const p = plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' });
+
+    assert.deepEqual(p.scopes, ['backend-1', 'backend-2', 'backend-3', 'web']);
+    assert.equal(p.affected, 'false');
+    assert.equal(p.image, 'false');
   });
 
   it('keeps the shard arguments the backend gate relies on', () => {
@@ -166,6 +211,8 @@ describe('plan.sh classifies a pull request by what it changes', () => {
 
       assert.deepEqual(p.scopes, ALL);
       assert.equal(p.backend, 'true');
+      assert.equal(p.affected, 'false');
+      assert.equal(p.image, 'true');
     });
   }
 
@@ -203,6 +250,18 @@ describe('plan.sh on pushes, schedules and manual runs', () => {
     assert.deepEqual(p.scopes, ['mobile']);
   });
 
+  it('runs every backend suite for a branch push (related tests are for pull requests)', () => {
+    const { cwd, base } = pullRequest(['apps/food-waste-backend/src/orders/order.service.ts']);
+    const p = plan(cwd, {
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_REF: 'refs/heads/ci/x',
+      CI_COMMIT_BEFORE_SHA: base,
+    });
+
+    assert.deepEqual(p.scopes, ['backend-1', 'backend-2', 'backend-3']);
+    assert.equal(p.affected, 'false');
+  });
+
   it('runs everything for a new branch (no previous tip)', () => {
     const { cwd } = pullRequest(['apps/mobile/App.tsx']);
     const p = plan(cwd, {
@@ -229,7 +288,11 @@ describe('plan.sh on pushes, schedules and manual runs', () => {
     it(`checks everything on a ${event} run`, () => {
       const { cwd } = pullRequest(['README.md']);
 
-      assert.deepEqual(plan(cwd, { GITHUB_EVENT_NAME: event }).scopes, ALL);
+      const p = plan(cwd, { GITHUB_EVENT_NAME: event });
+
+      assert.deepEqual(p.scopes, ALL);
+      assert.equal(p.affected, 'false');
+      assert.equal(p.image, 'true');
     });
   }
 });
@@ -402,10 +465,6 @@ describe('plan.sh runs the suites that read a changed file of another workspace'
   it('keeps the table narrow: another file of the same backend module runs only the backend', () => {
     const { cwd } = pullRequest(['apps/food-waste-backend/src/reviews/dto/create-review.dto.ts']);
 
-    assert.deepEqual(plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' }).scopes, [
-      'backend-1',
-      'backend-2',
-      'backend-3',
-    ]);
+    assert.deepEqual(plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' }).scopes, ['backend']);
   });
 });

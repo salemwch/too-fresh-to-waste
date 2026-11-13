@@ -21,3 +21,9 @@ pnpm turbo run lint type-check test:unit --filter=...[origin/master]
 # whole CI run (about 30 Actions minutes) to learn what this says in seconds.
 echo "Running knip (unused exports and files)..."
 pnpm knip:strict
+
+# The tests of the CI scripts (scripts/__tests__), which CI's verify runs and
+# nothing above does: a backend spec reading another app's file by path
+# segments failed plan.test.mjs and cost a second CI run on #187. ~20 s.
+echo "Running the CI script tests..."
+pnpm test:scripts
