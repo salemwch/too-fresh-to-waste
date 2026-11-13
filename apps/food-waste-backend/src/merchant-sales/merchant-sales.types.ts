@@ -20,6 +20,14 @@ export type { LineTotals, MerchantSalesChart, MerchantSalesSummary, PaymentLine 
 
 export const MERCHANT_EARNINGS_UNVERIFIED_ORDERS = 'MERCHANT_EARNINGS_UNVERIFIED_ORDERS';
 
+/** `MerchantSalesService.customersAndBags`: `firstTime + returning = total`. */
+export interface SalesCustomers {
+  total: number;
+  firstTime: number;
+  returning: number;
+  bags: number;
+}
+
 export interface SalesGroupRow {
   _id: { population: 'earnings' | 'refunded' | 'verifying'; line: PaymentLine };
   orders: number;

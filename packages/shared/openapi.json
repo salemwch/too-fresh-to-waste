@@ -20067,6 +20067,51 @@
         "summary": "Runtime feature flags",
         "tags": ["Config"]
       }
+    },
+    "/api/v1/merchant-wins": {
+      "get": {
+        "description": "Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.",
+        "operationId": "MerchantWinsController_getWins_api/v1",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "month",
+              "type": "string",
+              "enum": ["today", "7d", "30d", "month", "all"]
+            }
+          },
+          {
+            "name": "establishmentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantWinsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "What the platform brought the merchant's shops, for a period",
+        "tags": ["merchant-wins"]
+      }
     }
   },
   "info": {
@@ -29278,6 +29323,233 @@
           "googleSignIn",
           "googleSignup",
           "newSignups"
+        ]
+      },
+      "WinsCustomersDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "Customers with an order counted in the period."
+          },
+          "firstTime": {
+            "type": "number",
+            "description": "Of those, customers whose first order at the shops in scope is in the period."
+          },
+          "returning": {
+            "type": "number",
+            "description": "Of those, customers who had ordered before the period; for `all`, customers with more than one order."
+          }
+        },
+        "required": ["total", "firstTime", "returning"]
+      },
+      "WinsRatingDto": {
+        "type": "object",
+        "properties": {
+          "average": {
+            "type": "number",
+            "description": "Average rating, weighted by review count."
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": ["average", "count"]
+      },
+      "WinsTierDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tier key (the web app translates it)."
+          },
+          "threshold": {
+            "type": "number",
+            "description": "Bags saved, all time, to reach this tier."
+          },
+          "reached": {
+            "type": "boolean"
+          }
+        },
+        "required": ["name", "threshold", "reached"]
+      },
+      "WinsMilestonesDto": {
+        "type": "object",
+        "properties": {
+          "bagsSaved": {
+            "type": "number",
+            "description": "Bags saved, all time."
+          },
+          "current": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null at the last tier."
+          },
+          "bagsToNext": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null at the last tier."
+          },
+          "progress": {
+            "type": "number",
+            "description": "0-100 within the current tier; 100 at the last."
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WinsTierDto"
+            }
+          }
+        },
+        "required": ["bagsSaved", "current", "next", "bagsToNext", "progress", "tiers"]
+      },
+      "WinsFundItemDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"]
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": ["category", "count"]
+      },
+      "WinsFundMineDto": {
+        "type": "object",
+        "properties": {
+          "totalItems": {
+            "type": "number",
+            "description": "Items the shop sales funded, all categories."
+          },
+          "items": {
+            "description": "Only categories with an item.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WinsFundItemDto"
+            }
+          },
+          "nextItemProgress": {
+            "type": "number",
+            "description": "0-99: how far the shop sales are toward their next item in the active category."
+          }
+        },
+        "required": ["totalItems", "items", "nextItemProgress"]
+      },
+      "WinsFundSeasonDto": {
+        "type": "object",
+        "properties": {
+          "activeCategory": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"]
+          },
+          "items": {
+            "description": "Items funded this season by every shop, only categories with an item.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WinsFundItemDto"
+            }
+          },
+          "businesses": {
+            "type": "number",
+            "description": "Businesses whose sales have fed the fund."
+          }
+        },
+        "required": ["activeCategory", "items", "businesses"]
+      },
+      "WinsFundDto": {
+        "type": "object",
+        "properties": {
+          "mine": {
+            "nullable": true,
+            "description": "Null when a location manager's shop has no owner.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WinsFundMineDto"
+              }
+            ]
+          },
+          "season": {
+            "nullable": true,
+            "description": "Null when the fund cannot be read.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WinsFundSeasonDto"
+              }
+            ]
+          }
+        },
+        "required": ["mine", "season"]
+      },
+      "MerchantWinsResponseDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": ["today", "7d", "30d", "month", "all"]
+          },
+          "currency": {
+            "type": "string",
+            "example": "TND"
+          },
+          "shopName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The shop name for the greeting; null for an owner of several shops."
+          },
+          "earned": {
+            "type": "number",
+            "description": "Money received, as on the earnings card."
+          },
+          "shopValue": {
+            "type": "number",
+            "description": "The same food at its price before the discount: a value, not earnings."
+          },
+          "orders": {
+            "type": "number"
+          },
+          "bags": {
+            "type": "number",
+            "description": "Bags in the orders the earnings count."
+          },
+          "customers": {
+            "$ref": "#/components/schemas/WinsCustomersDto"
+          },
+          "rating": {
+            "nullable": true,
+            "description": "Null with no review.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WinsRatingDto"
+              }
+            ]
+          },
+          "milestones": {
+            "$ref": "#/components/schemas/WinsMilestonesDto"
+          },
+          "fund": {
+            "$ref": "#/components/schemas/WinsFundDto"
+          }
+        },
+        "required": [
+          "period",
+          "currency",
+          "shopName",
+          "earned",
+          "shopValue",
+          "orders",
+          "bags",
+          "customers",
+          "rating",
+          "milestones",
+          "fund"
         ]
       }
     }

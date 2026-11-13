@@ -46,6 +46,7 @@ import { RedisModule } from './redis/redis.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SocialPostsModule } from './social-posts/social-posts.module';
 import { SearchModule } from './search/search.module';
+import { MerchantWinsModule } from './merchant-wins/merchant-wins.module';
 import { SustainabilityModule } from './sustainability/sustainability.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { UsersModule } from './users/user.module';
@@ -140,6 +141,7 @@ import { VotingModule } from './voting/voting.module';
     DriversModule,
     MonthlyBagGoalModule,
     SustainabilityModule,
+    MerchantWinsModule,
     LeaderboardModule,
     WebSocketModule,
     SearchModule,

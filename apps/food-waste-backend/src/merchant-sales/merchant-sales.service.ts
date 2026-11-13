@@ -24,6 +24,7 @@ import {
   type EarningsTab,
   type MerchantSalesChart,
   type MerchantSalesSummary,
+  type SalesCustomers,
   type SalesGroupRow,
 } from './merchant-sales.types';
 
@@ -145,6 +146,62 @@ export class MerchantSalesService {
     });
 
     return { period, granularity: range.granularity, slots };
+  }
+
+  /**
+   * Bags and customers in the orders `summary` counts as earnings for the
+   * period, so they agree with the money beside them. A customer is first-time
+   * when their first counted order at the shops in scope (all time) falls in
+   * the period; for `all` that is everyone, so `returning` there means "more
+   * than one order". An order with no customer adds its bags, never a customer.
+   */
+  async customersAndBags(
+    scope: SalesScope,
+    period: SalesPeriod,
+    now: Date = new Date(),
+  ): Promise<SalesCustomers> {
+    const range = resolveSalesPeriod(period, now);
+    const stages = this.baseStages(scope, { from: null, to: range.to });
+    if (!stages) {
+      return { total: 0, firstTime: 0, returning: 0, bags: 0 };
+    }
+    const inRange = range.from ? { $gte: ['$_moment', range.from] } : true;
+    const isCustomer = { $and: [{ $gt: ['$inRange', 0] }, { $ne: ['$_id', null] }] };
+    const counted = (extra: unknown) => ({
+      $sum: { $cond: [{ $and: [isCustomer, extra] }, 1, 0] },
+    });
+    const [row] = await this.orderModel.aggregate<{
+      total: number;
+      firstInRange: number;
+      repeat: number;
+      bags: number;
+    }>([
+      ...stages,
+      { $match: { _population: 'earnings' } },
+      {
+        $group: {
+          _id: '$customerId',
+          first: { $min: '$_moment' },
+          orders: { $sum: 1 },
+          inRange: { $sum: { $cond: [inRange, 1, 0] } },
+          bags: { $sum: { $cond: [inRange, { $sum: '$items.quantity' }, 0] } },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          bags: { $sum: '$bags' },
+          total: counted(true),
+          firstInRange: counted(range.from ? { $gte: ['$first', range.from] } : true),
+          repeat: counted({ $gt: ['$orders', 1] }),
+        },
+      },
+    ]);
+    if (!row) {
+      return { total: 0, firstTime: 0, returning: 0, bags: 0 };
+    }
+    const returning = range.from ? row.total - row.firstInRange : row.repeat;
+    return { total: row.total, firstTime: row.total - returning, returning, bags: row.bags };
   }
 
   /**
