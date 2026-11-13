@@ -22,13 +22,15 @@ import type {
 
 // ── ESG Tier definitions ──────────────────────────────────────────────────────
 
-const ESG_TIERS: { name: string; label: string; badge: string | null; threshold: number }[] = [
-  { name: 'Apprenti', label: 'Apprenti', badge: null, threshold: 0 },
-  { name: 'EcoActeur', label: 'Éco-Acteur', badge: null, threshold: 50 },
-  { name: 'Ambassadeur', label: 'Ambassadeur', badge: null, threshold: 150 },
-  { name: 'AmbassadeurElite', label: 'Ambassadeur', badge: 'Élite', threshold: 300 },
-  { name: 'Legende', label: 'Légende', badge: null, threshold: 500 },
-];
+/** The merchant tiers, by all-time bags. Web labels: `dashboard.merchantWins.tiers` (esg-tier-labels.spec.ts). */
+export const ESG_TIERS: { name: string; label: string; badge: string | null; threshold: number }[] =
+  [
+    { name: 'Apprenti', label: 'Apprenti', badge: null, threshold: 0 },
+    { name: 'EcoActeur', label: 'Éco-Acteur', badge: null, threshold: 50 },
+    { name: 'Ambassadeur', label: 'Ambassadeur', badge: null, threshold: 150 },
+    { name: 'AmbassadeurElite', label: 'Ambassadeur', badge: 'Élite', threshold: 300 },
+    { name: 'Legende', label: 'Légende', badge: null, threshold: 500 },
+  ];
 
 // Impact figures come from `bagImpact`, shared with admin platform analytics so
 // the two surfaces can never diverge. See BAG_IMPACT for the ADEME methodology.
