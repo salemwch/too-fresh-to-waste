@@ -100,16 +100,91 @@ recompute:
 
 `customers`: group the period's fulfilled orders by `customerId`; a customer is
 new when their first fulfilled order at the shops in scope (all time) is inside
-the period, otherwise returning. `new + returning = total`.
+the period, otherwise returning. `new + returning = total`. For `all`, every
+customer is new by that rule, so `returning` means "ordered from you more than
+once".
+
+## Plan
+
+Lean: interfaces and test cases here, no code (owner's lean-process rule).
+
+**Backend - new module `src/merchant-wins/`** (relative imports only):
+
+- `merchant-wins.module.ts`: imports `MerchantSalesModule`,
+  `SustainabilityModule`, `DonationsModule` (its `MongooseModule` export gives
+  `UserDonation` and the pool models), `MongooseModule.forFeature` for `Order`
+  and `Establishment`. Registered in `app.module.ts`.
+- `merchant-wins.controller.ts`: `@Controller('merchant-wins')`,
+  `@UseGuards(JwtAuthGuard, RolesGuard)`, `@Roles(MERCHANT, LOCATION_MANAGER)`,
+  **no** `ProSubscriptionGuard`. `GET /` with `MerchantSalesQueryDto` (`period`
+  default `month`, `establishmentId`) and
+  `salesScopeForRequest(req.user, query.establishmentId)`.
+- `merchant-wins.service.ts`:
+  `wins(scope, period, requester): Promise<MerchantWinsResponseDto>`, the reads
+  run in parallel (`Promise.all`):
+  - `MerchantSalesService.summary(scope, period)` -> `earned`, `shopValue`
+    (`total.originalValue`), `orders`, `currency`.
+  - `customersAndBags(scope, range)`: one aggregation on
+    `MerchantSalesService.baseStages(scope, { from: null, to })`, matched to
+    `_population: 'earnings'`, grouped by `customerId` with first moment, orders
+    in range and bags in range (`$sum` of `items.quantity` when the moment is in
+    range). Bags therefore count exactly the orders the earnings count.
+  - `SustainabilityService.getEsgTier(scope)` -> milestones.
+  - fund mine: `FundLedgerService.getFundLedger(ownerId, establishmentId)`; a
+    location manager reads as the owner of the assigned shop
+    (`resolveEstablishmentOwnerId`); no owner -> `fund.mine: null` (the card
+    hides that line), never a 404 for the whole page.
+  - fund season: `DonationsService.getCurrentStats()` (`categoryProgress`,
+    `activeGoalCategory`) +
+    `UserDonation.distinct('establishmentId', { donationPoolId, isDeleted: { $ne: true } })`
+    count. No active pool -> `fund.season: null`.
+  - rating: `Establishment.find(scope)`
+    `.select('averageRating totalReviews').lean()`, average weighted by
+    `totalReviews`, `null` when no review.
+  - `shopName` for the opening line: the scoped establishment's name when one,
+    otherwise the owner's business name (the first establishment's name when
+    they own exactly one, else null and the line says "Bravo").
+- `dto/merchant-wins-response.dto.ts`: classes with explicit `@ApiProperty`
+  types (`api-property-types.spec.ts`), nested DTOs for customers, rating,
+  milestones, fund. `openapi.json` + generated types regenerated; web uses
+  `ApiSchemas['MerchantWinsResponseDto']`, no hand-written type.
+
+**Web:**
+
+- `services/dashboard.service.ts`: `getMerchantWins(period, estId)`.
+- `hooks/use-merchant-wins.ts`: `useMerchantWins(period)`, key in
+  `dashboardKeys`, `staleTime` 60 s, active establishment from `useAuthStore`.
+- `components/dashboard/merchant/wins/`: `wins-page.tsx` (period switch, states)
+  and one file per block: `wins-hero.tsx`, `wins-tiles.tsx`,
+  `wins-milestones.tsx`, `wins-community.tsx`.
+- `app/[locale]/(merchant)/merchant/wins/page.tsx` (no `ProGate`).
+- `config/navigation.config.ts`: `titleKey: 'wins'`, `href: '/merchant/wins'`,
+  both roles, placed first after the dashboard.
+- Copy under `dashboard.merchantWins` (namespace `dashboard` is already in
+  `MERCHANT_NAMESPACES`) and `dashboard.nav.wins`, en / fr / ar.
+- `earnings-card.tsx`: new `commission.settled` copy + "See my wins" link.
+
+**Backend test cases (real MongoDB, HTTP, red first):**
+
+1. month: earned / shopValue equal the summary's for the same seed.
+2. bags count only earnings orders in range (refunded, verifying, pending
+   excluded).
+3. customers: first order last month + one this month -> returning; first order
+   this month (two orders) -> new, counted once; `new + returning = total`.
+4. `all`: returning = customers with 2+ orders.
+5. owner with two shops: all vs `establishmentId` of one.
+6. location manager: pinned to the assigned shop whatever `establishmentId`
+   says; fund mine read as the owner.
+7. another merchant's `establishmentId`: zeros, `rating: null`, never their
+   figures.
+8. no orders: zeros, milestones at Apprenti, no error.
+9. no active pool: `fund.season: null`. Season shops counts distinct shops.
+10. a merchant without Pro gets 200 (no Pro guard). Consumer / driver -> 403.
+11. `assertFetchContract` on the 200 body.
 
 ## Tasks & Acceptance
 
-- [ ] Backend endpoint + DTO + OpenAPI regenerated. Real-MongoDB HTTP spec, red
-      first: month vs all; owner (all shops / one shop) vs location manager
-      (pinned); a customer whose first order was last month counts as returning,
-      not new; refunded and verifying orders excluded (same as the earnings
-      card); no orders -> zeros, not an error; another merchant's
-      `establishmentId` -> refused.
+- [ ] Backend endpoint + DTO + OpenAPI regenerated, cases 1-11 above.
 - [ ] Customer and season-shops aggregations use indexes (`explain`), no N+1.
 - [ ] Web page with the five blocks, period switch, empty / loading / error
       states; nav item + `titleKey` + namespace array; keys in en / fr / ar
