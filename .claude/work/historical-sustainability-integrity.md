@@ -110,8 +110,12 @@ impact inputs on each order line when the order is created, and read only those.
 - [x] Owner: `db:migrate:status` against production (read-only), 2026-11-08:
       host `toofreshtowaste.puzhwhb.mongodb.net/toofreshtowaste` (Atlas), would
       run only `20261108-01-backfill-order-item-impact`, 0 indexes, ready.
-- [ ] Next release: register the same backfill under a new id to catch lines
-      written by the old version during this deploy.
+- [x] Next release: register the same backfill under a new id to catch lines
+      written by the old version during this deploy
+      (`20261112-01-backfill-order-item-impact-again`, same `up`; replica-set
+      case through `runMigrations`: a line written after the first run was
+      recorded is filled, the earlier line is unchanged; red when the new id
+      repeats the old one).
 
 ## Decisions
 

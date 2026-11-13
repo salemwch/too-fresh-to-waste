@@ -7,6 +7,7 @@ import { deliveredCashOrdersPaid } from './20261104-01-delivered-cash-orders-pai
 import { offerMerchantIsOwner } from './20261104-02-offer-merchant-is-owner';
 import { indexesMatchTheirSchemas } from './20261106-01-indexes-match-their-schemas';
 import { backfillOrderItemImpact } from './20261108-01-backfill-order-item-impact';
+import { backfillOrderItemImpactAgain } from './20261112-01-backfill-order-item-impact-again';
 import type { Migration } from './migration';
 
 /**
@@ -31,4 +32,5 @@ export const MIGRATIONS: readonly Migration[] = [
   offerMerchantIsOwner,
   indexesMatchTheirSchemas,
   backfillOrderItemImpact,
+  backfillOrderItemImpactAgain,
 ];
