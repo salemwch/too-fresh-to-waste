@@ -1260,7 +1260,8 @@
       "commission": "Commission",
       "adminReviews": "Avis",
       "driverMap": "Carte en direct",
-      "driverReports": "Signalements livreurs"
+      "driverReports": "Signalements livreurs",
+      "wins": "Mes réussites"
     },
     "stats": {
       "activeOffers": "Offres actives",
@@ -2538,9 +2539,10 @@
       },
       "commission": {
         "accrued": "Commission enregistrée ({rate} %)",
-        "settled": "Réglée par des commandes de règlement"
+        "settled": "Déjà prélevée en nourriture sur vos commandes"
       },
-      "error": "Impossible de charger vos gains."
+      "error": "Impossible de charger vos gains.",
+      "seeWins": "Voir mes réussites"
     },
     "signInMethod": {
       "noPassword": "Vous vous connectez avec {provider} : il n'y a donc pas de mot de passe à modifier ici."
@@ -2610,6 +2612,87 @@
         "tooManyAttempts": "Trop de tentatives. Attendez quelques minutes, puis réessayez.",
         "generic": "Une erreur est survenue. Veuillez réessayer."
       }
+    },
+    "merchantWins": {
+      "title": "Mes réussites",
+      "subtitle": "Ce que la vente de vos invendus vous rapporte, en chiffres réels.",
+      "periods": {
+        "label": "Période",
+        "month": "Ce mois-ci",
+        "all": "Depuis votre arrivée"
+      },
+      "greeting": {
+        "month": "Bravo, {name} - ce mois-ci, vous avez donné une seconde chance à {bags, plural, one {# panier} other {# paniers}}.",
+        "monthNoName": "Bravo - ce mois-ci, vous avez donné une seconde chance à {bags, plural, one {# panier} other {# paniers}}.",
+        "all": "Bravo, {name} - depuis votre arrivée, vous avez donné une seconde chance à {bags, plural, one {# panier} other {# paniers}}.",
+        "allNoName": "Bravo - depuis votre arrivée, vous avez donné une seconde chance à {bags, plural, one {# panier} other {# paniers}}."
+      },
+      "hero": {
+        "label": "Des produits destinés à la poubelle sont devenus",
+        "tail": "dans votre caisse. Sans les vendre, ils vous auraient rapporté {zero}.",
+        "emptyMonth": "Pas encore de vente ce mois-ci. Votre prochain panier lance le compteur.",
+        "emptyAll": "Votre première vente lance tout.",
+        "emptyHint": "Chaque panier vendu apparaît ici : ce qu'il vous a rapporté et qui il a aidé.",
+        "verifying": "{count, plural, one {Une vente est en cours de vérification. Elle apparaîtra ici une fois confirmée.} other {# ventes sont en cours de vérification. Elles apparaîtront ici une fois confirmées.}}"
+      },
+      "shopValue": {
+        "label": "Valeur en boutique des produits sauvés",
+        "hint": "{bags, plural, one {# panier} other {# paniers}}, à vos prix habituels"
+      },
+      "commission": {
+        "label": "Commission payée de votre poche",
+        "hint": "Nous prenons notre commission en nourriture sur vos commandes suivantes, jamais en argent. 100 % du prix de chaque panier vous revient."
+      },
+      "customers": {
+        "label": "Clients",
+        "firstTime": "{count, plural, one {# a commandé chez vous pour la première fois} other {# ont commandé chez vous pour la première fois}}",
+        "returning": "{count, plural, one {# est revenu} other {# sont revenus}}",
+        "rating": "Noté {average} / 5 ({count} avis)",
+        "noRating": "Pas encore d'avis",
+        "once": "{count, plural, one {# a commandé chez vous une fois} other {# ont commandé chez vous une fois}}"
+      },
+      "milestones": {
+        "title": "Vos paliers",
+        "toNext": "Encore {count, plural, one {# panier} other {# paniers}} pour devenir {tier}",
+        "top": "Vous avez atteint {tier}, le plus haut palier.",
+        "threshold": "{count, plural, one {# panier} other {# paniers}}",
+        "reached": "Atteint"
+      },
+      "tiers": {
+        "Apprenti": "Apprenti",
+        "EcoActeur": "Éco-Acteur",
+        "Ambassadeur": "Ambassadeur",
+        "AmbassadeurElite": "Ambassadeur Élite",
+        "Legende": "Légende"
+      },
+      "community": {
+        "title": "Du bien pour les autres",
+        "season": "Cette saison, les ventes de nos commerces ont financé",
+        "seasonEmpty": "La saison vient de commencer : les prochaines ventes financent ses premiers articles.",
+        "businesses": "{count, plural, one {Vos ventes alimentent ce fonds.} other {Votre commerce fait partie des # commerces dont les ventes alimentent ce fonds.}}",
+        "order": "Le fonds achète, dans cet ordre : des t-shirts, des pantalons et des chaussures pour les enfants qui n'ont rien à porter, des kits scolaires pour les enfants dont la famille ne peut pas payer l'école, puis des médicaments pour les personnes âgées qui n'en ont pas les moyens.",
+        "mine": "Vos ventes jusqu'ici",
+        "mineNone": "Pas encore un article entier : chaque vente s'y ajoute.",
+        "next": "Prochain article ({item}) : {percent} % payé par vos ventes",
+        "unavailable": "Le fonds solidaire ne peut pas être affiché pour le moment.",
+        "businessesOthers": "{count, plural, one {Les ventes d'un commerce alimentent ce fonds.} other {Les ventes de # commerces alimentent ce fonds.}}"
+      },
+      "items": {
+        "TSHIRTS": "{count, plural, one {# t-shirt} other {# t-shirts}}",
+        "PANTS": "{count, plural, one {# pantalon} other {# pantalons}}",
+        "SHOES": "{count, plural, one {# paire de chaussures} other {# paires de chaussures}}",
+        "CHILDREN_STUDIES": "{count, plural, one {# kit scolaire} other {# kits scolaires}}",
+        "MEDICINE": "{count, plural, one {# kit de médicaments} other {# kits de médicaments}}"
+      },
+      "itemOne": {
+        "TSHIRTS": "t-shirt",
+        "PANTS": "pantalon",
+        "SHOES": "paire de chaussures",
+        "CHILDREN_STUDIES": "kit scolaire",
+        "MEDICINE": "kit de médicaments"
+      },
+      "error": "Impossible de charger vos réussites pour le moment.",
+      "retry": "Réessayer"
     }
   },
   "merchantSignup": {

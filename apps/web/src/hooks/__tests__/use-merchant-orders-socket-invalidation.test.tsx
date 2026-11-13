@@ -47,7 +47,7 @@ describe('useMerchantOrdersSocket - order:status_updated invalidation', () => {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   }
 
-  it('invalidates sales summary/chart, order stats, business metrics and payment stats/rows', () => {
+  it('invalidates sales summary/chart, order stats, business metrics, My wins and payment stats/rows', () => {
     renderHook(() => useMerchantOrdersSocket(), { wrapper });
 
     const onStatusUpdated = handlers.get(WebSocketEvents.ORDER_STATUS_UPDATED);
@@ -65,6 +65,7 @@ describe('useMerchantOrdersSocket - order:status_updated invalidation', () => {
     expect(invalidated).toContainEqual(['merchant-dashboard', 'sales-chart']);
     expect(invalidated).toContainEqual(['merchant-dashboard', 'order-stats']);
     expect(invalidated).toContainEqual(['merchant-dashboard', 'business-metrics']);
+    expect(invalidated).toContainEqual(['merchant-dashboard', 'wins']);
     expect(invalidated).toContainEqual(['payments', 'stats']);
     expect(invalidated).toContainEqual(['payments', 'rows']);
   });

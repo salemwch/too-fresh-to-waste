@@ -595,43 +595,67 @@ export class DonationsService {
         this.getActivePool(),
         this.snapshotModel.find().lean(),
       ]);
-
-      const stats: DonationStatsResponseDto = {
-        totalDonations: parseFloat(pool.currentAmount.toFixed(2)),
-        targetAmount: pool.targetAmount,
-        mealCount: this.calculateMealCount(pool.currentAmount),
-        contributorCount: pool.contributorCount,
-        progressPercentage: parseFloat(((pool.currentAmount / pool.targetAmount) * 100).toFixed(2)),
-        status: pool.status,
-        cause: pool.cause,
-        activeGoalCategory: pool.activeGoalCategory,
-        currency: DEFAULT_CURRENCY,
-        targetDate: pool.targetDate ? pool.targetDate.toISOString() : undefined,
-        season: pool.season ?? 1,
-        goalIndex: pool.goalIndex ?? 0,
-        completedGoals: pool.completedGoals ?? [],
-        categoryProgress: snapshots.map(s => {
-          const targetAmount = s.itemPrice * s.targetCount;
-          return {
-            category: s.category,
-            percent:
-              targetAmount > 0
-                ? parseFloat(Math.min((s.totalAmount / targetAmount) * 100, 100).toFixed(2))
-                : 0,
-            totalItems: s.itemPrice > 0 ? Math.floor(s.totalAmount / s.itemPrice) : 0,
-            totalAmount: parseFloat(s.totalAmount.toFixed(2)),
-            targetAmount,
-            itemPrice: s.itemPrice,
-            targetCount: s.targetCount,
-          };
-        }),
-      };
-
-      return stats;
+      return this.toStats(pool, snapshots);
     } catch (error) {
       this.logger.error('Failed to get current donation stats', error);
       throw new InternalServerErrorException(appError('DONATION_STATS_FAILED'));
     }
+  }
+
+  /**
+   * The same statistics, read only: null when no pool is active, where
+   * {@link getCurrentStats} would create one. For pages that only show the
+   * fund (merchant "My wins").
+   */
+  async findCurrentStats(): Promise<DonationStatsResponseDto | null> {
+    const [pool, snapshots] = await Promise.all([
+      this.donationPoolModel.findOne({ status: DonationPoolStatus.ACTIVE, isArchived: false }),
+      this.snapshotModel.find().lean(),
+    ]);
+    return pool ? this.toStats(pool, snapshots) : null;
+  }
+
+  private toStats(
+    pool: DonationPoolDocument,
+    snapshots: Array<{
+      category: DonationGoalCategory;
+      itemPrice: number;
+      targetCount: number;
+      totalAmount: number;
+    }>,
+  ): DonationStatsResponseDto {
+    const stats: DonationStatsResponseDto = {
+      totalDonations: parseFloat(pool.currentAmount.toFixed(2)),
+      targetAmount: pool.targetAmount,
+      mealCount: this.calculateMealCount(pool.currentAmount),
+      contributorCount: pool.contributorCount,
+      progressPercentage: parseFloat(((pool.currentAmount / pool.targetAmount) * 100).toFixed(2)),
+      status: pool.status,
+      cause: pool.cause,
+      activeGoalCategory: pool.activeGoalCategory,
+      currency: DEFAULT_CURRENCY,
+      targetDate: pool.targetDate ? pool.targetDate.toISOString() : undefined,
+      season: pool.season ?? 1,
+      goalIndex: pool.goalIndex ?? 0,
+      completedGoals: pool.completedGoals ?? [],
+      categoryProgress: snapshots.map(s => {
+        const targetAmount = s.itemPrice * s.targetCount;
+        return {
+          category: s.category,
+          percent:
+            targetAmount > 0
+              ? parseFloat(Math.min((s.totalAmount / targetAmount) * 100, 100).toFixed(2))
+              : 0,
+          totalItems: s.itemPrice > 0 ? Math.floor(s.totalAmount / s.itemPrice) : 0,
+          totalAmount: parseFloat(s.totalAmount.toFixed(2)),
+          targetAmount,
+          itemPrice: s.itemPrice,
+          targetCount: s.targetCount,
+        };
+      }),
+    };
+
+    return stats;
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { paths } from '@foodwaste/shared';
+import type { ApiSchemas, paths } from '@foodwaste/shared';
 
 import { apiClient } from '@/lib/api-client';
 import type {
@@ -52,8 +52,19 @@ const COMMUNITY_GOAL_BASE = '/community-goal';
 const SUSTAINABILITY_BASE = '/sustainability';
 const LEADERBOARD_BASE = '/leaderboard';
 const PAYMENTS_BASE = '/payments';
+const MERCHANT_WINS_BASE = '/merchant-wins';
+
+/** `GET /merchant-wins`: the My wins page, from the generated contract. */
+export type MerchantWins = ApiSchemas['MerchantWinsResponseDto'];
 
 export const dashboardService = {
+  /** GET /merchant-wins?period=&establishmentId= */
+  getMerchantWins(period: SalesPeriod, establishmentId?: string) {
+    return apiClient.get<BackendEnvelope<MerchantWins>>(MERCHANT_WINS_BASE, {
+      params: { period, ...(establishmentId ? { establishmentId } : {}) },
+    });
+  },
+
   /** GET /orders/merchant-sales-summary?period=&establishmentId= */
   getSalesSummary(period: SalesPeriod, establishmentId?: string) {
     return apiClient.get<BackendEnvelope<MerchantSalesSummary>>(

@@ -1260,7 +1260,8 @@
       "commission": "Commission",
       "adminReviews": "Reviews",
       "driverMap": "Live map",
-      "driverReports": "Driver reports"
+      "driverReports": "Driver reports",
+      "wins": "My wins"
     },
     "stats": {
       "activeOffers": "Active Offers",
@@ -2538,9 +2539,10 @@
       },
       "commission": {
         "accrued": "Commission recorded ({rate}%)",
-        "settled": "Paid off by settlement orders"
+        "settled": "Already taken in food on your orders"
       },
-      "error": "Could not load your earnings."
+      "error": "Could not load your earnings.",
+      "seeWins": "See my wins"
     },
     "signInMethod": {
       "noPassword": "You sign in with {provider}, so there is no password to change here."
@@ -2610,6 +2612,87 @@
         "tooManyAttempts": "Too many attempts. Wait a few minutes, then try again.",
         "generic": "Something went wrong. Please try again."
       }
+    },
+    "merchantWins": {
+      "title": "My wins",
+      "subtitle": "What selling your surplus brings you, in real numbers.",
+      "periods": {
+        "label": "Period",
+        "month": "This month",
+        "all": "Since you joined"
+      },
+      "greeting": {
+        "month": "Bravo, {name} - this month you gave {bags, plural, one {# bag} other {# bags}} a second chance.",
+        "monthNoName": "Bravo - this month you gave {bags, plural, one {# bag} other {# bags}} a second chance.",
+        "all": "Bravo, {name} - since you joined, you gave {bags, plural, one {# bag} other {# bags}} a second chance.",
+        "allNoName": "Bravo - since you joined, you gave {bags, plural, one {# bag} other {# bags}} a second chance."
+      },
+      "hero": {
+        "label": "Food that was headed for the bin became",
+        "tail": "in your till. Without selling it, that food would have brought {zero}.",
+        "emptyMonth": "No sale this month yet. Your next bag starts it.",
+        "emptyAll": "Your first sale starts this.",
+        "emptyHint": "Every bag you sell shows here: what it brought you, and who it helped.",
+        "verifying": "{count, plural, one {One sale is being checked. It shows here once confirmed.} other {# sales are being checked. They show here once confirmed.}}"
+      },
+      "shopValue": {
+        "label": "Shop value of the food you saved",
+        "hint": "{bags, plural, one {# bag} other {# bags}}, at your normal prices"
+      },
+      "commission": {
+        "label": "Commission paid from your pocket",
+        "hint": "We take our commission in food on your later orders, never in cash. You keep 100% of every bag's price."
+      },
+      "customers": {
+        "label": "Customers",
+        "firstTime": "{count} ordered from you for the first time",
+        "returning": "{count} came back",
+        "rating": "Rated {average} / 5 ({count, plural, one {# review} other {# reviews}})",
+        "noRating": "No review yet",
+        "once": "{count, plural, other {# ordered from you once}}"
+      },
+      "milestones": {
+        "title": "Your milestones",
+        "toNext": "{count, plural, one {# bag} other {# bags}} to {tier}",
+        "top": "You reached {tier}, the highest level.",
+        "threshold": "{count, plural, one {# bag} other {# bags}}",
+        "reached": "Reached"
+      },
+      "tiers": {
+        "Apprenti": "Apprentice",
+        "EcoActeur": "Eco-actor",
+        "Ambassadeur": "Ambassador",
+        "AmbassadeurElite": "Elite ambassador",
+        "Legende": "Legend"
+      },
+      "community": {
+        "title": "Good for others",
+        "season": "This season, our shops' sales funded",
+        "seasonEmpty": "This season has just started: the next sales fund its first items.",
+        "businesses": "{count, plural, one {Your sales feed this fund.} other {Your business is one of the # businesses whose sales feed this fund.}}",
+        "order": "The fund buys, in this order: t-shirts, trousers and shoes for children who have nothing to wear, school kits for children whose families cannot pay for school, then medicine for elderly people who cannot afford it.",
+        "mine": "Your sales so far",
+        "mineNone": "Not a whole item yet: every sale adds to it.",
+        "next": "Next {item}: {percent}% paid by your sales",
+        "unavailable": "The community fund cannot be shown right now.",
+        "businessesOthers": "{count, plural, one {One business's sales feed this fund.} other {The sales of # businesses feed this fund.}}"
+      },
+      "items": {
+        "TSHIRTS": "{count, plural, one {# t-shirt} other {# t-shirts}}",
+        "PANTS": "{count, plural, one {# pair of trousers} other {# pairs of trousers}}",
+        "SHOES": "{count, plural, one {# pair of shoes} other {# pairs of shoes}}",
+        "CHILDREN_STUDIES": "{count, plural, one {# school kit} other {# school kits}}",
+        "MEDICINE": "{count, plural, one {# medicine pack} other {# medicine packs}}"
+      },
+      "itemOne": {
+        "TSHIRTS": "t-shirt",
+        "PANTS": "pair of trousers",
+        "SHOES": "pair of shoes",
+        "CHILDREN_STUDIES": "school kit",
+        "MEDICINE": "medicine pack"
+      },
+      "error": "We could not load your wins right now.",
+      "retry": "Try again"
     }
   },
   "merchantSignup": {
