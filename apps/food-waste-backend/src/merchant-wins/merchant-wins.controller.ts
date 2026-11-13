@@ -1,6 +1,6 @@
 import { UserRole } from '@foodwaste/shared';
 import { Controller, Get, HttpStatus, Query, Request, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -9,7 +9,7 @@ import { strictValidation } from '../common/pipes/validation-pipes';
 import type { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { MerchantSalesQueryDto } from '../merchant-sales/dto/merchant-sales-query.dto';
 import { salesScopeForRequest } from '../merchant-sales/merchant-sales.scope';
-import { MerchantWinsResponseDto } from './dto/merchant-wins-response.dto';
+import { MerchantWinsResponseDto, WinsFundItemDto } from './dto/merchant-wins-response.dto';
 import { MerchantWinsService } from './merchant-wins.service';
 
 /**
@@ -17,6 +17,7 @@ import { MerchantWinsService } from './merchant-wins.service';
  * purpose (`.claude/work/merchant-wins-page.md`, owner 2026-11-13).
  */
 @ApiTags('merchant-wins')
+@ApiExtraModels(WinsFundItemDto)
 @ApiBearerAuth('JWT-auth')
 @Controller('merchant-wins')
 @UseGuards(JwtAuthGuard, RolesGuard)

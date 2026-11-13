@@ -23,7 +23,10 @@ import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { DonationsService } from '../../donations/donations.service';
-import { DonationPoolSchema } from '../../donations/schemas/donation-pool.schema';
+import {
+  DonationPoolSchema,
+  DonationPoolStatus,
+} from '../../donations/schemas/donation-pool.schema';
 import { DonationPoolSnapshotSchema } from '../../donations/schemas/donation-pool-snapshot.schema';
 import { UserDonationSchema } from '../../donations/schemas/user-donation.schema';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
@@ -53,6 +56,8 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
   let base: string;
   let caller: Caller;
   let donations: DonationsService;
+  let fundLedger: FundLedgerService;
+  let donationPoolModel: mongoose.Model<unknown>;
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -71,8 +76,19 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
   const c2 = new Types.ObjectId();
   const c3 = new Types.ObjectId();
   const c4 = new Types.ObjectId();
+  const c5 = new Types.ObjectId();
+  // A second owner whose shop D holds the edge orders, so they move no figure above.
+  const owner2 = new Types.ObjectId();
+  const shopD = new Types.ObjectId();
+  // A shop with no owner, run by a manager.
+  const shopE = new Types.ObjectId();
+  const c6 = new Types.ObjectId();
+  const c7 = new Types.ObjectId();
+  const merchantOf = (shop: Types.ObjectId) =>
+    shop.equals(shopB) ? otherMerchant : shop.equals(shopD) ? owner2 : owner;
 
   const OWNER: Caller = { userId: owner.toHexString(), role: UserRole.MERCHANT };
+  const OWNER2: Caller = { userId: owner2.toHexString(), role: UserRole.MERCHANT };
   const MANAGER: Caller = {
     userId: new Types.ObjectId().toHexString(),
     role: UserRole.LOCATION_MANAGER,
@@ -81,11 +97,8 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
 
   /** One second ago is this month (Tunis) unless the test runs in the month's first second. */
   const thisMonth = new Date(Date.now() - 1000);
-  const lastMonth = DateTime.now()
-    .setZone('Africa/Tunis')
-    .startOf('month')
-    .minus({ days: 3 })
-    .toJSDate();
+  const monthStart = DateTime.now().setZone('Africa/Tunis').startOf('month');
+  const lastMonth = monthStart.minus({ days: 3 }).toJSDate();
 
   async function wins(query: string, who: Caller): Promise<{ status: number; data: Json }> {
     caller = who;
@@ -107,7 +120,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     const orderModel = connection.model('Order', OrderSchema);
     const establishmentModel = connection.model('Establishment', EstablishmentSchema);
     const userDonationModel = connection.model('UserDonation', UserDonationSchema);
-    const donationPoolModel = connection.model('DonationPool', DonationPoolSchema);
+    donationPoolModel = connection.model('DonationPool', DonationPoolSchema) as never;
     const snapshotModel = connection.model('DonationPoolSnapshot', DonationPoolSnapshotSchema);
 
     const sales = Object.create(MerchantSalesService.prototype) as MerchantSalesService;
@@ -129,10 +142,11 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       snapshotModel,
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
+    fundLedger = new FundLedgerService(userDonationModel as never, establishmentModel as never);
     const service = new MerchantWinsService(
       sales,
       sustainability,
-      new FundLedgerService(userDonationModel as never, establishmentModel as never),
+      fundLedger,
       donations,
       {
         getOrSet: async (_key: string, load: () => Promise<unknown>) => {
@@ -169,6 +183,8 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       shop(shopA, owner, 'Shop A', { averageRating: 4.5, totalReviews: 2 }),
       shop(shopC, owner, 'Shop C', { averageRating: 5, totalReviews: 1 }),
       shop(shopB, otherMerchant, 'Shop B', { averageRating: 3, totalReviews: 9 }),
+      shop(shopD, owner2, 'Shop D', {}),
+      { _id: shopE, name: 'Shop E', isDeleted: false },
     ] as never[]);
 
     const order = (
@@ -183,7 +199,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       return {
         _id,
         orderNumber: `ORD-${_id.toHexString().slice(-8)}`,
-        merchantId: establishmentId.equals(shopB) ? otherMerchant : owner,
+        merchantId: merchantOf(establishmentId),
         establishmentId,
         customerId,
         status: OrderStatus.PICKED_UP,
@@ -215,6 +231,14 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
         ...extra,
       };
     };
+    const unverified = (o: Json): Json => {
+      const { commission: _commission, ...rest } = o;
+      return rest;
+    };
+    const noCustomer = (o: Json): Json => {
+      const { customerId: _customerId, ...rest } = o;
+      return rest;
+    };
     await orderModel.collection.insertMany([
       // c1: a customer since last month, back this month -> returning.
       order(shopA, c1, lastMonth, 10, 1),
@@ -222,13 +246,27 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       // c2: first order this month, twice -> first-time, counted once.
       order(shopA, c2, thisMonth, 5, 1),
       order(shopA, c2, thisMonth, 5, 1),
-      // c3: first order this month at the other shop.
-      order(shopC, c3, thisMonth, 6, 3),
+      // c3: first order this month at the other shop, two lines (1 + 2 bags).
+      order(shopC, c3, thisMonth, 6, 3, {
+        items: [
+          { offerId: new Types.ObjectId(), offerTitle: 'Panier', quantity: 1 },
+          { offerId: new Types.ObjectId(), offerTitle: 'Viennoiseries', quantity: 2 },
+        ],
+      }),
       // c4: refunded after pickup, and an order not picked up: neither counts.
       order(shopA, c4, thisMonth, 30, 9, { status: OrderStatus.REFUNDED }),
       order(shopA, c4, null, 30, 9, { status: OrderStatus.PENDING }),
+      // c5: picked up after the commission cutoff with no commission decision:
+      // being verified, so in no figure, only in `unverified`.
+      unverified(order(shopA, c5, thisMonth, 20, 5)),
       // Another merchant's sale to c1: never part of the owner's figures.
       order(shopB, c1, thisMonth, 40, 4),
+      // Shop D: a legacy order with no customer (2 bags), c6 exactly at the
+      // start of the month (Tunis), c7 one millisecond before it and back this month.
+      noCustomer(order(shopD, c6, thisMonth, 4, 2)),
+      order(shopD, c6, monthStart.toJSDate(), 4, 1),
+      order(shopD, c7, monthStart.minus({ milliseconds: 1 }).toJSDate(), 4, 1),
+      order(shopD, c7, thisMonth, 4, 1),
     ] as never[]);
 
     const donation = (
@@ -254,7 +292,11 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       donation(owner, shopC, 3),
       // 6 TND toward trousers, the category the fund buys now: 40% of one pair.
       donation(owner, shopA, 6, { goalCategoryAtContribution: DonationGoalCategory.PANTS }),
-      donation(otherMerchant, shopB, 1),
+      // 4 TND toward shoes: no item, and not toward trousers. Read from the
+      // shop total (25 TND) instead of the trousers amount, the bar says 66%.
+      donation(owner, shopA, 4, { goalCategoryAtContribution: DonationGoalCategory.SHOES }),
+      // A whole t-shirt from shop B: would show if another merchant's ledger leaked.
+      donation(otherMerchant, shopB, 10),
       // A reversed donation: its merchant is not one of the fund's businesses.
       donation(new Types.ObjectId(), new Types.ObjectId(), 2, { isDeleted: true }),
     ] as never[]);
@@ -265,7 +307,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       mealCount: 0,
       contributorCount: 3,
       totalDistributed: 0,
-      status: 'ACTIVE',
+      status: DonationPoolStatus.ACTIVE,
       cause: 'Community Food Relief',
       activeGoalCategory: DonationGoalCategory.PANTS,
       startDate: lastMonth,
@@ -322,6 +364,8 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       earned: 24,
       shopValue: 48,
       orders: 4,
+      // c5's order is being verified: in no figure above, counted here.
+      unverified: 1,
       bags: 7,
     });
   });
@@ -337,6 +381,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
 
     expect(data).toMatchObject({ earned: 34, shopValue: 68, orders: 5, bags: 8 });
     expect(data['customers']).toEqual({ total: 3, firstTime: 1, returning: 2 });
+    expect(data['unverified']).toBe(1);
   });
 
   it("an owner's one shop: its figures, its name, its rating", async () => {
@@ -364,6 +409,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       totalItems: 0,
       items: [],
       nextItemProgress: 0,
+      contributed: true,
     });
   });
 
@@ -380,6 +426,13 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       rating: null,
     });
     expect(data['customers']).toEqual({ total: 0, firstTime: 0, returning: 0 });
+    // Shop B funded a whole t-shirt: none of it reaches the owner's ledger.
+    expect((data['fund'] as Json)['mine']).toEqual({
+      totalItems: 0,
+      items: [],
+      nextItemProgress: 0,
+      contributed: false,
+    });
   });
 
   it('a merchant with no sale gets zeros and the first tier, not an error', async () => {
@@ -403,14 +456,19 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     const { data } = await wins('', OWNER);
 
     expect(data['milestones']).toMatchObject({
-      bagsSaved: 8,
+      // Fulfilled bags, as the ESG page counts them: c5's 5 bags being verified included.
+      bagsSaved: 13,
       current: 'Apprenti',
       next: 'EcoActeur',
-      bagsToNext: 42,
-      progress: 16,
+      bagsToNext: 37,
+      progress: 26,
     });
-    expect(((data['milestones'] as Json)['tiers'] as Json[]).map(t => t['threshold'])).toEqual([
-      0, 50, 150, 300, 500,
+    expect((data['milestones'] as Json)['tiers']).toEqual([
+      { name: 'Apprenti', threshold: 0, reached: true },
+      { name: 'EcoActeur', threshold: 50, reached: false },
+      { name: 'Ambassadeur', threshold: 150, reached: false },
+      { name: 'AmbassadeurElite', threshold: 300, reached: false },
+      { name: 'Legende', threshold: 500, reached: false },
     ]);
   });
 
@@ -430,16 +488,18 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
   it("the shop's part: items funded, and progress toward the next item in the category the fund buys now", async () => {
     const { data } = await wins('', OWNER);
 
-    // 15 TND of t-shirts: one t-shirt. 6 of the 15 TND a pair of trousers costs: 40%.
+    // 15 TND of t-shirts: one t-shirt. 6 of the 15 TND a pair of trousers costs: 40%
+    // (the shoes money is not trousers money). Priced as the ledger prices items.
     expect((data['fund'] as Json)['mine']).toEqual({
       totalItems: 1,
       items: [{ category: DonationGoalCategory.TSHIRTS, count: 1 }],
       nextItemProgress: 40,
+      contributed: true,
     });
   });
 
   it('the fund unreadable: the season is null and the rest of the page stands', async () => {
-    jest.spyOn(donations, 'getCurrentStats').mockRejectedValueOnce(new Error('pool lost'));
+    jest.spyOn(donations, 'findCurrentStats').mockRejectedValueOnce(new Error('pool lost'));
 
     const { status, data } = await wins('', OWNER);
 
@@ -447,6 +507,70 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     expect(data['earned']).toBe(24);
     expect((data['fund'] as Json)['season']).toBeNull();
     expect(((data['fund'] as Json)['mine'] as Json)['totalItems']).toBe(1);
+  });
+
+  it('no active pool (a season waiting for approval): season null, and no pool is created', async () => {
+    await donationPoolModel.updateOne({}, { $set: { status: DonationPoolStatus.SEASON_COMPLETE } });
+    try {
+      const { status, data } = await wins('', OWNER);
+
+      expect(status).toBe(200);
+      expect((data['fund'] as Json)['season']).toBeNull();
+      // Nothing to buy toward, so no bar; the items already funded still show.
+      expect((data['fund'] as Json)['mine']).toMatchObject({ totalItems: 1, nextItemProgress: 0 });
+      expect(await donationPoolModel.countDocuments({})).toBe(1);
+    } finally {
+      await donationPoolModel.updateOne({}, { $set: { status: DonationPoolStatus.ACTIVE } });
+    }
+  });
+
+  it('the ledger unreadable: no line for the shop, the rest of the page stands', async () => {
+    jest.spyOn(fundLedger, 'getFundLedger').mockRejectedValueOnce(new Error('ledger lost'));
+
+    const { status, data } = await wins('', OWNER);
+
+    expect(status).toBe(200);
+    expect(data['earned']).toBe(24);
+    expect((data['fund'] as Json)['mine']).toBeNull();
+    expect((data['fund'] as Json)['season']).not.toBeNull();
+  });
+
+  it('the month starts at midnight Tunis: an order at that instant is this month, a millisecond before is not', async () => {
+    const { data } = await wins('period=month', OWNER2);
+
+    // c6 at the first instant: first-time. c7 a millisecond earlier, back this month: returning.
+    expect(data['customers']).toEqual({ total: 2, firstTime: 1, returning: 1 });
+  });
+
+  it('an order with no customer adds its bags, never a customer', async () => {
+    const { data } = await wins('period=month', OWNER2);
+
+    // 2 bags without a customer + c6 + c7 this month.
+    expect(data).toMatchObject({ orders: 3, bags: 4 });
+    expect((data['customers'] as Json)['total']).toBe(2);
+  });
+
+  it('a manager with no assigned shop: zeros, no name, no ledger', async () => {
+    const { status, data } = await wins('', {
+      userId: new Types.ObjectId().toHexString(),
+      role: UserRole.LOCATION_MANAGER,
+    });
+
+    expect(status).toBe(200);
+    expect(data).toMatchObject({ shopName: null, earned: 0, orders: 0, bags: 0, rating: null });
+    expect((data['fund'] as Json)['mine']).toBeNull();
+  });
+
+  it('a manager whose shop has no owner: no ledger line rather than an empty one', async () => {
+    const { status, data } = await wins('', {
+      userId: new Types.ObjectId().toHexString(),
+      role: UserRole.LOCATION_MANAGER,
+      assignedEstablishmentId: shopE.toHexString(),
+    });
+
+    expect(status).toBe(200);
+    expect(data['shopName']).toBe('Shop E');
+    expect((data['fund'] as Json)['mine']).toBeNull();
   });
 
   it.each([UserRole.CONSUMER, UserRole.DRIVER, UserRole.ADMIN])('refuses a %s', async role => {

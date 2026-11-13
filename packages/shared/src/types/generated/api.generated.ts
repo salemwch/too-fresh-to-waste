@@ -12816,18 +12816,18 @@ export interface components {
       /** @description Public sign-up by email and Google (FEATURE_NEW_SIGNUPS). */
       newSignups: boolean;
     };
+    WinsFundItemDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      count: number;
+    };
     WinsCustomersDto: {
       /** @description Customers with an order counted in the period. */
       total: number;
-      /** @description Of those, customers whose first order at the shops in scope is in the period. */
+      /** @description Of those, customers whose first order at the shops in scope is in the period; for `all`, customers with exactly one order. */
       firstTime: number;
       /** @description Of those, customers who had ordered before the period; for `all`, customers with more than one order. */
       returning: number;
-    };
-    WinsRatingDto: {
-      /** @description Average rating, weighted by review count. */
-      average: number;
-      count: number;
     };
     WinsTierDto: {
       /** @description Tier key (the web app translates it). */
@@ -12848,32 +12848,27 @@ export interface components {
       progress: number;
       tiers: components['schemas']['WinsTierDto'][];
     };
-    WinsFundItemDto: {
-      /** @enum {string} */
-      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-      count: number;
-    };
-    WinsFundMineDto: {
-      /** @description Items the shop sales funded, all categories. */
-      totalItems: number;
-      /** @description Only categories with an item. */
-      items: components['schemas']['WinsFundItemDto'][];
-      /** @description 0-99: how far the shop sales are toward their next item in the active category. */
-      nextItemProgress: number;
-    };
-    WinsFundSeasonDto: {
-      /** @enum {string} */
-      activeCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-      /** @description Items funded this season by every shop, only categories with an item. */
-      items: components['schemas']['WinsFundItemDto'][];
-      /** @description Businesses whose sales have fed the fund. */
-      businesses: number;
-    };
     WinsFundDto: {
-      /** @description Null when a location manager's shop has no owner. */
-      mine: components['schemas']['WinsFundMineDto'] | null;
-      /** @description Null when the fund cannot be read. */
-      season: components['schemas']['WinsFundSeasonDto'] | null;
+      /** @description Null when a location manager's shop has no owner or the ledger cannot be read. */
+      mine: {
+        /** @description Items the shop sales funded, all categories. */
+        totalItems: number;
+        /** @description Only categories with an item. */
+        items: components['schemas']['WinsFundItemDto'][];
+        /** @description 0-99: how far the shop sales are toward their next item in the active category. */
+        nextItemProgress: number;
+        /** @description True when the shop sales have fed the fund at least once. */
+        contributed: boolean;
+      } | null;
+      /** @description Null when no pool is active or the fund cannot be read. */
+      season: {
+        /** @enum {string} */
+        activeCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+        /** @description Items funded this season by every shop, only categories with an item. */
+        items: components['schemas']['WinsFundItemDto'][];
+        /** @description Merchant accounts whose sales have fed the fund, all time. */
+        businesses: number;
+      } | null;
     };
     MerchantWinsResponseDto: {
       /** @enum {string} */
@@ -12887,11 +12882,17 @@ export interface components {
       /** @description The same food at its price before the discount: a value, not earnings. */
       shopValue: number;
       orders: number;
-      /** @description Bags in the orders the earnings count. */
+      /** @description Orders in the period still being verified: not in the figures yet. */
+      unverified: number;
+      /** @description Bags in the orders the earnings count (paid for); milestones count fulfilled bags, as the ESG page does. */
       bags: number;
       customers: components['schemas']['WinsCustomersDto'];
       /** @description Null with no review. */
-      rating: components['schemas']['WinsRatingDto'] | null;
+      rating: {
+        /** @description Average rating, weighted by review count. */
+        average: number;
+        count: number;
+      } | null;
       milestones: components['schemas']['WinsMilestonesDto'];
       fund: components['schemas']['WinsFundDto'];
     };

@@ -1,11 +1,18 @@
 import { DonationGoalCategory, SALES_PERIODS } from '@foodwaste/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, getSchemaPath } from '@nestjs/swagger';
+
+import { nullableObject } from '../../common/dto/nullable-object';
 
 /**
  * `GET /merchant-wins`: everything the merchant "My wins" page shows, in one
  * response (`.claude/work/merchant-wins-page.md`). Every figure is a figure
  * another screen already shows, read from the same calculation, except the
  * customer split and the fund's business count.
+ *
+ * The three nullable objects (`rating`, `fund.mine`, `fund.season`) are
+ * written inline with `nullableObject`: OpenAPI 3.0 has no nullable `$ref`.
+ * Their shapes are plain types here; `WinsFundItemDto` is registered with
+ * `@ApiExtraModels` on the controller for the item arrays inside them.
  */
 
 export class WinsCustomersDto {
@@ -14,7 +21,8 @@ export class WinsCustomersDto {
 
   @ApiProperty({
     type: Number,
-    description: 'Of those, customers whose first order at the shops in scope is in the period.',
+    description:
+      'Of those, customers whose first order at the shops in scope is in the period; for `all`, customers with exactly one order.',
   })
   firstTime!: number;
 
@@ -26,12 +34,10 @@ export class WinsCustomersDto {
   returning!: number;
 }
 
-export class WinsRatingDto {
-  @ApiProperty({ type: Number, description: 'Average rating, weighted by review count.' })
-  average!: number;
-
-  @ApiProperty({ type: Number })
-  count!: number;
+export interface WinsRatingDto {
+  /** Average rating, weighted by review count. */
+  average: number;
+  count: number;
 }
 
 export class WinsTierDto {
@@ -73,47 +79,62 @@ export class WinsFundItemDto {
   count!: number;
 }
 
-export class WinsFundMineDto {
-  @ApiProperty({ type: Number, description: 'Items the shop sales funded, all categories.' })
-  totalItems!: number;
-
-  @ApiProperty({ type: () => [WinsFundItemDto], description: 'Only categories with an item.' })
-  items!: WinsFundItemDto[];
-
-  @ApiProperty({
-    type: Number,
-    description: '0-99: how far the shop sales are toward their next item in the active category.',
-  })
-  nextItemProgress!: number;
+export interface WinsFundMineDto {
+  totalItems: number;
+  items: WinsFundItemDto[];
+  nextItemProgress: number;
+  contributed: boolean;
 }
 
-export class WinsFundSeasonDto {
-  @ApiProperty({ enum: DonationGoalCategory })
-  activeCategory!: DonationGoalCategory;
-
-  @ApiProperty({
-    type: () => [WinsFundItemDto],
-    description: 'Items funded this season by every shop, only categories with an item.',
-  })
-  items!: WinsFundItemDto[];
-
-  @ApiProperty({ type: Number, description: 'Businesses whose sales have fed the fund.' })
-  businesses!: number;
+export interface WinsFundSeasonDto {
+  activeCategory: DonationGoalCategory;
+  items: WinsFundItemDto[];
+  businesses: number;
 }
+
+const CATEGORIES = Object.values(DonationGoalCategory);
+const FUND_ITEMS = {
+  type: 'array',
+  items: { $ref: getSchemaPath(WinsFundItemDto) },
+} as const;
 
 export class WinsFundDto {
-  @ApiProperty({
-    type: () => WinsFundMineDto,
-    nullable: true,
-    description: "Null when a location manager's shop has no owner.",
-  })
+  @ApiProperty(
+    nullableObject(
+      {
+        totalItems: { type: 'number', description: 'Items the shop sales funded, all categories.' },
+        items: { ...FUND_ITEMS, description: 'Only categories with an item.' },
+        nextItemProgress: {
+          type: 'number',
+          description:
+            '0-99: how far the shop sales are toward their next item in the active category.',
+        },
+        contributed: {
+          type: 'boolean',
+          description: 'True when the shop sales have fed the fund at least once.',
+        },
+      },
+      "Null when a location manager's shop has no owner or the ledger cannot be read.",
+    ),
+  )
   mine!: WinsFundMineDto | null;
 
-  @ApiProperty({
-    type: () => WinsFundSeasonDto,
-    nullable: true,
-    description: 'Null when the fund cannot be read.',
-  })
+  @ApiProperty(
+    nullableObject(
+      {
+        activeCategory: { type: 'string', enum: CATEGORIES },
+        items: {
+          ...FUND_ITEMS,
+          description: 'Items funded this season by every shop, only categories with an item.',
+        },
+        businesses: {
+          type: 'number',
+          description: 'Merchant accounts whose sales have fed the fund, all time.',
+        },
+      },
+      'Null when no pool is active or the fund cannot be read.',
+    ),
+  )
   season!: WinsFundSeasonDto | null;
 }
 
@@ -143,13 +164,31 @@ export class MerchantWinsResponseDto {
   @ApiProperty({ type: Number })
   orders!: number;
 
-  @ApiProperty({ type: Number, description: 'Bags in the orders the earnings count.' })
+  @ApiProperty({
+    type: Number,
+    description: 'Orders in the period still being verified: not in the figures yet.',
+  })
+  unverified!: number;
+
+  @ApiProperty({
+    type: Number,
+    description:
+      'Bags in the orders the earnings count (paid for); milestones count fulfilled bags, as the ESG page does.',
+  })
   bags!: number;
 
   @ApiProperty({ type: () => WinsCustomersDto })
   customers!: WinsCustomersDto;
 
-  @ApiProperty({ type: () => WinsRatingDto, nullable: true, description: 'Null with no review.' })
+  @ApiProperty(
+    nullableObject(
+      {
+        average: { type: 'number', description: 'Average rating, weighted by review count.' },
+        count: { type: 'number' },
+      },
+      'Null with no review.',
+    ),
+  )
   rating!: WinsRatingDto | null;
 
   @ApiProperty({ type: () => WinsMilestonesDto })

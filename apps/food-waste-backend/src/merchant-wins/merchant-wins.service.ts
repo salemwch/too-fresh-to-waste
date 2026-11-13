@@ -6,6 +6,7 @@ import { Model, Types } from 'mongoose';
 import { CacheService } from '../common/services/cache.service';
 import { GOAL_SEQUENCE } from '../donations/constants/goal-sequence.constant';
 import { DonationsService } from '../donations/donations.service';
+import { DEFAULT_CATEGORY_PRICES } from '../donations/interfaces/donation.interface';
 import { UserDonation, type UserDonationDocument } from '../donations/schemas/user-donation.schema';
 import { Establishment } from '../establishments/schemas/establishment.schema';
 import { MerchantSalesService } from '../merchant-sales/merchant-sales.service';
@@ -33,11 +34,6 @@ interface ScopedShop {
   totalReviews?: number;
 }
 
-interface Season extends WinsFundSeasonDto {
-  /** The active category's item price, for the shop's next-item progress. */
-  itemPrice: number;
-}
-
 /** Categories in the order the fund buys them, only those with an item. */
 const fundedInGoalOrder = (
   counts: ReadonlyArray<{ category: DonationGoalCategory; count: number }>,
@@ -52,6 +48,7 @@ const fundedInGoalOrder = (
  * use (`.claude/work/merchant-wins-page.md`): money and bags from the
  * earnings calculation, milestones from the ESG tiers, the shop's part of
  * the fund from its ledger, the season from the fund's own figures.
+ * Read only: nothing here writes, not even a missing donation pool.
  */
 @Injectable()
 export class MerchantWinsService {
@@ -87,6 +84,7 @@ export class MerchantWinsService {
       earned: summary.total.earned,
       shopValue: summary.total.originalValue,
       orders: summary.total.orders,
+      unverified: summary.unverifiedOrders,
       bags: customers.bags,
       customers: {
         total: customers.total,
@@ -108,25 +106,21 @@ export class MerchantWinsService {
       } satisfies WinsMilestonesDto,
       fund: {
         mine: ledger ? mineOf(ledger, season) : null,
-        season: season
-          ? {
-              activeCategory: season.activeCategory,
-              items: season.items,
-              businesses: season.businesses,
-            }
-          : null,
+        season,
       },
     };
     return result;
   }
 
-  /** The shops the scope covers: one for a manager or a filtered owner. */
+  /**
+   * The shops the scope covers: one for a manager or a filtered owner. A
+   * closed shop stays in, as it does in the sales figures beside the name.
+   */
   private async shopsInScope(scope: SalesScope): Promise<ScopedShop[]> {
     const filter =
       scope.kind === 'merchant'
         ? {
             ownerId: new Types.ObjectId(scope.merchantId),
-            isDeleted: { $ne: true },
             ...(scope.establishmentId ? { _id: new Types.ObjectId(scope.establishmentId) } : {}),
           }
         : scope.kind === 'establishments'
@@ -146,36 +140,49 @@ export class MerchantWinsService {
   /**
    * The fund ledger of the shops in scope. Donations carry the owner's id,
    * so a manager reads as the owner of the assigned shop, still scoped to
-   * that shop; a shop with no owner gives null, never a wider ledger.
+   * that shop; a shop with no owner gives null, never a wider ledger. A
+   * failed read gives null too: the page hides that line, the rest stands.
    */
   private async ledgerFor(scope: SalesScope): Promise<FundLedgerResponse | null> {
-    if (scope.kind === 'merchant') {
-      const ledger = await this.fundLedger.getFundLedger(scope.merchantId, scope.establishmentId);
+    try {
+      if (scope.kind === 'merchant') {
+        const ledger = await this.fundLedger.getFundLedger(scope.merchantId, scope.establishmentId);
+        return ledger;
+      }
+      const establishmentId =
+        scope.kind === 'establishments' ? scope.establishmentIds[0] : undefined;
+      const ownerId = establishmentId
+        ? await this.fundLedger.resolveEstablishmentOwnerId(establishmentId)
+        : null;
+      if (!establishmentId || !ownerId) {
+        return null;
+      }
+      const ledger = await this.fundLedger.getFundLedger(ownerId, establishmentId);
       return ledger;
-    }
-    const establishmentId = scope.kind === 'establishments' ? scope.establishmentIds[0] : undefined;
-    const ownerId = establishmentId
-      ? await this.fundLedger.resolveEstablishmentOwnerId(establishmentId)
-      : null;
-    if (!establishmentId || !ownerId) {
+    } catch (error) {
+      this.logger.warn(`Fund ledger unavailable for My wins: ${(error as Error).message}`);
       return null;
     }
-    const ledger = await this.fundLedger.getFundLedger(ownerId, establishmentId);
-    return ledger;
   }
 
-  /** Null when the fund cannot be read: the page hides the card, the rest stands. */
-  private async season(): Promise<Season | null> {
+  /**
+   * Null when no pool is active or the fund cannot be read: the page says
+   * so, the rest stands. Reads with `findCurrentStats`, never
+   * `getCurrentStats`, which creates a pool when none is active.
+   */
+  private async season(): Promise<WinsFundSeasonDto | null> {
     try {
       const season = await this.cache.getOrSet(
         SEASON_CACHE_KEY,
         async () => {
           const [stats, businesses] = await Promise.all([
-            this.donations.getCurrentStats(),
+            this.donations.findCurrentStats(),
             this.userDonationModel.distinct('merchantId', { isDeleted: { $ne: true } }).exec(),
           ]);
-          const active = stats.categoryProgress.find(c => c.category === stats.activeGoalCategory);
-          const value: Season = {
+          if (!stats) {
+            return null;
+          }
+          const value: WinsFundSeasonDto = {
             activeCategory: stats.activeGoalCategory,
             items: fundedInGoalOrder(
               stats.categoryProgress.map(c => ({
@@ -184,7 +191,6 @@ export class MerchantWinsService {
               })),
             ),
             businesses: businesses.filter(id => id !== null && id !== undefined).length,
-            itemPrice: active?.itemPrice ?? 0,
           };
           return value;
         },
@@ -214,18 +220,21 @@ function ratingOf(shops: ScopedShop[]): WinsRatingDto | null {
 
 /**
  * The shop's own part: items funded, and how far its sales are toward the
- * next item in the category the fund is buying now (0-99).
+ * next item in the category the fund is buying now (0-99), at the price the
+ * ledger counts whole items with (`DEFAULT_CATEGORY_PRICES`), so the count
+ * and the bar never disagree.
  */
-function mineOf(ledger: FundLedgerResponse, season: Season | null): WinsFundMineDto {
+function mineOf(ledger: FundLedgerResponse, season: WinsFundSeasonDto | null): WinsFundMineDto {
   const amount = season
     ? (ledger.items.find(i => i.category === season.activeCategory)?.amountTnd ?? 0)
     : 0;
-  const price = season?.itemPrice ?? 0;
+  const price = season ? (DEFAULT_CATEGORY_PRICES[season.activeCategory]?.itemPrice ?? 0) : 0;
   const nextItemProgress =
     price > 0 ? Math.min(99, Math.floor(((amount % price) / price) * 100)) : 0;
   return {
     totalItems: ledger.totalItems,
     items: fundedInGoalOrder(ledger.items),
     nextItemProgress,
+    contributed: ledger.contributionCount > 0,
   };
 }

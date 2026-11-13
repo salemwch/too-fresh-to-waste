@@ -1,9 +1,10 @@
 # Merchant sales module
 
-The one computation behind every merchant earnings figure. Dashboard, Payments
-and Analytics all read `MerchantSalesService`; none keeps its own copy. It has
-no controller: `OrdersController`, `PaymentController` and `AnalyticsService`
-import `MerchantSalesModule` and call it. The rules are owned by
+The one computation behind every merchant earnings figure. Dashboard, Payments,
+Analytics and My wins (`merchant-wins/`) all read `MerchantSalesService`; none
+keeps its own copy. It has no controller: `OrdersController`,
+`PaymentController` and `AnalyticsService` import `MerchantSalesModule` and call
+it. The rules are owned by
 [`.claude/work/merchant-earnings.md`](../../../../.claude/work/merchant-earnings.md)
 ("Definitions"). This file says where they live in code.
 
@@ -20,6 +21,7 @@ Service surface (`merchant-sales.service.ts`):
 | `summaryForRange(scope, range, diagnosticsPeriod?, { report? })` | the same for an explicit range; `report: false` silences the integrity report                                    |
 | `chart(...)`                                                     | `MerchantSalesChart` built from the same population, so slots add up to the summary; empty slots are 0           |
 | `rows(...)`                                                      | one Payments tab, newest first, paged by a `${momentMs}.${orderId}` cursor; a bad cursor is 400 `INVALID_CURSOR` |
+| `customersAndBags(scope, period, now?)`                          | bags and the customer split (first-time / returning) over the same orders as `summary`, for My wins              |
 | `baseStages(scope, range)`, `cutoff()`                           | the shared pipeline stages and the commission cutoff, for other aggregations                                     |
 
 Query DTOs (`dto/merchant-sales-query.dto.ts`): `period` (default `month`),
