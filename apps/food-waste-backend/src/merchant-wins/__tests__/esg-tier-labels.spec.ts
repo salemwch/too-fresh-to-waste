@@ -14,7 +14,7 @@ const LOCALES = ['en', 'fr', 'ar'] as const;
 describe('every ESG tier has a My wins label', () => {
   it.each(LOCALES)('in %s', locale => {
     const messages = JSON.parse(
-      readFileSync(repoPath('apps', 'web', 'src', 'messages', `${locale}.json`), 'utf8'),
+      readFileSync(repoPath(`apps/web/src/messages/${locale}.json`), 'utf8'),
     ) as { dashboard: { merchantWins: { tiers: Record<string, unknown> } } };
     const labels = messages.dashboard.merchantWins.tiers;
 
