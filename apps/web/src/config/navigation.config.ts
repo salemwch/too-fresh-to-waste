@@ -31,6 +31,7 @@ import {
   Percent,
   MessageSquare,
   Gift,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import { UserRole } from '@foodwaste/shared';
@@ -110,6 +111,12 @@ export const merchantNavItems: NavItem[] = [
     titleKey: 'dashboard',
     href: '/merchant/dashboard',
     icon: LayoutDashboard,
+    roles: [UserRole.MERCHANT, UserRole.LOCATION_MANAGER],
+  },
+  {
+    titleKey: 'wins',
+    href: '/merchant/wins',
+    icon: Sparkles,
     roles: [UserRole.MERCHANT, UserRole.LOCATION_MANAGER],
   },
   {

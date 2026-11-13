@@ -101,6 +101,8 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'sales-summary', period, estId ?? 'all'] as const,
   salesChart: (period: SalesPeriod, estId?: string) =>
     [...dashboardKeys.all, 'sales-chart', period, estId ?? 'all'] as const,
+  wins: (period: SalesPeriod, estId?: string) =>
+    [...dashboardKeys.all, 'wins', period, estId ?? 'all'] as const,
 };
 
 // ─── Result types ───────────────────────────────────────────────────────────

@@ -4,6 +4,7 @@ import { Banknote, CreditCard, Truck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 
 import { useSalesSummary } from '@/hooks/use-merchant-sales';
+import { Link } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format';
 import type { PaymentLine, SalesPeriod } from '@/types/payments';
 
@@ -111,6 +112,13 @@ export function EarningsCard({ period }: { period: SalesPeriod }) {
           <dd className='font-mono tabular-nums'>{money(data.commission.settled)}</dd>
         </div>
       </dl>
+
+      <Link
+        href='/merchant/wins'
+        className='inline-flex min-h-11 items-center text-sm font-semibold text-brand-green underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded'
+      >
+        {t('seeWins')}
+      </Link>
     </section>
   );
 }
