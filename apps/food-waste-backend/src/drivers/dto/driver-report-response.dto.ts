@@ -1,7 +1,8 @@
-import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 
 import { OrderStatus } from '@foodwaste/shared';
 
+import { type InlineProperty, nullableObject } from '../../common/dto/nullable-object';
 import type { LatLng } from '../../common/utils/geo.util';
 import {
   DRIVER_REPORT_KINDS,
@@ -20,35 +21,11 @@ import {
  * stored GeoJSON `[lng, lat]`, so no client reads the pair backwards. Every
  * absent value is `null`, never a missing key.
  *
- * A nullable nested object is written inline (`nullableObject`), not as a
- * `$ref`: OpenAPI 3.0 has no nullable reference, and `{ nullable, allOf }`
- * without a `type` is refused by the contract check
- * (`test/helpers/api-contract.ts`, Ajv strict).
+ * A nullable nested object is written inline (`nullableObject`, shared in
+ * `common/dto/nullable-object.ts`), not as a `$ref`.
  */
 
 const ORDER_STATUSES = Object.values(OrderStatus);
-
-type InlineProperty = {
-  type: 'string' | 'number';
-  nullable?: true;
-  format?: string;
-  enum?: readonly string[];
-};
-
-/** A nullable object of plain fields, every field present, the key itself always sent. */
-const nullableObject = (
-  properties: Record<string, InlineProperty>,
-  description?: string,
-): ApiPropertyOptions =>
-  ({
-    type: 'object',
-    nullable: true,
-    properties,
-    required: Object.keys(properties),
-    // The property itself is always present (null or an object).
-    selfRequired: true,
-    ...(description ? { description } : {}),
-  }) as ApiPropertyOptions;
 
 const LAT_LNG: Record<string, InlineProperty> = {
   lat: { type: 'number' },
