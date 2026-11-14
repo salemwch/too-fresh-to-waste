@@ -427,6 +427,12 @@ const STATUS_REF_FIELDS = `merchantId establishmentId ${ORDERABLE_FIELDS}`;
  */
 export type AdminOfferAction = 'enable' | 'disable' | 'feature' | 'unfeature' | 'delete';
 
+/** Cache key prefix of each discovery list; `invalidateDiscoveryCaches` purges by it. */
+const FEATURED_LIST = 'offers:featured:';
+const URGENT_LIST = 'offers:urgent:';
+/** Both lists hold only visible offers, and their cards copy the offer's own fields. */
+const EVERY_DISCOVERY_LIST = [FEATURED_LIST, URGENT_LIST] as const;
+
 /**
  * The cached discovery lists each admin action changes, purged once the
  * write is done: by a single route after its offer, by the bulk action once
@@ -434,11 +440,11 @@ export type AdminOfferAction = 'enable' | 'disable' | 'feature' | 'unfeature' | 
  * (`isActive: true`), so showing or hiding one changes both.
  */
 const DISCOVERY_LISTS_CHANGED_BY: Readonly<Record<AdminOfferAction, readonly string[]>> = {
-  enable: ['offers:featured:', 'offers:urgent:'],
-  disable: ['offers:featured:', 'offers:urgent:'],
-  feature: ['offers:featured:'],
-  unfeature: ['offers:featured:'],
-  delete: ['offers:featured:', 'offers:urgent:'],
+  enable: EVERY_DISCOVERY_LIST,
+  disable: EVERY_DISCOVERY_LIST,
+  feature: [FEATURED_LIST],
+  unfeature: [FEATURED_LIST],
+  delete: EVERY_DISCOVERY_LIST,
 };
 
 /**
@@ -1785,7 +1791,7 @@ export class OffersService {
    * the global unhandledRejection handler, which discards it silently.
    */
   private afterStatusChange(from: unknown, to: unknown, listingOwnerId: string | null): void {
-    this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
+    this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     if (publishes(from, to) && listingOwnerId !== null) {
       this.streakService.recordListing(listingOwnerId).catch((err: unknown) => {
         this.logger.warn(`Streak record failed for merchant ${listingOwnerId}: ${String(err)}`);
@@ -2153,6 +2159,10 @@ export class OffersService {
         updateOfferDto.status,
         this.listingOwnerOf(publishingShop),
       );
+    } else if (transitions.length === 0) {
+      // Any other edit (title, description, price, photos) changes the cards
+      // the lists copy; without this they kept the old copy until the TTL.
+      this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     }
     // Empty when the update set the status: it does not follow the total then.
     this.afterStockSync(id, transitions, 'a quantity change');
@@ -2232,7 +2242,7 @@ export class OffersService {
     if (transitions.length === 0) {
       return;
     }
-    this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
+    this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     for (const { to, available } of transitions) {
       this.logger.log(
         `Offer ${id} moved to ${to} by ${cause} (available=${available})`,
@@ -2806,7 +2816,7 @@ export class OffersService {
      * `invalidateDiscoveryCaches` purges by exactly that prefix.
      */
     const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `offers:featured:${page}:${safeLimit}`,
+      `${FEATURED_LIST}${page}:${safeLimit}`,
       async () => {
         const shared = await this.fetchFeaturedOffers(page, safeLimit);
         return shared;
@@ -3188,7 +3198,7 @@ export class OffersService {
      * Prefix stays `offers:urgent:` for `invalidateDiscoveryCaches`.
      */
     const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `offers:urgent:${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
+      `${URGENT_LIST}${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
       async () => {
         const shared = await this.fetchExpiringOffers(
           hoursUntilExpiry,
