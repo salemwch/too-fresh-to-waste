@@ -803,9 +803,7 @@ export class ReviewsService {
       // Format results
       const overview = analyticsResult.overview[0] ?? EMPTY_REVIEW_ANALYTICS_OVERVIEW;
       // Keyed by whole star, '1'..'5', like the public summary, the admin
-      // analytics and the shared `ReviewSummary.ratingBreakdown`. This route
-      // sent `rating_<n>` until 2026-10-25; the merchant page reads both
-      // until the next release (reviews-page.tsx).
+      // analytics and the shared `ReviewSummary.ratingBreakdown`.
       const ratingDistribution = analyticsResult.ratingDistribution.reduce(
         (acc: Record<string, number>, item) => {
           acc[String(item._id)] = item.count;

@@ -10,10 +10,9 @@ import type { ReviewAnalyticsResponse } from '@/types/reviews';
 /**
  * The merchant reviews page's rating-distribution bars, drawn from the payload
  * `GET /reviews/analytics` sends. The API keys the counts by whole star,
- * `'1'..'5'`, like the public summary and the admin analytics (2026-10-25).
- * Until then it sent `rating_<stars>`, and the web ships before the API, so
- * the page reads both for one release. The page once looked the counts up
- * under keys the API did not send and drew every bar empty.
+ * `'1'..'5'`, like the public summary and the admin analytics. The page once
+ * looked the counts up under keys the API did not send and drew every bar
+ * empty.
  */
 
 let analytics: ReviewAnalyticsResponse | undefined;
@@ -63,15 +62,6 @@ const renderPage = () =>
 describe('ReviewsPage rating distribution', () => {
   it("draws each bar from the whole-star count the API sends ('1'..'5')", () => {
     analytics = payload({ '5': 6, '4': 3, '1': 1 });
-
-    renderPage();
-
-    expect(barWidths()).toEqual({ 5: '60%', 4: '30%', 3: '0%', 2: '0%', 1: '10%' });
-  });
-
-  // Remove with the `rating_<stars>` fallback in reviews-page.tsx.
-  it('still draws the bars from an API that has not moved yet (rating_<stars>)', () => {
-    analytics = payload({ rating_5: 6, rating_4: 3, rating_1: 1 });
 
     renderPage();
 
