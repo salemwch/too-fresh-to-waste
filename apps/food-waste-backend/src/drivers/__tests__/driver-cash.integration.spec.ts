@@ -717,6 +717,60 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
       expect(report.drivers[0]?.flags).toContain('STALE_UNDELIVERED');
     });
 
+    it.each([
+      ['collected 25 hours ago and not handed over', 25, true],
+      ['collected 23 hours ago', 23, false],
+    ])('a delivery %s: STALE_COLLECTION is %s', async (_label, hoursAgo, stale) => {
+      // Cash a driver collected stays a receivable until a handover covers it;
+      // past a day (STALE_COLLECTION_HOURS) the admin is shown it.
+      const driverId = new Types.ObjectId();
+      const est = await establishment(0);
+      const orderId = await assignedOrder({
+        driverId,
+        establishmentId: est,
+        method: 'pay_on_delivery',
+        subtotal: 10,
+      });
+      await service.onMerchantPickup(orderId.toString(), driverId.toString());
+      await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
+      await cashModel.updateOne(
+        { orderId },
+        { $set: { collectedAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000) } },
+      );
+
+      const report = await service.reconciliation({ driverId: driverId.toString() });
+
+      expect((await cashFor(orderId))?.status).toBe('COLLECTED');
+      expect(report.drivers[0]?.flags.includes('STALE_COLLECTION')).toBe(stale);
+    });
+
+    it('a collection handed over in full is never stale, however old', async () => {
+      const driverId = new Types.ObjectId();
+      const est = await establishment(0);
+      const orderId = await assignedOrder({
+        driverId,
+        establishmentId: est,
+        method: 'pay_on_delivery',
+        subtotal: 10,
+      });
+      await service.onMerchantPickup(orderId.toString(), driverId.toString());
+      await service.onDelivered(orderId.toString(), driverId.toString(), codeOf(orderId));
+      await cashModel.updateOne(
+        { orderId },
+        {
+          $set: {
+            collectedAt: new Date(Date.now() - 72 * 60 * 60 * 1000),
+            status: 'HANDED_OVER',
+            outstandingCash: 0,
+          },
+        },
+      );
+
+      const report = await service.reconciliation({ driverId: driverId.toString() });
+
+      expect(report.drivers[0]?.flags).not.toContain('STALE_COLLECTION');
+    });
+
     it('cannot return more float than the driver holds', async () => {
       const d = new Types.ObjectId().toString();
       await service.moveFloat({
