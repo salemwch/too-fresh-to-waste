@@ -137,7 +137,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
                   fill
                   className='object-cover'
                   sizes='(max-width: 768px) 100vw, 42vw'
-                  priority
+                  preload
                 />
                 <div className='absolute inset-0 bg-gradient-to-t from-brand-deep/60 via-transparent to-transparent' />
                 <div className='absolute bottom-2xl left-2xl right-2xl text-brand-cream'>

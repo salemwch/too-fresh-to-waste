@@ -46,7 +46,7 @@ export default async function ReferralPage({ params }: ReferralPageProps) {
               alt='Too Fresh To Waste'
               width={180}
               height={45}
-              priority
+              loading='eager'
             />
           </div>
           <h1 className='text-base text-muted-foreground'>{t('invited')}</h1>

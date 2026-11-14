@@ -138,6 +138,15 @@ export default [
           message:
             'styled-jsx classes differ between the server and client builds here (React Compiler), which breaks hydration. Use a CSS module (Section5.module.css is an example).',
         },
+        /*
+         * `priority` is deprecated in Next 16 and tsc does not fail on a
+         * deprecated prop, so six pages kept it after the upgrade (2026-11-14).
+         */
+        {
+          selector: "JSXOpeningElement[name.name='Image'] > JSXAttribute[name.name='priority']",
+          message:
+            'next/image `priority` is deprecated in Next 16. Use `preload` for the single LCP image, or `loading="eager"` (plus `fetchPriority="high"`) when you only need to skip lazy loading.',
+        },
       ],
     },
   },

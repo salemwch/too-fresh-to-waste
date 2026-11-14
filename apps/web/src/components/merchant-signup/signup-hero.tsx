@@ -14,7 +14,7 @@ export function SignupHero() {
         fill
         sizes='(max-width: 1024px) 100vw, 55vw'
         className='object-cover'
-        priority
+        preload
         // Under an 85% overlay, as on login: 50 looks the same as 85.
         quality={50}
       />
