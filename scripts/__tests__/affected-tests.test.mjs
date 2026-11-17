@@ -3,13 +3,23 @@
 // does not fail a build: it silently leaves out a test that would have. So the
 // cases below check what it leaves in, against a real git repository and
 // against the real backend.
+// Before anything spawns git: see git-isolation.mjs.
+import './git-isolation.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { READS_ONLY_PACKAGES, select } from '../ci/affected-tests.mjs';
 
@@ -175,5 +185,45 @@ describe('affected-tests.mjs on the real backend', () => {
     for (const helper of READS_ONLY_PACKAGES) {
       assert.ok(existsSync(join(BACKEND, helper)), `${helper} is gone: drop it from the list`);
     }
+  });
+});
+
+describe('git-isolation.mjs', () => {
+  it('drops the repository a git hook names, so a test runs git in its own', () => {
+    const helper = pathToFileURL(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'git-isolation.mjs'),
+    );
+    const r = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `await import(${JSON.stringify(helper.href)});
+         console.log(process.env.GIT_DIR ?? 'unset', process.env.GIT_WORK_TREE ?? 'unset');`,
+      ],
+      {
+        encoding: 'utf8',
+        // What git exports to the pre-push hook when it runs from a worktree.
+        env: { ...process.env, GIT_DIR: '/repo/.git/worktrees/w', GIT_WORK_TREE: '/repo/w' },
+      },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), 'unset unset');
+  });
+
+  it('is imported by every script test that starts a process', () => {
+    // A test that forgets it runs git against the repository being pushed,
+    // not its own: on 2026-11-17 that rewrote the shared config (core.bare,
+    // user.name) and added commits and branches, from the pre-push hook.
+    const here = dirname(fileURLToPath(import.meta.url));
+    const missing = readdirSync(here)
+      .filter(name => name.endsWith('.test.mjs'))
+      .filter(name => {
+        const text = readFileSync(join(here, name), 'utf8');
+        return (
+          text.includes("'node:child_process'") && !text.includes("import './git-isolation.mjs';")
+        );
+      });
+    assert.deepEqual(missing, []);
   });
 });

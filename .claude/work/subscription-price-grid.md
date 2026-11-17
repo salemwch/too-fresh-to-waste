@@ -77,6 +77,17 @@ live before the first 60-day trials end in February 2027.
   `mutate:changed` on the two backend files: 0 survivors; the one uncovered line
   (the initiate `$set`) is held by the real-MongoDB spec. The mobile release
   bundle cannot run from a worktree (Metro blocks `.worktrees/`); CI runs it.
+- 2026-11-17: the first push failed in pre-push and damaged the local repo. From
+  a worktree, git exports GIT_DIR to the hook, and `test:scripts` (in pre-push
+  since #188) ran its throwaway repos' git through it: shared config
+  `core.bare=true` and `user.name=ci`, two junk branches, a junk commit on this
+  branch. Nothing was pushed. Restored by hand (core.bare false, the test
+  identity removed so the global salemwch applies, junk refs deleted, branch
+  reset to `a96a7316`). Fixed in this PR rather than pushing with `--no-verify`:
+  `scripts/__tests__/git-isolation.mjs` drops git's repository-local variables
+  (`git rev-parse --local-env-vars`) first in every script test that starts a
+  process, and a test fails when one does not import it. Proven with GIT_DIR on
+  a decoy repo: 126 / 126, decoy and real repo untouched.
 
 ## Open questions
 

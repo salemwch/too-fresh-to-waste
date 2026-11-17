@@ -6,6 +6,8 @@
 // The first version piped `git diff` into a function; in sh that function ran
 // in a subshell and every change looked like "nothing changed". The
 // "classifies a pull request" cases are the ones that caught it.
+// Before anything spawns git: see git-isolation.mjs.
+import './git-isolation.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
