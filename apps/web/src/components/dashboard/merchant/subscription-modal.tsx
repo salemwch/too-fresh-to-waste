@@ -3,6 +3,13 @@
 import { useState } from 'react';
 import { Check, CreditCard, LoaderCircle, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import {
+  SUBSCRIPTION_VAT_PERCENT,
+  subscriptionPrice,
+  type SubscriptionCycle,
+  type SubscriptionTier,
+} from '@foodwaste/shared';
+import { useFormat } from '@/lib/use-format';
 import { subscriptionService } from '@/services/subscription.service';
 import {
   Dialog,
@@ -12,13 +19,10 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 
-type Tier = 'standard' | 'pro';
-type Cycle = 'monthly' | 'yearly';
+type Tier = SubscriptionTier;
+type Cycle = SubscriptionCycle;
 
-const PRICES: Record<Tier, Record<Cycle, number>> = {
-  standard: { monthly: 15.5, yearly: 15.5 * 12 },
-  pro: { monthly: 30.5, yearly: 30.5 * 12 },
-};
+const dinars = (millimes: number): number => millimes / 1000;
 
 const STANDARD_FEATURES = [
   'standardFeature1',
@@ -35,6 +39,39 @@ const PRO_FEATURES = [
   'proFeature4',
   'proFeature5',
 ] as const;
+
+/**
+ * A plan's price as the owner set it to be read (2026-11-05): the price per
+ * day, large, then what one payment bills, both before tax (HT), then what is
+ * actually paid with TVA. Every figure comes from the one price table the
+ * server charges from (`@foodwaste/shared`), never typed here.
+ */
+function PlanPrice({ tier, cycle }: { tier: Tier; cycle: Cycle }) {
+  const t = useTranslations('subscription');
+  const fmt = useFormat();
+  const price = subscriptionPrice(tier, cycle);
+  return (
+    <div className='space-y-xs'>
+      <p className='flex flex-wrap items-baseline gap-xs'>
+        <span className='text-3xl font-bold tabular-nums text-foreground'>
+          {fmt.money(dinars(price.perDayHtMillimes))}
+        </span>
+        <span className='text-sm text-muted-foreground'>{t('perDayExclVat')}</span>
+      </p>
+      <p className='text-sm tabular-nums text-muted-foreground'>
+        {t(cycle === 'monthly' ? 'billedMonthlyExclVat' : 'billedYearlyExclVat', {
+          amount: fmt.money(dinars(price.htMillimes)),
+        })}
+      </p>
+      <p className='text-xs tabular-nums text-muted-foreground'>
+        {t('paidWithVat', {
+          amount: fmt.money(dinars(price.ttcMillimes)),
+          vat: fmt.percent(SUBSCRIPTION_VAT_PERCENT / 100),
+        })}
+      </p>
+    </div>
+  );
+}
 
 export function SubscriptionModal({
   open,
@@ -105,15 +142,7 @@ export function SubscriptionModal({
               <h4 className='font-semibold text-base text-foreground'>{t('standardPlan')}</h4>
               <p className='text-sm text-muted-foreground mt-xs'>{t('standardDescription')}</p>
             </div>
-            <div className='flex items-baseline gap-xs'>
-              <span className='text-3xl font-bold text-foreground'>
-                {PRICES.standard[cycle].toFixed(3)}
-              </span>
-              <span className='text-sm text-muted-foreground'>
-                {t('tnd')}
-                {cycle === 'monthly' ? t('perMonth') : t('perYear')}
-              </span>
-            </div>
+            <PlanPrice tier='standard' cycle={cycle} />
             <ul className='space-y-sm'>
               {STANDARD_FEATURES.map(key => (
                 <li key={key} className='flex items-start gap-sm text-sm text-foreground'>
@@ -147,15 +176,7 @@ export function SubscriptionModal({
               <h4 className='font-semibold text-base text-foreground'>{t('proPlan')}</h4>
               <p className='text-sm text-muted-foreground mt-xs'>{t('proDescription')}</p>
             </div>
-            <div className='flex items-baseline gap-xs'>
-              <span className='text-3xl font-bold text-foreground'>
-                {PRICES.pro[cycle].toFixed(3)}
-              </span>
-              <span className='text-sm text-muted-foreground'>
-                {t('tnd')}
-                {cycle === 'monthly' ? t('perMonth') : t('perYear')}
-              </span>
-            </div>
+            <PlanPrice tier='pro' cycle={cycle} />
             <ul className='space-y-sm'>
               {PRO_FEATURES.map(key => (
                 <li key={key} className='flex items-start gap-sm text-sm text-foreground'>

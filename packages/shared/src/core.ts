@@ -35,6 +35,7 @@ export * from './constants/account-deletion.constants';
 
 // Utils — pure domain utilities shared across apps
 export * from './utils/deliveryFee';
+export * from './utils/subscription-pricing';
 export * from './utils/order.utils';
 export * from './utils/order-issue.utils';
 export * from './utils/format.utils';

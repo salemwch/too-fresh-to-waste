@@ -36,6 +36,7 @@ export interface IEstablishment {
   readonly lastPaymentRef?: string;
   readonly pendingTier?: 'standard' | 'pro';
   readonly pendingCycle?: 'monthly' | 'yearly';
+  readonly pendingAmountMillimes?: number;
 }
 
 export interface IEstablishmentAddress {

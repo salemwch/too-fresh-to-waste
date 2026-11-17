@@ -413,6 +413,10 @@ export class Establishment {
   @Prop({ type: String, enum: ['monthly', 'yearly'] })
   pendingCycle?: 'monthly' | 'yearly';
 
+  /** What the pending payment was started for, TTC, in millimes: the amount the webhook must see captured. */
+  @Prop({ type: Number })
+  pendingAmountMillimes?: number;
+
   @Prop({ default: false })
   acceptsReservations!: boolean;
 

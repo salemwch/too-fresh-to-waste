@@ -3178,10 +3178,12 @@
     "ownerChoosesPlan": "The business owner chooses and renews the plan for this location.",
     "monthly": "Monthly",
     "yearly": "Yearly",
+    "perDayExclVat": "/day excl. VAT",
+    "billedMonthlyExclVat": "Billed {amount} excl. VAT a month",
+    "billedYearlyExclVat": "Billed {amount} excl. VAT a year",
+    "paidWithVat": "You pay {amount}, including {vat} VAT",
     "month": "month",
     "year": "year",
-    "perMonth": "/month",
-    "perYear": "/year",
     "subscribing": "Processing…",
     "subscribe": "Subscribe",
     "currentPlan": "Current Plan",
@@ -3204,8 +3206,7 @@
     "proOnlyDescription": "This feature is available exclusively with the Pro plan. Upgrade to unlock advanced analytics, ESG reports, and more.",
     "upgradeToPro": "Upgrade to Pro",
     "proCheckFailed": "We could not check your plan. Please try again.",
-    "errorGeneric": "Something went wrong. Please try again.",
-    "tnd": "TND"
+    "errorGeneric": "Something went wrong. Please try again."
   },
   "adminOrders": {
     "title": "Orders & Disputes",

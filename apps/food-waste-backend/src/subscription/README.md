@@ -42,20 +42,27 @@ establishment's detail cache key so the owner's read is fresh at once.
 
 ## Rules
 
-- **Prices** (`subscription.service.ts`, `PRICES_MILLIMES`): standard 15,500
-  millimes a month, pro 30,500; yearly is twelve times the monthly price.
+- **Prices** (`@foodwaste/shared`, `subscription-pricing.ts`, owner grid of
+  2026-11-05): standard 19.900 TND HT a month or 238.000 a year, pro 29.900 or
+  358.000, TVA 19% added. Konnect is asked for the TTC (`ttcMillimes`: 23,681 /
+  283,220 / 35,581 / 426,020 millimes). The merchant dashboard's plan dialog
+  reads the same table, so the price shown is the price charged.
 - **Webhook** (`handleWebhook`): does not trust the body. It takes only
   `payment_ref`, re-reads the payment from Konnect (`getPaymentDetails`), and
   acts only on status `completed` for an establishment whose `lastPaymentRef`
   matches. Anything else is logged and ignored, never an error to the caller.
-- **Amount check**: the captured amount must equal the price of the pending tier
-  and cycle; on a mismatch nothing is granted and the pending fields stay for
-  reconciliation.
+- **Amount check**: the captured amount must equal the amount the payment was
+  started for, `pendingAmountMillimes`, written at initiate with the pending
+  tier and cycle, so a price change cannot refuse a payment already under way. A
+  pending payment started before that field existed is checked against the
+  table. On a mismatch nothing is granted and the pending fields stay for
+  reconciliation; on a grant all three are cleared.
 - **Duplicate delivery**: a webhook for an establishment already `paid` with
   more than 7 days left is skipped.
 - **Expiry** (`subscription-period.ts`, `nextSubscriptionExpiry`): a month is 30
-  days, a year 365. Renewing early extends from the current expiry; a lapsed or
-  trial subscription restarts from now. The same function serves the admin
+  days, a year 365 (`SUBSCRIPTION_CYCLE_DAYS`, the lengths the per-day price is
+  shown over). Renewing early extends from the current expiry; a lapsed or trial
+  subscription restarts from now. The same function serves the admin
   mark-as-paid path so the two cannot drift.
 - **Renewal window**: a `paid` establishment can start a new payment only within
   7 days of expiry.
@@ -80,6 +87,9 @@ Names only, read through `ConfigService`:
 
 - `__tests__/subscription-period.spec.ts`
 - `__tests__/webhook-amount-verification.spec.ts`
+- `__tests__/subscription-price.integration.spec.ts` (HTTP, real MongoDB:
+  initiate then webhook, every tier and cycle)
+- `packages/shared/src/utils/__tests__/subscription-pricing.spec.ts` (the grid)
 - `services/konnect-millimes.spec.ts`
 - Related: `admin/__tests__/establishment-status-cache.integration.spec.ts`
   (real MongoDB)

@@ -3183,10 +3183,12 @@
     "ownerChoosesPlan": "Le propriétaire de l'entreprise choisit et renouvelle le plan de ce point de vente.",
     "monthly": "Mensuel",
     "yearly": "Annuel",
+    "perDayExclVat": "/jour HT",
+    "billedMonthlyExclVat": "Facturé {amount} HT par mois",
+    "billedYearlyExclVat": "Facturé {amount} HT par an",
+    "paidWithVat": "Vous payez {amount} TTC, TVA {vat} incluse",
     "month": "mois",
     "year": "an",
-    "perMonth": "/mois",
-    "perYear": "/an",
     "subscribing": "Traitement…",
     "subscribe": "S'abonner",
     "currentPlan": "Plan actuel",
@@ -3209,8 +3211,7 @@
     "proOnlyDescription": "Cette fonctionnalité est disponible exclusivement avec le plan Pro. Passez au Pro pour débloquer les analytiques avancées, les rapports ESG et plus encore.",
     "upgradeToPro": "Passer au Pro",
     "proCheckFailed": "Impossible de vérifier votre plan. Veuillez réessayer.",
-    "errorGeneric": "Une erreur est survenue. Veuillez réessayer.",
-    "tnd": "TND"
+    "errorGeneric": "Une erreur est survenue. Veuillez réessayer."
   },
   "adminOrders": {
     "title": "Commandes & Litiges",

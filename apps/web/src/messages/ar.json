@@ -3178,10 +3178,12 @@
     "ownerChoosesPlan": "صاحب النشاط هو من يختار خطة هذا الفرع ويجدّدها.",
     "monthly": "شهري",
     "yearly": "سنوي",
+    "perDayExclVat": "/يوم دون اعتبار الأداءات",
+    "billedMonthlyExclVat": "يُفوتر {amount} شهريًا دون اعتبار الأداءات",
+    "billedYearlyExclVat": "يُفوتر {amount} سنويًا دون اعتبار الأداءات",
+    "paidWithVat": "تدفع {amount} باعتبار الأداء على القيمة المضافة ({vat})",
     "month": "شهر",
     "year": "سنة",
-    "perMonth": "/شهر",
-    "perYear": "/سنة",
     "subscribing": "جارٍ المعالجة…",
     "subscribe": "اشترك",
     "currentPlan": "الخطة الحالية",
@@ -3204,8 +3206,7 @@
     "proOnlyDescription": "هذه الميزة متاحة حصريًا مع خطة Pro. قم بالترقية لفتح التحليلات المتقدمة وتقارير ESG والمزيد.",
     "upgradeToPro": "الترقية إلى Pro",
     "proCheckFailed": "تعذّر التحقق من خطتك. يُرجى المحاولة مرة أخرى.",
-    "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى.",
-    "tnd": "د.ت"
+    "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى."
   },
   "adminOrders": {
     "title": "الطلبات والنزاعات",
