@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm build:deps && pnpm --filter @foodwaste/backend check:all && pnpm --filter
@@ -45,7 +45,7 @@ live before the first 60-day trials end in February 2027.
 - [x] Tests: shared table pinned to the owner's figures; webhook unit spec on
       the shared table plus stored-amount cases; HTTP + real MongoDB spec for
       initiate then webhook; web dialog test in three locales.
-- [ ] README of the subscription module updated; gate green.
+- [x] README of the subscription module updated; gate green.
 
 ## Decisions
 
@@ -71,6 +71,12 @@ live before the first 60-day trials end in February 2027.
   fails 13 of 14 (the one that passes, a payment started at 15.500 and paid
   15.500, grants on master too), the dialog test 15 of 17 (the two that pass
   check the Subscribe call, unchanged).
+- 2026-11-17: gate green (backend `check:all` 318 suites / 6,585 tests, the two
+  real-MongoDB specs, shared with coverage, web type-check / design / i18n
+  suites, mobile type-check, turbo lint + build, knip, `test:scripts`).
+  `mutate:changed` on the two backend files: 0 survivors; the one uncovered line
+  (the initiate `$set`) is held by the real-MongoDB spec. The mobile release
+  bundle cannot run from a worktree (Metro blocks `.worktrees/`); CI runs it.
 
 ## Open questions
 
