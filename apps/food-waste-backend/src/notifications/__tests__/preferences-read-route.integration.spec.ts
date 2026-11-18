@@ -122,6 +122,7 @@ describe('GET /notifications/preferences writes nothing (HTTP, real MongoDB)', (
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ globalPushEnabled: false }),
     });
+    await assertFetchContract('PATCH', '/notifications/preferences', res);
     expect(res.ok).toBe(true);
     expect(await rows()).toBe(1);
 

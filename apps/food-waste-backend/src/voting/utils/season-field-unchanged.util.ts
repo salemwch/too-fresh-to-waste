@@ -3,9 +3,9 @@ import type { SeasonLockableField } from '@foodwaste/shared';
 /**
  * Whether a locked season field was sent with the value the season already
  * holds. Such a field is not a change: the update accepts it and writes
- * nothing for it, as an unchanged start date (L11) and an unchanged discount
- * percent already were. Only a different value is refused
- * (`FIELD_LOCKED_AFTER_ACTIVATION`).
+ * nothing for it. (An unchanged start date (L11) and an unchanged discount
+ * percent were already accepted; those two are still written back.) Only a
+ * different value is refused (`FIELD_LOCKED_AFTER_ACTIVATION`).
  *
  * Prizes are compared on the fields the admin form sends (the stored prize
  * also carries `_id` and `prizeId`, which the votes point at). An unchanged

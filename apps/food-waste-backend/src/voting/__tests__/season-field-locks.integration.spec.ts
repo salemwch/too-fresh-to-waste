@@ -382,8 +382,9 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
 
   /*
    * Owner decision 2026-11-14: a locked field sent with the value it holds is
-   * not a change, so it is accepted and nothing is written for it, as an
-   * unchanged start date and discount percent already were.
+   * not a change, so it is accepted and nothing is written for it. (An
+   * unchanged start date and discount percent were already accepted; those are
+   * still written back.)
    */
   describe.each([CycleStatus.ACTIVE, CycleStatus.BALLOT_OPEN])(
     'a locked field sent unchanged to a season in %s',
@@ -431,12 +432,26 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
     expect(after.map(p => p._id.toHexString())).toEqual(prizeIds.map(id => id.toHexString()));
   });
 
+  /** The first stored prize with `change` applied, the second as stored. */
+  const firstPrize = (change: Json): unknown => [
+    { ...STORED_PRIZES[0], ...change },
+    STORED_PRIZES[1],
+  ];
+
+  // One row per field the comparison reads, each changed alone, so dropping
+  // any one of them from the comparison turns its row red.
   it.each<[string, unknown]>([
-    ['a prize value', [{ ...STORED_PRIZES[0], value: '2100 DT' }, STORED_PRIZES[1]]],
+    ['a prize value', firstPrize({ value: '2100 DT' })],
+    ['a prize name', firstPrize({ name: 'Electric Bike' })],
+    ['a prize description', firstPrize({ description: 'A faster scooter' })],
+    ['a prize category', firstPrize({ category: PrizeCategory.PHONE })],
     [
-      'a prize translation',
-      [{ ...STORED_PRIZES[0], nameI18n: { fr: 'Trottinette' } }, STORED_PRIZES[1]],
+      'a prize image',
+      firstPrize({ imageUrl: 'https://res.cloudinary.com/demo/image/upload/scooter.jpg' }),
     ],
+    ['a prize translation', firstPrize({ nameI18n: { fr: 'Trottinette' } })],
+    ['a prize translation in Arabic', firstPrize({ nameI18n: { ar: 'سكوتر كهربائي' } })],
+    ['a prize description translation', firstPrize({ descriptionI18n: { ar: 'سكوتر' } })],
     ['the prize order', [STORED_PRIZES[1], STORED_PRIZES[0]]],
     ['the start by one second', new Date(STORED_START.getTime() + 1000).toISOString()],
   ])('still refuses %s changed on a running season', async (what, value) => {
@@ -448,6 +463,20 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
 
     expect(reply.status).toBe(400);
     expect(reply.json['code']).toBe('FIELD_LOCKED_AFTER_ACTIVATION');
+    expect(await stored(cycleId)).toEqual(before);
+  });
+
+  // The form clears an optional text by sending '': for a prize that has none
+  // stored, that is the same prize, not a change.
+  it('accepts blank optional prize texts for a prize that has none, and writes nothing', async () => {
+    const cycleId = await seasonIn(CycleStatus.ACTIVE);
+    const before = await stored(cycleId);
+
+    const reply = await patch(cycleId, {
+      prizes: firstPrize({ imageUrl: '', nameI18n: { fr: '', ar: '' } }),
+    });
+
+    expect(reply.status).toBe(200);
     expect(await stored(cycleId)).toEqual(before);
   });
 
