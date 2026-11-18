@@ -11,8 +11,10 @@
  * 60 s urgent).
  *
  * The read is held open by wrapping the list's database fetch: the fetch runs
- * for real, then waits until the test has made the edit and the edit's
- * invalidation (fired without being awaited) has reached Redis.
+ * for real, then waits until the test has made the edit. The edit answers
+ * only once its invalidation reached Redis (review 2026-11-18: it used to be
+ * fired without being awaited, so a read sent right after the answer could
+ * still be served the old page), so the tests wait for nothing but the answer.
  *
  * Needs REDIS_HOST / REDIS_PORT / REDIS_PASSWORD (`test:db:local` starts the
  * local Redis) and MONGO_TEST_URI.
@@ -69,44 +71,14 @@ interface Caller {
   role: UserRole;
 }
 
-/**
- * Records every promise the cache service hands out, in call order, so a test
- * can wait for the calls an offer write made without naming them: the write
- * fires its invalidation without awaiting it.
- */
-function trackCacheCalls(cache: CacheService): {
-  mark: () => number;
-  settledSince: (mark: number) => Promise<void>;
-} {
-  const calls: Array<Promise<unknown>> = [];
-  const target = cache as unknown as Record<string, unknown>;
-  for (const name of Object.getOwnPropertyNames(CacheService.prototype)) {
-    const method = target[name];
-    if (name === 'constructor' || typeof method !== 'function') {
-      continue;
-    }
-    target[name] = (...args: unknown[]): unknown => {
-      const result: unknown = (method as (...a: unknown[]) => unknown).apply(cache, args);
-      if (result instanceof Promise) {
-        calls.push(result);
-      }
-      return result;
-    };
-  }
-  return {
-    mark: () => calls.length,
-    settledSince: async mark => {
-      await Promise.allSettled(calls.slice(mark));
-    },
-  };
-}
+/** How long a slowed invalidation takes to reach Redis: far above an edit's own round-trip. */
+const SLOW_REDIS_MS = 500;
 
 describe('Discovery lists show an edit made while a read was building its page (real Redis, MongoDB, HTTP)', () => {
   let connection: Connection;
   let offerModel: Model<never>;
   let module: TestingModule;
   let cache: CacheService;
-  let cacheCalls: ReturnType<typeof trackCacheCalls>;
   let service: OffersService;
   let app: INestApplication;
   let base: string;
@@ -185,7 +157,6 @@ describe('Discovery lists show an edit made while a read was building its page (
     await module.init(); // RedisService connects in onModuleInit
     expect(module.get(RedisService).isConnected()).toBe(true);
     cache = module.get(CacheService);
-    cacheCalls = trackCacheCalls(cache);
 
     const establishmentsService = Object.create(
       EstablishmentsService.prototype,
@@ -277,17 +248,39 @@ describe('Discovery lists show an edit made while a read was building its page (
     return body.data.map(card => card.title);
   }
 
-  /** The owner renames the offer; resolves once the edit and its cache invalidation are done. */
+  /** The owner renames the offer; resolves on the edit's answer, and waits for nothing else. */
   async function rename(id: Types.ObjectId, title: string): Promise<void> {
     caller = OWNER;
-    const mark = cacheCalls.mark();
     const res = await fetch(`${base}/offers/${id.toHexString()}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title }),
     });
     expect(res.status).toBe(200);
-    await cacheCalls.settledSince(mark);
+  }
+
+  /**
+   * Makes every list invalidation take `SLOW_REDIS_MS` before it reaches
+   * Redis, as a loaded Redis would. `settled` waits for the ones started, so
+   * none outlives the test; `restore` puts the real method back.
+   */
+  function slowInvalidations(): { settled: () => Promise<void>; restore: () => void } {
+    const started: Array<Promise<void>> = [];
+    const real = cache.invalidateNamespace.bind(cache);
+    const spy = jest.spyOn(cache, 'invalidateNamespace').mockImplementation(async namespace => {
+      const run = (async () => {
+        await new Promise(resolve => setTimeout(resolve, SLOW_REDIS_MS));
+        await real(namespace);
+      })();
+      started.push(run);
+      await run;
+    });
+    return {
+      settled: async () => {
+        await Promise.allSettled(started);
+      },
+      restore: () => spy.mockRestore(),
+    };
   }
 
   /**
@@ -315,6 +308,30 @@ describe('Discovery lists show an edit made while a read was building its page (
     return { built, release };
   }
 
+  it('an edit answers, and the lists show it, while Redis cannot be reached', async () => {
+    // CacheService logs a Redis failure and never rejects, so the awaited
+    // invalidation cannot turn a committed edit into an error.
+    const unreachable = new CacheService({
+      getClient: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+    } as unknown as RedisService);
+    const warn = jest
+      .spyOn((unreachable as unknown as { logger: { warn: () => void } }).logger, 'warn')
+      .mockImplementation(() => undefined);
+    const target = service as unknown as { cacheService: CacheService };
+    target.cacheService = unreachable;
+    try {
+      const id = await put('Panier du matin');
+      await rename(id, 'Panier du soir');
+
+      for (const list of LISTS) {
+        expect(await titlesOn(list.path)).toEqual(['Panier du soir']);
+      }
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('GENERATION bump failed'));
+    } finally {
+      target.cacheService = cache;
+    }
+  });
+
   describe.each(LISTS)('the $name list', list => {
     it('serves a repeat read from the cache, not the database', async () => {
       // Without this the race below could pass with no cache at all.
@@ -330,6 +347,22 @@ describe('Discovery lists show an edit made while a read was building its page (
       );
 
       expect(await titlesOn(list.path)).toEqual(['Panier du matin']);
+    });
+
+    it('shows an edit to a read sent right after its answer, however slow Redis is to take the invalidation', async () => {
+      const id = await put('Panier du matin');
+      expect(await titlesOn(list.path)).toEqual(['Panier du matin']); // cached
+      const slow = slowInvalidations();
+      try {
+        await rename(id, 'Panier du soir');
+
+        // No wait: an edit that answered before its invalidation reached
+        // Redis left the cached page on the current generation.
+        expect(await titlesOn(list.path)).toEqual(['Panier du soir']);
+      } finally {
+        await slow.settled();
+        slow.restore();
+      }
     });
 
     it('shows an edit on the next read when a read built its page before the edit', async () => {

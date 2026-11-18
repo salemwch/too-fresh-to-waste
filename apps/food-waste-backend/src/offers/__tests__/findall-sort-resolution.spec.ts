@@ -52,7 +52,8 @@ const buildService = () => {
       countDocuments: jest.fn().mockResolvedValue(0),
       find: jest.fn(),
     },
-    cacheService: { getOrSet: jest.fn(), delByPrefix: jest.fn() },
+    // No cacheService: `findAll` is never cached (only the featured and urgent
+    // lists are), so a call that reached the cache would throw here.
     logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     mapOffersToDto: jest.fn().mockResolvedValue([]),
     getUserFavoriteOfferIds: jest.fn().mockResolvedValue([]),

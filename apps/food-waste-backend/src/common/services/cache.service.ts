@@ -149,7 +149,9 @@ export class CacheService {
    * including one a read still building will store after this returns: the
    * namespace moves to a new generation (atomic INCR). The pages already
    * stored are purged too, to free their memory now rather than at their TTL;
-   * correctness does not depend on the purge.
+   * correctness does not depend on the purge. So the two run together: a read
+   * finds its page through the generation alone, and once the INCR landed no
+   * read uses the old one, whether the purge ran before or after it.
    *
    * Never rejects for a Redis failure: each step logs its own and the stale
    * values then live until their TTL. Rejects for an empty namespace, whose
