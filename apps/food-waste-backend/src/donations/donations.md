@@ -684,16 +684,30 @@ at boot or on a read:
   `uniq_single_active_pool` settles two writes opening together: the loser's
   write conflict retries it into the winner's pool.
 - A credit that reaches the target funds the goal and opens its successor with
-  the overflow, in one transaction (`fundGoal`). If the successor fails to save,
-  the goal stays ACTIVE over its target and the next credit funds it.
-- A goal's target is the price the admin set for it (its category snapshot), the
-  default without one. A new round starts the category totals at zero.
+  the overflow, after the credit commits (`rotateIfFunded` → `fundGoal` →
+  `openPool`). Every goal the overflow fills outright is funded in that same
+  transaction, at most `MAX_GOALS_FUNDED_PER_ROTATION` (20); past the cap the
+  last opened pool stays ACTIVE over its target and the next credit continues.
+  If any successor fails to save, the whole cascade rolls back: the goal stays
+  ACTIVE over its target and the next credit funds it.
+- Every opening first creates any missing category snapshot (credits `$inc` it
+  without an upsert).
+- A goal's target is the price the admin set for it (its category snapshot),
+  each field falling back to its default; a target that is not a positive number
+  is refused. A new round starts the category totals at zero.
 - A points donation (`LoyaltyService.donatePoints` → `donateFromPoints`) debits
-  the points, credits the pool and books TFTW's DONATION row in one transaction.
-- `POST /admin/donations/pool/reset` is the admin's restart: every pool
-  archived, a new round at TSHIRTS, goal prices back to their defaults.
+  the points, credits the pool and books TFTW's DONATION row in one transaction;
+  the rotation runs after the commit.
+- `PATCH /admin/donations/pool` writes only to the ACTIVE pool: a goal funded
+  since the read answers 409 `CONFLICT`, before any price moves. A target set at
+  or below the amount funds the goal at once.
+- `POST /admin/donations/pool/reset` is the admin's restart: every pool archived
+  (ACTIVE and FUNDED ones become ARCHIVED; DISTRIBUTED and SEASON_COMPLETE keep
+  their status), a new round at TSHIRTS, goal prices back to their defaults.
 - A pool stored as SEASON_COMPLETE (the old stop that waited for an admin) is
-  shown until the next donation continues it as a funded MEDICINE.
+  shown until the next donation continues it as a funded MEDICINE, but only when
+  no ACTIVE pool exists: next to an ACTIVE pool, donations credit that pool and
+  the waiting round stays as it is.
 
 **Error Handling:**
 

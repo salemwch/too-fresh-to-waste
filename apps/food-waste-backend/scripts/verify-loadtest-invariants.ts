@@ -217,6 +217,8 @@ async function bootstrap(): Promise<void> {
     // 5. Donation pool rotation. (BUG-3)
     // ---------------------------------------------------------------------
     // The invariant the double-rotation broke: exactly one pool may be ACTIVE.
+    // Nothing opens one at boot: seed:loadtest opens it through the app (and
+    // fails when it cannot), so 0 here means the seed did not run.
     const activePools = await poolModel
       .countDocuments({ status: DonationPoolStatus.ACTIVE, isArchived: false })
       .exec();

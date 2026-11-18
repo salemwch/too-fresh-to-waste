@@ -102,4 +102,6 @@ that finds no ACTIVE pool opens the next one, continuing from the newest.
 `DonationPoolStatus`:
 `ACTIVE | FUNDED | SEASON_COMPLETE | ARCHIVED | DISTRIBUTED` (nothing writes
 `SEASON_COMPLETE` or `DISTRIBUTED` today; a stored SEASON_COMPLETE is continued
-by the next donation).
+by the next donation only when no ACTIVE pool exists). One rotation funds every
+goal the overflow fills in one transaction, at most 20
+(`MAX_GOALS_FUNDED_PER_ROTATION`); the next credit continues past the cap.

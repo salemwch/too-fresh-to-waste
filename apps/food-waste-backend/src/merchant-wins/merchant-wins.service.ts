@@ -167,8 +167,9 @@ export class MerchantWinsService {
   }
 
   /**
-   * Null when no pool is ACTIVE (none at all, or a season complete and
-   * waiting for approval: there is no goal being funded to name) or the fund
+   * Null when no pool is ACTIVE (none at all, or only a legacy round stored
+   * as SEASON_COMPLETE, which the next donation continues: there is no goal
+   * being funded to name) or the fund
    * cannot be read: the page says so, the rest stands. Reads with
    * `findCurrentStats`, never `getCurrentStats`, which creates a pool when
    * none is active.

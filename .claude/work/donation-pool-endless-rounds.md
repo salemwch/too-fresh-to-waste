@@ -36,7 +36,7 @@ independent systems; nothing in one waits for the other.
 ## Tasks & Acceptance
 
 - [x] Funding MEDICINE opens TSHIRTS of the next round with the overflow
-      (`rotateIfFunded` → `createNextPool`), instead of stopping at
+      (`rotateIfFunded` → `fundGoal` → `openPool`), instead of stopping at
       SEASON_COMPLETE and cutting the surplus. Spec: fund MEDICINE past its
       target → exactly one ACTIVE TSHIRTS pool, round + 1, `currentAmount` =
       overflow; pledged total in the ledger unchanged.
@@ -49,17 +49,20 @@ independent systems; nothing in one waits for the other.
       was funded between read and write) it re-reads the ACTIVE pool and applies
       there, in the same transaction. Spec: two concurrent donations that cross
       the target → no money lands on the FUNDED pool, the overflow is in the
-      next one, ledger total = sum of donations.
+      next one, ledger total = sum of donations. (Corrected 2026-11-18: a miss
+      opens the next pool (`openNextPool`) in the same transaction; a concurrent
+      funding is a write conflict, and the transaction retries.)
 - [x] `LoyaltyService.donatePoints` stops reaching into
       `donationsService['donationPoolModel']`. A `DonationsService` method does
-      the points debit, the pool credit, its ledger row (platform-funded) and
-      the rotation in one transaction. Spec: a points donation that crosses the
-      target rotates; a failed pool write leaves the points and the pool as they
-      were.
+      the points debit, the pool credit and its ledger row (platform-funded) in
+      one transaction; the rotation runs after the commit (corrected
+      2026-11-18). Spec: a points donation that crosses the target rotates; a
+      failed pool write leaves the points and the pool as they were.
 - [x] A stored pool still SEASON_COMPLETE (the old wait) is continued by the
-      next write as a funded MEDICINE. `findShownPool` keeps its SEASON_COMPLETE
-      fallback until then. Read-only production check of pool statuses before
-      deploy.
+      next write as a funded MEDICINE, only when no ACTIVE pool exists
+      (corrected 2026-11-18, see the blocking open question). `findShownPool`
+      keeps its SEASON_COMPLETE fallback until then. Read-only production check
+      of pool statuses before deploy.
 - [x] The start-season route and button retire with the wait they ended
       (`POST /admin/donations/pool/start-season`, web admin donations page);
       openapi regenerated. Web part done 2026-11-18: button, dialog,
@@ -79,8 +82,8 @@ independent systems; nothing in one waits for the other.
       (`updateActivePool` → `getActivePool`) each create a season-1 pool today
       while none is ACTIVE (review 2026-11-18, edge case lens). Spec per caller:
       no ACTIVE pool → the next pool continues from the newest, never season 1.
-- [x] A funded pool whose successor failed to save (claim to FUNDED, then
-      `createNextPool` threw) is repaired by the next write, not left with no
+- [x] A funded pool whose successor failed to save (claim to FUNDED, then the
+      successor's opening threw) is repaired by the next write, not left with no
       shown pool. Spec: force the successor save to fail once → the next
       donation opens it, ledger total unchanged.
 - [x] Clients read `status`: mobile `DonationImpactScreen` ("Active" pill,
@@ -152,8 +155,40 @@ independent systems; nothing in one waits for the other.
   The points debit (passed in as a callback), the pool credit and the
   `DONATION-POINTS-<id>` ledger row commit together; rotation runs after the
   commit. Loyalty no longer reaches into the pool model.
+- **2026-11-18 - Correction to "One opener, in a transaction".** Nothing opens
+  at boot: the openers are the order donation, the points donation and the
+  admin's pool save (`PATCH /admin/donations/pool`); "boot" in that decision is
+  wrong. Correction to "Rotation is one transaction": each cascade step
+  committed on its own, unbounded. It is now one transaction for every goal the
+  overflow fills, at most `MAX_GOALS_FUNDED_PER_ROTATION` (20); past the cap the
+  last opened pool stays ACTIVE over its target and the next credit continues
+  it.
+- **2026-11-18 - Review fixes.** The admin's pool save matches `status: ACTIVE`
+  (409 `CONFLICT` when the goal was funded since the read, no price moved) and
+  rotates a target set at or below the amount. The restart sets ARCHIVED only on
+  ACTIVE and FUNDED pools; DISTRIBUTED and SEASON_COMPLETE keep their status.
+  `targetOf` falls back per field and refuses a target that is not a positive
+  number. Every opening creates a missing category snapshot.
 
 ## Open questions
+
+- **Blocking for deploy (owner):** "a stored SEASON_COMPLETE is continued by the
+  next donation" holds only when no ACTIVE pool exists. Production may hold a
+  SEASON_COMPLETE round next to a round-1 ACTIVE pool the old boot code created;
+  then donations keep crediting round 1 and the waiting round is never
+  continued. Owner runs, read-only:
+  `db.donationpools.find({ isArchived: false }, { status: 1, season: 1, activeGoalCategory: 1, currentAmount: 1, targetAmount: 1 })`.
+  A migration, if one is needed, is agreed with the owner first; no production
+  data is changed before that.
+- Non-blocking: two simultaneous resets each restart (the second archives the
+  first's new pool), leaving an empty round in the history.
+- Non-blocking: the admin moving `activeGoalCategory` by hand: a backward move
+  keeps the snapshot totals; a forward move sets `completedGoals` to goals never
+  funded; the target is not recomputed for the new goal.
+- Non-blocking: mobile OrderDetails "together" shows the current ACTIVE pool's
+  total even when this order's gift went to an earlier goal.
+- Non-blocking: `DonatePointsDto.amount` accepts fractional points (1.04 points
+  debits 1.04 and credits 0.010 TND).
 
 - Non-blocking: the web admin "no pool" line (`noPoolDescription`, "No donation
   season has started yet") also shows when past pools exist but none is shown.
@@ -172,7 +207,7 @@ independent systems; nothing in one waits for the other.
 - Non-blocking (owner, before deploy): read-only check of the stored pools,
   `db.donationpools.aggregate([{ $group: { _id: { status: "$status", archived: "$isArchived" }, n: { $sum: 1 } } }])`.
   Expected: at most one ACTIVE unarchived. A SEASON_COMPLETE one is continued by
-  the next donation.
+  the next donation only when no ACTIVE pool exists (blocking question above).
 - Non-blocking: the minimum installed app that reads `data: null` as "no
   donations yet" is the next AAB; older apps keep their skeleton on null. The
   opener keeps a pool shown once the first donation ran, so null is only seen on

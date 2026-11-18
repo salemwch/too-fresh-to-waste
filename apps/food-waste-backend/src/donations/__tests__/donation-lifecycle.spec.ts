@@ -154,21 +154,9 @@ describe('Donation lifecycle', () => {
       expect(overflow).toBe(0);
     });
 
-    it('cascade: overflow larger than next target recurses', () => {
-      const tshirtTarget =
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.TSHIRTS].itemPrice *
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.TSHIRTS].targetCount;
-      const pantsTarget =
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.PANTS].itemPrice *
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.PANTS].targetCount;
-
-      expect(tshirtTarget).toBe(3000);
-      expect(pantsTarget).toBe(4500);
-
-      const massiveOverflow = 5000;
-      const afterPants = parseFloat((massiveOverflow - pantsTarget).toFixed(3));
-      expect(afterPants).toBe(500);
-    });
+    // The cascade itself (an overflow funding the next goal outright, capped
+    // at MAX_GOALS_FUNDED_PER_ROTATION) runs against a real replica set in
+    // donation-pool-rounds.integration.spec.ts.
 
     it('cascade: overflow through all 5 goals is theoretically possible', () => {
       const totalTarget = GOAL_SEQUENCE.reduce((sum, cat) => {
@@ -336,30 +324,12 @@ describe('Donation lifecycle', () => {
     });
   });
 
-  // ─── Status transitions ───────────────────────────────────────────────────
+  // ─── Status values ────────────────────────────────────────────────────────
 
-  describe('status transitions', () => {
-    it('valid: ACTIVE → FUNDED (goal target reached, not last goal)', () => {
-      const from = DonationPoolStatus.ACTIVE;
-      const to = DonationPoolStatus.FUNDED;
-      expect(from).toBe('active');
-      expect(to).toBe('funded');
-    });
-
-    it('valid: ACTIVE → SEASON_COMPLETE (last goal reached)', () => {
-      const from = DonationPoolStatus.ACTIVE;
-      const to = DonationPoolStatus.SEASON_COMPLETE;
-      expect(from).toBe('active');
-      expect(to).toBe('season_complete');
-    });
-
-    it('valid: FUNDED → ARCHIVED (monthly archival cron)', () => {
-      const from = DonationPoolStatus.FUNDED;
-      const to = DonationPoolStatus.ARCHIVED;
-      expect(from).toBe('funded');
-      expect(to).toBe('archived');
-    });
-
+  // The transitions (ACTIVE -> FUNDED on a funded goal, ACTIVE / FUNDED ->
+  // ARCHIVED on a restart; nothing writes SEASON_COMPLETE any more) run
+  // against a real replica set in donation-pool-rounds.integration.spec.ts.
+  describe('status values', () => {
     it('all statuses are distinct string values', () => {
       const statuses = Object.values(DonationPoolStatus);
       const unique = new Set(statuses);
@@ -406,14 +376,9 @@ describe('Donation lifecycle', () => {
       expect(fundedPoolUpdate.$set.currentAmount).toBe(3000);
     });
 
-    it('getActivePool only finds ACTIVE + not archived pools', () => {
-      const query = {
-        status: DonationPoolStatus.ACTIVE,
-        isArchived: false,
-      };
-      expect(query.status).toBe('active');
-      expect(query.isArchived).toBe(false);
-    });
+    // Which pool is "the ACTIVE one" is held by `uniq_single_active_pool`
+    // (pool-initialization-race.spec.ts) and exercised against a real
+    // replica set in donation-pool-rounds.integration.spec.ts.
 
     it('season field defaults to 1 for backward compatibility', () => {
       // Pools created before the migration have no season field.
