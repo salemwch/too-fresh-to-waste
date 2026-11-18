@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && test:db:local src/donations
@@ -35,54 +35,60 @@ independent systems; nothing in one waits for the other.
 
 ## Tasks & Acceptance
 
-- [ ] Funding MEDICINE opens TSHIRTS of the next round with the overflow
+- [x] Funding MEDICINE opens TSHIRTS of the next round with the overflow
       (`rotateIfFunded` → `createNextPool`), instead of stopping at
       SEASON_COMPLETE and cutting the surplus. Spec: fund MEDICINE past its
       target → exactly one ACTIVE TSHIRTS pool, round + 1, `currentAmount` =
       overflow; pledged total in the ledger unchanged.
-- [ ] No pool is created at boot (`initializeDefaultPool` in the constructor) or
+- [x] No pool is created at boot (`initializeDefaultPool` in the constructor) or
       by a read. The donation write path opens the next pool when none is
       ACTIVE, continuing from the newest stored pool (TSHIRTS round 1 only on an
       empty collection). Spec: empty DB → first donation creates TSHIRTS round
       1; newest pool funded MEDICINE round 3 → TSHIRTS round 4.
-- [ ] `createDonation`'s `$inc` matches `status: ACTIVE`. On a miss (the pool
+- [x] `createDonation`'s `$inc` matches `status: ACTIVE`. On a miss (the pool
       was funded between read and write) it re-reads the ACTIVE pool and applies
       there, in the same transaction. Spec: two concurrent donations that cross
       the target → no money lands on the FUNDED pool, the overflow is in the
       next one, ledger total = sum of donations.
-- [ ] `LoyaltyService.donatePoints` stops reaching into
+- [x] `LoyaltyService.donatePoints` stops reaching into
       `donationsService['donationPoolModel']`. A `DonationsService` method does
       the points debit, the pool credit, its ledger row (platform-funded) and
       the rotation in one transaction. Spec: a points donation that crosses the
       target rotates; a failed pool write leaves the points and the pool as they
       were.
-- [ ] A stored pool still SEASON_COMPLETE (the old wait) is continued by the
+- [x] A stored pool still SEASON_COMPLETE (the old wait) is continued by the
       next write as a funded MEDICINE. `findShownPool` keeps its SEASON_COMPLETE
       fallback until then. Read-only production check of pool statuses before
       deploy.
-- [ ] The start-season route and button retire with the wait they ended
+- [x] The start-season route and button retire with the wait they ended
       (`POST /admin/donations/pool/start-season`, web admin donations page);
-      openapi regenerated.
-- [ ] Copy: web `dashboard.adminDonationPool.noPoolDescription`, mobile
-      `donations.noSeasonTitle` / `noSeasonBody`, and every other pool string
-      that says "season", in en / fr / ar.
-- [ ] `.claude/rules/domain.md` "One round = one season" corrected: a pool round
+      openapi regenerated. Web part done 2026-11-18: button, dialog,
+      `useStartDonationSeason`, `startAdminDonationSeason` and the four
+      `startSeason*` / `startNewSeason` keys gone (`goal-pool-cards-failed`
+      holds the page to its buttons). API part done 2026-11-18: route removed,
+      `openapi.json` regenerated.
+- [x] Copy: web `dashboard.adminDonationPool.noPoolDescription`, mobile
+      `donations.noSeasonTitle` / `noSeasonBody` (renamed `noPoolTitle` /
+      `noPoolBody`), and every other pool string that says "season", in en / fr
+      / ar. Round = "Tour" (fr), "الدورة" (ar); reset copy says what it does
+      (restart at T-shirts from zero, default prices, money stays pledged).
+- [x] `.claude/rules/domain.md` "One round = one season" corrected: a pool round
       is not a big prize season.
-- [ ] Every write that needs a pool goes through the one opener: boot, order
+- [x] Every write that needs a pool goes through the one opener: boot, order
       donation, points donation and `PATCH /admin/donations/pool`
       (`updateActivePool` → `getActivePool`) each create a season-1 pool today
       while none is ACTIVE (review 2026-11-18, edge case lens). Spec per caller:
       no ACTIVE pool → the next pool continues from the newest, never season 1.
-- [ ] A funded pool whose successor failed to save (claim to FUNDED, then
+- [x] A funded pool whose successor failed to save (claim to FUNDED, then
       `createNextPool` threw) is repaired by the next write, not left with no
       shown pool. Spec: force the successor save to fail once → the next
       donation opens it, ledger total unchanged.
-- [ ] Clients read `status`: mobile `DonationImpactScreen` ("Active" pill,
+- [x] Clients read `status`: mobile `DonationImpactScreen` ("Active" pill,
       "current campaign"), `ImpactBanner`, `DonationImpactCard`,
       `OrderDetailsScreen` and web `merchant/community` show a completed pool as
       running today. After the loop only legacy data can be SEASON_COMPLETE;
       decide per screen (hide the pill, "goal reached") with the copy task.
-- [ ] Installed apps older than the null handling (`DonationImpactScreen` on
+- [x] Installed apps older than the null handling (`DonationImpactScreen` on
       master before 2026-11-14) keep their skeleton on `data: null`. Keep a pool
       always shown in production (the opener guarantees it) and note the minimum
       app version that reads null.
@@ -103,13 +109,76 @@ independent systems; nothing in one waits for the other.
   a constructor, raced by every PM2 worker, and the source of the season-1
   pools).
 
+- **2026-11-18 - Per-screen choice for a pool that is not `active`.** Mobile
+  `DonationImpactScreen`: no goal is marked active (no pill, no highlighted row)
+  and the cause reads "Goal reached" instead of "Current campaign".
+  `OrderDetailsScreen`: the after-pickup thank-you drops its "Together: X" total
+  (that pool does not hold this order's gift); the thank-you stays. Web
+  `merchant/community`: the fund's progress label reads "Goal reached" instead
+  of "Collection progress". Web admin: the badge already says "Round complete";
+  a line says the next completed order opens the next round, and there is
+  nothing to start. One predicate on mobile,
+  `features/donations/utils/poolStatus.ts` (`isPoolRunning`).
+- **2026-11-18 - `ImpactBanner` and `DonationImpactCard` unchanged.** They show
+  the amount raised, the contributors and "hearts joined", all true of a
+  completed round, with no pill or "current" wording. Rejected: a "goal reached"
+  suffix on the Home banner, whose lines are capped at one in a fixed-height
+  card (`heroCard.ts`), so it would be cut off in fr / ar.
+
+- **2026-11-18 - One opener, in a transaction.** `getActivePool` and
+  `creditActivePool` open the next pool through `openNextPool` (newest pool by
+  `season`, `goalIndex`, `_id`; `positionAfter` it, or `roundStart(1)` on an
+  empty collection), inside the caller's transaction where there is one. Boot,
+  order donation, points donation and the admin's pool save all use it, so none
+  writes a season-1 pool while older pools exist. E11000 on
+  `uniq_single_active_pool` re-reads the winner.
+- **2026-11-18 - Rotation is one transaction.** Claiming the funded pool
+  (`status: ACTIVE` in the filter), opening its successor with the overflow, and
+  any cascade commit together, so a failed successor save leaves the pool ACTIVE
+  and the next write funds it again. Rejected: a repair pass on the next write
+  (two code paths for one invariant).
+- **2026-11-18 - The successor's target is the admin's snapshot price.**
+  `targetOf` reads `itemPrice x targetCount` from the category snapshot, falling
+  back to `DEFAULT_CATEGORY_PRICES`, so a price the admin set holds for every
+  later round. A new round (`goalIndex 0`) resets the snapshot totals, not the
+  prices.
+- **2026-11-18 - Reset kept as the admin's restart, transactional.**
+  `POST /admin/donations/pool/reset` archives every pool with `status: ARCHIVED`
+  (the stopped goal used to stay ACTIVE + archived and was missing from the
+  history), resets prices to the defaults and opens TSHIRTS of the next round,
+  all in one transaction. Admin controls every rule
+  (`feedback_admin_controls_everything`). The web hook marks the history stale.
+- **2026-11-18 - Points donations through `DonationsService.donateFromPoints`.**
+  The points debit (passed in as a callback), the pool credit and the
+  `DONATION-POINTS-<id>` ledger row commit together; rotation runs after the
+  commit. Loyalty no longer reaches into the pool model.
+
 ## Open questions
 
 - Non-blocking: the web admin "no pool" line (`noPoolDescription`, "No donation
   season has started yet") also shows when past pools exist but none is shown.
-  Rewrite it with the copy task.
+  Rewrite it with the copy task. Done 2026-11-18: "No donation yet. The fund
+  opens with the next completed order." After this change a stored pool is
+  always ACTIVE once the first donation ran (every opening and rotation is one
+  transaction), so the line is only wrong on legacy data with no ACTIVE and no
+  SEASON_COMPLETE pool; the read-only production check below says whether any
+  exists.
 
 - Non-blocking: `POST /admin/donations/pool/reset` archives every pool and
   starts a new round. Keep it as an admin "restart at T-shirts" (admin controls
   every rule) or retire it with start-season? Recommendation: keep, with its
   copy changed and a confirmation, since it is the admin's only override.
+  Resolved 2026-11-18: kept (see Decisions).
+- Non-blocking (owner, before deploy): read-only check of the stored pools,
+  `db.donationpools.aggregate([{ $group: { _id: { status: "$status", archived: "$isArchived" }, n: { $sum: 1 } } }])`.
+  Expected: at most one ACTIVE unarchived. A SEASON_COMPLETE one is continued by
+  the next donation.
+- Non-blocking: the minimum installed app that reads `data: null` as "no
+  donations yet" is the next AAB; older apps keep their skeleton on null. The
+  opener keeps a pool shown once the first donation ran, so null is only seen on
+  an empty collection.
+- Non-blocking (found 2026-11-18, not this PR): the category snapshot adds the
+  overflow to the next goal's snapshot as well as counting it in the funded goal
+  (pre-existing double count); the admin donations page has hardcoded English
+  strings and English-only history `CATEGORY_LABELS`; the merchant community
+  bag-goal pill uses a raw hex and a hardcoded "Cycle #".
