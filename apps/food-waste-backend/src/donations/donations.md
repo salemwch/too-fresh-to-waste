@@ -175,8 +175,8 @@ donations/
   description: 'Retrieve real-time statistics about the active donation pool...',
 })
 async getCurrentDonationStats(): Promise<DonationStatsResponseDto | null> {
-  // Read only: the active pool, or the completed season waiting for an admin,
-  // else null. A GET never creates a pool (owner, 2026-11-14).
+  // Read only: the active pool (or a round stored as SEASON_COMPLETE before
+  // the pool looped), else null. A GET never creates a pool (owner, 2026-11-14).
   const stats = await this.donationsService.findCurrentStats();
   return stats;
 }
@@ -256,67 +256,14 @@ calculateMealCount(donationAmount: number): number {
 }
 ```
 
-**Donation Creation (Called by Order Service):**
+**Donation Creation (Called by the order completion listener):**
 
-```typescript
-/**
- * Create a donation record for a user's order
- * This is called automatically when an order is created
- */
-async createDonation(input: CreateDonationInput): Promise<UserDonationDocument> {
-  // 1. Get or create active pool
-  const pool = await this.getActivePool();
-
-  // 2. Check if donation already exists for this order (idempotency)
-  const existingDonation = await this.userDonationModel.findOne({
-    orderId: input.orderId,
-    isDeleted: false,
-  });
-  if (existingDonation) {
-    return existingDonation; // Prevent duplicate donations
-  }
-
-  // 3. Calculate meals
-  const estimatedMeals = this.calculateMealCount(input.amount);
-
-  // 4. Create donation record
-  const donation = new this.userDonationModel({
-    userId: input.userId,
-    orderId: input.orderId,
-    donationPoolId: pool._id,
-    amount: input.amount,
-    currency: input.currency || 'TND',
-    contributedAt: new Date(),
-    isAnonymous: input.isAnonymous || false,
-    badgesEarned: [],
-    metadata: input.metadata,
-  });
-  await donation.save();
-
-  // 5. Update pool atomically (race condition safe)
-  await this.donationPoolModel.findByIdAndUpdate(
-    pool._id,
-    {
-      $inc: {
-        currentAmount: input.amount,
-        mealCount: estimatedMeals,
-      },
-    },
-    { new: true },
-  );
-
-  // 6. Update contributor count (unique users)
-  await this.updateContributorCount(pool._id as Types.ObjectId);
-
-  // 7. Calculate and assign badges (non-blocking)
-  await this.calculateAndAssignBadges(input.userId, donation._id as Types.ObjectId);
-
-  // 8. Check if pool reached target
-  await this.checkPoolTargetReached(pool._id as Types.ObjectId);
-
-  return donation;
-}
-```
+`createDonation` returns early when the order already has a contribution
+(`orderId` is unique, reversed ones included). Otherwise one transaction credits
+the ACTIVE pool (opening the next one when none is), saves the `UserDonation`
+against it and books TFTW's DONATION ledger row; a goal the credit funded then
+rotates, and the contributor count and badges run in the `donations` queue. See
+**Atomic Pool Updates and Opening** below.
 
 **Badge Calculation:**
 
@@ -722,41 +669,31 @@ if (existingDonation) {
 }
 ```
 
-**Atomic Pool Updates:**
+**Atomic Pool Updates and Opening (2026-11-18):**
 
-```typescript
-// Race condition safe: multiple orders processed concurrently
-await this.donationPoolModel.findByIdAndUpdate(
-  pool._id,
-  {
-    $inc: { currentAmount: amount, mealCount: meals },
-  },
-  { new: true },
-);
-```
+The pool never ends. Its goals run
+`TSHIRTS → PANTS → SHOES → CHILDREN_STUDIES → MEDICINE`, and after MEDICINE the
+next round (stored as `season`) starts again at TSHIRTS. Nothing creates a pool
+at boot or on a read:
 
-**Pool Initialization:**
-
-```typescript
-// Ensure active pool exists on service startup
-private async initializeDefaultPool(): Promise<void> {
-  const existingPool = await this.donationPoolModel.findOne({
-    status: DonationPoolStatus.ACTIVE,
-    isArchived: false,
-  });
-
-  if (!existingPool) {
-    const defaultPool = new this.donationPoolModel({
-      currentAmount: 0,
-      targetAmount: 1000,
-      status: DonationPoolStatus.ACTIVE,
-      cause: 'Community Food Relief 2025',
-      startDate: new Date(),
-    });
-    await defaultPool.save();
-  }
-}
-```
+- A donation credits the ACTIVE pool with one `findOneAndUpdate` matching
+  `status: ACTIVE`, inside the transaction that saves the contribution and the
+  ledger row (`creditActivePool`). With no ACTIVE pool, the same transaction
+  opens the next one first (`openNextPool`), continuing from the newest stored
+  pool; TSHIRTS of round 1 only on an empty collection.
+  `uniq_single_active_pool` settles two writes opening together: the loser's
+  write conflict retries it into the winner's pool.
+- A credit that reaches the target funds the goal and opens its successor with
+  the overflow, in one transaction (`fundGoal`). If the successor fails to save,
+  the goal stays ACTIVE over its target and the next credit funds it.
+- A goal's target is the price the admin set for it (its category snapshot), the
+  default without one. A new round starts the category totals at zero.
+- A points donation (`LoyaltyService.donatePoints` → `donateFromPoints`) debits
+  the points, credits the pool and books TFTW's DONATION row in one transaction.
+- `POST /admin/donations/pool/reset` is the admin's restart: every pool
+  archived, a new round at TSHIRTS, goal prices back to their defaults.
+- A pool stored as SEASON_COMPLETE (the old stop that waited for an admin) is
+  shown until the next donation continues it as a funded MEDICINE.
 
 **Error Handling:**
 

@@ -31,15 +31,16 @@ export class DonationsAdminController {
 
   /**
    * GET /admin/donations/pool
-   * The pool the fund shows (admin view), read only: a season waiting for
-   * approval is shown as SEASON_COMPLETE, for the admin to start the next.
+   * The pool the fund shows (admin view), read only. A round stored while the
+   * old season stop waited for an admin is shown as SEASON_COMPLETE until the
+   * next donation continues it.
    */
   @Get('pool')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Get the shown donation pool (admin)',
     description:
-      'The active pool, or the completed season waiting for approval. data is null when neither exists (no pool yet, or only funded or archived ones). Never creates a pool.',
+      'The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.',
   })
   @ApiExtraModels(DonationStatsResponseDto)
   @ApiResponse({
@@ -84,14 +85,19 @@ export class DonationsAdminController {
 
   /**
    * POST /admin/donations/pool/reset
-   * Archive the current pool and create a fresh one.
+   * The admin's restart: archive every pool and start a new round at the
+   * first goal. Nothing else ends a round: the pool loops on its own.
    */
   @Post('pool/reset')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reset (archive) the active pool and create a new one (admin)' })
+  @ApiOperation({
+    summary: 'Restart the pool at the first goal, as a new round (admin)',
+    description:
+      'Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults.',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'New donation pool created',
+    description: 'The first goal of the new round',
     type: DonationStatsResponseDto,
   })
   async resetPool(
@@ -105,28 +111,9 @@ export class DonationsAdminController {
     };
   }
 
-  @Post('pool/start-season')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Start a new donation season (admin)' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'New season started',
-    type: DonationStatsResponseDto,
-  })
-  async startNewSeason(
-    @CurrentUser('userId') adminId: string,
-  ): Promise<{ message: string; data: DonationStatsResponseDto }> {
-    this.logger.log(`Admin ${adminId} starting new donation season`);
-    const stats = await this.donationsService.resetPool();
-    return {
-      message: 'New donation season started successfully',
-      data: stats,
-    };
-  }
-
   @Get('history')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get donation pool history grouped by season (admin)' })
+  @ApiOperation({ summary: 'Get donation pool history grouped by round (admin)' })
   @ApiResponse({ status: HttpStatus.OK, description: 'Donation history retrieved' })
   async getDonationHistory(): Promise<{
     message: string;

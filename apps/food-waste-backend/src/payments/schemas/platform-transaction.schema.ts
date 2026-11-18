@@ -13,7 +13,9 @@ export type PlatformTransactionDocument = PlatformTransaction & Document;
  * - COMMISSION_SETTLED  commission collected back from the merchant by a
  *                       settlement sale. Cash collected, not new revenue.
  * - DONATION            the charity pledge of a completed order, written with
- *                       the donation-pool contribution - by DonationsService.
+ *                       the donation-pool contribution - by DonationsService;
+ *                       also of donated loyalty points (no orderId, a
+ *                       `DONATION-POINTS-` reference), which TFTW funds.
  * - NET_COMMISSION      LEGACY. Booked at online payment time before the
  *                       commission-settlement model; kept so historic rows and
  *                       their refunds still read correctly. No longer written.

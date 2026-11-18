@@ -100,14 +100,14 @@ describe('Donation lifecycle', () => {
       }
     });
 
-    it('getNextGoal chains through the entire sequence', () => {
-      let current: DonationGoalCategory | null = getFirstGoal();
+    it('getNextGoal chains through the entire sequence, then starts it again', () => {
+      let current = getFirstGoal();
       const visited: DonationGoalCategory[] = [];
-      while (current !== null) {
+      for (let step = 0; step < GOAL_SEQUENCE.length * 2; step++) {
         visited.push(current);
         current = getNextGoal(current);
       }
-      expect(visited).toEqual([...GOAL_SEQUENCE]);
+      expect(visited).toEqual([...GOAL_SEQUENCE, ...GOAL_SEQUENCE]);
     });
 
     it('isLastGoal is true only for MEDICINE', () => {
@@ -120,8 +120,8 @@ describe('Donation lifecycle', () => {
       }
     });
 
-    it('getNextGoal returns null for unknown category', () => {
-      expect(getNextGoal('INVALID' as DonationGoalCategory)).toBeNull();
+    it('getNextGoal restarts the sequence after an unknown category', () => {
+      expect(getNextGoal('INVALID' as DonationGoalCategory)).toBe(getFirstGoal());
     });
   });
 
@@ -239,23 +239,10 @@ describe('Donation lifecycle', () => {
 
   // ─── Season completion ────────────────────────────────────────────────────
 
-  describe('season completion', () => {
-    it('completing MEDICINE triggers SEASON_COMPLETE status', () => {
-      const status = isLastGoal(DonationGoalCategory.MEDICINE)
-        ? DonationPoolStatus.SEASON_COMPLETE
-        : DonationPoolStatus.FUNDED;
-      expect(status).toBe(DonationPoolStatus.SEASON_COMPLETE);
-    });
-
-    it('non-last goals trigger FUNDED, not SEASON_COMPLETE', () => {
-      for (const cat of GOAL_SEQUENCE.slice(0, -1)) {
-        const status = isLastGoal(cat)
-          ? DonationPoolStatus.SEASON_COMPLETE
-          : DonationPoolStatus.FUNDED;
-        expect(status).toBe(DonationPoolStatus.FUNDED);
-      }
-    });
-
+  // A funded goal is FUNDED whatever its place: the pool loops (2026-11-18),
+  // and only rounds stored before that stop are SEASON_COMPLETE
+  // (donation-pool-rounds.integration.spec.ts).
+  describe('season completion (stored before the loop)', () => {
     it('SEASON_COMPLETE is a distinct status value', () => {
       expect(DonationPoolStatus.SEASON_COMPLETE).toBe('season_complete');
       expect(DonationPoolStatus.SEASON_COMPLETE).not.toBe(DonationPoolStatus.FUNDED);
