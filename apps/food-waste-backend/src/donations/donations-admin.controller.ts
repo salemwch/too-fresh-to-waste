@@ -39,7 +39,7 @@ export class DonationsAdminController {
   @ApiOperation({
     summary: 'Get the shown donation pool (admin)',
     description:
-      'The active pool, or the completed season waiting for approval. data is null only when no pool exists. Never creates a pool.',
+      'The active pool, or the completed season waiting for approval. data is null when neither exists (no pool yet, or only funded or archived ones). Never creates a pool.',
   })
   @ApiExtraModels(DonationStatsResponseDto)
   @ApiResponse({

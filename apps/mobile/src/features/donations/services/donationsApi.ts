@@ -21,7 +21,7 @@ export const donationsApi = {
   /**
    * The pool the fund shows (public endpoint, no authentication): the active
    * one, or between seasons the completed one (status season_complete). Null
-   * when no pool exists: the API never creates one on a read.
+   * when neither exists: the API never creates one on a read.
    * @param signal - Optional AbortSignal for request cancellation
    */
   async getCurrentStats(signal?: AbortSignal): Promise<DonationStats | null> {

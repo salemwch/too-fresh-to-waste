@@ -68,6 +68,24 @@ independent systems; nothing in one waits for the other.
       that says "season", in en / fr / ar.
 - [ ] `.claude/rules/domain.md` "One round = one season" corrected: a pool round
       is not a big prize season.
+- [ ] Every write that needs a pool goes through the one opener: boot, order
+      donation, points donation and `PATCH /admin/donations/pool`
+      (`updateActivePool` → `getActivePool`) each create a season-1 pool today
+      while none is ACTIVE (review 2026-11-18, edge case lens). Spec per caller:
+      no ACTIVE pool → the next pool continues from the newest, never season 1.
+- [ ] A funded pool whose successor failed to save (claim to FUNDED, then
+      `createNextPool` threw) is repaired by the next write, not left with no
+      shown pool. Spec: force the successor save to fail once → the next
+      donation opens it, ledger total unchanged.
+- [ ] Clients read `status`: mobile `DonationImpactScreen` ("Active" pill,
+      "current campaign"), `ImpactBanner`, `DonationImpactCard`,
+      `OrderDetailsScreen` and web `merchant/community` show a completed pool as
+      running today. After the loop only legacy data can be SEASON_COMPLETE;
+      decide per screen (hide the pill, "goal reached") with the copy task.
+- [ ] Installed apps older than the null handling (`DonationImpactScreen` on
+      master before 2026-11-14) keep their skeleton on `data: null`. Keep a pool
+      always shown in production (the opener guarantees it) and note the minimum
+      app version that reads null.
 
 ## Decisions
 
@@ -86,6 +104,10 @@ independent systems; nothing in one waits for the other.
   pools).
 
 ## Open questions
+
+- Non-blocking: the web admin "no pool" line (`noPoolDescription`, "No donation
+  season has started yet") also shows when past pools exist but none is shown.
+  Rewrite it with the copy task.
 
 - Non-blocking: `POST /admin/donations/pool/reset` archives every pool and
   starts a new round. Keep it as an admin "restart at T-shirts" (admin controls

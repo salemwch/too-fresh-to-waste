@@ -3734,7 +3734,7 @@ export interface paths {
     };
     /**
      * Get current donation pool statistics
-     * @description The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null only when no pool exists. Read only: it never creates a pool. Public, no authentication.
+     * @description The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null when neither exists (no pool yet, or only funded or archived ones). Read only: it never creates a pool. Public, no authentication.
      */
     get: operations['DonationsController_getCurrentDonationStats_api/v1'];
     put?: never;
@@ -3794,7 +3794,7 @@ export interface paths {
     };
     /**
      * Get the shown donation pool (admin)
-     * @description The active pool, or the completed season waiting for approval. data is null only when no pool exists. Never creates a pool.
+     * @description The active pool, or the completed season waiting for approval. data is null when neither exists (no pool yet, or only funded or archived ones). Never creates a pool.
      */
     get: operations['DonationsAdminController_getActivePool_api/v1'];
     put?: never;

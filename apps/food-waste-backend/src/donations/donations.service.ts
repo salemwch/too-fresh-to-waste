@@ -610,7 +610,8 @@ export class DonationsService {
    *
    * The shown pool is the ACTIVE one; between seasons, when the last goal
    * was funded and the next season waits for an admin (SEASON_COMPLETE), it
-   * is that completed season. Null only when no pool exists at all. Reading
+   * is that completed season. Null when neither exists: no pool yet, or only
+   * funded or archived ones. Reading
    * with {@link getCurrentStats} here once created a season-1 pool on every
    * read made while a season waited for approval.
    */

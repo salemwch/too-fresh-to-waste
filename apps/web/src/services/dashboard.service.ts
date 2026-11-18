@@ -353,7 +353,7 @@ export const dashboardService = {
   /**
    * GET /donations/stats
    * Public donation pool statistics (no auth required). The active pool, or
-   * the completed season waiting for approval; null when no pool exists.
+   * the completed season waiting for approval; null when neither exists.
    */
   getDonationStats() {
     return apiClient.get<BackendEnvelope<DonationStats | null>>(`${DONATIONS_BASE}/stats`);

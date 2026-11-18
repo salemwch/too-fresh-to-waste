@@ -174,8 +174,10 @@ donations/
   summary: 'Get current donation pool statistics',
   description: 'Retrieve real-time statistics about the active donation pool...',
 })
-async getCurrentDonationStats(): Promise<DonationStatsResponseDto> {
-  const stats = await this.donationsService.getCurrentStats();
+async getCurrentDonationStats(): Promise<DonationStatsResponseDto | null> {
+  // Read only: the active pool, or the completed season waiting for an admin,
+  // else null. A GET never creates a pool (owner, 2026-11-14).
+  const stats = await this.donationsService.findCurrentStats();
   return stats;
 }
 
