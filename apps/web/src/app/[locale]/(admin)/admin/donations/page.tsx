@@ -253,7 +253,7 @@ export default function AdminDonationPoolPage() {
         </div>
       </div>
 
-      {/* KPI Cards: with no pool (its request failed) every figure is missing, never 0. */}
+      {/* KPI Cards: with no pool (none exists, or its request failed) every figure is missing, never 0. */}
       <div className='grid gap-md sm:grid-cols-2 lg:grid-cols-4'>
         <AdminStatCard
           label={t('raised')}
@@ -523,8 +523,9 @@ export default function AdminDonationPoolPage() {
         </CardContent>
       </Card>
 
-      {/* Start New Season */}
-      {pool?.status === 'season_complete' && (
+      {/* Start New Season: after the last goal, or when no pool exists yet
+          (the API answers data: null and never creates one on a read). */}
+      {(pool === null || pool?.status === 'season_complete') && (
         <Card className='border-amber-300/60 bg-amber-50/30'>
           <CardHeader>
             <CardTitle className='flex items-center gap-sm text-sm text-amber-700'>
@@ -532,7 +533,10 @@ export default function AdminDonationPoolPage() {
               {t('startNewSeason')}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className='space-y-sm'>
+            {pool === null && (
+              <p className='text-sm text-muted-foreground'>{t('noPoolDescription')}</p>
+            )}
             <Button size='sm' className='px-md text-xs' onClick={() => setSeasonDialog(true)}>
               <Sparkles className='me-1.5 size-3.5' />
               {t('startNewSeason')}

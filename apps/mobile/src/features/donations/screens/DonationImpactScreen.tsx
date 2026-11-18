@@ -144,6 +144,29 @@ export const DonationImpactScreen: React.FC = () => {
     );
   }
 
+  // The API answers null when no pool exists (a read never creates one): an
+  // empty state, not a skeleton that would never resolve.
+  if (stats === null) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <View style={styles.loadingContainer} testID='donation-impact-empty'>
+          <Icon
+            name='heart-outline'
+            family='Ionicons'
+            size={48}
+            color={theme.colors.onSurfaceVariant}
+          />
+          <Text variant='body.medium' weight='semibold' align='center'>
+            {t('donations.noSeasonTitle')}
+          </Text>
+          <Text variant='body.small' color='secondary' align='center'>
+            {t('donations.noSeasonBody')}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   if (isLoading || !stats) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>

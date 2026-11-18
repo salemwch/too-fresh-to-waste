@@ -21,14 +21,14 @@ const mockPoolStats = {
 describe('DonationsAdminController', () => {
   let controller: DonationsAdminController;
   let donationsService: {
-    getCurrentStats: jest.Mock;
+    findCurrentStats: jest.Mock;
     updateActivePool: jest.Mock;
     resetPool: jest.Mock;
   };
 
   beforeEach(async () => {
     donationsService = {
-      getCurrentStats: jest.fn().mockResolvedValue(mockPoolStats),
+      findCurrentStats: jest.fn().mockResolvedValue(mockPoolStats),
       updateActivePool: jest.fn().mockResolvedValue(mockPoolStats),
       resetPool: jest.fn().mockResolvedValue(mockPoolStats),
     };

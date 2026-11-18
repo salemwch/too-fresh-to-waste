@@ -136,10 +136,24 @@ export class NotificationPreferencesService {
     }
   }
 
-  async getPreferences(userId: string) {
-    const preferences = await this.ensurePreferences(userId);
-
-    return preferences;
+  /**
+   * The stored preferences, or today's defaults when the user never saved any.
+   * A read never writes (owner, 2026-11-14): the defaults come back as an
+   * unsaved document, so `createdAt` / `updatedAt` are absent, and the row
+   * is created by the first change (`ensurePreferences`). The send checks
+   * (`canSendNotification`, `isInQuietHours`) read through here too.
+   */
+  async getPreferences(userId: string): Promise<NotificationPreferenceDocument> {
+    const userObjectId = new Types.ObjectId(userId);
+    const stored = await this.preferencesModel.findOne({ userId: userObjectId }).exec();
+    if (stored !== null) {
+      return stored;
+    }
+    const defaults = new this.preferencesModel({
+      userId: userObjectId,
+      ...defaultPreferenceFields(),
+    });
+    return defaults;
   }
 
   /**

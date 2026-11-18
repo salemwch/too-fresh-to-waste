@@ -1566,7 +1566,9 @@
       "CHILDREN_STUDIES": "Children's studies",
       "MEDICINE": "Medicine"
     },
-    "loadFailed": "Could not load the donation progress."
+    "loadFailed": "Could not load the donation progress.",
+    "noSeasonTitle": "No season running right now",
+    "noSeasonBody": "The next donation season will start soon."
   },
   "location": {
     "useCurrentLocation": "Use Current Location",

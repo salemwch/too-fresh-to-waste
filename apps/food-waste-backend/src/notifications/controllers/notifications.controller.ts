@@ -273,8 +273,9 @@ export class NotificationsController {
       language: preferences.language,
       timezone: preferences.timezone,
       locationPreferences: preferences.locationPreferences,
-      createdAt: preferences.createdAt,
-      updatedAt: preferences.updatedAt,
+      // Absent until the first change is saved: a read never creates the row.
+      createdAt: preferences.createdAt ?? null,
+      updatedAt: preferences.updatedAt ?? null,
     } as NotificationPreferencesResponseDto;
   }
 

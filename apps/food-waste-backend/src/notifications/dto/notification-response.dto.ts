@@ -291,9 +291,17 @@ export class NotificationPreferencesResponseDto {
     }>;
   };
 
-  @ApiProperty({ description: 'When preferences were created' })
-  createdAt!: Date;
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When preferences were first saved; null while the user has the defaults',
+  })
+  createdAt!: Date | null;
 
-  @ApiProperty({ description: 'When preferences were last updated' })
-  updatedAt!: Date;
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When preferences were last saved; null while the user has the defaults',
+  })
+  updatedAt!: Date | null;
 }

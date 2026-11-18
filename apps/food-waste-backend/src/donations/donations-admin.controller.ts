@@ -9,11 +9,12 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { AdminOnlyGuard } from '../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { nullableRef } from '../common/dto/nullable-object';
 
 import { DonationsService } from './donations.service';
 import { DonationStatsResponseDto } from './dto/donation-stats.dto';
@@ -30,21 +31,27 @@ export class DonationsAdminController {
 
   /**
    * GET /admin/donations/pool
-   * Get the current active donation pool stats (admin view)
+   * The pool the fund shows (admin view), read only: a season waiting for
+   * approval is shown as SEASON_COMPLETE, for the admin to start the next.
    */
   @Get('pool')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get active donation pool (admin)' })
+  @ApiOperation({
+    summary: 'Get the shown donation pool (admin)',
+    description:
+      'The active pool, or the completed season waiting for approval. data is null only when no pool exists. Never creates a pool.',
+  })
+  @ApiExtraModels(DonationStatsResponseDto)
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Active donation pool stats',
-    type: DonationStatsResponseDto,
+    description: 'The shown pool, or null when there is none',
+    schema: nullableRef(DonationStatsResponseDto),
   })
   async getActivePool(): Promise<{
     message: string;
-    data: DonationStatsResponseDto;
+    data: DonationStatsResponseDto | null;
   }> {
-    const stats = await this.donationsService.getCurrentStats();
+    const stats = await this.donationsService.findCurrentStats();
     return {
       message: 'Active donation pool retrieved',
       data: stats,

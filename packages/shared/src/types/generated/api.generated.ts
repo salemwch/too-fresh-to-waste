@@ -3734,7 +3734,7 @@ export interface paths {
     };
     /**
      * Get current donation pool statistics
-     * @description Retrieve real-time statistics about the active donation pool including total donations, meal count, and progress towards target. This endpoint is public and does not require authentication.
+     * @description The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null only when no pool exists. Read only: it never creates a pool. Public, no authentication.
      */
     get: operations['DonationsController_getCurrentDonationStats_api/v1'];
     put?: never;
@@ -3792,7 +3792,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get active donation pool (admin) */
+    /**
+     * Get the shown donation pool (admin)
+     * @description The active pool, or the completed season waiting for approval. data is null only when no pool exists. Never creates a pool.
+     */
     get: operations['DonationsAdminController_getActivePool_api/v1'];
     put?: never;
     post?: never;
@@ -7775,6 +7778,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/merchant-wins': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the platform brought the merchant's shops, for a period
+     * @description Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.
+     */
+    get: operations['MerchantWinsController_getWins_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/search/suggestions': {
     parameters: {
       query?: never;
@@ -8038,26 +8061,6 @@ export interface paths {
      * @description Lets a shipped client hide a feature without a store release. The server enforces every switch itself. Clients treat an unreachable endpoint as "off" for anything that takes money, and use their last known value (else "on") for the kill switches.
      */
     get: operations['AppConfigController_getFeatures_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/merchant-wins': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * What the platform brought the merchant's shops, for a period
-     * @description Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.
-     */
-    get: operations['MerchantWinsController_getWins_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -9022,14 +9025,14 @@ export interface components {
       };
       /**
        * Format: date-time
-       * @description When preferences were created
+       * @description When preferences were first saved; null while the user has the defaults
        */
-      createdAt: string;
+      createdAt: string | null;
       /**
        * Format: date-time
-       * @description When preferences were last updated
+       * @description When preferences were last saved; null while the user has the defaults
        */
-      updatedAt: string;
+      updatedAt: string | null;
     };
     ChannelPreferencesDto: {
       /** @description Enable push notifications for this channel */
@@ -12710,6 +12713,86 @@ export interface components {
       failed: number;
       results: components['schemas']['BulkAddFavoriteResultDto'][];
     };
+    WinsFundItemDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      count: number;
+    };
+    WinsCustomersDto: {
+      /** @description Customers with an order counted in the period. */
+      total: number;
+      /** @description Of those, customers whose first order at the shops in scope is in the period; for `all`, customers with exactly one order. */
+      firstTime: number;
+      /** @description Of those, customers who had ordered before the period; for `all`, customers with more than one order. */
+      returning: number;
+    };
+    WinsTierDto: {
+      /** @description Tier key (the web app translates it). */
+      name: string;
+      /** @description Bags saved, all time, to reach this tier. */
+      threshold: number;
+      reached: boolean;
+    };
+    WinsMilestonesDto: {
+      /** @description Bags saved, all time. */
+      bagsSaved: number;
+      current: string;
+      /** @description Null at the last tier. */
+      next: string | null;
+      /** @description Null at the last tier. */
+      bagsToNext: number | null;
+      /** @description 0-100 within the current tier; 100 at the last. */
+      progress: number;
+      tiers: components['schemas']['WinsTierDto'][];
+    };
+    WinsFundDto: {
+      /** @description Null when a location manager's shop has no owner or the ledger cannot be read. */
+      mine: {
+        /** @description Items the shop sales funded, all categories. */
+        totalItems: number;
+        /** @description Only categories with an item. */
+        items: components['schemas']['WinsFundItemDto'][];
+        /** @description 0-99: how far the shop sales are toward their next item in the active category. */
+        nextItemProgress: number;
+        /** @description True when the shop sales have fed the fund at least once. */
+        contributed: boolean;
+      } | null;
+      /** @description Null when no pool is active or the fund cannot be read. */
+      season: {
+        /** @enum {string} */
+        activeCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+        /** @description Items funded this season by every shop, only categories with an item. */
+        items: components['schemas']['WinsFundItemDto'][];
+        /** @description Merchant accounts whose sales have fed the fund, all time. */
+        businesses: number;
+      } | null;
+    };
+    MerchantWinsResponseDto: {
+      /** @enum {string} */
+      period: 'today' | '7d' | '30d' | 'month' | 'all';
+      /** @example TND */
+      currency: string;
+      /** @description The shop name for the greeting; null for an owner of several shops. */
+      shopName: string | null;
+      /** @description Money received, as on the earnings card. */
+      earned: number;
+      /** @description The same food at its price before the discount: a value, not earnings. */
+      shopValue: number;
+      orders: number;
+      /** @description Orders in the period still being verified: not in the figures yet. */
+      unverified: number;
+      /** @description Bags in the orders the earnings count (paid for); milestones count fulfilled bags, as the ESG page does. */
+      bags: number;
+      customers: components['schemas']['WinsCustomersDto'];
+      /** @description Null with no review. */
+      rating: {
+        /** @description Average rating, weighted by review count. */
+        average: number;
+        count: number;
+      } | null;
+      milestones: components['schemas']['WinsMilestonesDto'];
+      fund: components['schemas']['WinsFundDto'];
+    };
     LocationDto: {
       /**
        * @description Longitude coordinate
@@ -12815,86 +12898,6 @@ export interface components {
       googleSignup: boolean;
       /** @description Public sign-up by email and Google (FEATURE_NEW_SIGNUPS). */
       newSignups: boolean;
-    };
-    WinsFundItemDto: {
-      /** @enum {string} */
-      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-      count: number;
-    };
-    WinsCustomersDto: {
-      /** @description Customers with an order counted in the period. */
-      total: number;
-      /** @description Of those, customers whose first order at the shops in scope is in the period; for `all`, customers with exactly one order. */
-      firstTime: number;
-      /** @description Of those, customers who had ordered before the period; for `all`, customers with more than one order. */
-      returning: number;
-    };
-    WinsTierDto: {
-      /** @description Tier key (the web app translates it). */
-      name: string;
-      /** @description Bags saved, all time, to reach this tier. */
-      threshold: number;
-      reached: boolean;
-    };
-    WinsMilestonesDto: {
-      /** @description Bags saved, all time. */
-      bagsSaved: number;
-      current: string;
-      /** @description Null at the last tier. */
-      next: string | null;
-      /** @description Null at the last tier. */
-      bagsToNext: number | null;
-      /** @description 0-100 within the current tier; 100 at the last. */
-      progress: number;
-      tiers: components['schemas']['WinsTierDto'][];
-    };
-    WinsFundDto: {
-      /** @description Null when a location manager's shop has no owner or the ledger cannot be read. */
-      mine: {
-        /** @description Items the shop sales funded, all categories. */
-        totalItems: number;
-        /** @description Only categories with an item. */
-        items: components['schemas']['WinsFundItemDto'][];
-        /** @description 0-99: how far the shop sales are toward their next item in the active category. */
-        nextItemProgress: number;
-        /** @description True when the shop sales have fed the fund at least once. */
-        contributed: boolean;
-      } | null;
-      /** @description Null when no pool is active or the fund cannot be read. */
-      season: {
-        /** @enum {string} */
-        activeCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-        /** @description Items funded this season by every shop, only categories with an item. */
-        items: components['schemas']['WinsFundItemDto'][];
-        /** @description Merchant accounts whose sales have fed the fund, all time. */
-        businesses: number;
-      } | null;
-    };
-    MerchantWinsResponseDto: {
-      /** @enum {string} */
-      period: 'today' | '7d' | '30d' | 'month' | 'all';
-      /** @example TND */
-      currency: string;
-      /** @description The shop name for the greeting; null for an owner of several shops. */
-      shopName: string | null;
-      /** @description Money received, as on the earnings card. */
-      earned: number;
-      /** @description The same food at its price before the discount: a value, not earnings. */
-      shopValue: number;
-      orders: number;
-      /** @description Orders in the period still being verified: not in the figures yet. */
-      unverified: number;
-      /** @description Bags in the orders the earnings count (paid for); milestones count fulfilled bags, as the ESG page does. */
-      bags: number;
-      customers: components['schemas']['WinsCustomersDto'];
-      /** @description Null with no review. */
-      rating: {
-        /** @description Average rating, weighted by review count. */
-        average: number;
-        count: number;
-      } | null;
-      milestones: components['schemas']['WinsMilestonesDto'];
-      fund: components['schemas']['WinsFundDto'];
     };
   };
   responses: never;
@@ -19085,13 +19088,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Donation statistics retrieved successfully */
+      /** @description The shown pool, or null when there is none */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
+          'application/json': components['schemas']['DonationStatsResponseDto'] | (never | null);
         };
       };
       /** @description Failed to retrieve donation statistics */
@@ -19164,13 +19167,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Active donation pool stats */
+      /** @description The shown pool, or null when there is none */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
+          'application/json': components['schemas']['DonationStatsResponseDto'] | (never | null);
         };
       };
     };
@@ -26563,6 +26566,29 @@ export interface operations {
       };
     };
   };
+  'MerchantWinsController_getWins_api/v1': {
+    parameters: {
+      query?: {
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Wins */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MerchantWinsResponseDto'];
+        };
+      };
+    };
+  };
   'SearchController_getSuggestions_api/v1': {
     parameters: {
       query: {
@@ -27182,29 +27208,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FeaturesResponseDto'];
-        };
-      };
-    };
-  };
-  'MerchantWinsController_getWins_api/v1': {
-    parameters: {
-      query?: {
-        period?: 'today' | '7d' | '30d' | 'month' | 'all';
-        establishmentId?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Wins */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MerchantWinsResponseDto'];
         };
       };
     };

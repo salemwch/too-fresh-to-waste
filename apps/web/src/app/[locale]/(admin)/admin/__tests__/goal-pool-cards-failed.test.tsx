@@ -77,6 +77,34 @@ describe('stat cards when the request failed', () => {
 });
 
 /**
+ * `GET /admin/donations/pool` answers `data: null` when no pool exists: it
+ * never creates one on a read (owner, 2026-11-14). The page then says so and
+ * offers the first season, instead of figures for a pool that is not there.
+ */
+describe('no donation pool yet', () => {
+  it('missing figures, a line saying none has started, and the start-season action', async () => {
+    const t = en.dashboard.adminDonationPool;
+    mockGet.mockResolvedValue({ data: { status: 200, message: 'ok', data: null } } as never);
+    renderPage(<AdminDonationPoolPage />);
+
+    expect(await screen.findByText(t.noPoolDescription)).toBeInTheDocument();
+    for (const label of [t.raised, t.target, t.meals, t.contributors]) {
+      expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: t.startNewSeason })).toBeInTheDocument();
+  });
+
+  it('a request that failed is not "no pool": no start-season offer', async () => {
+    const t = en.dashboard.adminDonationPool;
+    renderPage(<AdminDonationPoolPage />);
+
+    await card(t.raised);
+    expect(screen.queryByText(t.noPoolDescription)).toBeNull();
+    expect(screen.queryByRole('button', { name: t.startNewSeason })).toBeNull();
+  });
+});
+
+/**
  * A refresh that fails keeps the last figures (TanStack Query keeps `data`),
  * so each card says they are not up to date rather than passing them as current.
  */

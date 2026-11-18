@@ -29,11 +29,11 @@ const mockPoolStats = {
 
 describe('DonationsController', () => {
   let controller: DonationsController;
-  let donationsService: { getCurrentStats: jest.Mock; getUserStats: jest.Mock };
+  let donationsService: { findCurrentStats: jest.Mock; getUserStats: jest.Mock };
 
   beforeEach(async () => {
     donationsService = {
-      getCurrentStats: jest.fn().mockResolvedValue(mockPoolStats),
+      findCurrentStats: jest.fn().mockResolvedValue(mockPoolStats),
       getUserStats: jest.fn().mockResolvedValue(mockUserStats),
     };
 
@@ -49,7 +49,7 @@ describe('DonationsController', () => {
     it('should return pool stats without authentication', async () => {
       const result = await controller.getCurrentDonationStats();
       expect(result.data).toEqual(mockPoolStats);
-      expect(donationsService.getCurrentStats).toHaveBeenCalledTimes(1);
+      expect(donationsService.findCurrentStats).toHaveBeenCalledTimes(1);
     });
   });
 

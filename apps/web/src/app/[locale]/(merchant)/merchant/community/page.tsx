@@ -60,7 +60,8 @@ export default function CommunityPage() {
 
   const donationQuery = useQuery({
     queryKey: dashboardKeys.donationStats(),
-    queryFn: async (): Promise<DonationStats> => {
+    // Null when no pool exists: the fund section is then not drawn.
+    queryFn: async (): Promise<DonationStats | null> => {
       const response = await dashboardService.getDonationStats();
       return response.data.data;
     },

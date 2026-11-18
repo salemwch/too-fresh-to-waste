@@ -236,6 +236,54 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
     });
   });
 
+  // A GET never creates a record (owner, 2026-11-14): the goal row is written
+  // by the first PATCH, and until then the read answers the default target.
+  describe('a merchant who never set a goal', () => {
+    const fresh = (): TestUser => ({
+      userId: new Types.ObjectId().toString(),
+      role: UserRole.MERCHANT,
+    });
+    const goalRows = async (user: TestUser): Promise<number> => {
+      const count = await goalModel.countDocuments({ merchantId: new Types.ObjectId(user.userId) });
+      return count;
+    };
+
+    it('reads the default target of 300 and writes no goal row', async () => {
+      const merchant = fresh();
+
+      const first = await request(merchant, 'monthly-goal');
+      const second = await request(merchant, 'monthly-goal');
+
+      expect(first.status).toBe(200);
+      expect(first.data).toMatchObject({ targetBagsPerMonth: 300, currentMonthBags: 0 });
+      expect(second.data['targetBagsPerMonth']).toBe(300);
+      expect(await goalRows(merchant)).toBe(0);
+    });
+
+    it('the carbon-balance PDF reads the default target and writes no goal row', async () => {
+      const merchant = fresh();
+      generateCarbonBalanceReport.mockClear();
+
+      const { status } = await request(merchant, 'reports/carbon-balance');
+
+      expect(status).toBe(200);
+      expect(pdfInput()['goal']).toMatchObject({ targetBagsPerMonth: 300 });
+      expect(await goalRows(merchant)).toBe(0);
+    });
+
+    it('the first PATCH creates the row, and the read then answers it', async () => {
+      const merchant = fresh();
+
+      await request(merchant, 'monthly-goal', {
+        method: 'PATCH',
+        body: JSON.stringify({ targetBagsPerMonth: 120 }),
+      });
+
+      expect(await goalRows(merchant)).toBe(1);
+      expect((await request(merchant, 'monthly-goal')).data['targetBagsPerMonth']).toBe(120);
+    });
+  });
+
   describe('merchant', () => {
     it('reads every shop they own', async () => {
       expect(await bags(OWNER)).toEqual(all(BAGS.shopA + BAGS.shopB));

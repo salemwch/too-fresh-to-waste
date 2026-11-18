@@ -1754,7 +1754,9 @@
       "CHILDREN_STUDIES": "دراسة الأطفال",
       "MEDICINE": "أدوية"
     },
-    "loadFailed": "تعذّر تحميل تقدّم التبرعات."
+    "loadFailed": "تعذّر تحميل تقدّم التبرعات.",
+    "noSeasonTitle": "لا يوجد موسم جارٍ حاليًا",
+    "noSeasonBody": "سيبدأ موسم التبرعات القادم قريبًا."
   },
   "location": {
     "useCurrentLocation": "استخدام الموقع الحالي",

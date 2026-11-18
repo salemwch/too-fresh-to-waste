@@ -36,6 +36,8 @@ export const ESG_TIERS: { name: string; label: string; badge: string | null; thr
 // the two surfaces can never diverge. See BAG_IMPACT for the ADEME methodology.
 const AVG_KG_PER_BAG = BAG_IMPACT.avgKgPerBag;
 const TND_VALUE_PER_KG = BAG_IMPACT.tndValuePerKg;
+/** The monthly target a merchant has before setting one. */
+const DEFAULT_MONTHLY_BAG_TARGET = 300;
 
 /**
  * "Since <day>" for a period start, the day read in Tunis. A Tunis midnight is
@@ -143,21 +145,6 @@ export class SustainabilityService {
 
   // ── Monthly goal ─────────────────────────────────────────────────────────
 
-  private async getOrCreateGoal(merchantId: string): Promise<MerchantGoalDocument> {
-    const existing = await this.goalModel
-      .findOne({ merchantId: new Types.ObjectId(merchantId) })
-      .exec();
-
-    if (existing) {
-      return existing;
-    }
-
-    return this.goalModel.create({
-      merchantId: new Types.ObjectId(merchantId),
-      targetBagsPerMonth: 300,
-    });
-  }
-
   /**
    * The target is the caller's own row (`goalHolderId`); the progress is
    * counted over `scope`. For a merchant both are the merchant. A location
@@ -165,7 +152,13 @@ export class SustainabilityService {
    * owner sees, while the progress counts their assigned shop's orders.
    */
   async getMonthlyGoal(goalHolderId: string, scope: SalesScope): Promise<MonthlyGoalResponse> {
-    const goal = await this.getOrCreateGoal(goalHolderId);
+    // A read never writes (owner, 2026-11-14): no row yet means the default
+    // target, and the row is created by the first PATCH.
+    const goal = await this.goalModel
+      .findOne({ merchantId: new Types.ObjectId(goalHolderId) })
+      .select('targetBagsPerMonth')
+      .lean()
+      .exec();
 
     // The Tunis month. The server's zone (UTC in production) started it an
     // hour late and labelled the first hour of the 1st with the month before.
@@ -175,7 +168,7 @@ export class SustainabilityService {
     const monthLabel = TimezoneUtil.getCalendarMonth(now) ?? '';
 
     const currentMonthBags = await this.countBagsSaved(scope, startOfMonth);
-    const targetBags = goal.targetBagsPerMonth;
+    const targetBags = goal?.targetBagsPerMonth ?? DEFAULT_MONTHLY_BAG_TARGET;
     const progressPercentage = Math.min(Math.round((currentMonthBags / targetBags) * 100), 100);
     const treesEquivalent = Math.max(1, Math.round(bagImpact(currentMonthBags).treeYears));
 

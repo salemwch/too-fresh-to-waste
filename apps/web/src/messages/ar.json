@@ -1966,6 +1966,7 @@
       "season": "الموسم {number}",
       "viewHistory": "عرض السجل",
       "startNewSeason": "بدء موسم جديد",
+      "noPoolDescription": "لم يبدأ أي موسم تبرعات بعد. ابدأ الموسم الأول لفتح الصندوق.",
       "startSeasonConfirmTitle": "بدء موسم جديد؟",
       "startSeasonConfirmDescription": "سيتم أرشفة جميع الصناديق الحالية وإعادة تعيين الفئات وبدء موسم جديد. جميع سجلات التبرعات محفوظة.",
       "startSeasonConfirm": "نعم، ابدأ الموسم",
