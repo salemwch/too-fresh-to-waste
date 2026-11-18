@@ -2165,7 +2165,6 @@
       "establishmentInactive": "This store is not active, so it cannot be reviewed.",
       "ownEstablishment": "You cannot review your own store.",
       "orderNotFound": "We could not find this order.",
-      "offerNotFound": "This offer is no longer available.",
       "establishmentNotFound": "We could not find this store.",
       "tooManyAttempts": "Too many attempts. Please wait a moment and try again."
     }

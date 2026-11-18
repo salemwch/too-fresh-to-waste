@@ -736,18 +736,6 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       await nothingWritten(s);
     });
 
-    it('an offer the order bought that no longer exists: 404 OFFER_NOT_FOUND', async () => {
-      const gone = new Types.ObjectId();
-      const s = await scene('fr', {
-        items: [{ offerId: gone, offerTitle: 'Panier', quantity: 1 }],
-      });
-
-      const a = await post(minimal(s, { type: 'offer', offerId: gone.toHexString() }));
-
-      expect({ status: a.status, code: a.code }).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
-      await nothingWritten(s);
-    });
-
     it.each([
       UserStatus.PENDING,
       UserStatus.SUSPENDED,
@@ -906,6 +894,25 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       const a = await post(minimal(s, { offerId: s.offerId }));
 
       expect(a.status).toBe(201);
+    });
+
+    /*
+     * Owner, 2026-11-14: the archive purges an offer 30 days after it ends;
+     * the order line still proves the purchase, so the review is taken. It was
+     * a 404 OFFER_NOT_FOUND, which left the order unrateable for good.
+     */
+    it('an offer the order bought that the archive has since purged is accepted', async () => {
+      const gone = new Types.ObjectId();
+      const s = await scene('fr', {
+        items: [{ offerId: gone, offerTitle: 'Panier', quantity: 1 }],
+      });
+
+      const a = await post(minimal(s, { type: 'offer', offerId: gone.toHexString() }));
+
+      expect(a.status).toBe(201);
+      const [review] = await reviewsBy(s);
+      expect(String(review?.['offerId'])).toBe(gone.toHexString());
+      expect((await orderOf(s))['isRated']).toBe(true);
     });
 
     // Mutation: the check asks that every line is the offer, not that one is.

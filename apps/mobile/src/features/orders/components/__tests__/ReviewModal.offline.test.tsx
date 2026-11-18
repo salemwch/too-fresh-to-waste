@@ -221,7 +221,6 @@ describe('ReviewModal online errors', () => {
     ['REVIEW_ESTABLISHMENT_INACTIVE', 400, en.reviews.errors.establishmentInactive],
     ['REVIEW_OWN_ESTABLISHMENT', 403, en.reviews.errors.ownEstablishment],
     ['ORDER_NOT_FOUND', 404, en.reviews.errors.orderNotFound],
-    ['OFFER_NOT_FOUND', 404, en.reviews.errors.offerNotFound],
     ['ESTABLISHMENT_NOT_FOUND', 404, en.reviews.errors.establishmentNotFound],
     ['RATE_LIMITED', 429, en.reviews.errors.tooManyAttempts],
     ['TOO_MANY_REQUESTS', 429, en.reviews.errors.tooManyAttempts],

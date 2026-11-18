@@ -2485,7 +2485,6 @@
       "establishmentInactive": "هذا المحل غير نشط، لذا لا يمكن تقييمه.",
       "ownEstablishment": "لا يمكنك تقييم محلك.",
       "orderNotFound": "لم نعثر على هذا الطلب.",
-      "offerNotFound": "هذا العرض لم يعد متاحًا.",
       "establishmentNotFound": "لم نعثر على هذا المحل.",
       "tooManyAttempts": "محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مجددًا."
     }

@@ -2245,7 +2245,6 @@
       "establishmentInactive": "Cet établissement n’est pas actif et ne peut donc pas être évalué.",
       "ownEstablishment": "Vous ne pouvez pas évaluer votre propre établissement.",
       "orderNotFound": "Nous n’avons pas trouvé cette commande.",
-      "offerNotFound": "Cette offre n’est plus disponible.",
       "establishmentNotFound": "Nous n’avons pas trouvé cet établissement.",
       "tooManyAttempts": "Trop de tentatives. Patientez un instant puis réessayez."
     }

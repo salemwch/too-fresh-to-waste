@@ -48,7 +48,6 @@ export const REVIEW_REFUSAL_KEYS: Readonly<Record<ReviewCreateErrorCode, string>
   REVIEW_ESTABLISHMENT_INACTIVE: 'reviews.errors.establishmentInactive',
   REVIEW_OWN_ESTABLISHMENT: 'reviews.errors.ownEstablishment',
   ORDER_NOT_FOUND: 'reviews.errors.orderNotFound',
-  OFFER_NOT_FOUND: 'reviews.errors.offerNotFound',
   ESTABLISHMENT_NOT_FOUND: 'reviews.errors.establishmentNotFound',
   RATE_LIMITED: TOO_MANY_ATTEMPTS_KEY,
   TOO_MANY_REQUESTS: TOO_MANY_ATTEMPTS_KEY,

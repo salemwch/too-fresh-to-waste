@@ -289,15 +289,18 @@ export class ReviewsService {
           throw new BadRequestException(appError('REVIEW_OFFER_NOT_IN_ORDER'));
         }
 
-        // 6. Validate offer if provided
-        if (createReviewDto.offerId) {
-          const offer = await this.offerModel.findById(createReviewDto.offerId).session(session);
-
-          if (!offer) {
-            throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-          }
-
-          if (offer.establishmentId.toString() !== createReviewDto.establishmentId) {
+        // 6. The order line above is the proof the order bought this offer, so
+        // an offer the archive has since purged (30 days after it ended) can
+        // still be reviewed (owner, 2026-11-14). While the offer exists, it
+        // must be this shop's: an order line naming another shop's offer is
+        // corrupt data, not a purchase here.
+        if (offerObjectId) {
+          const offer = await this.offerModel
+            .findById(offerObjectId)
+            .select('establishmentId')
+            .session(session)
+            .lean();
+          if (offer && offer.establishmentId.toString() !== createReviewDto.establishmentId) {
             throw new BadRequestException(appError('REVIEW_OFFER_MISMATCH'));
           }
         }
