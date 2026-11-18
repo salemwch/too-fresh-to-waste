@@ -3,8 +3,9 @@
  * GET never writes). With nothing stored, `GET /admin/config` and its export
  * answer the default configuration, and the first save stores the first
  * version from it. Real: the controller, SystemConfigService and its
- * collection on a replica set, over HTTP. The route documents no response
- * body, so these bodies are not held to `openapi.json` (open-work).
+ * collection on a replica set, over HTTP. The answers of `GET` and `PUT
+ * /admin/config` are held to `openapi.json` (`SystemConfigResponseDto`);
+ * the export documents no body yet, so its answer is not.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/admin/__tests__/system-config-read-only
  */
@@ -13,6 +14,7 @@ import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongo
 import { Test } from '@nestjs/testing';
 import { type Connection, type Model, Types } from 'mongoose';
 
+import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -90,8 +92,14 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
     await configs.deleteMany({});
   });
 
+  /** The export documents no response body (open-work), so no contract to hold it to. */
+  const UNDOCUMENTED = new Set(['/admin/config/export']);
+
   const get = async (path: string): Promise<{ status: number; data: Json }> => {
     const res = await fetch(`${base}${path}`);
+    if (!UNDOCUMENTED.has(path)) {
+      await assertFetchContract('GET', path, res);
+    }
     const body = (await res.json()) as { data: Json };
     return { status: res.status, data: body.data };
   };
@@ -102,6 +110,7 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    await assertFetchContract('PUT', '/admin/config', res);
     const json = (await res.json()) as { data: Json };
     return { status: res.status, data: json.data };
   };

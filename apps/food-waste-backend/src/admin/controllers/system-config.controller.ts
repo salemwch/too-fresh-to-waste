@@ -29,6 +29,7 @@ import {
 } from '../../common/interfaces/system-config.interface';
 import { IpAddress, UserAgent } from '../decorators';
 import { ImportConfigDto } from '../decorators/config-item';
+import { SystemConfigResponseDto } from '../dto/system-config-response.dto';
 import { UpdateSystemConfigDto } from '../dto/system-config.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
 import { SystemConfigService } from '../services/system-config.service';
@@ -49,7 +50,8 @@ export class SystemConfigController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'System configuration retrieved successfully',
+    description: 'The active configuration, or the defaults before the first save',
+    type: SystemConfigResponseDto,
   })
   async getSystemConfig(): Promise<ISystemConfig> {
     const result = await this.systemConfigService.getSystemConfig();
@@ -65,6 +67,7 @@ export class SystemConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'System configuration updated successfully',
+    type: SystemConfigResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
@@ -98,6 +101,7 @@ export class SystemConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Configuration history retrieved successfully',
+    type: [SystemConfigResponseDto],
   })
   @ApiQuery({
     name: 'limit',
@@ -118,6 +122,7 @@ export class SystemConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Configuration rolled back successfully',
+    type: SystemConfigResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
