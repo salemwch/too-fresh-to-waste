@@ -5,7 +5,11 @@ import { Model, Types } from 'mongoose';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
-import { MerchantGoal, MerchantGoalDocument } from '../schemas/merchant-goal.schema';
+import {
+  DEFAULT_MONTHLY_BAG_TARGET,
+  MerchantGoal,
+  MerchantGoalDocument,
+} from '../schemas/merchant-goal.schema';
 import {
   BAG_IMPACT,
   SUSTAINABILITY_FACTORS,
@@ -36,8 +40,6 @@ export const ESG_TIERS: { name: string; label: string; badge: string | null; thr
 // the two surfaces can never diverge. See BAG_IMPACT for the ADEME methodology.
 const AVG_KG_PER_BAG = BAG_IMPACT.avgKgPerBag;
 const TND_VALUE_PER_KG = BAG_IMPACT.tndValuePerKg;
-/** The monthly target a merchant has before setting one. */
-const DEFAULT_MONTHLY_BAG_TARGET = 300;
 
 /**
  * "Since <day>" for a period start, the day read in Tunis. A Tunis midnight is
