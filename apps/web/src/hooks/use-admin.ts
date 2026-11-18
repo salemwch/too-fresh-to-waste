@@ -811,16 +811,7 @@ export function useResetDonationPool() {
     mutationFn: () => dashboardService.resetAdminDonationPool().then(r => r.data.data),
     onSuccess: data => {
       qc.setQueryData<DonationStats>(DONATION_POOL_KEY, data);
-    },
-  });
-}
-
-export function useStartDonationSeason() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => dashboardService.startAdminDonationSeason().then(r => r.data.data),
-    onSuccess: data => {
-      qc.setQueryData<DonationStats>(DONATION_POOL_KEY, data);
+      // The restart archived every pool: the history changed with it.
       void qc.invalidateQueries({ queryKey: DONATION_HISTORY_KEY });
     },
   });

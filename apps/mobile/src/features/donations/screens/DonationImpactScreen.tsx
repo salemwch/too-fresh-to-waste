@@ -11,6 +11,7 @@ import { useTheme } from '@/design-system/providers';
 import { textAlignEnd } from '@/utils/rtl';
 
 import { useDonationStats } from '../hooks/useDonations';
+import { isPoolRunning } from '../utils/poolStatus';
 
 import type { DonationGoalCategory } from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -144,8 +145,8 @@ export const DonationImpactScreen: React.FC = () => {
     );
   }
 
-  // The API answers null when no pool exists (a read never creates one): an
-  // empty state, not a skeleton that would never resolve.
+  // The API answers null only before the first donation ever (a read never
+  // creates one): an empty state, not a skeleton that would never resolve.
   if (stats === null) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -157,10 +158,10 @@ export const DonationImpactScreen: React.FC = () => {
             color={theme.colors.onSurfaceVariant}
           />
           <Text variant='body.medium' weight='semibold' align='center'>
-            {t('donations.noSeasonTitle')}
+            {t('donations.noPoolTitle')}
           </Text>
           <Text variant='body.small' color='secondary' align='center'>
-            {t('donations.noSeasonBody')}
+            {t('donations.noPoolBody')}
           </Text>
         </View>
       </View>
@@ -183,6 +184,9 @@ export const DonationImpactScreen: React.FC = () => {
   }
 
   const progress = stats.categoryProgress ?? [];
+  // A round the old season stop left complete is not running today: no goal
+  // is active, and its cause is a goal reached, not the current campaign.
+  const running = isPoolRunning(stats);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -287,7 +291,7 @@ export const DonationImpactScreen: React.FC = () => {
                   totalItems={snap?.totalItems ?? 0}
                   targetCount={snap?.targetCount ?? 0}
                   itemPrice={snap?.itemPrice ?? 0}
-                  isActive={stats.activeGoalCategory === key}
+                  isActive={running && stats.activeGoalCategory === key}
                 />
               );
             })}
@@ -304,7 +308,7 @@ export const DonationImpactScreen: React.FC = () => {
           />
           <View style={styles.causeTextContainer}>
             <Text variant='body.small' color='secondary'>
-              {t('donations.currentCampaign')}
+              {t(running ? 'donations.currentCampaign' : 'donations.goalReached')}
             </Text>
             <Text variant='body.small' weight='semibold'>
               {stats.cause}

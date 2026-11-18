@@ -54,8 +54,12 @@ jest.mock('../../services/ordersService', () => ({
 
 jest.mock('@/utils/toast', () => ({ showSuccessToast: jest.fn() }));
 
+/** The shown pool's status: `active`, or a round left `season_complete` before the endless rounds. */
+let mockPoolStatus = 'active';
 jest.mock('@/features/donations', () => ({
-  useDonationStats: () => ({ data: { totalDonations: 1240.5, mealCount: 413 } }),
+  useDonationStats: () => ({
+    data: { totalDonations: 1240.5, mealCount: 413, status: mockPoolStatus },
+  }),
 }));
 
 // The link box, through the real service: only the HTTP client is faked.
@@ -287,6 +291,7 @@ beforeEach(() => {
   mockForgetListeners.clear();
   mockMarked.length = 0;
   mockBox = null;
+  mockPoolStatus = 'active';
 });
 
 afterEach(() => {
@@ -340,6 +345,20 @@ describe.each(Object.values(OrderStatus).filter(status => CAN_REVIEW[status]))(
             together: { total: 1240.5, meals: 413 },
           })}`,
         ),
+      ).toBeTruthy();
+    });
+
+    // The pool never ends (owner, 2026-11-18): a round still shown as
+    // season_complete is not running, so this order's gift is not in its
+    // total. The thank-you stays; the "together" line does not.
+    it('already reviewed with a donation, the fund showing a completed round: thanks, without a "together" total', async () => {
+      mockFlags.add('reviewed_orders:order-1');
+      mockPoolStatus = 'season_complete';
+      await renderWith(status, 0.12);
+
+      await pastAutoPrompt();
+      expect(
+        screen.getByText(`donation=${JSON.stringify({ amount: 0.12, currency: 'TND' })}`),
       ).toBeTruthy();
     });
 

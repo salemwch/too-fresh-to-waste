@@ -1924,7 +1924,7 @@
         "funded": "Financée",
         "distributed": "Distribuée",
         "archived": "Archivée",
-        "season_complete": "Saison terminée"
+        "season_complete": "Tour terminé"
       },
       "settings": {
         "title": "Paramètres",
@@ -1955,27 +1955,24 @@
         "saveSuccess": "Paramètres mis à jour avec succès"
       },
       "reset": {
-        "title": "Réinitialiser",
-        "description": "Archiver la cagnotte actuelle et démarrer une nouvelle campagne. Les dons existants sont conservés.",
-        "button": "Réinitialiser",
-        "confirmTitle": "Réinitialiser la cagnotte ?",
-        "confirmDescription": "La cagnotte actuelle sera archivée et une nouvelle sera créée. L'historique des dons n'est pas supprimé.",
-        "confirm": "Oui, réinitialiser",
-        "success": "Cagnotte réinitialisée avec succès"
+        "title": "Relancer au premier objectif",
+        "description": "Archive toutes les cagnottes et lance un nouveau tour au premier objectif, les t-shirts, avec les prix des objectifs remis par défaut. L’argent collecté reste engagé et les objectifs financés restent dans l’historique.",
+        "button": "Relancer",
+        "confirmTitle": "Relancer le fonds avec les t-shirts ?",
+        "confirmDescription": "Toutes les cagnottes seront archivées et un nouveau tour repartira de zéro avec les t-shirts, aux prix par défaut. L’argent déjà collecté reste engagé.",
+        "confirm": "Oui, relancer",
+        "success": "Le fonds est reparti du premier objectif"
       },
-      "season": "Saison {number}",
+      "season": "Tour {number}",
       "viewHistory": "Voir l'historique",
-      "startNewSeason": "Nouvelle saison",
-      "noPoolDescription": "Aucune saison de dons n’a encore commencé. Lancez la première pour ouvrir le fonds.",
-      "startSeasonConfirmTitle": "Démarrer une nouvelle saison ?",
-      "startSeasonConfirmDescription": "Cela archivera toutes les cagnottes actuelles, réinitialisera les catégories et commencera une nouvelle saison. Tous les dons sont conservés.",
-      "startSeasonConfirm": "Oui, démarrer",
+      "noPoolDescription": "Aucun don pour l’instant. Le fonds s’ouvre avec la prochaine commande finalisée.",
+      "roundCompleteDescription": "Ce tour est terminé. La prochaine commande finalisée ouvre le suivant avec les t-shirts : rien à lancer.",
       "history": {
         "title": "Historique des dons",
-        "description": "Parcourir les saisons de dons passées et leurs objectifs",
+        "description": "Parcourez les tours du fonds et leurs objectifs",
         "empty": "Aucun historique",
-        "emptyDescription": "Les saisons de dons terminées apparaîtront ici une fois la première saison archivée.",
-        "seasonLabel": "Saison {number}",
+        "emptyDescription": "Chaque objectif apparaît ici dès qu’il est financé.",
+        "seasonLabel": "Tour {number}",
         "seasonSummary": "{goals}/{total} objectifs financés · {raised} TND collectés · {contributors} contributeurs",
         "goal": "Objectif",
         "status": "Statut",
@@ -2432,7 +2429,8 @@
       "target": "Objectif",
       "mealsFunded": "Repas financés",
       "contributors": "Contributeurs",
-      "collectionProgress": "Progression de la collecte"
+      "collectionProgress": "Progression de la collecte",
+      "goalReached": "Objectif atteint"
     },
     "merchantEsg": {
       "pdfDownloaded": "Rapport PDF téléchargé avec succès.",
@@ -2668,8 +2666,8 @@
       },
       "community": {
         "title": "Du bien pour les autres",
-        "season": "Cette saison, les ventes de nos commerces ont financé",
-        "seasonEmpty": "La saison vient de commencer : les prochaines ventes financent ses premiers articles.",
+        "season": "Sur ce tour, les ventes de nos commerces ont financé",
+        "seasonEmpty": "Ce tour vient de commencer : les prochaines ventes financent ses premiers articles.",
         "businesses": "{count, plural, one {Vos ventes alimentent ce fonds.} other {Votre commerce fait partie des # commerces dont les ventes alimentent ce fonds.}}",
         "order": "Le fonds achète, dans cet ordre : des t-shirts, des pantalons et des chaussures pour les enfants qui n'ont rien à porter, des kits scolaires pour les enfants dont la famille ne peut pas payer l'école, puis des médicaments pour les personnes âgées qui n'en ont pas les moyens.",
         "mine": "Vos ventes jusqu'ici",

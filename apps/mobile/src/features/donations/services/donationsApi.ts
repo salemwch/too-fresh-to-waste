@@ -20,8 +20,9 @@ import { toServiceError } from '@/utils/serviceError';
 export const donationsApi = {
   /**
    * The pool the fund shows (public endpoint, no authentication): the active
-   * one, or between seasons the completed one (status season_complete). Null
-   * when neither exists: the API never creates one on a read.
+   * one, or a round stored complete before the endless rounds (status
+   * season_complete, continued by the next donation). Null only before the
+   * first donation ever: the API never creates one on a read.
    * @param signal - Optional AbortSignal for request cancellation
    */
   async getCurrentStats(signal?: AbortSignal): Promise<DonationStats | null> {

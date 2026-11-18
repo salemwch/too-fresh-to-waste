@@ -379,10 +379,6 @@ export const dashboardService = {
     return apiClient.post<BackendEnvelope<DonationStats>>('/admin/donations/pool/reset');
   },
 
-  startAdminDonationSeason() {
-    return apiClient.post<BackendEnvelope<DonationStats>>('/admin/donations/pool/start-season');
-  },
-
   getAdminDonationHistory() {
     return apiClient.get<
       BackendEnvelope<
