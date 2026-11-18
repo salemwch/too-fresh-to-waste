@@ -1,4 +1,5 @@
-import type { ApiPropertyOptions } from '@nestjs/swagger';
+import type { Type } from '@nestjs/common';
+import { getSchemaPath, type ApiPropertyOptions, type SchemaObject } from '@nestjs/swagger';
 
 /**
  * One field of an inline object schema: a plain value, or an array of plain
@@ -39,3 +40,15 @@ export const nullableObject = (
     selfRequired: true,
     ...(description ? { description } : {}),
   }) as ApiPropertyOptions;
+
+/**
+ * A response body that is a registered DTO or `null` (`data: null`), for
+ * `@ApiResponse({ schema })`. OpenAPI 3.0 has no nullable `$ref`, and
+ * `{ nullable, allOf: [$ref] }` still validates `null` against the DTO (see
+ * {@link nullableObject}), so the null is its own branch: an object schema
+ * allowed only the value null. openapi-typescript reads it as `Dto | null`.
+ * Register the DTO with `@ApiExtraModels` on the controller.
+ */
+export const nullableRef = (dto: Type<unknown>): SchemaObject => ({
+  anyOf: [{ $ref: getSchemaPath(dto) }, { type: 'object', nullable: true, enum: [null] }],
+});

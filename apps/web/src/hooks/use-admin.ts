@@ -781,7 +781,7 @@ const DONATION_POOL_KEY = ['admin', 'donation-pool'] as const;
 export function useAdminDonationPool() {
   return useQuery({
     queryKey: DONATION_POOL_KEY,
-    queryFn: async (): Promise<DonationStats> => {
+    queryFn: async (): Promise<DonationStats | null> => {
       const res = await dashboardService.getAdminDonationPool();
       return res.data.data;
     },

@@ -29,8 +29,8 @@ const DONATION_QUERY_CONFIG = {
  * - Supports automatic request cancellation on unmount
  * - Refetch disabled on window focus (appropriate for donation data)
  */
-export const useDonationStats = (): UseQueryResult<DonationStats, Error> =>
-  useQuery<DonationStats, Error>({
+export const useDonationStats = (): UseQueryResult<DonationStats | null, Error> =>
+  useQuery<DonationStats | null, Error>({
     queryKey: ['donations', 'stats'],
     queryFn: ({ signal }) => donationsApi.getCurrentStats(signal),
     ...DONATION_QUERY_CONFIG,

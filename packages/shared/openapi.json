@@ -8412,16 +8412,25 @@
     },
     "/api/v1/donations/stats": {
       "get": {
-        "description": "Retrieve real-time statistics about the active donation pool including total donations, meal count, and progress towards target. This endpoint is public and does not require authentication.",
+        "description": "The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null when neither exists (no pool yet, or only funded or archived ones). Read only: it never creates a pool. Public, no authentication.",
         "operationId": "DonationsController_getCurrentDonationStats_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Donation statistics retrieved successfully",
+            "description": "The shown pool, or null when there is none",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DonationStatsResponseDto"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DonationStatsResponseDto"
+                    },
+                    {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [null]
+                    }
+                  ]
                 }
               }
             }
@@ -8482,15 +8491,25 @@
     },
     "/api/v1/admin/donations/pool": {
       "get": {
+        "description": "The active pool, or the completed season waiting for approval. data is null when neither exists (no pool yet, or only funded or archived ones). Never creates a pool.",
         "operationId": "DonationsAdminController_getActivePool_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Active donation pool stats",
+            "description": "The shown pool, or null when there is none",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DonationStatsResponseDto"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DonationStatsResponseDto"
+                    },
+                    {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [null]
+                    }
+                  ]
                 }
               }
             }
@@ -8501,7 +8520,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get active donation pool (admin)",
+        "summary": "Get the shown donation pool (admin)",
         "tags": ["Admin - Donations"]
       },
       "patch": {
@@ -19306,6 +19325,51 @@
         "tags": ["Favorites"]
       }
     },
+    "/api/v1/merchant-wins": {
+      "get": {
+        "description": "Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.",
+        "operationId": "MerchantWinsController_getWins_api/v1",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "month",
+              "type": "string",
+              "enum": ["today", "7d", "30d", "month", "all"]
+            }
+          },
+          {
+            "name": "establishmentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantWinsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "What the platform brought the merchant's shops, for a period",
+        "tags": ["merchant-wins"]
+      }
+    },
     "/api/v1/search/suggestions": {
       "get": {
         "description": "Returns text, popular, and (when authenticated) personalised suggestions. Cached in Redis for 5 minutes.",
@@ -20066,51 +20130,6 @@
         },
         "summary": "Runtime feature flags",
         "tags": ["Config"]
-      }
-    },
-    "/api/v1/merchant-wins": {
-      "get": {
-        "description": "Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.",
-        "operationId": "MerchantWinsController_getWins_api/v1",
-        "parameters": [
-          {
-            "name": "period",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": "month",
-              "type": "string",
-              "enum": ["today", "7d", "30d", "month", "all"]
-            }
-          },
-          {
-            "name": "establishmentId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Wins",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MerchantWinsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "What the platform brought the merchant's shops, for a period",
-        "tags": ["merchant-wins"]
       }
     }
   },
@@ -21800,12 +21819,14 @@
           "createdAt": {
             "format": "date-time",
             "type": "string",
-            "description": "When preferences were created"
+            "nullable": true,
+            "description": "When preferences were first saved; null while the user has the defaults"
           },
           "updatedAt": {
             "format": "date-time",
             "type": "string",
-            "description": "When preferences were last updated"
+            "nullable": true,
+            "description": "When preferences were last saved; null while the user has the defaults"
           }
         },
         "required": [
@@ -29144,187 +29165,6 @@
         },
         "required": ["totalProcessed", "successful", "failed", "results"]
       },
-      "LocationDto": {
-        "type": "object",
-        "properties": {
-          "longitude": {
-            "type": "number",
-            "example": 2.3522,
-            "description": "Longitude coordinate"
-          },
-          "latitude": {
-            "type": "number",
-            "example": 48.8566,
-            "description": "Latitude coordinate"
-          },
-          "radius": {
-            "type": "number",
-            "example": 5000,
-            "description": "Search radius in meters",
-            "minimum": 100,
-            "maximum": 50000
-          },
-          "accuracy": {
-            "type": "number",
-            "example": 50,
-            "description": "Location accuracy in meters"
-          },
-          "source": {
-            "type": "string",
-            "enum": ["gps", "ip", "manual"],
-            "description": "Location source"
-          }
-        },
-        "required": ["longitude", "latitude"]
-      },
-      "JoinWaitlistDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "example": "amine@example.tn",
-            "maxLength": 254
-          },
-          "zone": {
-            "type": "string",
-            "example": "tunis",
-            "description": "Geozone name to wait for.",
-            "maxLength": 100
-          },
-          "audience": {
-            "type": "string",
-            "enum": ["consumer", "merchant"],
-            "default": "consumer"
-          }
-        },
-        "required": ["email", "zone"]
-      },
-      "SubscribeWaitlistDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "CreateEnterpriseInquiryDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "CreateCareerApplicationDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Amira Ben Salah",
-            "minLength": 2,
-            "maxLength": 120
-          },
-          "email": {
-            "type": "string",
-            "example": "amira@example.com",
-            "maxLength": 254
-          },
-          "phone": {
-            "type": "string",
-            "example": "+216 20 123 456",
-            "maxLength": 30
-          },
-          "position": {
-            "type": "string",
-            "enum": ["backend", "growth", "brand", "frontend", "open"]
-          },
-          "profileUrl": {
-            "type": "string",
-            "example": "https://www.linkedin.com/in/amira",
-            "maxLength": 300
-          },
-          "letter": {
-            "type": "string",
-            "minLength": 50,
-            "maxLength": 4000
-          },
-          "consent": {
-            "type": "boolean",
-            "description": "Consent to processing the application. Must be true."
-          },
-          "locale": {
-            "type": "string",
-            "enum": ["en", "fr", "ar"],
-            "default": "en"
-          },
-          "website": {
-            "type": "string",
-            "description": "Leave empty."
-          }
-        },
-        "required": ["name", "email", "position", "letter", "consent"]
-      },
-      "CareerApplicationReceivedDto": {
-        "type": "object",
-        "properties": {
-          "received": {
-            "type": "boolean",
-            "example": true,
-            "enum": [true]
-          }
-        },
-        "required": ["received"]
-      },
-      "AppVersionResponseDto": {
-        "type": "object",
-        "properties": {
-          "minVersionCode": {
-            "type": "number",
-            "example": 42,
-            "description": "The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED."
-          },
-          "updateUrl": {
-            "type": "string",
-            "example": "https://play.google.com/store/apps/details?id=com.toofreshtowaste.app",
-            "description": "Where to update when Play in-app updates are not available"
-          },
-          "minVersion": {
-            "type": "string",
-            "example": "0.0.0",
-            "description": "Read only by builds from before 2026-11-07, which compare their version name: \"1.0.1\" while a minimum is set (every such build calls itself 1.0.0), else \"0.0.0\"."
-          },
-          "latestVersion": {
-            "type": "string",
-            "example": "0.0.0",
-            "description": "Read only by builds from before 2026-11-07; the same value as minVersion."
-          }
-        },
-        "required": ["minVersionCode", "updateUrl", "minVersion", "latestVersion"]
-      },
-      "FeaturesResponseDto": {
-        "type": "object",
-        "properties": {
-          "onlinePayment": {
-            "type": "boolean",
-            "description": "Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly \"true\"."
-          },
-          "deliveryOrders": {
-            "type": "boolean",
-            "description": "New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected."
-          },
-          "googleSignIn": {
-            "type": "boolean",
-            "description": "Every Google sign-in (FEATURE_GOOGLE_SIGN_IN)."
-          },
-          "googleSignup": {
-            "type": "boolean",
-            "description": "New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off."
-          },
-          "newSignups": {
-            "type": "boolean",
-            "description": "Public sign-up by email and Google (FEATURE_NEW_SIGNUPS)."
-          }
-        },
-        "required": [
-          "onlinePayment",
-          "deliveryOrders",
-          "googleSignIn",
-          "googleSignup",
-          "newSignups"
-        ]
-      },
       "WinsFundItemDto": {
         "type": "object",
         "properties": {
@@ -29535,6 +29375,187 @@
           "rating",
           "milestones",
           "fund"
+        ]
+      },
+      "LocationDto": {
+        "type": "object",
+        "properties": {
+          "longitude": {
+            "type": "number",
+            "example": 2.3522,
+            "description": "Longitude coordinate"
+          },
+          "latitude": {
+            "type": "number",
+            "example": 48.8566,
+            "description": "Latitude coordinate"
+          },
+          "radius": {
+            "type": "number",
+            "example": 5000,
+            "description": "Search radius in meters",
+            "minimum": 100,
+            "maximum": 50000
+          },
+          "accuracy": {
+            "type": "number",
+            "example": 50,
+            "description": "Location accuracy in meters"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["gps", "ip", "manual"],
+            "description": "Location source"
+          }
+        },
+        "required": ["longitude", "latitude"]
+      },
+      "JoinWaitlistDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "amine@example.tn",
+            "maxLength": 254
+          },
+          "zone": {
+            "type": "string",
+            "example": "tunis",
+            "description": "Geozone name to wait for.",
+            "maxLength": 100
+          },
+          "audience": {
+            "type": "string",
+            "enum": ["consumer", "merchant"],
+            "default": "consumer"
+          }
+        },
+        "required": ["email", "zone"]
+      },
+      "SubscribeWaitlistDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateEnterpriseInquiryDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateCareerApplicationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Amira Ben Salah",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "email": {
+            "type": "string",
+            "example": "amira@example.com",
+            "maxLength": 254
+          },
+          "phone": {
+            "type": "string",
+            "example": "+216 20 123 456",
+            "maxLength": 30
+          },
+          "position": {
+            "type": "string",
+            "enum": ["backend", "growth", "brand", "frontend", "open"]
+          },
+          "profileUrl": {
+            "type": "string",
+            "example": "https://www.linkedin.com/in/amira",
+            "maxLength": 300
+          },
+          "letter": {
+            "type": "string",
+            "minLength": 50,
+            "maxLength": 4000
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Consent to processing the application. Must be true."
+          },
+          "locale": {
+            "type": "string",
+            "enum": ["en", "fr", "ar"],
+            "default": "en"
+          },
+          "website": {
+            "type": "string",
+            "description": "Leave empty."
+          }
+        },
+        "required": ["name", "email", "position", "letter", "consent"]
+      },
+      "CareerApplicationReceivedDto": {
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": "boolean",
+            "example": true,
+            "enum": [true]
+          }
+        },
+        "required": ["received"]
+      },
+      "AppVersionResponseDto": {
+        "type": "object",
+        "properties": {
+          "minVersionCode": {
+            "type": "number",
+            "example": 42,
+            "description": "The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED."
+          },
+          "updateUrl": {
+            "type": "string",
+            "example": "https://play.google.com/store/apps/details?id=com.toofreshtowaste.app",
+            "description": "Where to update when Play in-app updates are not available"
+          },
+          "minVersion": {
+            "type": "string",
+            "example": "0.0.0",
+            "description": "Read only by builds from before 2026-11-07, which compare their version name: \"1.0.1\" while a minimum is set (every such build calls itself 1.0.0), else \"0.0.0\"."
+          },
+          "latestVersion": {
+            "type": "string",
+            "example": "0.0.0",
+            "description": "Read only by builds from before 2026-11-07; the same value as minVersion."
+          }
+        },
+        "required": ["minVersionCode", "updateUrl", "minVersion", "latestVersion"]
+      },
+      "FeaturesResponseDto": {
+        "type": "object",
+        "properties": {
+          "onlinePayment": {
+            "type": "boolean",
+            "description": "Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly \"true\"."
+          },
+          "deliveryOrders": {
+            "type": "boolean",
+            "description": "New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected."
+          },
+          "googleSignIn": {
+            "type": "boolean",
+            "description": "Every Google sign-in (FEATURE_GOOGLE_SIGN_IN)."
+          },
+          "googleSignup": {
+            "type": "boolean",
+            "description": "New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off."
+          },
+          "newSignups": {
+            "type": "boolean",
+            "description": "Public sign-up by email and Google (FEATURE_NEW_SIGNUPS)."
+          }
+        },
+        "required": [
+          "onlinePayment",
+          "deliveryOrders",
+          "googleSignIn",
+          "googleSignup",
+          "newSignups"
         ]
       }
     }

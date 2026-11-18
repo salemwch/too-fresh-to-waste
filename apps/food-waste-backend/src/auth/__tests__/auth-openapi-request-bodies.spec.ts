@@ -13,21 +13,16 @@
  * the controller itself, with no database, as the running app builds it
  * (`main.ts`: URI versioning under `api/v`, default version 1).
  */
-import { readFileSync } from 'node:fs';
-
-import { VersioningType } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { Test } from '@nestjs/testing';
-
+import {
+  buildOpenApiDocument,
+  committedOpenApiDocument,
+} from '../../../test/helpers/openapi-document';
 import { AuthController } from '../auth.controller';
 
 interface Operation {
   requestBody?: { required?: boolean; content?: unknown };
 }
 type Paths = Record<string, Record<string, Operation>>;
-
-// Resolved through the workspace package, as `test/helpers/api-contract.ts` does.
-const OPENAPI = require.resolve('@foodwaste/shared/openapi.json');
 
 /** The routes whose body carries only an optional current password (and, for closing, a reason). */
 const OPTIONAL_BODIES: ReadonlyArray<[string, string]> = [
@@ -40,16 +35,10 @@ const OPTIONAL_BODIES: ReadonlyArray<[string, string]> = [
 
 describe('openapi.json documents the request bodies the auth routes take', () => {
   let built: Paths;
-  const committed = (JSON.parse(readFileSync(OPENAPI, 'utf8')) as { paths: Paths }).paths;
+  const committed = committedOpenApiDocument().paths as unknown as Paths;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ controllers: [AuthController] })
-      .useMocker(() => ({}))
-      .compile();
-    const app = moduleRef.createNestApplication({ logger: false });
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1', prefix: 'api/v' });
-    built = SwaggerModule.createDocument(app, new DocumentBuilder().build()).paths as Paths;
-    await app.close();
+    built = (await buildOpenApiDocument([AuthController])).paths as unknown as Paths;
   });
 
   it.each(OPTIONAL_BODIES)(

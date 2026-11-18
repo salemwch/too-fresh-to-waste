@@ -95,4 +95,6 @@ Two fields: `avatar` (legacy) + `profileImage` (newer). Resolution:
 
 Goals: `TSHIRTS → PANTS → SHOES → CHILDREN_STUDIES → MEDICINE`. One round = one
 season. Formula: `subtotal * 0.19 * 0.05`. Overflow cascades to next goal.
-`DonationPoolStatus`: `ACTIVE | FUNDED | SEASON_COMPLETE | ARCHIVED | PAUSED`.
+`DonationPoolStatus`:
+`ACTIVE | FUNDED | SEASON_COMPLETE | ARCHIVED | DISTRIBUTED` (nothing writes
+`DISTRIBUTED` today).

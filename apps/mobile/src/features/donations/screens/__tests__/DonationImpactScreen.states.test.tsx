@@ -62,6 +62,20 @@ describe('DonationImpactScreen states', () => {
     ).toBeNull();
   });
 
+  // The API answers null when no pool exists (a read never creates one).
+  it('says no season is running, not an endless skeleton, when the API has no pool', () => {
+    mockState.data = null;
+
+    renderScreen();
+
+    expect(screen.getByText(en.donations.noSeasonTitle)).toBeTruthy();
+    expect(screen.getByText(en.donations.noSeasonBody)).toBeTruthy();
+    expect(
+      screen.queryByTestId('donation-impact-loading', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(screen.queryByText(en.donations.loadFailed)).toBeNull();
+  });
+
   it('retries the request from the error state', () => {
     mockState.isError = true;
 

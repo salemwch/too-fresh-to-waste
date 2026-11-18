@@ -17,6 +17,17 @@ import type { MonthlyBagGoalStats } from '@foodwaste/shared';
 
 const DEFAULT_TARGET = 8000;
 
+/**
+ * The goal before any is stored: what a read answers, and what the first
+ * write that needs a goal creates (a GET never creates one, owner 2026-11-14).
+ */
+const DEFAULT_GOAL = {
+  currentCount: 0,
+  targetCount: DEFAULT_TARGET,
+  cycleNumber: 1,
+  status: MonthlyGoalStatus.ACTIVE,
+} as const satisfies GoalLean;
+
 /** Aborts the counting transaction when there is no active goal to count in. */
 class NoActiveGoalError extends Error {}
 
@@ -51,18 +62,16 @@ export class MonthlyBagGoalService {
   ) {}
 
   /**
-   * Get current community goal stats.
-   * Creates a default goal (target: 8000) on first call if none exists.
+   * The active goal's stats, or the default goal's while none is active. Reads
+   * only: the first bag counted creates the goal (`incrementBagCount`).
    */
   async getStats(): Promise<MonthlyBagGoalStats> {
-    let goal: GoalLean | null = await this.goalModel
+    const goal = await this.goalModel
       .findOne({ status: MonthlyGoalStatus.ACTIVE })
       .lean<GoalLean>()
       .exec();
 
-    goal ??= await this.createDefaultGoal();
-
-    return this.toStats(goal);
+    return this.toStats(goal ?? DEFAULT_GOAL);
   }
 
   /**
@@ -145,10 +154,8 @@ export class MonthlyBagGoalService {
 
     if (!goal) {
       const newGoal = await this.goalModel.create({
-        currentCount: 0,
+        ...DEFAULT_GOAL,
         targetCount,
-        cycleNumber: 1,
-        status: MonthlyGoalStatus.ACTIVE,
         createdBy: adminId,
         ...updateFields,
       });
@@ -318,12 +325,7 @@ export class MonthlyBagGoalService {
   }
 
   private async createDefaultGoal(): Promise<GoalLean> {
-    const goal = await this.goalModel.create({
-      currentCount: 0,
-      targetCount: DEFAULT_TARGET,
-      cycleNumber: 1,
-      status: MonthlyGoalStatus.ACTIVE,
-    });
+    const goal = await this.goalModel.create(DEFAULT_GOAL);
 
     this.logger.log('Created default community bag goal');
     return goal.toObject() as GoalLean;

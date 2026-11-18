@@ -1566,7 +1566,9 @@
       "CHILDREN_STUDIES": "Children's studies",
       "MEDICINE": "Medicine"
     },
-    "loadFailed": "Could not load the donation progress."
+    "loadFailed": "Could not load the donation progress.",
+    "noSeasonTitle": "No season running right now",
+    "noSeasonBody": "The next donation season will start soon."
   },
   "location": {
     "useCurrentLocation": "Use Current Location",
@@ -2165,7 +2167,6 @@
       "establishmentInactive": "This store is not active, so it cannot be reviewed.",
       "ownEstablishment": "You cannot review your own store.",
       "orderNotFound": "We could not find this order.",
-      "offerNotFound": "This offer is no longer available.",
       "establishmentNotFound": "We could not find this store.",
       "tooManyAttempts": "Too many attempts. Please wait a moment and try again."
     }

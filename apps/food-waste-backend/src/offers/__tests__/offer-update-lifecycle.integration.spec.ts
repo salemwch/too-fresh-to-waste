@@ -893,6 +893,35 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
       expect(delByPrefix.mock.calls).toEqual(BOTH_LISTS);
     });
 
+    // The cards copy the offer's title, description and prices: an edit that
+    // purged nothing showed the old copy until the TTL (up to two minutes).
+    it.each<[string, Json]>([
+      ['the title', { title: 'Evening pastry bag' }],
+      ['the description', { description: 'Croissants and pains au chocolat from today.' }],
+      ['the price', { pricing: { originalPrice: 20, discountedPrice: 6 } }],
+      ['a total that leaves the offer on sale', { totalQuantity: 4 }],
+    ])('an edit of %s purges both lists, once', async (_what, body) => {
+      const id = await put(OfferStatus.ACTIVE, SOLD_TWO_OF_FIVE);
+      expect(await send(OWNER, id, '', body)).toEqual(OK);
+      expect((await stored(id))['status']).toBe(OfferStatus.ACTIVE);
+      expect(delByPrefix.mock.calls).toEqual(BOTH_LISTS);
+    });
+
+    it('an edit that also sets the status purges both lists once, not twice', async () => {
+      const id = await put(OfferStatus.ACTIVE);
+      expect(await send(OWNER, id, '', { title: 'Renamed', status: OfferStatus.DRAFT })).toEqual(
+        OK,
+      );
+      expect(delByPrefix.mock.calls).toEqual(BOTH_LISTS);
+    });
+
+    it('a refused edit purges nothing', async () => {
+      const id = await put(OfferStatus.ACTIVE, SOLD_TWO_OF_FIVE);
+      // Below the two bags already sold.
+      expect(await send(OWNER, id, '', { totalQuantity: 1 })).not.toEqual(OK);
+      expect(delByPrefix).not.toHaveBeenCalled();
+    });
+
     it('the transaction a quantity change runs in ends its session', async () => {
       const client = connection.getClient() as unknown as { s: { activeSessions: Set<unknown> } };
       const id = await put(OfferStatus.ACTIVE, SOLD_TWO_OF_FIVE);

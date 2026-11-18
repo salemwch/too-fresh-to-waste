@@ -61,13 +61,10 @@ const STARS = [1, 2, 3, 4, 5] as const;
 
 /**
  * Reviews counted at `star` in `GET /reviews/analytics`. The API keys the
- * counts by whole star, `'1'..'5'`, like the public summary (2026-10-25).
- * Until then it sent `rating_<stars>`, and Vercel ships the web before Render
- * ships the API, so the old key is read as well. Remove the `rating_` fallback
- * (and its test) in the release after the API change is live.
+ * counts by whole star, `'1'..'5'`, like the public summary.
  */
 function starCount(distribution: Record<string, number> | undefined, star: number): number {
-  return distribution?.[String(star)] ?? distribution?.[`rating_${star}`] ?? 0;
+  return distribution?.[String(star)] ?? 0;
 }
 
 // ─── Star Rating Display ────────────────────────────────────────────────────

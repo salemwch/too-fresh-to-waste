@@ -1,7 +1,8 @@
 /**
- * A user's preference document is created on first use by one upsert,
- * whoever reads first: the settings screen, a channel switch or a device
- * registration. Real: NotificationPreferencesService and its collection on a
+ * A user's preference document is created on first change by one upsert,
+ * whoever writes first: a channel switch, the settings form or a device
+ * registration. A read (the settings screen, a send check) answers today's
+ * defaults without writing (owner, 2026-11-14: a GET never creates a record). Real: NotificationPreferencesService and its collection on a
  * replica set (the unique userId index decides every race).
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/ensure-preferences
@@ -22,7 +23,7 @@ const MONGO_URI = requireMongoTestUri();
 const quietLogger = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
 const duplicateKey = () => Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
 
-describe('the preference document, created on first use', () => {
+describe('the preference document, created on first change', () => {
   let connection: Connection;
   let model: Model<NotificationPreferenceDocument>;
   let preferences: NotificationPreferencesService;
@@ -59,17 +60,17 @@ describe('the preference document, created on first use', () => {
     return row;
   };
 
-  it('creates the defaults on the first read, once', async () => {
+  it("a read with no document answers today's defaults and writes nothing", async () => {
     const userId = new Types.ObjectId().toHexString();
 
     const first = await preferences.getPreferences(userId);
-    const second = await preferences.getPreferences(userId);
+    await preferences.getPreferences(userId);
 
-    expect(String(second._id)).toBe(String(first._id));
-    expect(await model.countDocuments({})).toBe(1);
-    expect(first.createdAt).toBeInstanceOf(Date);
-    // The second read wrote nothing: an upsert with timestamps on would $set updatedAt every time.
-    expect(second.updatedAt?.getTime()).toBe(first.updatedAt?.getTime());
+    expect(await model.countDocuments({})).toBe(0);
+    // Never saved, so no timestamps: the route answers them as null.
+    expect(first.createdAt).toBeUndefined();
+    expect(first.updatedAt).toBeUndefined();
+    expect(String(first.userId)).toBe(userId);
     expect(first.globalPushEnabled).toBe(true);
     expect(first.globalEmailEnabled).toBe(true);
     expect(first.globalSmsEnabled).toBe(false);
@@ -87,10 +88,55 @@ describe('the preference document, created on first use', () => {
     expect(first.deviceTokens).toEqual([]);
   });
 
+  it('the send checks read the defaults and write nothing', async () => {
+    const userId = new Types.ObjectId().toHexString();
+
+    await expect(
+      preferences.canSendNotification(userId, NotificationChannel.OFFERS, 'push'),
+    ).resolves.toBe(true);
+    await expect(
+      preferences.canSendNotification(userId, NotificationChannel.OFFERS, 'email'),
+    ).resolves.toBe(false);
+    await expect(preferences.isInQuietHours(userId)).resolves.toBe(false);
+    expect(await model.countDocuments({})).toBe(0);
+  });
+
+  it('a read answers the stored document, not the defaults', async () => {
+    const userId = new Types.ObjectId();
+    const written = new Date('2026-01-15T09:00:00.000Z');
+    await model.collection.insertOne({
+      userId,
+      globalPushEnabled: false,
+      deviceTokens: ['kept'],
+      createdAt: written,
+      updatedAt: written,
+    } as never);
+
+    const read = await preferences.getPreferences(userId.toHexString());
+
+    expect(read.globalPushEnabled).toBe(false);
+    expect(read.deviceTokens).toEqual(['kept']);
+    expect(read.createdAt).toEqual(written);
+    expect(await model.countDocuments({})).toBe(1);
+  });
+
+  it('the first change creates the defaults, once', async () => {
+    const userId = new Types.ObjectId().toHexString();
+
+    const first = await preferences.ensurePreferences(userId);
+    const second = await preferences.ensurePreferences(userId);
+
+    expect(String(second._id)).toBe(String(first._id));
+    expect(await model.countDocuments({})).toBe(1);
+    expect(first.createdAt).toBeInstanceOf(Date);
+    // The second call wrote nothing: an upsert with timestamps on would $set updatedAt every time.
+    expect(second.updatedAt?.getTime()).toBe(first.updatedAt?.getTime());
+  });
+
   it("stores today's defaults for every channel and the location, as written in MongoDB", async () => {
     const userId = new Types.ObjectId();
 
-    await preferences.getPreferences(userId.toHexString());
+    await preferences.ensurePreferences(userId.toHexString());
 
     const stored = await model.collection.findOne({ userId } as never);
     // Each channel is a subdocument (Mongoose adds its _id); the switches are what matter.
@@ -139,7 +185,7 @@ describe('the preference document, created on first use', () => {
     expect(doc?.['createdAt']).toEqual(written);
   });
 
-  it('leaves one document per user when first readers race, and none of them fails', async () => {
+  it('leaves one document per user when first writers race beside a read, and none of them fails', async () => {
     const userIds = Array.from({ length: 10 }, () => new Types.ObjectId().toHexString());
 
     const answers = await Promise.allSettled(

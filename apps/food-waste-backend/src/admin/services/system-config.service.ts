@@ -175,14 +175,8 @@ export class SystemConfigService {
         .findOne({ configKey: this.CONFIG_KEY, isActive: true })
         .exec();
 
-      let mappedConfig: ISystemConfig;
-
-      if (!config) {
-        // Create default configuration if none exists
-        mappedConfig = await this.createDefaultConfig();
-      } else {
-        mappedConfig = SystemConfigMapper.toInterface(config);
-      }
+      // A read never stores the default (owner, 2026-11-14): the first save does.
+      const mappedConfig = SystemConfigMapper.toInterface(config ?? this.defaultConfig());
       this.configCache = null; // Clear cache to avoid type conflicts
       this.cacheTimestamp = 0;
 
@@ -201,14 +195,12 @@ export class SystemConfigService {
     userAgent: string,
   ): Promise<ISystemConfig> {
     try {
-      // Get the raw document for internal processing
-      const currentConfigDoc = await this.configModel
+      // Get the raw document for internal processing. Nothing stored yet: the
+      // first save builds on the default configuration, as the read shows it.
+      const storedConfigDoc = await this.configModel
         .findOne({ configKey: this.CONFIG_KEY, isActive: true })
         .exec();
-
-      if (!currentConfigDoc) {
-        throw new NotFoundException(appError('CONFIG_NOT_FOUND'));
-      }
+      const currentConfigDoc = storedConfigDoc ?? this.defaultConfig();
 
       // Convert to interface for validation
       const currentConfig = SystemConfigMapper.toInterface(currentConfigDoc);
@@ -238,7 +230,9 @@ export class SystemConfigService {
       const newVersion = this.generateNewVersion(currentConfig.version);
 
       // Deactivate current configuration
-      await this.configModel.updateOne({ _id: currentConfigDoc._id }, { isActive: false });
+      if (storedConfigDoc) {
+        await this.configModel.updateOne({ _id: storedConfigDoc._id }, { isActive: false });
+      }
 
       // Create new configuration with updates
       const updatedConfig = new this.configModel({
@@ -431,11 +425,7 @@ export class SystemConfigService {
         const currentConfig = await this.configModel
           .findOne({ configKey: this.CONFIG_KEY, isActive: true })
           .exec();
-
-        if (!currentConfig) {
-          throw new NotFoundException(appError('CONFIG_NOT_FOUND'));
-        }
-        config = currentConfig;
+        config = currentConfig ?? this.defaultConfig();
       }
 
       // Remove internal fields for export
@@ -605,8 +595,12 @@ export class SystemConfigService {
 
   // Helper Methods
 
-  private async createDefaultConfig(): Promise<ISystemConfig> {
-    const defaultConfig = new this.configModel({
+  /**
+   * The configuration before any is stored, unsaved: what a read and an
+   * export answer, and what the first save builds on.
+   */
+  private defaultConfig(): SystemConfigDocument {
+    return new this.configModel({
       configKey: this.CONFIG_KEY,
       version: '1.0.0',
       platformSettings: {
@@ -651,14 +645,7 @@ export class SystemConfigService {
       description: 'Default system configuration',
       isActive: true,
       createdBy: 'system',
-      createdAt: new Date(),
-      updatedAt: new Date(),
     });
-
-    const savedConfig = await defaultConfig.save();
-    this.logger.log('Created default system configuration');
-
-    return SystemConfigMapper.toInterface(savedConfig);
   }
 
   private validateConfig(

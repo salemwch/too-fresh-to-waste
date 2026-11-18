@@ -587,7 +587,9 @@ export class DonationsService {
   }
 
   /**
-   * Get current donation pool statistics (public endpoint)
+   * The active pool's statistics, creating a pool when none is active. Only
+   * for answers to a write (the admin PATCH and reset): a GET reads with
+   * {@link findCurrentStats}, which never writes (owner, 2026-11-14).
    */
   async getCurrentStats(): Promise<DonationStatsResponseDto> {
     try {
@@ -603,16 +605,36 @@ export class DonationsService {
   }
 
   /**
-   * The same statistics, read only: null when no pool is active, where
-   * {@link getCurrentStats} would create one. For pages that only show the
-   * fund (merchant "My wins").
+   * The statistics of the pool the fund shows, read only - what every GET
+   * answers (owner, 2026-11-14: a GET never creates a record).
+   *
+   * The shown pool is the ACTIVE one; between seasons, when the last goal
+   * was funded and the next season waits for an admin (SEASON_COMPLETE), it
+   * is that completed season. Null when neither exists: no pool yet, or only
+   * funded or archived ones. Reading
+   * with {@link getCurrentStats} here once created a season-1 pool on every
+   * read made while a season waited for approval.
    */
   async findCurrentStats(): Promise<DonationStatsResponseDto | null> {
     const [pool, snapshots] = await Promise.all([
-      this.donationPoolModel.findOne({ status: DonationPoolStatus.ACTIVE, isArchived: false }),
+      this.findShownPool(),
       this.snapshotModel.find().lean(),
     ]);
     return pool ? this.toStats(pool, snapshots) : null;
+  }
+
+  private async findShownPool(): Promise<DonationPoolDocument | null> {
+    const active = await this.donationPoolModel.findOne({
+      status: DonationPoolStatus.ACTIVE,
+      isArchived: false,
+    });
+    if (active) {
+      return active;
+    }
+    const waiting = await this.donationPoolModel
+      .findOne({ status: DonationPoolStatus.SEASON_COMPLETE, isArchived: false })
+      .sort({ season: -1, goalIndex: -1 });
+    return waiting;
   }
 
   private toStats(

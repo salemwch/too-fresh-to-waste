@@ -253,7 +253,7 @@ export default function AdminDonationPoolPage() {
         </div>
       </div>
 
-      {/* KPI Cards: with no pool (its request failed) every figure is missing, never 0. */}
+      {/* KPI Cards: with no pool (none exists, or its request failed) every figure is missing, never 0. */}
       <div className='grid gap-md sm:grid-cols-2 lg:grid-cols-4'>
         <AdminStatCard
           label={t('raised')}
@@ -312,194 +312,199 @@ export default function AdminDonationPoolPage() {
         </CardContent>
       </Card>
 
-      {/* Settings Card */}
-      <Card className='border-border/60'>
-        <CardHeader>
-          <CardTitle className='text-sm'>{t('settings.title')}</CardTitle>
-          <CardDescription className='text-xs'>{t('settings.description')}</CardDescription>
-        </CardHeader>
-        <CardContent className='space-y-xl'>
-          {/* Target Amount */}
-          <div className='space-y-1.5'>
-            <Label className='text-xs font-medium'>{t('settings.targetAmount')}</Label>
-            <Input
-              type='number'
-              min={1}
-              max={1_000_000}
-              value={targetAmount}
-              onChange={e => setTargetAmount(e.target.value)}
-              className='h-7 text-xs max-w-xs'
-            />
-            <p className='text-xs text-muted-foreground'>{t('settings.targetAmountHint')}</p>
-          </div>
-
-          <Separator />
-
-          {/* Cause */}
-          <div className='space-y-1.5'>
-            <Label className='text-xs font-medium'>{t('settings.cause')}</Label>
-            <Textarea
-              value={cause}
-              onChange={e => setCause(e.target.value)}
-              minLength={3}
-              maxLength={200}
-              rows={1}
-              className='text-xs resize-none py-1.5'
-            />
-            <p className='text-xs text-muted-foreground'>{t('settings.causeHint')}</p>
-          </div>
-
-          <Separator />
-
-          {/* Goal Category */}
-          <div className='space-y-1.5'>
-            <Label className='text-xs font-medium'>{t('settings.goalCategory')}</Label>
-            <Select
-              value={activeGoalCategory}
-              onValueChange={v => setActiveGoalCategory(v as DonationGoalCategory)}
-            >
-              <SelectTrigger className='h-7 text-xs max-w-xs'>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {GOAL_CATEGORIES.map(cat => (
-                  <SelectItem key={cat} value={cat} className='text-xs'>
-                    {t(`settings.categories.${cat}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className='text-xs text-muted-foreground'>{t('settings.goalCategoryHint')}</p>
-          </div>
-
-          <Separator />
-
-          {/* Target Date */}
-          <div className='space-y-1.5'>
-            <Label className='text-xs font-medium'>{t('settings.targetDate')}</Label>
-            <div className='flex items-center gap-sm'>
+      {/* Settings Card: only for the active pool, the one a save edits. Between
+          seasons the read shows the completed pool, which a save would not touch. */}
+      {pool?.status === 'active' && (
+        <Card className='border-border/60'>
+          <CardHeader>
+            <CardTitle className='text-sm'>{t('settings.title')}</CardTitle>
+            <CardDescription className='text-xs'>{t('settings.description')}</CardDescription>
+          </CardHeader>
+          <CardContent className='space-y-xl'>
+            {/* Target Amount */}
+            <div className='space-y-1.5'>
+              <Label className='text-xs font-medium'>{t('settings.targetAmount')}</Label>
               <Input
-                type='date'
-                value={targetDate}
-                onChange={e => setTargetDate(e.target.value)}
-                className='h-7 text-xs w-40'
+                type='number'
+                min={1}
+                max={1_000_000}
+                value={targetAmount}
+                onChange={e => setTargetAmount(e.target.value)}
+                className='h-7 text-xs max-w-xs'
               />
-              {targetDate && (
-                <button
-                  type='button'
-                  onClick={() => setTargetDate('')}
-                  className='inline-flex items-center gap-xs text-xs text-muted-foreground hover:text-foreground transition-colors'
-                >
-                  <CalendarX className='size-3.5' />
-                  {t('settings.clearDate')}
-                </button>
+              <p className='text-xs text-muted-foreground'>{t('settings.targetAmountHint')}</p>
+            </div>
+
+            <Separator />
+
+            {/* Cause */}
+            <div className='space-y-1.5'>
+              <Label className='text-xs font-medium'>{t('settings.cause')}</Label>
+              <Textarea
+                value={cause}
+                onChange={e => setCause(e.target.value)}
+                minLength={3}
+                maxLength={200}
+                rows={1}
+                className='text-xs resize-none py-1.5'
+              />
+              <p className='text-xs text-muted-foreground'>{t('settings.causeHint')}</p>
+            </div>
+
+            <Separator />
+
+            {/* Goal Category */}
+            <div className='space-y-1.5'>
+              <Label className='text-xs font-medium'>{t('settings.goalCategory')}</Label>
+              <Select
+                value={activeGoalCategory}
+                onValueChange={v => setActiveGoalCategory(v as DonationGoalCategory)}
+              >
+                <SelectTrigger className='h-7 text-xs max-w-xs'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GOAL_CATEGORIES.map(cat => (
+                    <SelectItem key={cat} value={cat} className='text-xs'>
+                      {t(`settings.categories.${cat}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className='text-xs text-muted-foreground'>{t('settings.goalCategoryHint')}</p>
+            </div>
+
+            <Separator />
+
+            {/* Target Date */}
+            <div className='space-y-1.5'>
+              <Label className='text-xs font-medium'>{t('settings.targetDate')}</Label>
+              <div className='flex items-center gap-sm'>
+                <Input
+                  type='date'
+                  value={targetDate}
+                  onChange={e => setTargetDate(e.target.value)}
+                  className='h-7 text-xs w-40'
+                />
+                {targetDate && (
+                  <button
+                    type='button'
+                    onClick={() => setTargetDate('')}
+                    className='inline-flex items-center gap-xs text-xs text-muted-foreground hover:text-foreground transition-colors'
+                  >
+                    <CalendarX className='size-3.5' />
+                    {t('settings.clearDate')}
+                  </button>
+                )}
+              </div>
+              <p className='text-xs text-muted-foreground'>{t('settings.targetDateHint')}</p>
+            </div>
+
+            <Separator />
+
+            {/* Category Pricing */}
+            <div className='space-y-md'>
+              <div>
+                <Label className='text-xs font-medium'>{t('settings.categoryPricing')}</Label>
+                <p className='text-xs text-muted-foreground mt-xxs'>
+                  {t('settings.categoryPricingHint')}
+                </p>
+              </div>
+              <div className='rounded-lg border border-border/60 overflow-hidden'>
+                <table className='w-full text-xs'>
+                  <thead>
+                    <tr className='bg-muted/50'>
+                      <th className='text-start px-md py-sm font-medium text-muted-foreground'>
+                        {t('settings.goalCategory')}
+                      </th>
+                      <th className='text-start px-md py-sm font-medium text-muted-foreground'>
+                        {t('settings.itemPrice')}
+                      </th>
+                      <th className='text-start px-md py-sm font-medium text-muted-foreground'>
+                        {t('settings.targetCount')}
+                      </th>
+                      <th className='text-end px-md py-sm font-medium text-muted-foreground'>
+                        {t('settings.computedTarget')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {GOAL_CATEGORIES.map(cat => {
+                      const p = categoryPricing[cat];
+                      const total = (Number(p.itemPrice) || 0) * (Number(p.targetCount) || 0);
+                      return (
+                        <tr key={cat} className='border-t border-border/40'>
+                          <td className='px-md py-sm font-medium'>
+                            {t(`settings.categories.${cat}`)}
+                            {cat === activeGoalCategory && (
+                              <span className='ms-1.5 inline-flex items-center rounded-full bg-primary-500/10 px-1.5 py-xxs text-[10px] font-semibold text-primary-500'>
+                                ACTIVE
+                              </span>
+                            )}
+                          </td>
+                          <td className='px-md py-sm'>
+                            <Input
+                              type='number'
+                              min={0.1}
+                              step={0.1}
+                              value={p.itemPrice}
+                              onChange={e => updateCategoryField(cat, 'itemPrice', e.target.value)}
+                              className='h-6 text-xs w-24'
+                            />
+                          </td>
+                          <td className='px-md py-sm'>
+                            <Input
+                              type='number'
+                              min={1}
+                              step={1}
+                              value={p.targetCount}
+                              onChange={e =>
+                                updateCategoryField(cat, 'targetCount', e.target.value)
+                              }
+                              className='h-6 text-xs w-24'
+                            />
+                          </td>
+                          <td className='px-md py-sm text-end tabular-nums font-medium'>
+                            {fmt.count(total)} TND
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Save row */}
+            <div className='flex items-center justify-between'>
+              {saveSuccess && (
+                <p className='text-xs font-medium text-emerald-600'>{t('settings.saveSuccess')}</p>
               )}
+              {!saveSuccess && <span />}
+              <Button
+                size='sm'
+                onClick={handleSave}
+                disabled={!isDirty || updatePool.isPending}
+                className='px-md text-xs'
+              >
+                {updatePool.isPending ? (
+                  <>
+                    <LoaderCircle className='me-1.5 size-3.5 animate-spin' />
+                    {t('settings.saving')}
+                  </>
+                ) : (
+                  <>
+                    <Save className='me-1.5 size-3.5' />
+                    {t('settings.save')}
+                  </>
+                )}
+              </Button>
             </div>
-            <p className='text-xs text-muted-foreground'>{t('settings.targetDateHint')}</p>
-          </div>
-
-          <Separator />
-
-          {/* Category Pricing */}
-          <div className='space-y-md'>
-            <div>
-              <Label className='text-xs font-medium'>{t('settings.categoryPricing')}</Label>
-              <p className='text-xs text-muted-foreground mt-xxs'>
-                {t('settings.categoryPricingHint')}
-              </p>
-            </div>
-            <div className='rounded-lg border border-border/60 overflow-hidden'>
-              <table className='w-full text-xs'>
-                <thead>
-                  <tr className='bg-muted/50'>
-                    <th className='text-start px-md py-sm font-medium text-muted-foreground'>
-                      {t('settings.goalCategory')}
-                    </th>
-                    <th className='text-start px-md py-sm font-medium text-muted-foreground'>
-                      {t('settings.itemPrice')}
-                    </th>
-                    <th className='text-start px-md py-sm font-medium text-muted-foreground'>
-                      {t('settings.targetCount')}
-                    </th>
-                    <th className='text-end px-md py-sm font-medium text-muted-foreground'>
-                      {t('settings.computedTarget')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {GOAL_CATEGORIES.map(cat => {
-                    const p = categoryPricing[cat];
-                    const total = (Number(p.itemPrice) || 0) * (Number(p.targetCount) || 0);
-                    return (
-                      <tr key={cat} className='border-t border-border/40'>
-                        <td className='px-md py-sm font-medium'>
-                          {t(`settings.categories.${cat}`)}
-                          {cat === activeGoalCategory && (
-                            <span className='ms-1.5 inline-flex items-center rounded-full bg-primary-500/10 px-1.5 py-xxs text-[10px] font-semibold text-primary-500'>
-                              ACTIVE
-                            </span>
-                          )}
-                        </td>
-                        <td className='px-md py-sm'>
-                          <Input
-                            type='number'
-                            min={0.1}
-                            step={0.1}
-                            value={p.itemPrice}
-                            onChange={e => updateCategoryField(cat, 'itemPrice', e.target.value)}
-                            className='h-6 text-xs w-24'
-                          />
-                        </td>
-                        <td className='px-md py-sm'>
-                          <Input
-                            type='number'
-                            min={1}
-                            step={1}
-                            value={p.targetCount}
-                            onChange={e => updateCategoryField(cat, 'targetCount', e.target.value)}
-                            className='h-6 text-xs w-24'
-                          />
-                        </td>
-                        <td className='px-md py-sm text-end tabular-nums font-medium'>
-                          {fmt.count(total)} TND
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Save row */}
-          <div className='flex items-center justify-between'>
-            {saveSuccess && (
-              <p className='text-xs font-medium text-emerald-600'>{t('settings.saveSuccess')}</p>
-            )}
-            {!saveSuccess && <span />}
-            <Button
-              size='sm'
-              onClick={handleSave}
-              disabled={!isDirty || updatePool.isPending}
-              className='px-md text-xs'
-            >
-              {updatePool.isPending ? (
-                <>
-                  <LoaderCircle className='me-1.5 size-3.5 animate-spin' />
-                  {t('settings.saving')}
-                </>
-              ) : (
-                <>
-                  <Save className='me-1.5 size-3.5' />
-                  {t('settings.save')}
-                </>
-              )}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Danger Zone */}
       <Card className='border-destructive/40'>
@@ -523,8 +528,9 @@ export default function AdminDonationPoolPage() {
         </CardContent>
       </Card>
 
-      {/* Start New Season */}
-      {pool?.status === 'season_complete' && (
+      {/* Start New Season: after the last goal, or when no pool is shown
+          (the API answers data: null and never creates one on a read). */}
+      {(pool === null || pool?.status === 'season_complete') && (
         <Card className='border-amber-300/60 bg-amber-50/30'>
           <CardHeader>
             <CardTitle className='flex items-center gap-sm text-sm text-amber-700'>
@@ -532,7 +538,10 @@ export default function AdminDonationPoolPage() {
               {t('startNewSeason')}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className='space-y-sm'>
+            {pool === null && (
+              <p className='text-sm text-muted-foreground'>{t('noPoolDescription')}</p>
+            )}
             <Button size='sm' className='px-md text-xs' onClick={() => setSeasonDialog(true)}>
               <Sparkles className='me-1.5 size-3.5' />
               {t('startNewSeason')}

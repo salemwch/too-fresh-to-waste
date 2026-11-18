@@ -249,7 +249,7 @@ export default async function BlogPostPage({ params }: PostPageProps) {
                 fill
                 className='object-cover'
                 sizes='(max-width: 768px) 100vw, 1000px'
-                priority
+                preload
               />
               <div className='absolute inset-0 bg-gradient-to-t from-brand-deep/20 to-transparent' />
             </div>

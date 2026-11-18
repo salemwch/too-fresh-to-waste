@@ -1,9 +1,10 @@
 import { Controller, Get, UseGuards, Logger, HttpStatus, HttpCode } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Types } from 'mongoose';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { nullableRef } from '../common/dto/nullable-object';
 import { Public } from '../common/decorators/public.decorator';
 
 import { DonationsService } from './donations.service';
@@ -32,22 +33,26 @@ export class DonationsController {
   @ApiOperation({
     summary: 'Get current donation pool statistics',
     description:
-      'Retrieve real-time statistics about the active donation pool including total donations, meal count, and progress towards target. This endpoint is public and does not require authentication.',
+      'The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null when neither exists (no pool yet, or only funded or archived ones). Read only: it never creates a pool. Public, no authentication.',
   })
+  @ApiExtraModels(DonationStatsResponseDto)
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Donation statistics retrieved successfully',
-    type: DonationStatsResponseDto,
+    description: 'The shown pool, or null when there is none',
+    schema: nullableRef(DonationStatsResponseDto),
   })
   @ApiResponse({
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     description: 'Failed to retrieve donation statistics',
   })
-  async getCurrentDonationStats(): Promise<{ message: string; data: DonationStatsResponseDto }> {
+  async getCurrentDonationStats(): Promise<{
+    message: string;
+    data: DonationStatsResponseDto | null;
+  }> {
     this.logger.log('Fetching current donation pool statistics');
 
     try {
-      const stats = await this.donationsService.getCurrentStats();
+      const stats = await this.donationsService.findCurrentStats();
       return {
         message: 'Donation statistics retrieved successfully',
         data: stats,

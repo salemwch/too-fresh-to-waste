@@ -1966,6 +1966,7 @@
       "season": "Season {number}",
       "viewHistory": "View History",
       "startNewSeason": "Start New Season",
+      "noPoolDescription": "No donation season has started yet. Start the first one to open the fund.",
       "startSeasonConfirmTitle": "Start New Season?",
       "startSeasonConfirmDescription": "This will archive all current pools, reset category snapshots, and begin a new season. All donation records are preserved.",
       "startSeasonConfirm": "Yes, Start Season",

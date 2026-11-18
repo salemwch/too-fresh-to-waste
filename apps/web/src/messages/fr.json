@@ -1966,6 +1966,7 @@
       "season": "Saison {number}",
       "viewHistory": "Voir l'historique",
       "startNewSeason": "Nouvelle saison",
+      "noPoolDescription": "Aucune saison de dons n’a encore commencé. Lancez la première pour ouvrir le fonds.",
       "startSeasonConfirmTitle": "Démarrer une nouvelle saison ?",
       "startSeasonConfirmDescription": "Cela archivera toutes les cagnottes actuelles, réinitialisera les catégories et commencera une nouvelle saison. Tous les dons sont conservés.",
       "startSeasonConfirm": "Oui, démarrer",
