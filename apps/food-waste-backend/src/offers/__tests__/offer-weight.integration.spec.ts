@@ -90,8 +90,12 @@ describe('an offer weight per bag (real MongoDB, HTTP)', () => {
       connection,
       establishmentsService,
       cacheService: {
-        delByPrefix: jest.fn().mockResolvedValue(undefined),
-        getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+        invalidateNamespace: jest.fn().mockResolvedValue(undefined),
+        getOrSetInNamespace: async (
+          _namespace: string,
+          _key: string,
+          load: () => Promise<unknown>,
+        ) => {
           const value = await load();
           return value;
         },

@@ -4,12 +4,22 @@ import { RedisService } from '../../redis/redis.service';
 import { deleteByPattern } from '../utils/redis-scan.util';
 
 /**
+ * Where a namespace's generation is kept (`getOrSetInNamespace`): outside the
+ * namespace, so purging the namespace's pages by prefix never resets it.
+ */
+export function cacheGenerationKey(namespace: string): string {
+  return `cache-generation:${namespace}`;
+}
+
+/**
  * Generic Redis caching service.
  *
  * Design:
  * - Fail-silent: any Redis error falls through to the factory (never crashes the request)
  * - SCAN-based prefix deletion: non-blocking, safe in production
  * - getOrSet: standard cache-aside pattern
+ * - getOrSetInNamespace / invalidateNamespace: cache-aside whose invalidation
+ *   also retires a value a slow read stores after it (a generation per namespace)
  */
 @Injectable()
 export class CacheService {
@@ -101,5 +111,91 @@ export class CacheService {
     const value = await factory();
     await this.set(key, value, ttlSeconds);
     return value;
+  }
+
+  /**
+   * Cache-aside in a namespace that `invalidateNamespace` invalidates as a
+   * whole, race-free. The value is stored under
+   * `<namespace><generation>:<key>`, the generation being the namespace's as
+   * read BEFORE the factory runs.
+   *
+   * Why not `getOrSet` plus `delByPrefix`: a read that misses, builds its value
+   * from the database before a write commits, and stores it after the write's
+   * purge (which found nothing to delete) served the old value until the TTL.
+   * Here the write moves the namespace to a new generation, so that late value
+   * lands under a generation no read uses any more and expires with its TTL.
+   *
+   * When the generation cannot be read (Redis unreachable), the factory's value
+   * is returned uncached: without the generation there is no key a later
+   * invalidation would retire.
+   */
+  async getOrSetInNamespace<T>(
+    namespace: string,
+    key: string,
+    factory: () => Promise<T>,
+    ttlSeconds: number,
+  ): Promise<T> {
+    const generation = await this.readGeneration(namespace);
+    if (generation === null) {
+      const uncached = await factory();
+      return uncached;
+    }
+    const value = await this.getOrSet(`${namespace}${generation}:${key}`, factory, ttlSeconds);
+    return value;
+  }
+
+  /**
+   * Invalidates every value `getOrSetInNamespace` stored in `namespace`,
+   * including one a read still building will store after this returns: the
+   * namespace moves to a new generation (atomic INCR). The pages already
+   * stored are purged too, to free their memory now rather than at their TTL;
+   * correctness does not depend on the purge.
+   *
+   * Never rejects for a Redis failure: each step logs its own and the stale
+   * values then live until their TTL. Rejects for an empty namespace, whose
+   * purge would delete every key in Redis.
+   */
+  async invalidateNamespace(namespace: string): Promise<void> {
+    if (namespace === '') {
+      throw new Error('A cache namespace cannot be empty: its purge would delete every key');
+    }
+    await Promise.all([this.bumpGeneration(namespace), this.delByPrefix(namespace)]);
+  }
+
+  /**
+   * The namespace's current generation, or null when Redis cannot be read.
+   *
+   * A namespace with no generation yet (first use, or a Redis that restarted
+   * empty) is seeded with the current time in milliseconds, so a new
+   * generation starts above every value the counter held before and a value
+   * stored under an old generation can never be read again. Of concurrent
+   * seeds the first wins (`NX`), and each reader uses the stored one.
+   */
+  private async readGeneration(namespace: string): Promise<string | null> {
+    const key = cacheGenerationKey(namespace);
+    try {
+      const client = await this.redisService.getClient();
+      const current = await client.get(key);
+      if (current !== null) {
+        return current;
+      }
+      await client.set(key, String(Date.now()), { NX: true });
+      const seeded = await client.get(key);
+      return seeded;
+    } catch (err) {
+      this.logger.warn(`Cache GENERATION read failed for "${key}": ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  /** Moves the namespace to a new generation, seeding it first as a read would. */
+  private async bumpGeneration(namespace: string): Promise<void> {
+    const key = cacheGenerationKey(namespace);
+    try {
+      const client = await this.redisService.getClient();
+      await client.multi().set(key, String(Date.now()), { NX: true }).incr(key).exec();
+    } catch (err) {
+      this.logger.warn(`Cache GENERATION bump failed for "${key}": ${(err as Error).message}`);
+    }
   }
 }

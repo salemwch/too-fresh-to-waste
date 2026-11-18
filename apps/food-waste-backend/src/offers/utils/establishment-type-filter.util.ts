@@ -35,8 +35,8 @@ const VALID_TYPES = new Set<string>(Object.values(EstablishmentType));
  *
  * `undefined` rather than `[]` is deliberate: it lets every caller treat
  * "no filter" as one condition instead of two, and it is what keeps the
- * unfiltered cache key byte-identical to the one this endpoint used before the
- * filter existed.
+ * unfiltered page key the same as the one this endpoint used before the filter
+ * existed.
  */
 export function normalizeEstablishmentTypes(
   types?: readonly string[] | string | null,
@@ -67,10 +67,11 @@ export function normalizeEstablishmentTypes(
  * **Format:** `''` when unfiltered, otherwise `:types=<a>,<b>,<c>` with the
  * values already deduped and sorted by `normalizeEstablishmentTypes`.
  *
- * The empty string for the unfiltered case is the point: it leaves
- * `offers:urgent:1:1:10` exactly as it was, so the existing warm cache stays
- * valid and `invalidateDiscoveryCaches('offers:urgent:')` keeps matching by
- * prefix.
+ * The empty string for the unfiltered case is the point: the unfiltered page
+ * key stays `<hours>:<page>:<limit>`, as it was before the filter existed. The
+ * key is cached in the urgent list's namespace
+ * (`CacheService.getOrSetInNamespace`), so invalidating the list retires every
+ * filter's page with the unfiltered one.
  */
 export function establishmentTypeCacheSegment(types?: readonly EstablishmentType[]): string {
   if (types === undefined || types.length === 0) {

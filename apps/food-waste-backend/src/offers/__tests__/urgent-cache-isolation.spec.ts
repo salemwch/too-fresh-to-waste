@@ -26,9 +26,12 @@ interface CachedPage {
 }
 
 /**
- * Cache-aside with a real prefix delete, so invalidation is exercised rather
- * than assumed. `delByPrefix` is `deleteByPattern(client, prefix + '*')` in
- * production, which is what the glob here models.
+ * Cache-aside in a namespace, with an invalidation that retires every entry
+ * of the namespace, so invalidation is exercised rather than assumed. In
+ * production `CacheService.invalidateNamespace` moves the namespace to a new
+ * generation (and purges the old entries); to a reader that is the same as
+ * the entries being gone, which is what this store models. Entries are kept
+ * under `<namespace><key>`.
  */
 const makeCache = () => {
   const store = new Map<string, string>();
@@ -37,26 +40,25 @@ const makeCache = () => {
   return {
     keys,
     store,
-    getOrSet: jest.fn(async (key: string, factory: () => Promise<unknown>): Promise<unknown> => {
-      keys.push(key);
-      const hit = store.get(key);
-      if (hit !== undefined) {
-        return JSON.parse(hit) as unknown;
-      }
-      const value = await factory();
-      store.set(key, JSON.stringify(value));
-      return value;
-    }),
-    delByPrefix: jest.fn(async (prefix: string): Promise<number> => {
+    getOrSetInNamespace: jest.fn(
+      async (namespace: string, key: string, factory: () => Promise<unknown>): Promise<unknown> => {
+        keys.push(key);
+        const hit = store.get(`${namespace}${key}`);
+        if (hit !== undefined) {
+          return JSON.parse(hit) as unknown;
+        }
+        const value = await factory();
+        store.set(`${namespace}${key}`, JSON.stringify(value));
+        return value;
+      },
+    ),
+    invalidateNamespace: jest.fn(async (namespace: string): Promise<void> => {
       await Promise.resolve();
-      let n = 0;
       for (const k of [...store.keys()]) {
-        if (k.startsWith(prefix)) {
+        if (k.startsWith(namespace)) {
           store.delete(k);
-          n++;
         }
       }
-      return n;
     }),
   };
 };
@@ -227,19 +229,21 @@ describe('equivalent filters share one entry', () => {
 describe('invalidation clears filtered and unfiltered variants alike', () => {
   /**
    * `invalidateDiscoveryCaches` is private and fire-and-forget; this is the
-   * exact prefix it passes for this feed.
+   * exact namespace it passes for this feed.
    *
-   * Awaited here even though production does not await: the purge is async, so
-   * asserting the store immediately after firing it would race the delete and
-   * pass or fail on timing rather than on behaviour.
+   * Awaited here even though production does not await: the invalidation is
+   * async, so asserting the store immediately after firing it would race it
+   * and pass or fail on timing rather than on behaviour.
    */
   const invalidate = async (service: OffersService): Promise<void> => {
     await (
-      service as unknown as { cacheService: { delByPrefix: (p: string) => Promise<number> } }
-    ).cacheService.delByPrefix('offers:urgent:');
+      service as unknown as {
+        cacheService: { invalidateNamespace: (namespace: string) => Promise<void> };
+      }
+    ).cacheService.invalidateNamespace('offers:urgent:');
   };
 
-  it('purges every filtered entry along with the unfiltered one', async () => {
+  it('retires every filtered entry along with the unfiltered one', async () => {
     const { service, cache } = buildService();
 
     await urgent(service, undefined);
@@ -249,8 +253,8 @@ describe('invalidation clears filtered and unfiltered variants alike', () => {
 
     await invalidate(service);
 
-    // A prefix purge that missed the `:types=` suffix would leave stale filtered
-    // pages serving deleted offers until TTL.
+    // A filtered page cached outside the urgent namespace would survive the
+    // invalidation and serve deleted offers until TTL.
     expect(cache.store.size).toBe(0);
   });
 
@@ -271,7 +275,7 @@ describe('invalidation clears filtered and unfiltered variants alike', () => {
   });
 
   it('leaves other feeds alone', async () => {
-    // The purge is by prefix, so it must not take `offers:featured:` with it.
+    // The invalidation is by namespace, so it must not take `offers:featured:` with it.
     const { service, cache } = buildService();
 
     await urgent(service, ['bakery']);

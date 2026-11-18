@@ -14,7 +14,7 @@
 import { OffersService } from '../offers.service';
 
 interface CacheStub {
-  delByPrefix: jest.Mock;
+  invalidateNamespace: jest.Mock;
 }
 
 interface LoggerStub {
@@ -35,9 +35,9 @@ const buildService = (): {
   service: OffersService;
   cache: CacheStub;
   logger: LoggerStub;
-  invalidate: (...prefixes: string[]) => void;
+  invalidate: (...lists: string[]) => void;
 } => {
-  const cache: CacheStub = { delByPrefix: jest.fn().mockResolvedValue(0) };
+  const cache: CacheStub = { invalidateNamespace: jest.fn().mockResolvedValue(undefined) };
   const logger: LoggerStub = { warn: jest.fn(), log: jest.fn(), error: jest.fn() };
 
   const service = Object.create(OffersService.prototype) as OffersService;
@@ -70,27 +70,31 @@ describe('OffersService — discovery cache invalidation', () => {
   });
 
   describe('happy path', () => {
-    it('purges every prefix it is given', async () => {
+    it('invalidates the namespace of every list it is given', async () => {
+      // A namespace, not a prefix purge: the purge alone let a read that was
+      // building its page store it after the purge (see
+      // discovery-cache-race.integration.spec.ts).
       const { cache, invalidate } = buildService();
 
       invalidate('offers:featured:', 'offers:urgent:');
       await flush();
 
-      expect(cache.delByPrefix).toHaveBeenCalledWith('offers:featured:');
-      expect(cache.delByPrefix).toHaveBeenCalledWith('offers:urgent:');
-      expect(cache.delByPrefix).toHaveBeenCalledTimes(2);
+      expect(cache.invalidateNamespace.mock.calls).toEqual([
+        ['offers:featured:'],
+        ['offers:urgent:'],
+      ]);
     });
 
-    it('purges a single prefix', async () => {
+    it('invalidates a single list', async () => {
       const { cache, invalidate } = buildService();
 
       invalidate('offers:featured:');
       await flush();
 
-      expect(cache.delByPrefix).toHaveBeenCalledTimes(1);
+      expect(cache.invalidateNamespace).toHaveBeenCalledTimes(1);
     });
 
-    it('logs nothing when every purge succeeds', async () => {
+    it('logs nothing when every invalidation succeeds', async () => {
       const { logger, invalidate } = buildService();
 
       invalidate('offers:featured:');
@@ -99,25 +103,24 @@ describe('OffersService — discovery cache invalidation', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it('issues the purges concurrently rather than one after another', async () => {
-      // Sequential awaits would add a round-trip per prefix to a path that is
+    it('invalidates the lists concurrently rather than one after another', async () => {
+      // Sequential awaits would add a round-trip per list to a path that is
       // supposed to be off the critical path entirely.
       const { cache, invalidate } = buildService();
       let resolveFirst!: () => void;
-      cache.delByPrefix
+      cache.invalidateNamespace
         .mockImplementationOnce(async () => {
-          const settled = await new Promise<number>(res => {
-            resolveFirst = () => res(0);
+          await new Promise<void>(res => {
+            resolveFirst = res;
           });
-          return settled;
         })
-        .mockResolvedValueOnce(0);
+        .mockResolvedValueOnce(undefined);
 
       invalidate('a:', 'b:');
       await flush();
 
       // The second call must have been made without waiting for the first.
-      expect(cache.delByPrefix).toHaveBeenCalledTimes(2);
+      expect(cache.invalidateNamespace).toHaveBeenCalledTimes(2);
       resolveFirst();
       await flush();
     });
@@ -126,7 +129,7 @@ describe('OffersService — discovery cache invalidation', () => {
   describe('failure path', () => {
     it('does not throw synchronously when Redis is down', () => {
       const { cache, invalidate } = buildService();
-      cache.delByPrefix.mockRejectedValue(new Error('redis down'));
+      cache.invalidateNamespace.mockRejectedValue(new Error('redis down'));
 
       expect(() => invalidate('offers:featured:')).not.toThrow();
     });
@@ -135,7 +138,7 @@ describe('OffersService — discovery cache invalidation', () => {
       // The core regression. `void promise` on a rejecting promise lands in the
       // global handler, which swallows it — the failure becomes invisible.
       const { cache, invalidate } = buildService();
-      cache.delByPrefix.mockRejectedValue(new Error('redis down'));
+      cache.invalidateNamespace.mockRejectedValue(new Error('redis down'));
 
       invalidate('offers:featured:', 'offers:urgent:');
       await flush();
@@ -143,9 +146,9 @@ describe('OffersService — discovery cache invalidation', () => {
       expect(unhandled).not.toHaveBeenCalled();
     });
 
-    it('logs a warning naming the prefixes that failed', async () => {
+    it('logs a warning naming the lists that failed', async () => {
       const { cache, logger, invalidate } = buildService();
-      cache.delByPrefix.mockRejectedValue(new Error('redis down'));
+      cache.invalidateNamespace.mockRejectedValue(new Error('redis down'));
 
       invalidate('offers:featured:', 'offers:urgent:');
       await flush();
@@ -157,11 +160,11 @@ describe('OffersService — discovery cache invalidation', () => {
       expect(message).toContain('redis down');
     });
 
-    it('logs once when several prefixes fail, not once per prefix', async () => {
-      // Promise.all rejects on the first failure; a per-prefix catch would spam
+    it('logs once when several lists fail, not once per list', async () => {
+      // Promise.all rejects on the first failure; a per-list catch would spam
       // the log during an outage, which is when it is least readable.
       const { cache, logger, invalidate } = buildService();
-      cache.delByPrefix.mockRejectedValue(new Error('redis down'));
+      cache.invalidateNamespace.mockRejectedValue(new Error('redis down'));
 
       invalidate('a:', 'b:', 'c:');
       await flush();
@@ -169,10 +172,10 @@ describe('OffersService — discovery cache invalidation', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
-    it('still logs when only one of several prefixes fails', async () => {
+    it('still logs when only one of several lists fails', async () => {
       const { cache, logger, invalidate } = buildService();
-      cache.delByPrefix
-        .mockResolvedValueOnce(3)
+      cache.invalidateNamespace
+        .mockResolvedValueOnce(undefined)
         .mockRejectedValueOnce(new Error('partial failure'));
 
       invalidate('ok:', 'bad:');
@@ -186,7 +189,7 @@ describe('OffersService — discovery cache invalidation', () => {
       // Redis clients have been known to reject with undefined on shutdown —
       // see the unhandledRejection note in main.ts.
       const { cache, logger, invalidate } = buildService();
-      cache.delByPrefix.mockRejectedValue(undefined);
+      cache.invalidateNamespace.mockRejectedValue(undefined);
 
       invalidate('offers:featured:');
       await flush();
@@ -195,16 +198,15 @@ describe('OffersService — discovery cache invalidation', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
-    it('does not block the caller while the purge is in flight', async () => {
+    it('does not block the caller while the invalidation is in flight', async () => {
       // The whole point of not awaiting: a slow Redis must not extend the
       // request that already committed its write.
       const { cache, invalidate } = buildService();
-      let releasePurge!: () => void;
-      cache.delByPrefix.mockImplementation(async () => {
-        const settled = await new Promise<number>(res => {
-          releasePurge = () => res(0);
+      let releaseInvalidation!: () => void;
+      cache.invalidateNamespace.mockImplementation(async () => {
+        await new Promise<void>(res => {
+          releaseInvalidation = res;
         });
-        return settled;
       });
 
       const before = Date.now();
@@ -214,19 +216,19 @@ describe('OffersService — discovery cache invalidation', () => {
       expect(elapsed).toBeLessThan(100);
 
       // Settle the pending promise so it does not outlive the test.
-      releasePurge();
+      releaseInvalidation();
       await flush();
     });
   });
 
   describe('edge cases', () => {
-    it('does nothing when called with no prefixes', async () => {
+    it('does nothing when called with no lists', async () => {
       const { cache, logger, invalidate } = buildService();
 
       invalidate();
       await flush();
 
-      expect(cache.delByPrefix).not.toHaveBeenCalled();
+      expect(cache.invalidateNamespace).not.toHaveBeenCalled();
       expect(logger.warn).not.toHaveBeenCalled();
     });
 

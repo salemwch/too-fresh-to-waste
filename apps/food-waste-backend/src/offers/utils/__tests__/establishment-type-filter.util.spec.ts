@@ -28,8 +28,14 @@ import {
   resolveEstablishmentTypeFilter,
 } from '../establishment-type-filter.util';
 
+/**
+ * The urgent list's page key for `(hours 1, page 1, limit 10)`. The list's
+ * namespace and generation are put in front of it by
+ * `CacheService.getOrSetInNamespace`, so invalidating the list retires every
+ * filter's page (`urgent-establishment-filter.spec.ts`).
+ */
 const keyFor = (types?: readonly string[] | string | null): string =>
-  `offers:urgent:1:1:10${resolveEstablishmentTypeFilter(types).cacheSegment}`;
+  `1:1:10${resolveEstablishmentTypeFilter(types).cacheSegment}`;
 
 // ============================================================================
 // Normalisation
@@ -116,20 +122,15 @@ describe('normalizeEstablishmentTypes', () => {
 
 describe('cache key', () => {
   it('leaves the unfiltered key byte-identical to the pre-filter format', () => {
-    // The existing warm cache stays valid and
-    // `invalidateDiscoveryCaches('offers:urgent:')` keeps matching by prefix.
-    expect(keyFor(undefined)).toBe('offers:urgent:1:1:10');
-    expect(keyFor([])).toBe('offers:urgent:1:1:10');
+    // One unfiltered page key whatever the client sends for "no filter".
+    expect(keyFor(undefined)).toBe('1:1:10');
+    expect(keyFor([])).toBe('1:1:10');
     expect(establishmentTypeCacheSegment(undefined)).toBe('');
     expect(establishmentTypeCacheSegment([])).toBe('');
   });
 
   it('uses the documented `:types=a,b` format', () => {
-    expect(keyFor(['bakery', 'cafe'])).toBe('offers:urgent:1:1:10:types=bakery,cafe');
-  });
-
-  it('keeps the `offers:urgent:` prefix so prefix invalidation still purges it', () => {
-    expect(keyFor(['bakery']).startsWith('offers:urgent:')).toBe(true);
+    expect(keyFor(['bakery', 'cafe'])).toBe('1:1:10:types=bakery,cafe');
   });
 
   // ── Property 1: different filters must not share an entry ─────────────────

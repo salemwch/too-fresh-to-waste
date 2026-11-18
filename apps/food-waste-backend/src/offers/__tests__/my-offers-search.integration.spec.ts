@@ -121,7 +121,11 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
       connection,
       establishmentsService,
       cacheService: {
-        getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+        getOrSetInNamespace: async (
+          _namespace: string,
+          _key: string,
+          load: () => Promise<unknown>,
+        ) => {
           const value = await load();
           return value;
         },

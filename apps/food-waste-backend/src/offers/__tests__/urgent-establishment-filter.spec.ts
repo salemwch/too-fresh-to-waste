@@ -31,25 +31,31 @@ interface CachedPage {
   coordinates: Record<string, [number, number]>;
 }
 
-/** Cache-aside with the JSON round-trip a real Redis hit would impose. */
+/**
+ * Cache-aside in a namespace (`CacheService.getOrSetInNamespace`) with the
+ * JSON round-trip a real Redis hit would impose. `keys` are the page keys the
+ * service asks for, `namespaces` the list each read was in.
+ */
 const makeCache = () => {
   const store = new Map<string, string>();
   const keys: string[] = [];
+  const namespaces: string[] = [];
 
-  const getOrSet = jest.fn(
-    async (key: string, factory: () => Promise<unknown>): Promise<unknown> => {
+  const getOrSetInNamespace = jest.fn(
+    async (namespace: string, key: string, factory: () => Promise<unknown>): Promise<unknown> => {
       keys.push(key);
-      const hit = store.get(key);
+      namespaces.push(namespace);
+      const hit = store.get(`${namespace}${key}`);
       if (hit !== undefined) {
         return JSON.parse(hit) as unknown;
       }
       const value = await factory();
-      store.set(key, JSON.stringify(value));
+      store.set(`${namespace}${key}`, JSON.stringify(value));
       return value;
     },
   );
 
-  return { keys, getOrSet, store };
+  return { keys, namespaces, getOrSetInNamespace, store };
 };
 
 const card = (id: string): OfferCardDto => ({ id, title: `offer-${id}` }) as OfferCardDto;
@@ -99,12 +105,12 @@ const ids = (r: { data: OfferCardDto[] }): string[] => r.data.map(d => d.id);
 
 describe('getUrgentOffers cache key', () => {
   it('is unchanged when no filter is supplied', async () => {
-    // Existing warm entries stay valid and prefix invalidation keeps working.
+    // The page key the endpoint used before it took a filter.
     const { service, cache } = buildService();
 
     await service.getUrgentOffers(1, 1, 10, 'user-1');
 
-    expect(cache.keys).toEqual(['offers:urgent:1:1:10']);
+    expect(cache.keys).toEqual(['1:1:10']);
   });
 
   it('appends the normalised filter when one is supplied', async () => {
@@ -112,15 +118,15 @@ describe('getUrgentOffers cache key', () => {
 
     await service.getUrgentOffers(1, 1, 10, 'user-1', undefined, ['cafe', 'bakery']);
 
-    expect(cache.keys).toEqual(['offers:urgent:1:1:10:types=bakery,cafe']);
+    expect(cache.keys).toEqual(['1:1:10:types=bakery,cafe']);
   });
 
-  it('keeps the offers:urgent: prefix so invalidation still purges it', async () => {
+  it('reads a filtered page in the urgent namespace, so invalidating the list retires it', async () => {
     const { service, cache } = buildService();
 
     await service.getUrgentOffers(1, 1, 10, 'u', undefined, ['bakery']);
 
-    expect(cache.keys[0]).toMatch(/^offers:urgent:/u);
+    expect(cache.namespaces).toEqual(['offers:urgent:']);
   });
 });
 
@@ -238,7 +244,7 @@ describe('equivalent establishmentTypes share one entry', () => {
     await service.getUrgentOffers(1, 1, 10, 'u');
     await service.getUrgentOffers(1, 1, 10, 'u', undefined, []);
 
-    expect(cache.keys).toEqual(['offers:urgent:1:1:10', 'offers:urgent:1:1:10']);
+    expect(cache.keys).toEqual(['1:1:10', '1:1:10']);
     expect(fetchExpiring).toHaveBeenCalledTimes(1);
   });
 });

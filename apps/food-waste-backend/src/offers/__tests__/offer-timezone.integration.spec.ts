@@ -71,7 +71,7 @@ describe('offer windows in a named timezone (real MongoDB, HTTP)', () => {
     Object.assign(service, {
       offerModel,
       establishmentsService,
-      cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+      cacheService: { invalidateNamespace: jest.fn().mockResolvedValue(undefined) },
       streakService: { recordListing: jest.fn().mockResolvedValue(undefined) },
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });

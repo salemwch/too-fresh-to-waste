@@ -155,7 +155,7 @@ describe('editing, ending and reactivating an offer leaves its orders as they we
     Object.assign(offers, {
       offerModel,
       establishmentsService,
-      cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+      cacheService: { invalidateNamespace: jest.fn().mockResolvedValue(undefined) },
       streakService: { recordListing: jest.fn().mockResolvedValue(undefined) },
       logger: noop(),
     });

@@ -427,7 +427,11 @@ const STATUS_REF_FIELDS = `merchantId establishmentId ${ORDERABLE_FIELDS}`;
  */
 export type AdminOfferAction = 'enable' | 'disable' | 'feature' | 'unfeature' | 'delete';
 
-/** Cache key prefix of each discovery list; `invalidateDiscoveryCaches` purges by it. */
+/**
+ * The cache namespace of each discovery list. Its pages are cached with
+ * `CacheService.getOrSetInNamespace` and `invalidateDiscoveryCaches`
+ * invalidates the namespace as a whole (`invalidateNamespace`).
+ */
 const FEATURED_LIST = 'offers:featured:';
 const URGENT_LIST = 'offers:urgent:';
 /** Both lists hold only visible offers, and their cards copy the offer's own fields. */
@@ -513,7 +517,14 @@ export class OffersService {
   ) {}
 
   /**
-   * Purges cached discovery lists after an offer mutation.
+   * Invalidates cached discovery lists after an offer mutation.
+   *
+   * Each list's namespace moves to a new generation
+   * (`CacheService.invalidateNamespace`), so a page a read built from the
+   * database before this write is never served after it, even when that read
+   * stores its page after this ran: it lands under the old generation, which
+   * no read uses any more. A prefix purge alone could not do that; it ran
+   * before the slow read stored anything.
    *
    * Deliberately not awaited: the offer write has already committed, and a
    * Redis hiccup must not turn a successful mutation into a 500. But the
@@ -522,14 +533,14 @@ export class OffersService {
    * suppresses it, so a Redis outage would silently serve stale offer lists
    * with nothing in the logs to explain it.
    */
-  private invalidateDiscoveryCaches(...prefixes: string[]): void {
+  private invalidateDiscoveryCaches(...lists: string[]): void {
     Promise.all(
-      prefixes.map(async prefix => {
-        await this.cacheService.delByPrefix(prefix);
+      lists.map(async list => {
+        await this.cacheService.invalidateNamespace(list);
       }),
     ).catch((err: unknown) => {
       this.logger.warn(
-        `Offer cache invalidation failed for [${prefixes.join(', ')}]: ${String(err)}`,
+        `Offer cache invalidation failed for [${lists.join(', ')}]: ${String(err)}`,
         'OffersService',
       );
     });
@@ -2812,11 +2823,12 @@ export class OffersService {
      * one entry serves all of them. See `CachedOfferPage` for what putting the
      * userId here used to cost.
      *
-     * The `offers:featured:` prefix is preserved because
-     * `invalidateDiscoveryCaches` purges by exactly that prefix.
+     * Cached in the list's namespace, which `invalidateDiscoveryCaches`
+     * invalidates after every offer write (see `getOrSetInNamespace`).
      */
-    const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `${FEATURED_LIST}${page}:${safeLimit}`,
+    const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
+      FEATURED_LIST,
+      `${page}:${safeLimit}`,
       async () => {
         const shared = await this.fetchFeaturedOffers(page, safeLimit);
         return shared;
@@ -3195,10 +3207,12 @@ export class OffersService {
      * that is the main path the mobile app takes, the hottest discovery query
      * in the product was running uncached on every request.
      *
-     * Prefix stays `offers:urgent:` for `invalidateDiscoveryCaches`.
+     * Cached in the list's namespace, which `invalidateDiscoveryCaches`
+     * invalidates after every offer write, filtered pages included.
      */
-    const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `${URGENT_LIST}${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
+    const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
+      URGENT_LIST,
+      `${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
       async () => {
         const shared = await this.fetchExpiringOffers(
           hoursUntilExpiry,
