@@ -15072,7 +15072,7 @@
     },
     "/api/v1/admin/config/export": {
       "get": {
-        "description": "Export system configuration as JSON",
+        "description": "The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download",
         "operationId": "SystemConfigController_exportConfig_api/v1",
         "parameters": [
           {
@@ -15087,7 +15087,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration exported successfully"
+            "description": "Configuration exported successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigExportResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -27403,6 +27410,199 @@
             "example": "Updated security settings for enhanced protection"
           }
         }
+      },
+      "StoredPlatformSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maintenanceMode": {
+            "type": "boolean"
+          },
+          "allowNewRegistrations": {
+            "type": "boolean"
+          },
+          "requireEstablishmentApproval": {
+            "type": "boolean"
+          },
+          "maxOffersPerEstablishment": {
+            "type": "number"
+          },
+          "defaultOfferExpirationHours": {
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "maxOrderValue": {
+            "type": "number"
+          },
+          "platformCommissionRate": {
+            "type": "number",
+            "description": "Percentage"
+          },
+          "autoRefundTimeoutHours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "maintenanceMode",
+          "allowNewRegistrations",
+          "requireEstablishmentApproval",
+          "maxOffersPerEstablishment",
+          "defaultOfferExpirationHours",
+          "minOrderValue",
+          "maxOrderValue",
+          "platformCommissionRate",
+          "autoRefundTimeoutHours"
+        ]
+      },
+      "StoredNotificationSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "smsEnabled": {
+            "type": "boolean"
+          },
+          "pushNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "adminEmailAlerts": {
+            "type": "boolean"
+          },
+          "orderConfirmationEnabled": {
+            "type": "boolean"
+          },
+          "orderReminderEnabled": {
+            "type": "boolean"
+          },
+          "promotionalEmailsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emailEnabled",
+          "smsEnabled",
+          "pushNotificationsEnabled",
+          "adminEmailAlerts",
+          "orderConfirmationEnabled",
+          "orderReminderEnabled",
+          "promotionalEmailsEnabled"
+        ]
+      },
+      "StoredSecuritySettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maxLoginAttempts": {
+            "type": "number"
+          },
+          "loginAttemptWindow": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "accountLockoutDuration": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "passwordMinLength": {
+            "type": "number"
+          },
+          "passwordRequireSpecialChar": {
+            "type": "boolean"
+          },
+          "passwordRequireNumbers": {
+            "type": "boolean"
+          },
+          "passwordRequireUppercase": {
+            "type": "boolean"
+          },
+          "sessionTimeout": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "twoFactorAuthRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maxLoginAttempts",
+          "loginAttemptWindow",
+          "accountLockoutDuration",
+          "passwordMinLength",
+          "passwordRequireSpecialChar",
+          "passwordRequireNumbers",
+          "passwordRequireUppercase",
+          "sessionTimeout",
+          "twoFactorAuthRequired"
+        ]
+      },
+      "StoredPaymentSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "stripeEnabled": {
+            "type": "boolean"
+          },
+          "paypalEnabled": {
+            "type": "boolean"
+          },
+          "minimumPayoutAmount": {
+            "type": "number"
+          },
+          "payoutFrequency": {
+            "type": "string",
+            "enum": ["daily", "weekly", "monthly"]
+          },
+          "automaticPayouts": {
+            "type": "boolean"
+          },
+          "refundProcessingDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stripeEnabled",
+          "paypalEnabled",
+          "minimumPayoutAmount",
+          "payoutFrequency",
+          "automaticPayouts",
+          "refundProcessingDays"
+        ]
+      },
+      "SystemConfigExportResponseDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platformSettings": {
+            "$ref": "#/components/schemas/StoredPlatformSettingsResponseDto"
+          },
+          "notificationSettings": {
+            "$ref": "#/components/schemas/StoredNotificationSettingsResponseDto"
+          },
+          "securitySettings": {
+            "$ref": "#/components/schemas/StoredSecuritySettingsResponseDto"
+          },
+          "paymentSettings": {
+            "$ref": "#/components/schemas/StoredPaymentSettingsResponseDto"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "exportedAt",
+          "platformSettings",
+          "notificationSettings",
+          "securitySettings",
+          "paymentSettings"
+        ]
       },
       "ConfigItem": {
         "type": "object",

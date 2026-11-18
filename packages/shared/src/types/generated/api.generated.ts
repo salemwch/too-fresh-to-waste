@@ -6045,7 +6045,7 @@ export interface paths {
     };
     /**
      * Export system configuration
-     * @description Export system configuration as JSON
+     * @description The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download
      */
     get: operations['SystemConfigController_exportConfig_api/v1'];
     put?: never;
@@ -12039,6 +12039,61 @@ export interface components {
        * @description Configuration description
        * @example Updated security settings for enhanced protection
        */
+      description?: string;
+    };
+    StoredPlatformSettingsResponseDto: {
+      maintenanceMode: boolean;
+      allowNewRegistrations: boolean;
+      requireEstablishmentApproval: boolean;
+      maxOffersPerEstablishment: number;
+      defaultOfferExpirationHours: number;
+      minOrderValue: number;
+      maxOrderValue: number;
+      /** @description Percentage */
+      platformCommissionRate: number;
+      autoRefundTimeoutHours: number;
+    };
+    StoredNotificationSettingsResponseDto: {
+      emailEnabled: boolean;
+      smsEnabled: boolean;
+      pushNotificationsEnabled: boolean;
+      adminEmailAlerts: boolean;
+      orderConfirmationEnabled: boolean;
+      orderReminderEnabled: boolean;
+      promotionalEmailsEnabled: boolean;
+    };
+    StoredSecuritySettingsResponseDto: {
+      maxLoginAttempts: number;
+      /** @description Minutes */
+      loginAttemptWindow: number;
+      /** @description Minutes */
+      accountLockoutDuration: number;
+      passwordMinLength: number;
+      passwordRequireSpecialChar: boolean;
+      passwordRequireNumbers: boolean;
+      passwordRequireUppercase: boolean;
+      /** @description Minutes */
+      sessionTimeout: number;
+      twoFactorAuthRequired: boolean;
+    };
+    StoredPaymentSettingsResponseDto: {
+      stripeEnabled: boolean;
+      paypalEnabled: boolean;
+      minimumPayoutAmount: number;
+      /** @enum {string} */
+      payoutFrequency: 'daily' | 'weekly' | 'monthly';
+      automaticPayouts: boolean;
+      refundProcessingDays: number;
+    };
+    SystemConfigExportResponseDto: {
+      /** @example 1.0.0 */
+      version: string;
+      /** Format: date-time */
+      exportedAt: string;
+      platformSettings: components['schemas']['StoredPlatformSettingsResponseDto'];
+      notificationSettings: components['schemas']['StoredNotificationSettingsResponseDto'];
+      securitySettings: components['schemas']['StoredSecuritySettingsResponseDto'];
+      paymentSettings: components['schemas']['StoredPaymentSettingsResponseDto'];
       description?: string;
     };
     ConfigItem: {
@@ -23755,7 +23810,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigExportResponseDto'];
+        };
       };
     };
   };
