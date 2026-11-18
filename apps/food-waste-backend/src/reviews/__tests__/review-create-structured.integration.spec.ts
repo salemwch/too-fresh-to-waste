@@ -823,6 +823,27 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       });
       await nothingWritten(s);
     });
+
+    // A merchant's delete only hides the offer (`isDeleted`), and the offer
+    // queries skip hidden ones by default: the shop check must still see it.
+    it("an order line whose offer is another shop's, since deleted by that shop: 400 REVIEW_OFFER_MISMATCH", async () => {
+      const elsewhere = await otherShop();
+      const foreign = new Types.ObjectId(elsewhere.offerId);
+      await db()
+        .collection('offers')
+        .updateOne({ _id: foreign }, { $set: { isDeleted: true, deletedAt: new Date() } });
+      const s = await scene('fr', {
+        items: [{ offerId: foreign, offerTitle: 'Pizza', quantity: 1 }],
+      });
+
+      const a = await post(minimal(s, { type: 'offer', offerId: elsewhere.offerId }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_OFFER_MISMATCH',
+      });
+      await nothingWritten(s);
+    });
   });
 
   /** Another active shop with an offer, owned by someone else. */
@@ -897,10 +918,26 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     });
 
     /*
-     * Owner, 2026-11-14: the archive purges an offer 30 days after it ends;
-     * the order line still proves the purchase, so the review is taken. It was
-     * a 404 OFFER_NOT_FOUND, which left the order unrateable for good.
+     * Owner, 2026-11-14: the order line proves the purchase, so the review is
+     * taken whatever became of the offer. A merchant's delete hides it at once
+     * (`isDeleted`); the archive purges it 30 days after that delete. Both
+     * were a 404 OFFER_NOT_FOUND, which left the order unrateable for good.
      */
+    it('an offer the order bought that its shop has since deleted is accepted', async () => {
+      const s = await scene();
+      await db()
+        .collection('offers')
+        .updateOne(
+          { _id: new Types.ObjectId(s.offerId) },
+          { $set: { isDeleted: true, deletedAt: new Date() } },
+        );
+
+      const a = await post(minimal(s, { type: 'offer', offerId: s.offerId }));
+
+      expect(a.status).toBe(201);
+      expect((await orderOf(s))['isRated']).toBe(true);
+    });
+
     it('an offer the order bought that the archive has since purged is accepted', async () => {
       const gone = new Types.ObjectId();
       const s = await scene('fr', {

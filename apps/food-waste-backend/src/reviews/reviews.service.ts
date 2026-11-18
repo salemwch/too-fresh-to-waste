@@ -290,13 +290,15 @@ export class ReviewsService {
         }
 
         // 6. The order line above is the proof the order bought this offer, so
-        // an offer the archive has since purged (30 days after it ended) can
-        // still be reviewed (owner, 2026-11-14). While the offer exists, it
-        // must be this shop's: an order line naming another shop's offer is
-        // corrupt data, not a purchase here.
+        // it can be reviewed whatever became of the offer (owner, 2026-11-14):
+        // a merchant's delete hides it (`isDeleted`), and the archive purges
+        // it 30 days after that delete. While the document exists, deleted or
+        // not, it must be this shop's: an order line naming another shop's
+        // offer is corrupt data, not a purchase here.
         if (offerObjectId) {
           const offer = await this.offerModel
             .findById(offerObjectId)
+            .setOptions({ includeDeleted: true })
             .select('establishmentId')
             .session(session)
             .lean();
