@@ -49,6 +49,23 @@ function renderPage(page: ReactElement) {
   );
 }
 
+/** A pool as `GET /admin/donations/pool` answers it, in `status`. */
+function poolIn(status: 'active' | 'season_complete') {
+  return {
+    totalDonations: 480,
+    targetAmount: 480,
+    progressPercentage: 100,
+    mealCount: 120,
+    contributorCount: 9,
+    status,
+    season: 2,
+    cause: 'Meals',
+    targetDate: null,
+    activeGoalCategory: 'MEDICINE',
+    categoryProgress: [],
+  };
+}
+
 /** The card a label heads, by the label's `span`. */
 async function card(label: string): Promise<HTMLElement> {
   const span = await screen.findByText(label, { selector: 'span' });
@@ -77,7 +94,7 @@ describe('stat cards when the request failed', () => {
 });
 
 /**
- * `GET /admin/donations/pool` answers `data: null` when no pool exists: it
+ * `GET /admin/donations/pool` answers `data: null` when no pool is shown: it
  * never creates one on a read (owner, 2026-11-14). The page then says so and
  * offers the first season, instead of figures for a pool that is not there.
  */
@@ -92,6 +109,34 @@ describe('no donation pool yet', () => {
       expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: t.startNewSeason })).toBeInTheDocument();
+  });
+
+  /*
+   * Between seasons the read shows the completed pool. Its settings are not
+   * offered: a save edits the active pool, which is not the one on screen
+   * (the server would open a new one for it).
+   */
+  it('a completed season waiting for the next: the start-season action, and no settings to save', async () => {
+    const t = en.dashboard.adminDonationPool;
+    mockGet.mockResolvedValue({
+      data: { status: 200, message: 'ok', data: poolIn('season_complete') },
+    } as never);
+    renderPage(<AdminDonationPoolPage />);
+
+    expect(await screen.findByRole('button', { name: t.startNewSeason })).toBeInTheDocument();
+    expect(screen.queryByText(t.settings.title)).toBeNull();
+    expect(screen.queryByRole('button', { name: t.settings.save })).toBeNull();
+  });
+
+  it('an active pool: its settings are offered, and no start-season action', async () => {
+    const t = en.dashboard.adminDonationPool;
+    mockGet.mockResolvedValue({
+      data: { status: 200, message: 'ok', data: poolIn('active') },
+    } as never);
+    renderPage(<AdminDonationPoolPage />);
+
+    expect(await screen.findByRole('button', { name: t.settings.save })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.startNewSeason })).toBeNull();
   });
 
   it('a request that failed is not "no pool": no start-season offer', async () => {
