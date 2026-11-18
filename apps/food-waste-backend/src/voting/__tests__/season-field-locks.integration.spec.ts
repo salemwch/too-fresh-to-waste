@@ -370,6 +370,87 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
     });
   });
 
+  /** What the season stores for each field, as the admin form sends it back. */
+  const CURRENT_VALUE: Readonly<Record<LockableField, unknown>> = {
+    prizes: STORED_PRIZES,
+    minimumBags: 25,
+    seasonBagTarget: 30000,
+    cycleStartDate: STORED_START.toISOString(),
+    cycleEndDate: STORED_END.toISOString(),
+    recipientCount: 3,
+  };
+
+  /*
+   * Owner decision 2026-11-14: a locked field sent with the value it holds is
+   * not a change, so it is accepted and nothing is written for it, as an
+   * unchanged start date and discount percent already were.
+   */
+  describe.each([CycleStatus.ACTIVE, CycleStatus.BALLOT_OPEN])(
+    'a locked field sent unchanged to a season in %s',
+    status => {
+      const locked = EXPECTED_LOCKED[status] ?? LOCKABLE_FIELDS;
+
+      it.each(locked)('%s is accepted and the season is left as stored', async field => {
+        const cycleId = await seasonIn(status);
+        const before = await stored(cycleId);
+
+        const reply = await patch(cycleId, { [field]: CURRENT_VALUE[field] });
+
+        expect(reply.status).toBe(200);
+        expect(await stored(cycleId)).toEqual(before);
+      });
+
+      it('an unchanged locked field beside a new name: the name is written', async () => {
+        const cycleId = await seasonIn(status);
+
+        const reply = await patch(cycleId, { name: 'Renamed season', ...CURRENT_VALUE });
+
+        expect(reply.status).toBe(200);
+        expect(await stored(cycleId)).toMatchObject({
+          name: 'Renamed season',
+          prizes: STORED_PRIZES,
+          minimumBags: 25,
+          cycleStartDate: STORED_START,
+        });
+      });
+    },
+  );
+
+  it('keeps the prize ids when the same prizes are sent back', async () => {
+    const cycleId = await seasonIn(CycleStatus.ACTIVE);
+    const prizeIds = [new Types.ObjectId(), new Types.ObjectId()];
+    await cycles.collection.updateOne(
+      { _id: new Types.ObjectId(cycleId) },
+      { $set: { prizes: STORED_PRIZES.map((p, i) => ({ ...p, _id: prizeIds[i] })) } },
+    );
+
+    const reply = await patch(cycleId, { prizes: STORED_PRIZES });
+
+    expect(reply.status).toBe(200);
+    const after = (await stored(cycleId))?.['prizes'] as Array<{ _id: Types.ObjectId }>;
+    expect(after.map(p => p._id.toHexString())).toEqual(prizeIds.map(id => id.toHexString()));
+  });
+
+  it.each<[string, unknown]>([
+    ['a prize value', [{ ...STORED_PRIZES[0], value: '2100 DT' }, STORED_PRIZES[1]]],
+    [
+      'a prize translation',
+      [{ ...STORED_PRIZES[0], nameI18n: { fr: 'Trottinette' } }, STORED_PRIZES[1]],
+    ],
+    ['the prize order', [STORED_PRIZES[1], STORED_PRIZES[0]]],
+    ['the start by one second', new Date(STORED_START.getTime() + 1000).toISOString()],
+  ])('still refuses %s changed on a running season', async (what, value) => {
+    const cycleId = await seasonIn(CycleStatus.ACTIVE);
+    const before = await stored(cycleId);
+    const field = what.startsWith('the start') ? 'cycleStartDate' : 'prizes';
+
+    const reply = await patch(cycleId, { [field]: value });
+
+    expect(reply.status).toBe(400);
+    expect(reply.json['code']).toBe('FIELD_LOCKED_AFTER_ACTIVATION');
+    expect(await stored(cycleId)).toEqual(before);
+  });
+
   it('refuses the whole request when a locked field rides along with an allowed one', async () => {
     const cycleId = await seasonIn(CycleStatus.ACTIVE);
     const before = await stored(cycleId);

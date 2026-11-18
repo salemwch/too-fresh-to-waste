@@ -32,6 +32,7 @@ import { SeasonStandingsService, winnerNoticeRanks } from './services/season-sta
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { CLOSED_SEASON_STATUSES } from './utils/claimable-season.util';
 import { withSeasonDatesLock } from './utils/season-dates-lock.util';
+import { isUnchangedSeasonField } from './utils/season-field-unchanged.util';
 import {
   BALLOT_DURATION_MS,
   VOTING_COUNTER_ID,
@@ -181,19 +182,26 @@ export class VotingService {
 
   private async applyCycleUpdate(
     cycleId: string,
-    dto: UpdateCycleDto,
+    sent: UpdateCycleDto,
   ): Promise<VotingCycleDocument> {
     const cycle = await this.cycleModel.findById(cycleId);
     if (!cycle) {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
     }
 
+    // A locked field sent with the value it holds is not a change: it is
+    // dropped from the update (isUnchangedSeasonField). Any other value is refused.
+    const dto: UpdateCycleDto = { ...sent };
     for (const field of seasonFieldsLockedIn(cycle.status)) {
-      if (dto[field] !== undefined) {
+      if (dto[field] === undefined) {
+        continue;
+      }
+      if (!isUnchangedSeasonField(field, dto[field], cycle[field])) {
         throw new BadRequestException(
           appError(VOTING_ERROR_CODES.FIELD_LOCKED_AFTER_ACTIVATION, undefined, { field }),
         );
       }
+      delete dto[field];
     }
 
     if (dto.cycleStartDate !== undefined || dto.cycleEndDate !== undefined) {
@@ -238,6 +246,10 @@ export class VotingService {
     }
     if (dto.prizes !== undefined) {
       updateFields['prizes'] = dto.prizes;
+    }
+    // Only unchanged fields were sent: nothing to write, not even updatedAt.
+    if (Object.keys(updateFields).length === 0) {
+      return cycle;
     }
 
     // The locks above were checked against the status just read. Writing only
