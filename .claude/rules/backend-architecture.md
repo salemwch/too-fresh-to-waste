@@ -75,8 +75,10 @@ waits for PRIMARY. `DATABASE_URL` needs `replicaSet=rs0&directConnection=true`.
 ## PM2 cluster mode — startup code races with itself
 
 PM2 forks one worker per core. Anything in constructors/`onModuleInit` runs
-concurrently across workers. Use unique indexes + treat E11000 as the losing
-worker's normal path (see `uniq_single_active_pool` on `DonationPoolSchema`).
+concurrently across workers, and so do two requests that make the same write.
+Use unique indexes + treat E11000 as the losing writer's normal path (see
+`uniq_single_active_pool` on `DonationPoolSchema`: it settles two writes that
+both open the next pool, one of which then uses the pool the other opened).
 
 ## Native addons in Docker
 
