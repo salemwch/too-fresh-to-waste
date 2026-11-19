@@ -131,7 +131,7 @@ describe('OffersService — discovery cache is shared across users', () => {
 
       await service.getFeaturedOffers(2, 20, 'user-1');
       await service.getUrgentOffers(1, 1, 10, 'user-1');
-      service.purgeDiscoveryListsAfter('enable');
+      await service.purgeDiscoveryListsAfter('enable');
 
       expect(cache.namespaces).toEqual(['offers:featured:', 'offers:urgent:']);
       expect(cache.invalidateNamespace.mock.calls).toEqual([
