@@ -8412,7 +8412,7 @@
     },
     "/api/v1/donations/stats": {
       "get": {
-        "description": "The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null when neither exists (no pool yet, or only funded or archived ones). Read only: it never creates a pool. Public, no authentication.",
+        "description": "The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.",
         "operationId": "DonationsController_getCurrentDonationStats_api/v1",
         "parameters": [],
         "responses": {
@@ -8491,7 +8491,7 @@
     },
     "/api/v1/admin/donations/pool": {
       "get": {
-        "description": "The active pool, or the completed season waiting for approval. data is null when neither exists (no pool yet, or only funded or archived ones). Never creates a pool.",
+        "description": "The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.",
         "operationId": "DonationsAdminController_getActivePool_api/v1",
         "parameters": [],
         "responses": {
@@ -8559,11 +8559,12 @@
     },
     "/api/v1/admin/donations/pool/reset": {
       "post": {
+        "description": "Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults.",
         "operationId": "DonationsAdminController_resetPool_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "New donation pool created",
+            "description": "The first goal of the new round",
             "content": {
               "application/json": {
                 "schema": {
@@ -8578,32 +8579,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reset (archive) the active pool and create a new one (admin)",
-        "tags": ["Admin - Donations"]
-      }
-    },
-    "/api/v1/admin/donations/pool/start-season": {
-      "post": {
-        "operationId": "DonationsAdminController_startNewSeason_api/v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "New season started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DonationStatsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Start a new donation season (admin)",
+        "summary": "Restart the pool at the first goal, as a new round (admin)",
         "tags": ["Admin - Donations"]
       }
     },
@@ -8621,7 +8597,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get donation pool history grouped by season (admin)",
+        "summary": "Get donation pool history grouped by round (admin)",
         "tags": ["Admin - Donations"]
       }
     },
@@ -14960,7 +14936,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "System configuration retrieved successfully"
+            "description": "The active configuration, or the defaults before the first save",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14987,7 +14970,14 @@
         },
         "responses": {
           "200": {
-            "description": "System configuration updated successfully"
+            "description": "System configuration updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Configuration validation failed"
@@ -15019,7 +15009,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration history retrieved successfully"
+            "description": "Configuration history retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SystemConfigResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -15048,7 +15048,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration rolled back successfully"
+            "description": "Configuration rolled back successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Configuration version not found"
@@ -15065,7 +15072,7 @@
     },
     "/api/v1/admin/config/export": {
       "get": {
-        "description": "Export system configuration as JSON",
+        "description": "The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download",
         "operationId": "SystemConfigController_exportConfig_api/v1",
         "parameters": [
           {
@@ -15080,7 +15087,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration exported successfully"
+            "description": "Configuration exported successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigExportResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -26912,6 +26926,250 @@
         },
         "required": ["status", "reason"]
       },
+      "BusinessHoursResponseDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "08:00"
+          },
+          "end": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Europe/Paris"
+          }
+        },
+        "required": ["start", "end", "timezone"]
+      },
+      "PlatformSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maintenanceMode": {
+            "type": "boolean"
+          },
+          "allowNewRegistrations": {
+            "type": "boolean"
+          },
+          "maxOrdersPerDay": {
+            "type": "number"
+          },
+          "defaultCurrency": {
+            "type": "string",
+            "example": "EUR"
+          },
+          "supportedLanguages": {
+            "example": ["en", "fr"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/BusinessHoursResponseDto"
+          }
+        },
+        "required": [
+          "maintenanceMode",
+          "allowNewRegistrations",
+          "maxOrdersPerDay",
+          "defaultCurrency",
+          "supportedLanguages",
+          "businessHours"
+        ]
+      },
+      "QuietHoursResponseDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "end": {
+            "type": "string",
+            "example": "08:00"
+          }
+        },
+        "required": ["start", "end"]
+      },
+      "NotificationSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "emailNotifications": {
+            "type": "boolean"
+          },
+          "pushNotifications": {
+            "type": "boolean"
+          },
+          "smsNotifications": {
+            "type": "boolean"
+          },
+          "emailTemplates": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "notificationRetryAttempts": {
+            "type": "number"
+          },
+          "quietHours": {
+            "$ref": "#/components/schemas/QuietHoursResponseDto"
+          }
+        },
+        "required": [
+          "emailNotifications",
+          "pushNotifications",
+          "smsNotifications",
+          "emailTemplates",
+          "notificationRetryAttempts",
+          "quietHours"
+        ]
+      },
+      "SecuritySettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "passwordMinLength": {
+            "type": "number"
+          },
+          "passwordRequireNumbers": {
+            "type": "boolean"
+          },
+          "passwordRequireSymbols": {
+            "type": "boolean"
+          },
+          "sessionTimeoutMinutes": {
+            "type": "number"
+          },
+          "maxLoginAttempts": {
+            "type": "number"
+          },
+          "lockoutDurationMinutes": {
+            "type": "number"
+          },
+          "requireTwoFactor": {
+            "type": "boolean"
+          },
+          "allowedFileTypes": {
+            "example": ["jpg", "png", "pdf"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxFileSize": {
+            "type": "number",
+            "description": "Bytes"
+          }
+        },
+        "required": [
+          "passwordMinLength",
+          "passwordRequireNumbers",
+          "passwordRequireSymbols",
+          "sessionTimeoutMinutes",
+          "maxLoginAttempts",
+          "lockoutDurationMinutes",
+          "requireTwoFactor",
+          "allowedFileTypes",
+          "maxFileSize"
+        ]
+      },
+      "PaymentSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "stripeEnabled": {
+            "type": "boolean"
+          },
+          "paypalEnabled": {
+            "type": "boolean"
+          },
+          "applePay": {
+            "type": "boolean"
+          },
+          "googlePay": {
+            "type": "boolean"
+          },
+          "minimumOrderAmount": {
+            "type": "number"
+          },
+          "processingFeePercentage": {
+            "type": "number"
+          },
+          "refundProcessingDays": {
+            "type": "number"
+          },
+          "autoRefundEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stripeEnabled",
+          "paypalEnabled",
+          "applePay",
+          "googlePay",
+          "minimumOrderAmount",
+          "processingFeePercentage",
+          "refundProcessingDays",
+          "autoRefundEnabled"
+        ]
+      },
+      "SystemConfigResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Before the first save, the defaults carry an id that nothing stores"
+          },
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "platformSettings": {
+            "$ref": "#/components/schemas/PlatformSettingsResponseDto"
+          },
+          "notificationSettings": {
+            "$ref": "#/components/schemas/NotificationSettingsResponseDto"
+          },
+          "securitySettings": {
+            "$ref": "#/components/schemas/SecuritySettingsResponseDto"
+          },
+          "paymentSettings": {
+            "$ref": "#/components/schemas/PaymentSettingsResponseDto"
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "Who saved this version"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "isActive",
+          "platformSettings",
+          "notificationSettings",
+          "securitySettings",
+          "paymentSettings",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "PlatformSettingsDto": {
         "type": "object",
         "properties": {
@@ -27152,6 +27410,199 @@
             "example": "Updated security settings for enhanced protection"
           }
         }
+      },
+      "StoredPlatformSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maintenanceMode": {
+            "type": "boolean"
+          },
+          "allowNewRegistrations": {
+            "type": "boolean"
+          },
+          "requireEstablishmentApproval": {
+            "type": "boolean"
+          },
+          "maxOffersPerEstablishment": {
+            "type": "number"
+          },
+          "defaultOfferExpirationHours": {
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "maxOrderValue": {
+            "type": "number"
+          },
+          "platformCommissionRate": {
+            "type": "number",
+            "description": "Percentage"
+          },
+          "autoRefundTimeoutHours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "maintenanceMode",
+          "allowNewRegistrations",
+          "requireEstablishmentApproval",
+          "maxOffersPerEstablishment",
+          "defaultOfferExpirationHours",
+          "minOrderValue",
+          "maxOrderValue",
+          "platformCommissionRate",
+          "autoRefundTimeoutHours"
+        ]
+      },
+      "StoredNotificationSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "smsEnabled": {
+            "type": "boolean"
+          },
+          "pushNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "adminEmailAlerts": {
+            "type": "boolean"
+          },
+          "orderConfirmationEnabled": {
+            "type": "boolean"
+          },
+          "orderReminderEnabled": {
+            "type": "boolean"
+          },
+          "promotionalEmailsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emailEnabled",
+          "smsEnabled",
+          "pushNotificationsEnabled",
+          "adminEmailAlerts",
+          "orderConfirmationEnabled",
+          "orderReminderEnabled",
+          "promotionalEmailsEnabled"
+        ]
+      },
+      "StoredSecuritySettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maxLoginAttempts": {
+            "type": "number"
+          },
+          "loginAttemptWindow": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "accountLockoutDuration": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "passwordMinLength": {
+            "type": "number"
+          },
+          "passwordRequireSpecialChar": {
+            "type": "boolean"
+          },
+          "passwordRequireNumbers": {
+            "type": "boolean"
+          },
+          "passwordRequireUppercase": {
+            "type": "boolean"
+          },
+          "sessionTimeout": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "twoFactorAuthRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maxLoginAttempts",
+          "loginAttemptWindow",
+          "accountLockoutDuration",
+          "passwordMinLength",
+          "passwordRequireSpecialChar",
+          "passwordRequireNumbers",
+          "passwordRequireUppercase",
+          "sessionTimeout",
+          "twoFactorAuthRequired"
+        ]
+      },
+      "StoredPaymentSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "stripeEnabled": {
+            "type": "boolean"
+          },
+          "paypalEnabled": {
+            "type": "boolean"
+          },
+          "minimumPayoutAmount": {
+            "type": "number"
+          },
+          "payoutFrequency": {
+            "type": "string",
+            "enum": ["daily", "weekly", "monthly"]
+          },
+          "automaticPayouts": {
+            "type": "boolean"
+          },
+          "refundProcessingDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stripeEnabled",
+          "paypalEnabled",
+          "minimumPayoutAmount",
+          "payoutFrequency",
+          "automaticPayouts",
+          "refundProcessingDays"
+        ]
+      },
+      "SystemConfigExportResponseDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platformSettings": {
+            "$ref": "#/components/schemas/StoredPlatformSettingsResponseDto"
+          },
+          "notificationSettings": {
+            "$ref": "#/components/schemas/StoredNotificationSettingsResponseDto"
+          },
+          "securitySettings": {
+            "$ref": "#/components/schemas/StoredSecuritySettingsResponseDto"
+          },
+          "paymentSettings": {
+            "$ref": "#/components/schemas/StoredPaymentSettingsResponseDto"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "exportedAt",
+          "platformSettings",
+          "notificationSettings",
+          "securitySettings",
+          "paymentSettings"
+        ]
       },
       "ConfigItem": {
         "type": "object",

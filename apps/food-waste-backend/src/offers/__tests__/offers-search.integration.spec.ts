@@ -58,11 +58,15 @@ describe('Offer search from the Home screen (real MongoDB)', () => {
     Object.assign(service, {
       offerModel: offers,
       cacheService: {
-        getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+        getOrSetInNamespace: async (
+          _namespace: string,
+          _key: string,
+          load: () => Promise<unknown>,
+        ) => {
           const value = await load();
           return value;
         },
-        delByPrefix: jest.fn(),
+        invalidateNamespace: jest.fn(),
       },
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
       // findAll awaits the mapper; a plain return is awaited just the same.

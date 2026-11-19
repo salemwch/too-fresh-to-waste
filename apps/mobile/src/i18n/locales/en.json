@@ -1558,6 +1558,7 @@
     "fundsAllocated": "Funds are allocated to the active category goal",
     "active": "Active",
     "currentCampaign": "Current campaign",
+    "goalReached": "Goal reached",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} each",
     "categories": {
       "TSHIRTS": "T-shirts",
@@ -1567,8 +1568,8 @@
       "MEDICINE": "Medicine"
     },
     "loadFailed": "Could not load the donation progress.",
-    "noSeasonTitle": "No season running right now",
-    "noSeasonBody": "The next donation season will start soon."
+    "noPoolTitle": "No donations yet",
+    "noPoolBody": "The fund opens with the next completed order."
   },
   "location": {
     "useCurrentLocation": "Use Current Location",

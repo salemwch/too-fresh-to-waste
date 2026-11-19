@@ -226,7 +226,11 @@ export default function CommunityPage() {
           </div>
 
           <div className='flex items-end justify-between mb-sm'>
-            <span className='text-xs text-primary-500/60'>{t('collectionProgress')}</span>
+            {/* The pool never ends: one not active is a round the old season
+                stop left complete, not a collection running today. */}
+            <span className='text-xs text-primary-500/60'>
+              {t(donations.status === 'active' ? 'collectionProgress' : 'goalReached')}
+            </span>
             <span className='font-semibold text-brand-green'>{donations.progressPercentage}%</span>
           </div>
           <div className='h-2 w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>

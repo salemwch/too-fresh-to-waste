@@ -36,6 +36,7 @@ import { ShareBagCard } from '../components/ShareBagCard';
 import { Text, Button, Card, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { useDonationStats } from '@/features/donations';
+import { isPoolRunning } from '@/features/donations/utils/poolStatus';
 import { WriteReviewSheet } from '@/features/loyalty/components/WriteReviewSheet';
 import { SOCIAL_POST_BOX_KEY } from '@/features/loyalty/hooks/useSocialPostBox';
 import { useQueryWithFocus } from '@/lib/react-query';
@@ -313,7 +314,9 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
         ? {
             amount: donationAmount,
             currency,
-            ...(donationStats
+            // Only the running pool holds this order's gift: a round shown as
+            // season_complete (stored before the endless rounds) does not.
+            ...(donationStats && isPoolRunning(donationStats)
               ? {
                   together: {
                     total: donationStats.totalDonations,

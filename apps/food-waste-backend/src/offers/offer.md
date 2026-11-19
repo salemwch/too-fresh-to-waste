@@ -804,7 +804,12 @@ re-implement them with its own filters and drifted: bulk hide ignored
   `offers:featured:` for feature / unfeature, that and `offers:urgent:` for
   delete, enable and disable: both lists hold only visible offers) are purged
   once per bulk call (`purgeDiscoveryListsAfter`), and only when an offer was
-  written. The single routes purge the same lists after their offer.
+  written. The single routes purge the same lists after their offer. A purge is
+  `CacheService.invalidateNamespace`: the list moves to a new cache generation,
+  so a page a read built before the write and stores after it is never served.
+  The write awaits it and answers after it, so a read sent after the answer gets
+  the new page; a Redis failure is logged by `CacheService` and never fails the
+  write (`discovery-cache-race.integration.spec.ts`).
 - `processed` counts the offers left as asked, those already so included (the
   single route answers `OFFER_STATE_UNCHANGED` for them), so a retry after a
   partial refusal reports them all.

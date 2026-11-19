@@ -106,7 +106,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
   let app: INestApplication;
   let base: string;
   let caller: Caller;
-  const delByPrefix = jest.fn().mockResolvedValue(undefined);
+  const invalidateNamespace = jest.fn().mockResolvedValue(undefined);
   const createAuditLog = jest.fn().mockResolvedValue(undefined);
 
   const signedIn: CanActivate = {
@@ -149,7 +149,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
     Object.assign(service, {
       offerModel,
       establishmentsService,
-      cacheService: { delByPrefix },
+      cacheService: { invalidateNamespace },
       streakService,
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
@@ -206,7 +206,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
   });
 
   beforeEach(async () => {
-    delByPrefix.mockClear();
+    invalidateNamespace.mockClear();
     createAuditLog.mockClear();
     await offerModel.collection.deleteMany({});
     await userModel.collection.deleteMany({});
@@ -715,7 +715,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
           before - 1000,
         );
         expect(await streakDay()).toBe(todayTunis());
-        expect(delByPrefix).toHaveBeenCalledWith('offers:featured:');
+        expect(invalidateNamespace).toHaveBeenCalledWith('offers:featured:');
       },
     );
 
@@ -975,7 +975,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
       async (action, start) => {
         for (const who of [OWNER, MANAGER, ADMIN]) {
           const id = await put(OfferStatus.ACTIVE, start);
-          delByPrefix.mockClear();
+          invalidateNamespace.mockClear();
 
           const r = await send(who, 'PATCH', `/offers/${id.toHexString()}/${action}`);
 
@@ -990,7 +990,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
 
     it('a toggle that writes nothing purges nothing', async () => {
       const id = await put(OfferStatus.ACTIVE, { reservedQuantity: 1 });
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const r = await send(OWNER, 'PATCH', `/offers/${id.toHexString()}/disable`);
 
@@ -1314,8 +1314,9 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
     return [await put(status, extra), await put(status, extra)];
   }
 
-  /** The cached lists purged since the last clear, in a stable order. */
-  const purged = (): string[] => delByPrefix.mock.calls.map(([prefix]) => String(prefix)).sort();
+  /** The cached lists invalidated (`invalidateNamespace`) since the last clear, in a stable order. */
+  const purged = (): string[] =>
+    invalidateNamespace.mock.calls.map(([namespace]) => String(namespace)).sort();
 
   async function bulkOf(
     action: AdminAction,
@@ -1343,12 +1344,12 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
         const [single, inBulk] = await twins(start);
         const expected = EXPECTED[action][start];
 
-        delByPrefix.mockClear();
+        invalidateNamespace.mockClear();
         const [method, path] = SINGLE_ROUTE[action](single.toHexString());
         const one = await send(ADMIN, method, path);
         const purgedBySingle = purged();
 
-        delByPrefix.mockClear();
+        invalidateNamespace.mockClear();
         const many = await bulkOf(action, [inBulk]);
         const purgedByBulk = purged();
 
@@ -1415,7 +1416,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
           await put(OfferStatus.ACTIVE, status),
           await put(OfferStatus.ACTIVE, status),
         ];
-        delByPrefix.mockClear();
+        invalidateNamespace.mockClear();
 
         const r = await bulkOf(action, ids);
 
@@ -1426,7 +1427,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
 
     it('a bulk action that changed nothing purges nothing', async () => {
       const reserved = await put(OfferStatus.ACTIVE, { reservedQuantity: 1 });
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const r = await bulkOf('delete', [reserved]);
 
@@ -1477,7 +1478,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
         .spyOn(service, 'applyAdminOfferAction')
         .mockImplementationOnce(apply)
         .mockRejectedValueOnce(new mongoose.mongo.MongoNetworkError('connection reset'));
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const r = await bulkOf('disable', ids);
 
@@ -1519,7 +1520,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
       jest
         .spyOn(service, 'applyAdminOfferAction')
         .mockRejectedValueOnce(new mongoose.mongo.MongoNetworkError('connection reset'));
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const r = await bulkOf('disable', [id]);
 
@@ -1734,7 +1735,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
 
     it('reserving the last bags sells it out; cancelling one puts it back on sale', async () => {
       const id = await put(OfferStatus.ACTIVE, { soldQuantity: 3 });
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const reserved = await call(ADMIN, 'PATCH', `/offers/${id.toHexString()}/reserve`, {
         quantity: 2,
@@ -1745,7 +1746,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
       expect(await left(id)).toEqual({ status: OfferStatus.SOLD_OUT, reserved: 2 });
       expect(purged()).toEqual(['offers:featured:', 'offers:urgent:']);
 
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
       const cancelled = await call(
         ADMIN,
         'PATCH',
@@ -1761,7 +1762,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
 
     it('a reservation that leaves bags keeps it ACTIVE and purges nothing', async () => {
       const id = await put(OfferStatus.ACTIVE, { soldQuantity: 1 });
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const r = await call(ADMIN, 'PATCH', `/offers/${id.toHexString()}/reserve`, {
         quantity: 2,
@@ -1784,7 +1785,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
     ] as const)('cancelling %s is refused, nothing written', async (_what, extra, quantity) => {
       const id = await put(OfferStatus.ACTIVE, extra);
       const before = await stored(id);
-      delByPrefix.mockClear();
+      invalidateNamespace.mockClear();
 
       const r = await send(ADMIN, 'PATCH', `/offers/${id.toHexString()}/cancel-reservation`, {
         quantity,

@@ -93,9 +93,10 @@ export default function AdminDonationHistoryPage() {
             const isExpanded = expandedSeasons.has(season);
             const totalRaised = pools.reduce((sum, p) => sum + p.currentAmount, 0);
             const totalContributors = pools.reduce((sum, p) => sum + p.contributorCount, 0);
+            // Funded means it raised its target (a funded goal is capped at exactly
+            // it). Not the status: a reset archives the goal it stopped part-way.
             const goalsCompleted = pools.filter(
-              p =>
-                p.status === 'funded' || p.status === 'archived' || p.status === 'season_complete',
+              p => p.targetAmount > 0 && p.currentAmount >= p.targetAmount,
             ).length;
 
             return (

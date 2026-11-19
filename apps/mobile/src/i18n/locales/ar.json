@@ -1746,6 +1746,7 @@
     "fundsAllocated": "تُخصَّص الأموال لهدف الفئة النشطة",
     "active": "جارٍ",
     "currentCampaign": "الحملة الحالية",
+    "goalReached": "تحقّق الهدف",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} للقطعة",
     "categories": {
       "TSHIRTS": "قمصان",
@@ -1755,8 +1756,8 @@
       "MEDICINE": "أدوية"
     },
     "loadFailed": "تعذّر تحميل تقدّم التبرعات.",
-    "noSeasonTitle": "لا يوجد موسم جارٍ حاليًا",
-    "noSeasonBody": "سيبدأ موسم التبرعات القادم قريبًا."
+    "noPoolTitle": "لا توجد تبرعات بعد",
+    "noPoolBody": "يُفتح الصندوق مع أول طلب مكتمل."
   },
   "location": {
     "useCurrentLocation": "استخدام الموقع الحالي",

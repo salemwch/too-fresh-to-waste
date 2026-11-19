@@ -30,30 +30,43 @@ interface CachedPage {
 }
 
 /**
- * Cache-aside with the real service's JSON round-trip on a hit, so a test
- * cannot accidentally pass by sharing object identity that Redis would not.
+ * Cache-aside in a namespace (`CacheService.getOrSetInNamespace`) with the
+ * real service's JSON round-trip on a hit, so a test cannot accidentally pass
+ * by sharing object identity that Redis would not. `keys` are the page keys
+ * the service asks for, `namespaces` the list each read was in; the
+ * generation `CacheService` puts between them is its own concern
+ * (`cache.service.namespace.spec.ts`).
  */
 const makeCache = (): {
   keys: string[];
-  getOrSet: jest.Mock;
+  namespaces: string[];
+  getOrSetInNamespace: jest.Mock;
+  invalidateNamespace: jest.Mock;
 } => {
   const store = new Map<string, string>();
   const keys: string[] = [];
+  const namespaces: string[] = [];
 
-  const getOrSet = jest.fn(
-    async (key: string, factory: () => Promise<unknown>): Promise<unknown> => {
+  const getOrSetInNamespace = jest.fn(
+    async (namespace: string, key: string, factory: () => Promise<unknown>): Promise<unknown> => {
       keys.push(key);
-      const hit = store.get(key);
+      namespaces.push(namespace);
+      const hit = store.get(`${namespace}${key}`);
       if (hit !== undefined) {
         return JSON.parse(hit) as unknown;
       }
       const value = await factory();
-      store.set(key, JSON.stringify(value));
+      store.set(`${namespace}${key}`, JSON.stringify(value));
       return value;
     },
   );
 
-  return { keys, getOrSet };
+  return {
+    keys,
+    namespaces,
+    getOrSetInNamespace,
+    invalidateNamespace: jest.fn().mockResolvedValue(undefined),
+  };
 };
 
 /** Minimal card — only the fields these tests read. */
@@ -105,21 +118,26 @@ describe('OffersService — discovery cache is shared across users', () => {
 
       await service.getFeaturedOffers(1, 10, 'user-123');
 
-      expect(cache.keys).toEqual(['offers:featured:1:10']);
+      expect(cache.keys).toEqual(['1:10']);
+      expect(cache.namespaces).toEqual(['offers:featured:']);
       expect(cache.keys[0]).not.toContain('user-123');
     });
 
-    it('keeps the prefix that invalidateDiscoveryCaches purges', async () => {
-      // Invalidation is `delByPrefix('offers:featured:' | 'offers:urgent:')`.
-      // A key shape that drifts off those prefixes would leave discovery lists
-      // stale until TTL, with nothing failing to say so.
+    it('reads each list in the namespace an offer write invalidates', async () => {
+      // Invalidation is `invalidateNamespace` on each list's namespace. A read
+      // in another namespace would leave its list stale until TTL, with
+      // nothing failing to say so. Enabling an offer changes both lists.
       const { service, cache } = buildService();
 
       await service.getFeaturedOffers(2, 20, 'user-1');
       await service.getUrgentOffers(1, 1, 10, 'user-1');
+      await service.purgeDiscoveryListsAfter('enable');
 
-      expect(cache.keys[0]).toMatch(/^offers:featured:/);
-      expect(cache.keys[1]).toMatch(/^offers:urgent:/);
+      expect(cache.namespaces).toEqual(['offers:featured:', 'offers:urgent:']);
+      expect(cache.invalidateNamespace.mock.calls).toEqual([
+        ['offers:featured:'],
+        ['offers:urgent:'],
+      ]);
     });
 
     it('still separates distinct pages and page sizes', async () => {
@@ -141,7 +159,7 @@ describe('OffersService — discovery cache is shared across users', () => {
 
       await service.getFeaturedOffers(1, 5000);
 
-      expect(cache.keys).toEqual(['offers:featured:1:100']);
+      expect(cache.keys).toEqual(['1:100']);
     });
   });
 

@@ -33,7 +33,7 @@ export class DonationsController {
   @ApiOperation({
     summary: 'Get current donation pool statistics',
     description:
-      'The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null when neither exists (no pool yet, or only funded or archived ones). Read only: it never creates a pool. Public, no authentication.',
+      'The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.',
   })
   @ApiExtraModels(DonationStatsResponseDto)
   @ApiResponse({

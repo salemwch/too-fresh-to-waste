@@ -427,7 +427,11 @@ const STATUS_REF_FIELDS = `merchantId establishmentId ${ORDERABLE_FIELDS}`;
  */
 export type AdminOfferAction = 'enable' | 'disable' | 'feature' | 'unfeature' | 'delete';
 
-/** Cache key prefix of each discovery list; `invalidateDiscoveryCaches` purges by it. */
+/**
+ * The cache namespace of each discovery list. Its pages are cached with
+ * `CacheService.getOrSetInNamespace` and `invalidateDiscoveryCaches`
+ * invalidates the namespace as a whole (`invalidateNamespace`).
+ */
 const FEATURED_LIST = 'offers:featured:';
 const URGENT_LIST = 'offers:urgent:';
 /** Both lists hold only visible offers, and their cards copy the offer's own fields. */
@@ -513,26 +517,39 @@ export class OffersService {
   ) {}
 
   /**
-   * Purges cached discovery lists after an offer mutation.
+   * Invalidates cached discovery lists after an offer mutation.
    *
-   * Deliberately not awaited: the offer write has already committed, and a
-   * Redis hiccup must not turn a successful mutation into a 500. But the
-   * rejection is caught and logged here rather than left floating — an
-   * unhandled rejection reaches the global handler in `main.ts`, which
-   * suppresses it, so a Redis outage would silently serve stale offer lists
-   * with nothing in the logs to explain it.
+   * Each list's namespace moves to a new generation
+   * (`CacheService.invalidateNamespace`), so a page a read built from the
+   * database before this write is never served after it, even when that read
+   * stores its page after this ran: it lands under the old generation, which
+   * no read uses any more. A prefix purge alone could not do that; it ran
+   * before the slow read stored anything.
+   *
+   * Awaited by every write that calls it, so the write answers only once the
+   * lists are on their new generation: a read sent after that answer is
+   * never served the page from before it. A Redis failure does not fail the
+   * write: `invalidateNamespace` never rejects for one (it logs it, and the
+   * old pages then live until their TTL). The lists are invalidated together.
+   *
+   * The writes that call it: `update` (any field, and the status it sets),
+   * `updateStatus`, `reactivateOffer`, `reserveQuantity` / `cancelReservation`
+   * when the stock sync moves the status, `remove`, `toggleOfferActive`,
+   * `setManualFeatured` and the admin bulk action (`purgeDiscoveryListsAfter`).
+   * Not every offer write: the expiry cron (`updateExpiredOffers`), a
+   * suspension (`deactivateEstablishmentOffers`) and the order stock writes
+   * that reserve or release bags (the reservation in `OrderService.create`,
+   * `releaseReservation` in `orders/utils/offer-inventory.util.ts`) leave a
+   * cached page as it is until its TTL (open question in
+   * `.claude/work/open-work-2026-11-12.md`). Moving reserved bags to sold
+   * changes neither the status nor the bags left, so no card.
    */
-  private invalidateDiscoveryCaches(...prefixes: string[]): void {
-    Promise.all(
-      prefixes.map(async prefix => {
-        await this.cacheService.delByPrefix(prefix);
+  private async invalidateDiscoveryCaches(...lists: string[]): Promise<void> {
+    await Promise.all(
+      lists.map(async list => {
+        await this.cacheService.invalidateNamespace(list);
       }),
-    ).catch((err: unknown) => {
-      this.logger.warn(
-        `Offer cache invalidation failed for [${prefixes.join(', ')}]: ${String(err)}`,
-        'OffersService',
-      );
-    });
+    );
   }
 
   // ============================================================================
@@ -1786,12 +1803,18 @@ export class OffersService {
    * (`listingOwnerId`, the establishment's `ownerId`; null when an
    * administrator publishes, which is not the shop listing).
    *
-   * Neither is awaited: a cache miss or a streak write must not fail a change
-   * that already committed, but each rejection is logged rather than left to
-   * the global unhandledRejection handler, which discards it silently.
+   * The lists are awaited, so the change answers once they moved to a new
+   * generation (`invalidateDiscoveryCaches`); a Redis failure never rejects
+   * there. The streak write is not awaited: it must not fail a change that
+   * already committed, so its rejection is logged rather than left to the
+   * global unhandledRejection handler, which discards it silently.
    */
-  private afterStatusChange(from: unknown, to: unknown, listingOwnerId: string | null): void {
-    this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+  private async afterStatusChange(
+    from: unknown,
+    to: unknown,
+    listingOwnerId: string | null,
+  ): Promise<void> {
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     if (publishes(from, to) && listingOwnerId !== null) {
       this.streakService.recordListing(listingOwnerId).catch((err: unknown) => {
         this.logger.warn(`Streak record failed for merchant ${listingOwnerId}: ${String(err)}`);
@@ -2154,7 +2177,7 @@ export class OffersService {
       });
     }
     if (updateOfferDto.status !== undefined) {
-      this.afterStatusChange(
+      await this.afterStatusChange(
         offer.status,
         updateOfferDto.status,
         this.listingOwnerOf(publishingShop),
@@ -2162,10 +2185,10 @@ export class OffersService {
     } else if (transitions.length === 0) {
       // Any other edit (title, description, price, photos) changes the cards
       // the lists copy; without this they kept the old copy until the TTL.
-      this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     }
     // Empty when the update set the status: it does not follow the total then.
-    this.afterStockSync(id, transitions, 'a quantity change');
+    await this.afterStockSync(id, transitions, 'a quantity change');
 
     // Return populated result via aggregation (reuses findById pipeline)
     return this.findById(id);
@@ -2238,11 +2261,15 @@ export class OffersService {
    * featured and urgent lists hold only ACTIVE offers, so both are purged,
    * and each move is logged with its `cause`. Nothing when it moved none.
    */
-  private afterStockSync(id: string, transitions: SoldOutTransition[], cause: string): void {
+  private async afterStockSync(
+    id: string,
+    transitions: SoldOutTransition[],
+    cause: string,
+  ): Promise<void> {
     if (transitions.length === 0) {
       return;
     }
-    this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     for (const { to, available } of transitions) {
       this.logger.log(
         `Offer ${id} moved to ${to} by ${cause} (available=${available})`,
@@ -2320,7 +2347,7 @@ export class OffersService {
       });
     }
 
-    this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
+    await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
 
     return updatedOffer;
   }
@@ -2384,7 +2411,7 @@ export class OffersService {
       throw new BadRequestException(appError('OFFER_QUANTITY_UNAVAILABLE'));
     }
     const { offer: updatedOffer, transitions } = written;
-    this.afterStockSync(id, transitions, 'a reservation');
+    await this.afterStockSync(id, transitions, 'a reservation');
 
     return {
       offer: updatedOffer.toObject({ virtuals: true }) as OfferDocument,
@@ -2465,7 +2492,7 @@ export class OffersService {
         ? new BadRequestException(appError('STOCK_RESERVATION_INVALID'))
         : new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
-    this.afterStockSync(id, written.transitions, 'a cancelled reservation');
+    await this.afterStockSync(id, written.transitions, 'a cancelled reservation');
 
     return written.offer;
   }
@@ -2489,7 +2516,7 @@ export class OffersService {
     };
     await this.softDeleteOne(id, actor, deletionReason);
     // Purge from any cached lists — deleted offer must not reappear
-    this.purgeDiscoveryListsAfter('delete');
+    await this.purgeDiscoveryListsAfter('delete');
   }
 
   /**
@@ -2588,10 +2615,10 @@ export class OffersService {
   }
 
   /** Purges the cached discovery lists `action` changes (`DISCOVERY_LISTS_CHANGED_BY`). */
-  purgeDiscoveryListsAfter(action: AdminOfferAction): void {
+  async purgeDiscoveryListsAfter(action: AdminOfferAction): Promise<void> {
     const lists = DISCOVERY_LISTS_CHANGED_BY[action];
     if (lists.length > 0) {
-      this.invalidateDiscoveryCaches(...lists);
+      await this.invalidateDiscoveryCaches(...lists);
     }
   }
   /**
@@ -2812,11 +2839,12 @@ export class OffersService {
      * one entry serves all of them. See `CachedOfferPage` for what putting the
      * userId here used to cost.
      *
-     * The `offers:featured:` prefix is preserved because
-     * `invalidateDiscoveryCaches` purges by exactly that prefix.
+     * Cached in the list's namespace, which `invalidateDiscoveryCaches`
+     * invalidates after the offer writes it lists (see `getOrSetInNamespace`).
      */
-    const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `${FEATURED_LIST}${page}:${safeLimit}`,
+    const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
+      FEATURED_LIST,
+      `${page}:${safeLimit}`,
       async () => {
         const shared = await this.fetchFeaturedOffers(page, safeLimit);
         return shared;
@@ -3195,10 +3223,12 @@ export class OffersService {
      * that is the main path the mobile app takes, the hottest discovery query
      * in the product was running uncached on every request.
      *
-     * Prefix stays `offers:urgent:` for `invalidateDiscoveryCaches`.
+     * Cached in the list's namespace, which `invalidateDiscoveryCaches`
+     * invalidates after the offer writes it lists, filtered pages included.
      */
-    const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `${URGENT_LIST}${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
+    const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
+      URGENT_LIST,
+      `${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
       async () => {
         const shared = await this.fetchExpiringOffers(
           hoursUntilExpiry,
@@ -3798,7 +3828,7 @@ export class OffersService {
       'OffersService',
     );
 
-    this.afterStatusChange(from, OfferStatus.ACTIVE, this.listingOwnerOf(publishingShop));
+    await this.afterStatusChange(from, OfferStatus.ACTIVE, this.listingOwnerOf(publishingShop));
 
     return this.findById(offerId);
   }
@@ -3836,7 +3866,7 @@ export class OffersService {
       role: userRole,
       ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
     });
-    this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
+    await this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
     return this.findById(offerId);
   }
 
@@ -3942,7 +3972,7 @@ export class OffersService {
   ): Promise<OfferDocument> {
     const offer = await this.writeManualFeatured(offerId, isFeatured, userId);
     // Invalidate featured cache — featured list changed
-    this.purgeDiscoveryListsAfter(isFeatured ? 'feature' : 'unfeature');
+    await this.purgeDiscoveryListsAfter(isFeatured ? 'feature' : 'unfeature');
     return offer;
   }
 

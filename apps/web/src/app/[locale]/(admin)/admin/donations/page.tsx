@@ -14,7 +14,6 @@ import {
   TriangleAlert,
   CalendarX,
   History,
-  Sparkles,
 } from 'lucide-react';
 import {
   Card,
@@ -41,7 +40,6 @@ import {
   useAdminDonationPool,
   useUpdateDonationPool,
   useResetDonationPool,
-  useStartDonationSeason,
 } from '@/hooks/use-admin';
 import { Link } from '@/i18n/routing';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
@@ -99,7 +97,6 @@ export default function AdminDonationPoolPage() {
   } = useAdminDonationPool();
   const updatePool = useUpdateDonationPool();
   const resetPool = useResetDonationPool();
-  const startSeason = useStartDonationSeason();
 
   const [targetAmount, setTargetAmount] = useState('');
   const [cause, setCause] = useState('');
@@ -115,7 +112,6 @@ export default function AdminDonationPoolPage() {
     MEDICINE: { itemPrice: '5', targetCount: '500' },
   });
   const [resetDialog, setResetDialog] = useState(false);
-  const [seasonDialog, setSeasonDialog] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   /*
@@ -200,12 +196,6 @@ export default function AdminDonationPoolPage() {
   function handleReset() {
     resetPool.mutate(undefined, {
       onSuccess: () => setResetDialog(false),
-    });
-  }
-
-  function handleStartSeason() {
-    startSeason.mutate(undefined, {
-      onSuccess: () => setSeasonDialog(false),
     });
   }
 
@@ -312,8 +302,22 @@ export default function AdminDonationPoolPage() {
         </CardContent>
       </Card>
 
-      {/* Settings Card: only for the active pool, the one a save edits. Between
-          seasons the read shows the completed pool, which a save would not touch. */}
+      {/* Nothing to start: the pool never ends and the next donation opens the
+          next one. No pool yet (the API answers data: null before the first
+          donation), or a round the old season stop left complete (only a pool
+          stored before the endless rounds), which is not running today. */}
+      {(pool === null || (pool && pool.status !== 'active')) && (
+        <Card className='border-border/60'>
+          <CardContent className='p-xl'>
+            <p className='text-sm text-muted-foreground'>
+              {t(pool === null ? 'noPoolDescription' : 'roundCompleteDescription')}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Settings Card: only for the active pool, the one a save edits. A
+          completed round is shown as it was, and a save would not touch it. */}
       {pool?.status === 'active' && (
         <Card className='border-border/60'>
           <CardHeader>
@@ -528,28 +532,6 @@ export default function AdminDonationPoolPage() {
         </CardContent>
       </Card>
 
-      {/* Start New Season: after the last goal, or when no pool is shown
-          (the API answers data: null and never creates one on a read). */}
-      {(pool === null || pool?.status === 'season_complete') && (
-        <Card className='border-amber-300/60 bg-amber-50/30'>
-          <CardHeader>
-            <CardTitle className='flex items-center gap-sm text-sm text-amber-700'>
-              <Sparkles className='size-4' />
-              {t('startNewSeason')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className='space-y-sm'>
-            {pool === null && (
-              <p className='text-sm text-muted-foreground'>{t('noPoolDescription')}</p>
-            )}
-            <Button size='sm' className='px-md text-xs' onClick={() => setSeasonDialog(true)}>
-              <Sparkles className='me-1.5 size-3.5' />
-              {t('startNewSeason')}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Reset confirm dialog */}
       <ConfirmActionDialog
         open={resetDialog}
@@ -560,18 +542,6 @@ export default function AdminDonationPoolPage() {
         variant='warning'
         isLoading={resetPool.isPending}
         onConfirm={handleReset}
-      />
-
-      {/* Start season confirm dialog */}
-      <ConfirmActionDialog
-        open={seasonDialog}
-        onOpenChange={setSeasonDialog}
-        title={t('startSeasonConfirmTitle')}
-        description={t('startSeasonConfirmDescription')}
-        confirmLabel={t('startSeasonConfirm')}
-        variant='warning'
-        isLoading={startSeason.isPending}
-        onConfirm={handleStartSeason}
       />
     </div>
   );

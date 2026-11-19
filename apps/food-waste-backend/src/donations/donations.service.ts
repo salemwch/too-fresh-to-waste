@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   BadRequestException,
+  ConflictException,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
@@ -18,7 +19,13 @@ import { DEFAULT_CURRENCY, DonationGoalCategory } from '@foodwaste/shared';
 import { DonationStatsResponseDto, UserDonationStatsResponseDto } from './dto/donation-stats.dto';
 import type { PostDonationJobData } from './processors/donation.processor';
 
-import { getFirstGoal, getNextGoal } from './constants/goal-sequence.constant';
+import {
+  GOAL_SEQUENCE,
+  getGoalIndex,
+  positionAfter,
+  roundStart,
+  type GoalPosition,
+} from './constants/goal-sequence.constant';
 import {
   CreateDonationInput,
   DONATION_CONSTANTS,
@@ -44,6 +51,20 @@ interface AggregateCountResult {
   count: number;
 }
 
+/** The one ACTIVE pool (`uniq_single_active_pool`). */
+const ACTIVE_POOL = { status: DonationPoolStatus.ACTIVE, isArchived: false } as const;
+
+/** Newest first: the round, then the goal's place in it. */
+const NEWEST_POOL = { season: -1, goalIndex: -1, _id: -1 } as const;
+
+/**
+ * The most goals one rotation funds. Admin prices can be as low as 0.1 x 1, so
+ * one large credit could otherwise fund goals without end inside a single
+ * transaction. Past the cap the last opened pool stays ACTIVE over its target
+ * and the next credit's rotation carries on.
+ */
+export const MAX_GOALS_FUNDED_PER_ROTATION = 20;
+
 /**
  * DonationsService
  * Enterprise-grade service for managing donation pools and user contributions
@@ -65,105 +86,51 @@ export class DonationsService {
     @InjectQueue('donations')
     private readonly donationsQueue: Queue<PostDonationJobData>,
     private readonly cronLock: CronLockService,
-  ) {
-    this.initializeDefaultPool().catch(error => {
-      this.logger.error('Failed to initialize default donation pool', error);
-    });
-  }
+  ) {}
+
+  /*
+   * The pool never ends (owner, 2026-11-18). Its goals run in GOAL_SEQUENCE
+   * order; a funded goal opens the next with the overflow, and after the last
+   * goal the next round starts again at the first. Nothing creates a pool at
+   * boot or on a read: the write that needs one opens it (`openNextPool`).
+   *
+   * Boot once did, in every PM2 worker at the same time, and while the old
+   * season stop waited for an admin it created a round-1 pool that donations
+   * then went into. `uniq_single_active_pool` (one ACTIVE pool) still decides
+   * a race between two writes: each opens its pool inside a transaction, and
+   * the loser's write conflict retries it into the winner's pool.
+   */
 
   /**
-   * Initialize the default active donation pool if none exists.
-   *
-   * Runs in every process at startup, and the backend runs PM2 in **cluster
-   * mode** — so this executes once per worker, simultaneously. A read-then-
-   * create here produced one ACTIVE pool per worker: four workers, four pools,
-   * all created inside 600 ms. That breaks the domain's central invariant
-   * (exactly one ACTIVE pool), makes `getActivePool()` return an arbitrary one,
-   * and silently splits contributions and goal progress across them.
-   *
-   * The upsert below is only half the guard. A plain upsert is not atomic
-   * across documents: with no unique index, concurrent upserts matching zero
-   * documents will each insert. The other half is the unique partial index on
-   * DonationPoolSchema, which is what actually makes the second insert fail —
-   * and the E11000 caught here is the losing worker's normal path, not an
-   * error worth surfacing.
+   * Seed one DonationPoolSnapshot per DonationGoalCategory if missing, inside
+   * the transaction that opens a pool. Idempotent: upserts on the unique
+   * `category` index, in one bulk write (a transaction runs one operation at
+   * a time).
    */
-  private async initializeDefaultPool(): Promise<void> {
-    try {
-      const existingPool = await this.donationPoolModel.findOne({
-        status: DonationPoolStatus.ACTIVE,
-        isArchived: false,
-      });
-
-      if (!existingPool) {
-        this.logger.log('No active donation pool found. Creating default pool...');
-
-        const firstCategory = getFirstGoal();
-        const defaults = DEFAULT_CATEGORY_PRICES[firstCategory];
-
-        const defaultPool = new this.donationPoolModel({
-          currentAmount: 0,
-          targetAmount: defaults.itemPrice * defaults.targetCount,
-          mealCount: 0,
-          contributorCount: 0,
-          totalDistributed: 0,
-          status: DonationPoolStatus.ACTIVE,
-          cause: 'Community Food Relief',
-          activeGoalCategory: firstCategory,
-          startDate: new Date(),
-          season: 1,
-          goalIndex: 0,
-          completedGoals: [],
-          distributionHistory: [],
-          isArchived: false,
-        });
-
-        try {
-          await defaultPool.save();
-          this.logger.log('Default donation pool created successfully');
-        } catch (error) {
-          // A concurrent worker won the race. The unique partial index rejected
-          // this insert, which is the mechanism working — not a failure.
-          if (isDuplicateKeyError(error)) {
-            this.logger.log('Default donation pool already created by another worker');
-          } else {
-            throw error;
-          }
-        }
-      }
-
-      await this.seedCategorySnapshots();
-    } catch (error) {
-      this.logger.error('Error initializing default donation pool', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Seed one DonationPoolSnapshot per DonationGoalCategory if missing.
-   * Idempotent — uses upsert so concurrent startups are safe.
-   */
-  private async seedCategorySnapshots(): Promise<void> {
-    const categories = Object.values(DonationGoalCategory);
-    const ops = categories.map(category => {
-      const defaults = DEFAULT_CATEGORY_PRICES[category];
-      return this.snapshotModel.updateOne(
-        { category },
-        {
-          $setOnInsert: {
-            category,
-            totalAmount: 0,
-            totalItems: 0,
-            percent: 0,
-            itemPrice: defaults.itemPrice,
-            targetCount: defaults.targetCount,
-            targetAmount: defaults.itemPrice * defaults.targetCount,
+  private async seedCategorySnapshots(session: ClientSession): Promise<void> {
+    await this.snapshotModel.bulkWrite(
+      Object.values(DonationGoalCategory).map(category => {
+        const defaults = DEFAULT_CATEGORY_PRICES[category];
+        return {
+          updateOne: {
+            filter: { category },
+            update: {
+              $setOnInsert: {
+                category,
+                totalAmount: 0,
+                totalItems: 0,
+                percent: 0,
+                itemPrice: defaults.itemPrice,
+                targetCount: defaults.targetCount,
+                targetAmount: defaults.itemPrice * defaults.targetCount,
+              },
+            },
+            upsert: true,
           },
-        },
-        { upsert: true },
-      );
-    });
-    await Promise.all(ops);
+        };
+      }),
+      { session },
+    );
   }
 
   /**
@@ -189,29 +156,172 @@ export class DonationsService {
     return Math.floor(donationAmount / DONATION_CONSTANTS.MEAL_COST_ESTIMATE_TND);
   }
 
+  /** Runs `work` in one transaction (retried whole on a transient error) and returns its result. */
+  private async inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.donationPoolModel.db.startSession();
+    try {
+      let result!: T;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
   /**
-   * Get the current active donation pool
-   * Creates one if it doesn't exist
+   * The ACTIVE pool, opening the next one when none is. For the admin's
+   * writes and their answers; a donation credits through
+   * {@link creditActivePool}, and a GET reads {@link findShownPool}.
    */
-  async getActivePool(): Promise<DonationPoolDocument> {
-    let pool = await this.donationPoolModel.findOne({
+  private async getActivePool(): Promise<DonationPoolDocument> {
+    const active = await this.donationPoolModel.findOne(ACTIVE_POOL);
+    if (active) {
+      return active;
+    }
+    try {
+      const opened = await this.inTransaction(async session => {
+        const pool = await this.openNextPool(session);
+        return pool;
+      });
+      return opened;
+    } catch (error) {
+      // A donation opened it first: `uniq_single_active_pool` refused this one.
+      const winner = isDuplicateKeyError(error)
+        ? await this.donationPoolModel.findOne(ACTIVE_POOL)
+        : null;
+      if (!winner) {
+        throw error;
+      }
+      return winner;
+    }
+  }
+
+  /**
+   * Opens the pool after the newest stored one, inside `session`: the next
+   * goal of its round, or the next round's first goal after the last one;
+   * TSHIRTS of round 1 on an empty collection. The newest pool is done either
+   * way: a funded goal, or a round the old season stop left waiting for an
+   * admin (SEASON_COMPLETE, continued as a funded last goal). Its overflow is
+   * not known here (a funded pool holds exactly its target), so it opens empty.
+   */
+  private async openNextPool(session: ClientSession): Promise<DonationPoolDocument> {
+    const newest = await this.donationPoolModel
+      .findOne()
+      .sort(NEWEST_POOL)
+      .select('activeGoalCategory season cause')
+      .session(session)
+      .lean();
+    const position = newest
+      ? positionAfter(newest.activeGoalCategory, newest.season ?? 1)
+      : roundStart(1);
+    const opened = await this.openPool(position, 0, newest?.cause, session);
+    this.logger.log(
+      `Donation pool opened: ${position.activeGoalCategory}, round ${position.season}`,
+    );
+    return opened;
+  }
+
+  /**
+   * Saves the ACTIVE pool at `position` holding `opening` (a funded goal's
+   * overflow), inside `session`. Every opening first creates any missing
+   * category snapshot, since every later credit `$inc`s it without an upsert.
+   * A round's first goal starts the round's category totals at zero and keeps
+   * the admin's prices (the old season start reset the prices to their
+   * defaults; only the admin's restart, `resetPool`, does that now). The
+   * opening counts for the pool's own goal.
+   */
+  private async openPool(
+    position: GoalPosition,
+    opening: number,
+    cause: string | undefined,
+    session: ClientSession,
+  ): Promise<DonationPoolDocument> {
+    await this.seedCategorySnapshots(session);
+    if (position.goalIndex === 0) {
+      await this.snapshotModel.updateMany(
+        {},
+        { $set: { totalAmount: 0, totalItems: 0, percent: 0 } },
+        { session },
+      );
+    }
+    if (opening > 0) {
+      await this.snapshotModel.updateOne(
+        { category: position.activeGoalCategory },
+        { $inc: { totalAmount: opening, totalItems: this.calculateMealCount(opening) } },
+        { session },
+      );
+    }
+    const pool = new this.donationPoolModel({
+      ...position,
+      currentAmount: opening,
+      targetAmount: await this.targetOf(position.activeGoalCategory, session),
+      mealCount: 0,
+      contributorCount: 0,
+      totalDistributed: 0,
       status: DonationPoolStatus.ACTIVE,
+      ...(cause ? { cause } : {}),
+      startDate: new Date(),
+      distributionHistory: [],
       isArchived: false,
     });
+    await pool.save({ session });
+    return pool;
+  }
 
-    if (!pool) {
-      this.logger.warn('No active pool found during getActivePool, creating one');
-      await this.initializeDefaultPool();
-      pool = await this.donationPoolModel.findOne({
-        status: DonationPoolStatus.ACTIVE,
-        isArchived: false,
-      });
+  /**
+   * A goal's target: the price the admin set for it (its snapshot), each
+   * field falling back to its default when the snapshot lacks it (`.lean()`
+   * applies no schema defaults). A target that is not a positive number is
+   * refused: a goal opened at 0 would be funded the moment it opens.
+   */
+  private async targetOf(category: DonationGoalCategory, session: ClientSession): Promise<number> {
+    const stored = await this.snapshotModel
+      .findOne({ category })
+      .select('itemPrice targetCount')
+      .session(session)
+      .lean();
+    const defaults = DEFAULT_CATEGORY_PRICES[category];
+    const itemPrice = stored?.itemPrice ?? defaults.itemPrice;
+    const targetCount = stored?.targetCount ?? defaults.targetCount;
+    const target = parseFloat((itemPrice * targetCount).toFixed(3));
+    if (!Number.isFinite(target) || target <= 0) {
+      this.logger.error(
+        `Donation goal ${category} has no usable price (itemPrice ${String(itemPrice)}, targetCount ${String(targetCount)}); its pool is not opened`,
+      );
+      throw new InternalServerErrorException(appError('DONATION_FAILED'));
     }
+    return target;
+  }
 
+  /**
+   * Credits `amount` to the ACTIVE pool inside `session`, opening the next
+   * pool first when none is, and the active goal's category total with it.
+   * The `$inc` matches only an ACTIVE pool, so money never lands on a goal
+   * funded since the caller last looked.
+   */
+  private async creditActivePool(
+    amount: number,
+    session: ClientSession,
+  ): Promise<DonationPoolDocument> {
+    const meals = this.calculateMealCount(amount);
+    const update = { $inc: { currentAmount: amount, mealCount: meals } };
+    const options = { new: true, session };
+    let pool = await this.donationPoolModel.findOneAndUpdate(ACTIVE_POOL, update, options);
     if (!pool) {
-      throw new InternalServerErrorException(appError('DONATION_STATS_FAILED'));
+      await this.openNextPool(session);
+      pool = await this.donationPoolModel.findOneAndUpdate(ACTIVE_POOL, update, options);
     }
-
+    if (!pool) {
+      // Unreachable: the pool opened above is ACTIVE inside this transaction.
+      throw new InternalServerErrorException(appError('DONATION_FAILED'));
+    }
+    await this.snapshotModel.updateOne(
+      { category: pool.activeGoalCategory },
+      { $inc: { totalAmount: amount, totalItems: meals } },
+      { session },
+    );
     return pool;
   }
 
@@ -220,18 +330,16 @@ export class DonationsService {
    *
    * Synchronous critical path — kept minimal on purpose:
    *   1. Idempotency check (orderId unique index is the hard guard)
-   *   2. Save UserDonation
-   *   3. Atomic $inc on currentAmount + mealCount
-   *   4. Inline target-reached check (reuses the doc returned by $inc, no extra query)
-   *   5. Enqueue background job for contributor count + badges
+   *   2. One transaction: credit the ACTIVE pool (opening the next one when
+   *      none is), save the UserDonation against it, book TFTW's pledge
+   *   3. A goal the credit funded rotates (`rotateIfFunded`)
+   *   4. Enqueue background job for contributor count + badges
    *
    * contributor count and badge assignment intentionally run in the background
    * queue so they cannot add latency to the order completion path.
    */
   async createDonation(input: CreateDonationInput): Promise<UserDonationDocument> {
     try {
-      const pool = await this.getActivePool();
-
       // Hard idempotency guard — orderId unique index prevents a second document,
       // this early-return prevents the queue from being enqueued twice.
       // `includeDeleted` so a reversed contribution also counts as "already
@@ -244,29 +352,8 @@ export class DonationsService {
         return existingDonation;
       }
 
-      const estimatedMeals = this.calculateMealCount(input.amount);
       const normalizedCurrency = input.currency?.trim();
-
-      const donation = new this.userDonationModel({
-        userId: input.userId,
-        orderId: input.orderId,
-        donationPoolId: pool._id,
-        merchantId: input.merchantId,
-        ...(input.establishmentId ? { establishmentId: input.establishmentId } : {}),
-        goalCategoryAtContribution: pool.activeGoalCategory,
-        amount: input.amount,
-        moneySaved: input.moneySaved ?? 0,
-        currency:
-          normalizedCurrency !== null &&
-          normalizedCurrency !== undefined &&
-          normalizedCurrency.length > 0
-            ? normalizedCurrency
-            : DEFAULT_CURRENCY,
-        contributedAt: new Date(),
-        isAnonymous: input.isAnonymous ?? false,
-        badgesEarned: [],
-        metadata: input.metadata,
-      });
+      const donationId = new Types.ObjectId();
 
       /*
        * The contribution, the pool total, the category snapshot and TFTW's
@@ -274,43 +361,37 @@ export class DonationsService {
        * crash between the save and the $inc left a contribution the pool never
        * counted - money promised and never tracked.
        */
-      let updatedPool: DonationPoolDocument | null = null;
-      const session = await this.userDonationModel.db.startSession();
-      try {
-        await session.withTransaction(async () => {
-          // `create` of the prepared document, not `donation.save()`: a retried
-          // transaction would find the document no longer `isNew` and turn the
-          // insert into an update of a row that was rolled back.
-          await this.userDonationModel.create([donation.toObject()], { session });
-
-          // Atomic increment — reuse the returned doc to avoid an extra findById.
-          updatedPool = await this.donationPoolModel.findByIdAndUpdate(
-            pool._id,
-            { $inc: { currentAmount: input.amount, mealCount: estimatedMeals } },
-            { new: true, session },
-          );
-
-          // O(1) increment on the active category's pre-aggregated snapshot.
-          await this.snapshotModel.updateOne(
-            { category: pool.activeGoalCategory },
-            { $inc: { totalAmount: input.amount, totalItems: estimatedMeals } },
-            { session },
-          );
-
-          await this.bookPledge(input.orderId, input.amount, session);
+      const { donation, pool } = await this.inTransaction(async session => {
+        const credited = await this.creditActivePool(input.amount, session);
+        // Built inside the attempt: a retried transaction saves a new
+        // document, never one Mongoose thinks is already stored.
+        const contribution = new this.userDonationModel({
+          _id: donationId,
+          userId: input.userId,
+          orderId: input.orderId,
+          donationPoolId: credited._id,
+          merchantId: input.merchantId,
+          ...(input.establishmentId ? { establishmentId: input.establishmentId } : {}),
+          goalCategoryAtContribution: credited.activeGoalCategory,
+          amount: input.amount,
+          moneySaved: input.moneySaved ?? 0,
+          currency:
+            normalizedCurrency !== null &&
+            normalizedCurrency !== undefined &&
+            normalizedCurrency.length > 0
+              ? normalizedCurrency
+              : DEFAULT_CURRENCY,
+          contributedAt: new Date(),
+          isAnonymous: input.isAnonymous ?? false,
+          badgesEarned: [],
+          metadata: input.metadata,
         });
-      } finally {
-        await session.endSession();
-      }
+        await contribution.save({ session });
+        await this.bookPledge(input.orderId, input.amount, session);
+        return { donation: contribution, pool: credited };
+      });
 
-      // Target reached — hand off to the rotation claim. This check is only a
-      // fast path: two concurrent donations each get their own post-image from
-      // $inc and neither has written FUNDED yet, so both can arrive here for the
-      // same pool. rotateIfFunded is what actually serialises them.
-      const fundedPool = updatedPool as DonationPoolDocument | null;
-      if (fundedPool && fundedPool.currentAmount >= fundedPool.targetAmount) {
-        await this.rotateIfFunded(fundedPool);
-      }
+      await this.rotateIfFunded(pool);
 
       // Off the critical path: contributor count + badge assignment.
       await this.donationsQueue.add('post-donation', {
@@ -474,121 +555,116 @@ export class DonationsService {
   }
 
   /**
-   * Claim and perform the rotation away from a funded goal.
+   * A loyalty points donation, in one transaction: `debit` takes the points
+   * (LoyaltyService's write, joining `session`), the ACTIVE pool is credited
+   * (opening the next pool when none is), and TFTW books the pledge, which it
+   * funds: points are TFTW's to pay. Nothing moves when `debit` answers null
+   * (too few points at write time) or when any write fails. A goal this
+   * funds rotates afterwards, as after an order's donation.
    *
-   * The ACTIVE -> FUNDED/SEASON_COMPLETE transition is an atomic
-   * compare-and-set, and it is the only thing preventing a double rotation.
-   * The previous read-then-act form let two concurrent donations both decide to
-   * advance: each `$inc` returns its own post-image, and neither had written
-   * FUNDED by the time the other read it. That produced two ACTIVE pools for
-   * one category (making `getActivePool` ambiguous), pushed `completedGoals`
-   * twice, and seeded each new pool with its own caller's view of the overflow
-   * — crediting the charity ledger with money nobody donated.
-   *
-   * Overflow is therefore derived from the claim's pre-image, which holds the
-   * true post-increment total, never from an individual caller's view.
+   * @returns what `debit` answered.
    */
-  private async rotateIfFunded(pool: DonationPoolDocument): Promise<void> {
-    const category = pool.activeGoalCategory;
-    const nextCategory = getNextGoal(category);
-    const terminalStatus = nextCategory
-      ? DonationPoolStatus.FUNDED
-      : DonationPoolStatus.SEASON_COMPLETE;
-
-    const claimed = await this.donationPoolModel.findOneAndUpdate(
-      {
-        _id: pool._id,
-        status: DonationPoolStatus.ACTIVE,
-        $expr: { $gte: ['$currentAmount', '$targetAmount'] },
-      },
-      {
-        $set: { status: terminalStatus, currentAmount: pool.targetAmount },
-        $push: { completedGoals: category },
-      },
-      { new: false },
-    );
-
-    // Lost the race, or the pool is no longer fundable. The winner owns the
-    // rotation; doing anything further here is what creates the second pool.
-    if (!claimed) {
-      return;
-    }
-
-    if (!nextCategory) {
-      this.logger.log(
-        `Season ${claimed.season} complete! All 5 goals funded. Awaiting admin approval for new season.`,
+  async donateFromPoints<T>(
+    amount: number,
+    debit: (session: ClientSession) => Promise<T | null>,
+  ): Promise<T | null> {
+    const done = await this.inTransaction(async session => {
+      const debited = await debit(session);
+      if (debited === null) {
+        return null;
+      }
+      const pool = await this.creditActivePool(amount, session);
+      await this.platformTxModel.create(
+        [
+          {
+            type: 'DONATION',
+            amount,
+            currency: DEFAULT_CURRENCY,
+            reference: `DONATION-POINTS-${new Types.ObjectId().toHexString()}`,
+            notes: 'Loyalty points a customer donated; TFTW funds the pledge',
+          },
+        ],
+        { session },
       );
-      return;
-    }
-
-    const overflow = parseFloat(
-      Math.max(0, claimed.currentAmount - claimed.targetAmount).toFixed(3),
-    );
-
-    await this.createNextPool(claimed, nextCategory, overflow);
-  }
-
-  /**
-   * Create the successor pool for an already-claimed rotation.
-   * `fundedPool` is the claim's pre-image, so its `completedGoals` and
-   * `goalIndex` are the values from before the claim wrote them.
-   */
-  private async createNextPool(
-    fundedPool: DonationPoolDocument,
-    nextCategory: DonationGoalCategory,
-    overflow: number,
-  ): Promise<void> {
-    const nextIndex = fundedPool.goalIndex + 1;
-    const defaults = DEFAULT_CATEGORY_PRICES[nextCategory];
-    const nextTarget = defaults.itemPrice * defaults.targetCount;
-
-    // Create the next goal's pool
-    const newPool = new this.donationPoolModel({
-      currentAmount: overflow,
-      targetAmount: nextTarget,
-      mealCount: 0,
-      contributorCount: 0,
-      totalDistributed: 0,
-      status: DonationPoolStatus.ACTIVE,
-      cause: fundedPool.cause,
-      activeGoalCategory: nextCategory,
-      startDate: new Date(),
-      season: fundedPool.season,
-      goalIndex: nextIndex,
-      completedGoals: [...fundedPool.completedGoals, fundedPool.activeGoalCategory],
-      distributionHistory: [],
-      isArchived: false,
+      return { debited, pool };
     });
-
-    await newPool.save();
-
-    // Update the next category's snapshot with overflow
-    if (overflow > 0) {
-      const mealOverflow = this.calculateMealCount(overflow);
-      await this.snapshotModel.updateOne(
-        { category: nextCategory },
-        { $inc: { totalAmount: overflow, totalItems: mealOverflow } },
-      );
+    if (!done) {
+      return null;
     }
+    await this.rotateIfFunded(done.pool);
+    return done.debited;
+  }
 
-    this.logger.log(
-      `Goal auto-rotated: ${fundedPool.activeGoalCategory} → ${nextCategory} (overflow: ${overflow} TND, season ${fundedPool.season})`,
-    );
-
-    // Overflow can fill the next goal outright. Recurse on the document just
-    // created rather than re-querying for "the ACTIVE pool" — that lookup is
-    // ambiguous by construction the moment more than one ACTIVE pool exists,
-    // which is precisely the state a double rotation produces. rotateIfFunded
-    // re-reads the claim condition, so a pool that is not actually over target
-    // is a no-op rather than a spurious advance.
-    if (overflow >= nextTarget) {
-      await this.rotateIfFunded(newPool);
+  /**
+   * After a credit: a pool at or over its target is funded and its successor
+   * opened. A failure there is logged, not thrown: the credit is committed,
+   * the goal stays ACTIVE over its target, and the next credit funds it.
+   */
+  private async rotateIfFunded(
+    pool: Pick<DonationPoolDocument, '_id' | 'currentAmount' | 'targetAmount'>,
+  ): Promise<void> {
+    if (pool.currentAmount < pool.targetAmount) {
+      return;
+    }
+    try {
+      await this.fundGoal(pool._id as Types.ObjectId);
+    } catch (error) {
+      this.logger.error(
+        `Donation pool ${String(pool._id)} reached its target but did not rotate; the next donation retries`,
+        error,
+      );
     }
   }
 
   /**
-   * The active pool's statistics, creating a pool when none is active. Only
-   * for answers to a write (the admin PATCH and reset): a GET reads with
+   * Funds a goal at or over its target and opens the next one with the
+   * overflow, then funds every successor that overflow fills outright, all in
+   * one transaction (owner, 2026-11-18: after the last goal the next round
+   * starts at the first; nothing waits for an admin).
+   *
+   * One transaction is what makes the rotation safe. Two donations that both
+   * cross the target both get here; the second one's write conflicts with the
+   * first, its transaction retries, and the re-read finds the goal already
+   * FUNDED. A successor that fails to save, at any step of the cascade, rolls
+   * back every step, so a funded goal always has its successor. The overflow
+   * is read inside the transaction, so it is the true total, never one
+   * caller's view of it.
+   *
+   * At most {@link MAX_GOALS_FUNDED_PER_ROTATION} goals are funded: past the
+   * cap the last opened pool stays ACTIVE over its target, and the next
+   * credit's `rotateIfFunded` continues from it.
+   */
+  private async fundGoal(poolId: Types.ObjectId): Promise<void> {
+    await this.inTransaction(async session => {
+      let pool: DonationPoolDocument | null = await this.donationPoolModel
+        .findOne({ _id: poolId, ...ACTIVE_POOL })
+        .session(session);
+      for (
+        let funded = 0;
+        pool && pool.currentAmount >= pool.targetAmount && funded < MAX_GOALS_FUNDED_PER_ROTATION;
+        funded++
+      ) {
+        const overflow = parseFloat((pool.currentAmount - pool.targetAmount).toFixed(3));
+        await this.donationPoolModel.updateOne(
+          { _id: pool._id, status: DonationPoolStatus.ACTIVE },
+          {
+            $set: { status: DonationPoolStatus.FUNDED, currentAmount: pool.targetAmount },
+            $push: { completedGoals: pool.activeGoalCategory },
+          },
+          { session },
+        );
+        const position = positionAfter(pool.activeGoalCategory, pool.season ?? 1);
+        this.logger.log(
+          `Goal funded: ${pool.activeGoalCategory} -> ${position.activeGoalCategory} (overflow: ${overflow} TND, round ${position.season})`,
+        );
+        pool = await this.openPool(position, overflow, pool.cause, session);
+      }
+    });
+  }
+
+  /**
+   * The active pool's statistics, opening the next pool when none is active.
+   * Only for answers to a write (the admin PATCH and reset): a GET reads with
    * {@link findCurrentStats}, which never writes (owner, 2026-11-14).
    */
   async getCurrentStats(): Promise<DonationStatsResponseDto> {
@@ -608,12 +684,12 @@ export class DonationsService {
    * The statistics of the pool the fund shows, read only - what every GET
    * answers (owner, 2026-11-14: a GET never creates a record).
    *
-   * The shown pool is the ACTIVE one; between seasons, when the last goal
-   * was funded and the next season waits for an admin (SEASON_COMPLETE), it
-   * is that completed season. Null when neither exists: no pool yet, or only
-   * funded or archived ones. Reading
-   * with {@link getCurrentStats} here once created a season-1 pool on every
-   * read made while a season waited for approval.
+   * The shown pool is the ACTIVE one. A round the old season stop left
+   * waiting for an admin (SEASON_COMPLETE, stored before the pool stopped
+   * ending) is shown until the next donation continues it. Null when neither
+   * exists: no donation yet, or only funded or archived pools. Reading with
+   * {@link getCurrentStats} here once created a season-1 pool on every read
+   * made while a season waited for approval.
    */
   async findCurrentStats(): Promise<DonationStatsResponseDto | null> {
     const [pool, snapshots] = await Promise.all([
@@ -730,8 +806,12 @@ export class DonationsService {
   }
 
   /**
-   * Admin: Update the active donation pool (targetAmount, cause)
-   * Only updates fields that are provided (partial update)
+   * Admin: update the ACTIVE pool (partial: only the fields provided), then
+   * the category prices. The write matches `status: ACTIVE`: a goal funded
+   * since the read answers 409 CONFLICT, before any price moves, so the
+   * admin's fields never land on a FUNDED pool. A target set at or below what
+   * the goal holds funds it at once (`rotateIfFunded`, after the prices, so
+   * the successor's target is the new price).
    */
   async updateActivePool(updates: {
     targetAmount?: number | undefined;
@@ -756,14 +836,27 @@ export class DonationsService {
       setFields['cause'] = updates.cause;
     }
     if (updates.activeGoalCategory !== undefined && updates.activeGoalCategory !== null) {
+      // The goal's place in the round moves with it (`GoalPosition`).
+      const goalIndex = getGoalIndex(updates.activeGoalCategory);
       setFields['activeGoalCategory'] = updates.activeGoalCategory;
+      setFields['goalIndex'] = goalIndex;
+      setFields['completedGoals'] = GOAL_SEQUENCE.slice(0, goalIndex);
     }
     if (updates.targetDate !== undefined) {
       setFields['targetDate'] = updates.targetDate ? new Date(updates.targetDate) : null;
     }
 
+    let updated: DonationPoolDocument | null = null;
     if (Object.keys(setFields).length > 0) {
-      await this.donationPoolModel.findByIdAndUpdate(pool._id, { $set: setFields }, { new: true });
+      updated = await this.donationPoolModel.findOneAndUpdate(
+        { _id: pool._id, ...ACTIVE_POOL },
+        { $set: setFields },
+        { new: true },
+      );
+      if (!updated) {
+        // Funded (or restarted) between the read and this write.
+        throw new ConflictException(appError('CONFLICT'));
+      }
       this.logger.log(`Active donation pool updated: ${JSON.stringify(setFields)}`);
     }
 
@@ -784,71 +877,76 @@ export class DonationsService {
       this.logger.log(`Category pricing updated for ${updates.categoryPricing.length} categories`);
     }
 
+    if (updated) {
+      await this.rotateIfFunded(updated);
+    }
+
     return this.getCurrentStats();
   }
 
   /**
-   * Admin: Archive the current active pool and create a fresh one.
-   * Existing donation records are kept; pool counters reset to zero.
+   * Admin: restart the pool at the first goal, as a new round. Every pool
+   * not yet archived is archived (the active goal's money stays pledged in
+   * the ledger) and the category prices go back to their defaults. One
+   * transaction, so the pool is never left with no active goal, and a failed
+   * step archives nothing.
    */
   async resetPool(): Promise<DonationStatsResponseDto> {
-    // Find the current highest season number
-    const currentPool = await this.donationPoolModel
-      .findOne({ isArchived: false })
-      .sort({ season: -1 })
-      .select('season')
-      .lean();
+    const round = await this.inTransaction(async session => {
+      const newest = await this.donationPoolModel
+        .findOne()
+        .sort(NEWEST_POOL)
+        .select('season')
+        .session(session)
+        .lean();
+      const nextRound = (newest?.season ?? 0) + 1;
 
-    const nextSeason = (currentPool?.season ?? 0) + 1;
-
-    // Archive ALL non-archived pools (handles SEASON_COMPLETE and any stragglers)
-    await this.donationPoolModel.updateMany(
-      { isArchived: false },
-      { $set: { isArchived: true, archivedAt: new Date() } },
-    );
-
-    const firstCategory = getFirstGoal();
-    const defaults = DEFAULT_CATEGORY_PRICES[firstCategory];
-
-    const newPool = new this.donationPoolModel({
-      currentAmount: 0,
-      targetAmount: defaults.itemPrice * defaults.targetCount,
-      mealCount: 0,
-      contributorCount: 0,
-      totalDistributed: 0,
-      status: DonationPoolStatus.ACTIVE,
-      cause: 'Community Food Relief',
-      activeGoalCategory: firstCategory,
-      startDate: new Date(),
-      season: nextSeason,
-      goalIndex: 0,
-      completedGoals: [],
-      distributionHistory: [],
-      isArchived: false,
-    });
-
-    await newPool.save();
-
-    // Reset category snapshots for the new season
-    const resetOps = Object.values(DonationGoalCategory).map(category => {
-      const catDefaults = DEFAULT_CATEGORY_PRICES[category];
-      return this.snapshotModel.updateOne(
-        { category },
+      // ACTIVE and FUNDED become ARCHIVED as well as archived: the history
+      // lists pools by status, and a goal stopped mid-way left ACTIVE would
+      // vanish from it with its money (FUNDED -> ARCHIVED is what the monthly
+      // archival does). Any other status (DISTRIBUTED, a legacy
+      // SEASON_COMPLETE) says something ARCHIVED would erase, so it stays.
+      const archivedAt = new Date();
+      await this.donationPoolModel.updateMany(
         {
-          $set: {
-            totalAmount: 0,
-            totalItems: 0,
-            percent: 0,
-            itemPrice: catDefaults.itemPrice,
-            targetCount: catDefaults.targetCount,
-            targetAmount: catDefaults.itemPrice * catDefaults.targetCount,
-          },
+          isArchived: false,
+          status: { $in: [DonationPoolStatus.ACTIVE, DonationPoolStatus.FUNDED] },
         },
+        { $set: { isArchived: true, archivedAt, status: DonationPoolStatus.ARCHIVED } },
+        { session },
       );
-    });
-    await Promise.all(resetOps);
+      await this.donationPoolModel.updateMany(
+        { isArchived: false },
+        { $set: { isArchived: true, archivedAt } },
+        { session },
+      );
 
-    this.logger.log(`New season ${nextSeason} started: old pools archived, snapshots reset`);
+      // Prices before the opening, which reads them. A missing snapshot is
+      // created by the opening, at the default price.
+      await this.snapshotModel.bulkWrite(
+        Object.values(DonationGoalCategory).map(category => {
+          const defaults = DEFAULT_CATEGORY_PRICES[category];
+          return {
+            updateOne: {
+              filter: { category },
+              update: {
+                $set: {
+                  itemPrice: defaults.itemPrice,
+                  targetCount: defaults.targetCount,
+                  targetAmount: defaults.itemPrice * defaults.targetCount,
+                },
+              },
+            },
+          };
+        }),
+        { session },
+      );
+
+      await this.openPool(roundStart(nextRound), 0, undefined, session);
+      return nextRound;
+    });
+
+    this.logger.log(`Donation pool restarted at round ${round}: earlier pools archived`);
 
     return this.getCurrentStats();
   }

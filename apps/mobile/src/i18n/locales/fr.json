@@ -1605,6 +1605,7 @@
     "fundsAllocated": "Les fonds sont alloués à l’objectif de la catégorie active",
     "active": "En cours",
     "currentCampaign": "Campagne en cours",
+    "goalReached": "Objectif atteint",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} l’unité",
     "categories": {
       "TSHIRTS": "T-shirts",
@@ -1614,8 +1615,8 @@
       "MEDICINE": "Médicaments"
     },
     "loadFailed": "Impossible de charger la progression des dons.",
-    "noSeasonTitle": "Aucune saison en cours",
-    "noSeasonBody": "La prochaine saison de dons commencera bientôt."
+    "noPoolTitle": "Pas encore de dons",
+    "noPoolBody": "Le fonds s’ouvre avec la prochaine commande finalisée."
   },
   "location": {
     "useCurrentLocation": "Utiliser la position actuelle",

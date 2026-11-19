@@ -7,6 +7,7 @@ import {
   Param,
   Query,
   UseGuards,
+  HttpCode,
   HttpStatus,
   Logger,
   Req,
@@ -29,9 +30,13 @@ import {
 } from '../../common/interfaces/system-config.interface';
 import { IpAddress, UserAgent } from '../decorators';
 import { ImportConfigDto } from '../decorators/config-item';
+import {
+  SystemConfigExportResponseDto,
+  SystemConfigResponseDto,
+} from '../dto/system-config-response.dto';
 import { UpdateSystemConfigDto } from '../dto/system-config.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
-import { SystemConfigService } from '../services/system-config.service';
+import { type ConfigExportData, SystemConfigService } from '../services/system-config.service';
 
 @ApiTags('Admin System Configuration')
 @Controller('admin/config')
@@ -49,7 +54,8 @@ export class SystemConfigController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'System configuration retrieved successfully',
+    description: 'The active configuration, or the defaults before the first save',
+    type: SystemConfigResponseDto,
   })
   async getSystemConfig(): Promise<ISystemConfig> {
     const result = await this.systemConfigService.getSystemConfig();
@@ -65,6 +71,7 @@ export class SystemConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'System configuration updated successfully',
+    type: SystemConfigResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
@@ -98,6 +105,7 @@ export class SystemConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Configuration history retrieved successfully',
+    type: [SystemConfigResponseDto],
   })
   @ApiQuery({
     name: 'limit',
@@ -111,6 +119,9 @@ export class SystemConfigController {
   }
 
   @Post('rollback/:version')
+  // The answer is the new active version, as a save's is: 200 like PUT, not
+  // Nest's POST default of 201, which the document never declared.
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Rollback to previous configuration version',
     description: 'Rollback system configuration to a specific version',
@@ -118,6 +129,7 @@ export class SystemConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Configuration rolled back successfully',
+    type: SystemConfigResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -147,11 +159,13 @@ export class SystemConfigController {
   @Get('export')
   @ApiOperation({
     summary: 'Export system configuration',
-    description: 'Export system configuration as JSON',
+    description:
+      'The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download',
   })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Configuration exported successfully',
+    type: SystemConfigExportResponseDto,
   })
   @ApiQuery({
     name: 'version',
@@ -159,7 +173,7 @@ export class SystemConfigController {
     type: String,
     description: 'Specific version to export (default: current)',
   })
-  async exportConfig(@Query('version') version?: string): Promise<unknown> {
+  async exportConfig(@Query('version') version?: string): Promise<ConfigExportData> {
     const result = await this.systemConfigService.exportConfig(version);
     return result;
   }

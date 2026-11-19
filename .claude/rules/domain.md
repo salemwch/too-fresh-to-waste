@@ -93,8 +93,15 @@ Two fields: `avatar` (legacy) + `profileImage` (newer). Resolution:
 
 ## Donation Goal Auto-Rotation
 
-Goals: `TSHIRTS → PANTS → SHOES → CHILDREN_STUDIES → MEDICINE`. One round = one
-season. Formula: `subtotal * 0.19 * 0.05`. Overflow cascades to next goal.
+Goals: `TSHIRTS → PANTS → SHOES → CHILDREN_STUDIES → MEDICINE`, then the next
+round starts again at TSHIRTS: the pool never ends and has no calendar (owner,
+2026-11-18). A pool round (stored as `season`) is not a big prize season; the
+two systems are independent. Formula: `subtotal * 0.19 * 0.05`. Overflow
+cascades to the next goal. No pool is created at boot or by a read: the write
+that finds no ACTIVE pool opens the next one, continuing from the newest.
 `DonationPoolStatus`:
 `ACTIVE | FUNDED | SEASON_COMPLETE | ARCHIVED | DISTRIBUTED` (nothing writes
-`DISTRIBUTED` today).
+`SEASON_COMPLETE` or `DISTRIBUTED` today; a stored SEASON_COMPLETE is continued
+by the next donation only when no ACTIVE pool exists). One rotation funds every
+goal the overflow fills in one transaction, at most 20
+(`MAX_GOALS_FUNDED_PER_ROTATION`); the next credit continues past the cap.

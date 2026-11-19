@@ -19,6 +19,7 @@ import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { AdminOnlyGuard } from '../../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import type { CronLockService } from '../../common/services/cron-lock.service';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { DonationsAdminController } from '../donations-admin.controller';
 import { DonationsController } from '../donations.controller';
@@ -62,10 +63,16 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
     ) as unknown as Model<DonationPoolSnapshotDocument>;
     await Promise.all([poolModel.syncIndexes(), snapshotModel.syncIndexes()]);
 
-    // Built without its constructor, which seeds a default pool in the
-    // background at boot and would race the "no pool" cases below.
-    const service = Object.create(DonationsService.prototype) as DonationsService;
-    Object.assign(service, { donationPoolModel: poolModel, snapshotModel, logger: console });
+    // The real constructor: it writes nothing (no pool at boot). The GETs read
+    // only the pools and the snapshots; the other dependencies are never used.
+    const service = new DonationsService(
+      poolModel,
+      snapshotModel,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as unknown as CronLockService,
+    );
 
     const moduleRef = await Test.createTestingModule({
       controllers: [DonationsController, DonationsAdminController],

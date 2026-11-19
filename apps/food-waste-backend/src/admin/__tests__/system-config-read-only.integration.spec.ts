@@ -3,8 +3,9 @@
  * GET never writes). With nothing stored, `GET /admin/config` and its export
  * answer the default configuration, and the first save stores the first
  * version from it. Real: the controller, SystemConfigService and its
- * collection on a replica set, over HTTP. The route documents no response
- * body, so these bodies are not held to `openapi.json` (open-work).
+ * collection on a replica set, over HTTP. The answers of `GET` and `PUT
+ * /admin/config` are held to `openapi.json` (`SystemConfigResponseDto`);
+ * the export documents no body yet, so its answer is not.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/admin/__tests__/system-config-read-only
  */
@@ -13,6 +14,7 @@ import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongo
 import { Test } from '@nestjs/testing';
 import { type Connection, type Model, Types } from 'mongoose';
 
+import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -90,9 +92,11 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
     await configs.deleteMany({});
   });
 
-  const get = async (path: string): Promise<{ status: number; data: Json }> => {
+  /** Every answer is held to `openapi.json` before the test reads it. */
+  const get = async <T = Json>(path: string): Promise<{ status: number; data: T }> => {
     const res = await fetch(`${base}${path}`);
-    const body = (await res.json()) as { data: Json };
+    await assertFetchContract('GET', path, res);
+    const body = (await res.json()) as { data: T };
     return { status: res.status, data: body.data };
   };
 
@@ -102,6 +106,7 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    await assertFetchContract('PUT', '/admin/config', res);
     const json = (await res.json()) as { data: Json };
     return { status: res.status, data: json.data };
   };
@@ -161,5 +166,96 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
 
     expect(read.data).toMatchObject({ platformSettings: { allowNewRegistrations: false } });
     expect(await configs.find().lean()).toEqual(before);
+  });
+
+  it('a stored version is exported in its stored form, under the documented answer', async () => {
+    const saved = await save({ platformSettings: { maintenanceMode: true } });
+
+    const exported = await get(`/admin/config/export?version=${String(saved.data['version'])}`);
+
+    expect(exported.data).toMatchObject({
+      version: saved.data['version'],
+      platformSettings: { maintenanceMode: true, maxOrderValue: 1000 },
+      paymentSettings: { payoutFrequency: 'weekly' },
+    });
+    expect(Number.isNaN(Date.parse(String(exported.data['exportedAt'])))).toBe(false);
+  });
+
+  describe('history and rollback', () => {
+    const rollback = async (version: string): Promise<{ status: number; data: Json }> => {
+      const path = `/admin/config/rollback/${encodeURIComponent(version)}`;
+      const res = await fetch(`${base}${path}`, { method: 'POST' });
+      await assertFetchContract('POST', path, res);
+      const json = (await res.json()) as { data: Json };
+      return { status: res.status, data: json.data };
+    };
+
+    it('nothing stored: the history is empty', async () => {
+      const history = await get<Json[]>('/admin/config/history');
+
+      expect(history.status).toBe(200);
+      expect(history.data).toEqual([]);
+    });
+
+    it('the history lists the saved version in the documented answer', async () => {
+      const saved = await save({ platformSettings: { maintenanceMode: true } });
+
+      const history = await get<Json[]>('/admin/config/history');
+
+      expect(history.data).toHaveLength(1);
+      expect(history.data[0]).toMatchObject({
+        version: saved.data['version'],
+        isActive: true,
+        platformSettings: { maintenanceMode: true },
+      });
+    });
+
+    /**
+     * A second version cannot be stored while `configKey` is unique
+     * (`system-config.schema.ts`): every version shares `platform_config`, so a
+     * second save or any rollback answers 500 (E11000), after the active
+     * version was already switched off. Recorded in
+     * `.claude/work/open-work-2026-11-12.md`. To hold the answers of a second
+     * version and of a rollback to `openapi.json`, these tests run on the
+     * collection without that index; drop this once the index is fixed.
+     */
+    describe('with more than one version (the unique configKey index set aside)', () => {
+      beforeAll(async () => {
+        await configs.init();
+        await configs.collection.dropIndex('configKey_1');
+      });
+
+      afterAll(async () => {
+        await configs.deleteMany({});
+        await configs.syncIndexes();
+      });
+
+      it('the history lists the saved versions, newest first, each in the documented answer', async () => {
+        const first = await save({ platformSettings: { maintenanceMode: true } });
+        const second = await save({ platformSettings: { maintenanceMode: false } });
+
+        const history = await get<Json[]>('/admin/config/history');
+
+        expect(history.data.map(entry => [entry['version'], entry['isActive']])).toEqual([
+          [second.data['version'], true],
+          [first.data['version'], false],
+        ]);
+      });
+
+      it('a rollback stores a new active version with the settings of the one it names', async () => {
+        const first = await save({ platformSettings: { maintenanceMode: true } });
+        await save({ platformSettings: { maintenanceMode: false } });
+
+        const rolledBack = await rollback(String(first.data['version']));
+
+        expect(rolledBack.status).toBe(200);
+        expect(rolledBack.data).toMatchObject({
+          isActive: true,
+          platformSettings: { maintenanceMode: true },
+        });
+        const active = await configs.find({ isActive: true }).lean();
+        expect(active.map(config => config.version)).toEqual([rolledBack.data['version']]);
+      });
+    });
   });
 });

@@ -3734,7 +3734,7 @@ export interface paths {
     };
     /**
      * Get current donation pool statistics
-     * @description The pool the fund shows: the active one, or between seasons the completed season waiting for an admin (status SEASON_COMPLETE). data is null when neither exists (no pool yet, or only funded or archived ones). Read only: it never creates a pool. Public, no authentication.
+     * @description The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.
      */
     get: operations['DonationsController_getCurrentDonationStats_api/v1'];
     put?: never;
@@ -3794,7 +3794,7 @@ export interface paths {
     };
     /**
      * Get the shown donation pool (admin)
-     * @description The active pool, or the completed season waiting for approval. data is null when neither exists (no pool yet, or only funded or archived ones). Never creates a pool.
+     * @description The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.
      */
     get: operations['DonationsAdminController_getActivePool_api/v1'];
     put?: never;
@@ -3815,25 +3815,11 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Reset (archive) the active pool and create a new one (admin) */
+    /**
+     * Restart the pool at the first goal, as a new round (admin)
+     * @description Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults.
+     */
     post: operations['DonationsAdminController_resetPool_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/admin/donations/pool/start-season': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Start a new donation season (admin) */
-    post: operations['DonationsAdminController_startNewSeason_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3847,7 +3833,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get donation pool history grouped by season (admin) */
+    /** Get donation pool history grouped by round (admin) */
     get: operations['DonationsAdminController_getDonationHistory_api/v1'];
     put?: never;
     post?: never;
@@ -6059,7 +6045,7 @@ export interface paths {
     };
     /**
      * Export system configuration
-     * @description Export system configuration as JSON
+     * @description The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download
      */
     get: operations['SystemConfigController_exportConfig_api/v1'];
     put?: never;
@@ -11790,6 +11776,92 @@ export interface components {
        */
       reactivationDate?: string;
     };
+    BusinessHoursResponseDto: {
+      /** @example 08:00 */
+      start: string;
+      /** @example 22:00 */
+      end: string;
+      /** @example Europe/Paris */
+      timezone: string;
+    };
+    PlatformSettingsResponseDto: {
+      maintenanceMode: boolean;
+      allowNewRegistrations: boolean;
+      maxOrdersPerDay: number;
+      /** @example EUR */
+      defaultCurrency: string;
+      /**
+       * @example [
+       *       "en",
+       *       "fr"
+       *     ]
+       */
+      supportedLanguages: string[];
+      businessHours: components['schemas']['BusinessHoursResponseDto'];
+    };
+    QuietHoursResponseDto: {
+      /** @example 22:00 */
+      start: string;
+      /** @example 08:00 */
+      end: string;
+    };
+    NotificationSettingsResponseDto: {
+      emailNotifications: boolean;
+      pushNotifications: boolean;
+      smsNotifications: boolean;
+      emailTemplates: {
+        [key: string]: string;
+      };
+      notificationRetryAttempts: number;
+      quietHours: components['schemas']['QuietHoursResponseDto'];
+    };
+    SecuritySettingsResponseDto: {
+      passwordMinLength: number;
+      passwordRequireNumbers: boolean;
+      passwordRequireSymbols: boolean;
+      sessionTimeoutMinutes: number;
+      maxLoginAttempts: number;
+      lockoutDurationMinutes: number;
+      requireTwoFactor: boolean;
+      /**
+       * @example [
+       *       "jpg",
+       *       "png",
+       *       "pdf"
+       *     ]
+       */
+      allowedFileTypes: string[];
+      /** @description Bytes */
+      maxFileSize: number;
+    };
+    PaymentSettingsResponseDto: {
+      stripeEnabled: boolean;
+      paypalEnabled: boolean;
+      applePay: boolean;
+      googlePay: boolean;
+      minimumOrderAmount: number;
+      processingFeePercentage: number;
+      refundProcessingDays: number;
+      autoRefundEnabled: boolean;
+    };
+    SystemConfigResponseDto: {
+      /** @description Before the first save, the defaults carry an id that nothing stores */
+      id: string;
+      /** @example 1.0.0 */
+      version: string;
+      isActive: boolean;
+      platformSettings: components['schemas']['PlatformSettingsResponseDto'];
+      notificationSettings: components['schemas']['NotificationSettingsResponseDto'];
+      securitySettings: components['schemas']['SecuritySettingsResponseDto'];
+      paymentSettings: components['schemas']['PaymentSettingsResponseDto'];
+      description?: string;
+      /** @description Who saved this version */
+      createdBy: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
     PlatformSettingsDto: {
       /**
        * @description Enable maintenance mode
@@ -11967,6 +12039,61 @@ export interface components {
        * @description Configuration description
        * @example Updated security settings for enhanced protection
        */
+      description?: string;
+    };
+    StoredPlatformSettingsResponseDto: {
+      maintenanceMode: boolean;
+      allowNewRegistrations: boolean;
+      requireEstablishmentApproval: boolean;
+      maxOffersPerEstablishment: number;
+      defaultOfferExpirationHours: number;
+      minOrderValue: number;
+      maxOrderValue: number;
+      /** @description Percentage */
+      platformCommissionRate: number;
+      autoRefundTimeoutHours: number;
+    };
+    StoredNotificationSettingsResponseDto: {
+      emailEnabled: boolean;
+      smsEnabled: boolean;
+      pushNotificationsEnabled: boolean;
+      adminEmailAlerts: boolean;
+      orderConfirmationEnabled: boolean;
+      orderReminderEnabled: boolean;
+      promotionalEmailsEnabled: boolean;
+    };
+    StoredSecuritySettingsResponseDto: {
+      maxLoginAttempts: number;
+      /** @description Minutes */
+      loginAttemptWindow: number;
+      /** @description Minutes */
+      accountLockoutDuration: number;
+      passwordMinLength: number;
+      passwordRequireSpecialChar: boolean;
+      passwordRequireNumbers: boolean;
+      passwordRequireUppercase: boolean;
+      /** @description Minutes */
+      sessionTimeout: number;
+      twoFactorAuthRequired: boolean;
+    };
+    StoredPaymentSettingsResponseDto: {
+      stripeEnabled: boolean;
+      paypalEnabled: boolean;
+      minimumPayoutAmount: number;
+      /** @enum {string} */
+      payoutFrequency: 'daily' | 'weekly' | 'monthly';
+      automaticPayouts: boolean;
+      refundProcessingDays: number;
+    };
+    SystemConfigExportResponseDto: {
+      /** @example 1.0.0 */
+      version: string;
+      /** Format: date-time */
+      exportedAt: string;
+      platformSettings: components['schemas']['StoredPlatformSettingsResponseDto'];
+      notificationSettings: components['schemas']['StoredNotificationSettingsResponseDto'];
+      securitySettings: components['schemas']['StoredSecuritySettingsResponseDto'];
+      paymentSettings: components['schemas']['StoredPaymentSettingsResponseDto'];
       description?: string;
     };
     ConfigItem: {
@@ -19211,27 +19338,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description New donation pool created */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
-        };
-      };
-    };
-  };
-  'DonationsAdminController_startNewSeason_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description New season started */
+      /** @description The first goal of the new round */
       200: {
         headers: {
           [name: string]: unknown;
@@ -23591,12 +23698,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description System configuration retrieved successfully */
+      /** @description The active configuration, or the defaults before the first save */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'];
+        };
       };
     };
   };
@@ -23618,7 +23727,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'];
+        };
       };
       /** @description Configuration validation failed */
       400: {
@@ -23646,7 +23757,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'][];
+        };
       };
     };
   };
@@ -23667,7 +23780,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'];
+        };
       };
       /** @description Configuration version not found */
       404: {
@@ -23695,7 +23810,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigExportResponseDto'];
+        };
       };
     };
   };

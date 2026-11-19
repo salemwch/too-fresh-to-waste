@@ -164,7 +164,7 @@ describe('My wins page', () => {
     renderPage();
 
     expect(screen.getByTestId('wins-season')).toHaveTextContent(
-      "This season, our shops' sales funded 38 t-shirts and 2 pairs of trousers.",
+      "This round, our shops' sales funded 38 t-shirts and 2 pairs of trousers.",
     );
     expect(
       screen.getByText('Your business is one of the 41 businesses whose sales feed this fund.'),

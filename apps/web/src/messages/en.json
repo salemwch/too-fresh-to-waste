@@ -1924,7 +1924,7 @@
         "funded": "Funded",
         "distributed": "Distributed",
         "archived": "Archived",
-        "season_complete": "Season Complete"
+        "season_complete": "Round complete"
       },
       "settings": {
         "title": "Pool Settings",
@@ -1955,27 +1955,24 @@
         "saveSuccess": "Pool settings updated successfully"
       },
       "reset": {
-        "title": "Reset Pool",
-        "description": "Archive the current pool and start a fresh campaign. All existing donation records are preserved.",
-        "button": "Reset Pool",
-        "confirmTitle": "Reset Donation Pool?",
-        "confirmDescription": "The current pool will be archived and a new one will be created with default settings. Donation history is not deleted.",
-        "confirm": "Yes, Reset Pool",
-        "success": "Donation pool reset successfully"
+        "title": "Restart at the first goal",
+        "description": "Archives every pool and starts a new round at the first goal, T-shirts, with the goal prices back to their defaults. The money raised stays pledged, and funded goals stay in the history.",
+        "button": "Restart",
+        "confirmTitle": "Restart the fund at T-shirts?",
+        "confirmDescription": "Every pool is archived and a new round starts at T-shirts, from zero, with the default goal prices. The money raised so far stays pledged.",
+        "confirm": "Yes, restart",
+        "success": "The fund restarted at the first goal"
       },
-      "season": "Season {number}",
+      "season": "Round {number}",
       "viewHistory": "View History",
-      "startNewSeason": "Start New Season",
-      "noPoolDescription": "No donation season has started yet. Start the first one to open the fund.",
-      "startSeasonConfirmTitle": "Start New Season?",
-      "startSeasonConfirmDescription": "This will archive all current pools, reset category snapshots, and begin a new season. All donation records are preserved.",
-      "startSeasonConfirm": "Yes, Start Season",
+      "noPoolDescription": "No donation yet. The fund opens with the next completed order.",
+      "roundCompleteDescription": "This round is complete. The next completed order opens the next one at T-shirts: there is nothing to start.",
       "history": {
         "title": "Donation History",
-        "description": "Browse past donation seasons and their goals",
+        "description": "Browse the fund's rounds and their goals",
         "empty": "No history yet",
-        "emptyDescription": "Completed donation seasons will appear here once the first season is archived.",
-        "seasonLabel": "Season {number}",
+        "emptyDescription": "Each goal appears here once it is funded.",
+        "seasonLabel": "Round {number}",
         "seasonSummary": "{goals}/{total} goals funded · {raised} TND raised · {contributors} contributors",
         "goal": "Goal",
         "status": "Status",
@@ -2432,7 +2429,8 @@
       "target": "Target",
       "mealsFunded": "Meals funded",
       "contributors": "Contributors",
-      "collectionProgress": "Collection progress"
+      "collectionProgress": "Collection progress",
+      "goalReached": "Goal reached"
     },
     "merchantEsg": {
       "pdfDownloaded": "PDF report downloaded successfully.",
@@ -2668,8 +2666,8 @@
       },
       "community": {
         "title": "Good for others",
-        "season": "This season, our shops' sales funded",
-        "seasonEmpty": "This season has just started: the next sales fund its first items.",
+        "season": "This round, our shops' sales funded",
+        "seasonEmpty": "This round has just started: the next sales fund its first items.",
         "businesses": "{count, plural, one {Your sales feed this fund.} other {Your business is one of the # businesses whose sales feed this fund.}}",
         "order": "The fund buys, in this order: t-shirts, trousers and shoes for children who have nothing to wear, school kits for children whose families cannot pay for school, then medicine for elderly people who cannot afford it.",
         "mine": "Your sales so far",
