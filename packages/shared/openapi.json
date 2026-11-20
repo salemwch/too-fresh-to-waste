@@ -8559,9 +8559,19 @@
     },
     "/api/v1/admin/donations/pool/reset": {
       "post": {
-        "description": "Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults.",
+        "description": "Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.",
         "operationId": "DonationsAdminController_resetPool_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetDonationPoolDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The first goal of the new round",
@@ -8572,6 +8582,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The pool shown now is not the round named (code CONFLICT)"
           }
         },
         "security": [
@@ -23700,8 +23713,8 @@
         "type": "object",
         "properties": {
           "amount": {
-            "type": "number",
-            "description": "Number of points to donate",
+            "type": "integer",
+            "description": "Whole number of points to donate",
             "minimum": 1
           },
           "isAnonymous": {
@@ -24250,6 +24263,17 @@
             "items": {
               "$ref": "#/components/schemas/CategoryPricingDto"
             }
+          }
+        }
+      },
+      "ResetDonationPoolDto": {
+        "type": "object",
+        "properties": {
+          "season": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 3,
+            "description": "The round (`season`) of the pool the admin saw. Omitted when no pool was shown. The restart answers 409 CONFLICT when the pool shown now is another round."
           }
         }
       },

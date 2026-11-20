@@ -9,7 +9,14 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiExtraModels,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { AdminOnlyGuard } from '../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -18,6 +25,7 @@ import { nullableRef } from '../common/dto/nullable-object';
 
 import { DonationsService } from './donations.service';
 import { DonationStatsResponseDto } from './dto/donation-stats.dto';
+import { ResetDonationPoolDto } from './dto/reset-donation-pool.dto';
 import { UpdateDonationPoolDto } from './dto/update-donation-pool.dto';
 
 @ApiTags('Admin - Donations')
@@ -86,25 +94,33 @@ export class DonationsAdminController {
   /**
    * POST /admin/donations/pool/reset
    * The admin's restart: archive every pool and start a new round at the
-   * first goal. Nothing else ends a round: the pool loops on its own.
+   * first goal. Nothing else ends a round: the pool loops on its own. The
+   * body names the round the admin saw; another round shown now is a 409.
    */
   @Post('pool/reset')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Restart the pool at the first goal, as a new round (admin)',
     description:
-      'Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults.',
+      'Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.',
   })
+  // Optional: a restart with no pool shown names no round.
+  @ApiBody({ type: ResetDonationPoolDto, required: false })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'The first goal of the new round',
     type: DonationStatsResponseDto,
   })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'The pool shown now is not the round named (code CONFLICT)',
+  })
   async resetPool(
+    @Body() dto: ResetDonationPoolDto,
     @CurrentUser('userId') adminId: string,
   ): Promise<{ message: string; data: DonationStatsResponseDto }> {
-    this.logger.log(`Admin ${adminId} resetting donation pool`);
-    const stats = await this.donationsService.resetPool();
+    this.logger.log(`Admin ${adminId} resetting donation pool (round ${dto.season ?? 'none'})`);
+    const stats = await this.donationsService.resetPool(dto.season);
     return {
       message: 'Donation pool reset successfully',
       data: stats,

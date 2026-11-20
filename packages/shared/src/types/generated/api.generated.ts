@@ -3817,7 +3817,7 @@ export interface paths {
     put?: never;
     /**
      * Restart the pool at the first goal, as a new round (admin)
-     * @description Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults.
+     * @description Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.
      */
     post: operations['DonationsAdminController_resetPool_api/v1'];
     delete?: never;
@@ -9870,7 +9870,7 @@ export interface components {
       bypassMultiplier: boolean;
     };
     DonatePointsDto: {
-      /** @description Number of points to donate */
+      /** @description Whole number of points to donate */
       amount: number;
       /**
        * @description Optional: Make donation anonymous
@@ -10142,6 +10142,13 @@ export interface components {
       targetDate?: string | null;
       /** @description Per-category item pricing — admin sets price and count per goal category */
       categoryPricing?: components['schemas']['CategoryPricingDto'][];
+    };
+    ResetDonationPoolDto: {
+      /**
+       * @description The round (`season`) of the pool the admin saw. Omitted when no pool was shown. The restart answers 409 CONFLICT when the pool shown now is another round.
+       * @example 3
+       */
+      season?: number;
     };
     CastVoteDto: {
       /** @description The ObjectId of the prize to vote for */
@@ -19336,7 +19343,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['ResetDonationPoolDto'];
+      };
+    };
     responses: {
       /** @description The first goal of the new round */
       200: {
@@ -19346,6 +19357,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['DonationStatsResponseDto'];
         };
+      };
+      /** @description The pool shown now is not the round named (code CONFLICT) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
