@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
@@ -12,13 +18,48 @@ import {
 import { ISystemConfig } from '../../common/interfaces/system-config.interface';
 import { SystemConfigMapper } from '../../common/mappers/system-config.mapper';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
+import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 import { UpdateSystemConfigDto } from '../dto/system-config.dto';
 import { AdminAction } from '../interfaces/admin-analytics.interface';
-import { SystemConfig, SystemConfigDocument } from '../schemas/system-config.schema';
+import {
+  NotificationSettings,
+  PaymentSettings,
+  PlatformSettings,
+  SecuritySettings,
+  SystemConfig,
+  SystemConfigDocument,
+} from '../schemas/system-config.schema';
 
 import { AdminAuditService, AuditableObject } from './admin-audit.service';
 
 import { appError } from '../../common/errors';
+/** The fields of a new version; the key and the active flag are the service's. */
+interface NewConfigVersion {
+  version: string;
+  platformSettings: PlatformSettings | ISystemConfig['platformSettings'];
+  notificationSettings: NotificationSettings | ISystemConfig['notificationSettings'];
+  securitySettings: SecuritySettings | ISystemConfig['securitySettings'];
+  paymentSettings: PaymentSettings | ISystemConfig['paymentSettings'];
+  description?: string | undefined;
+  lastModifiedBy: string;
+}
+
+/**
+ * The settings a save sent. The validation pipe builds each settings DTO with
+ * every declared field, unsent ones `undefined`, which would overwrite the
+ * stored value when spread over it. A `null` passes `@IsOptional` and is not
+ * a setting either. The cast only restates that the keys and values are
+ * those of `settings`.
+ */
+function sentFields<T extends object>(settings: T | undefined): Partial<T> {
+  if (!settings) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(settings).filter(([, value]) => value !== undefined && value !== null),
+  ) as Partial<T>;
+}
+
 export interface ConfigValidationResult {
   isValid: boolean;
   errors: string[];
@@ -195,29 +236,52 @@ export class SystemConfigService {
     userAgent: string,
   ): Promise<ISystemConfig> {
     try {
-      // Get the raw document for internal processing. Nothing stored yet: the
-      // first save builds on the default configuration, as the read shows it.
-      const storedConfigDoc = await this.configModel
-        .findOne({ configKey: this.CONFIG_KEY, isActive: true })
-        .exec();
-      const currentConfigDoc = storedConfigDoc ?? this.defaultConfig();
+      // Built on the version active inside the transaction, so a save that
+      // raced another is retried on top of it rather than undoing it.
+      let currentConfig!: ISystemConfig;
+      const { saved: savedConfig } = await this.replaceActiveVersion(stored => {
+        // Nothing stored yet: the first save builds on the default
+        // configuration, as the read shows it.
+        const base = stored ?? this.defaultConfig();
+        currentConfig = SystemConfigMapper.toInterface(base);
 
-      // Convert to interface for validation
-      const currentConfig = SystemConfigMapper.toInterface(currentConfigDoc);
+        const validationResult = this.validateConfig(updateDto, currentConfig);
+        if (!validationResult.isValid) {
+          throw new BadRequestException(
+            appError('CONFIG_INVALID', { details: String(validationResult.errors.join(', ')) }),
+          );
+        }
+        if (validationResult.warnings.length > 0) {
+          this.logger.warn(`Configuration warnings: ${validationResult.warnings.join(', ')}`);
+        }
 
-      // Validate the new configuration
-      const validationResult = this.validateConfig(updateDto, currentConfig);
-
-      if (!validationResult.isValid) {
-        throw new BadRequestException(
-          appError('CONFIG_INVALID', { details: String(validationResult.errors.join(', ')) }),
-        );
-      }
-
-      // Log warnings if any
-      if (validationResult.warnings.length > 0) {
-        this.logger.warn(`Configuration warnings: ${validationResult.warnings.join(', ')}`);
-      }
+        // Merged over the stored settings, not over `currentConfig`: the
+        // mapped view leaves most of them out, and a setting the save does
+        // not send keeps its stored value.
+        const settings = base.toObject();
+        return {
+          version: this.generateNewVersion(currentConfig.version),
+          platformSettings: {
+            ...settings.platformSettings,
+            ...sentFields(updateDto.platformSettings),
+          },
+          notificationSettings: {
+            ...settings.notificationSettings,
+            ...sentFields(updateDto.notificationSettings),
+          },
+          securitySettings: {
+            ...settings.securitySettings,
+            ...sentFields(updateDto.securitySettings),
+          },
+          paymentSettings: {
+            ...settings.paymentSettings,
+            ...sentFields(updateDto.paymentSettings),
+          },
+          description: updateDto.description,
+          lastModifiedBy: adminEmail,
+        };
+      });
+      const newVersion = savedConfig.version;
 
       const previousValue = {
         platformSettings: currentConfig.platformSettings,
@@ -225,41 +289,6 @@ export class SystemConfigService {
         securitySettings: currentConfig.securitySettings,
         paymentSettings: currentConfig.paymentSettings,
       } as unknown as AuditableObject;
-
-      // Create new version of configuration
-      const newVersion = this.generateNewVersion(currentConfig.version);
-
-      // Deactivate current configuration
-      if (storedConfigDoc) {
-        await this.configModel.updateOne({ _id: storedConfigDoc._id }, { isActive: false });
-      }
-
-      // Create new configuration with updates
-      const updatedConfig = new this.configModel({
-        configKey: this.CONFIG_KEY,
-        version: newVersion,
-        platformSettings: {
-          ...currentConfig.platformSettings,
-          ...updateDto.platformSettings,
-        },
-        notificationSettings: {
-          ...currentConfig.notificationSettings,
-          ...updateDto.notificationSettings,
-        },
-        securitySettings: {
-          ...currentConfig.securitySettings,
-          ...updateDto.securitySettings,
-        },
-        paymentSettings: {
-          ...currentConfig.paymentSettings,
-          ...updateDto.paymentSettings,
-        },
-        description: updateDto.description,
-        lastModifiedBy: adminEmail,
-        isActive: true,
-      });
-
-      const savedConfig = await updatedConfig.save();
 
       // Clear cache
       this.configCache = null;
@@ -333,32 +362,22 @@ export class SystemConfigService {
         throw new NotFoundException(appError('CONFIG_VERSION_NOT_FOUND', { version }));
       }
 
-      // Get current config document for deactivation
-      const currentConfigDoc = await this.configModel
-        .findOne({ configKey: this.CONFIG_KEY, isActive: true })
-        .exec();
-
-      if (!currentConfigDoc) {
-        throw new NotFoundException(appError('CONFIG_NOT_FOUND'));
-      }
-
-      // Deactivate current configuration
-      await this.configModel.updateOne({ _id: currentConfigDoc._id }, { isActive: false });
-
-      // Create new configuration based on target version
-      const rollbackConfig = new this.configModel({
-        configKey: this.CONFIG_KEY,
-        version: this.generateNewVersion(currentConfigDoc.version, 'rollback'),
-        platformSettings: targetConfig.platformSettings,
-        notificationSettings: targetConfig.notificationSettings,
-        securitySettings: targetConfig.securitySettings,
-        paymentSettings: targetConfig.paymentSettings,
-        description: `Rollback to version ${version}`,
-        lastModifiedBy: adminEmail,
-        isActive: true,
+      let previousVersion!: string;
+      const { saved: savedConfig } = await this.replaceActiveVersion(stored => {
+        if (!stored) {
+          throw new NotFoundException(appError('CONFIG_NOT_FOUND'));
+        }
+        previousVersion = stored.version;
+        return {
+          version: this.generateNewVersion(stored.version, 'rollback'),
+          platformSettings: targetConfig.platformSettings,
+          notificationSettings: targetConfig.notificationSettings,
+          securitySettings: targetConfig.securitySettings,
+          paymentSettings: targetConfig.paymentSettings,
+          description: `Rollback to version ${version}`,
+          lastModifiedBy: adminEmail,
+        };
       });
-
-      const savedConfig = await rollbackConfig.save();
 
       // Clear cache
       this.configCache = null;
@@ -369,7 +388,7 @@ export class SystemConfigService {
         adminEmail,
         action: AdminAction.SYSTEM_CONFIG_UPDATED,
         previousValue: {
-          currentVersion: currentConfigDoc.version,
+          currentVersion: previousVersion,
           action: 'rollback',
         },
         newValue: {
@@ -395,7 +414,7 @@ export class SystemConfigService {
         new AdminSystemConfigRolledBackEvent(
           adminId,
           adminEmail,
-          currentConfigDoc.version,
+          previousVersion,
           version,
           `Rolled back configuration to version ${version}`,
         ),
@@ -594,6 +613,51 @@ export class SystemConfigService {
   }
 
   // Helper Methods
+
+  /**
+   * Switches the active version off and stores the one `next` builds from it,
+   * in one transaction: a failed insert leaves the previous version active.
+   * `next` runs inside it, so when another save commits first the write
+   * conflict (on the active version, or on `one_active_config` when nothing
+   * was stored) makes the driver retry from the read, and the new version
+   * builds on the other one. A duplicate key that still reaches the caller
+   * answers 409 rather than 500 (no test reaches it: both races above retry).
+   */
+  private async replaceActiveVersion(
+    next: (active: SystemConfigDocument | null) => NewConfigVersion,
+  ): Promise<{ saved: SystemConfigDocument }> {
+    const session = await this.configModel.db.startSession();
+    try {
+      // Driver 6 resolves withTransaction with the callback's value.
+      const saved = await session.withTransaction(async () => {
+        const active = await this.configModel
+          .findOne({ configKey: this.CONFIG_KEY, isActive: true })
+          .session(session)
+          .exec();
+        const version = next(active);
+        if (active) {
+          await this.configModel.updateOne({ _id: active._id }, { isActive: false }, { session });
+        }
+        const [created] = await this.configModel.create(
+          [{ ...version, configKey: this.CONFIG_KEY, isActive: true }],
+          { session },
+        );
+        return created;
+      });
+      if (!saved) {
+        // Unreachable: create() of one document resolves with one.
+        throw new Error('The new configuration version was not stored');
+      }
+      return { saved };
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        throw new ConflictException(appError('CONFLICT'));
+      }
+      throw error;
+    } finally {
+      await session.endSession();
+    }
+  }
 
   /**
    * The configuration before any is stored, unsaved: what a read and an

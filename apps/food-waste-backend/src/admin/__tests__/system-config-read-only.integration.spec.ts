@@ -81,6 +81,8 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
     base = await app.getUrl();
     connection = moduleRef.get<Connection>(getConnectionToken());
     configs = moduleRef.get<Model<SystemConfigDocument>>(getModelToken(SystemConfig.name));
+    // The schema's indexes, built before the first test writes.
+    await configs.init();
   }, 60_000);
 
   afterAll(async () => {
@@ -90,6 +92,10 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
 
   beforeEach(async () => {
     await configs.deleteMany({});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   /** Every answer is held to `openapi.json` before the test reads it. */
@@ -210,51 +216,167 @@ describe('The admin configuration reads write nothing (HTTP, real MongoDB)', () 
       });
     });
 
-    /**
-     * A second version cannot be stored while `configKey` is unique
-     * (`system-config.schema.ts`): every version shares `platform_config`, so a
-     * second save or any rollback answers 500 (E11000), after the active
-     * version was already switched off. Recorded in
-     * `.claude/work/open-work-2026-11-12.md`. To hold the answers of a second
-     * version and of a rollback to `openapi.json`, these tests run on the
-     * collection without that index; drop this once the index is fixed.
-     */
-    describe('with more than one version (the unique configKey index set aside)', () => {
-      beforeAll(async () => {
-        await configs.init();
-        await configs.collection.dropIndex('configKey_1');
+    it('a second save and a rollback each store a new active version, and GET answers it', async () => {
+      const first = await save({ platformSettings: { maintenanceMode: true } });
+      const second = await save({ platformSettings: { maintenanceMode: false } });
+
+      expect([first.status, second.status]).toEqual([200, 200]);
+      expect((await get('/admin/config')).data).toMatchObject({
+        version: second.data['version'],
+        platformSettings: { maintenanceMode: false },
       });
 
-      afterAll(async () => {
-        await configs.deleteMany({});
-        await configs.syncIndexes();
+      const rolledBack = await rollback(String(first.data['version']));
+
+      expect(rolledBack.status).toBe(200);
+      expect(rolledBack.data).toMatchObject({
+        isActive: true,
+        platformSettings: { maintenanceMode: true },
+      });
+      expect((await get('/admin/config')).data).toMatchObject({
+        version: rolledBack.data['version'],
+        platformSettings: { maintenanceMode: true },
+      });
+      const active = await configs.find({ isActive: true }).lean();
+      expect(active.map(config => config.version)).toEqual([rolledBack.data['version']]);
+    });
+
+    it('a save keeps every stored setting it does not send', async () => {
+      const first = {
+        platformSettings: {
+          allowNewRegistrations: false,
+          requireEstablishmentApproval: false,
+          maxOffersPerEstablishment: 12,
+          platformCommissionRate: 19,
+        },
+        notificationSettings: { adminEmailAlerts: false, promotionalEmailsEnabled: false },
+        securitySettings: { loginAttemptWindow: 30, passwordRequireUppercase: false },
+        // A payment save names a provider (validatePaymentSettings checks the save only).
+        paymentSettings: {
+          stripeEnabled: true,
+          payoutFrequency: 'monthly',
+          refundProcessingDays: 7,
+        },
+      };
+      expect((await save(first)).status).toBe(200);
+
+      // One field in each group, and a null (`@IsOptional` lets it through),
+      // which is not a value either.
+      const second = await save({
+        platformSettings: { maintenanceMode: true, maxOrderValue: null },
+        notificationSettings: { smsEnabled: true },
+        securitySettings: { sessionTimeout: 60 },
+        paymentSettings: { stripeEnabled: true, automaticPayouts: false },
       });
 
-      it('the history lists the saved versions, newest first, each in the documented answer', async () => {
-        const first = await save({ platformSettings: { maintenanceMode: true } });
-        const second = await save({ platformSettings: { maintenanceMode: false } });
+      expect(second.status).toBe(200);
+      const active = await configs.findOne({ isActive: true }).lean();
+      expect(active).toMatchObject({
+        platformSettings: { ...first.platformSettings, maintenanceMode: true, maxOrderValue: 1000 },
+        notificationSettings: { ...first.notificationSettings, smsEnabled: true },
+        securitySettings: { ...first.securitySettings, sessionTimeout: 60 },
+        paymentSettings: { ...first.paymentSettings, automaticPayouts: false },
+      });
+    });
 
-        const history = await get<Json[]>('/admin/config/history');
+    it('the history lists the saved versions, newest first, each in the documented answer', async () => {
+      const first = await save({ platformSettings: { maintenanceMode: true } });
+      const second = await save({ platformSettings: { maintenanceMode: false } });
 
-        expect(history.data.map(entry => [entry['version'], entry['isActive']])).toEqual([
-          [second.data['version'], true],
-          [first.data['version'], false],
-        ]);
+      const history = await get<Json[]>('/admin/config/history');
+
+      expect(history.data.map(entry => [entry['version'], entry['isActive']])).toEqual([
+        [second.data['version'], true],
+        [first.data['version'], false],
+      ]);
+    });
+
+    it('two saves at once both apply: each builds on the other, one version is active', async () => {
+      await save({ platformSettings: { maintenanceMode: false } });
+
+      const answers = await Promise.all([
+        save({ platformSettings: { maintenanceMode: true } }),
+        save({ platformSettings: { allowNewRegistrations: false } }),
+      ]);
+
+      expect(answers.map(answer => answer.status)).toEqual([200, 200]);
+      const active = await configs.find({ isActive: true }).lean();
+      expect(active).toHaveLength(1);
+      expect(active[0]?.platformSettings).toMatchObject({
+        maintenanceMode: true,
+        allowNewRegistrations: false,
+      });
+      expect(new Set((await configs.find().lean()).map(config => config.version)).size).toBe(3);
+    });
+
+    it('two first saves at once (nothing stored): both apply, one version is active', async () => {
+      const answers = await Promise.all([
+        save({ platformSettings: { maintenanceMode: true } }),
+        save({ platformSettings: { allowNewRegistrations: false } }),
+      ]);
+
+      expect(answers.map(answer => answer.status)).toEqual([200, 200]);
+      const active = await configs.find({ isActive: true }).lean();
+      expect(active).toHaveLength(1);
+      expect(active[0]?.platformSettings).toMatchObject({
+        maintenanceMode: true,
+        allowNewRegistrations: false,
+      });
+    });
+
+    it('a save overtaken by another between its read and its write builds on it', async () => {
+      await save({ platformSettings: { maintenanceMode: false } });
+      const switchOff = configs.updateOne.bind(configs);
+      let overtaken: { status: number } | undefined;
+      // The first save has read the active version inside its transaction;
+      // the other one runs to the end before it switches that version off.
+      jest.spyOn(configs, 'updateOne').mockImplementationOnce((...args) => {
+        const write = (async () => {
+          overtaken = await save({ platformSettings: { allowNewRegistrations: false } });
+          const result = await switchOff(...args);
+          return result;
+        })();
+        return write as unknown as ReturnType<typeof configs.updateOne>;
       });
 
-      it('a rollback stores a new active version with the settings of the one it names', async () => {
-        const first = await save({ platformSettings: { maintenanceMode: true } });
-        await save({ platformSettings: { maintenanceMode: false } });
+      const first = await save({ platformSettings: { maintenanceMode: true } });
 
-        const rolledBack = await rollback(String(first.data['version']));
+      expect([first.status, overtaken?.status]).toEqual([200, 200]);
+      const active = await configs.find({ isActive: true }).lean();
+      expect(active).toHaveLength(1);
+      expect(active[0]?.platformSettings).toMatchObject({
+        maintenanceMode: true,
+        allowNewRegistrations: false,
+      });
+    });
 
-        expect(rolledBack.status).toBe(200);
-        expect(rolledBack.data).toMatchObject({
-          isActive: true,
-          platformSettings: { maintenanceMode: true },
-        });
-        const active = await configs.find({ isActive: true }).lean();
-        expect(active.map(config => config.version)).toEqual([rolledBack.data['version']]);
+    it.each([
+      [
+        'a save',
+        async () => {
+          const answer = await save({ platformSettings: { maintenanceMode: false } });
+          return answer;
+        },
+      ],
+      [
+        'a rollback',
+        async (version: string) => {
+          const answer = await rollback(version);
+          return answer;
+        },
+      ],
+    ])('%s whose new version fails to store leaves the previous one active', async (_, act) => {
+      const first = await save({ platformSettings: { maintenanceMode: true } });
+      const before = await configs.find().sort({ _id: 1 }).lean();
+      jest.spyOn(configs.collection, 'insertOne').mockRejectedValueOnce(new Error('insert failed'));
+
+      const failed = await act(String(first.data['version']));
+
+      expect(failed.status).toBe(500);
+      expect(await configs.find().sort({ _id: 1 }).lean()).toEqual(before);
+      expect((await get('/admin/config')).data).toMatchObject({
+        version: first.data['version'],
+        platformSettings: { maintenanceMode: true },
       });
     });
   });

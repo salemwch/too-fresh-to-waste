@@ -48,7 +48,7 @@ export interface PaymentSettings {
 
 @Schema({ timestamps: true, collection: 'system_configs' })
 export class SystemConfig {
-  @Prop({ required: true, unique: true, trim: true })
+  @Prop({ required: true, trim: true })
   configKey!: string;
 
   @Prop({ required: true })
@@ -125,6 +125,20 @@ export class SystemConfig {
 
 export const SystemConfigSchema = SchemaFactory.createForClass(SystemConfig);
 
-// Additional indexes (configKey already has unique index from @Prop)
+/**
+ * Every save and rollback stores a new version under the same `configKey`
+ * and switches the previous one off, so only the active version is unique.
+ * Replaces `configKey_1`, unique over every version, which refused the second
+ * version (migration 20261120-01).
+ */
+export const ONE_ACTIVE_CONFIG_INDEX = {
+  fields: { configKey: 1 },
+  options: {
+    name: 'one_active_config',
+    unique: true,
+    partialFilterExpression: { isActive: true },
+  },
+} as const;
+SystemConfigSchema.index(ONE_ACTIVE_CONFIG_INDEX.fields, ONE_ACTIVE_CONFIG_INDEX.options);
 SystemConfigSchema.index({ isActive: 1 });
 SystemConfigSchema.index({ version: 1 });
