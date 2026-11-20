@@ -9,6 +9,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   IsOptional,
   IsString,
+  IsInt,
   IsNumber,
   Min,
   IsBoolean,
@@ -120,8 +121,8 @@ export class LoyaltyStatsDto implements LoyaltyStats {
 }
 
 export class DonatePointsDto implements DonatePointsInput {
-  @ApiProperty({ description: 'Number of points to donate', minimum: 1 })
-  @IsNumber()
+  @ApiProperty({ type: 'integer', description: 'Whole number of points to donate', minimum: 1 })
+  @IsInt()
   @Min(1)
   amount!: number;
 
