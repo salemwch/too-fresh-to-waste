@@ -5,6 +5,9 @@ import type {
   EstablishmentStatus,
   EstablishmentType,
   EstablishmentLocationSource,
+  EstablishmentSuspensionKind,
+  OrderCancellationCode,
+  SuspensionOpenOrderChoice,
 } from '@foodwaste/shared';
 
 // ─── Enums (string literals mirroring backend) ───────────────────────────────
@@ -264,6 +267,10 @@ export interface UpdateUserStatusPayload {
   adminNotes?: string;
   sendNotification?: boolean;
   reactivationDate?: string;
+  /** Only with `status: suspended`. The backend defaults it to `administrative`. */
+  suspensionKind?: EstablishmentSuspensionKind;
+  /** Only with `status: suspended`. The backend defaults it to `cancel`; `safety` + `keep` is a 400. */
+  openOrders?: SuspensionOpenOrderChoice;
 }
 
 export interface BulkUserActionPayload {
@@ -721,6 +728,8 @@ export interface AdminOrderItem {
   pricing: { total: number; currency: string };
   createdAt: string;
   cancellationReason?: string;
+  /** Set when the platform cancelled the order because the store stopped trading. */
+  cancellationCode?: OrderCancellationCode;
   refundReason?: string;
   customer: { name: string; email: string };
   merchant: { name: string; email: string };
@@ -751,6 +760,8 @@ export interface AdminOrderDetail {
   completedAt?: string;
   cancelledAt?: string;
   cancellationReason?: string;
+  /** Set when the platform cancelled the order because the store stopped trading. */
+  cancellationCode?: OrderCancellationCode;
   refundReason?: string;
   customer: { _id: string; name: string; email: string; phone?: string };
   merchant: { _id: string; name: string; email: string; phone?: string };

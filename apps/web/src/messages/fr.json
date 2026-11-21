@@ -1605,7 +1605,28 @@
           "title": "Suspendre l'établissement",
           "description": "Cet établissement sera masqué des clients.",
           "reasonLabel": "Raison",
-          "reasonPlaceholder": "Décrivez la raison de la suspension…"
+          "reasonPlaceholder": "Décrivez la raison de la suspension…",
+          "kindLabel": "Pourquoi le suspendre ?",
+          "kindTitle": {
+            "administrative": "Administratif",
+            "subscription": "Abonnement",
+            "safety": "Sécurité alimentaire"
+          },
+          "kindHint": {
+            "administrative": "Documents manquants, plainte ou problème de compte.",
+            "subscription": "L'abonnement du commerce n'est pas réglé.",
+            "safety": "Les produits pourraient ne pas être sûrs à remettre."
+          },
+          "openOrdersLabel": "Commandes déjà passées",
+          "openOrdersTitle": {
+            "cancel": "Les annuler",
+            "keep": "Les garder"
+          },
+          "openOrdersHint": {
+            "cancel": "Les clients sont prévenus et les commandes payées sont remboursées.",
+            "keep": "Le commerce peut encore les honorer."
+          },
+          "safetyCancels": "Une suspension pour sécurité alimentaire annule toujours les commandes déjà passées."
         },
         "detail": {
           "title": "Détails de l'établissement",
@@ -2613,6 +2634,11 @@
         "tooManyAttempts": "Trop de tentatives. Attendez quelques minutes, puis réessayez.",
         "generic": "Une erreur est survenue. Veuillez réessayer."
       }
+    },
+    "orderCancellation": {
+      "trialExpired": "Fin de l'essai gratuit",
+      "subscriptionExpired": "Fin de l'abonnement",
+      "storeSuspended": "Commerce suspendu"
     },
     "merchantWins": {
       "title": "Mes réussites",

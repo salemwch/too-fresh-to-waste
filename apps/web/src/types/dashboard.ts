@@ -1,4 +1,4 @@
-import type { ApiSchemas } from '@foodwaste/shared';
+import type { ApiSchemas, OrderCancellationCode } from '@foodwaste/shared';
 import type { SalesPeriod } from '@/types/payments';
 
 // ─── Backend response envelope ──────────────────────────────────────────────
@@ -170,6 +170,11 @@ export interface MerchantOrder {
   deliveryMode?: 'pickup' | 'delivery';
   /** Five wrong codes: no code closes this order until it is unlocked. */
   pickupLocked?: boolean;
+  /**
+   * Set when the platform cancelled the order because the store stopped
+   * trading (trial or plan ended, or an admin suspension). Absent otherwise.
+   */
+  cancellationCode?: OrderCancellationCode;
   pickupDetails: {
     timeSlot?: string;
     scheduledDate?: string;

@@ -1,4 +1,12 @@
-import { CycleStatus, PrizeCategory } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  ESTABLISHMENT_SUSPENSION_KINDS,
+  ORDER_CANCELLATION_CODES,
+  PrizeCategory,
+  SUSPENSION_OPEN_ORDER_CHOICES,
+} from '@foodwaste/shared';
+
+import { ORDER_CANCELLATION_LABEL_KEYS } from '@/lib/order-cancellation';
 
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
@@ -51,6 +59,28 @@ const FIXED_SETS = [
     values: Object.values(PrizeCategory),
     toKey: (value: string) => value.toLowerCase(),
   },
+  {
+    // The admin and merchant order views label a platform cancellation. Each
+    // value comes from ORDER_CANCELLATION_CODES, so the key cast below is exact.
+    name: 'OrderCancellationCode',
+    namespace: 'dashboard.orderCancellation',
+    values: [...ORDER_CANCELLATION_CODES],
+    toKey: (value: string) =>
+      ORDER_CANCELLATION_LABEL_KEYS[value as keyof typeof ORDER_CANCELLATION_LABEL_KEYS],
+  },
+  // The admin suspend dialog: one option per kind and per open-orders choice.
+  ...(['kindTitle', 'kindHint'] as const).map(block => ({
+    name: `EstablishmentSuspensionKind (${block})`,
+    namespace: `dashboard.admin.establishments.confirmSuspend.${block}`,
+    values: [...ESTABLISHMENT_SUSPENSION_KINDS],
+    toKey: (value: string) => value,
+  })),
+  ...(['openOrdersTitle', 'openOrdersHint'] as const).map(block => ({
+    name: `SuspensionOpenOrderChoice (${block})`,
+    namespace: `dashboard.admin.establishments.confirmSuspend.${block}`,
+    values: [...SUSPENSION_OPEN_ORDER_CHOICES],
+    toKey: (value: string) => value,
+  })),
 ] as const;
 
 describe('enum label coverage', () => {

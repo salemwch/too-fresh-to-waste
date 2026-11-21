@@ -39,6 +39,7 @@ import { MISSING_COUNT } from '@/lib/format';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { useNotificationStore } from '@/lib/notification-store';
 import { cn } from '@/lib/utils';
+import { useOrderCancellationLabel } from '@/lib/order-cancellation';
 import type { MerchantOrder, OrderStatus, PopulatedUser } from '@/types/dashboard';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -246,6 +247,7 @@ export function OrderCard({ order, onClick }: OrderCardProps) {
   const customer = order.customerId;
   const pickupCode = order.pickupDetails?.pickupCode;
   const isActive = !isHistoryOrder(order.status);
+  const cancelledBecause = useOrderCancellationLabel()(order.cancellationCode);
 
   return (
     <button
@@ -273,6 +275,11 @@ export function OrderCard({ order, onClick }: OrderCardProps) {
       <p className='mt-1.5 text-[10px] text-muted-foreground truncate'>
         {order.items.map(i => `${i.quantity}× ${i.offerTitle}`).join(', ')}
       </p>
+
+      {/* Why the platform cancelled it (the store stopped trading) */}
+      {cancelledBecause && (
+        <p className='mt-1.5 text-[10px] font-medium text-red-700'>{cancelledBecause}</p>
+      )}
 
       {/* Bottom row: payment status + time + pickup code */}
       <div className='flex items-center justify-between mt-2.5 gap-sm'>
@@ -709,6 +716,7 @@ export function OrderDetailContent({
   const collectedByDriver = order.status === 'out_for_delivery';
   const cancelNoteId = useId();
   const handedOverKey = HANDED_OVER_KEY[order.status];
+  const cancelledBecause = useOrderCancellationLabel()(order.cancellationCode);
 
   return (
     <div className='p-2xl space-y-xl'>
@@ -749,6 +757,14 @@ export function OrderDetailContent({
         <div className='flex items-center gap-sm rounded-xl bg-green-50 border border-green-200 px-lg py-md'>
           <CircleCheck className='h-4 w-4 text-green-600 shrink-0' />
           <span className='text-xs font-semibold text-green-700'>{t(handedOverKey)}</span>
+        </div>
+      )}
+
+      {/* Cancelled by the platform: the store stopped trading */}
+      {cancelledBecause && (
+        <div className='flex items-center gap-sm rounded-xl bg-red-50 border border-red-200 px-lg py-md'>
+          <CircleX className='h-4 w-4 text-red-700 shrink-0' />
+          <span className='text-xs font-semibold text-red-700'>{cancelledBecause}</span>
         </div>
       )}
 

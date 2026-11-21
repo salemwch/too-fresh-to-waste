@@ -78,7 +78,7 @@ language.
 
 ## Tasks & Acceptance
 
-- [ ] A machine-readable cancellation code next to the text (`cancellationCode`,
+- [x] A machine-readable cancellation code next to the text (`cancellationCode`,
       e.g. `TRIAL_EXPIRED`, `SUBSCRIPTION_EXPIRED`, `STORE_SUSPENDED`), shared
       list in `packages/shared`, shown in admin and merchant order views.
       Optional field, no backfill.
@@ -100,7 +100,7 @@ language.
       constant today).
 - [x] Customer notice per cancelled order, en / fr / ar; admin audit lists the
       affected orders.
-- [ ] Web: admin suspend dialog (kind, open orders), code label in admin and
+- [x] Web: admin suspend dialog (kind, open orders), code label in admin and
       merchant order views.
 - [ ] Gate, full `test:db:local`, four review lenses, PR.
 
@@ -130,3 +130,18 @@ language.
   those orders again (it only reads `subscriptionStatus: 'trial'`), and an admin
   "keep orders" choice must survive the sweep. Rejected: an event listener per
   trigger (failures swallowed, nothing retries).
+
+## Open questions
+
+Non-blocking, outside this PR's scope (noticed 2026-11-21):
+
+- `establishment.subscription.expired` has no listener: the merchant is not told
+  when a paid period ends (the trial end is told).
+- A DRIVER_ASSIGNED order cancelled by a store stop is unassigned with an audit
+  entry, but the driver gets no notice.
+- Web: `dashboard.admin.establishments.confirmReactivate.{title,description}`
+  exist in no locale (the reactivate dialog shows raw keys); the establishments
+  status mutation has no `onError`; hard-coded English in the admin order sheet
+  ("Cancellation", "Customer", "Pickup Before") and the establishments filters.
+- `canKeepOpenOrders` (web) restates the backend's safety rule; could move to
+  `packages/shared` so both read one rule.

@@ -42,6 +42,12 @@ import {
   AdminPendingCardsSkeleton,
 } from '@/components/dashboard/admin/admin-skeletons';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
+import {
+  DEFAULT_SUSPENSION_CHOICE,
+  SuspensionOptions,
+  effectiveOpenOrders,
+  type SuspensionChoice,
+} from '@/components/dashboard/admin/suspension-options';
 import { ExtendTrialDialog } from '@/components/dashboard/admin/extend-trial-dialog';
 import { LocationSourceBadge } from '@/components/dashboard/admin/location-source-badge';
 import {
@@ -109,6 +115,7 @@ export default function AdminEstablishmentsPage() {
     type: ActionType;
     establishment: AdminEstablishment;
   } | null>(null);
+  const [suspension, setSuspension] = useState<SuspensionChoice>(DEFAULT_SUSPENSION_CHOICE);
   const [extendTrialOpen, setExtendTrialOpen] = useState(false);
   const [markPaidConfirmOpen, setMarkPaidConfirmOpen] = useState(false);
 
@@ -153,6 +160,8 @@ export default function AdminEstablishmentsPage() {
   }
 
   function openAction(est: AdminEstablishment, type: ActionType) {
+    // Every suspension starts from the defaults, never from the last one chosen.
+    setSuspension(DEFAULT_SUSPENSION_CHOICE);
     setActionDialog({ open: true, type, establishment: est });
   }
 
@@ -178,7 +187,19 @@ export default function AdminEstablishmentsPage() {
         reactivate: EstablishmentStatus.ACTIVE,
       };
       statusMutation.mutate(
-        { id: establishment.id, payload: { status: statusMap[type]!, reason: reason ?? '' } },
+        {
+          id: establishment.id,
+          payload: {
+            status: statusMap[type]!,
+            reason: reason ?? '',
+            ...(type === 'suspend'
+              ? {
+                  suspensionKind: suspension.kind,
+                  openOrders: effectiveOpenOrders(suspension),
+                }
+              : {}),
+          },
+        },
         { onSuccess: () => setActionDialog(null) },
       );
     }
@@ -926,7 +947,11 @@ export default function AdminEstablishmentsPage() {
                 },
               }
             : {})}
-        />
+        >
+          {actionDialog.type === 'suspend' && (
+            <SuspensionOptions value={suspension} onChange={setSuspension} disabled={isPending} />
+          )}
+        </ConfirmActionDialog>
       )}
     </div>
   );

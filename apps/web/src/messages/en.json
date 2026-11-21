@@ -1605,7 +1605,28 @@
           "title": "Suspend Establishment",
           "description": "This establishment will be hidden from customers.",
           "reasonLabel": "Reason",
-          "reasonPlaceholder": "Describe the reason for suspension…"
+          "reasonPlaceholder": "Describe the reason for suspension…",
+          "kindLabel": "Why is it suspended?",
+          "kindTitle": {
+            "administrative": "Administrative",
+            "subscription": "Subscription",
+            "safety": "Food safety"
+          },
+          "kindHint": {
+            "administrative": "Missing documents, a complaint or an account issue.",
+            "subscription": "The store's plan is not paid.",
+            "safety": "The food may not be safe to hand over."
+          },
+          "openOrdersLabel": "Orders already placed",
+          "openOrdersTitle": {
+            "cancel": "Cancel them",
+            "keep": "Keep them"
+          },
+          "openOrdersHint": {
+            "cancel": "Customers are told, and paid orders are refunded.",
+            "keep": "The store can still finish them."
+          },
+          "safetyCancels": "A food safety suspension always cancels the orders already placed."
         },
         "detail": {
           "title": "Establishment Details",
@@ -2613,6 +2634,11 @@
         "tooManyAttempts": "Too many attempts. Wait a few minutes, then try again.",
         "generic": "Something went wrong. Please try again."
       }
+    },
+    "orderCancellation": {
+      "trialExpired": "Free trial ended",
+      "subscriptionExpired": "Subscription ended",
+      "storeSuspended": "Store suspended"
     },
     "merchantWins": {
       "title": "My wins",

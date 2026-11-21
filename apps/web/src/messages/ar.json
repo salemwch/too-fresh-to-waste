@@ -1605,7 +1605,28 @@
           "title": "إيقاف المنشأة",
           "description": "ستُخفى هذه المنشأة عن العملاء.",
           "reasonLabel": "السبب",
-          "reasonPlaceholder": "اذكر سبب الإيقاف…"
+          "reasonPlaceholder": "اذكر سبب الإيقاف…",
+          "kindLabel": "ما سبب الإيقاف؟",
+          "kindTitle": {
+            "administrative": "سبب إداري",
+            "subscription": "الاشتراك",
+            "safety": "سلامة الغذاء"
+          },
+          "kindHint": {
+            "administrative": "وثائق ناقصة أو شكوى أو مشكلة في الحساب.",
+            "subscription": "لم يُدفع اشتراك المحل.",
+            "safety": "قد لا يكون الطعام آمنًا للتسليم."
+          },
+          "openOrdersLabel": "الطلبات المسجّلة",
+          "openOrdersTitle": {
+            "cancel": "إلغاؤها",
+            "keep": "الإبقاء عليها"
+          },
+          "openOrdersHint": {
+            "cancel": "يتم إعلام الزبائن واسترجاع مبالغ الطلبات المدفوعة.",
+            "keep": "يمكن للمحل إتمامها رغم الإيقاف."
+          },
+          "safetyCancels": "الإيقاف لسبب يتعلق بسلامة الغذاء يُلغي دائمًا الطلبات المسجّلة."
         },
         "detail": {
           "title": "تفاصيل المنشأة",
@@ -2613,6 +2634,11 @@
         "tooManyAttempts": "محاولات كثيرة. انتظر بضع دقائق، ثم حاول مرة أخرى.",
         "generic": "حدث خطأ ما. يُرجى المحاولة مرة أخرى."
       }
+    },
+    "orderCancellation": {
+      "trialExpired": "انتهت الفترة التجريبية المجانية",
+      "subscriptionExpired": "انتهى الاشتراك",
+      "storeSuspended": "تم إيقاف المحل"
     },
     "merchantWins": {
       "title": "إنجازاتي",
