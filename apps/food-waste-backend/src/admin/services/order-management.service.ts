@@ -57,6 +57,7 @@ const LIST_PROJECT: Record<string, 1> = {
   'paymentDetails.method': 1,
   createdAt: 1,
   cancellationReason: 1,
+  cancellationCode: 1,
   refundReason: 1,
   deliveryMode: 1,
   // The join keys must survive this projection: an inclusion `$project` drops

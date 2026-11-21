@@ -296,17 +296,54 @@ export function trialExpiredCopy(locale: AppLocale, p: { name: string }): Notice
     case 'fr':
       return {
         title: `🛑 L'essai gratuit de « ${p.name} » est terminé`,
-        body: 'Votre essai gratuit de 2 mois est terminé. Vous pouvez toujours vous connecter et consulter votre tableau de bord, mais la création de nouvelles offres est suspendue. Abonnez-vous à une formule depuis votre tableau de bord pour réactiver votre compte.',
+        body: 'Votre essai gratuit de 2 mois est terminé. Vos offres ne sont plus en vente, et les commandes en cours ont été annulées et leurs clients prévenus. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Abonnez-vous à une formule depuis votre tableau de bord pour vendre à nouveau.',
       };
     case 'ar':
       return {
         title: `🛑 انتهت الفترة التجريبية المجانية لـ«${p.name}»`,
-        body: 'انتهت فترتك التجريبية المجانية التي امتدّت شهرين. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم، لكنّ إنشاء عروض جديدة متوقّف مؤقتًا. اشترك في إحدى الباقات من لوحة التحكم لإعادة تفعيل حسابك.',
+        body: 'انتهت فترتك التجريبية المجانية التي امتدّت شهرين. لم تعد عروضك معروضة للبيع، وأُلغيت الطلبات المفتوحة وأُبلغ أصحابها. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. اشترك في إحدى الباقات من لوحة التحكم لتعود إلى البيع.',
       };
     default:
       return {
         title: `🛑 Your free trial for "${p.name}" has ended`,
-        body: 'Your 2-month free trial has ended. You can still log in and view your dashboard, but creating new offers is paused. Subscribe to a plan from your dashboard to reactivate your account.',
+        body: 'Your 2-month free trial has ended. Your offers are no longer on sale, and any open orders were cancelled and their customers told. You can still log in and view your dashboard. Subscribe to a plan from your dashboard to start selling again.',
+      };
+  }
+}
+
+// ── Order cancelled because the store stopped trading ─────────────────────
+
+/**
+ * To the customer of each order a store stop cancelled. One message for every
+ * reason (trial end, paid period end, suspension): the customer needs to know
+ * the order will not happen and what becomes of their money, not why the
+ * shop stopped.
+ */
+export function storeStoppedOrderCancelledCopy(
+  locale: AppLocale,
+  p: { storeName: string; orderNumber: string; refunded: boolean },
+): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Votre commande a été annulée',
+        body: `« ${p.storeName} » ne prend plus de commandes : votre commande ${p.orderNumber} a été annulée. ${
+          p.refunded ? 'Votre paiement vous sera remboursé.' : 'Vous n’avez rien à payer.'
+        }`,
+      };
+    case 'ar':
+      return {
+        title: 'تم إلغاء طلبك',
+        body: `«${p.storeName}» لم يعد يستقبل الطلبات، لذلك أُلغي طلبك ${p.orderNumber}. ${
+          p.refunded ? 'سيُردّ إليك المبلغ الذي دفعته.' : 'لا يوجد ما تدفعه.'
+        }`,
+      };
+    default:
+      return {
+        title: 'Your order was cancelled',
+        body: `"${p.storeName}" is no longer taking orders, so your order ${p.orderNumber} was cancelled. ${
+          p.refunded ? 'Your payment will be refunded.' : 'You have nothing to pay.'
+        }`,
       };
   }
 }

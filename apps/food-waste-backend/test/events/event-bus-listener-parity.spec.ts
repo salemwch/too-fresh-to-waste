@@ -146,11 +146,7 @@ const CASES: readonly ParityCase[] = [
     name: 'offers AdminEstablishmentEventsListener',
     listener: AdminEstablishmentEventsListener,
     module: OffersModule,
-    events: [
-      'admin.establishment.suspended',
-      'admin.establishment.reactivated',
-      'admin.establishment.approved',
-    ],
+    events: ['admin.establishment.reactivated', 'admin.establishment.approved'],
   },
   {
     name: 'OrderIssuesAdminUserEventsListener',

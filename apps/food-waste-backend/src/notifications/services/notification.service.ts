@@ -447,6 +447,7 @@ export class NotificationService {
       [NotificationTrigger.ORDER_DRIVER_ASSIGNED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.ORDER_PICKED_UP_BY_DRIVER]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.ORDER_DELIVERED]: NotificationChannel.ORDER_UPDATES,
+      [NotificationTrigger.ORDER_CANCELLED]: NotificationChannel.ORDER_UPDATES,
     };
 
     return triggerChannelMap[trigger] ?? NotificationChannel.ADMIN;

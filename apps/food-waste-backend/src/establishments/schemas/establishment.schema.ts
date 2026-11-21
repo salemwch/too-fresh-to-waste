@@ -4,6 +4,10 @@ import {
   EstablishmentStatus,
   ESTABLISHMENT_LOCATION_SOURCES,
   type EstablishmentLocationSource,
+  ESTABLISHMENT_SUSPENSION_KINDS,
+  ORDER_CANCELLATION_CODES,
+  type EstablishmentSuspensionKind,
+  type OrderCancellationCode,
 } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
@@ -89,6 +93,19 @@ export interface LegalDocuments {
         metadata: DocumentMetadata;
       }>
     | undefined;
+}
+
+/** A store's stop: see `Establishment.tradingStop`. */
+export interface TradingStop {
+  code: OrderCancellationCode;
+  /** When the store stopped: the trial or period end, or the suspension. */
+  at: Date;
+  /** Admin suspensions only. */
+  kind?: EstablishmentSuspensionKind | undefined;
+  cancelOpenOrders: boolean;
+  /** The admin's reason; the stored text of each cancelled order's reason. */
+  reason?: string | undefined;
+  settledAt?: Date | undefined;
 }
 
 @Schema({ timestamps: true })
@@ -412,6 +429,26 @@ export class Establishment {
 
   @Prop({ type: String, enum: ['monthly', 'yearly'] })
   pendingCycle?: 'monthly' | 'yearly';
+
+  /**
+   * The moment this store stopped trading and what is left to do about it
+   * (`StoreStopService`): withdraw its offers, cancel its open orders unless
+   * an admin chose to keep them, tell each customer, then `settledAt`. Kept
+   * on the store so a crash part way is finished by the next sweep. Absent
+   * while the store trades; a later stop replaces it.
+   */
+  @Prop({
+    type: {
+      _id: false,
+      code: { type: String, enum: ORDER_CANCELLATION_CODES, required: true },
+      at: { type: Date, required: true },
+      kind: { type: String, enum: ESTABLISHMENT_SUSPENSION_KINDS },
+      cancelOpenOrders: { type: Boolean, required: true },
+      reason: { type: String },
+      settledAt: { type: Date },
+    },
+  })
+  tradingStop?: TradingStop;
 
   @Prop({ default: false })
   acceptsReservations!: boolean;

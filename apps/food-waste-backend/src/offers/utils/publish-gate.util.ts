@@ -2,11 +2,14 @@ import { ForbiddenException } from '@nestjs/common';
 import { EstablishmentStatus } from '@foodwaste/shared';
 
 import { appError, type ErrorCode } from '../../common/errors';
+import { storeStopCode } from '../../establishments/utils/store-trading.util';
 
 /** The parts of an establishment that decide whether it may publish. */
 export interface PublishGateInput {
   status: EstablishmentStatus;
   subscriptionStatus: 'trial' | 'paid' | 'suspended';
+  trialEndsAt?: Date | null | undefined;
+  subscriptionExpiresAt?: Date | null | undefined;
 }
 
 /**
@@ -49,7 +52,7 @@ export const BLOCKED_PUBLISH_CODES: Readonly<
  * @throws ForbiddenException with the code of the blocking condition. A bare
  *         "forbidden" tells a merchant nothing they can act on.
  */
-export function assertCanPublish(establishment: PublishGateInput): void {
+export function assertCanPublish(establishment: PublishGateInput, now: Date = new Date()): void {
   if (establishment.status !== EstablishmentStatus.ACTIVE) {
     throw new ForbiddenException(
       appError(BLOCKED_PUBLISH_CODES[establishment.status], undefined, {
@@ -58,7 +61,9 @@ export function assertCanPublish(establishment: PublishGateInput): void {
     );
   }
 
-  if (establishment.subscriptionStatus === 'suspended') {
+  // The stored status, and the clock: a trial or paid period that ended
+  // stops publishing at its end, not when the scan next runs.
+  if (storeStopCode(establishment, now) !== null) {
     throw new ForbiddenException(appError('TRIAL_EXPIRED'));
   }
 }

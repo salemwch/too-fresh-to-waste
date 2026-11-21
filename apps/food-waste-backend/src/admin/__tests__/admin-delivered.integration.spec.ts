@@ -104,6 +104,7 @@ describe('Admin figures count a delivered order like a picked-up one (real Mongo
       unused,
       unused,
       unused,
+      unused, // storeStop: no status change here
     );
 
     const analytics = Object.create(AdminAnalyticsService.prototype) as AdminAnalyticsService;

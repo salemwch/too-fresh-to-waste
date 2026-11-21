@@ -443,6 +443,9 @@ export const EN = {
   ESTABLISHMENT_REJECTED:
     'Your establishment was not approved, so offers cannot be published. Contact support to find out why.',
   ESTABLISHMENT_INACTIVE: 'Your establishment is inactive. Reactivate it before publishing offers.',
+  STORE_NOT_TRADING: 'This shop is not taking orders right now.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'A safety suspension always cancels the open orders. Choose to cancel them, or pick another kind of suspension.',
   PHONE_VERIFICATION_REQUIRED: 'Add your phone number to place an order.',
   INSUFFICIENT_STOCK: 'Some items in your order are no longer available.',
   IDEMPOTENCY_KEY_INVALID: 'We could not place your order. Please try again.',

@@ -458,6 +458,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Tous les paniers de cette offre sont réservés ou vendus. Augmentez la quantité pour la remettre en vente.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Votre établissement est en attente d’approbation. Vous pourrez publier des offres une fois qu’il aura été approuvé.',
+  STORE_NOT_TRADING: 'Ce commerce ne prend pas de commandes pour le moment.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'Une suspension pour raison de sécurité annule toujours les commandes en cours. Choisissez de les annuler, ou un autre type de suspension.',
   ESTABLISHMENT_SUSPENDED:
     'Votre établissement est suspendu : les offres ne peuvent pas être publiées. Contactez le support.',
   ESTABLISHMENT_REJECTED:

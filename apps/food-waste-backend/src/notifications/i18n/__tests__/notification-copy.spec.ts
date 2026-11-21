@@ -22,6 +22,7 @@ import {
   seasonWinnerCopy,
   noticeWrapperCopy,
   trialExpiredCopy,
+  storeStoppedOrderCancelledCopy,
   trialExpiringSoonCopy,
   userStatusCopy,
   userStatusCriticalCopy,
@@ -165,6 +166,16 @@ describe('notice copy in French and Arabic', () => {
       ),
       trialExpiringSoonCopy(locale, { name: NAME, daysRemaining: 2, trialEndsAt: LATE_EVENING }),
       trialExpiredCopy(locale, { name: NAME }),
+      storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-1',
+        refunded: true,
+      }),
+      storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-1',
+        refunded: false,
+      }),
       ...(['active', 'suspended', 'blocked', 'pending'] as const).map(status =>
         userStatusCopy(locale, { status, reason: undefined }),
       ),
@@ -462,4 +473,47 @@ describe('season qualify reminder push', () => {
       'Vous êtes n° 4. Sacs à sauver encore avant la fin de la saison pour vous qualifier : 7.',
     );
   });
+});
+
+describe('order cancelled because the store stopped trading', () => {
+  it('English names the shop and the order, and says what happens to the money', () => {
+    expect(
+      storeStoppedOrderCancelledCopy('en', {
+        storeName: NAME,
+        orderNumber: 'ORD-12345678',
+        refunded: false,
+      }),
+    ).toEqual({
+      title: 'Your order was cancelled',
+      body: `"${NAME}" is no longer taking orders, so your order ORD-12345678 was cancelled. You have nothing to pay.`,
+    });
+    expect(
+      storeStoppedOrderCancelledCopy('en', {
+        storeName: NAME,
+        orderNumber: 'ORD-12345678',
+        refunded: true,
+      }).body,
+    ).toMatch(/Your payment will be refunded\.$/);
+  });
+
+  it.each(['fr', 'ar'] as const)(
+    '%s carries the shop, the order number and a different line per refund',
+    locale => {
+      const paid = storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-9',
+        refunded: true,
+      });
+      const cash = storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-9',
+        refunded: false,
+      });
+      for (const copy of [paid, cash]) {
+        expect(copy.body).toContain(NAME);
+        expect(copy.body).toContain('ORD-9');
+      }
+      expect(paid.body).not.toBe(cash.body);
+    },
+  );
 });

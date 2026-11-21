@@ -1,0 +1,115 @@
+import { EstablishmentStatus } from '@foodwaste/shared';
+
+import { storeStopCode, trialEndAtTunisMidnight } from '../store-trading.util';
+
+const NOW = new Date('2026-12-01T00:00:00+01:00');
+const SECOND = 1000;
+const before = new Date(NOW.getTime() - SECOND);
+const after = new Date(NOW.getTime() + SECOND);
+
+describe('storeStopCode', () => {
+  it.each([
+    // Admin suspension wins over every subscription state.
+    [
+      {
+        status: EstablishmentStatus.SUSPENDED,
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: after,
+      },
+      'STORE_SUSPENDED',
+    ],
+    [
+      { status: EstablishmentStatus.SUSPENDED, subscriptionStatus: 'trial', trialEndsAt: after },
+      'STORE_SUSPENDED',
+    ],
+    // Trial: ends at its end instant, inclusive; the scan need not have run.
+    [
+      { status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'trial', trialEndsAt: before },
+      'TRIAL_EXPIRED',
+    ],
+    [
+      { status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'trial', trialEndsAt: NOW },
+      'TRIAL_EXPIRED',
+    ],
+    [{ status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'trial', trialEndsAt: after }, null],
+    [{ status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'trial' }, null],
+    [{ status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'trial', trialEndsAt: null }, null],
+    // Paid period.
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: before,
+      },
+      'SUBSCRIPTION_EXPIRED',
+    ],
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: NOW,
+      },
+      'SUBSCRIPTION_EXPIRED',
+    ],
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: after,
+      },
+      null,
+    ],
+    // Suspended by the scan: which period ended.
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'suspended',
+        subscriptionExpiresAt: before,
+      },
+      'SUBSCRIPTION_EXPIRED',
+    ],
+    [
+      { status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'suspended', trialEndsAt: before },
+      'TRIAL_EXPIRED',
+    ],
+    // Not a stop: never approved, or closed by its own state.
+    [
+      { status: EstablishmentStatus.PENDING, subscriptionStatus: 'trial', trialEndsAt: after },
+      null,
+    ],
+    [
+      { status: EstablishmentStatus.REJECTED, subscriptionStatus: 'trial', trialEndsAt: after },
+      null,
+    ],
+    [
+      { status: EstablishmentStatus.INACTIVE, subscriptionStatus: 'trial', trialEndsAt: after },
+      null,
+    ],
+    // A document with no subscription fields (older fixtures) trades.
+    [{}, null],
+  ])('%o -> %s', (store, expected) => {
+    expect(storeStopCode(store, NOW)).toBe(expected);
+  });
+});
+
+describe('trialEndAtTunisMidnight', () => {
+  it.each([
+    // 14:00 in Tunis on 30 November: the last day is the 30th.
+    ['2026-11-30T14:00:00+01:00', '2026-12-01T00:00:00+01:00'],
+    // 23:30 UTC on 30 November is already 00:30 on 1 December in Tunis.
+    ['2026-11-30T23:30:00Z', '2026-12-02T00:00:00+01:00'],
+    // 00:00:01 in Tunis: that day is the last one.
+    ['2026-12-01T00:00:01+01:00', '2026-12-02T00:00:00+01:00'],
+    // Already a Tunis midnight: kept (the migration runs again safely).
+    ['2026-12-01T00:00:00+01:00', '2026-12-01T00:00:00+01:00'],
+    // One millisecond before midnight.
+    ['2026-11-30T23:59:59.999+01:00', '2026-12-01T00:00:00+01:00'],
+  ])('%s ends at %s', (last, end) => {
+    expect(trialEndAtTunisMidnight(new Date(last)).toISOString()).toBe(new Date(end).toISOString());
+  });
+
+  it('is idempotent', () => {
+    const once = trialEndAtTunisMidnight(new Date('2026-11-30T09:12:00Z'));
+    expect(trialEndAtTunisMidnight(once)).toEqual(once);
+  });
+});

@@ -1,4 +1,8 @@
-import { SUPPORT_EMAIL } from '@foodwaste/shared';
+import {
+  SUPPORT_EMAIL,
+  type EstablishmentSuspensionKind,
+  type SuspensionOpenOrderChoice,
+} from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -42,6 +46,7 @@ import {
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
+import { trialEndAtTunisMidnight } from '../../establishments/utils/store-trading.util';
 import {
   NotificationTrigger,
   NotificationPriority,
@@ -74,6 +79,7 @@ import { IEstablishmentManagementService } from '../interfaces/establishment-man
 import { AdminAuditLogDocument } from '../schemas/admin-audit-log.schema';
 
 import { AdminAuditService } from './admin-audit.service';
+import { StoreStopService } from './store-stop.service';
 
 import { appError } from '../../common/errors';
 // MongoDB aggregation result interfaces
@@ -366,6 +372,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     private readonly configService: ConfigService,
     private readonly regexSecurityUtil: RegexSecurityUtil,
     private readonly cacheService: CacheService,
+    private readonly storeStop: StoreStopService,
     @Optional() private readonly notificationService?: NotificationService,
   ) {}
 
@@ -589,7 +596,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         establishment.verifiedAt = new Date();
         // Start the 2-month free trial — clock begins on admin approval, not registration
         establishment.subscriptionStatus = 'trial';
-        establishment.trialEndsAt = new Date(Date.now() + TRIAL_DURATION_MS);
+        // Ends at the Tunis midnight after its last day, not at the hour of approval.
+        establishment.trialEndsAt = trialEndAtTunisMidnight(
+          new Date(Date.now() + TRIAL_DURATION_MS),
+        );
         delete (establishment as { trialExpiringNotifiedAt?: Date }).trialExpiringNotifiedAt;
         delete (establishment as { rejectionReason?: string }).rejectionReason;
       } else {
@@ -666,6 +676,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       // Validated before anything is written, so a bad date cannot leave a
       // suspension saved with no schedule.
       const reactivationDate = this.parseReactivationDate(updateDto);
+      const suspension =
+        updateDto.status === EstablishmentStatus.SUSPENDED
+          ? this.suspensionChoice(updateDto)
+          : undefined;
 
       const previousStatus = establishment.status;
       const previousValue = {
@@ -683,6 +697,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         establishment.isActive = true;
         establishment.lastActiveAt = new Date();
         delete (establishment as { rejectionReason?: string }).rejectionReason;
+        // Trading again: an earlier stop, settled or not, is over.
+        establishment.set('tradingStop', undefined);
       } else if (updateDto.status === EstablishmentStatus.REJECTED) {
         establishment.isActive = false;
         establishment.rejectionReason = updateDto.reason;
@@ -690,6 +706,19 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       const updatedEstablishment = await establishment.save();
       await this.forgetCachedEstablishment(establishmentId);
+
+      // The store stops trading now: offers withdrawn, open orders cancelled
+      // unless kept, customers told. Saved first, so order creation already
+      // refuses (`storeStopCode`) while this runs.
+      const stopped = suspension
+        ? await this.storeStop.stop(establishmentId, {
+            code: 'STORE_SUSPENDED',
+            at: new Date(),
+            kind: suspension.kind,
+            cancelOpenOrders: suspension.openOrders === 'cancel',
+            reason: updateDto.reason,
+          })
+        : undefined;
 
       // Log the action
       await this.auditService.logEstablishmentAction({
@@ -704,6 +733,15 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           reason: updateDto.reason,
           adminNotes: updateDto.adminNotes,
           reactivationDate: updateDto.reactivationDate,
+          ...(suspension && stopped
+            ? {
+                suspensionKind: suspension.kind,
+                openOrders: suspension.openOrders,
+                offersWithdrawn: stopped.offersWithdrawn,
+                cancelledOrders: stopped.cancelled.map(order => order.orderNumber),
+                ordersLeftForSweep: stopped.failed,
+              }
+            : {}),
         },
         reason: updateDto.reason,
         ipAddress,
@@ -1517,6 +1555,24 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
    * audited under their name.
    */
   /**
+   * The admin's suspension choice, defaults applied: an administrative
+   * suspension that cancels the open orders. A safety suspension always
+   * cancels them (food that may not be safe is not handed over), so asking to
+   * keep them is refused before anything is written.
+   */
+  private suspensionChoice(updateDto: UpdateEstablishmentStatusDto): {
+    kind: EstablishmentSuspensionKind;
+    openOrders: SuspensionOpenOrderChoice;
+  } {
+    const kind = updateDto.suspensionKind ?? 'administrative';
+    const openOrders = updateDto.openOrders ?? 'cancel';
+    if (kind === 'safety' && openOrders === 'keep') {
+      throw new BadRequestException(appError('SAFETY_SUSPENSION_CANCELS_ORDERS'));
+    }
+    return { kind, openOrders };
+  }
+
+  /**
    * The reactivation date of a suspension, or undefined when there is none.
    * Rejects an unparseable or non-future date with a 400 before anything is
    * written.
@@ -1915,8 +1971,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       );
     }
 
-    establishment.trialEndsAt = newTrialEndsAt;
+    establishment.trialEndsAt = trialEndAtTunisMidnight(newTrialEndsAt);
     establishment.subscriptionStatus = 'trial';
+    // Trading again: an earlier stop is over.
+    establishment.set('tradingStop', undefined);
     delete (establishment as { trialExpiringNotifiedAt?: Date }).trialExpiringNotifiedAt;
     if (!establishment.isActive) {
       establishment.isActive = true;
@@ -2016,6 +2074,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       establishment.subscriptionStatus === 'paid' ? establishment.subscriptionExpiresAt : undefined;
 
     establishment.subscriptionStatus = 'paid';
+    establishment.set('tradingStop', undefined);
     establishment.subscriptionTier = tier;
     establishment.subscriptionCycle = cycle;
     establishment.subscriptionExpiresAt = nextSubscriptionExpiry(cycle, currentExpiry);

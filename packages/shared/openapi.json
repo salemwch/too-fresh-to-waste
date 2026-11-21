@@ -26915,6 +26915,16 @@
           }
         }
       },
+      "EstablishmentSuspensionKind": {
+        "type": "string",
+        "enum": ["administrative", "subscription", "safety"],
+        "description": "What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders."
+      },
+      "SuspensionOpenOrderChoice": {
+        "type": "string",
+        "enum": ["cancel", "keep"],
+        "description": "What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish."
+      },
       "UpdateEstablishmentStatusDto": {
         "type": "object",
         "properties": {
@@ -26946,6 +26956,22 @@
             "type": "string",
             "description": "Automatic reactivation date (for temporary suspensions)",
             "example": "2024-12-31T23:59:59.999Z"
+          },
+          "suspensionKind": {
+            "description": "What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentSuspensionKind"
+              }
+            ]
+          },
+          "openOrders": {
+            "description": "What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SuspensionOpenOrderChoice"
+              }
+            ]
           }
         },
         "required": ["status", "reason"]

@@ -31,9 +31,11 @@ import { TimezoneUtil } from '../common/utils/timezone.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
+import { storeStopCode, type StoreTradingInput } from '../establishments/utils/store-trading.util';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
   EstablishmentDocument,
+  EstablishmentStatus,
   EstablishmentType,
 } from '../establishments/schemas/establishment.schema';
 
@@ -1406,17 +1408,47 @@ export class OffersService {
       },
       ...this.buildEstablishmentLookup(true),
       ...this.buildMerchantLookup(true),
+      // The store's trading fields, read in the same round trip and removed
+      // from the answer below (a trial end is not public).
+      {
+        $lookup: {
+          from: 'establishments',
+          localField: 'establishmentId._id',
+          foreignField: '_id',
+          pipeline: [
+            {
+              $project: {
+                status: 1,
+                subscriptionStatus: 1,
+                trialEndsAt: 1,
+                subscriptionExpiresAt: 1,
+              },
+            },
+          ],
+          as: '_store',
+        },
+      },
     ];
 
     const results = await this.offerModel.aggregate(pipeline).exec();
-    const offer = results[0] as OfferDocument | undefined;
+    const found = results[0] as (OfferDocument & { _store?: StoreTradingInput[] }) | undefined;
 
-    if (!offer) {
+    if (!found) {
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
+    const { _store: store, ...rest } = found;
+    const offer = rest as OfferDocument;
 
     if (!viewer) {
       return offer;
+    }
+
+    // A store that stopped trading shows its offers to the people who work
+    // on it only, read from the clock like order creation (its offers are
+    // withdrawn by the scan, which may not have run yet).
+    const storeStopped = store?.[0] !== undefined && storeStopCode(store[0]) !== null;
+    if (storeStopped && !(await this.worksOnOffer(offer, viewer))) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
 
     if (offer.status === OfferStatus.DRAFT) {
@@ -3593,9 +3625,16 @@ export class OffersService {
       throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
     }
 
+    // A store an admin suspended prepares nothing: its drafts could not be
+    // published, and backend rule 13 gates every path. PENDING stays allowed
+    // (a merchant waiting on approval prepares listings).
+    if (establishment.status === EstablishmentStatus.SUSPENDED) {
+      throw new ForbiddenException(appError('ESTABLISHMENT_SUSPENDED'));
+    }
     // Trial-expiry gate: merchant can still log in and manage existing offers,
-    // but cannot create new ones until admin reactivates their subscription.
-    if (establishment.subscriptionStatus === 'suspended') {
+    // but cannot create new ones until the subscription runs again. Read from
+    // the clock as well: the scan may not have flipped the status yet.
+    if (storeStopCode(establishment) !== null) {
       throw new ForbiddenException(appError('TRIAL_EXPIRED'));
     }
 
@@ -4229,13 +4268,14 @@ export class OffersService {
    */
   async deactivateEstablishmentOffers(establishmentId: string, reason: string): Promise<number> {
     try {
-      // Find all active offers for this establishment
-      const activeOffers = await this.offerModel
-        .find({
-          establishmentId: new Types.ObjectId(establishmentId),
-          status: OfferStatus.ACTIVE,
-        })
-        .lean();
+      // ACTIVE and SOLD_OUT: a SOLD_OUT offer left alone goes back to ACTIVE
+      // (`syncSoldOutStatus`) as soon as the store's cancelled orders release
+      // their bags. SUSPENDED is never reopened by a stock move.
+      const live = {
+        establishmentId: new Types.ObjectId(establishmentId),
+        status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+      };
+      const activeOffers = await this.offerModel.find(live).select('_id title').lean();
 
       if (activeOffers.length === 0) {
         this.logger.debug(
@@ -4246,23 +4286,17 @@ export class OffersService {
       }
 
       // Update offers to suspended status
-      const result = await this.offerModel.updateMany(
-        {
-          establishmentId: new Types.ObjectId(establishmentId),
-          status: OfferStatus.ACTIVE,
+      const result = await this.offerModel.updateMany(live, {
+        $set: {
+          status: OfferStatus.SUSPENDED,
+          deactivationReason: reason,
+          deactivatedAt: new Date(),
+          deactivatedBy: 'system',
+          // Remove auto-featuring flags when deactivated
+          isFeaturedAuto: false,
+          isFeaturedManual: false,
         },
-        {
-          $set: {
-            status: OfferStatus.SUSPENDED,
-            deactivationReason: reason,
-            deactivatedAt: new Date(),
-            deactivatedBy: 'system',
-            // Remove auto-featuring flags when deactivated
-            isFeaturedAuto: false,
-            isFeaturedManual: false,
-          },
-        },
-      );
+      });
 
       this.logger.log(
         `Deactivated ${result.modifiedCount} active offers for establishment ${establishmentId}. Reason: ${reason}`,
@@ -4277,8 +4311,8 @@ export class OffersService {
         );
       }
 
-      // TODO: Future enhancement - Emit offer.deactivated events for search index updates
-      // TODO: Future enhancement - Cancel any active reservations for these offers
+      // The cached discovery lists hold visible offers only.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
 
       return result.modifiedCount;
     } catch (error) {

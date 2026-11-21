@@ -9,6 +9,7 @@ import { indexesMatchTheirSchemas } from './20261106-01-indexes-match-their-sche
 import { backfillOrderItemImpact } from './20261108-01-backfill-order-item-impact';
 import { backfillOrderItemImpactAgain } from './20261112-01-backfill-order-item-impact-again';
 import { oneActiveConfigVersion } from './20261120-01-one-active-config-version';
+import { trialEndsAtTunisMidnight } from './20261121-01-trial-ends-at-tunis-midnight';
 import type { Migration } from './migration';
 
 /**
@@ -35,4 +36,5 @@ export const MIGRATIONS: readonly Migration[] = [
   backfillOrderItemImpact,
   backfillOrderItemImpactAgain,
   oneActiveConfigVersion,
+  trialEndsAtTunisMidnight,
 ];

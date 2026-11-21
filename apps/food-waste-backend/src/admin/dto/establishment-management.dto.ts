@@ -1,3 +1,9 @@
+import {
+  ESTABLISHMENT_SUSPENSION_KINDS,
+  SUSPENSION_OPEN_ORDER_CHOICES,
+  type EstablishmentSuspensionKind,
+  type SuspensionOpenOrderChoice,
+} from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -107,6 +113,26 @@ export class UpdateEstablishmentStatusDto {
   @Type(() => Date)
   @IsDate()
   reactivationDate?: Date;
+
+  @ApiPropertyOptional({
+    description:
+      'What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.',
+    enum: ESTABLISHMENT_SUSPENSION_KINDS,
+    enumName: 'EstablishmentSuspensionKind',
+  })
+  @IsOptional()
+  @IsIn(ESTABLISHMENT_SUSPENSION_KINDS)
+  suspensionKind?: EstablishmentSuspensionKind;
+
+  @ApiPropertyOptional({
+    description:
+      'What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish.',
+    enum: SUSPENSION_OPEN_ORDER_CHOICES,
+    enumName: 'SuspensionOpenOrderChoice',
+  })
+  @IsOptional()
+  @IsIn(SUSPENSION_OPEN_ORDER_CHOICES)
+  openOrders?: SuspensionOpenOrderChoice;
 }
 
 export class EstablishmentSearchDto {

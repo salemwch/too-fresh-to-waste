@@ -119,6 +119,49 @@ describe('assertCanPublish', () => {
       }
     });
 
+    describe('read from the clock, before the scan flips the status', () => {
+      const NOW = new Date('2026-12-01T00:00:00+01:00');
+      const at = (ms: number) => new Date(NOW.getTime() + ms);
+      const codeOf = (store: Parameters<typeof assertCanPublish>[0]) => {
+        try {
+          assertCanPublish(store, NOW);
+          return null;
+        } catch (error) {
+          return ((error as ForbiddenException).getResponse() as { code: string }).code;
+        }
+      };
+
+      it.each([
+        [
+          'a trial that ended a second ago',
+          { subscriptionStatus: 'trial' as const, trialEndsAt: at(-1000) },
+          'TRIAL_EXPIRED',
+        ],
+        [
+          'a trial ending exactly now',
+          { subscriptionStatus: 'trial' as const, trialEndsAt: NOW },
+          'TRIAL_EXPIRED',
+        ],
+        [
+          'a trial ending in a second',
+          { subscriptionStatus: 'trial' as const, trialEndsAt: at(1000) },
+          null,
+        ],
+        [
+          'a paid period that ended',
+          { subscriptionStatus: 'paid' as const, subscriptionExpiresAt: at(-1000) },
+          'TRIAL_EXPIRED',
+        ],
+        [
+          'a paid period still running',
+          { subscriptionStatus: 'paid' as const, subscriptionExpiresAt: at(1000) },
+          null,
+        ],
+      ])('%s', (_label, fields, expected) => {
+        expect(codeOf({ status: EstablishmentStatus.ACTIVE, ...fields })).toBe(expected);
+      });
+    });
+
     it('reports approval before subscription when both are wrong', () => {
       // Order matters for the merchant: telling an unapproved merchant to renew
       // a subscription they never started sends them down a dead end.

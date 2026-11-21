@@ -3,6 +3,8 @@ import {
   PaymentStatus,
   DEFAULT_CURRENCY,
   PICKUP_CODE_PATTERN,
+  ORDER_CANCELLATION_CODES,
+  type OrderCancellationCode,
 } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Query, Schema as MongooseSchema, Types } from 'mongoose';
@@ -285,6 +287,14 @@ export class Order {
 
   @Prop()
   cancellationReason?: string;
+
+  /**
+   * Why the platform cancelled it, next to the human text above. Set by the
+   * store-stop path only (`ORDER_CANCELLATION_CODES`); unset on every other
+   * cancellation and on orders cancelled before it existed.
+   */
+  @Prop({ type: String, enum: ORDER_CANCELLATION_CODES })
+  cancellationCode?: OrderCancellationCode;
 
   @Prop()
   refundReason?: string;

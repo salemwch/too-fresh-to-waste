@@ -1,6 +1,7 @@
 import { Expose, Type } from 'class-transformer';
 
 import type {
+  OrderCancellationCode,
   OrderItemResponse,
   PricingResponse,
   PaymentDetailsResponse,
@@ -185,6 +186,8 @@ class BaseOrderResponseDto {
   @Expose() customerNotes!: string;
   @Expose() merchantNotes!: string;
   @Expose() cancellationReason!: string;
+  /** Why the platform cancelled it (a store stop); absent otherwise. */
+  @Expose() cancellationCode?: OrderCancellationCode;
   @Expose() donationAmount!: number;
   @Expose() expiresAt!: string;
   @Expose() isRated!: boolean;
