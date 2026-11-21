@@ -176,6 +176,8 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       address,
     });
     await establishmentModel.collection.insertMany([

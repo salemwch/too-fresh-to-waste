@@ -84,10 +84,14 @@ export class TrialExpiryTask {
     });
   }
 
-  /** The stopping part, every 10 minutes: see the class comment. */
+  /**
+   * The stopping part, every 10 minutes (no warnings). Its own lock: a run
+   * overlapping the daily scan is safe, since each store is stopped by one
+   * compare-and-set and settling is idempotent.
+   */
   @Cron(CronSchedule.STORE_STOP_SWEEP, { name: 'store-stop-sweep' })
   async handleStoreStopSweep(): Promise<void> {
-    await this.cronLock.runExclusive(CronLockName.TRIAL_EXPIRY, CronLockTtl.HEAVY, async () => {
+    await this.cronLock.runExclusive(CronLockName.STORE_STOP_SWEEP, CronLockTtl.HEAVY, async () => {
       await this.runTrialExpiryScan(false);
     });
   }
@@ -215,8 +219,9 @@ export class TrialExpiryTask {
    * compare-and-set per store flips it to `suspended` and records the stop
    * (`TRIAL_EXPIRED`, cancel the open orders) in the same write, so a store
    * is stopped, and its owner told, once however many runs overlap. The stop
-   * is then settled (offers withdrawn, orders cancelled, customers told); a
-   * settle that fails is finished by the sweep.
+   * is then settled (offers withdrawn, orders cancelled, customers told; a
+   * settle that fails is finished by the sweep), and only then is the owner
+   * told, so the notice never arrives while the store's orders are still open.
    */
   private async suspendExpiredTrials(): Promise<void> {
     const now = new Date();
@@ -242,6 +247,7 @@ export class TrialExpiryTask {
       if (!won) {
         continue;
       }
+      await this.storeStop.settleSafely(establishment._id.toString());
       await this.eventBus.emit(
         'establishment.trial.expired',
         new EstablishmentTrialExpiredEvent(
@@ -252,13 +258,12 @@ export class TrialExpiryTask {
         ),
       );
       this.logger.log(`Emitted expired event for establishment ${establishment._id.toString()}`);
-      await this.settle(establishment._id);
     }
   }
 
   /**
    * Stops paid subscriptions that have expired, the same way
-   * (`SUBSCRIPTION_EXPIRED`).
+   * (`SUBSCRIPTION_EXPIRED`): settled first, then the owner told.
    */
   private async suspendExpiredSubscriptions(): Promise<void> {
     const now = new Date();
@@ -300,6 +305,7 @@ export class TrialExpiryTask {
       if (!won) {
         continue;
       }
+      await this.storeStop.settleSafely(establishment._id.toString());
       await this.eventBus.emit('establishment.subscription.expired', {
         establishmentId: establishment._id.toString(),
         establishmentName: establishment.name,
@@ -309,23 +315,41 @@ export class TrialExpiryTask {
       this.logger.log(
         `Emitted subscription.expired event for establishment ${establishment._id.toString()}`,
       );
-      await this.settle(establishment._id);
     }
   }
 
   /**
    * The flip and the stop record in one compare-and-set; true when this call
    * won it. The cached shop read is dropped so the suspension shows at once.
+   *
+   * An admin suspension in force (status SUSPENDED with its STORE_SUSPENDED
+   * stop) keeps its stop: the scan never overrides an admin's choice, such as
+   * keeping the open orders. The subscription still flips. A STORE_SUSPENDED
+   * stop left on a store trading again (reactivated on schedule) is replaced.
    */
   private async stopStore(
     id: Types.ObjectId,
     stillLapsed: Record<string, unknown>,
     stop: { code: OrderCancellationCode; at: Date; cancelOpenOrders: boolean },
   ): Promise<boolean> {
+    const adminStopInForce = {
+      $and: [
+        { $eq: ['$status', EstablishmentStatus.SUSPENDED] },
+        { $eq: ['$tradingStop.code', 'STORE_SUSPENDED'] },
+      ],
+    };
     const flipped = await this.establishmentModel
       .findOneAndUpdate(
         { _id: id, ...stillLapsed },
-        { $set: { subscriptionStatus: 'suspended', isActive: false, tradingStop: stop } },
+        [
+          {
+            $set: {
+              subscriptionStatus: 'suspended',
+              isActive: false,
+              tradingStop: { $cond: [adminStopInForce, '$tradingStop', { $literal: stop }] },
+            },
+          },
+        ],
         { projection: { _id: 1 } },
       )
       .exec();
@@ -334,18 +358,6 @@ export class TrialExpiryTask {
     }
     await this.forgetCachedEstablishments([id]);
     return true;
-  }
-
-  /** A settle that throws is logged; the sweep finishes it. */
-  private async settle(id: Types.ObjectId): Promise<void> {
-    try {
-      await this.storeStop.settle(id.toString());
-    } catch (error) {
-      this.logger.error(
-        `Settling the stop of establishment ${id.toString()} failed; the sweep will finish it`,
-        error instanceof Error ? error.stack : String(error),
-      );
-    }
   }
 
   private extractOwnerId(owner: unknown): string {

@@ -192,6 +192,8 @@ describe('editing, ending and reactivating an offer leaves its orders as they we
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       commissionDue: 0,
       address: {
         street: '1 Rue de Marseille',

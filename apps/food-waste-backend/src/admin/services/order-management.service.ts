@@ -47,7 +47,7 @@ interface AuditContext {
 
 // ─── Select fields for list vs detail ────────────────────────────────────────
 
-const LIST_PROJECT: Record<string, 1> = {
+export const LIST_PROJECT: Record<string, 1> = {
   orderNumber: 1,
   status: 1,
   paymentStatus: 1,

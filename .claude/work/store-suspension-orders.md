@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && test:db:local src/orders
@@ -84,7 +84,8 @@ language.
       Optional field, no backfill.
 - [x] Trial end at the Tunis midnight after the last trial day; the scan runs at
       00:00 Africa/Tunis. Spec: trial ends 2026-12-01 00:00 Tunis → the store's
-      offers are expired and its open orders cancelled with `TRIAL_EXPIRED`.
+      offers are withdrawn (suspended, see Decisions 2026-11-21) and its open
+      orders cancelled with `TRIAL_EXPIRED`.
 - [x] Order creation refuses an offer of a store that is not trading
       (admin-suspended, or trial / subscription ended by the clock even before
       the scan runs). Spec: `trialEndsAt` passed one second ago, scan not run →
@@ -102,7 +103,7 @@ language.
       affected orders.
 - [x] Web: admin suspend dialog (kind, open orders), code label in admin and
       merchant order views.
-- [ ] Gate, full `test:db:local`, four review lenses, PR.
+- [x] Gate, full `test:db:local`, four review lenses, PR.
 
 ## Decisions
 
@@ -131,6 +132,18 @@ language.
   "keep orders" choice must survive the sweep. Rejected: an event listener per
   trigger (failures swallowed, nothing retries).
 
+- **2026-11-21 - Review wave (four lenses, one fix wave).** The scan keeps an
+  admin's stop (a "keep" choice survives the trial end); the admin stop is
+  written in the same save as the status; settle re-checks the store before each
+  order; the 10-minute sweep also stops clock-ended trials and paid periods
+  (paid ends are not rounded, so the midnight scan alone left them listed up to
+  a day); an admin publish refuses a stopped store like a merchant's;
+  reactivating a store whose subscription is still lapsed records a new stop
+  instead of clearing it. Stores stopped before this deploy get a stop recorded
+  by migration `20261121-02` with `cancelOpenOrders: false`: their offers are
+  withdrawn, their orders are left for the owner to decide. Rejected: cancelling
+  those orders at deploy (a mass refund nobody chose).
+
 ## Open questions
 
 Non-blocking, outside this PR's scope (noticed 2026-11-21):
@@ -145,3 +158,22 @@ Non-blocking, outside this PR's scope (noticed 2026-11-21):
   ("Cancellation", "Customer", "Pickup Before") and the establishments filters.
 - `canKeepOpenOrders` (web) restates the backend's safety rule; could move to
   `packages/shared` so both read one rule.
+- Stores stopped before this deploy: their open orders are left open by
+  migration `20261121-02` (owner: cancel them too, or let merchants finish?).
+- An admin can set an ACTIVE store to INACTIVE / REJECTED / PENDING (the DTO
+  accepts any status); only SUSPENDED stops trading, so such a store keeps its
+  offers on sale and takes orders.
+- A stopped store's EXPIRED offers stay listable through `status=expired` (not
+  orderable).
+- A customer notice is queued after the cancel loop; a crash between the two
+  loses the notice for orders already cancelled (the rerun claims nothing).
+- The admin audit lists only what the request itself cancelled; orders the sweep
+  cancels later are logged, not audited.
+- A scheduled reactivation (`reactivateOne`) neither clears nor re-records
+  `tradingStop`: orders kept on a store whose subscription lapsed meanwhile stay
+  open (new orders are still refused). It also leaves `isActive` false, where
+  the admin ACTIVE path sets it true.
+- The Konnect subscription webhook leaves an old `tradingStop` stored (harmless:
+  the next settle drops it while the store trades).
+- `GET /offers/:id` needs a token today, so the anonymous-reader 404 only
+  matters if the route goes public.

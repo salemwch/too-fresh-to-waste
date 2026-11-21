@@ -106,6 +106,8 @@ export interface TradingStop {
   /** The admin's reason; the stored text of each cancelled order's reason. */
   reason?: string | undefined;
   settledAt?: Date | undefined;
+  /** The last settle that left orders it could not cancel; the sweep takes the least recently tried first. */
+  lastTriedAt?: Date | undefined;
 }
 
 @Schema({ timestamps: true })
@@ -446,6 +448,7 @@ export class Establishment {
       cancelOpenOrders: { type: Boolean, required: true },
       reason: { type: String },
       settledAt: { type: Date },
+      lastTriedAt: { type: Date },
     },
   })
   tradingStop?: TradingStop;

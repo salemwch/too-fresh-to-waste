@@ -50,8 +50,8 @@ describe('Migration 20261121-01 trial ends at Tunis midnight (real MongoDB repli
     return (doc?.['trialEndsAt'] as Date | undefined)?.toISOString();
   };
 
-  it('is registered, last', () => {
-    expect(MIGRATIONS.at(-1)).toBe(trialEndsAtTunisMidnight);
+  it('is registered after the migrations before it, so the release step runs it', () => {
+    expect(MIGRATIONS.at(-2)).toBe(trialEndsAtTunisMidnight);
   });
 
   it('moves a running trial end up to the next Tunis midnight, never earlier', async () => {

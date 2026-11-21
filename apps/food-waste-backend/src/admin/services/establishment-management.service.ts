@@ -46,7 +46,10 @@ import {
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
-import { trialEndAtTunisMidnight } from '../../establishments/utils/store-trading.util';
+import {
+  storeStopCode,
+  trialEndAtTunisMidnight,
+} from '../../establishments/utils/store-trading.util';
 import {
   NotificationTrigger,
   NotificationPriority,
@@ -690,15 +693,28 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       // Update establishment status
       establishment.status = updateDto.status;
+      // Whether this change leaves a stop to settle (see below).
+      let stops = false;
 
-      if (updateDto.status === EstablishmentStatus.SUSPENDED) {
+      // `suspension` is set exactly when the status asked for is SUSPENDED.
+      if (suspension) {
         establishment.isActive = false;
+        // The stop is recorded in the same write as the status, so a
+        // suspended store always has a stop the sweep can find, even if
+        // everything after this save fails.
+        establishment.tradingStop = {
+          code: 'STORE_SUSPENDED',
+          at: new Date(),
+          kind: suspension.kind,
+          cancelOpenOrders: suspension.openOrders === 'cancel',
+          reason: updateDto.reason,
+        };
+        stops = true;
       } else if (updateDto.status === EstablishmentStatus.ACTIVE) {
         establishment.isActive = true;
         establishment.lastActiveAt = new Date();
         delete (establishment as { rejectionReason?: string }).rejectionReason;
-        // Trading again: an earlier stop, settled or not, is over.
-        establishment.set('tradingStop', undefined);
+        stops = this.recordLapsedSubscription(establishment);
       } else if (updateDto.status === EstablishmentStatus.REJECTED) {
         establishment.isActive = false;
         establishment.rejectionReason = updateDto.reason;
@@ -709,16 +725,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       // The store stops trading now: offers withdrawn, open orders cancelled
       // unless kept, customers told. Saved first, so order creation already
-      // refuses (`storeStopCode`) while this runs.
-      const stopped = suspension
-        ? await this.storeStop.stop(establishmentId, {
-            code: 'STORE_SUSPENDED',
-            at: new Date(),
-            kind: suspension.kind,
-            cancelOpenOrders: suspension.openOrders === 'cancel',
-            reason: updateDto.reason,
-          })
-        : undefined;
+      // refuses (`storeStopCode`) while this runs. Never throws: a failure
+      // is left to the sweep, and the audit, events and notice still follow.
+      const stopped = stops ? await this.storeStop.settleSafely(establishmentId) : undefined;
 
       // Log the action
       await this.auditService.logEstablishmentAction({
@@ -733,10 +742,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           reason: updateDto.reason,
           adminNotes: updateDto.adminNotes,
           reactivationDate: updateDto.reactivationDate,
-          ...(suspension && stopped
+          ...(suspension
+            ? { suspensionKind: suspension.kind, openOrders: suspension.openOrders }
+            : {}),
+          ...(stopped
             ? {
-                suspensionKind: suspension.kind,
-                openOrders: suspension.openOrders,
+                stopCode: establishment.tradingStop?.code,
                 offersWithdrawn: stopped.offersWithdrawn,
                 cancelledOrders: stopped.cancelled.map(order => order.orderNumber),
                 ordersLeftForSweep: stopped.failed,
@@ -789,6 +800,33 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       throw error;
     }
   }
+
+  /**
+   * The stop an admin reactivation leaves on a store, decided before the
+   * save. A store whose trial or paid period is over (`storeStopCode` after
+   * the change: a lapsed subscription, or an end passed by the clock before
+   * the scan ran) is ACTIVE but still not trading: its stop becomes that
+   * one, and it cancels the open orders, including any an earlier suspension
+   * kept, since the store can no longer finish them. A stop already
+   * recording that end is kept as it is, with its own choice (the scan's
+   * cancels; the 20261121-02 migration's keeps, for the owner to decide). A
+   * store that trades again has its stop cleared.
+   *
+   * @returns true when a stop is left to settle
+   */
+  private recordLapsedSubscription(establishment: EstablishmentDocument): boolean {
+    const lapsed = storeStopCode(establishment);
+    if (lapsed === null) {
+      // Trading again: an earlier stop, settled or not, is over.
+      establishment.set('tradingStop', undefined);
+      return false;
+    }
+    if (establishment.tradingStop?.code !== lapsed) {
+      establishment.tradingStop = { code: lapsed, at: new Date(), cancelOpenOrders: true };
+    }
+    return true;
+  }
+
   async verifyEstablishmentDocuments(
     establishmentId: string,
     adminId: string,
@@ -1859,8 +1897,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   }
 
   /**
-   * Emit status change event for establishment
-   * Triggers offer deactivation, search updates, notifications
+   * Emits the status change events other modules react to (notifications,
+   * search, analytics). Withdrawing a suspended store's offers is not one of
+   * them: the store stop does that (`StoreStopService`), in the request.
    */
   private async emitStatusChangeEvent(
     establishment: EstablishmentDocument,
@@ -1971,7 +2010,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       );
     }
 
-    establishment.trialEndsAt = trialEndAtTunisMidnight(newTrialEndsAt);
+    // What is stored, audited, logged and announced: the Tunis midnight
+    // after the last trial day, not the instant asked for.
+    const trialEndsAt = trialEndAtTunisMidnight(newTrialEndsAt);
+    establishment.trialEndsAt = trialEndsAt;
     establishment.subscriptionStatus = 'trial';
     // Trading again: an earlier stop is over.
     establishment.set('tradingStop', undefined);
@@ -1996,7 +2038,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         subscriptionStatus: previousSubscriptionStatus,
       },
       newValue: {
-        trialEndsAt: newTrialEndsAt,
+        trialEndsAt,
         subscriptionStatus: 'trial',
         adminNotes: extendDto.adminNotes,
       },
@@ -2006,7 +2048,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     });
 
     this.logger.log(
-      `Trial for establishment ${establishmentId} extended to ${newTrialEndsAt.toISOString()} by admin ${adminEmail}`,
+      `Trial for establishment ${establishmentId} extended to ${trialEndsAt.toISOString()} by admin ${adminEmail}`,
     );
 
     try {
@@ -2019,7 +2061,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           establishment.name,
           establishment.ownerId.toString(),
           previousTrialEndsAt,
-          newTrialEndsAt,
+          trialEndsAt,
         ),
       );
     } catch (error) {

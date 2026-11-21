@@ -219,7 +219,6 @@ interface OrderQuantityUpdate {
   slotEnd: string;
 }
 
-/** Orders that ended without being fulfilled; their Idempotency-Key is free again. */
 /** One order a platform cancellation ended: who to tell, and whether money goes back. */
 export interface StoreStopCancellation {
   orderId: string;
@@ -230,6 +229,16 @@ export interface StoreStopCancellation {
   refunded: boolean;
 }
 
+/** What `cancelOpenOrdersOfStore` did. */
+export interface StoreStopCancellations {
+  cancelled: StoreStopCancellation[];
+  /** Orders that could not be cancelled; unchanged, the sweep tries again. */
+  failed: string[];
+  /** `stillStopped` said no part way: the orders left were not touched. */
+  interrupted: boolean;
+}
+
+/** Orders that ended without being fulfilled; their Idempotency-Key is free again. */
 const DEAD_ORDER_STATUSES: ReadonlySet<string> = new Set([
   OrderStatus.CANCELLED,
   OrderStatus.EXPIRED,
@@ -3001,22 +3010,35 @@ export class OrdersService {
    * sweep, finds the others already cancelled and reports nothing for them,
    * so each customer is told once. A failed order rolled back whole and is
    * listed in `failed`; the next sweep tries it again.
+   *
+   * `stillStopped` is asked before each order is claimed: once it says no
+   * (the store trades again, or a newer stop replaced this one), the orders
+   * left are not touched and `interrupted` is true, so a reactivation or a
+   * later "keep the orders" choice made while this runs is honoured for
+   * every order not yet cancelled.
    */
   async cancelOpenOrdersOfStore(
     establishmentId: string,
     stop: { code: OrderCancellationCode; reason: string },
-  ): Promise<{ cancelled: StoreStopCancellation[]; failed: string[] }> {
+    stillStopped?: () => Promise<boolean>,
+  ): Promise<StoreStopCancellations> {
     const candidates = await this.orderModel
       .find({
         establishmentId: new Types.ObjectId(establishmentId),
         status: { $in: OrdersService.STORE_STOP_CANCELLABLE },
       })
       .select('_id')
+      .sort({ _id: 1 })
       .lean();
 
     const cancelled: StoreStopCancellation[] = [];
     const failed: string[] = [];
+    let interrupted = false;
     for (const candidate of candidates) {
+      if (stillStopped && !(await stillStopped())) {
+        interrupted = true;
+        break;
+      }
       try {
         const result = await this.cancelOneOrder(candidate._id, {
           statuses: OrdersService.STORE_STOP_CANCELLABLE,
@@ -3050,7 +3072,7 @@ export class OrdersService {
         );
       });
     }
-    return { cancelled, failed };
+    return { cancelled, failed, interrupted };
   }
 
   /**

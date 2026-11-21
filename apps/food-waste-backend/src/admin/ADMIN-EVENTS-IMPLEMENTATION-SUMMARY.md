@@ -166,7 +166,9 @@ authentication, orders, offers, and system configuration domains.
 
 **Listens to:**
 
-- `admin.establishment.suspended` → Deactivates all offers
+- `admin.establishment.suspended` → Historical: the offers listener was removed.
+  The store stop (`StoreStopService`, `tradingStop`) withdraws ACTIVE and
+  SOLD_OUT offers and, unless the admin keeps them, cancels the open orders
 - `admin.establishment.reactivated` → Logs event (offers stay deactivated)
 - `admin.establishment.approved` → Logs approval
 
@@ -356,8 +358,7 @@ Admin calls EstablishmentManagementService.updateEstablishmentStatus(id, SUSPEND
 3. Event emitted: admin.establishment.suspended
   ↓
 Listeners react in parallel:
-  ├─ OffersModule: Deactivates all active offers
-  ├─ OrdersModule: Cancels reservations for this establishment
+  ├─ (Offers and orders are handled by StoreStopService, not a listener: it withdraws ACTIVE and SOLD_OUT offers and, unless the admin keeps them, cancels the open orders)
   ├─ SearchModule: Updates search index (establishment hidden)
   ├─ NotificationsModule: Notifies merchant owner
   └─ AnalyticsModule: Tracks suspension metric

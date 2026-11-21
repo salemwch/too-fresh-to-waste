@@ -6,7 +6,6 @@ import { Model, Types } from 'mongoose';
 import {
   Establishment,
   type EstablishmentDocument,
-  type TradingStop,
 } from '../../establishments/schemas/establishment.schema';
 import { storeStopCode } from '../../establishments/utils/store-trading.util';
 import {
@@ -41,18 +40,28 @@ const CANCELLATION_TEXT: Readonly<Record<OrderCancellationCode, string>> = {
 /** Stores settled per sweep run; the next run takes the rest. */
 const SWEEP_BATCH = 50;
 
+/** The store fields `storeStopCode` reads, with the stop itself. */
+const TRADING_FIELDS = 'status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop';
+type TradingFields = Pick<
+  Establishment,
+  'status' | 'subscriptionStatus' | 'trialEndsAt' | 'subscriptionExpiresAt' | 'tradingStop'
+>;
+
+/** A settle that did nothing, or could not finish. */
+const nothingDone = (): StoreStopResult => ({ offersWithdrawn: 0, cancelled: [], failed: [] });
+
 /**
  * What happens when a store stops trading, whatever stopped it: an admin
  * suspension, or the end of its trial or paid period (the scan).
  *
- * The stop is written on the store first (`tradingStop`), then settled:
- * its ACTIVE and SOLD_OUT offers are withdrawn, its open orders cancelled
- * unless an admin chose to keep them, each customer is told in their
- * language, and `settledAt` is stamped. A crash part way leaves the stop
- * unsettled, and `settlePending` (the store-stop sweep) finishes it. Every
- * step is idempotent: the offer update matches only live offers, each order
- * claim matches only open orders, and a customer is told only by the call
- * whose claim cancelled their order.
+ * The stop is written on the store first (`tradingStop`, in the same write as
+ * the change that stopped it), then settled: its ACTIVE and SOLD_OUT offers
+ * are withdrawn, its open orders cancelled unless an admin chose to keep
+ * them, each customer is told in their language, and `settledAt` is stamped.
+ * A crash part way leaves the stop unsettled, and `settlePending` (the
+ * store-stop sweep) finishes it. Every step is idempotent: the offer update
+ * matches only live offers, each order claim matches only open orders, and a
+ * customer is told only by the call whose claim cancelled their order.
  */
 @Injectable()
 export class StoreStopService {
@@ -68,26 +77,21 @@ export class StoreStopService {
   ) {}
 
   /**
-   * Records the stop on the store, replacing any earlier one, then settles
-   * it. The record must succeed (it throws otherwise); a settle failure is
-   * logged and left to the sweep, so the caller's own change stands.
+   * Settles the stop the caller just recorded on the store, and never
+   * throws: a failure is logged and the stop stays unsettled for the sweep,
+   * so the caller's own change, its audit, its events and its notices still
+   * happen. Used by the admin status change and the trial / subscription scan.
    */
-  async stop(
-    establishmentId: string,
-    stop: Omit<TradingStop, 'settledAt'>,
-  ): Promise<StoreStopResult> {
-    await this.establishmentModel
-      .updateOne({ _id: new Types.ObjectId(establishmentId) }, { $set: { tradingStop: stop } })
-      .exec();
+  async settleSafely(establishmentId: string): Promise<StoreStopResult> {
     try {
       const result = await this.settle(establishmentId);
-      return result ?? { offersWithdrawn: 0, cancelled: [], failed: [] };
+      return result ?? nothingDone();
     } catch (error) {
       this.logger.error(
         `Store ${establishmentId} stopped; settling it failed and the sweep will finish it`,
         error instanceof Error ? error.stack : String(error),
       );
-      return { offersWithdrawn: 0, cancelled: [], failed: [] };
+      return nothingDone();
     }
   }
 
@@ -96,23 +100,19 @@ export class StoreStopService {
    * was nothing to do: no stop, already settled, or the store trades again
    * (reactivated, trial extended, paid) - then the stop is removed and
    * nothing is cancelled.
+   *
+   * Re-checked while it works: before each order it cancels, the store is
+   * read again, and the work stops once the store trades again or a newer
+   * stop replaced this one (whose own settle decides for the orders left,
+   * with its own choice). This stop is then left unsettled: the next sweep
+   * drops it, or no longer finds it.
    */
   async settle(establishmentId: string): Promise<StoreStopResult | null> {
     const id = new Types.ObjectId(establishmentId);
     const store = await this.establishmentModel
       .findById(id)
-      .select('name status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop')
-      .lean<
-        Pick<
-          Establishment,
-          | 'name'
-          | 'status'
-          | 'subscriptionStatus'
-          | 'trialEndsAt'
-          | 'subscriptionExpiresAt'
-          | 'tradingStop'
-        >
-      >()
+      .select(`name ${TRADING_FIELDS}`)
+      .lean<TradingFields & Pick<Establishment, 'name'>>()
       .exec();
     const stop = store?.tradingStop;
     if (!store || !stop || stop.settledAt) {
@@ -133,37 +133,66 @@ export class StoreStopService {
       establishmentId,
       reason,
     );
-    const { cancelled, failed } = stop.cancelOpenOrders
-      ? await this.ordersService.cancelOpenOrdersOfStore(establishmentId, {
-          code: stop.code,
-          reason,
-        })
-      : { cancelled: [], failed: [] };
+    const stillStopped = async (): Promise<boolean> => {
+      const current = await this.establishmentModel
+        .findOne(thisStop)
+        .select(TRADING_FIELDS)
+        .lean<TradingFields>()
+        .exec();
+      return current !== null && storeStopCode(current) !== null;
+    };
+    const { cancelled, failed, interrupted } = stop.cancelOpenOrders
+      ? await this.ordersService.cancelOpenOrdersOfStore(
+          establishmentId,
+          { code: stop.code, reason },
+          stillStopped,
+        )
+      : { cancelled: [], failed: [], interrupted: false };
 
     await this.notifyCustomers(store.name, cancelled);
 
-    if (failed.length === 0) {
+    const summary = `Store ${establishmentId} stopped (${stop.code}): ${offersWithdrawn} offer(s) withdrawn, ${cancelled.length} order(s) cancelled`;
+    if (interrupted) {
+      this.logger.log(
+        `${summary}; it trades again or a newer stop replaced this one, the other orders were left`,
+      );
+    } else if (failed.length > 0) {
+      // Tried and not finished: the sweep takes the least recently tried
+      // store first, so one whose refunds keep failing never blocks the rest.
+      await this.establishmentModel
+        .updateOne(thisStop, { $set: { 'tradingStop.lastTriedAt': new Date() } })
+        .exec();
+      this.logger.error(
+        `${summary}; ${failed.length} could not be cancelled and are left for the sweep: ${failed.join(', ')}`,
+      );
+    } else {
       await this.establishmentModel
         .updateOne(
           { ...thisStop, 'tradingStop.settledAt': { $exists: false } },
           { $set: { 'tradingStop.settledAt': new Date() } },
         )
         .exec();
+      this.logger.log(summary);
     }
-    this.logger.log(
-      `Store ${establishmentId} stopped (${stop.code}): ${offersWithdrawn} offer(s) withdrawn, ${cancelled.length} order(s) cancelled${
-        failed.length > 0 ? `, ${failed.length} left for the sweep` : ''
-      }`,
-    );
     return { offersWithdrawn, cancelled, failed };
   }
 
-  /** Settles every stop a crash or a failed order left unsettled. One store's failure never stops the rest. */
-  async settlePending(): Promise<number> {
+  /**
+   * Settles every stop a crash or a failed order left unsettled, `limit` per
+   * run. Never-tried stops first, then the least recently tried
+   * (`tradingStop.lastTriedAt`), so stores whose orders keep failing cannot
+   * take every slot of every run. One store's failure never stops the rest.
+   */
+  async settlePending(limit: number = SWEEP_BATCH): Promise<number> {
+    const unsettled = {
+      'tradingStop.at': { $exists: true },
+      'tradingStop.settledAt': { $exists: false },
+    };
     const pending = await this.establishmentModel
-      .find({ 'tradingStop.at': { $exists: true }, 'tradingStop.settledAt': { $exists: false } })
+      .find(unsettled)
       .select('_id')
-      .limit(SWEEP_BATCH)
+      .sort({ 'tradingStop.lastTriedAt': 1, _id: 1 })
+      .limit(limit)
       .lean()
       .exec();
     let settled = 0;
@@ -177,9 +206,27 @@ export class StoreStopService {
           `Settling the stop of store ${_id.toString()} failed; the next sweep tries again`,
           error instanceof Error ? error.stack : String(error),
         );
+        await this.markTried(_id);
       }
     }
     return settled;
+  }
+
+  /** Puts a stop whose settle threw behind the others in the sweep's order; never throws. */
+  private async markTried(id: Types.ObjectId): Promise<void> {
+    try {
+      await this.establishmentModel
+        .updateOne(
+          { _id: id, 'tradingStop.settledAt': { $exists: false } },
+          { $set: { 'tradingStop.lastTriedAt': new Date() } },
+        )
+        .exec();
+    } catch (error) {
+      this.logger.error(
+        `Could not mark the stop of store ${id.toString()} as tried`,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }
 
   /**

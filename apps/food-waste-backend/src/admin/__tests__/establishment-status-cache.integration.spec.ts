@@ -136,7 +136,9 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       logger: new Logger('EstablishmentManagementServiceSpec'),
       // The stop itself is store-stop.integration.spec.ts; here only the cache.
       storeStop: {
-        stop: jest.fn().mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+        settleSafely: jest
+          .fn()
+          .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
         settle: jest.fn().mockResolvedValue(null),
         settlePending: jest.fn().mockResolvedValue(0),
       },
@@ -327,7 +329,9 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         logger: new Logger('TrialExpiryTaskSpec'),
         // The stop itself is store-stop.integration.spec.ts; here only the cache.
         storeStop: {
-          stop: jest.fn().mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+          settleSafely: jest
+            .fn()
+            .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
           settle: jest.fn().mockResolvedValue(null),
           settlePending: jest.fn().mockResolvedValue(0),
         },
@@ -359,7 +363,9 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         logger: new Logger('TrialExpiryTaskSpec'),
         // The stop itself is store-stop.integration.spec.ts; here only the cache.
         storeStop: {
-          stop: jest.fn().mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+          settleSafely: jest
+            .fn()
+            .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
           settle: jest.fn().mockResolvedValue(null),
           settlePending: jest.fn().mockResolvedValue(0),
         },

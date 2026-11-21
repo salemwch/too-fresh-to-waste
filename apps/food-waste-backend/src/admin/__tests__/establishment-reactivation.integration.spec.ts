@@ -63,7 +63,9 @@ describe('scheduled establishment reactivation (real MongoDB)', () => {
       { del: jest.fn().mockResolvedValue(undefined) } as unknown as CacheService,
       // The stop itself is store-stop.integration.spec.ts; here only the schedule.
       {
-        stop: jest.fn().mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+        settleSafely: jest
+          .fn()
+          .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
       } as never,
       { sendNotification } as unknown as NotificationService,
     );

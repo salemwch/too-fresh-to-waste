@@ -59,7 +59,54 @@ describe('storeStopCode', () => {
       },
       null,
     ],
-    // Suspended by the scan: which period ended.
+    // A paid store with no period end is stopped, as the scan stops it.
+    [{ status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'paid' }, 'SUBSCRIPTION_EXPIRED'],
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: null,
+      },
+      'SUBSCRIPTION_EXPIRED',
+    ],
+    // Suspended by the scan: the code it recorded names the period that ended,
+    // even when an old subscription end is still on the store.
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'suspended',
+        subscriptionExpiresAt: before,
+        tradingStop: { code: 'TRIAL_EXPIRED' },
+      },
+      'TRIAL_EXPIRED',
+    ],
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'suspended',
+        tradingStop: { code: 'SUBSCRIPTION_EXPIRED' },
+      },
+      'SUBSCRIPTION_EXPIRED',
+    ],
+    // An admin stop names no period: the stored fields decide.
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'suspended',
+        subscriptionExpiresAt: before,
+        tradingStop: { code: 'STORE_SUSPENDED' },
+      },
+      'SUBSCRIPTION_EXPIRED',
+    ],
+    [
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'suspended',
+        tradingStop: { code: 'STORE_SUSPENDED' },
+      },
+      'TRIAL_EXPIRED',
+    ],
+    // Suspended by the scan, no stop recorded: which period ended.
     [
       {
         status: EstablishmentStatus.ACTIVE,
@@ -100,6 +147,8 @@ describe('trialEndAtTunisMidnight', () => {
     ['2026-11-30T23:30:00Z', '2026-12-02T00:00:00+01:00'],
     // 00:00:01 in Tunis: that day is the last one.
     ['2026-12-01T00:00:01+01:00', '2026-12-02T00:00:00+01:00'],
+    // One millisecond past midnight: that day is the last one.
+    ['2026-12-01T00:00:00.001+01:00', '2026-12-02T00:00:00+01:00'],
     // Already a Tunis midnight: kept (the migration runs again safely).
     ['2026-12-01T00:00:00+01:00', '2026-12-01T00:00:00+01:00'],
     // One millisecond before midnight.

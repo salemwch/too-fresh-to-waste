@@ -31,14 +31,25 @@ import { EstablishmentStatus } from '@foodwaste/shared';
 import { AR } from '../../common/errors/catalog/ar';
 import { EN } from '../../common/errors/catalog/en';
 import { FR } from '../../common/errors/catalog/fr';
-import { assertCanPublish, BLOCKED_PUBLISH_CODES } from '../utils/publish-gate.util';
+import {
+  assertCanPublish,
+  assertStoreTrading,
+  BLOCKED_PUBLISH_CODES,
+} from '../utils/publish-gate.util';
 
 type SubscriptionStatus = 'trial' | 'paid' | 'suspended';
+
+/** A paid store needs a period end to trade, as the scan reads it. */
+const IN_A_MONTH = new Date(Date.now() + 30 * 24 * 3_600_000);
 
 const establishment = (
   status: EstablishmentStatus,
   subscriptionStatus: SubscriptionStatus = 'trial',
-) => ({ status, subscriptionStatus });
+) => ({
+  status,
+  subscriptionStatus,
+  ...(subscriptionStatus === 'paid' ? { subscriptionExpiresAt: IN_A_MONTH } : {}),
+});
 
 /** Every member of the enum, so a new one cannot slip through untested. */
 const ALL_STATUSES = Object.values(EstablishmentStatus);
@@ -157,6 +168,11 @@ describe('assertCanPublish', () => {
           { subscriptionStatus: 'paid' as const, subscriptionExpiresAt: at(1000) },
           null,
         ],
+        [
+          'a paid store with no period end (the scan stops it)',
+          { subscriptionStatus: 'paid' as const },
+          'TRIAL_EXPIRED',
+        ],
       ])('%s', (_label, fields, expected) => {
         expect(codeOf({ status: EstablishmentStatus.ACTIVE, ...fields })).toBe(expected);
       });
@@ -174,5 +190,58 @@ describe('assertCanPublish', () => {
         });
       }
     });
+  });
+});
+
+describe('assertStoreTrading (every publish path, an administrator included)', () => {
+  const NOW = new Date('2026-12-01T00:00:00+01:00');
+  const codeOf = (store: Parameters<typeof assertStoreTrading>[0]) => {
+    try {
+      assertStoreTrading(store, NOW);
+      return null;
+    } catch (error) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+      return ((error as ForbiddenException).getResponse() as { code: string }).code;
+    }
+  };
+
+  it.each([
+    ['an admin suspension', { status: EstablishmentStatus.SUSPENDED }, 'ESTABLISHMENT_SUSPENDED'],
+    [
+      'an ended trial',
+      { status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'trial', trialEndsAt: NOW },
+      'TRIAL_EXPIRED',
+    ],
+    [
+      'an ended paid period',
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: NOW,
+      },
+      'TRIAL_EXPIRED',
+    ],
+    [
+      'a lapsed subscription',
+      { status: EstablishmentStatus.ACTIVE, subscriptionStatus: 'suspended' },
+      'TRIAL_EXPIRED',
+    ],
+    // An administrator bypasses approval: a store not yet approved is not stopped.
+    [
+      'a store still pending approval',
+      { status: EstablishmentStatus.PENDING, subscriptionStatus: 'trial' },
+      null,
+    ],
+    [
+      'a trading store',
+      {
+        status: EstablishmentStatus.ACTIVE,
+        subscriptionStatus: 'trial',
+        trialEndsAt: new Date(NOW.getTime() + 1000),
+      },
+      null,
+    ],
+  ])('%s', (_label, store, expected) => {
+    expect(codeOf(store)).toBe(expected);
   });
 });

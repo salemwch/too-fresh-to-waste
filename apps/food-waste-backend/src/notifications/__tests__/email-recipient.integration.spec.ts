@@ -167,7 +167,9 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       {} as RegexSecurityUtil,
       { del: jest.fn().mockResolvedValue(undefined) } as unknown as CacheService,
       {
-        stop: jest.fn().mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+        settleSafely: jest
+          .fn()
+          .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
       } as never,
       notifications,
     );

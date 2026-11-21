@@ -2,7 +2,10 @@ import { ForbiddenException } from '@nestjs/common';
 import { EstablishmentStatus } from '@foodwaste/shared';
 
 import { appError, type ErrorCode } from '../../common/errors';
-import { storeStopCode } from '../../establishments/utils/store-trading.util';
+import {
+  storeStopCode,
+  type StoreTradingInput,
+} from '../../establishments/utils/store-trading.util';
 
 /** The parts of an establishment that decide whether it may publish. */
 export interface PublishGateInput {
@@ -10,6 +13,7 @@ export interface PublishGateInput {
   subscriptionStatus: 'trial' | 'paid' | 'suspended';
   trialEndsAt?: Date | null | undefined;
   subscriptionExpiresAt?: Date | null | undefined;
+  tradingStop?: StoreTradingInput['tradingStop'];
 }
 
 /**
@@ -61,9 +65,25 @@ export function assertCanPublish(establishment: PublishGateInput, now: Date = ne
     );
   }
 
-  // The stored status, and the clock: a trial or paid period that ended
-  // stops publishing at its end, not when the scan next runs.
-  if (storeStopCode(establishment, now) !== null) {
+  assertStoreTrading(establishment, now);
+}
+
+/**
+ * Whether a store is trading, for every path that puts one of its offers on
+ * sale or creates one: the merchant's (after `assertCanPublish`'s approval
+ * check) and an administrator's, who bypasses ownership and approval but not
+ * a stopped store. Read from the clock (`storeStopCode`): a trial or paid
+ * period that ended stops publishing at its end, not when the scan next runs.
+ *
+ * @throws ForbiddenException ESTABLISHMENT_SUSPENDED for an admin suspension,
+ *         TRIAL_EXPIRED for an ended trial or paid period
+ */
+export function assertStoreTrading(store: StoreTradingInput, now: Date = new Date()): void {
+  const code = storeStopCode(store, now);
+  if (code === 'STORE_SUSPENDED') {
+    throw new ForbiddenException(appError('ESTABLISHMENT_SUSPENDED'));
+  }
+  if (code !== null) {
     throw new ForbiddenException(appError('TRIAL_EXPIRED'));
   }
 }
