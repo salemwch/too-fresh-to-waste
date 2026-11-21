@@ -54,6 +54,7 @@ import {
   type NotificationTemplate,
 } from '../schemas/notification-template.schema';
 import {
+  EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
 } from '../../common/events/admin-establishment.events';
@@ -825,6 +826,21 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       expect(mailedTo()).toEqual(['amel@lac.tn']);
     });
 
+    it('still tells an owner who turned email off that the paid period ended', async () => {
+      const id = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+      await optOut(id);
+
+      const result = await notifications.sendNotification({
+        type: 'email',
+        trigger: NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
+        target: { userId: id.toString() },
+        payload: { title: 'Subscription ended', body: 'Your paid period has ended.' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mailedTo()).toEqual(['owner@lac.tn']);
+    });
+
     it('keeps a marketing email from a user who turned email off', async () => {
       const id = await user({ email: 'amel@lac.tn' });
       await optOut(id);
@@ -984,6 +1000,34 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       await processor.handleSend(job as never);
 
       expect(lastMail().subject).toBe("🛑 L'essai gratuit de « Boulangerie Lac » est terminé");
+    });
+
+    it('tells the owner, by email and push in their language, when the paid period ends', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+      queueAdd.mockClear();
+      await trialExpiry.handleSubscriptionExpired(
+        new EstablishmentSubscriptionExpiredEvent(
+          new Types.ObjectId().toString(),
+          'Boulangerie Lac',
+          ownerId.toString(),
+          new Date(),
+        ),
+      );
+      const jobs = queueAdd.mock.calls.map(([, data]) => data as { type: string });
+      expect(jobs.map(job => job.type).sort()).toEqual(['email', 'push']);
+
+      for (const [index, data] of jobs.entries()) {
+        await processor.handleSend({ id: 20 + index, data, attemptsMade: 0, opts: {} } as never);
+      }
+
+      expect(lastMail().subject).toBe("🛑 L'abonnement de « Boulangerie Lac » est terminé");
+      expect(lastMail().html).toContain('Renouvelez votre formule');
+      const [pushPayload] = pushSend.mock.calls.at(-1) as [{ title: string }];
+      expect(pushPayload.title).toBe("🛑 L'abonnement de « Boulangerie Lac » est terminé");
     });
 
     it('pushes the critical suspension notice in Arabic too', async () => {

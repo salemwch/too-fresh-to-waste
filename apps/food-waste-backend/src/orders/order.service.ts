@@ -112,6 +112,11 @@ import {
 } from './schemas/order.schema';
 import { itemImpactOf } from '../analytics/utils/item-impact.util';
 import { offerCopiesOf } from './utils/order-item-copies.util';
+import {
+  storeStopNoticeOf,
+  type StoreStopCancellation,
+  type StoreStopNoticeSource,
+} from './utils/store-stop-notice.util';
 
 import { appError } from '../common/errors';
 import {
@@ -219,15 +224,7 @@ interface OrderQuantityUpdate {
   slotEnd: string;
 }
 
-/** One order a platform cancellation ended: who to tell, and whether money goes back. */
-export interface StoreStopCancellation {
-  orderId: string;
-  orderNumber: string;
-  customerId: string;
-  merchantId: string;
-  /** A payment was refunded (or its refund case opened); false for cash orders. */
-  refunded: boolean;
-}
+export type { StoreStopCancellation } from './utils/store-stop-notice.util';
 
 /** What `cancelOpenOrdersOfStore` did. */
 export interface StoreStopCancellations {
@@ -3076,6 +3073,58 @@ export class OrdersService {
   }
 
   /**
+   * The orders of a store that a store stop cancelled and nobody has told
+   * yet (`storeStopNoticeAt` absent): this run's, and any a crashed run
+   * left. Who to tell is read from each stored order (`storeStopNoticeOf`).
+   * Bounded by the store's own cancelled orders: stamped ones match no more.
+   */
+  async findUnnoticedStoreStopCancellations(
+    establishmentId: string,
+  ): Promise<StoreStopCancellation[]> {
+    const orders = await this.orderModel
+      .find({
+        establishmentId: new Types.ObjectId(establishmentId),
+        status: OrderStatus.CANCELLED,
+        cancellationCode: { $exists: true },
+        storeStopNoticeAt: { $exists: false },
+      })
+      .select('orderNumber customerId merchantId paymentStatus cancelledAt driverUnassignments')
+      .sort({ _id: 1 })
+      .lean<StoreStopNoticeSource[]>()
+      .exec();
+    return orders.map(storeStopNoticeOf);
+  }
+
+  /**
+   * Claims the notice of one store-stop cancellation, compare-and-set: the
+   * stamp it wrote, or null when another run already claimed it (so each
+   * customer and driver is told once). Not a change of the order itself, so
+   * `updatedAt` is left alone.
+   */
+  async claimStoreStopNotice(orderId: string): Promise<Date | null> {
+    const at = new Date();
+    const claimed = await this.orderModel
+      .updateOne(
+        { _id: new Types.ObjectId(orderId), storeStopNoticeAt: { $exists: false } },
+        { $set: { storeStopNoticeAt: at } },
+        { timestamps: false },
+      )
+      .exec();
+    return claimed.modifiedCount === 1 ? at : null;
+  }
+
+  /** Gives back a claim whose notice could not be queued, so the next settle sends it. */
+  async releaseStoreStopNotice(orderId: string, at: Date): Promise<void> {
+    await this.orderModel
+      .updateOne(
+        { _id: new Types.ObjectId(orderId), storeStopNoticeAt: at },
+        { $unset: { storeStopNoticeAt: '' } },
+        { timestamps: false },
+      )
+      .exec();
+  }
+
+  /**
    * Cancel one order for the platform (an account closure, a store stop):
    * claim, then everything the claim implies, in one transaction.
    *
@@ -3107,13 +3156,17 @@ export class OrdersService {
         result = null;
         refundCaseOpened = false;
         let refunded = false;
+        // One instant for the cancellation and the driver's unassignment:
+        // it is how the stored order says which driver this cancellation
+        // released (`storeStopNoticeOf`).
+        const now = new Date();
         const before = await this.orderModel.findOneAndUpdate(
           { _id: orderId, status: { $in: claim.statuses } },
           {
             status: OrderStatus.CANCELLED,
             cancellationReason: claim.reason,
             ...(claim.code ? { cancellationCode: claim.code } : {}),
-            cancelledAt: new Date(),
+            cancelledAt: now,
             cancelledBy: 'system',
           },
           { session, new: false },
@@ -3122,7 +3175,9 @@ export class OrdersService {
           return;
         }
 
-        if (before.status === OrderStatus.DRIVER_ASSIGNED && before.driverId) {
+        const releasedDriver =
+          before.status === OrderStatus.DRIVER_ASSIGNED && before.driverId ? before.driverId : null;
+        if (releasedDriver) {
           await this.orderModel.updateOne(
             { _id: orderId },
             {
@@ -3130,9 +3185,9 @@ export class OrdersService {
               $unset: { driverAssignedAt: '', storePayLock: '' },
               $push: {
                 driverUnassignments: {
-                  driverId: before.driverId,
+                  driverId: releasedDriver,
                   auto: true,
-                  at: new Date(),
+                  at: now,
                   reason: claim.reason,
                 },
               },
@@ -3183,6 +3238,13 @@ export class OrdersService {
               // Aborts this order's transaction: never cancelled-but-unrefunded.
               throw new Error(`refund failed: ${refund.error ?? 'unknown'}`);
             }
+            // The order says so too, as every refunded cancellation does
+            // (`RefundService.processCancelledOrderRefund`).
+            await this.orderModel.updateOne(
+              { _id: orderId },
+              { paymentStatus: OrderPaymentStatus.REFUNDED },
+              { session },
+            );
             refunded = true;
           }
         }
@@ -3194,6 +3256,7 @@ export class OrdersService {
           customerId: String(before.customerId),
           merchantId: String(before.merchantId),
           refunded,
+          ...(releasedDriver ? { driverId: String(releasedDriver) } : {}),
         };
       });
     } finally {

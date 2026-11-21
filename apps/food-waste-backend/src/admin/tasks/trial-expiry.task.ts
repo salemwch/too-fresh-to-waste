@@ -5,6 +5,7 @@ import type { OrderCancellationCode } from '@foodwaste/shared';
 import { Model, Types } from 'mongoose';
 
 import {
+  EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
   EstablishmentTrialExpiredEvent,
 } from '../../common/events/admin-establishment.events';
@@ -19,6 +20,7 @@ import {
   EstablishmentStatus,
 } from '../../establishments/schemas/establishment.schema';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
+import { ADMIN_STOP_STATUSES } from '../../establishments/utils/store-trading.util';
 import { StoreStopService } from '../services/store-stop.service';
 
 const EXPIRING_SOON_WINDOW_DAYS = 2;
@@ -306,12 +308,15 @@ export class TrialExpiryTask {
         continue;
       }
       await this.storeStop.settleSafely(establishment._id.toString());
-      await this.eventBus.emit('establishment.subscription.expired', {
-        establishmentId: establishment._id.toString(),
-        establishmentName: establishment.name,
-        ownerId: this.extractOwnerId(establishment.ownerId),
-        expiredAt,
-      });
+      await this.eventBus.emit(
+        'establishment.subscription.expired',
+        new EstablishmentSubscriptionExpiredEvent(
+          establishment._id.toString(),
+          establishment.name,
+          this.extractOwnerId(establishment.ownerId),
+          expiredAt,
+        ),
+      );
       this.logger.log(
         `Emitted subscription.expired event for establishment ${establishment._id.toString()}`,
       );
@@ -322,10 +327,11 @@ export class TrialExpiryTask {
    * The flip and the stop record in one compare-and-set; true when this call
    * won it. The cached shop read is dropped so the suspension shows at once.
    *
-   * An admin suspension in force (status SUSPENDED with its STORE_SUSPENDED
-   * stop) keeps its stop: the scan never overrides an admin's choice, such as
-   * keeping the open orders. The subscription still flips. A STORE_SUSPENDED
-   * stop left on a store trading again (reactivated on schedule) is replaced.
+   * An admin stop in force (status SUSPENDED, INACTIVE or REJECTED with its
+   * STORE_SUSPENDED stop) keeps its stop: the scan never overrides an
+   * admin's choice, such as keeping the open orders. The subscription still
+   * flips. A STORE_SUSPENDED stop left on a store trading again (reactivated
+   * on schedule) is replaced.
    */
   private async stopStore(
     id: Types.ObjectId,
@@ -334,7 +340,7 @@ export class TrialExpiryTask {
   ): Promise<boolean> {
     const adminStopInForce = {
       $and: [
-        { $eq: ['$status', EstablishmentStatus.SUSPENDED] },
+        { $in: ['$status', [...ADMIN_STOP_STATUSES]] },
         { $eq: ['$tradingStop.code', 'STORE_SUSPENDED'] },
       ],
     };

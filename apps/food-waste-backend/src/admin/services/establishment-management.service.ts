@@ -47,7 +47,8 @@ import { ISendNotificationRequest } from '../../notifications/interfaces/notific
 import { NotificationService } from '../../notifications/services/notification.service';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import {
-  storeStopCode,
+  ADMIN_STOP_STATUSES,
+  reactivatedTradingState,
   trialEndAtTunisMidnight,
 } from '../../establishments/utils/store-trading.util';
 import {
@@ -359,6 +360,12 @@ class ProfessionalPipelineBuilder implements PipelineBuilder {
     return { $facet: facets };
   }
 }
+
+/** A due scheduled reactivation, with the fields the trading rule reads. */
+type ReactivationCandidate = Pick<
+  Establishment,
+  'subscriptionStatus' | 'trialEndsAt' | 'subscriptionExpiresAt' | 'tradingStop'
+> & { _id: Types.ObjectId };
 
 @Injectable()
 export class EstablishmentManagementService implements IEstablishmentManagementService {
@@ -696,28 +703,28 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       // Whether this change leaves a stop to settle (see below).
       let stops = false;
 
-      // `suspension` is set exactly when the status asked for is SUSPENDED.
-      if (suspension) {
+      if (ADMIN_STOP_STATUSES.includes(updateDto.status)) {
         establishment.isActive = false;
         // The stop is recorded in the same write as the status, so a
-        // suspended store always has a stop the sweep can find, even if
-        // everything after this save fails.
+        // stopped store always has a stop the sweep can find, even if
+        // everything after this save fails. Only a suspension has a kind
+        // and may keep the open orders (`suspension` is set exactly for
+        // SUSPENDED); INACTIVE and REJECTED always cancel them, and the
+        // choice fields, documented as SUSPENDED only, are ignored there.
         establishment.tradingStop = {
           code: 'STORE_SUSPENDED',
           at: new Date(),
-          kind: suspension.kind,
-          cancelOpenOrders: suspension.openOrders === 'cancel',
+          ...(suspension ? { kind: suspension.kind } : {}),
+          cancelOpenOrders: suspension ? suspension.openOrders === 'cancel' : true,
           reason: updateDto.reason,
         };
         stops = true;
+        if (updateDto.status === EstablishmentStatus.REJECTED) {
+          establishment.rejectionReason = updateDto.reason;
+        }
       } else if (updateDto.status === EstablishmentStatus.ACTIVE) {
-        establishment.isActive = true;
-        establishment.lastActiveAt = new Date();
         delete (establishment as { rejectionReason?: string }).rejectionReason;
-        stops = this.recordLapsedSubscription(establishment);
-      } else if (updateDto.status === EstablishmentStatus.REJECTED) {
-        establishment.isActive = false;
-        establishment.rejectionReason = updateDto.reason;
+        stops = this.applyReactivatedState(establishment, new Date());
       }
 
       const updatedEstablishment = await establishment.save();
@@ -727,7 +734,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       // unless kept, customers told. Saved first, so order creation already
       // refuses (`storeStopCode`) while this runs. Never throws: a failure
       // is left to the sweep, and the audit, events and notice still follow.
-      const stopped = stops ? await this.storeStop.settleSafely(establishmentId) : undefined;
+      // The request writes its own audit entry below, with what was cancelled.
+      const stopped = stops
+        ? await this.storeStop.settleSafely(establishmentId, { audit: 'caller' })
+        : undefined;
 
       // Log the action
       await this.auditService.logEstablishmentAction({
@@ -802,29 +812,23 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   }
 
   /**
-   * The stop an admin reactivation leaves on a store, decided before the
-   * save. A store whose trial or paid period is over (`storeStopCode` after
-   * the change: a lapsed subscription, or an end passed by the clock before
-   * the scan ran) is ACTIVE but still not trading: its stop becomes that
-   * one, and it cancels the open orders, including any an earlier suspension
-   * kept, since the store can no longer finish them. A stop already
-   * recording that end is kept as it is, with its own choice (the scan's
-   * cancels; the 20261121-02 migration's keeps, for the owner to decide). A
-   * store that trades again has its stop cleared.
+   * Applies, before the save, what an admin reactivation leaves on a store:
+   * the shared rule (`reactivatedTradingState`) the scheduled reactivation
+   * uses too. A store that trades again is switched on and its stop cleared;
+   * one whose trial or paid period is over stays off with that stop.
    *
    * @returns true when a stop is left to settle
    */
-  private recordLapsedSubscription(establishment: EstablishmentDocument): boolean {
-    const lapsed = storeStopCode(establishment);
-    if (lapsed === null) {
-      // Trading again: an earlier stop, settled or not, is over.
+  private applyReactivatedState(establishment: EstablishmentDocument, now: Date): boolean {
+    const state = reactivatedTradingState(establishment, now);
+    establishment.isActive = state.isActive;
+    establishment.lastActiveAt = state.lastActiveAt;
+    if (state.tradingStop === null) {
       establishment.set('tradingStop', undefined);
-      return false;
+    } else if (state.tradingStop !== establishment.tradingStop) {
+      establishment.tradingStop = state.tradingStop;
     }
-    if (establishment.tradingStop?.code !== lapsed) {
-      establishment.tradingStop = { code: lapsed, at: new Date(), cancelOpenOrders: true };
-    }
-    return true;
+    return state.settle;
   }
 
   async verifyEstablishmentDocuments(
@@ -1725,9 +1729,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     const due = await this.establishmentModel
       .find(dueFilter)
-      .select('_id subscriptionStatus')
+      .select('_id subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop')
       .limit(EstablishmentManagementService.REACTIVATION_BATCH)
-      .lean<{ _id: Types.ObjectId; subscriptionStatus?: string }[]>()
+      .lean<ReactivationCandidate[]>()
       .exec();
 
     let reactivated = 0;
@@ -1751,34 +1755,43 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
    * Claims and reactivates one due establishment; false when another run got
    * it first or it changed since it was read.
    *
-   * The claim also pins `subscriptionStatus`, so `isActive` follows the
-   * subscription as it was read: an establishment whose trial or subscription
-   * lapsed during the suspension comes back ACTIVE but stays inactive, as the
-   * trial-expiry job left it, instead of being switched on by the sweep.
+   * What it becomes is the rule the admin ACTIVE path applies
+   * (`reactivatedTradingState`), read on the store as it was read: a store
+   * that trades again is switched on and its stop cleared; one whose trial
+   * or subscription lapsed during the suspension stays off and is stopped
+   * for that end (its open orders cancelled, any the suspension kept
+   * included), then settled. The claim pins every field the rule read, so a
+   * store paid, extended or stopped meanwhile is not reactivated on a stale
+   * reading; the next run reads it again.
    * Audit, events and the owner notification run after the claim, each on its
    * own, so one failing does not skip the others.
    */
   private async reactivateOne(
-    candidate: { _id: Types.ObjectId; subscriptionStatus?: string },
+    candidate: ReactivationCandidate,
     dueFilter: Record<string, unknown>,
     now: Date,
   ): Promise<boolean> {
-    const subscriptionLapsed = candidate.subscriptionStatus === 'suspended';
+    const state = reactivatedTradingState(candidate, now);
     const establishment = await this.establishmentModel.findOneAndUpdate(
       {
         _id: candidate._id,
         ...dueFilter,
         subscriptionStatus: candidate.subscriptionStatus ?? { $exists: false },
+        // `null` also matches a missing field.
+        trialEndsAt: candidate.trialEndsAt ?? null,
+        subscriptionExpiresAt: candidate.subscriptionExpiresAt ?? null,
+        'tradingStop.at': candidate.tradingStop?.at ?? null,
       },
       {
         $set: {
           status: EstablishmentStatus.ACTIVE,
-          isActive: !subscriptionLapsed,
-          lastActiveAt: now,
+          isActive: state.isActive,
+          lastActiveAt: state.lastActiveAt,
           'metadata.scheduledReactivation.status': 'completed',
           'metadata.scheduledReactivation.completedAt': now,
+          ...(state.tradingStop ? { tradingStop: state.tradingStop } : {}),
         },
-        $unset: { rejectionReason: '' },
+        $unset: { rejectionReason: '', ...(state.tradingStop ? {} : { tradingStop: '' }) },
       },
       { new: true },
     );
@@ -1798,6 +1811,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       sendNotification: true,
     } as UpdateEstablishmentStatusDto;
 
+    // Its trial or subscription is over: the stop just recorded is settled
+    // now (the system audit lists what it cancels). Never throws.
+    if (state.settle) {
+      await this.storeStop.settleSafely(establishmentId);
+    }
+
     await this.runIsolated(`audit for ${establishmentId}`, async () => {
       if (adminId === undefined || !Types.ObjectId.isValid(adminId)) {
         this.logger.warn(
@@ -1811,7 +1830,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         action: this.getActionForStatusChange(EstablishmentStatus.ACTIVE),
         establishmentId,
         previousValue: { status: EstablishmentStatus.SUSPENDED, isActive: false },
-        newValue: { status: EstablishmentStatus.ACTIVE, isActive: !subscriptionLapsed, reason },
+        newValue: { status: EstablishmentStatus.ACTIVE, isActive: state.isActive, reason },
         reason,
         userAgent: 'establishment-reactivation-task',
       });

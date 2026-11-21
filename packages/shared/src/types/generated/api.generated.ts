@@ -8778,6 +8778,7 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8795,6 +8796,7 @@ export interface components {
         | 'social_post_decided'
         | 'favorite_back'
         | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
         | 'order_delivered';
@@ -8884,6 +8886,7 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8901,6 +8904,7 @@ export interface components {
         | 'social_post_decided'
         | 'favorite_back'
         | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
         | 'order_delivered';
@@ -14757,6 +14761,7 @@ export interface operations {
           | 'establishment_rejected'
           | 'establishment_trial_expiring_soon'
           | 'establishment_trial_expired'
+          | 'establishment_subscription_expired'
           | 'establishment_status_changed'
           | 'user_status_active'
           | 'user_status_pending'
@@ -14774,6 +14779,7 @@ export interface operations {
           | 'social_post_decided'
           | 'favorite_back'
           | 'driver_new_order_nearby'
+          | 'driver_order_cancelled'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
           | 'order_delivered';

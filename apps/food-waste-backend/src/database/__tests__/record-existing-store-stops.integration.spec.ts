@@ -56,7 +56,7 @@ describe('Migration 20261121-02 record existing store stops (real MongoDB replic
     expect(MIGRATIONS.at(-1)).toBe(recordExistingStoreStops);
   });
 
-  it('records an admin suspension and both kinds of lapse, keeping their orders', async () => {
+  it('records an admin stop and both kinds of lapse, cancelling their open orders', async () => {
     const suspended = await store({
       status: 'suspended',
       subscriptionStatus: 'trial',
@@ -74,6 +74,9 @@ describe('Migration 20261121-02 record existing store stops (real MongoDB replic
       subscriptionStatus: 'suspended',
       subscriptionExpiresAt: new Date(Date.now() - 10 * DAY),
     });
+    // An admin closed or rejected a trading store: a stop too (since 2026-11-21).
+    const inactive = await store({ status: 'inactive', subscriptionStatus: 'trial' });
+    const rejected = await store({ status: 'rejected', subscriptionStatus: 'trial' });
     const before = Date.now();
 
     await run();
@@ -83,13 +86,15 @@ describe('Migration 20261121-02 record existing store stops (real MongoDB replic
       [both, 'STORE_SUSPENDED'],
       [trialOver, 'TRIAL_EXPIRED'],
       [paidOver, 'SUBSCRIPTION_EXPIRED'],
+      [inactive, 'STORE_SUSPENDED'],
+      [rejected, 'STORE_SUSPENDED'],
     ] as const) {
       const stop = await stopOf(id);
-      expect(stop).toEqual({ code, at: expect.any(Date), cancelOpenOrders: false });
+      expect(stop).toEqual({ code, at: expect.any(Date), cancelOpenOrders: true });
       expect((stop?.['at'] as Date).getTime()).toBeGreaterThanOrEqual(before - 1000);
     }
     expect(logs).toEqual([
-      'establishments: stops recorded, orders kept: 2 STORE_SUSPENDED, 1 TRIAL_EXPIRED, 1 SUBSCRIPTION_EXPIRED',
+      'establishments: stops recorded, open orders to cancel: 4 STORE_SUSPENDED, 1 TRIAL_EXPIRED, 1 SUBSCRIPTION_EXPIRED',
     ]);
   });
 
@@ -121,7 +126,7 @@ describe('Migration 20261121-02 record existing store stops (real MongoDB replic
     expect(await stopOf(pending)).toBeUndefined();
     expect(await stopOf(recorded)).toEqual(existing);
     expect(logs).toEqual([
-      'establishments: stops recorded, orders kept: 0 STORE_SUSPENDED, 0 TRIAL_EXPIRED, 0 SUBSCRIPTION_EXPIRED',
+      'establishments: stops recorded, open orders to cancel: 0 STORE_SUSPENDED, 0 TRIAL_EXPIRED, 0 SUBSCRIPTION_EXPIRED',
     ]);
   });
 
@@ -135,7 +140,7 @@ describe('Migration 20261121-02 record existing store stops (real MongoDB replic
 
     expect(await stopOf(id)).toEqual(first);
     expect(logs).toEqual([
-      'establishments: stops recorded, orders kept: 0 STORE_SUSPENDED, 0 TRIAL_EXPIRED, 0 SUBSCRIPTION_EXPIRED',
+      'establishments: stops recorded, open orders to cancel: 0 STORE_SUSPENDED, 0 TRIAL_EXPIRED, 0 SUBSCRIPTION_EXPIRED',
     ]);
   });
 

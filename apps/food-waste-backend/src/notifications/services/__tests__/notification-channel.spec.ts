@@ -31,9 +31,12 @@ describe('the channel a notification is filed under', () => {
     );
   });
 
-  it('files an order cancellation under order updates, not admin', () => {
-    expect(channelOf(NotificationTrigger.ORDER_CANCELLED)).toBe(NotificationChannel.ORDER_UPDATES);
-  });
+  it.each([NotificationTrigger.ORDER_CANCELLED, NotificationTrigger.DRIVER_ORDER_CANCELLED])(
+    'files %s under order updates, not admin',
+    trigger => {
+      expect(channelOf(trigger)).toBe(NotificationChannel.ORDER_UPDATES);
+    },
+  );
 
   it('files an unmapped trigger under admin', () => {
     expect(channelOf('not_a_trigger')).toBe(NotificationChannel.ADMIN);

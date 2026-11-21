@@ -65,7 +65,7 @@ interface NotificationStatsAggregateResult {
 
 /**
  * Notices about the account itself: its security, a suspension, an approval or
- * rejection, the end of a trial. The user's channel preferences do not apply to
+ * rejection, the end of a trial or of a paid period. The user's channel preferences do not apply to
  * these, as for any transactional message; someone who turned email off must
  * still learn that their account was suspended. Marketing and order updates
  * keep following the preferences.
@@ -77,6 +77,7 @@ const ACCOUNT_NOTICE_TRIGGERS: ReadonlySet<NotificationTrigger> = new Set([
   NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED,
   NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON,
   NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
+  NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
   NotificationTrigger.USER_STATUS_ACTIVE,
   NotificationTrigger.USER_STATUS_PENDING,
   NotificationTrigger.USER_STATUS_SUSPENDED,
@@ -444,6 +445,8 @@ export class NotificationService {
       // The answer to something the customer sent, about their order: never muted with marketing.
       [NotificationTrigger.SOCIAL_POST_DECIDED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.DRIVER_NEW_ORDER_NEARBY]: NotificationChannel.OFFERS,
+      // A delivery the driver accepted is off: an order update, not an offer.
+      [NotificationTrigger.DRIVER_ORDER_CANCELLED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.ORDER_DRIVER_ASSIGNED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.ORDER_PICKED_UP_BY_DRIVER]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.ORDER_DELIVERED]: NotificationChannel.ORDER_UPDATES,

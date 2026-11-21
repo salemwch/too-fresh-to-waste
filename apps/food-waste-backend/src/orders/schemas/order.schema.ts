@@ -296,6 +296,15 @@ export class Order {
   @Prop({ type: String, enum: ORDER_CANCELLATION_CODES })
   cancellationCode?: OrderCancellationCode;
 
+  /**
+   * When the customer (and the driver it unassigned) of an order a store stop
+   * cancelled were told (`StoreStopService`). Absent until then, so the next
+   * settle tells those a crashed run cancelled; claimed compare-and-set, so
+   * each is told once. Internal: no response exposes it.
+   */
+  @Prop({ type: Date })
+  storeStopNoticeAt?: Date;
+
   @Prop()
   refundReason?: string;
 

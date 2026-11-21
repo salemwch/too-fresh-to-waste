@@ -10,6 +10,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { SYSTEM_ACTOR_ID } from '../../common/constants/system-actor.constant';
 import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 import { CreateDashboardDto, CreateWidgetDto } from '../dto/analytics.dto';
 import {
@@ -758,8 +759,8 @@ export class DashboardService {
   }
 
   private templateToDashboardConfig(template: DashboardTemplate): Partial<DashboardConfig> {
-    // Create a system user ObjectId for templates (using a fixed ID for consistency)
-    const systemUserId = new Types.ObjectId('000000000000000000000000');
+    // Templates belong to no person: the system actor's fixed id.
+    const systemUserId = new Types.ObjectId(SYSTEM_ACTOR_ID);
     const requiredRole = template.requiredRole;
     if (!requiredRole) {
       throw new BadRequestException(appError('DASHBOARD_TEMPLATE_INVALID'));

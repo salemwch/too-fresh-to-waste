@@ -5,20 +5,31 @@ import { Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { User, type UserDocument } from '../../users/schemas/user.schema';
-import { noticeLocale, trialExpiredCopy, trialExpiringSoonCopy } from '../i18n/notification-copy';
+import {
+  noticeLocale,
+  subscriptionExpiredCopy,
+  trialExpiredCopy,
+  trialExpiringSoonCopy,
+} from '../i18n/notification-copy';
 
 import {
+  EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
   EstablishmentTrialExpiredEvent,
 } from '../../common/events/admin-establishment.events';
 import { ISendNotificationRequest } from '../interfaces/notification.interfaces';
 import { NotificationService } from '../services/notification.service';
-import { NotificationPriority, NotificationTrigger } from '../types/notification.types';
+import {
+  NotificationPriority,
+  NotificationTrigger,
+  NotificationType,
+} from '../types/notification.types';
 
 /**
- * Listener for merchant trial lifecycle events emitted by the daily trial-expiry scanner.
+ * Listener for merchant trial and paid-period lifecycle events emitted by the
+ * trial-expiry scanner.
  *
- * Emits in-app + email notification to the merchant owner. The scanner itself
+ * Emails the merchant owner (and, when a paid period ends, pushes too). The scanner itself
  * handles the state transition (setting subscriptionStatus='suspended') — this
  * listener is purely the reaction side.
  */
@@ -163,5 +174,55 @@ export class TrialExpiryListener {
         error,
       );
     }
+  }
+
+  // ============================================
+  // PAID PERIOD ENDED (merchant stopped trading)
+  // ============================================
+
+  /**
+   * The scan stopped a store whose paid period ended, after settling its
+   * stop (offers withdrawn, open orders cancelled, customers told). The owner
+   * is told by email and push, in their language; an account notice, so the
+   * channel preferences do not hold it back.
+   */
+  @OnEvent('establishment.subscription.expired')
+  async handleSubscriptionExpired(event: EstablishmentSubscriptionExpiredEvent): Promise<void> {
+    if (!event.ownerId) {
+      this.logger.warn(
+        `Cannot send subscription-expired notification: missing ownerId for establishment ${event.establishmentId}`,
+      );
+      return;
+    }
+
+    const copy = subscriptionExpiredCopy(await this.ownerLocale(event.ownerId), {
+      name: event.establishmentName,
+    });
+    for (const type of [NotificationType.EMAIL, NotificationType.PUSH]) {
+      try {
+        await this.notificationService.queueNotification({
+          type,
+          trigger: NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
+          target: { userId: event.ownerId, establishmentId: event.establishmentId },
+          payload: {
+            title: copy.title,
+            body: copy.body,
+            data: {
+              trigger: NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
+              establishmentId: event.establishmentId,
+              establishmentName: event.establishmentName,
+              expiredAt: event.expiredAt,
+            },
+          },
+          priority: NotificationPriority.HIGH,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Failed to send the subscription-expired ${type} for establishment ${event.establishmentId}`,
+          error,
+        );
+      }
+    }
+    this.logger.log(`Sent subscription-expired notice for establishment ${event.establishmentId}`);
   }
 }

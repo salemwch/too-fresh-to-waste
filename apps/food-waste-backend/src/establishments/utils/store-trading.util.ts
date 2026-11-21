@@ -1,6 +1,7 @@
 import { EstablishmentStatus, type OrderCancellationCode } from '@foodwaste/shared';
 
 import { TimezoneUtil } from '../../common/utils/timezone.util';
+import type { TradingStop } from '../schemas/establishment.schema';
 
 /** The parts of a store that decide whether it is trading. */
 export interface StoreTradingInput {
@@ -11,6 +12,19 @@ export interface StoreTradingInput {
   /** The stop recorded on the store, if any: says which period a stored `suspended` ended. */
   tradingStop?: { code?: string | null | undefined } | null | undefined;
 }
+
+/**
+ * The statuses an admin sets that stop a store trading (STORE_SUSPENDED).
+ * PENDING is not one: see `storeStopCode`.
+ */
+export const ADMIN_STOP_STATUSES: readonly EstablishmentStatus[] = [
+  EstablishmentStatus.SUSPENDED,
+  EstablishmentStatus.INACTIVE,
+  EstablishmentStatus.REJECTED,
+];
+
+const isAdminStopStatus = (status: StoreTradingInput['status']): boolean =>
+  (ADMIN_STOP_STATUSES as readonly unknown[]).includes(status);
 
 /**
  * Why a store is not trading at `now`, or null when it is. The answer is the
@@ -27,18 +41,20 @@ export interface StoreTradingInput {
  * names the period that ended; without one, a store that has a subscription
  * end is taken to have ended a paid period, else its trial.
  *
- * Not a stop: PENDING, REJECTED and INACTIVE stores, and a trial with no end
- * date (`$lte` never matches a missing field, so the scan has never stopped
- * such stores). None of the three may publish (`assertCanPublish`), but an
- * admin moving a trading store to REJECTED or INACTIVE does not withdraw the
- * offers it already has on sale, and this function does not refuse their
- * orders: those statuses are not a store stop.
+ * An admin closing a store (SUSPENDED, INACTIVE or REJECTED, `ADMIN_STOP_STATUSES`)
+ * stops it with STORE_SUSPENDED, whatever its subscription: an admin moving a
+ * trading store to INACTIVE or REJECTED must not leave its offers on sale and
+ * its orders accepted (2026-11-21).
+ *
+ * Not a stop: a PENDING store (a merchant awaiting approval prepares drafts;
+ * it cannot publish, `assertCanPublish`), and a trial with no end date (`$lte`
+ * never matches a missing field, so the scan has never stopped such stores).
  */
 export function storeStopCode(
   store: StoreTradingInput,
   now: Date = new Date(),
 ): OrderCancellationCode | null {
-  if (store.status === EstablishmentStatus.SUSPENDED) {
+  if (isAdminStopStatus(store.status)) {
     return 'STORE_SUSPENDED';
   }
   const at = now.getTime();
@@ -59,6 +75,57 @@ export function storeStopCode(
     default:
       return null;
   }
+}
+
+/** What a store becomes trading-wise when it goes back to ACTIVE. */
+export interface ReactivatedTradingState {
+  /** On only when it trades: a store whose subscription is over stays off, as the scan left it. */
+  isActive: boolean;
+  lastActiveAt: Date;
+  /** The stop it keeps or gets; null clears it (it trades again). */
+  tradingStop: TradingStop | null;
+  /** A stop is left to settle (`StoreStopService.settleSafely`). */
+  settle: boolean;
+}
+
+/**
+ * The one rule for a store going back to ACTIVE, shared by the admin status
+ * change and the scheduled reactivation so the two cannot drift. Read on the
+ * store as it will be (status ACTIVE) at `now`:
+ *
+ * - it trades again: switched on, its stop (settled or not) is over;
+ * - its trial or paid period is over (`storeStopCode`: a lapsed subscription,
+ *   or an end passed by the clock before the scan ran): it stays off and
+ *   stopped. A stop already recording that end is kept as it is, with its
+ *   own choice; any other (an admin suspension, perhaps keeping the orders)
+ *   is replaced by that end, which cancels the open orders, including those
+ *   a suspension kept, since the store can no longer finish them.
+ */
+export function reactivatedTradingState(
+  store: StoreTradingInput & { tradingStop?: TradingStop | null | undefined },
+  now: Date = new Date(),
+): ReactivatedTradingState {
+  // Field by field, never a spread: `store` may be a Mongoose document.
+  const lapsed = storeStopCode(
+    {
+      status: EstablishmentStatus.ACTIVE,
+      subscriptionStatus: store.subscriptionStatus,
+      trialEndsAt: store.trialEndsAt,
+      subscriptionExpiresAt: store.subscriptionExpiresAt,
+      tradingStop: store.tradingStop,
+    },
+    now,
+  );
+  if (lapsed === null) {
+    return { isActive: true, lastActiveAt: now, tradingStop: null, settle: false };
+  }
+  const kept = store.tradingStop?.code === lapsed ? store.tradingStop : null;
+  return {
+    isActive: false,
+    lastActiveAt: now,
+    tradingStop: kept ?? { code: lapsed, at: now, cancelOpenOrders: true },
+    settle: true,
+  };
 }
 
 /**

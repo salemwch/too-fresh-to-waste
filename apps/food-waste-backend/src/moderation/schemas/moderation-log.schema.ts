@@ -1,6 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
+import { SYSTEM_ACTOR_ID } from '../../common/constants/system-actor.constant';
+
 export type ModerationLogDocument = ModerationLog & Document;
 
 /**
@@ -12,7 +14,7 @@ export type ModerationLogDocument = ModerationLog & Document;
  * These entries were written with `performedBy: 'system'`, which is not an
  * ObjectId: the write threw and was never saved.
  */
-export const MODERATION_SYSTEM_ACTOR_ID = '000000000000000000000000';
+export const MODERATION_SYSTEM_ACTOR_ID = SYSTEM_ACTOR_ID;
 
 export enum LogLevel {
   INFO = 'info',
