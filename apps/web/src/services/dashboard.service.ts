@@ -375,8 +375,12 @@ export const dashboardService = {
     return apiClient.patch<BackendEnvelope<DonationStats>>('/admin/donations/pool', payload);
   },
 
-  resetAdminDonationPool() {
-    return apiClient.post<BackendEnvelope<DonationStats>>('/admin/donations/pool/reset');
+  /** `season` is the round the admin saw (none when no pool was shown); another round now is a 409. */
+  resetAdminDonationPool(season: number | undefined) {
+    return apiClient.post<BackendEnvelope<DonationStats>>(
+      '/admin/donations/pool/reset',
+      season === undefined ? {} : { season },
+    );
   },
 
   getAdminDonationHistory() {

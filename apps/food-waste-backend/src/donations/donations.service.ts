@@ -699,17 +699,17 @@ export class DonationsService {
     return pool ? this.toStats(pool, snapshots) : null;
   }
 
-  private async findShownPool(): Promise<DonationPoolDocument | null> {
-    const active = await this.donationPoolModel.findOne({
-      status: DonationPoolStatus.ACTIVE,
-      isArchived: false,
-    });
+  private async findShownPool(session?: ClientSession): Promise<DonationPoolDocument | null> {
+    const active = await this.donationPoolModel
+      .findOne({ status: DonationPoolStatus.ACTIVE, isArchived: false })
+      .session(session ?? null);
     if (active) {
       return active;
     }
     const waiting = await this.donationPoolModel
       .findOne({ status: DonationPoolStatus.SEASON_COMPLETE, isArchived: false })
-      .sort({ season: -1, goalIndex: -1 });
+      .sort({ season: -1, goalIndex: -1 })
+      .session(session ?? null);
     return waiting;
   }
 
@@ -890,16 +890,46 @@ export class DonationsService {
    * the ledger) and the category prices go back to their defaults. One
    * transaction, so the pool is never left with no active goal, and a failed
    * step archives nothing.
+   *
+   * `seenRound` is the round of the pool the admin saw (absent: none was
+   * shown). Read again inside the transaction: when two restarts race, the
+   * later one meets a write conflict on the pools the first archived, the
+   * driver retries it, and the retry finds the new round shown: 409. With
+   * nothing shown the conflict is on the prices or on the new pool
+   * (`uniq_single_active_pool`), with the same retry; a duplicate key that
+   * still reaches here is the same refusal.
    */
-  async resetPool(): Promise<DonationStatsResponseDto> {
+  async resetPool(seenRound?: number): Promise<DonationStatsResponseDto> {
+    const round = await this.restartRound(seenRound).catch((error: unknown) => {
+      if (isDuplicateKeyError(error)) {
+        throw new ConflictException(appError('CONFLICT'));
+      }
+      throw error;
+    });
+
+    this.logger.log(`Donation pool restarted at round ${round}: earlier pools archived`);
+
+    return this.getCurrentStats();
+  }
+
+  /** {@link resetPool}'s transaction: the round it opened. */
+  private async restartRound(seenRound: number | undefined): Promise<number> {
     const round = await this.inTransaction(async session => {
+      const shown = await this.findShownPool(session);
+      // A round with no stored number is shown as round 1 (`toStats`).
+      const shownRound = shown ? (shown.season ?? 1) : undefined;
+      if (shownRound !== seenRound) {
+        throw new ConflictException(appError('CONFLICT'));
+      }
+
       const newest = await this.donationPoolModel
         .findOne()
         .sort(NEWEST_POOL)
         .select('season')
         .session(session)
         .lean();
-      const nextRound = (newest?.season ?? 0) + 1;
+      // A pool with no stored number is round 1, as it is shown.
+      const nextRound = newest ? (newest.season ?? 1) + 1 : 1;
 
       // ACTIVE and FUNDED become ARCHIVED as well as archived: the history
       // lists pools by status, and a goal stopped mid-way left ACTIVE would
@@ -945,10 +975,7 @@ export class DonationsService {
       await this.openPool(roundStart(nextRound), 0, undefined, session);
       return nextRound;
     });
-
-    this.logger.log(`Donation pool restarted at round ${round}: earlier pools archived`);
-
-    return this.getCurrentStats();
+    return round;
   }
 
   /**

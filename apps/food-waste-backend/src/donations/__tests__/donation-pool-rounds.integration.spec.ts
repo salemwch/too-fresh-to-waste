@@ -744,7 +744,7 @@ describe('Donation pool rounds - against a real MongoDB', () => {
         await storePool(TSHIRTS, 3, DonationPoolStatus.FUNDED);
         await storePool(PANTS, 3, DonationPoolStatus.ACTIVE, { currentAmount: 40 });
 
-        await service.resetPool();
+        await service.resetPool(3);
 
         // A pool archived before keeps the date it was archived.
         expect(await poolModel.findOne({ season: 1 }).lean()).toMatchObject({
@@ -774,7 +774,7 @@ describe('Donation pool rounds - against a real MongoDB', () => {
       const snapshots = await snapshotModel.find().sort({ category: 1 }).lean();
       jest.spyOn(snapshotModel, 'bulkWrite').mockRejectedValueOnce(new Error('price reset failed'));
 
-      await expect(service.resetPool()).rejects.toThrow();
+      await expect(service.resetPool(3)).rejects.toThrow();
 
       expect(await poolModel.find().sort({ _id: 1 }).lean()).toEqual(pools);
       expect(await snapshotModel.find().sort({ category: 1 }).lean()).toEqual(snapshots);
@@ -790,7 +790,7 @@ describe('Donation pool rounds - against a real MongoDB', () => {
         totalAmount: 40,
       });
 
-      const stats = await service.resetPool();
+      const stats = await service.resetPool(1);
 
       expect(stats).toMatchObject({
         activeGoalCategory: TSHIRTS,

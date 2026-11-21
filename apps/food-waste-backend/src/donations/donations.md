@@ -703,7 +703,12 @@ at boot or on a read:
   or below the amount funds the goal at once.
 - `POST /admin/donations/pool/reset` is the admin's restart: every pool archived
   (ACTIVE and FUNDED ones become ARCHIVED; DISTRIBUTED and SEASON_COMPLETE keep
-  their status), a new round at TSHIRTS, goal prices back to their defaults.
+  their status), a new round at TSHIRTS, goal prices back to their defaults. The
+  body names the round the admin saw (`{ season }`, omitted when no pool was
+  shown); when the pool shown now is another round (another admin restarted, or
+  a donation finished the round) it answers 409 `CONFLICT` and changes nothing,
+  so two restarts together restart once. A pool stored with no round number
+  counts as round 1.
 - A pool stored as SEASON_COMPLETE (the old stop that waited for an admin) is
   shown until the next donation continues it as a funded MEDICINE, but only when
   no ACTIVE pool exists: next to an ACTIVE pool, donations credit that pool and

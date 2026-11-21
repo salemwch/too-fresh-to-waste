@@ -52,7 +52,7 @@ export type RedeemPointsInput = z.infer<typeof RedeemPointsSchema>;
 // ============================================================================
 
 export const DonatePointsSchema = z.object({
-  amount: z.number().min(1),
+  amount: z.number().int().min(1),
   isAnonymous: z.boolean().optional().default(false),
   message: z.string().optional(),
 });

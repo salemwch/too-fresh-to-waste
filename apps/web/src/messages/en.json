@@ -1961,7 +1961,9 @@
         "confirmTitle": "Restart the fund at T-shirts?",
         "confirmDescription": "Every pool is archived and a new round starts at T-shirts, from zero, with the default goal prices. The money raised so far stays pledged.",
         "confirm": "Yes, restart",
-        "success": "The fund restarted at the first goal"
+        "success": "The fund restarted at the first goal",
+        "conflict": "The fund changed since this page loaded: another admin restarted it, or a round finished. The page now shows the current round.",
+        "failed": "The fund could not be restarted. Try again."
       },
       "season": "Round {number}",
       "viewHistory": "View History",

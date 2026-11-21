@@ -1961,7 +1961,9 @@
         "confirmTitle": "Relancer le fonds avec les t-shirts ?",
         "confirmDescription": "Toutes les cagnottes seront archivées et un nouveau tour repartira de zéro avec les t-shirts, aux prix par défaut. L’argent déjà collecté reste engagé.",
         "confirm": "Oui, relancer",
-        "success": "Le fonds est reparti du premier objectif"
+        "success": "Le fonds est reparti du premier objectif",
+        "conflict": "Le fonds a changé depuis l’ouverture de cette page : un autre administrateur l’a relancé, ou un tour s’est terminé. La page affiche maintenant le tour en cours.",
+        "failed": "Le fonds n’a pas pu être relancé. Réessayez."
       },
       "season": "Tour {number}",
       "viewHistory": "Voir l'historique",

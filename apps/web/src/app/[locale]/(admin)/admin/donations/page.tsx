@@ -37,17 +37,22 @@ import {
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import {
+  isDonationRestartConflict,
   useAdminDonationPool,
   useUpdateDonationPool,
   useResetDonationPool,
 } from '@/hooks/use-admin';
 import { Link } from '@/i18n/routing';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import type {
   DonationPoolStatus,
   DonationGoalCategory,
   CategoryPricingInput,
 } from '@/types/dashboard';
+
+/** One toast for a refused restart, taken down by the next restart that goes through. */
+const resetError = actionErrorToast('admin-donation-reset-error');
 
 const GOAL_CATEGORIES: DonationGoalCategory[] = [
   'TSHIRTS',
@@ -194,8 +199,20 @@ export default function AdminDonationPoolPage() {
   }
 
   function handleReset() {
-    resetPool.mutate(undefined, {
-      onSuccess: () => setResetDialog(false),
+    resetPool.mutate(pool?.season, {
+      onSuccess: () => {
+        resetError.clear();
+        setResetDialog(false);
+      },
+      onError: error => {
+        if (isDonationRestartConflict(error)) {
+          // The round moved on: nothing to retry, the page reloads the round shown now.
+          setResetDialog(false);
+          resetError.show(t('reset.conflict'));
+        } else {
+          resetError.show(t('reset.failed'));
+        }
+      },
     });
   }
 
@@ -524,6 +541,9 @@ export default function AdminDonationPoolPage() {
             variant='outline'
             size='sm'
             className='px-md text-xs border-destructive/40 text-destructive hover:bg-destructive/5'
+            // Undefined only while the pool has not loaded (a failed first
+            // load): the restart would not know the round it restarts.
+            disabled={pool === undefined}
             onClick={() => setResetDialog(true)}
           >
             <HeartHandshake className='me-1.5 size-3.5' />
