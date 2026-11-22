@@ -14,6 +14,12 @@
     <!-- Source: https://developer.android.com/develop/ui/views/notifications/notification-permission -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- @react-native-community/netinfo merges in ACCESS_WIFI_STATE, which Play reads as
+         requiring Wi-Fi; the app only asks whether it is online, so a device without
+         Wi-Fi can install it (androidHardwareFeatures.test.ts). -->
+    <!-- Source: https://developer.android.com/guide/topics/manifest/uses-feature-element#permissions -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
     <!-- Android 11+ package visibility: required for Linking.canOpenURL('whatsapp://') -->
     <!-- Source: https://developer.android.com/training/package-visibility -->
     <queries>
