@@ -53,9 +53,16 @@ function tunisFormatter(): Intl.DateTimeFormat | null {
 }
 
 /**
+ * Tunis is UTC+1 all year: Africa/Tunis has kept no summer time since 2009.
+ * Used only when the engine has no time zone data.
+ */
+const TUNIS_FIXED_OFFSET_MS = 3_600_000;
+
+/**
  * The Tunis wall clock at an instant. Without time zone data (a Hermes build
- * without it), the runtime's own zone, which is Tunis on nearly every phone
- * that runs the app.
+ * without it), a fixed UTC+1 (`TUNIS_FIXED_OFFSET_MS`), never the runtime's own
+ * zone: a phone or server set to another zone would otherwise move a season's
+ * edges.
  */
 function tunisWall(at: Date): WallDate {
   const format = tunisFormatter();
@@ -77,13 +84,14 @@ function tunisWall(at: Date): WallDate {
       return { year, month, day, hour: hour % 24, minute, second };
     }
   }
+  const shifted = new Date(at.getTime() + TUNIS_FIXED_OFFSET_MS);
   return {
-    year: at.getFullYear(),
-    month: at.getMonth() + 1,
-    day: at.getDate(),
-    hour: at.getHours(),
-    minute: at.getMinutes(),
-    second: at.getSeconds(),
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    hour: shifted.getUTCHours(),
+    minute: shifted.getUTCMinutes(),
+    second: shifted.getUTCSeconds(),
   };
 }
 
@@ -159,4 +167,39 @@ export function seasonLastInstant(end: Date | string | null | undefined): Date |
   }
   const time = new Date(end).getTime();
   return Number.isNaN(time) ? null : new Date(time - 1);
+}
+
+/** The two dates a season carries that say when its voting closes. */
+export interface BallotCloseFields {
+  ballotClosesAt?: Date | string | null | undefined;
+  cycleEndDate?: Date | string | null | undefined;
+}
+
+const readableDate = (value: Date | string | null | undefined): Date | null => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+/**
+ * The instant the server refuses votes from: `ballotClosesAt`, or the season's
+ * end when the season carries none or an unreadable one. From the half-year
+ * seasons on the two are equal; an older season can close earlier. Excluded,
+ * like a season's end: name its day through `seasonLastInstant`. Null when
+ * neither date is readable.
+ */
+export function ballotCloseInstant(season: BallotCloseFields): Date | null {
+  return readableDate(season.ballotClosesAt) ?? readableDate(season.cycleEndDate);
+}
+
+/**
+ * Has voting closed by `now`, whatever the stored status says? The close job
+ * runs on a schedule, so a season can still read BALLOT_OPEN for a while after
+ * the server has started refusing votes. False when no close date is readable.
+ */
+export function hasBallotClosed(season: BallotCloseFields, now: Date): boolean {
+  const close = ballotCloseInstant(season);
+  return close !== null && now.getTime() >= close.getTime();
 }

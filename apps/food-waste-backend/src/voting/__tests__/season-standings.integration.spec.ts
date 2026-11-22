@@ -890,14 +890,21 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         { _id: new Types.ObjectId(cycleId) },
         { $unset: { grandPrizeWinnerIds: 1 } },
       );
-      // Bags dated after the close count for nothing.
+      // Bags dated after the season end count for nothing: one between the
+      // end (an hour ago) and the close, one after the close.
+      const bagAt = (createdAt: Date): Json => ({
+        orderId: nextId(),
+        reasonCode: PointReasonCode.ORDER_PICKUP,
+        bagCount: 5,
+        createdAt,
+      });
       await accounts.collection.updateOne({ userId: new Types.ObjectId(short) }, {
         $push: {
           pointsHistory: {
-            orderId: nextId(),
-            reasonCode: PointReasonCode.ORDER_PICKUP,
-            bagCount: 5,
-            createdAt: new Date(Date.now() + HOUR_MS),
+            $each: [
+              bagAt(new Date(Date.now() - 30 * 60 * 1000)),
+              bagAt(new Date(Date.now() + HOUR_MS)),
+            ],
           },
         },
       } as never);

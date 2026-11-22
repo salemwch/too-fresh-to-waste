@@ -132,14 +132,27 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   their dates (owner). Creates, date edits, activations and the roll-over take
   one lock (`voting_season_dates_lock`), so two at once cannot both pass the
   overlap check. Activating a draft over a season that is not a draft is
-  `VOTING_SEASON_OVERLAPS`.
+  `VOTING_SEASON_OVERLAPS`, a draft whose end has passed
+  `VOTING_SEASON_STARTS_IN_PAST`. The auto mode switch is written under the same
+  lock, so the roll-over sees a switch turned off or runs before it.
+- **Starting progress** (`utils/season-seed.util.ts`): a season that starts in
+  the past (an activation, a late roll-over) is made live with the bags already
+  saved in it, in the same write, so no seed is ever owed. An order processed in
+  the milliseconds around that write may be counted twice or not at all (points
+  rows carry the processing time, the live count the completion time): a
+  recorded trade-off on a figure that only says when the target is met.
 - **Auto mode** (`services/season-rollover.service.ts`, owner 2026-11-18 and
   2026-11-22): when the latest season that is not a draft has closed with
   `autoNextSeason` on and none is live, the community-goal cron starts the next
-  half-year as a copy of it (name, prizes, discount, recipient count, minimum
-  bags, target), at the latest the current half-year, never one already over.
-  Drafts are passed over and stay drafts. The lock and the unique `isLive` index
-  let one writer through; audit `AUTO_START`.
+  half-year once it has begun, as a copy of it (name, prizes, discount,
+  recipient count, minimum bags, target), at the latest the current half-year,
+  never one already over. Drafts are passed over and stay drafts. The lock and
+  the unique `isLive` index let one writer through; audit `AUTO_START`. Only
+  that latest season's switch decides; the switch on an older season starts
+  nothing.
+- **Votes opened before 2026-11-22**: migration
+  `20261122-03-open-votes-close-at-season-end` moves their `ballotClosesAt` to
+  `cycleEndDate`; the tally counts their votes one each.
 - **Claims from an account no longer active**: a claim of a frozen season (grand
   prize or discount) answers 403 `ACCOUNT_INACTIVE` unless the user is `ACTIVE`
   and the loyalty account is on; a restored account can claim.

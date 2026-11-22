@@ -98,9 +98,41 @@ function renderDashboard(row: VotingCycleRow, locale: Locale = 'en') {
   );
 }
 
+/*
+ * The dashboard reads the clock (an open ballot past its close shows as being
+ * counted), so the clock is pinned inside the fixture season. Only `Date` is
+ * faked: timers run, so waitFor and the query client behave as usual.
+ */
+const NOW = new Date('2027-03-15T10:00:00.000Z');
+/** The modern fake timers' list of APIs left real. */
+type DoNotFake = NonNullable<
+  Extract<Parameters<typeof jest.useFakeTimers>[0], { doNotFake?: unknown }>
+>['doNotFake'];
+const ONLY_DATE: DoNotFake = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+];
+
 beforeEach(() => {
+  jest.useFakeTimers({ now: NOW, doNotFake: ONLY_DATE });
   jest.clearAllMocks();
   service.getCycleStats.mockResolvedValue(stats([]));
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('VotingDashboard - voting runs until the season ends', () => {
@@ -136,6 +168,71 @@ describe('VotingDashboard - voting runs until the season ends', () => {
     expect(screen.queryByText(/^Voting open until/)).not.toBeInTheDocument();
   });
 
+  /*
+   * The day is read in Tunis, not in UTC: an end half an hour past a Tunis
+   * midnight has its last instant at 23:29:59 UTC on 30 June, which is already
+   * 00:29:59 on 1 July in Tunis.
+   */
+  it('names the closing day on the Tunis calendar, not the UTC one', () => {
+    const end = '2027-06-30T23:30:00.000Z';
+    renderDashboard(cycle({ cycleEndDate: end, ballotClosesAt: end }));
+
+    expect(screen.getByText('Voting open until July 1, 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Voting open until June 30, 2027')).not.toBeInTheDocument();
+  });
+
+  // An older season can close before its end: the day votes stop is named.
+  it('names the day from ballotClosesAt, not from the season end', () => {
+    renderDashboard(cycle({ ballotClosesAt: '2027-06-20T23:00:00.000Z' }));
+
+    expect(screen.getByText('Voting open until June 20, 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Voting open until June 30, 2027')).not.toBeInTheDocument();
+  });
+
+  /*
+   * The close job runs on a schedule: for a while the season still reads
+   * BALLOT_OPEN while the server refuses every vote. The dashboard shows it as
+   * being tallied, and keeps the manual tally (refused by the server until the
+   * status moves) off the page.
+   */
+  it.each([
+    ['at its close instant', NOW.toISOString(), H1_2027.end],
+    ['past its close', '2027-03-14T10:00:00.000Z', H1_2027.end],
+    ['past the season end, with no ballotClosesAt', null, '2027-03-14T23:00:00.000Z'],
+  ])('shows an open ballot %s as being tallied', (_when, ballotClosesAt, cycleEndDate) => {
+    renderDashboard(cycle({ ballotClosesAt, cycleEndDate }));
+
+    expect(screen.getByText(en.adminVoting.status.tallying)).toBeInTheDocument();
+    expect(screen.queryByText(en.adminVoting.status.ballot_open)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Voting open until/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: en.adminVoting.live.runManualTally }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('counts down to the close of voting, not to the season end', () => {
+    const close = new Date(NOW.getTime() + (2 * 24 + 3) * 3_600_000).toISOString();
+    renderDashboard(cycle({ ballotClosesAt: close }));
+
+    expect(screen.getByText('2d 3h remaining')).toBeInTheDocument();
+  });
+
+  it('warns of an eligible count not ready only while voting is open', () => {
+    const { unmount } = renderDashboard(cycle({ snapshotReady: false }));
+    expect(screen.getByText(en.adminVoting.live.snapshotNotReady)).toBeInTheDocument();
+    unmount();
+
+    renderDashboard(cycle({ snapshotReady: false, ballotClosesAt: '2027-03-14T10:00:00.000Z' }));
+    expect(screen.queryByText(en.adminVoting.live.snapshotNotReady)).not.toBeInTheDocument();
+  });
+
+  it('still reads open one millisecond before the close', () => {
+    renderDashboard(cycle({ ballotClosesAt: new Date(NOW.getTime() + 1).toISOString() }));
+
+    expect(screen.getByText(en.adminVoting.status.ballot_open)).toBeInTheDocument();
+    expect(screen.getByText(/^Voting open until/)).toBeInTheDocument();
+  });
+
   it('names the season by its first and last day in Tunis', () => {
     renderDashboard(cycle());
 
@@ -158,7 +255,7 @@ describe('VotingDashboard - one person, one vote', () => {
     expect(screen.queryByText(/pts|weighted|points/i)).not.toBeInTheDocument();
   });
 
-  it('leads with the first prize when nobody has voted for any', async () => {
+  it('breaks a tie by the season prize order, whatever order the results come in', async () => {
     service.getCycleStats.mockResolvedValue(
       stats([result('p2', 'Phone', 0), result('p1', 'Scooter', 0)]),
     );
@@ -167,6 +264,16 @@ describe('VotingDashboard - one person, one vote', () => {
 
     const leading = await screen.findByText(en.adminVoting.live.leading);
     expect(leading.parentElement).toHaveTextContent('Scooter');
+  });
+
+  // The stats route leaves out prizes nobody voted for: no leader is named.
+  it('says nobody has voted yet when the results are empty', async () => {
+    service.getCycleStats.mockResolvedValue(stats([]));
+
+    renderDashboard(cycle());
+
+    expect(await screen.findByText(en.adminVoting.live.noVotes)).toBeInTheDocument();
+    expect(screen.queryByText(en.adminVoting.live.leading)).not.toBeInTheDocument();
   });
 
   it('says one vote in the singular', async () => {
@@ -198,6 +305,19 @@ describe('VotingDashboard - one person, one vote', () => {
 
 describe('Auto mode switch', () => {
   const switchIn = () => screen.getByRole('switch', { name: en.adminVoting.autoMode.label });
+
+  // The server starts a season only from the latest one that is not a draft,
+  // and only while none is live: the hint must not promise more.
+  it.each<[Locale, RegExp]>([
+    ['en', /Only the most recent season that is not a draft decides/],
+    ['fr', /Seule la saison la plus récente qui n’est pas un brouillon décide/],
+    ['ar', /أحدث موسم ليس مسودة/],
+  ])('says in %s which season decides, in the switch description', (locale, rule) => {
+    renderDashboard(cycle(), locale);
+
+    const label = MESSAGES[locale].adminVoting.autoMode.label;
+    expect(screen.getByRole('switch', { name: label })).toHaveAccessibleDescription(rule);
+  });
 
   it('saves auto mode off for the season, answering at once', async () => {
     let finish!: () => void;

@@ -898,7 +898,7 @@ describe('VotingService (extended)', () => {
       await service.createEligibilitySnapshots(mockCycleId.toString());
 
       expect(cycleModel.updateOne).toHaveBeenCalledWith(
-        { _id: mockCycleId },
+        { _id: mockCycleId, status: CycleStatus.BALLOT_OPEN },
         { $set: { snapshotReady: true, eligibilityRefreshedAt: expect.any(Date) } },
       );
     });
@@ -913,7 +913,7 @@ describe('VotingService (extended)', () => {
       expect(count).toBe(0);
       expect(eligibilityModel.bulkWrite).not.toHaveBeenCalled();
       expect(cycleModel.updateOne).toHaveBeenCalledWith(
-        { _id: mockCycleId },
+        { _id: mockCycleId, status: CycleStatus.BALLOT_OPEN },
         { $set: { snapshotReady: true, eligibilityRefreshedAt: expect.any(Date) } },
       );
     });

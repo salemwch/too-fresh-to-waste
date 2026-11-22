@@ -23,7 +23,7 @@ import {
 import { CLOSED_SEASON_STATUSES } from '../utils/claimable-season.util';
 import { withSeasonDatesLock } from '../utils/season-dates-lock.util';
 import { overlapsAnotherSeason } from '../utils/season-overlap.util';
-import { seedSeasonBagProgress } from '../utils/season-seed.util';
+import { seasonBagsSoFar } from '../utils/season-seed.util';
 import { writeVotingAudit } from '../utils/voting-audit.util';
 import { VOTING_AUDIT_ACTIONS, VOTING_COUNTER_ID } from '../voting.constants';
 
@@ -66,12 +66,12 @@ export class SeasonRolloverService {
 
   /** The season started, or null when none is due (or another writer started it). */
   async startNextSeasonIfDue(): Promise<VotingCycleDocument | null> {
-    if ((await this.dueAfter()) === null) {
+    const ended = await this.dueAfter();
+    if (ended === null || this.nextHalfYear(ended, new Date()) === null) {
       return null;
     }
-    let started: VotingCycleDocument | null;
     try {
-      started = await withSeasonDatesLock(
+      const started = await withSeasonDatesLock(
         this.cycleModel.db,
         async () => {
           const created = await this.startUnderLock();
@@ -79,6 +79,7 @@ export class SeasonRolloverService {
         },
         () => new ConflictException(appError('VOTING_CYCLE_CHANGED')),
       );
+      return started;
     } catch (error) {
       if (error instanceof ConflictException) {
         // A create, a date edit or another replica holds the dates: next tick.
@@ -86,10 +87,6 @@ export class SeasonRolloverService {
       }
       throw error;
     }
-    if (started !== null) {
-      await seedSeasonBagProgress(this.cycleModel, this.loyaltyModel, started);
-    }
-    return started;
   }
 
   /**
@@ -119,12 +116,15 @@ export class SeasonRolloverService {
    * after its end (a season stored before 2026-11-22 may end mid half-year,
    * owner: a gap is possible), and never one already over, so the current
    * one at the latest (a roll-over that runs late, or auto mode turned back
-   * on weeks later, is dated from its half-year start).
+   * on weeks later, is dated from its half-year start). Null while that
+   * half-year has not begun: a season live before its start would show a
+   * progress that counts nothing yet, so it starts at its start.
    */
-  private nextHalfYear(ended: VotingCycleDocument, now: Date): HalfYear {
+  private nextHalfYear(ended: VotingCycleDocument, now: Date): HalfYear | null {
     const after = halfYearStartingAtOrAfter(ended.cycleEndDate);
     const current = halfYearContaining(now);
-    return after.start < current.start ? current : after;
+    const next = after.start < current.start ? current : after;
+    return next.start > now ? null : next;
   }
 
   private async startUnderLock(): Promise<VotingCycleDocument | null> {
@@ -134,6 +134,9 @@ export class SeasonRolloverService {
     }
     const now = new Date();
     const halfYear = this.nextHalfYear(ended, now);
+    if (halfYear === null) {
+      return null;
+    }
     if (
       await overlapsAnotherSeason(this.cycleModel, halfYear.start, halfYear.end, {
         ignoreDrafts: true,
@@ -145,6 +148,13 @@ export class SeasonRolloverService {
       return null;
     }
 
+    // Counted before the write that makes it live: a failure starts nothing,
+    // and the next check tries again.
+    const seasonBagProgress = await seasonBagsSoFar(
+      this.loyaltyModel,
+      { cycleStartDate: halfYear.start, cycleEndDate: halfYear.end },
+      now,
+    );
     const counter = await this.counterModel.findOneAndUpdate(
       { _id: VOTING_COUNTER_ID },
       { $inc: { seq: 1 } },
@@ -157,6 +167,7 @@ export class SeasonRolloverService {
         cycleStartDate: halfYear.start,
         cycleEndDate: halfYear.end,
         seasonBagTarget: ended.seasonBagTarget,
+        seasonBagProgress,
         minimumBags: ended.minimumBags,
         recipientCount: ended.recipientCount,
         discountPercent: ended.discountPercent,

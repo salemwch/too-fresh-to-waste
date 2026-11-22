@@ -222,7 +222,7 @@ describe('VotingService', () => {
         _id: mockCycleId,
         status: CycleStatus.ACTIVE,
         isLive: true,
-        // Future date — skips aggregateBagCountForCycle call
+        // Future date: no bags saved in the season yet, nothing to count
         cycleStartDate: new Date('2027-01-01'),
       };
       cycleModel.findOneAndUpdate.mockResolvedValue(mockCycle);

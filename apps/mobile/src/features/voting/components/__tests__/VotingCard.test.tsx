@@ -9,11 +9,12 @@
  * vote once they reach it.
  */
 
-import { render, fireEvent } from '@testing-library/react-native';
+import { act, render, fireEvent } from '@testing-library/react-native';
 import React from 'react';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 
 // ---------------------------------------------------------------------------
@@ -137,6 +138,41 @@ function makeEligibility(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+/*
+ * The card reads the clock: an open ballot past its close is shown as being
+ * counted. The fixtures' seasons end on 30 June 2026 and 2027, so the clock is
+ * pinned inside them (only `Date` is faked; timers and animation frames run).
+ */
+const NOW = new Date('2026-05-15T10:00:00.000Z');
+/** The modern fake timers' list of APIs left real. */
+type DoNotFake = NonNullable<
+  Extract<Parameters<typeof jest.useFakeTimers>[0], { doNotFake?: unknown }>
+>['doNotFake'];
+const ONLY_DATE: DoNotFake = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+];
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: NOW, doNotFake: ONLY_DATE });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -420,6 +456,90 @@ describe('VotingCard', () => {
       const { getByText } = render(<VotingCard />);
       expect(getByText('Voting open until 31 December')).toBeTruthy();
     });
+  });
+
+  // An older season can close before its end: the card names the day the
+  // server stops taking votes, not the season's last day.
+  it('names the day from ballotClosesAt, not from the season end', () => {
+    mockUseActiveVotingCycle.mockReturnValue({
+      cycle: makeCycle({
+        status: 'BALLOT_OPEN',
+        cycleEndDate: '2026-06-30T23:00:00.000Z',
+        ballotClosesAt: '2026-06-20T23:00:00.000Z',
+      }),
+      eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60 }),
+      myVote: null,
+      isLoading: false,
+    });
+
+    const { getByText, queryByText } = render(<VotingCard />);
+    expect(getByText('Voting open until 20 June')).toBeTruthy();
+    expect(queryByText('Voting open until 30 June')).toBeNull();
+  });
+
+  /*
+   * The close job runs on a schedule: for a while after the close the season
+   * still reads BALLOT_OPEN while the server answers every vote with
+   * BALLOT_NOT_OPEN / BALLOT_CLOSED. The card shows the count, as for TALLYING.
+   */
+  describe.each([
+    ['at its close instant', '2026-05-15T10:00:00.000Z', '2026-06-30T23:00:00.000Z'],
+    ['a day past its close', '2026-05-14T10:00:00.000Z', '2026-06-30T23:00:00.000Z'],
+    ['past the season end, with no ballotClosesAt', null, '2026-05-14T23:00:00.000Z'],
+  ])('BALLOT_OPEN %s', (_when, ballotClosesAt, cycleEndDate) => {
+    describe.each([
+      ['who can vote', makeEligibility({ canVote: true, userBagsInCycle: 60 }), null],
+      [
+        'who voted',
+        makeEligibility({ canVote: false, reason: 'ALREADY_VOTED', userBagsInCycle: 60 }),
+        { prizeId: 'p1', pointsSnapshot: 0, votedAt: '2026-05-01T00:00:00Z' },
+      ],
+      [
+        'below the bar',
+        makeEligibility({ canVote: false, reason: 'NOT_ENOUGH_BAGS', userBagsInCycle: 5 }),
+        null,
+      ],
+    ])('for a player %s', (_who, eligibility, myVote) => {
+      it('says the votes are being counted, offers no vote and names no closing day', () => {
+        mockUseActiveVotingCycle.mockReturnValue({
+          cycle: makeCycle({ status: 'BALLOT_OPEN', ballotClosesAt, cycleEndDate }),
+          eligibility,
+          myVote,
+          isLoading: false,
+        });
+
+        const { getByText, queryByText } = render(<VotingCard />);
+        expect(getByText(en.voting.countingVotes)).toBeTruthy();
+        expect(queryByText('Vote Now')).toBeNull();
+        expect(queryByText('Voting is live!')).toBeNull();
+        expect(queryByText(/Voting open until/u)).toBeNull();
+        expect(queryByText(/you can still vote/u)).toBeNull();
+      });
+    });
+  });
+
+  it('turns to the count at the close instant while the card stays on screen', () => {
+    jest.useFakeTimers({ now: new Date('2026-06-30T22:59:59.000Z') });
+    mockUseActiveVotingCycle.mockReturnValue({
+      cycle: makeCycle({ status: 'BALLOT_OPEN', ballotClosesAt: '2026-06-30T23:00:00.000Z' }),
+      eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60 }),
+      myVote: null,
+      isLoading: false,
+    });
+
+    const { getByText, queryByText } = render(<VotingCard />);
+    expect(getByText('Vote Now')).toBeTruthy();
+
+    act(() => {
+      jest.advanceTimersByTime(999);
+    });
+    expect(getByText('Vote Now')).toBeTruthy();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(queryByText('Vote Now')).toBeNull();
+    expect(getByText(en.voting.countingVotes)).toBeTruthy();
   });
 
   // ── Edge Cases & Weak Points ──

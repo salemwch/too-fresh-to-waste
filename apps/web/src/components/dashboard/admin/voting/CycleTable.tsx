@@ -98,7 +98,8 @@ export function CycleTable({
     {
       key: 'autoMode',
       header: t('table.autoMode'),
-      // Every status: a closed season turned back on starts the next one.
+      // Every status. Only the latest season that is not a draft decides, and
+      // only while no season is live (the switch's hint says so).
       render: cycle => <AutoNextSeasonSwitch cycle={cycle} variant='compact' />,
     },
     {

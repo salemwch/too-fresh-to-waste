@@ -83,6 +83,7 @@ import { VotingPrizeService } from '../services/voting-prize.service';
 import { VotingAdminController } from '../voting-admin.controller';
 import { VotingController } from '../voting.controller';
 import { VotingCron } from '../voting.cron';
+import { SEASON_DATES_LOCK_COLLECTION } from '../utils/season-dates-lock.util';
 import { VotingService } from '../voting.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -145,6 +146,7 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
   let establishments: Model<Json>;
   let users: Model<Json>;
   let cron: VotingCron;
+  let voting: VotingService;
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -242,6 +244,7 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
       .compile();
 
     cron = moduleRef.get(VotingCron);
+    voting = moduleRef.get(VotingService);
 
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -311,7 +314,9 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
       description: 'A scooter',
       category: PrizeCategory.ELECTRIC_SCOOTER,
       value: '2000 DT',
+      imageUrl: 'https://res.cloudinary.com/demo/image/upload/scooter.jpg',
       nameI18n: { fr: 'Trottinette électrique', ar: 'دراجة كهربائية' },
+      descriptionI18n: { fr: 'Une trottinette', ar: 'دراجة' },
     },
     { name: 'Phone', description: 'A phone', category: PrizeCategory.PHONE, value: '1500 DT' },
     {
@@ -808,7 +813,9 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
         description: p['description'],
         category: p['category'],
         value: p['value'],
+        ...(p['imageUrl'] ? { imageUrl: p['imageUrl'] } : {}),
         ...(p['nameI18n'] ? { nameI18n: p['nameI18n'] } : {}),
+        ...(p['descriptionI18n'] ? { descriptionI18n: p['descriptionI18n'] } : {}),
       }));
       expect(copied).toEqual(PRIZES);
     });
@@ -900,7 +907,7 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
       expect((next?.['cycleStartDate'] as Date).toISOString()).toBe(H1_2027.start);
     });
 
-    it('a season stored with an end mid half-year is followed by the next full half-year', async () => {
+    it('a season stored with an end mid half-year is followed by the next full half-year, from its start', async () => {
       setClock('2027-05-15T00:00:00.000Z');
       await cycles.collection.insertOne({
         name: 'Old season',
@@ -920,6 +927,15 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
 
       await tick();
 
+      // Nothing is live until the next half-year begins: a season live before
+      // its start would show progress that counts nothing.
+      expect(await liveSeasons()).toHaveLength(0);
+      setClock('2027-06-30T22:59:59.000Z');
+      await tick();
+      expect(await liveSeasons()).toHaveLength(0);
+
+      setClock(H2_2027.start);
+      await tick();
       const [next] = await liveSeasons();
       expect((next?.['cycleStartDate'] as Date).toISOString()).toBe(H2_2027.start);
       expect((next?.['cycleEndDate'] as Date).toISOString()).toBe(H2_2027.end);
@@ -954,6 +970,216 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
       expect(refused.status).toBe(400);
       expect(refused.json['code']).toBe('VOTING_SEASON_OVERLAPS');
       expect((await season(draftId))['status']).toBe(CycleStatus.DRAFT);
+    });
+  });
+
+  // ── review of 2026-11-22 ────────────────────────────────────────────────
+
+  describe('auto mode, the edges', () => {
+    it('a check whose bag count fails starts nothing; the next one starts the season with its bags', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      await liveSeason();
+      await player(10, [bagRow('2027-07-01T08:00:00.000Z'), bagRow('2027-07-01T09:00:00.000Z')]);
+
+      setClock('2027-07-01T14:00:00.000Z');
+      // Only the season's bag count fails (one group over every account),
+      // once; the close's own reads go through.
+      const original = accounts.aggregate.bind(accounts);
+      let failed = false;
+      const failing = jest.spyOn(accounts, 'aggregate').mockImplementation(((pipeline: Json[]) => {
+        const group = pipeline.find(stage => '$group' in stage)?.['$group'] as Json | undefined;
+        if (!failed && group?.['_id'] === null) {
+          failed = true;
+          throw new Error('bag count down');
+        }
+        return original(pipeline as never);
+      }) as never);
+      await tick();
+      failing.mockRestore();
+      expect(failed).toBe(true);
+      expect(await liveSeasons()).toHaveLength(0);
+
+      await tick();
+      const [next] = await liveSeasons();
+      expect(next?.['seasonBagProgress']).toBe(2);
+    });
+
+    it('an admin switching auto mode waits for a season-dates write under way', async () => {
+      // Real clock: the lock's wait is measured on it.
+      const cycleId = await liveSeason();
+      const heldFor = 1_500;
+      await connection.db
+        ?.collection(SEASON_DATES_LOCK_COLLECTION)
+        .updateOne(
+          { _id: 'season-dates' as never },
+          { $set: { owner: 'roll-over', lockedUntil: new Date(Date.now() + heldFor) } },
+          { upsert: true },
+        );
+
+      const startedAt = Date.now();
+      const off = await asAdmin('PATCH', `/voting/admin/cycles/${cycleId}`, {
+        autoNextSeason: false,
+      });
+
+      expect(off.status).toBe(200);
+      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(heldFor - 100);
+      expect((await season(cycleId))['autoNextSeason']).toBe(false);
+    });
+
+    it('a draft in a half-year already over is refused activation, and stays a draft', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const { insertedId } = await cycles.collection.insertOne({
+        name: 'Forgotten draft',
+        cycleNumber: 7,
+        status: CycleStatus.DRAFT,
+        isLive: null,
+        // Stored before half-years: its dates are its own.
+        cycleStartDate: new Date('2026-09-01T00:00:00.000Z'),
+        cycleEndDate: new Date('2026-12-15T00:00:00.000Z'),
+        seasonBagTarget: 10,
+        seasonBagProgress: 0,
+        minimumBags: 18,
+        recipientCount: 3,
+        discountPercent: 10,
+        prizes: PRIZES,
+        snapshotReady: false,
+      });
+
+      const refused = await asAdmin(
+        'POST',
+        `/voting/admin/cycles/${insertedId.toHexString()}/activate`,
+        undefined,
+        'fr',
+      );
+
+      expect(refused.status).toBe(400);
+      expect(refused.json['code']).toBe('VOTING_SEASON_STARTS_IN_PAST');
+      expect(String(refused.json['message'])).toMatch(/terminé/);
+      expect((await season(insertedId.toHexString()))['status']).toBe(CycleStatus.DRAFT);
+      expect(await liveSeasons()).toHaveLength(0);
+    });
+
+    it('a draft stored before half-years whose end is still ahead activates on its own dates', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const { insertedId } = await cycles.collection.insertOne({
+        name: 'Old draft',
+        cycleNumber: 8,
+        status: CycleStatus.DRAFT,
+        isLive: null,
+        cycleStartDate: new Date('2027-01-02T00:00:00.000Z'),
+        cycleEndDate: new Date('2027-05-15T00:00:00.000Z'),
+        seasonBagTarget: 10,
+        seasonBagProgress: 0,
+        minimumBags: 18,
+        recipientCount: 3,
+        discountPercent: 10,
+        prizes: PRIZES,
+        snapshotReady: false,
+      });
+      await player(10, [bagRow('2027-01-03T08:00:00.000Z')]);
+
+      const activated = await asAdmin(
+        'POST',
+        `/voting/admin/cycles/${insertedId.toHexString()}/activate`,
+      );
+
+      expect(activated.status).toBe(200);
+      expect(data(activated)).toMatchObject({ status: CycleStatus.ACTIVE, seasonBagProgress: 1 });
+    });
+  });
+
+  describe('the eligible count', () => {
+    it('counts, within the hour, a player who qualifies after voting opened and never votes', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const cycleId = await liveSeason();
+      await qualified(100);
+      const late = await player(90, bagsFrom('2027-01-02T10:00:00.000Z', 17));
+      setClock('2027-05-10T09:00:00.000Z');
+      await reachTarget(cycleId);
+      const eligible = async (): Promise<unknown> =>
+        data(await asAdmin('GET', `/voting/admin/cycles/${cycleId}/stats`))['totalEligible'];
+      expect(await eligible()).toBe(1);
+
+      await accounts.collection.updateOne({ userId: new Types.ObjectId(late) }, {
+        $push: { pointsHistory: bagRow('2027-05-10T09:10:00.000Z') },
+      } as Json);
+      // Within the hour the list is fresh: nothing to refresh yet.
+      setClock('2027-05-10T09:40:00.000Z');
+      await cron.retryFailedSnapshots();
+      expect(await eligible()).toBe(1);
+
+      setClock('2027-05-10T10:01:00.000Z');
+      await cron.retryFailedSnapshots();
+      expect(await eligible()).toBe(2);
+    });
+
+    it('after the end, before the close: the season counts bags up to its end only', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const cycleId = await liveSeason();
+      await qualified(100);
+      const late = await player(90, bagsFrom('2027-01-02T10:00:00.000Z', 17));
+      setClock('2027-05-10T09:00:00.000Z');
+      await reachTarget(cycleId);
+      await accounts.collection.updateOne({ userId: new Types.ObjectId(late) }, {
+        $push: { pointsHistory: bagRow('2027-06-30T23:00:02.000Z') },
+      } as Json);
+
+      // The close cron has not run yet.
+      setClock('2027-06-30T23:00:30.000Z');
+      const active = data(await call('GET', '/voting/active', late));
+      expect((active['eligibility'] as Json)['userBagsInCycle']).toBe(17);
+      expect((active['eligibility'] as Json)['canVote']).toBe(false);
+      await cron.retryFailedSnapshots();
+      const stats = data(await asAdmin('GET', `/voting/admin/cycles/${cycleId}/stats`));
+      expect(stats['totalEligible']).toBe(1);
+    });
+
+    it('a refresh that reaches a season already closed leaves it as the close left it', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const cycleId = await liveSeason();
+      await qualified(100);
+      setClock('2027-05-10T09:00:00.000Z');
+      await reachTarget(cycleId);
+      setClock('2027-06-30T23:00:05.000Z');
+      await tick();
+      const closed = await season(cycleId);
+      expect(closed['status']).toBe(CycleStatus.COMPLETED);
+      await qualified(80);
+
+      // The hourly refresh read the season while it was open, then the close ran.
+      await voting.createEligibilitySnapshots(cycleId);
+
+      const after = await season(cycleId);
+      expect(after['eligibilityRefreshedAt']).toEqual(closed['eligibilityRefreshedAt']);
+      const stats = data(await asAdmin('GET', `/voting/admin/cycles/${cycleId}/stats`));
+      expect(stats['totalEligible']).toBe(1);
+    });
+  });
+
+  describe('the admin routes answer in their documented shape', () => {
+    it('tally, stats and archive', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const cycleId = await liveSeason();
+      const voter = await qualified(100);
+      setClock('2027-05-10T09:00:00.000Z');
+      await reachTarget(cycleId);
+      const [, second] = await prizeIds(cycleId);
+      expect((await vote(voter, second as string)).status).toBe(201);
+      // The close cron stopped part way: the season waits in TALLYING.
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        { $set: { status: CycleStatus.TALLYING, tallyStartedAt: new Date() } },
+      );
+
+      setClock('2027-07-01T09:00:00.000Z');
+      const tallied = await asAdmin('POST', `/voting/admin/cycles/${cycleId}/tally`);
+      expect(tallied.status).toBe(200);
+      expect(data(tallied)).toMatchObject({ status: CycleStatus.COMPLETED });
+      const stats = await asAdmin('GET', `/voting/admin/cycles/${cycleId}/stats`);
+      expect(data(stats)).toMatchObject({ totalVoters: 1, totalEligible: 1 });
+      const archived = await asAdmin('POST', `/voting/admin/cycles/${cycleId}/archive`);
+      expect(archived.status).toBe(200);
+      expect(data(archived)).toMatchObject({ status: CycleStatus.ARCHIVED });
     });
   });
 });

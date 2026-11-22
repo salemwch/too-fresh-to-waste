@@ -221,7 +221,8 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
         cycleNumber,
         status: CycleStatus.DRAFT,
         cycleStartDate: new Date(now - 10 * 24 * HOUR_MS),
-        cycleEndDate: new Date(now - 2 * 24 * HOUR_MS),
+        // Still ahead: a draft whose end has passed is refused activation.
+        cycleEndDate: new Date(now + 2 * 24 * HOUR_MS),
         seasonBagTarget: 100,
         seasonBagProgress: 0,
         prizes: [],
@@ -235,7 +236,7 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
         userId: new Types.ObjectId(),
         pointsHistory: [
           bag(5 * 24 * HOUR_MS, 3), // inside the season
-          bag(HOUR_MS, 40), // after it ended
+          bag(-HOUR_MS, 40), // dated after now: not saved yet
           bag(20 * 24 * HOUR_MS, 7), // before it started
         ],
       });

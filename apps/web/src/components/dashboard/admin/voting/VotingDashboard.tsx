@@ -3,7 +3,13 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@foodwaste/ui';
-import { CycleStatus, resolveSeasonDiscountPercent, seasonLastInstant } from '@foodwaste/shared';
+import {
+  ballotCloseInstant,
+  CycleStatus,
+  hasBallotClosed,
+  resolveSeasonDiscountPercent,
+  seasonLastInstant,
+} from '@foodwaste/shared';
 import { votingAdminService } from '@/services/voting.service';
 import { toast } from 'sonner';
 import type { CycleStatsData, VotingCycleRow } from '@/types/voting';
@@ -17,9 +23,10 @@ const NO_RESULTS: readonly PrizeResult[] = Object.freeze([]);
 
 /**
  * The prizes as the tally ranks them: one person one vote, the most voters
- * first, and a tie to the prize listed first in the season (with no votes at
- * all, the first prize leads, as it wins). A result for a prize the season no
- * longer lists goes after the listed ones.
+ * first, and a tie to the prize listed first in the season. A result for a
+ * prize the season no longer lists goes after the listed ones. The stats route
+ * leaves out prizes nobody voted for, so with no votes at all the list is empty
+ * and the card says "noVotes" rather than naming a leader.
  */
 function rankByVotes(
   results: readonly PrizeResult[] | undefined,
@@ -68,10 +75,11 @@ function ProgressBar({ value, className = '' }: { value: number; className?: str
  * whatever the language. The unit letters are part of the copy, not formatting,
  * so they belong in the message.
  *
- * Counts down to the season's end: voting, once open, stays open until then.
+ * Counts down to the close of voting (`ballotClosesAt`, the season's end), or
+ * to the season's end before voting opens.
  */
 function getCountdown(cycle: VotingCycleRow, t: ReturnType<typeof useTranslations>): string {
-  const target = cycle.cycleEndDate;
+  const target = ballotCloseInstant(cycle);
   if (!target) return '';
   const diff = new Date(target).getTime() - Date.now();
   if (diff <= 0) return t('ended');
@@ -151,9 +159,19 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
 
   const maxVotes = sortedResults[0]?.voterCount ?? 0;
 
-  // The season's first and last day, and its last day alone, in Tunis.
+  // The season's first and last day, in Tunis.
   const seasonRange = fmt.seasonRange(cycle.cycleStartDate, cycle.cycleEndDate);
-  const lastDay = fmt.seasonDay(seasonLastInstant(cycle.cycleEndDate));
+  // The last day votes are taken, in Tunis: the day before `ballotClosesAt`
+  // (the season's end when the season carries none), which is excluded.
+  const lastDay = fmt.seasonDay(seasonLastInstant(ballotCloseInstant(cycle)));
+  /*
+   * The close job runs on a schedule, so a season can still read BALLOT_OPEN
+   * after the server has started refusing votes. Shown as TALLYING then; the
+   * manual tally stays tied to the stored status, which the server checks.
+   */
+  const ballotClosed =
+    cycle.status === CycleStatus.BALLOT_OPEN && hasBallotClosed(cycle, new Date());
+  const shownStatus = ballotClosed ? CycleStatus.TALLYING : cycle.status;
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -164,8 +182,8 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
         <CardHeader className='pb-md'>
           <div className='flex flex-col gap-sm sm:flex-row sm:items-start sm:justify-between'>
             <CardTitle className='text-lg'>{cycle.name}</CardTitle>
-            <Badge className={STATUS_STYLES[cycle.status] ?? ''}>
-              {tStatus(cycle.status.toLowerCase() as Parameters<typeof tStatus>[0])}
+            <Badge className={STATUS_STYLES[shownStatus] ?? ''}>
+              {tStatus(shownStatus.toLowerCase() as Parameters<typeof tStatus>[0])}
             </Badge>
           </div>
         </CardHeader>
@@ -184,7 +202,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
               </span>
             )}
           </div>
-          {lastDay && cycle.status === CycleStatus.BALLOT_OPEN && (
+          {lastDay && shownStatus === CycleStatus.BALLOT_OPEN && (
             <p className='mt-sm text-sm font-medium text-foreground'>
               {t('votingOpenUntil', { date: lastDay })}
             </p>
@@ -220,7 +238,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
       </Card>
 
       {/* ── Snapshot Warning ── */}
-      {cycle.status === CycleStatus.BALLOT_OPEN && !cycle.snapshotReady && (
+      {cycle.status === CycleStatus.BALLOT_OPEN && !ballotClosed && !cycle.snapshotReady && (
         <Card className='border-warning/50 bg-warning/5'>
           <CardContent className='flex items-center justify-between pt-xl pb-xl'>
             <div>

@@ -7297,7 +7297,7 @@
     "autoMode": {
       "label": "Auto mode",
       "labelFor": "Auto mode for {name}",
-      "hint": "On: when this season ends, the next half-year season starts by itself with the same prizes, discount and targets. Off: nothing starts until you start one.",
+      "hint": "On: when this season ends, the next half-year season starts by itself with the same prizes, discount and targets. Off: nothing starts until you start one. Only the most recent season that is not a draft decides, and only while no season is running: turned on for an older season, it starts nothing.",
       "saveError": "Auto mode could not be saved, so it is back as it was. Please try again."
     }
   },

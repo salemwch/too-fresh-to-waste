@@ -7,6 +7,8 @@ import type { ApiSchemas, CycleStatus, LocalisedText } from '@foodwaste/shared';
  */
 export type PrizeCategoryValue = ApiSchemas['CreatePrizeOptionDto']['category'];
 
+type VotingCycleResponse = ApiSchemas['VotingCycleResponseDto'];
+
 interface PrizeOptionData {
   _id: string;
   /** The default, and the English copy. Always present. */
@@ -69,11 +71,16 @@ export interface VotingCycleRow {
    * On: when the season ends, the next half-year season starts by itself as a
    * copy of this one. Optional like the counters above: a season read from an
    * API older than the field has none, and the server's default is on. Read it
-   * through `isAutoNextSeason`.
+   * through `isAutoNextSeason`. Typed from the generated response DTO, so a
+   * rename on the server breaks type-check here.
    */
-  autoNextSeason?: boolean;
+  autoNextSeason?: VotingCycleResponse['autoNextSeason'];
   ballotOpensAt: string | null;
-  /** The season's end: voting stays open until the season ends. */
+  /**
+   * The instant the server refuses votes from (excluded): the season's end for
+   * seasons opened from the half-year seasons on; an older season can carry an
+   * earlier one, or none. Read it through `ballotCloseInstant`.
+   */
   ballotClosesAt: string | null;
   snapshotReady: boolean;
   createdAt: string;

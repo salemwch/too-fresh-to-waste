@@ -7306,7 +7306,7 @@
     "autoMode": {
       "label": "Mode automatique",
       "labelFor": "Mode automatique pour {name}",
-      "hint": "Activé : à la fin de cette saison, la saison semestrielle suivante démarre d’elle-même avec les mêmes prix, la même remise et les mêmes objectifs. Désactivé : rien ne démarre tant que vous n’en lancez pas une.",
+      "hint": "Activé : à la fin de cette saison, la saison semestrielle suivante démarre d’elle-même avec les mêmes prix, la même remise et les mêmes objectifs. Désactivé : rien ne démarre tant que vous n’en lancez pas une. Seule la saison la plus récente qui n’est pas un brouillon décide, et seulement quand aucune saison n’est en cours : activé sur une saison plus ancienne, il ne lance rien.",
       "saveError": "Le mode automatique n’a pas pu être enregistré, il est donc revenu à son état précédent. Veuillez réessayer."
     }
   },

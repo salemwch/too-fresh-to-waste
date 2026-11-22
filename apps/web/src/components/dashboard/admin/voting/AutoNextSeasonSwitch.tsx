@@ -44,8 +44,10 @@ interface AutoNextSeasonSwitchProps {
 
 /**
  * Auto mode on one season: on, the next half-year season starts by itself
- * when this one ends, as a copy of it. Never locked, so it works in every
- * status, a closed season included (turning it back on starts the next one).
+ * when this one ends, as a copy of it. Never locked, so it can be switched in
+ * every status. Only the latest season that is not a draft decides, and only
+ * while no season is live: turning it back on for that season, once closed,
+ * starts the next one; on an older closed season it starts nothing.
  *
  * The switch answers at once: while the save runs it shows the answer asked
  * for and ignores another tap; a refused save puts back what the server still

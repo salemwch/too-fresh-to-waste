@@ -13,9 +13,9 @@ export class Vote {
   prizeId!: Types.ObjectId;
 
   /**
-   * The voter's points when they voted. Votes once weighed this much; since
-   * 2026-11-22 every vote counts one (owner: one person, one vote), and it is
-   * kept as a record only.
+   * The voter's points when they voted, on votes cast before 2026-11-22, when
+   * votes weighed this much. Since then every vote counts one (owner: one
+   * person, one vote) and new votes store 0; nothing reads it.
    */
   @Prop({ type: Number, default: 0 })
   pointsSnapshot!: number;

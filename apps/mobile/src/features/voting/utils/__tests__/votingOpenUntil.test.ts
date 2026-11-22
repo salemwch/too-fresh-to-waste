@@ -72,30 +72,53 @@ describe('votingOpenUntilDay', () => {
   });
 
   /*
-   * Hermes built without time zone data throws a RangeError for `timeZone`.
-   * The card must still name a day (the phone's own zone, Tunis on nearly every
-   * phone that runs the app) rather than throw into the render.
+   * Hermes built without time zone data throws a RangeError for a zone it does
+   * not know. The day is then read at a fixed UTC+1 (Tunis has kept no summer
+   * time since 2009), never in the phone's own zone. Jest runs in UTC, so an
+   * end half an hour past a Tunis midnight tells the two apart: its last
+   * instant is 30 June 23:29:59 UTC, 1 July 00:29:59 at UTC+1.
    */
-  it('still names a day when Intl has no time zone data', () => {
+  const LATE_END = '2027-06-30T23:30:00.000Z';
+
+  const withoutZones = (
+    allowed: ReadonlySet<string>,
+    run: (day: typeof votingOpenUntilDay) => void,
+  ) => {
     const RealFormat = Intl.DateTimeFormat;
     const spy = jest
       .spyOn(Intl, 'DateTimeFormat')
       .mockImplementation(
         (locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) => {
-          if (options?.timeZone !== undefined) throw new RangeError('Unsupported time zone');
+          if (options?.timeZone !== undefined && !allowed.has(options.timeZone)) {
+            throw new RangeError('Unsupported time zone');
+          }
           return new RealFormat(locales, options);
         },
       );
+    try {
+      jest.isolateModules(() => {
+        run(
+          jest.requireActual<typeof import('../votingOpenUntil')>('../votingOpenUntil')
+            .votingOpenUntilDay,
+        );
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  };
 
-    jest.isolateModules(() => {
-      const { votingOpenUntilDay: fresh } =
-        jest.requireActual<typeof import('../votingOpenUntil')>('../votingOpenUntil');
-      const day = fresh(END_OF_JUNE, 'en');
-      // The process zone decides the day here; any zone from UTC-11 to UTC+1
-      // reads 30 June, and none may read a raw instant or "Invalid Date".
-      expect(day).toMatch(/^\d{1,2} (June|July)$/u);
+  it('reads the day at UTC+1, not the phone zone, when Intl knows only UTC', () => {
+    withoutZones(new Set(['UTC']), day => {
+      expect(day(LATE_END, 'en')).toBe('1 July');
+      expect(day(END_OF_JUNE, 'en')).toBe('30 June');
+      expect(day(END_OF_DECEMBER, 'fr')).toBe('31 décembre');
     });
+  });
 
-    spy.mockRestore();
+  it('still reads the day at UTC+1 when Intl knows no zone at all', () => {
+    withoutZones(new Set(), day => {
+      expect(day(LATE_END, 'en')).toBe('1 July');
+      expect(day(END_OF_JUNE, 'en')).toBe('30 June');
+    });
   });
 });

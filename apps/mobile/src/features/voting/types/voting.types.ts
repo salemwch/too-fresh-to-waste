@@ -42,9 +42,12 @@ export interface VotingCycleData {
   seasonBagProgress: number;
   ballotOpensAt: string | null;
   /**
-   * Voting stays open until the season ends: equal to `cycleEndDate` (00:00
-   * Tunis on the next half-year's first day, excluded). Name the closing day
-   * with `votingOpenUntilDay(cycleEndDate)`, never as an hours countdown.
+   * The instant the server refuses votes from (excluded). Equal to
+   * `cycleEndDate` (00:00 Tunis on the next half-year's first day) for seasons
+   * opened from the half-year seasons on, and for open seasons a migration
+   * moved; an older season can carry an earlier one, or none. Read it through
+   * `ballotCloseInstant` (falls back to `cycleEndDate`), name its day with
+   * `votingOpenUntilDay`, never as an hours countdown.
    */
   ballotClosesAt: string | null;
   prizes: PrizeOption[];
@@ -72,13 +75,19 @@ export interface VotingEligibilityData {
   reason?: VotingIneligibleReason | (string & {});
   userBagsInCycle: number;
   requiredBags: number;
-  /** The player's season points. Ranks the season; does not weight a vote. */
+  /**
+   * The account's `availablePoints` now: spendable points, not a season score
+   * and not a rank. One person, one vote: it does not weight the vote.
+   */
   pointsSnapshot: number;
 }
 
 export interface MyVoteData {
   prizeId: string;
-  /** Points at vote time, kept for the record; one person, one vote. */
+  /**
+   * 0 on every vote cast from the half-year seasons on (one person, one vote);
+   * an older vote may still carry the points it was weighted by.
+   */
   pointsSnapshot: number;
   votedAt: string;
 }

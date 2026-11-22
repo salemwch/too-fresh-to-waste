@@ -40,7 +40,7 @@ import { grandPrizeBagBar } from './utils/season-bags.util';
 import { withSeasonDatesLock } from './utils/season-dates-lock.util';
 import { isUnchangedSeasonField } from './utils/season-field-unchanged.util';
 import { overlapsAnotherSeason } from './utils/season-overlap.util';
-import { seedSeasonBagProgress } from './utils/season-seed.util';
+import { seasonBagsSoFar } from './utils/season-seed.util';
 import { writeVotingAudit } from './utils/voting-audit.util';
 import { VOTING_COUNTER_ID, VOTING_ERROR_CODES, VOTING_AUDIT_ACTIONS } from './voting.constants';
 import { Counter, type CounterDocument } from './schemas/counter.schema';
@@ -162,7 +162,14 @@ export class VotingService {
   }
 
   async updateCycle(cycleId: string, dto: UpdateCycleDto): Promise<VotingCycleDocument> {
-    if (dto.cycleStartDate === undefined && dto.cycleEndDate === undefined) {
+    // Dates and the auto mode switch are written under the season-dates lock:
+    // the roll-over reads both under it, so a switch turned off is either
+    // seen by it or written after the next season started (L10).
+    if (
+      dto.cycleStartDate === undefined &&
+      dto.cycleEndDate === undefined &&
+      dto.autoNextSeason === undefined
+    ) {
       const updated = await this.applyCycleUpdate(cycleId, dto);
       return updated;
     }
@@ -394,8 +401,6 @@ export class VotingService {
       CycleStatus.ACTIVE,
       adminId,
     );
-
-    await seedSeasonBagProgress(this.cycleModel, this.loyaltyModel, updated);
     return updated;
   }
 
@@ -404,7 +409,11 @@ export class VotingService {
    * (`VOTING_SEASON_OVERLAPS`): auto mode leaves a draft prepared for the
    * next half-year in draft and starts a copy instead (owner, 2026-11-22),
    * and activating the draft afterwards would close and pay out that
-   * half-year twice. Other drafts do not block it.
+   * half-year twice. Other drafts do not block it. A draft whose end has
+   * passed is refused too (`VOTING_SEASON_STARTS_IN_PAST`): live, it would
+   * close at the next check. A draft stored before half-years keeps its own
+   * dates (owner, 2026-11-22). The bags already saved in the season are its
+   * starting progress, in the write that makes it live.
    */
   private async activateDraft(cycleId: string): Promise<VotingCycleDocument> {
     const draft = await this.cycleModel.findOne({
@@ -420,12 +429,19 @@ export class VotingService {
     ) {
       throw new BadRequestException(appError('VOTING_SEASON_OVERLAPS'));
     }
+    if (draft && draft.cycleEndDate <= new Date()) {
+      throw new BadRequestException(appError('VOTING_SEASON_STARTS_IN_PAST'));
+    }
+    const seeded = draft ? await seasonBagsSoFar(this.loyaltyModel, draft) : 0;
 
     let updated: VotingCycleDocument | null;
     try {
       updated = await this.cycleModel.findOneAndUpdate(
         { _id: new Types.ObjectId(cycleId), status: CycleStatus.DRAFT },
-        { $set: { status: CycleStatus.ACTIVE, isLive: true } },
+        {
+          $set: { status: CycleStatus.ACTIVE, isLive: true },
+          ...(seeded > 0 ? { $inc: { seasonBagProgress: seeded } } : {}),
+        },
         { new: true },
       );
     } catch (error) {
@@ -753,6 +769,11 @@ export class VotingService {
     if (!cycle) {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
     }
+    // A refresh that reaches a season already closed (the cron read it open,
+    // then the tally ran) leaves it as its close left it.
+    if (cycle.status !== CycleStatus.BALLOT_OPEN) {
+      return 0;
+    }
 
     const now = new Date();
     const until = cycle.cycleEndDate < now ? cycle.cycleEndDate : now;
@@ -784,7 +805,7 @@ export class VotingService {
     }
 
     await this.cycleModel.updateOne(
-      { _id: cycle._id },
+      { _id: cycle._id, status: CycleStatus.BALLOT_OPEN },
       { $set: { snapshotReady: true, eligibilityRefreshedAt: now } },
     );
 

@@ -9,6 +9,9 @@
  *   BALLOT_OPEN + voted       → checkmark + voted prize name + the closing day
  *   BALLOT_OPEN + not eligible → locked + "Save X more bags and you can still
  *                                vote" (late qualifiers vote) + the closing day
+ *   BALLOT_OPEN past its close, or TALLYING → "Counting votes" (the server
+ *                                refuses votes from the close; the job that
+ *                                moves the status runs later)
  *   COMPLETED (≤7 days)       → Victory Lap: gold glow + confetti
  *   COMPLETED (>7 days)       → Anticipation Hook: teaser card
  *   no cycle / loading        → null
@@ -26,6 +29,8 @@ import {
   type DimensionValue,
 } from 'react-native';
 
+import { ballotCloseInstant } from '@foodwaste/shared';
+
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
@@ -38,6 +43,7 @@ import {
 
 import { WinnerCelebrationModal } from '@/features/leaderboard/components/WinnerCelebrationModal';
 import { VoteBottomSheet } from './VoteBottomSheet';
+import { useBallotClosed } from '../hooks/useBallotClosed';
 import { votingOpenUntilDay } from '../utils/votingOpenUntil';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -221,24 +227,31 @@ export const VotingCard: React.FC = () => {
   const firstName = user?.firstName ?? '';
 
   /*
-   * Voting stays open until the season ends (fixed half-years, Tunis time), so
-   * the card names the closing day rather than counting hours down. Memoised:
-   * the card re-renders on every poll of the active cycle.
+   * Voting stays open until `ballotClosesAt` (the season's end, fixed
+   * half-years in Tunis time; an older season without it closes at its end),
+   * so the card names the closing day rather than counting hours down.
+   * Memoised: the card re-renders on every poll of the active cycle.
    */
+  const ballotClosesAt = cycle?.ballotClosesAt;
   const cycleEndDate = cycle?.cycleEndDate;
   const language = i18n.language;
   const openUntil = useMemo(() => {
-    const day = votingOpenUntilDay(cycleEndDate, language);
+    const closesAt = ballotCloseInstant({ ballotClosesAt, cycleEndDate });
+    const day = votingOpenUntilDay(closesAt?.toISOString(), language);
     return day === null ? null : t('voting.openUntil', { date: day });
-  }, [cycleEndDate, language, t]);
+  }, [ballotClosesAt, cycleEndDate, language, t]);
+  const ballotClosed = useBallotClosed(ballotClosesAt, cycleEndDate);
 
   if (isLoading || !cycle) return null;
   if (cycle.status === 'ARCHIVED' || cycle.status === 'EXPIRED') return null;
 
   // ── Phase determination ──
   const isCompleted = cycle.status === 'COMPLETED';
-  const isBallotOpen = cycle.status === 'BALLOT_OPEN';
-  const isTallying = cycle.status === 'TALLYING';
+  // Past its close, an open ballot is counted, not offered: the server already
+  // refuses the vote, and "Save X more bags and you can still vote" is untrue.
+  const isBallotOpen = cycle.status === 'BALLOT_OPEN' && !ballotClosed;
+  const isTallying =
+    cycle.status === 'TALLYING' || (cycle.status === 'BALLOT_OPEN' && ballotClosed);
   const daysSinceAnnounced = isCompleted ? getDaysSinceAnnounced(cycle.winner?.announcedAt) : 0;
   const isVictoryLap = isCompleted && cycle.winner && daysSinceAnnounced <= VICTORY_LAP_DAYS;
   const isAnticipationHook = isCompleted && !isVictoryLap;
