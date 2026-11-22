@@ -9,7 +9,12 @@ import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 
 import { VotingCycle, type VotingCycleDocument } from './schemas/voting-cycle.schema';
-import { MAX_TALLY_ATTEMPTS, STUCK_TALLY_AFTER_MS } from './voting.constants';
+import { SeasonRolloverService } from './services/season-rollover.service';
+import {
+  ELIGIBILITY_REFRESH_MS,
+  MAX_TALLY_ATTEMPTS,
+  STUCK_TALLY_AFTER_MS,
+} from './voting.constants';
 
 /** Enough of an error for the admin; a stack or a huge driver message is cut. */
 const MAX_TALLY_ERROR_LENGTH = 500;
@@ -23,6 +28,7 @@ export class VotingCron {
     @InjectModel(VotingCycle.name) private readonly cycleModel: Model<VotingCycleDocument>,
     private readonly votingService: VotingService,
     private readonly cronLock: CronLockService,
+    private readonly rollover: SeasonRolloverService,
   ) {}
 
   /**
@@ -36,8 +42,29 @@ export class VotingCron {
       CronLockTtl.QUICK,
       async () => {
         await this.runCommunityGoalCheck();
+        await this.startNextSeason();
       },
     );
+  }
+
+  /**
+   * Auto mode: once no season is live and the last one has closed, the next
+   * half-year starts (`SeasonRolloverService`). After the goal check, so a
+   * season it expires is followed in the same run; a season the ballot-close
+   * cron completes is followed within one interval.
+   */
+  private async startNextSeason(): Promise<void> {
+    try {
+      const started = await this.rollover.startNextSeasonIfDue();
+      if (started) {
+        this.logger.log(`Auto mode started season ${started.name} (${started.cycleNumber})`);
+      }
+    } catch (error) {
+      this.logger.error(
+        `Auto mode check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 
   private async runCommunityGoalCheck(): Promise<void> {
@@ -233,9 +260,17 @@ export class VotingCron {
 
   private async runFailedSnapshotRetry(): Promise<void> {
     try {
+      // A list never written, or one older than the refresh interval: voting
+      // stays open until the season ends, and players who reach the minimum
+      // meanwhile join the count.
+      const staleBefore = new Date(Date.now() - ELIGIBILITY_REFRESH_MS);
       const cycle = await this.cycleModel.findOne({
         status: CycleStatus.BALLOT_OPEN,
-        snapshotReady: false,
+        $or: [
+          { snapshotReady: false },
+          { eligibilityRefreshedAt: null },
+          { eligibilityRefreshedAt: { $lte: staleBefore } },
+        ],
       });
 
       if (!cycle) {
@@ -243,7 +278,9 @@ export class VotingCron {
       }
 
       const cycleId = (cycle._id as import('mongoose').Types.ObjectId).toString();
-      this.logger.warn(`Retrying snapshot creation for cycle ${cycle.name}`);
+      if (!cycle.snapshotReady) {
+        this.logger.warn(`Retrying snapshot creation for cycle ${cycle.name}`);
+      }
 
       try {
         const count = await this.votingService.createEligibilitySnapshots(cycleId);

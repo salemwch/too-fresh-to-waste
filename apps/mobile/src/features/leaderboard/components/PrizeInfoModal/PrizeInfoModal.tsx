@@ -30,7 +30,7 @@ import { DEFAULT_PRIZE_RANKS, firstDiscountRank } from '../../utils/prizeTiers';
 
 import type { GrandPrizePresentation, PrizeRow } from '../../utils/prizePresentation';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { shortDate } from '@/utils/shortDate';
+import { seasonDayRange } from '@/features/voting/utils/seasonDay';
 
 const { base: sp } = spacingTokens;
 
@@ -192,9 +192,8 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
   const { t, i18n } = useTranslation();
   const ruleDates = useMemo(() => {
     if (!seasonRule) return null;
-    const start = shortDate(seasonRule.startsAt, i18n.language);
-    const end = shortDate(seasonRule.endsAt, i18n.language);
-    return start !== null && end !== null ? { start, end } : null;
+    // Tunis days: the end is the next half-year's first midnight, excluded.
+    return seasonDayRange(seasonRule.startsAt, seasonRule.endsAt, i18n.language);
   }, [seasonRule, i18n.language]);
   const percent = resolveSeasonDiscountPercent(discountPercent);
   const insets = useSafeAreaInsets();

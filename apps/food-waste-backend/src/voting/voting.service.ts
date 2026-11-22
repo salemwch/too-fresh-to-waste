@@ -1,4 +1,10 @@
-import { CycleStatus, DEFAULT_SEASON_MINIMUM_BAGS, seasonFieldsLockedIn } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  DEFAULT_SEASON_MINIMUM_BAGS,
+  halfYearContaining,
+  isHalfYearSeason,
+  seasonFieldsLockedIn,
+} from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -30,15 +36,13 @@ import { CreateCycleDto } from './dto/create-cycle.dto';
 import { UpdateCycleDto } from './dto/update-cycle.dto';
 import { SeasonStandingsService, winnerNoticeRanks } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
-import { CLOSED_SEASON_STATUSES } from './utils/claimable-season.util';
+import { grandPrizeBagBar } from './utils/season-bags.util';
 import { withSeasonDatesLock } from './utils/season-dates-lock.util';
 import { isUnchangedSeasonField } from './utils/season-field-unchanged.util';
-import {
-  BALLOT_DURATION_MS,
-  VOTING_COUNTER_ID,
-  VOTING_ERROR_CODES,
-  VOTING_AUDIT_ACTIONS,
-} from './voting.constants';
+import { overlapsAnotherSeason } from './utils/season-overlap.util';
+import { seasonBagsSoFar } from './utils/season-seed.util';
+import { writeVotingAudit } from './utils/voting-audit.util';
+import { VOTING_COUNTER_ID, VOTING_ERROR_CODES, VOTING_AUDIT_ACTIONS } from './voting.constants';
 import { Counter, type CounterDocument } from './schemas/counter.schema';
 import { Vote, type VoteDocument } from './schemas/vote.schema';
 import { VotingAuditLog, type VotingAuditLogDocument } from './schemas/voting-audit-log.schema';
@@ -107,12 +111,12 @@ export class VotingService {
     toStatus: string,
     performedBy?: string,
   ): Promise<void> {
-    await this.auditLogModel.create({
+    await writeVotingAudit(this.auditLogModel, {
       cycleId,
       action,
       fromStatus,
       toStatus,
-      ...(performedBy ? { performedBy: new Types.ObjectId(performedBy) } : {}),
+      performedBy,
     });
   }
 
@@ -147,6 +151,7 @@ export class VotingService {
       recipientCount: dto.recipientCount,
       // Left out, the schema default (10) applies.
       ...(dto.discountPercent !== undefined ? { discountPercent: dto.discountPercent } : {}),
+      autoNextSeason: dto.autoNextSeason ?? true,
       prizes: dto.prizes,
       cycleNumber: counter?.seq ?? 1,
       status: CycleStatus.DRAFT,
@@ -157,7 +162,14 @@ export class VotingService {
   }
 
   async updateCycle(cycleId: string, dto: UpdateCycleDto): Promise<VotingCycleDocument> {
-    if (dto.cycleStartDate === undefined && dto.cycleEndDate === undefined) {
+    // Dates and the auto mode switch are written under the season-dates lock:
+    // the roll-over reads both under it, so a switch turned off is either
+    // seen by it or written after the next season started (L10).
+    if (
+      dto.cycleStartDate === undefined &&
+      dto.cycleEndDate === undefined &&
+      dto.autoNextSeason === undefined
+    ) {
       const updated = await this.applyCycleUpdate(cycleId, dto);
       return updated;
     }
@@ -207,15 +219,17 @@ export class VotingService {
     if (dto.cycleStartDate !== undefined || dto.cycleEndDate !== undefined) {
       const start =
         dto.cycleStartDate !== undefined ? new Date(dto.cycleStartDate) : cycle.cycleStartDate;
-      await this.assertSeasonDates(
-        start,
-        dto.cycleEndDate !== undefined ? new Date(dto.cycleEndDate) : cycle.cycleEndDate,
-        {
-          // A start sent again unchanged is not a new start (L11).
-          startChanged: start.getTime() !== cycle.cycleStartDate.getTime(),
+      const end = dto.cycleEndDate !== undefined ? new Date(dto.cycleEndDate) : cycle.cycleEndDate;
+      // A start sent again unchanged is not a new start (L11).
+      const startChanged = start.getTime() !== cycle.cycleStartDate.getTime();
+      // Dates sent back unchanged are not checked: a season stored before
+      // the fixed calendar keeps its dates (owner, 2026-11-22).
+      if (startChanged || end.getTime() !== cycle.cycleEndDate.getTime()) {
+        await this.assertSeasonDates(start, end, {
+          startChanged,
           except: cycle._id as Types.ObjectId,
-        },
-      );
+        });
+      }
     }
 
     if (dto.discountPercent !== undefined && dto.discountPercent !== cycle.discountPercent) {
@@ -247,6 +261,9 @@ export class VotingService {
     if (dto.prizes !== undefined) {
       updateFields['prizes'] = dto.prizes;
     }
+    if (dto.autoNextSeason !== undefined && dto.autoNextSeason !== cycle.autoNextSeason) {
+      updateFields['autoNextSeason'] = dto.autoNextSeason;
+    }
     // Only unchanged fields were sent: nothing to write, not even updatedAt.
     if (Object.keys(updateFields).length === 0) {
       return cycle;
@@ -272,29 +289,26 @@ export class VotingService {
   }
 
   /**
-   * Refuses season dates that end before they start, start in the past or
-   * overlap another season (owner decision 5, 2026-10-26). The login and
-   * purchase caps run from one season's start to the next, so a back-dated or
-   * overlapping season would count the same days twice.
+   * Refuses season dates that end before they start, are not one half-year,
+   * belong to a half-year already over, or overlap another season.
    *
    * A season ends after it starts: an end on or before the start is
    * `VOTING_SEASON_ENDS_BEFORE_START` (L9).
    *
-   * "The past" is before today, midnight UTC: the admin form sends a picked
-   * day as its midnight UTC, so a season starting today is accepted. Only a
-   * start the request changes is judged; an end date moved on a season that
-   * has started is not refused for its start.
+   * A season is one fixed half-year (owner, 2026-11-18): from 00:00 Tunis on
+   * 1 January or 1 July up to, not including, 00:00 Tunis on the next
+   * half-year's first day (`isHalfYearSeason`); anything else is
+   * `VOTING_SEASON_NOT_HALF_YEAR`. The old UTC-midnight days are gone.
    *
-   * Dates are instants, as every reader of them takes them: a season runs
-   * from `cycleStartDate` up to, not including, `cycleEndDate` (the cron
-   * expires it at that instant; bags count while `at < cycleEndDate`). The
-   * form sends a picked day as its midnight UTC, so an end day D means the
-   * season's last day is D - 1 (F-9). Another season ends at its end date, or
-   * at its close when it closed earlier (a goal met early closes the season
-   * before its end date). Two seasons overlap when each starts before the
-   * other ends; one may start the moment the other ends, so a season may
-   * start on the day picked as the previous one's end. Draft seasons count:
-   * they are the planned order.
+   * "The past" is a half-year already over: a start before the current
+   * half-year's start is `VOTING_SEASON_STARTS_IN_PAST`. The current one is
+   * accepted, dated from its start, so a season the admin starts late counts
+   * the bags saved since the half-year began (owner's reading, 2026-11-18).
+   * The login and purchase caps run from one season's start to the next;
+   * the overlap check keeps a back-dated season from counting days twice.
+   * Only a start the request changes is judged for the past.
+   *
+   * Overlap: `overlapsAnotherSeason`, drafts included (the planned order).
    */
   private async assertSeasonDates(
     start: Date,
@@ -304,30 +318,17 @@ export class VotingService {
     if (end <= start) {
       throw new BadRequestException(appError('VOTING_SEASON_ENDS_BEFORE_START'));
     }
-
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    if (opts.startChanged && start < today) {
+    if (!isHalfYearSeason(start, end)) {
+      throw new BadRequestException(appError('VOTING_SEASON_NOT_HALF_YEAR'));
+    }
+    if (opts.startChanged && start < halfYearContaining(new Date()).start) {
       throw new BadRequestException(appError('VOTING_SEASON_STARTS_IN_PAST'));
     }
-
-    const others = await this.cycleModel
-      .find({
-        ...(opts.except ? { _id: { $ne: opts.except } } : {}),
-        cycleStartDate: { $lt: end },
-        cycleEndDate: { $gt: start },
+    if (
+      await overlapsAnotherSeason(this.cycleModel, start, end, {
+        ...(opts.except ? { except: opts.except } : {}),
       })
-      .select('status cycleEndDate standingsFrozenAt')
-      .lean<{ status: string; cycleEndDate: Date; standingsFrozenAt?: Date | null }[]>();
-    const overlaps = others.some(other => {
-      const closedAt = CLOSED_SEASON_STATUSES.includes(other.status)
-        ? (other.standingsFrozenAt ?? null)
-        : null;
-      const endsAt =
-        closedAt !== null && closedAt < other.cycleEndDate ? closedAt : other.cycleEndDate;
-      return endsAt > start;
-    });
-    if (overlaps) {
+    ) {
       throw new BadRequestException(appError('VOTING_SEASON_OVERLAPS'));
     }
   }
@@ -386,11 +387,70 @@ export class VotingService {
   // ── State transitions ─────────────────────────────────────────────────────
 
   async activateCycle(cycleId: string, adminId: string): Promise<VotingCycleDocument> {
-    const updated = await this.cycleModel.findOneAndUpdate(
-      { _id: new Types.ObjectId(cycleId), status: CycleStatus.DRAFT },
-      { $set: { status: CycleStatus.ACTIVE, isLive: true } },
-      { new: true },
+    // Under the dates lock, so a roll-over cannot start a season over this
+    // draft's dates between the check and the write.
+    const updated = await this.underSeasonDatesLock(async () => {
+      const activated = await this.activateDraft(cycleId);
+      return activated;
+    });
+
+    await this.writeAuditLog(
+      updated._id as Types.ObjectId,
+      VOTING_AUDIT_ACTIONS.ACTIVATE,
+      CycleStatus.DRAFT,
+      CycleStatus.ACTIVE,
+      adminId,
     );
+    return updated;
+  }
+
+  /**
+   * A draft overlapping a season that has started is refused
+   * (`VOTING_SEASON_OVERLAPS`): auto mode leaves a draft prepared for the
+   * next half-year in draft and starts a copy instead (owner, 2026-11-22),
+   * and activating the draft afterwards would close and pay out that
+   * half-year twice. Other drafts do not block it. A draft whose end has
+   * passed is refused too (`VOTING_SEASON_STARTS_IN_PAST`): live, it would
+   * close at the next check. A draft stored before half-years keeps its own
+   * dates (owner, 2026-11-22). The bags already saved in the season are its
+   * starting progress, in the write that makes it live.
+   */
+  private async activateDraft(cycleId: string): Promise<VotingCycleDocument> {
+    const draft = await this.cycleModel.findOne({
+      _id: new Types.ObjectId(cycleId),
+      status: CycleStatus.DRAFT,
+    });
+    if (
+      draft &&
+      (await overlapsAnotherSeason(this.cycleModel, draft.cycleStartDate, draft.cycleEndDate, {
+        except: draft._id as Types.ObjectId,
+        ignoreDrafts: true,
+      }))
+    ) {
+      throw new BadRequestException(appError('VOTING_SEASON_OVERLAPS'));
+    }
+    if (draft && draft.cycleEndDate <= new Date()) {
+      throw new BadRequestException(appError('VOTING_SEASON_STARTS_IN_PAST'));
+    }
+    const seeded = draft ? await seasonBagsSoFar(this.loyaltyModel, draft) : 0;
+
+    let updated: VotingCycleDocument | null;
+    try {
+      updated = await this.cycleModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(cycleId), status: CycleStatus.DRAFT },
+        {
+          $set: { status: CycleStatus.ACTIVE, isLive: true },
+          ...(seeded > 0 ? { $inc: { seasonBagProgress: seeded } } : {}),
+        },
+        { new: true },
+      );
+    } catch (error) {
+      // Another season is live: the unique isLive index.
+      if ((error as { code?: unknown }).code === 11000) {
+        throw new ConflictException(appError('VOTING_CYCLE_EXISTS'));
+      }
+      throw error;
+    }
 
     if (!updated) {
       const exists = await this.cycleModel.findById(cycleId);
@@ -402,47 +462,31 @@ export class VotingService {
       }
       throw new ConflictException(appError('VOTING_CYCLE_EXISTS'));
     }
-
-    await this.writeAuditLog(
-      updated._id as Types.ObjectId,
-      VOTING_AUDIT_ACTIONS.ACTIVATE,
-      CycleStatus.DRAFT,
-      CycleStatus.ACTIVE,
-      adminId,
-    );
-
-    // Seed season bag progress if cycleStartDate is in the past, counting only
-    // bags inside the season. Points history records when the points were
-    // written, not when the order completed, so the seed's clock is the
-    // processing time; the live path uses the completion time.
-    const now = new Date();
-    if (updated.cycleStartDate < now) {
-      const seedUntil = updated.cycleEndDate < now ? updated.cycleEndDate : now;
-      const seedCount = await this.aggregateBagCountForCycle(updated.cycleStartDate, seedUntil);
-      if (seedCount > 0) {
-        await this.cycleModel.updateOne(
-          { _id: updated._id },
-          { $inc: { seasonBagProgress: seedCount } },
-        );
-      }
-    }
-
     return updated;
   }
 
+  /**
+   * The community met the target: voting opens now and stays open until the
+   * season ends (owner, 2026-11-18), so `ballotClosesAt` is the season's own
+   * end date, read in the same write. A target met in a check that runs
+   * after the end opens a vote already closed: the next close tallies it
+   * with no votes, and the first prize goes to the winners.
+   */
   async openBallot(cycleId: string): Promise<VotingCycleDocument | null> {
     const now = new Date();
     const updated = await this.cycleModel.findOneAndUpdate(
       { _id: new Types.ObjectId(cycleId), status: CycleStatus.ACTIVE },
-      {
-        $set: {
-          status: CycleStatus.BALLOT_OPEN,
-          seasonGoalMetAt: now,
-          ballotOpensAt: now,
-          ballotClosesAt: new Date(now.getTime() + BALLOT_DURATION_MS),
-          snapshotReady: false,
+      [
+        {
+          $set: {
+            status: CycleStatus.BALLOT_OPEN,
+            seasonGoalMetAt: now,
+            ballotOpensAt: now,
+            ballotClosesAt: '$cycleEndDate',
+            snapshotReady: false,
+          },
         },
-      },
+      ],
       { new: true },
     );
 
@@ -506,7 +550,8 @@ export class VotingService {
                 { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
               ],
             },
-            { $lte: ['$cycleEndDate', '$$NOW'] },
+            // The app's clock, the one the cron read the end date with.
+            { $lte: ['$cycleEndDate', new Date()] },
           ],
         },
       },
@@ -573,54 +618,57 @@ export class VotingService {
 
   // ── Tally ─────────────────────────────────────────────────────────────────
 
-  private async runTally(cycleId: string): Promise<VotingCycleDocument> {
-    const results = await this.voteModel.aggregate<{
-      _id: Types.ObjectId;
-      totalWeightedVotes: number;
-      voterCount: number;
-    }>([
-      { $match: { cycleId: new Types.ObjectId(cycleId) } },
-      {
-        $group: {
-          _id: '$prizeId',
-          totalWeightedVotes: { $sum: '$pointsSnapshot' },
-          voterCount: { $sum: 1 },
-        },
-      },
-      { $sort: { totalWeightedVotes: -1, voterCount: -1, _id: 1 } },
+  /**
+   * Every prize of the season with its votes, most votes first; a tie keeps
+   * the order the admin listed the prizes in. One person, one vote (owner,
+   * 2026-11-18): `totalWeightedVotes` counts votes, the same as `voterCount`,
+   * and stays in the responses because installed apps read it.
+   */
+  private async tallyRows(cycle: VotingCycleDocument): Promise<PrizeTallyRow[]> {
+    const counted = await this.voteModel.aggregate<{ _id: Types.ObjectId; votes: number }>([
+      { $match: { cycleId: cycle._id as Types.ObjectId } },
+      { $group: { _id: '$prizeId', votes: { $sum: 1 } } },
     ]);
+    const votesOf = new Map(counted.map(row => [row._id.toString(), row.votes]));
+    const rows = cycle.prizes.map(prize => {
+      const votes = votesOf.get(prize._id.toString()) ?? 0;
+      return {
+        prizeId: prize._id.toString(),
+        name: prize.name,
+        totalWeightedVotes: votes,
+        voterCount: votes,
+      };
+    });
+    // Array.prototype.sort is stable: equal votes keep the listed order.
+    return rows.sort((a, b) => b.voterCount - a.voterCount);
+  }
 
+  private async runTally(cycleId: string): Promise<VotingCycleDocument> {
     const cycle = await this.cycleModel.findById(cycleId);
     if (!cycle) {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
     }
 
-    let winnerUpdate: Record<string, unknown>;
-
-    if (results.length === 0) {
-      winnerUpdate = {
-        status: CycleStatus.COMPLETED,
-        isLive: null,
-      };
-    } else {
-      // results.length > 0 is guaranteed by the outer `if` branch
-      const topResult = results[0] as NonNullable<(typeof results)[0]>;
-      const winningPrizeId = topResult._id;
-      const winningPrize = cycle.prizes.find(p => p._id.toString() === winningPrizeId.toString());
-
-      winnerUpdate = {
-        status: CycleStatus.COMPLETED,
-        isLive: null,
-        winner: {
-          prizeId: winningPrizeId,
-          name: winningPrize?.name ?? 'Unknown Prize',
-          totalWeightedVotes: topResult.totalWeightedVotes,
-          voterCount: topResult.voterCount,
-          announcedAt: new Date(),
-        },
-        winnerPrizeId: winningPrizeId,
-      };
-    }
+    // Most votes wins, a tie goes to the prize listed first, and nobody
+    // voting elects the first prize (owner, 2026-11-18): the target was met,
+    // so the winners get a prize either way. Only a season with no prize at
+    // all elects none.
+    const [top] = await this.tallyRows(cycle);
+    const winnerUpdate: Record<string, unknown> =
+      top === undefined
+        ? { status: CycleStatus.COMPLETED, isLive: null }
+        : {
+            status: CycleStatus.COMPLETED,
+            isLive: null,
+            winner: {
+              prizeId: new Types.ObjectId(top.prizeId),
+              name: top.name,
+              totalWeightedVotes: top.totalWeightedVotes,
+              voterCount: top.voterCount,
+              announcedAt: new Date(),
+            },
+            winnerPrizeId: new Types.ObjectId(top.prizeId),
+          };
 
     // The season closes only once its leaderboard is frozen: the winners
     // notified below, and every later reader of this season, read that
@@ -631,7 +679,7 @@ export class VotingService {
       cycleId,
       from: CycleStatus.TALLYING,
       set: winnerUpdate,
-      prizeElected: results.length > 0,
+      prizeElected: top !== undefined,
     });
 
     if (!completed) {
@@ -707,62 +755,62 @@ export class VotingService {
 
   // ── Snapshots ─────────────────────────────────────────────────────────────
 
+  /**
+   * Writes the eligibility list of an open vote: every account whose bags in
+   * the season up to now reach its minimum. Only adds (`$setOnInsert`): a row
+   * already there keeps what it said. The list no longer decides who may
+   * vote (the vote counts the voter's bags itself, `castVote`); it feeds
+   * `totalEligible`. Written when voting opens and refreshed every
+   * ELIGIBILITY_REFRESH_MS while it is open (`VotingCron`), so a player who
+   * qualifies later is counted within the hour, or at once if they vote.
+   */
   async createEligibilitySnapshots(cycleId: string): Promise<number> {
     const cycle = await this.cycleModel.findById(cycleId);
     if (!cycle) {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
     }
-
-    const eligibleUsers = await this.getEligibleUsersForCycle(
-      cycle.cycleStartDate,
-      cycle.ballotOpensAt ?? new Date(),
-      cycle.minimumBags,
-    );
-
-    if (eligibleUsers.length === 0) {
-      await this.cycleModel.updateOne({ _id: cycle._id }, { $set: { snapshotReady: true } });
+    // A refresh that reaches a season already closed (the cron read it open,
+    // then the tally ran) leaves it as its close left it.
+    if (cycle.status !== CycleStatus.BALLOT_OPEN) {
       return 0;
     }
 
-    const userIds = eligibleUsers.map(u => u.userId);
-    const loyaltyAccounts = await this.loyaltyModel.find(
-      { userId: { $in: userIds } },
-      { userId: 1, availablePoints: 1 },
+    const now = new Date();
+    const until = cycle.cycleEndDate < now ? cycle.cycleEndDate : now;
+    const eligibleUsers = await this.getEligibleUsersForCycle(
+      cycle.cycleStartDate,
+      until,
+      grandPrizeBagBar(cycle),
     );
 
-    const pointsMap = new Map<string, number>();
-    for (const account of loyaltyAccounts) {
-      pointsMap.set(account.userId.toString(), account.availablePoints);
+    if (eligibleUsers.length > 0) {
+      await this.eligibilityModel.bulkWrite(
+        eligibleUsers.map(u => ({
+          updateOne: {
+            filter: { cycleId: cycle._id as Types.ObjectId, userId: u.userId },
+            update: {
+              $setOnInsert: {
+                cycleId: cycle._id,
+                userId: u.userId,
+                bagsSavedInCycle: u.bags,
+                pointsSnapshot: 0,
+                snapshotAt: now,
+              },
+            },
+            upsert: true,
+          },
+        })),
+        { ordered: false },
+      );
     }
 
-    const snapshotAt = cycle.ballotOpensAt ?? new Date();
-
-    await this.eligibilityModel.bulkWrite(
-      eligibleUsers.map(u => ({
-        updateOne: {
-          filter: {
-            cycleId: cycle._id as Types.ObjectId,
-            userId: u.userId,
-          },
-          update: {
-            $setOnInsert: {
-              cycleId: cycle._id,
-              userId: u.userId,
-              bagsSavedInCycle: u.bags,
-              pointsSnapshot: pointsMap.get(u.userId.toString()) ?? 0,
-              snapshotAt,
-            },
-          },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
+    await this.cycleModel.updateOne(
+      { _id: cycle._id, status: CycleStatus.BALLOT_OPEN },
+      { $set: { snapshotReady: true, eligibilityRefreshedAt: now } },
     );
 
-    await this.cycleModel.updateOne({ _id: cycle._id }, { $set: { snapshotReady: true } });
-
     this.logger.log(
-      `Created eligibility snapshots for ${eligibleUsers.length} users in cycle ${cycleId}`,
+      `Eligibility list of cycle ${cycleId}: ${eligibleUsers.length} users at the minimum`,
     );
     return eligibleUsers.length;
   }
@@ -791,7 +839,7 @@ export class VotingService {
 
   private async getEligibleUsersForCycle(
     cycleStartDate: Date,
-    ballotOpensAt: Date,
+    until: Date,
     minimumBags: number,
   ): Promise<Array<{ userId: Types.ObjectId; bags: number }>> {
     const results = await this.loyaltyModel.aggregate<{
@@ -802,65 +850,34 @@ export class VotingService {
       {
         $match: {
           ...ORDER_COMPLETION_ROW_MATCH,
-          'pointsHistory.createdAt': {
-            $gte: cycleStartDate,
-            $lt: ballotOpensAt,
-          },
-        },
-      },
-      {
-        $addFields: {
-          bags: { $ifNull: ['$pointsHistory.bagCount', 1] },
+          'pointsHistory.createdAt': { $gte: cycleStartDate, $lt: until },
         },
       },
       {
         $group: {
           _id: '$userId',
-          bagsSavedInCycle: { $sum: '$bags' },
+          bagsSavedInCycle: { $sum: { $ifNull: ['$pointsHistory.bagCount', 1] } },
         },
       },
       { $match: { bagsSavedInCycle: { $gte: minimumBags } } },
     ]);
 
-    return results.map(r => ({
-      userId: r._id,
-      bags: r.bagsSavedInCycle,
-    }));
-  }
-
-  private async aggregateBagCountForCycle(cycleStartDate: Date, endDate: Date): Promise<number> {
-    const results = await this.loyaltyModel.aggregate<{
-      _id: null;
-      totalBags: number;
-    }>([
-      { $unwind: '$pointsHistory' },
-      {
-        $match: {
-          ...ORDER_COMPLETION_ROW_MATCH,
-          'pointsHistory.createdAt': {
-            $gte: cycleStartDate,
-            $lt: endDate,
-          },
-        },
-      },
-      {
-        $addFields: {
-          bags: { $ifNull: ['$pointsHistory.bagCount', 1] },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalBags: { $sum: '$bags' },
-        },
-      },
-    ]);
-
-    return results[0]?.totalBags ?? 0;
+    return results.map(r => ({ userId: r._id, bags: r.bagsSavedInCycle }));
   }
 
   // ── Voting ────────────────────────────────────────────────────────────────
 
+  /**
+   * One vote per player while voting is open: from the moment the target is
+   * met until the season ends (`ballotClosesAt`, the end date). Who may vote
+   * is decided now, not when voting opened (owner, 2026-11-18): the player's
+   * bags in the season up to this instant must reach its minimum, so a player
+   * who qualifies while voting is open votes once. Every vote counts one.
+   *
+   * Refusals in order: NO_ACTIVE_CYCLE (404), BALLOT_NOT_OPEN / BALLOT_CLOSED
+   * (400), INVALID_PRIZE (400), NOT_ELIGIBLE (403), ALREADY_VOTED (409, also
+   * on E11000 from the unique index).
+   */
   async castVote(userId: string, dto: CastVoteDto): Promise<VoteDocument> {
     const cycle = await this.cycleModel.findOne({
       isLive: true,
@@ -869,10 +886,6 @@ export class VotingService {
 
     if (!cycle) {
       throw new NotFoundException(VOTING_ERROR_CODES.NO_ACTIVE_CYCLE);
-    }
-
-    if (!cycle.snapshotReady) {
-      throw new ConflictException(VOTING_ERROR_CODES.SNAPSHOT_NOT_READY);
     }
 
     const now = new Date();
@@ -891,28 +904,37 @@ export class VotingService {
       throw new BadRequestException(VOTING_ERROR_CODES.INVALID_PRIZE);
     }
 
-    const eligibility = await this.eligibilityModel.findOne({
-      cycleId: cycle._id,
-      userId: new Types.ObjectId(userId),
-    });
-    if (!eligibility) {
+    const bags = await this.seasonStandings.bagsOf(userId, cycle, now);
+    if (bags < grandPrizeBagBar(cycle)) {
       throw new ForbiddenException(VOTING_ERROR_CODES.NOT_ELIGIBLE);
     }
 
-    const existingVote = await this.voteModel.findOne({
-      cycleId: cycle._id,
-      userId: new Types.ObjectId(userId),
-    });
+    const voter = new Types.ObjectId(userId);
+    const existingVote = await this.voteModel.exists({ cycleId: cycle._id, userId: voter });
     if (existingVote) {
       throw new ConflictException(VOTING_ERROR_CODES.ALREADY_VOTED);
     }
 
+    // A voter is always among the eligible, even before the hourly refresh.
+    await this.eligibilityModel.updateOne(
+      { cycleId: cycle._id, userId: voter },
+      {
+        $setOnInsert: {
+          cycleId: cycle._id,
+          userId: voter,
+          bagsSavedInCycle: bags,
+          pointsSnapshot: 0,
+          snapshotAt: now,
+        },
+      },
+      { upsert: true },
+    );
+
     try {
       const vote = await this.voteModel.create({
         cycleId: cycle._id,
-        userId: new Types.ObjectId(userId),
+        userId: voter,
         prizeId: new Types.ObjectId(dto.prizeId),
-        pointsSnapshot: eligibility.pointsSnapshot,
         votedAt: now,
       });
       return vote;
@@ -926,6 +948,13 @@ export class VotingService {
 
   // ── User queries ──────────────────────────────────────────────────────────
 
+  /**
+   * The live season with the caller's own state. Their bags are counted in
+   * the season up to now (or its end), whatever the status: the eligibility
+   * list no longer decides. `reason`, when they cannot vote: ALREADY_VOTED,
+   * NOT_ENOUGH_BAGS, or BALLOT_NOT_OPEN (voting not open yet, or closed).
+   * `pointsSnapshot` is the account's points, no longer a vote weight.
+   */
   async getActiveCycle(userId: string): Promise<{
     cycle: VotingCycleDocument | null;
     eligibility: {
@@ -944,95 +973,40 @@ export class VotingService {
     }
 
     const userObjId = new Types.ObjectId(userId);
-    const cycleId = cycle._id as Types.ObjectId;
+    const now = new Date();
+    const until = cycle.cycleEndDate < now ? cycle.cycleEndDate : now;
+    const [userBagsInCycle, account, myVote] = await Promise.all([
+      this.seasonStandings.bagsOf(userId, cycle, until),
+      this.loyaltyModel
+        .findOne({ userId: userObjId }, { availablePoints: 1 })
+        .lean<{ availablePoints?: number }>(),
+      this.voteModel.findOne({ cycleId: cycle._id, userId: userObjId }),
+    ]);
+    const requiredBags = grandPrizeBagBar(cycle);
+    const votingOpen =
+      cycle.status === CycleStatus.BALLOT_OPEN &&
+      cycle.ballotOpensAt !== undefined &&
+      cycle.ballotClosesAt !== undefined &&
+      now >= cycle.ballotOpensAt &&
+      now < cycle.ballotClosesAt;
 
-    let userBagsInCycle = 0;
-    let pointsSnapshot = 0;
-    let canVote = false;
     let reason: string | undefined;
-
-    if (
-      cycle.status === CycleStatus.BALLOT_OPEN ||
-      cycle.status === CycleStatus.COMPLETED ||
-      cycle.status === CycleStatus.TALLYING
-    ) {
-      const elig = await this.eligibilityModel.findOne({
-        cycleId,
-        userId: userObjId,
-      });
-
-      if (elig) {
-        userBagsInCycle = elig.bagsSavedInCycle;
-        pointsSnapshot = elig.pointsSnapshot;
-
-        if (cycle.status === CycleStatus.BALLOT_OPEN && cycle.snapshotReady) {
-          const existingVote = await this.voteModel.findOne({
-            cycleId,
-            userId: userObjId,
-          });
-          if (existingVote) {
-            reason = 'ALREADY_VOTED';
-          } else {
-            canVote = true;
-          }
-        } else if (cycle.status === CycleStatus.BALLOT_OPEN && !cycle.snapshotReady) {
-          reason = 'SNAPSHOT_NOT_READY';
-        } else {
-          reason = 'BALLOT_NOT_OPEN';
-        }
-      } else {
-        reason = 'NOT_ENOUGH_BAGS';
-      }
-    } else if (cycle.status === CycleStatus.ACTIVE) {
-      // Live query for pre-ballot bag count
-      const bagResults = await this.loyaltyModel.aggregate<{
-        _id: null;
-        totalBags: number;
-      }>([
-        { $match: { userId: userObjId } },
-        { $unwind: '$pointsHistory' },
-        {
-          $match: {
-            ...ORDER_COMPLETION_ROW_MATCH,
-            'pointsHistory.createdAt': { $gte: cycle.cycleStartDate },
-          },
-        },
-        {
-          $addFields: {
-            bags: { $ifNull: ['$pointsHistory.bagCount', 1] },
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalBags: { $sum: '$bags' },
-          },
-        },
-      ]);
-
-      userBagsInCycle = bagResults[0]?.totalBags ?? 0;
-
-      const account = await this.loyaltyModel.findOne(
-        { userId: userObjId },
-        { availablePoints: 1 },
-      );
-      pointsSnapshot = account?.availablePoints ?? 0;
+    if (myVote) {
+      reason = 'ALREADY_VOTED';
+    } else if (cycle.status !== CycleStatus.ACTIVE && userBagsInCycle < requiredBags) {
+      reason = 'NOT_ENOUGH_BAGS';
+    } else if (!votingOpen) {
       reason = 'BALLOT_NOT_OPEN';
     }
-
-    const myVote = await this.voteModel.findOne({
-      cycleId,
-      userId: userObjId,
-    });
 
     return {
       cycle,
       eligibility: {
-        canVote,
+        canVote: reason === undefined,
         ...(reason ? { reason } : {}),
         userBagsInCycle,
-        requiredBags: cycle.minimumBags,
-        pointsSnapshot,
+        requiredBags,
+        pointsSnapshot: account?.availablePoints ?? 0,
       },
       myVote,
     };
@@ -1057,7 +1031,7 @@ export class VotingService {
 
     // Vote-first-to-see rule during BALLOT_OPEN
     if (cycle.status === CycleStatus.BALLOT_OPEN) {
-      const hasVoted = await this.voteModel.findOne({
+      const hasVoted = await this.voteModel.exists({
         cycleId: cycle._id,
         userId: new Types.ObjectId(userId),
       });
@@ -1066,36 +1040,18 @@ export class VotingService {
       }
     }
 
-    const aggResults = await this.voteModel.aggregate<{
-      _id: Types.ObjectId;
-      totalWeightedVotes: number;
-      voterCount: number;
-    }>([
-      { $match: { cycleId: cycle._id as Types.ObjectId } },
-      {
-        $group: {
-          _id: '$prizeId',
-          totalWeightedVotes: { $sum: '$pointsSnapshot' },
-          voterCount: { $sum: 1 },
-        },
-      },
-      { $sort: { totalWeightedVotes: -1, voterCount: -1, _id: 1 } },
+    const payload = await this.resultsOf(cycle);
+    return payload;
+  }
+
+  /** The prizes that have votes, most first, with the voter and eligible counts. */
+  private async resultsOf(cycle: VotingCycleDocument): Promise<ResultsPayload> {
+    const [rows, totalEligible] = await Promise.all([
+      this.tallyRows(cycle),
+      this.eligibilityModel.countDocuments({ cycleId: cycle._id }),
     ]);
-
-    const prizeMap = new Map(cycle.prizes.map(p => [p._id.toString(), p.name]));
-
-    const results: PrizeTallyRow[] = aggResults.map(r => ({
-      prizeId: r._id.toString(),
-      name: prizeMap.get(r._id.toString()) ?? 'Unknown',
-      totalWeightedVotes: r.totalWeightedVotes,
-      voterCount: r.voterCount,
-    }));
-
+    const results = rows.filter(row => row.voterCount > 0);
     const totalVoters = results.reduce((sum, r) => sum + r.voterCount, 0);
-    const totalEligible = await this.eligibilityModel.countDocuments({
-      cycleId: cycle._id,
-    });
-
     return { results, totalVoters, totalEligible };
   }
 
@@ -1117,35 +1073,7 @@ export class VotingService {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
     }
 
-    const aggResults = await this.voteModel.aggregate<{
-      _id: Types.ObjectId;
-      totalWeightedVotes: number;
-      voterCount: number;
-    }>([
-      { $match: { cycleId: cycle._id as Types.ObjectId } },
-      {
-        $group: {
-          _id: '$prizeId',
-          totalWeightedVotes: { $sum: '$pointsSnapshot' },
-          voterCount: { $sum: 1 },
-        },
-      },
-      { $sort: { totalWeightedVotes: -1, voterCount: -1, _id: 1 } },
-    ]);
-
-    const prizeMap = new Map(cycle.prizes.map(p => [p._id.toString(), p.name]));
-
-    const results: PrizeTallyRow[] = aggResults.map(r => ({
-      prizeId: r._id.toString(),
-      name: prizeMap.get(r._id.toString()) ?? 'Unknown',
-      totalWeightedVotes: r.totalWeightedVotes,
-      voterCount: r.voterCount,
-    }));
-
-    const totalVoters = results.reduce((sum, r) => sum + r.voterCount, 0);
-    const totalEligible = await this.eligibilityModel.countDocuments({
-      cycleId: cycle._id,
-    });
+    const { results, totalVoters, totalEligible } = await this.resultsOf(cycle);
     const participationRate = totalEligible > 0 ? totalVoters / totalEligible : 0;
 
     return { results, totalVoters, totalEligible, participationRate };

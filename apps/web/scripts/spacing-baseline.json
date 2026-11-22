@@ -3753,19 +3753,28 @@
       "min-h:44": 1
     }
   },
+  "apps/web/src/components/dashboard/admin/voting/AutoNextSeasonSwitch.tsx": {
+    "A": {
+      "gap:24": 1,
+      "mt:2": 1
+    }
+  },
   "apps/web/src/components/dashboard/admin/voting/CycleFormDialog.tsx": {
     "A": {
       "px:16": 1,
       "py:8": 1,
       "space-y:24": 1,
-      "space-y:6": 7,
+      "space-y:6": 6,
+      "px:8": 1,
       "gap:24": 2,
+      "p:16": 1,
+      "mt:2": 1,
       "gap:8": 1,
       "pt:8": 1,
       "px:24": 2
     },
     "C": {
-      "h:32": 8
+      "h:32": 7
     }
   },
   "apps/web/src/components/dashboard/admin/voting/CycleTable.tsx": {
@@ -3810,6 +3819,9 @@
       "pb:16": 4,
       "gap:8": 1,
       "gap:24": 1,
+      "mt:8": 2,
+      "mt:24": 1,
+      "pt:16": 1,
       "space-y:16": 2,
       "pt:32": 2,
       "pb:32": 2,

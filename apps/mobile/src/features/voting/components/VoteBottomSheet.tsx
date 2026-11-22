@@ -7,7 +7,9 @@
  *  - Scrollable prize selection list (radio-style, one choice at a time)
  *  - Prize card: image + name + description + value + selection indicator
  *  - Cast vote button: disabled until selection made, shows "Casting…" while pending
- *  - Error handling: Alert.alert for SNAPSHOT_NOT_READY and generic errors
+ *  - One person, one vote: the sheet says so and shows no points (points rank
+ *    the season's players; they do not weight a vote)
+ *  - Error handling: one Alert with the backend's own (translated) message
  *  - On success: closes the sheet (mutation invalidates query → VotingCard refreshes)
  */
 
@@ -56,19 +58,13 @@ export interface VoteBottomSheetProps {
   visible: boolean;
   onClose: () => void;
   prizes: PrizeOption[];
-  pointsSnapshot: number;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
-  visible,
-  onClose,
-  prizes,
-  pointsSnapshot,
-}) => {
+export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({ visible, onClose, prizes }) => {
   const { t, i18n } = useTranslation();
   const [selectedPrizeId, setSelectedPrizeId] = useState<string | null>(null);
   const voteMutation = useVoteMutation();
@@ -82,13 +78,12 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
         onClose();
       },
       onError: (error: Error) => {
-        const errorWithCode = error as Error & { code?: string };
-        if (errorWithCode.code === 'SNAPSHOT_NOT_READY') {
-          Alert.alert(t('voting.notReadyTitle'), t('voting.notReadyBody'));
-        } else {
-          // The backend's message is already user-facing; the fallback is ours.
-          Alert.alert(t('voting.voteFailedTitle'), error.message || t('voting.voteFailedBody'));
-        }
+        // Every refusal (already voted, not enough bags, voting closed) comes
+        // with the backend's message in the request's language; the fallback
+        // is ours. SNAPSHOT_NOT_READY had its own alert: eligibility is live
+        // now, so the server no longer sends it, and an older server's copy of
+        // it is the same sentence through this path.
+        Alert.alert(t('voting.voteFailedTitle'), error.message || t('voting.voteFailedBody'));
       },
     });
   };
@@ -130,10 +125,7 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
                 {t('voting.chooseCommunityPrize')}
               </Text>
               <Text variant='body.small' style={{ color: TEXT_SECONDARY }}>
-                {t('voting.voteWeight', {
-                  count: pointsSnapshot,
-                  formatted: pointsSnapshot.toLocaleString(i18n.language),
-                })}
+                {t('voting.onePersonOneVote')}
               </Text>
             </View>
 
@@ -230,19 +222,12 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
             activeOpacity={0.8}
             accessibilityRole='button'
             accessibilityLabel={
-              voteMutation.isPending
-                ? t('voting.a11yCasting')
-                : t('voting.a11yCastFinal', { count: pointsSnapshot })
+              voteMutation.isPending ? t('voting.a11yCasting') : t('voting.a11yCastMyVote')
             }
             accessibilityHint={t('voting.a11ySubmitVoteHint')}
           >
             <Text variant='button' style={styles.castButtonText}>
-              {voteMutation.isPending
-                ? t('voting.casting')
-                : t('voting.castFinalVote', {
-                    count: pointsSnapshot,
-                    formatted: pointsSnapshot.toLocaleString(i18n.language),
-                  })}
+              {voteMutation.isPending ? t('voting.casting') : t('voting.castMyVote')}
             </Text>
           </TouchableOpacity>
         </TouchableOpacity>

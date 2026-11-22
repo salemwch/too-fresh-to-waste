@@ -1,6 +1,6 @@
 'use client';
 
-import type { DateInput, ImpactFigure } from './format';
+import type { DateInput, ImpactFigure, SeasonRangeLabel } from './format';
 import { useMemo } from 'react';
 import { useLocale } from 'next-intl';
 
@@ -17,6 +17,8 @@ import {
   formatMoney,
   formatPercent,
   formatRelative,
+  formatSeasonDay,
+  formatSeasonRange,
   formatTime,
 } from './format';
 
@@ -67,6 +69,12 @@ export function useFormat() {
       date: (iso: DateInput): string | null => formatDate(locale, iso),
       /** `12 Mar 2026, 14:05`, or `null`. */
       dateTime: (iso: DateInput): string | null => formatDateTime(locale, iso),
+      /** A big prize season day in Tunis, `30 June 2027`, or `null`. */
+      seasonDay: (iso: DateInput, month?: 'short' | 'long'): string | null =>
+        formatSeasonDay(locale, iso, month),
+      /** A season's first and last day in Tunis (`1 Jan`, `30 Jun 2027`), or `null`. */
+      seasonRange: (start: DateInput, end: DateInput): SeasonRangeLabel | null =>
+        formatSeasonRange(locale, start, end),
       /** `12 Mar` - no year. Only where the period is already established. */
       dateShort: (iso: DateInput): string | null => formatDateShort(locale, iso),
       /** `12 Mar, 14:05` - no year. */

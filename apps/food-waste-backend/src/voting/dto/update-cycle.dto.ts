@@ -13,6 +13,7 @@ import {
   ArrayMaxSize,
   IsOptional,
   IsInt,
+  IsBoolean,
 } from 'class-validator';
 
 import { CreatePrizeOptionDto } from './create-cycle.dto';
@@ -78,4 +79,10 @@ export class UpdateCycleDto {
   @ArrayMaxSize(10)
   @Type(() => CreatePrizeOptionDto)
   prizes?: CreatePrizeOptionDto[] | undefined;
+
+  /** Auto mode; never locked, so it can be turned on or off in any status. */
+  @ApiProperty({ type: Boolean, required: false })
+  @IsOptional()
+  @IsBoolean()
+  autoNextSeason?: boolean | undefined;
 }

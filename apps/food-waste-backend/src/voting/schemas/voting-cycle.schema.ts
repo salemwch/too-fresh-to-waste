@@ -210,6 +210,16 @@ export class VotingCycle {
   @Prop({ type: [PrizeOptionSchema] })
   prizes!: PrizeOption[];
 
+  /**
+   * Auto mode (owner, 2026-11-18): when the season ends, the next half-year
+   * starts by itself as a copy of this one (`SeasonRolloverService`). Off,
+   * nothing starts until the admin starts a season. Never locked: an admin
+   * turning it on after the close starts the next season at the next check.
+   * The default makes a season stored before the field read as on.
+   */
+  @Prop({ type: Boolean, default: true })
+  autoNextSeason!: boolean;
+
   @Prop({ type: VotingWinnerSchema })
   winner?: VotingWinner | undefined;
 
@@ -221,6 +231,14 @@ export class VotingCycle {
 
   @Prop({ type: Boolean, default: false })
   snapshotReady!: boolean;
+
+  /**
+   * When the eligibility list of the open vote was last written. The list
+   * only feeds `totalEligible` (the vote counts the voter's bags itself); the
+   * cron refreshes it every ELIGIBILITY_REFRESH_MS while voting is open.
+   */
+  @Prop({ type: Date })
+  eligibilityRefreshedAt?: Date | undefined;
 
   @Prop({ default: 0 })
   seasonBagProgress!: number;

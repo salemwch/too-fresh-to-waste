@@ -7200,17 +7200,16 @@
       "archive": "Archiver",
       "searchPlaceholder": "Rechercher des cycles…",
       "empty": "Aucun cycle de vote",
-      "emptyDescription": "Créez votre premier cycle de vote pour commencer."
+      "emptyDescription": "Créez votre premier cycle de vote pour commencer.",
+      "autoMode": "Mode automatique"
     },
     "form": {
       "editTitle": "Modifier le cycle de vote",
       "createTitle": "Créer un cycle de vote",
-      "lockedNoticeActive": "Ce cycle est {status} : les joueurs visent déjà son objectif, son minimum de sacs et ses prix, qui sont donc fixés, comme la date de début. Le nom, la date de fin, le nombre de bénéficiaires et la remise restent modifiables.",
-      "lockedNoticeClosed": "Ce cycle est {status} : ses dates, ses objectifs, ses bénéficiaires et ses prix sont fixés. Seuls le nom et la remise restent modifiables.",
+      "lockedNoticeActive": "Ce cycle est {status} : les joueurs visent déjà son objectif, son minimum de sacs et ses prix, qui sont donc fixés, comme son semestre. Le nom, le nombre de bénéficiaires, la remise et le mode automatique restent modifiables.",
+      "lockedNoticeClosed": "Ce cycle est {status} : son semestre, ses objectifs, ses bénéficiaires et ses prix sont fixés. Seuls le nom, la remise et le mode automatique restent modifiables.",
       "name": "Nom du cycle",
       "namePlaceholder": "ex. Cycle de vote T3 2026",
-      "startDate": "Date de début",
-      "endDate": "Date de fin",
       "communityGoal": "Objectif communautaire",
       "communityGoalHelp": "Objectif de paniers sauvés",
       "minBags": "Paniers min.",
@@ -7222,7 +7221,15 @@
       "cancel": "Annuler",
       "saving": "Enregistrement…",
       "update": "Mettre à jour",
-      "create": "Créer le cycle"
+      "create": "Créer le cycle",
+      "halfYear": "Saison",
+      "halfYearPlaceholder": "Choisissez un semestre",
+      "halfYearCurrent": "{range} (en cours)",
+      "halfYearHelp": "Une saison va du 1er janvier au 30 juin ou du 1er juillet au 31 décembre, heure de Tunis.",
+      "keepStoredDates": "Garder ses dates : {range}",
+      "storedDatesHelp": "Cette saison a été créée avant le passage aux semestres. Elle garde ses dates tant que vous ne choisissez pas un semestre.",
+      "autoNextSeason": "Lancer la saison suivante automatiquement",
+      "autoNextSeasonHelp": "À la fin de cette saison, le semestre suivant démarre de lui-même avec les mêmes prix, la même remise et les mêmes objectifs. Désactivé : rien ne démarre tant que vous n’en lancez pas une."
     },
     "prizes": {
       "sectionLabel": "Prix ({count})",
@@ -7262,26 +7269,28 @@
       "remainingDays": "{days} j {hours} h restantes",
       "remainingHours": "{hours} h {minutes} min restantes",
       "remainingMinutes": "{minutes} min restantes",
-      "ballot": "Scrutin :",
       "communityGoal": "Objectif communautaire",
       "bagsSaved": "paniers sauvés",
-      "snapshotNotReady": "Instantané non prêt",
-      "snapshotNotReadyDescription": "Le vote est bloqué jusqu’à la fin de l’instantané d’éligibilité.",
+      "snapshotNotReady": "Nombre d’éligibles pas prêt",
+      "snapshotNotReadyDescription": "Le vote est ouvert. Le nombre de joueurs éligibles se met à jour dans l’heure, ou tout de suite si vous relancez.",
       "retrying": "Nouvelle tentative…",
       "retrySnapshot": "Relancer l’instantané",
       "ballotResults": "Résultats du scrutin",
       "participation": "{voters} / {eligible} éligibles ({percent}% de participation)",
       "noVotes": "Aucun vote pour le moment.",
       "leading": "En tête",
-      "resultLine": "{points} pts · {voters, plural, one {# votant} other {# votants}}",
+      "resultLine": "{votes, plural, one {# vote} other {# votes}}",
       "runningTally": "Comptage en cours…",
       "runManualTally": "Lancer le comptage manuel",
       "winnerAnnounced": "Gagnant annoncé",
-      "winnerStats": "{votes} votes pondérés · {voters, plural, one {# votant} other {# votants}}",
+      "winnerStats": "{votes, plural, one {# vote} other {# votes}}",
       "winnerNote": "Les {count} premiers du classement reçoivent ce prix.",
       "discountNote": "Tous les autres joueurs classés reçoivent {percent} % de réduction.",
       "expired": "Cycle expiré",
-      "expiredDescription": "L’objectif communautaire n’a pas été atteint. Archivez ce cycle pour en démarrer un nouveau."
+      "expiredDescription": "L’objectif communautaire n’a pas été atteint : chaque joueur classé reçoit la remise de la saison. Avec le mode automatique, le semestre suivant démarre tout seul.",
+      "season": "Saison : {range}",
+      "votingOpensAtGoal": "Le vote s’ouvre quand l’objectif communautaire est atteint et reste ouvert jusqu’au {date}.",
+      "votingOpenUntil": "Vote ouvert jusqu’au {date}"
     },
     "toast": {
       "created": "Cycle de vote créé",
@@ -7292,6 +7301,13 @@
       "tallyComplete": "Comptage terminé",
       "snapshotRetried": "Reconstruction de l’instantané lancée",
       "error": "Une erreur est survenue. Veuillez réessayer."
+    },
+    "seasonRange": "{start} - {end}",
+    "autoMode": {
+      "label": "Mode automatique",
+      "labelFor": "Mode automatique pour {name}",
+      "hint": "Activé : à la fin de cette saison, la saison semestrielle suivante démarre d’elle-même avec les mêmes prix, la même remise et les mêmes objectifs. Désactivé : rien ne démarre tant que vous n’en lancez pas une. Seule la saison la plus récente qui n’est pas un brouillon décide, et seulement quand aucune saison n’est en cours : activé sur une saison plus ancienne, il ne lance rien.",
+      "saveError": "Le mode automatique n’a pas pu être enregistré, il est donc revenu à son état précédent. Veuillez réessayer."
     }
   },
   "notFoundPage": {

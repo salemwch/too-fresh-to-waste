@@ -1,12 +1,14 @@
 import { CycleStatus } from '@foodwaste/shared';
+import { Logger } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { VotingCycle } from '../schemas/voting-cycle.schema';
-import { STUCK_TALLY_AFTER_MS } from '../voting.constants';
+import { ELIGIBILITY_REFRESH_MS, STUCK_TALLY_AFTER_MS } from '../voting.constants';
 import { VotingCron } from '../voting.cron';
+import { SeasonRolloverService } from '../services/season-rollover.service';
 import { VotingService } from '../voting.service';
 
 const mockCycleId = new Types.ObjectId();
@@ -20,6 +22,7 @@ describe('VotingCron', () => {
     expireCycle: jest.Mock;
     createEligibilitySnapshots: jest.Mock;
   };
+  let rollover: { startNextSeasonIfDue: jest.Mock };
   let cycleModel: {
     findOne: jest.Mock;
     findOneAndUpdate: jest.Mock;
@@ -28,6 +31,7 @@ describe('VotingCron', () => {
   };
 
   beforeEach(async () => {
+    rollover = { startNextSeasonIfDue: jest.fn().mockResolvedValue(null) };
     votingService = {
       openBallot: jest.fn(),
       closeBallotAndTally: jest.fn(),
@@ -48,6 +52,7 @@ describe('VotingCron', () => {
       providers: [
         VotingCron,
         { provide: VotingService, useValue: votingService },
+        { provide: SeasonRolloverService, useValue: rollover },
         { provide: getModelToken(VotingCycle.name), useValue: cycleModel },
         // Always wins the lock — see cron-lock.service.spec.ts for the lock itself.
         {
@@ -304,6 +309,48 @@ describe('VotingCron', () => {
     });
   });
 
+  describe('season rollover', () => {
+    it('is checked once per community-goal run, even with no active season', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null);
+
+      await cron.checkCommunityGoal();
+
+      expect(rollover.startNextSeasonIfDue).toHaveBeenCalledTimes(1);
+    });
+
+    it('is checked after the goal check, so a season it just expired is followed in the same run', async () => {
+      cycleModel.findOne.mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.ACTIVE,
+        seasonBagProgress: 100,
+        seasonBagTarget: 30000,
+        cycleEndDate: new Date('2020-01-01'),
+      });
+      votingService.expireCycle.mockResolvedValueOnce({ _id: mockCycleId } as any);
+
+      await cron.checkCommunityGoal();
+
+      expect(votingService.expireCycle.mock.invocationCallOrder[0]).toBeLessThan(
+        rollover.startNextSeasonIfDue.mock.invocationCallOrder[0] as number,
+      );
+    });
+
+    it('logs a rollover failure and does not throw', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null);
+      rollover.startNextSeasonIfDue.mockRejectedValueOnce(new Error('lock busy'));
+      const errorLog = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+      await expect(cron.checkCommunityGoal()).resolves.toBeUndefined();
+
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.stringContaining('Auto mode check failed: lock busy'),
+        expect.any(String),
+      );
+      errorLog.mockRestore();
+    });
+  });
+
   describe('retryFailedSnapshots', () => {
     it('should retry when BALLOT_OPEN + snapshotReady=false', async () => {
       cycleModel.findOne.mockResolvedValueOnce({
@@ -318,9 +365,35 @@ describe('VotingCron', () => {
 
       expect(cycleModel.findOne).toHaveBeenCalledWith({
         status: CycleStatus.BALLOT_OPEN,
-        snapshotReady: false,
+        $or: [
+          { snapshotReady: false },
+          { eligibilityRefreshedAt: null },
+          { eligibilityRefreshedAt: { $lte: expect.any(Date) } },
+        ],
       });
       expect(votingService.createEligibilitySnapshots).toHaveBeenCalledWith(mockCycleId.toString());
+    });
+
+    it('refreshes the list of an open vote whose list is older than the refresh interval', async () => {
+      const now = Date.now();
+      jest.spyOn(Date, 'now').mockReturnValue(now);
+      cycleModel.findOne.mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.BALLOT_OPEN,
+        snapshotReady: true,
+        eligibilityRefreshedAt: new Date(now - ELIGIBILITY_REFRESH_MS - 1),
+      });
+      votingService.createEligibilitySnapshots.mockResolvedValueOnce(12);
+
+      await cron.retryFailedSnapshots();
+
+      const filter = cycleModel.findOne.mock.calls[0][0];
+      expect(filter.$or).toContainEqual({
+        eligibilityRefreshedAt: { $lte: new Date(now - ELIGIBILITY_REFRESH_MS) },
+      });
+      expect(votingService.createEligibilitySnapshots).toHaveBeenCalledWith(mockCycleId.toString());
+      jest.restoreAllMocks();
     });
 
     it('should skip when no failed snapshots to retry', async () => {

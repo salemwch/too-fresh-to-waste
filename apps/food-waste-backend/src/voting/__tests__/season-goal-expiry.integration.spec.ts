@@ -30,6 +30,7 @@ import { SeasonStandingsService } from '../services/season-standings.service';
 import { VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
 import { VotingCycleSchema, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 import { VotingCron } from '../voting.cron';
+import type { SeasonRolloverService } from '../services/season-rollover.service';
 import { VotingService } from '../voting.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -117,7 +118,11 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
         return result;
       },
     } as unknown as CronLockService;
-    cron = new VotingCron(cycles, service, cronLock);
+    // Auto mode is season-half-year.integration.spec.ts's subject; off here.
+    const rollover = {
+      startNextSeasonIfDue: jest.fn().mockResolvedValue(null),
+    } as unknown as SeasonRolloverService;
+    cron = new VotingCron(cycles, service, cronLock, rollover);
   }, 60_000);
 
   beforeEach(async () => {
@@ -216,7 +221,8 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
         cycleNumber,
         status: CycleStatus.DRAFT,
         cycleStartDate: new Date(now - 10 * 24 * HOUR_MS),
-        cycleEndDate: new Date(now - 2 * 24 * HOUR_MS),
+        // Still ahead: a draft whose end has passed is refused activation.
+        cycleEndDate: new Date(now + 2 * 24 * HOUR_MS),
         seasonBagTarget: 100,
         seasonBagProgress: 0,
         prizes: [],
@@ -230,7 +236,7 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
         userId: new Types.ObjectId(),
         pointsHistory: [
           bag(5 * 24 * HOUR_MS, 3), // inside the season
-          bag(HOUR_MS, 40), // after it ended
+          bag(-HOUR_MS, 40), // dated after now: not saved yet
           bag(20 * 24 * HOUR_MS, 7), // before it started
         ],
       });

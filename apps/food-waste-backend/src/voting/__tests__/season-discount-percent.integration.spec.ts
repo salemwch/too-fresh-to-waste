@@ -19,7 +19,13 @@
  *   docker compose up -d mongodb mongo-init
  *   pnpm --filter @foodwaste/backend test:db:local <this file>
  */
-import { CycleStatus, PrizeCategory, UserRole, UserStatus } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  halfYearStartingAtOrAfter,
+  PrizeCategory,
+  UserRole,
+  UserStatus,
+} from '@foodwaste/shared';
 import {
   UnauthorizedException,
   type CanActivate,
@@ -290,11 +296,12 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
 
   /** The body the admin form sends to create a season. */
   function seasonBody(over: Json = {}): Json {
-    const now = Date.now();
+    // A season is one half-year (Tunis midnights): the next one to start.
+    const halfYear = halfYearStartingAtOrAfter(new Date());
     return {
       name: 'Summer 2026',
-      cycleStartDate: new Date(now + DAY_MS).toISOString(),
-      cycleEndDate: new Date(now + 90 * DAY_MS).toISOString(),
+      cycleStartDate: halfYear.start.toISOString(),
+      cycleEndDate: halfYear.end.toISOString(),
       seasonBagTarget: 30000,
       minimumBags: 25,
       recipientCount: 3,

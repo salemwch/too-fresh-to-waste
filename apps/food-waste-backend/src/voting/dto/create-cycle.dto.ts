@@ -23,6 +23,7 @@ import {
   IsOptional,
   IsInt,
   MaxLength,
+  IsBoolean,
 } from 'class-validator';
 
 import { CDN_IMAGE_PATTERN } from '../voting.constants';
@@ -99,11 +100,13 @@ export class CreateCycleDto {
   @IsString()
   name!: string;
 
-  @ApiProperty()
+  /** 00:00 Africa/Tunis on 1 January or 1 July: a season is one fixed half-year. */
+  @ApiProperty({ type: String, format: 'date-time', example: '2026-12-31T23:00:00.000Z' })
   @IsDateString()
   cycleStartDate!: string;
 
-  @ApiProperty()
+  /** 00:00 Africa/Tunis on the next half-year's first day, not part of the season. */
+  @ApiProperty({ type: String, format: 'date-time', example: '2027-06-30T23:00:00.000Z' })
   @IsDateString()
   cycleEndDate!: string;
 
@@ -162,4 +165,13 @@ export class CreateCycleDto {
   @ArrayMaxSize(10)
   @Type(() => CreatePrizeOptionDto)
   prizes!: CreatePrizeOptionDto[];
+
+  /**
+   * Auto mode: when the season ends, the next half-year starts by itself as a
+   * copy of this one. Left out, on.
+   */
+  @ApiProperty({ type: Boolean, required: false, default: true })
+  @IsOptional()
+  @IsBoolean()
+  autoNextSeason?: boolean | undefined;
 }

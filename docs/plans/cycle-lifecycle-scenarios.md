@@ -317,6 +317,18 @@ season rather than rolling into cycle N+1. The current carry-over behaviour in
 `completeAndResetGoal` becomes unreachable and should be removed, not left
 armed.
 
+**Update 2026-11-18 (owner, `.claude/work/big-prize-half-year-seasons.md`):**
+the 6 months are now calendar half-years: a season starts at 00:00 Africa/Tunis
+on 1 January or 1 July and ends at the next one. The admin picks a half-year,
+never free dates (seasons stored before keep theirs). Meeting the bag target
+opens voting, which stays open until the season ends (no 48 hour ballot); a
+player votes once they have the season's minimum bags, whenever that happens
+while voting is open, and every vote counts one. The tally runs at the season
+end: a tie goes to the prize listed first, and a season nobody voted in elects
+its first prize. A missed target still pays only the discount (§4.2). With auto
+mode on (the default, per season), the next half-year starts by itself as a copy
+of the season that ended; a draft the admin prepared stays a draft.
+
 ### 4.2 A failed season pays the discount, but nothing else.
 
 Two payouts exist and they are **not** governed by the same rule. This is the

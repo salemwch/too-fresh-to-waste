@@ -12,6 +12,7 @@ import { oneActiveConfigVersion } from './20261120-01-one-active-config-version'
 import { trialEndsAtTunisMidnight } from './20261121-01-trial-ends-at-tunis-midnight';
 import { notificationsFiledByTrigger } from './20261122-01-notifications-filed-by-trigger';
 import { unsetUnreadSwitches } from './20261122-02-unset-unread-switches';
+import { openVotesCloseAtSeasonEnd } from './20261122-03-open-votes-close-at-season-end';
 import type { Migration } from './migration';
 
 /**
@@ -41,4 +42,5 @@ export const MIGRATIONS: readonly Migration[] = [
   trialEndsAtTunisMidnight,
   notificationsFiledByTrigger,
   unsetUnreadSwitches,
+  openVotesCloseAtSeasonEnd,
 ];

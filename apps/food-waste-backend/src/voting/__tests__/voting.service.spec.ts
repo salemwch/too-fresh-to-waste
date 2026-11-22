@@ -23,6 +23,9 @@ import { VotingService } from '../voting.service';
 const mockCycleId = new Types.ObjectId();
 const mockUserId = new Types.ObjectId();
 const mockPrizeId = new Types.ObjectId();
+// 1 Jan 2099 .. 1 Jul 2099 at Tunis midnight (UTC+1): always a future half-year.
+const HALF_YEAR_START = '2098-12-31T23:00:00.000Z';
+const HALF_YEAR_END = '2099-06-30T23:00:00.000Z';
 
 const createMockModel = () => ({
   create: jest.fn(),
@@ -41,6 +44,7 @@ const createMockModel = () => ({
   findById: jest.fn(),
   findByIdAndUpdate: jest.fn(),
   findOne: jest.fn(),
+  exists: jest.fn(),
   findOneAndUpdate: jest.fn(),
   updateOne: jest.fn(),
   deleteOne: jest.fn(),
@@ -65,6 +69,7 @@ describe('VotingService', () => {
   let counterModel: ReturnType<typeof createMockModel>;
   let loyaltyModel: ReturnType<typeof createMockModel>;
   let prizeClaimModel: ReturnType<typeof createMockModel>;
+  let seasonStandings: { closeSeason: jest.Mock; bagsOf: jest.Mock };
 
   beforeEach(async () => {
     cycleModel = createMockModel();
@@ -74,6 +79,7 @@ describe('VotingService', () => {
     counterModel = createMockModel();
     loyaltyModel = createMockModel();
     prizeClaimModel = createMockModel();
+    seasonStandings = { closeSeason: jest.fn(), bagsOf: jest.fn().mockResolvedValue(0) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -91,7 +97,7 @@ describe('VotingService', () => {
         },
         // Closing a season is not exercised here: see voting.service.extended.spec.ts
         // and season-standings.integration.spec.ts.
-        { provide: SeasonStandingsService, useValue: { closeSeason: jest.fn() } },
+        { provide: SeasonStandingsService, useValue: seasonStandings },
       ],
     }).compile();
 
@@ -107,8 +113,9 @@ describe('VotingService', () => {
       cycleModel.find.mockReturnValue({
         select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) }),
       });
-      const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const end = new Date(start.getTime() + 180 * 24 * 60 * 60 * 1000);
+      // A half-year at Tunis midnight, well ahead of the real clock.
+      const start = new Date(HALF_YEAR_START);
+      const end = new Date(HALF_YEAR_END);
       counterModel.findOneAndUpdate.mockResolvedValue({ seq: 42 });
       cycleModel.create.mockResolvedValue({
         _id: mockCycleId,
@@ -152,6 +159,58 @@ describe('VotingService', () => {
       );
       expect(result.cycleNumber).toBe(42);
       expect(result.status).toBe(CycleStatus.DRAFT);
+      // The season follows its successor automatically unless the admin says otherwise.
+      expect(cycleModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ autoNextSeason: true, status: CycleStatus.DRAFT }),
+      );
+    });
+
+    const seasonDto = (start: string, end: string) => ({
+      name: 'Season',
+      cycleStartDate: start,
+      cycleEndDate: end,
+      seasonBagTarget: 30000,
+      recipientCount: 5,
+      prizes: [],
+    });
+
+    it('should refuse dates that are not exactly one half-year at Tunis midnight', async () => {
+      await expect(
+        service.createCycle(
+          seasonDto('2098-12-31T23:00:00.000Z', '2099-03-31T23:00:00.000Z'),
+          mockUserId.toString(),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(cycleModel.create).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a half-year that is already over', async () => {
+      await expect(
+        service.createCycle(
+          seasonDto('2019-12-31T23:00:00.000Z', '2020-06-30T23:00:00.000Z'),
+          mockUserId.toString(),
+        ),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'VOTING_SEASON_STARTS_IN_PAST' }),
+      });
+      expect(cycleModel.create).not.toHaveBeenCalled();
+    });
+
+    it('should keep autoNextSeason=false when the admin sends it', async () => {
+      cycleModel.find.mockReturnValue({
+        select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) }),
+      });
+      counterModel.findOneAndUpdate.mockResolvedValue({ seq: 1 });
+      cycleModel.create.mockResolvedValue({ _id: mockCycleId });
+
+      await service.createCycle(
+        { ...seasonDto(HALF_YEAR_START, HALF_YEAR_END), autoNextSeason: false },
+        mockUserId.toString(),
+      );
+
+      expect(cycleModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ autoNextSeason: false }),
+      );
     });
   });
 
@@ -163,7 +222,7 @@ describe('VotingService', () => {
         _id: mockCycleId,
         status: CycleStatus.ACTIVE,
         isLive: true,
-        // Future date — skips aggregateBagCountForCycle call
+        // Future date: no bags saved in the season yet, nothing to count
         cycleStartDate: new Date('2027-01-01'),
       };
       cycleModel.findOneAndUpdate.mockResolvedValue(mockCycle);
@@ -234,32 +293,42 @@ describe('VotingService', () => {
       status: CycleStatus.BALLOT_OPEN,
       isLive: true,
       snapshotReady: overrides.snapshotReady ?? true,
+      minimumBags: 50,
       ballotOpensAt: overrides.ballotOpensAt ?? new Date(now.getTime() - 3_600_000), // 1hr ago
       ballotClosesAt: overrides.ballotClosesAt ?? new Date(now.getTime() + 3_600_000), // 1hr ahead
       prizes: [{ _id: mockPrizeId, name: 'Phone' }],
     });
 
-    it('should cast a vote for an eligible user', async () => {
+    it('should cast a vote for a user with enough bags, without a points weight', async () => {
       cycleModel.findOne.mockResolvedValue(buildOpenCycle());
-      eligibilityModel.findOne.mockResolvedValue({
-        cycleId: mockCycleId,
-        userId: mockUserId,
-        pointsSnapshot: 150,
-      });
-      voteModel.findOne.mockResolvedValue(null);
+      seasonStandings.bagsOf.mockResolvedValue(60);
+      voteModel.exists.mockResolvedValue(null);
       voteModel.create.mockResolvedValue({
         cycleId: mockCycleId,
         userId: mockUserId,
         prizeId: mockPrizeId,
-        pointsSnapshot: 150,
       });
 
-      const result = await service.castVote(mockUserId.toString(), {
-        prizeId: mockPrizeId.toString(),
-      });
+      await service.castVote(mockUserId.toString(), { prizeId: mockPrizeId.toString() });
 
-      expect(voteModel.create).toHaveBeenCalled();
-      expect(result.pointsSnapshot).toBe(150);
+      const created = voteModel.create.mock.calls[0]?.[0] as Record<string, unknown>;
+      expect(created).toMatchObject({ cycleId: mockCycleId, prizeId: mockPrizeId });
+      expect(created).not.toHaveProperty('pointsSnapshot');
+    });
+
+    it('should add the voter to the eligible list when they vote before the hourly refresh', async () => {
+      cycleModel.findOne.mockResolvedValue(buildOpenCycle());
+      seasonStandings.bagsOf.mockResolvedValue(50);
+      voteModel.exists.mockResolvedValue(null);
+      voteModel.create.mockResolvedValue({});
+
+      await service.castVote(mockUserId.toString(), { prizeId: mockPrizeId.toString() });
+
+      expect(eligibilityModel.updateOne).toHaveBeenCalledWith(
+        { cycleId: mockCycleId, userId: mockUserId },
+        { $setOnInsert: expect.objectContaining({ bagsSavedInCycle: 50, pointsSnapshot: 0 }) },
+        { upsert: true },
+      );
     });
 
     it('should throw NotFoundException when ballot is not open (no live BALLOT_OPEN cycle)', async () => {
@@ -270,22 +339,19 @@ describe('VotingService', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('should throw ConflictException when snapshot is not ready', async () => {
-      cycleModel.findOne.mockResolvedValue(buildOpenCycle({ snapshotReady: false }));
+    it('should not need a ready eligibility snapshot: the bags decide', async () => {
+      cycleModel.findOne.mockResolvedValue({ ...buildOpenCycle(), snapshotReady: false });
+      seasonStandings.bagsOf.mockResolvedValue(50);
+      voteModel.exists.mockResolvedValue(null);
+      voteModel.create.mockResolvedValue({});
 
       await expect(
         service.castVote(mockUserId.toString(), { prizeId: mockPrizeId.toString() }),
-      ).rejects.toThrow(ConflictException);
+      ).resolves.toBeDefined();
     });
 
     it('should throw BadRequestException for invalid prizeId (not in cycle prizes)', async () => {
       cycleModel.findOne.mockResolvedValue(buildOpenCycle());
-      eligibilityModel.findOne.mockResolvedValue({
-        cycleId: mockCycleId,
-        userId: mockUserId,
-        pointsSnapshot: 100,
-      });
-      voteModel.findOne.mockResolvedValue(null);
 
       const unknownPrizeId = new Types.ObjectId();
       await expect(
@@ -293,27 +359,43 @@ describe('VotingService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw ForbiddenException for non-eligible user', async () => {
+    it('should throw ForbiddenException when the user saved fewer bags than the season asks', async () => {
       cycleModel.findOne.mockResolvedValue(buildOpenCycle());
-      eligibilityModel.findOne.mockResolvedValue(null);
+      seasonStandings.bagsOf.mockResolvedValue(49);
 
       await expect(
         service.castVote(mockUserId.toString(), { prizeId: mockPrizeId.toString() }),
       ).rejects.toThrow(ForbiddenException);
+      expect(voteModel.create).not.toHaveBeenCalled();
+      expect(eligibilityModel.updateOne).not.toHaveBeenCalled();
     });
 
-    it('should throw ConflictException for duplicate vote', async () => {
+    it('should count the bags of the season as of now', async () => {
+      const cycle = buildOpenCycle();
+      cycleModel.findOne.mockResolvedValue(cycle);
+      seasonStandings.bagsOf.mockResolvedValue(0);
+
+      await expect(
+        service.castVote(mockUserId.toString(), { prizeId: mockPrizeId.toString() }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(seasonStandings.bagsOf).toHaveBeenCalledWith(
+        mockUserId.toString(),
+        cycle,
+        expect.any(Date),
+      );
+    });
+
+    it('should throw ConflictException for duplicate vote and write nothing', async () => {
       cycleModel.findOne.mockResolvedValue(buildOpenCycle());
-      eligibilityModel.findOne.mockResolvedValue({
-        cycleId: mockCycleId,
-        userId: mockUserId,
-        pointsSnapshot: 100,
-      });
-      voteModel.findOne.mockResolvedValue({ _id: new Types.ObjectId() }); // existing vote
+      seasonStandings.bagsOf.mockResolvedValue(60);
+      voteModel.exists.mockResolvedValue({ _id: new Types.ObjectId() }); // existing vote
 
       await expect(
         service.castVote(mockUserId.toString(), { prizeId: mockPrizeId.toString() }),
       ).rejects.toThrow(ConflictException);
+      expect(voteModel.create).not.toHaveBeenCalled();
+      expect(eligibilityModel.updateOne).not.toHaveBeenCalled();
     });
 
     it('should throw BadRequestException at exact ballotClosesAt (exclusive end boundary)', async () => {
@@ -341,7 +423,7 @@ describe('VotingService', () => {
         isLive: true,
         prizes: [{ _id: mockPrizeId, name: 'Phone' }],
       });
-      voteModel.findOne.mockResolvedValue(null); // user has not voted
+      voteModel.exists.mockResolvedValue(null); // user has not voted
 
       await expect(service.getResults(mockUserId.toString())).rejects.toThrow(ForbiddenException);
     });
@@ -353,9 +435,7 @@ describe('VotingService', () => {
         isLive: true,
         prizes: [{ _id: mockPrizeId, name: 'Phone' }],
       });
-      voteModel.aggregate.mockResolvedValue([
-        { _id: mockPrizeId, totalWeightedVotes: 500, voterCount: 5 },
-      ]);
+      voteModel.aggregate.mockResolvedValue([{ _id: mockPrizeId, votes: 5 }]);
       eligibilityModel.countDocuments.mockResolvedValue(10);
 
       const result = await service.getResults(mockUserId.toString());
@@ -363,6 +443,9 @@ describe('VotingService', () => {
       expect(result.results).toHaveLength(1);
       const firstResult = result.results[0];
       expect(firstResult?.name).toBe('Phone');
+      // One person, one vote: the weighted count is the voter count.
+      expect(firstResult?.voterCount).toBe(5);
+      expect(firstResult?.totalWeightedVotes).toBe(5);
       expect(result.totalVoters).toBe(5);
       expect(result.totalEligible).toBe(10);
     });
@@ -498,51 +581,122 @@ describe('VotingService', () => {
       expect(result.myVote).toBeNull();
     });
 
-    it('should return cycle with eligibility canVote=true for eligible user during BALLOT_OPEN', async () => {
-      const liveCycle = {
+    describe('with a live season', () => {
+      const liveCycle = (overrides: Record<string, unknown> = {}) => ({
         _id: mockCycleId,
         status: CycleStatus.BALLOT_OPEN,
         isLive: true,
-        snapshotReady: true,
         minimumBags: 50,
         cycleStartDate: new Date('2026-01-01'),
+        cycleEndDate: new Date('2099-01-01'),
+        ballotOpensAt: new Date(Date.now() - 3_600_000),
+        ballotClosesAt: new Date(Date.now() + 3_600_000),
         prizes: [{ _id: mockPrizeId, name: 'Phone' }],
-      };
-      cycleModel.findOne.mockResolvedValue(liveCycle);
-      eligibilityModel.findOne.mockResolvedValue({
-        bagsSavedInCycle: 60,
-        pointsSnapshot: 200,
+        ...overrides,
       });
-      voteModel.findOne.mockResolvedValue(null); // no existing vote
+      const leanAccount = (value: unknown) => ({ lean: jest.fn().mockResolvedValue(value) });
 
-      const result = await service.getActiveCycle(mockUserId.toString());
-
-      expect(result.cycle).toBe(liveCycle);
-      expect(result.eligibility?.canVote).toBe(true);
-      expect(result.eligibility?.pointsSnapshot).toBe(200);
-    });
-
-    it('should return canVote=false with ALREADY_VOTED reason when user already voted', async () => {
-      const liveCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.BALLOT_OPEN,
-        isLive: true,
-        snapshotReady: true,
-        minimumBags: 50,
-        cycleStartDate: new Date('2026-01-01'),
-        prizes: [{ _id: mockPrizeId, name: 'Phone' }],
-      };
-      cycleModel.findOne.mockResolvedValue(liveCycle);
-      eligibilityModel.findOne.mockResolvedValue({
-        bagsSavedInCycle: 60,
-        pointsSnapshot: 200,
+      beforeEach(() => {
+        loyaltyModel.findOne.mockReturnValue(leanAccount({ availablePoints: 200 }));
+        voteModel.findOne.mockResolvedValue(null);
       });
-      voteModel.findOne.mockResolvedValue({ _id: new Types.ObjectId() }); // already voted
 
-      const result = await service.getActiveCycle(mockUserId.toString());
+      it('should return canVote=true for a user with enough bags during BALLOT_OPEN', async () => {
+        const cycle = liveCycle();
+        cycleModel.findOne.mockResolvedValue(cycle);
+        seasonStandings.bagsOf.mockResolvedValue(60);
 
-      expect(result.eligibility?.canVote).toBe(false);
-      expect(result.eligibility?.reason).toBe('ALREADY_VOTED');
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.cycle).toBe(cycle);
+        expect(result.eligibility).toEqual({
+          canVote: true,
+          userBagsInCycle: 60,
+          requiredBags: 50,
+          pointsSnapshot: 200,
+        });
+      });
+
+      it('should return canVote=false with ALREADY_VOTED reason when user already voted', async () => {
+        cycleModel.findOne.mockResolvedValue(liveCycle());
+        seasonStandings.bagsOf.mockResolvedValue(60);
+        voteModel.findOne.mockResolvedValue({ _id: new Types.ObjectId() });
+
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.eligibility?.canVote).toBe(false);
+        expect(result.eligibility?.reason).toBe('ALREADY_VOTED');
+      });
+
+      it('should say ALREADY_VOTED before NOT_ENOUGH_BAGS', async () => {
+        cycleModel.findOne.mockResolvedValue(liveCycle());
+        seasonStandings.bagsOf.mockResolvedValue(1);
+        voteModel.findOne.mockResolvedValue({ _id: new Types.ObjectId() });
+
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.eligibility?.reason).toBe('ALREADY_VOTED');
+      });
+
+      it('should say NOT_ENOUGH_BAGS when the user is under the bar once voting has begun', async () => {
+        cycleModel.findOne.mockResolvedValue(liveCycle());
+        seasonStandings.bagsOf.mockResolvedValue(49);
+
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.eligibility).toMatchObject({
+          canVote: false,
+          reason: 'NOT_ENOUGH_BAGS',
+          userBagsInCycle: 49,
+        });
+      });
+
+      it('should say BALLOT_NOT_OPEN, not NOT_ENOUGH_BAGS, while the season is still ACTIVE', async () => {
+        cycleModel.findOne.mockResolvedValue(
+          liveCycle({
+            status: CycleStatus.ACTIVE,
+            ballotOpensAt: undefined,
+            ballotClosesAt: undefined,
+          }),
+        );
+        seasonStandings.bagsOf.mockResolvedValue(3);
+
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.eligibility).toMatchObject({ canVote: false, reason: 'BALLOT_NOT_OPEN' });
+      });
+
+      it('should say BALLOT_NOT_OPEN once the ballot has closed', async () => {
+        cycleModel.findOne.mockResolvedValue(
+          liveCycle({ ballotClosesAt: new Date(Date.now() - 1_000) }),
+        );
+        seasonStandings.bagsOf.mockResolvedValue(60);
+
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.eligibility).toMatchObject({ canVote: false, reason: 'BALLOT_NOT_OPEN' });
+      });
+
+      it('should count bags only up to the season end once it is over', async () => {
+        const end = new Date(Date.now() - 86_400_000);
+        const cycle = liveCycle({ cycleEndDate: end });
+        cycleModel.findOne.mockResolvedValue(cycle);
+        seasonStandings.bagsOf.mockResolvedValue(60);
+
+        await service.getActiveCycle(mockUserId.toString());
+
+        expect(seasonStandings.bagsOf).toHaveBeenCalledWith(mockUserId.toString(), cycle, end);
+      });
+
+      it('should report zero points when the user has no loyalty account', async () => {
+        cycleModel.findOne.mockResolvedValue(liveCycle());
+        loyaltyModel.findOne.mockReturnValue(leanAccount(null));
+        seasonStandings.bagsOf.mockResolvedValue(60);
+
+        const result = await service.getActiveCycle(mockUserId.toString());
+
+        expect(result.eligibility?.pointsSnapshot).toBe(0);
+      });
     });
   });
 

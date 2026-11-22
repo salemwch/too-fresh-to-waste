@@ -48,8 +48,10 @@ describe('Migrations 20261122-01 / -02 (real MongoDB replica set)', () => {
     await migration.up({ db: connection.db, connection, log: m => logs.push(m) });
   };
 
-  it('both are registered, in order, last', () => {
-    expect(MIGRATIONS.slice(-2)).toEqual([notificationsFiledByTrigger, unsetUnreadSwitches]);
+  it('both are registered, in order, one after the other', () => {
+    const first = MIGRATIONS.indexOf(notificationsFiledByTrigger);
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(MIGRATIONS[first + 1]).toBe(unsetUnreadSwitches);
   });
 
   describe('20261122-01 notifications filed by trigger', () => {

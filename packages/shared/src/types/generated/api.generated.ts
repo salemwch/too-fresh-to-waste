@@ -9985,6 +9985,31 @@ export interface components {
       /** @description ID of the partner establishment for the discount */
       establishmentId: string;
     };
+    PrizeClaimResponseDto: {
+      id: string;
+      userId: string;
+      /** @enum {string} */
+      prizeType: 'grand_prize' | 'smartphone' | 'discount';
+      prizeName?: string;
+      prizeCategory?: string;
+      /** @description A discount claim: the percent it was claimed at, whatever the season says later. */
+      discountPercent?: number;
+      /** @enum {string} */
+      status: 'pending' | 'verified' | 'delivered' | 'rejected';
+      rank: number;
+      totalPoints: number;
+      cycleNumber: number;
+      establishmentId?: string;
+      establishmentName?: string;
+      voucherCode?: string;
+      adminNotes?: string;
+      /** Format: date-time */
+      verifiedAt?: string;
+      /** Format: date-time */
+      deliveredAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
     PublicHeroDto: {
       /** @description 1-based, by bagsSaved desc then heroSince asc */
       rank: number;
@@ -10179,9 +10204,128 @@ export interface components {
        */
       season?: number;
     };
+    LocalisedTextResponseDto: {
+      fr?: string;
+      ar?: string;
+    };
+    PrizeOptionResponseDto: {
+      _id: string;
+      /** @description The default, and the English copy. */
+      name: string;
+      nameI18n?: components['schemas']['LocalisedTextResponseDto'];
+      description: string;
+      descriptionI18n?: components['schemas']['LocalisedTextResponseDto'];
+      imageUrl?: string;
+      /** @enum {string} */
+      category:
+        | 'PHONE'
+        | 'HOTEL_STAY'
+        | 'SHOPPING_VOUCHER'
+        | 'GYM_MEMBERSHIP'
+        | 'ELECTRIC_SCOOTER'
+        | 'CUSTOM';
+      value: string;
+    };
+    VotingWinnerResponseDto: {
+      prizeId: string;
+      name: string;
+      /** @description One person, one vote: equal to voterCount (kept for installed apps). */
+      totalWeightedVotes: number;
+      /** @description Votes for the prize; 0 when nobody voted. */
+      voterCount: number;
+      /** Format: date-time */
+      announcedAt: string;
+    };
+    VotingCycleResponseDto: {
+      _id: string;
+      name: string;
+      /**
+       * Format: date-time
+       * @description 00:00 Africa/Tunis on 1 January or 1 July (seasons stored before 2026-11-22 may differ).
+       */
+      cycleStartDate: string;
+      /**
+       * Format: date-time
+       * @description 00:00 Africa/Tunis on the next half-year's first day; not part of the season.
+       */
+      cycleEndDate: string;
+      seasonBagTarget: number;
+      seasonBagProgress: number;
+      /** Format: date-time */
+      seasonGoalMetAt?: string;
+      /** Format: date-time */
+      ballotOpensAt?: string;
+      /**
+       * Format: date-time
+       * @description Voting stays open until the season ends: the season end date.
+       */
+      ballotClosesAt?: string;
+      cycleNumber: number;
+      /** @enum {string} */
+      status:
+        'DRAFT' | 'ACTIVE' | 'BALLOT_OPEN' | 'TALLYING' | 'COMPLETED' | 'EXPIRED' | 'ARCHIVED';
+      /** @description Bags in the season a player needs to vote and win. */
+      minimumBags: number;
+      /** @description How many top ranks win the voted prize. */
+      recipientCount: number;
+      /** @description The discount every other ranked player gets. */
+      discountPercent: number;
+      /** @description Auto mode: when the season ends the next half-year starts by itself as a copy of this one. */
+      autoNextSeason: boolean;
+      prizes: components['schemas']['PrizeOptionResponseDto'][];
+      winner?: components['schemas']['VotingWinnerResponseDto'];
+      winnerPrizeId?: string;
+      createdBy?: string;
+      /** @description True only on the live season. */
+      isLive: boolean | null;
+      snapshotReady: boolean;
+      /** Format: date-time */
+      standingsFrozenAt?: string | null;
+      /** Format: date-time */
+      createdAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    VotingEligibilityResponseDto: {
+      canVote: boolean;
+      /** @enum {string} */
+      reason?: 'ALREADY_VOTED' | 'NOT_ENOUGH_BAGS' | 'BALLOT_NOT_OPEN';
+      /** @description Bags saved in the season up to now. */
+      userBagsInCycle: number;
+      requiredBags: number;
+      /** @description The account points. No longer a vote weight: one person, one vote. */
+      pointsSnapshot: number;
+    };
+    VoteResponseDto: {
+      _id: string;
+      cycleId: string;
+      userId: string;
+      prizeId: string;
+      /** Format: date-time */
+      votedAt: string;
+    };
+    ActiveVotingResponseDto: {
+      cycle: components['schemas']['VotingCycleResponseDto'] | (never | null);
+      eligibility: components['schemas']['VotingEligibilityResponseDto'] | (never | null);
+      myVote: components['schemas']['VoteResponseDto'] | (never | null);
+    };
     CastVoteDto: {
       /** @description The ObjectId of the prize to vote for */
       prizeId: string;
+    };
+    PrizeTallyRowResponseDto: {
+      prizeId: string;
+      name: string;
+      /** @description Equal to voterCount: one person, one vote. */
+      totalWeightedVotes: number;
+      voterCount: number;
+    };
+    VotingResultsResponseDto: {
+      /** @description Most votes first; a tie goes to the prize listed first. */
+      results: components['schemas']['PrizeTallyRowResponseDto'][];
+      totalVoters: number;
+      /** @description Players with the season minimum: counted when voting opened, refreshed hourly, and every voter. */
+      totalEligible: number;
     };
     LocalisedTextDto: {
       /** @example Dernier smartphone */
@@ -10212,7 +10356,15 @@ export interface components {
     CreateCycleDto: {
       /** @example Summer 2026 */
       name: string;
+      /**
+       * Format: date-time
+       * @example 2026-12-31T23:00:00.000Z
+       */
       cycleStartDate: string;
+      /**
+       * Format: date-time
+       * @example 2027-06-30T23:00:00.000Z
+       */
       cycleEndDate: string;
       /** @example 30000 */
       seasonBagTarget: number;
@@ -10229,6 +10381,8 @@ export interface components {
        */
       discountPercent: number;
       prizes: components['schemas']['CreatePrizeOptionDto'][];
+      /** @default true */
+      autoNextSeason: boolean;
     };
     UpdateCycleDto: {
       name?: string;
@@ -10239,6 +10393,27 @@ export interface components {
       recipientCount?: number;
       discountPercent?: number;
       prizes?: components['schemas']['CreatePrizeOptionDto'][];
+      autoNextSeason?: boolean;
+    };
+    VotingStatsResponseDto: {
+      /** @description Most votes first; a tie goes to the prize listed first. */
+      results: components['schemas']['PrizeTallyRowResponseDto'][];
+      totalVoters: number;
+      /** @description Players with the season minimum: counted when voting opened, refreshed hourly, and every voter. */
+      totalEligible: number;
+      participationRate: number;
+    };
+    VotingWinnerRowResponseDto: {
+      userId: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      rank: number;
+      pointsSnapshot: number;
+      hasClaimed: boolean;
+      claimStatus: string | null;
+      voucherCode: string | null;
+      establishmentName: string | null;
     };
     UpdatePrizeClaimDto: {
       /** @enum {string} */
@@ -19176,7 +19351,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['PrizeClaimResponseDto'];
+        };
       };
       /** @description Not eligible or challenge not ended */
       400: {
@@ -19400,7 +19577,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ActiveVotingResponseDto'];
+        };
       };
     };
   };
@@ -19422,7 +19601,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VoteResponseDto'];
+        };
       };
       /** @description Ballot not open / invalid prize */
       400: {
@@ -19431,14 +19612,14 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Not eligible */
+      /** @description Fewer bags in the season than its minimum */
       403: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description Already voted / snapshot not ready */
+      /** @description Already voted */
       409: {
         headers: {
           [name: string]: unknown;
@@ -19463,7 +19644,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingResultsResponseDto'];
+        };
       };
       /** @description Must vote first to see results */
       403: {
@@ -19581,7 +19764,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19625,7 +19810,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19645,7 +19832,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19665,7 +19854,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19685,7 +19876,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingStatsResponseDto'];
+        };
       };
     };
   };
@@ -19705,7 +19898,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19745,7 +19940,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingWinnerRowResponseDto'][];
+        };
       };
     };
   };

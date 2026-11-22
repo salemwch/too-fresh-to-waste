@@ -47,8 +47,9 @@ const MOCK_RESPONSE: ActiveVotingResponse = {
     _id: 'c1',
     name: 'Test Cycle',
     status: 'ACTIVE',
-    cycleStartDate: '2026-01-01T00:00:00Z',
-    cycleEndDate: '2026-07-01T00:00:00Z',
+    // A half-year season: 00:00 Tunis on 1 January to 00:00 Tunis on 1 July.
+    cycleStartDate: '2025-12-31T23:00:00.000Z',
+    cycleEndDate: '2026-06-30T23:00:00.000Z',
     seasonBagTarget: 30000,
     seasonBagProgress: 10000,
     ballotOpensAt: null,
@@ -60,6 +61,7 @@ const MOCK_RESPONSE: ActiveVotingResponse = {
   },
   eligibility: {
     canVote: false,
+    reason: 'NOT_ENOUGH_BAGS',
     userBagsInCycle: 10,
     requiredBags: 50,
     pointsSnapshot: 500,
@@ -96,6 +98,28 @@ describe('useActiveVotingCycle', () => {
     expect(result.current.cycle).toEqual(MOCK_RESPONSE.cycle);
     expect(result.current.eligibility).toEqual(MOCK_RESPONSE.eligibility);
     expect(result.current.myVote).toBeNull();
+  });
+
+  // A reason this build does not know (a newer server) reaches the card as is;
+  // the card decides on `canVote` and the bag counts, never on the reason.
+  it('passes an unknown ineligibility reason through untouched', async () => {
+    const response: ActiveVotingResponse = {
+      ...MOCK_RESPONSE,
+      eligibility: {
+        canVote: false,
+        reason: 'SOME_FUTURE_REASON',
+        userBagsInCycle: 10,
+        requiredBags: 50,
+        pointsSnapshot: 500,
+      },
+    };
+    mockGetActiveCycle.mockResolvedValue(response);
+    const { result } = renderHook(() => useActiveVotingCycle(), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.eligibility).toEqual(response.eligibility);
+    expect(result.current.eligibility?.canVote).toBe(false);
   });
 
   it('returns nulls when backend returns null data', async () => {

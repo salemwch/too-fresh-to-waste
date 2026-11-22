@@ -18,6 +18,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { VotingCycle, type VotingCycleDocument } from '../../voting/schemas/voting-cycle.schema';
 import {
+  bagsCountedUntil,
   hasFrozenStandings,
   SeasonStandingsService,
   type VotingWinnerRow,
@@ -252,7 +253,8 @@ export class PrizeClaimService {
       return null;
     }
     const bar = grandPrizeBagBar(season);
-    const until = season.standingsFrozenAt ?? season.cycleEndDate;
+    // Counted as the close counted its winners' bags.
+    const until = bagsCountedUntil(season, season.standingsFrozenAt ?? season.cycleEndDate);
     const bags = await this.seasonStandings.bagsOf(userId, season, until);
     if (bags >= bar) {
       return null;
