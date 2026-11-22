@@ -12,6 +12,8 @@
  */
 import { EstablishmentStatus, OfferStatus, OrderStatus, UserRole } from '@foodwaste/shared';
 import type { ConfigService } from '@nestjs/config';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
+import Bull from 'bull';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -24,9 +26,11 @@ import {
   EstablishmentSchema,
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import { EstablishmentsService } from '../../establishments/establishments.service';
 import { trialEndAtTunisMidnight } from '../../establishments/utils/store-trading.util';
 import type { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
-import type { NotificationService } from '../../notifications/services/notification.service';
+import { NOTIFICATION_QUEUE } from '../../notifications/notifications.constants';
+import { NotificationService } from '../../notifications/services/notification.service';
 import type { CreateOfferDto } from '../../offers/DTO/create-offer.dto';
 import { OffersService } from '../../offers/offers.service';
 import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
@@ -36,7 +40,11 @@ import { OrderSchema, type OrderDocument } from '../../orders/schemas/order.sche
 import { PaymentAttemptSchema } from '../../payments/schemas/payment-attempt.schema';
 import { PaymentSchema } from '../../payments/schemas/payment.schema';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
-import type { UpdateEstablishmentStatusDto } from '../dto/establishment-management.dto';
+import type {
+  ExtendTrialDto,
+  MarkAsPaidDto,
+  UpdateEstablishmentStatusDto,
+} from '../dto/establishment-management.dto';
 import type { AdminAuditService } from '../services/admin-audit.service';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
 import { StoreStopService } from '../services/store-stop.service';
@@ -60,7 +68,18 @@ describe('a store that stops trading (real MongoDB)', () => {
   const emit = jest.fn().mockResolvedValue(undefined);
   const notices: ISendNotificationRequest[] = [];
   const logEstablishmentAction = jest.fn().mockResolvedValue(undefined);
-  let queueNotification: jest.Mock;
+  /** The Bull job id of each notice a stop queued, in order. */
+  const jobIds: string[] = [];
+  let enqueueNotification: jest.Mock;
+  /** What the stubbed queue does unless a case says otherwise: records the notice and its job id. */
+  const recordNotice = async (
+    request: ISendNotificationRequest,
+    options: { jobId: string },
+  ): Promise<void> => {
+    await Promise.resolve();
+    notices.push(request);
+    jobIds.push(options.jobId);
+  };
   const processFullRefund = jest.fn();
   const invalidateNamespace = jest.fn().mockResolvedValue(undefined);
   /** Spies a case sets up; restored after it. */
@@ -133,9 +152,10 @@ describe('a store that stops trading (real MongoDB)', () => {
         await Promise.resolve();
         notices.push(request);
       }),
+      enqueueNotification: jest.fn(),
     } as unknown as NotificationService;
-    queueNotification = (notifications as unknown as { queueNotification: jest.Mock })
-      .queueNotification;
+    enqueueNotification = (notifications as unknown as { enqueueNotification: jest.Mock })
+      .enqueueNotification;
     storeStop = new StoreStopService(establishmentModel, userModel, offers, orders, notifications, {
       logEstablishmentAction,
     } as unknown as AdminAuditService);
@@ -186,8 +206,12 @@ describe('a store that stops trading (real MongoDB)', () => {
     processFullRefund.mockReset();
     processFullRefund.mockResolvedValue({ success: true });
     notices.length = 0;
-    // Each case owns its stores; the scan reads all of them.
+    jobIds.length = 0;
+    enqueueNotification.mockReset();
+    enqueueNotification.mockImplementation(recordNotice);
+    // Each case owns its stores and orders; the scan and the sweep read all of them.
     await establishmentModel.deleteMany({});
+    await orderModel.deleteMany({});
   });
 
   // ─── Fixtures ─────────────────────────────────────────────────────────────
@@ -1370,6 +1394,8 @@ describe('a store that stops trading (real MongoDB)', () => {
       cancellationReason: 'The shop’s free trial ended',
       cancelledAt: new Date(Date.now() - 5 * 60 * SECOND),
       cancelledBy: 'system',
+      // As the cancellation claim writes it.
+      storeStopNoticePending: true,
       ...fields,
     });
     return id;
@@ -1392,17 +1418,19 @@ describe('a store that stops trading (real MongoDB)', () => {
         expect.objectContaining({ orderId: id.toHexString(), driverId: driverId.toHexString() }),
       ]);
       const toDriver = notices.filter(n => n.target.userId === driverId.toHexString());
-      expect(toDriver).toHaveLength(1);
-      expect(toDriver[0]).toMatchObject({
-        type: 'push',
-        trigger: 'driver_order_cancelled',
-        payload: { title: 'Livraison annulée', data: { orderId: id.toHexString() } },
-      });
-      expect(toDriver[0]?.payload.body).toContain(numberOf(id));
-      expect(toDriver[0]?.payload.body).toContain('Ne passez pas la récupérer.');
+      // Push and email: an account notice, so a driver who muted order updates still learns it.
+      expect(toDriver.map(n => n.type).sort()).toEqual(['email', 'push']);
+      for (const notice of toDriver) {
+        expect(notice).toMatchObject({
+          trigger: 'driver_order_cancelled',
+          payload: { title: 'Livraison annulée', data: { orderId: id.toHexString() } },
+        });
+        expect(notice.payload.body).toContain(numberOf(id));
+        expect(notice.payload.body).toContain('Ne passez pas la récupérer.');
+      }
       // Once, however often it runs.
       await task.handleStoreStopSweep();
-      expect(notices.filter(n => n.target.userId === driverId.toHexString())).toHaveLength(1);
+      expect(notices.filter(n => n.target.userId === driverId.toHexString())).toHaveLength(2);
     });
 
     it('tells no driver for an order that had none', async () => {
@@ -1524,15 +1552,47 @@ describe('a store that stops trading (real MongoDB)', () => {
       expect(stored?.tradingStop).toEqual(adminStop);
     });
 
-    it('PENDING is not a stop: no stop recorded, the open orders stay', async () => {
-      const shop = await store();
+    it.each([
+      ['a trading', {}],
+      [
+        'a stopped',
+        {
+          status: EstablishmentStatus.SUSPENDED,
+          isActive: false,
+          tradingStop: {
+            code: 'STORE_SUSPENDED',
+            at: new Date(Date.now() - HOUR),
+            cancelOpenOrders: false,
+            settledAt: new Date(Date.now() - HOUR),
+          },
+        },
+      ],
+    ])('refuses moving %s store back to PENDING, and writes nothing', async (_label, fields) => {
+      const shop = await store(fields);
       const offer = await bag(shop);
       const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+      const before = await establishmentModel.findById(shop).lean();
+
+      const error = await setStatus(shop, EstablishmentStatus.PENDING).then(
+        () => null,
+        (e: unknown) => e as { getStatus?: () => number; getResponse?: () => { code?: string } },
+      );
+
+      expect(error?.getStatus?.()).toBe(400);
+      expect(error?.getResponse?.().code).toBe('ESTABLISHMENT_CANNOT_RETURN_TO_PENDING');
+      expect(await establishmentModel.findById(shop).lean()).toEqual(before);
+      expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED);
+      expect(logEstablishmentAction).not.toHaveBeenCalled();
+    });
+
+    it('accepts PENDING on a store still waiting for review', async () => {
+      const shop = await store({ status: EstablishmentStatus.PENDING });
 
       await setStatus(shop, EstablishmentStatus.PENDING);
 
-      expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED);
-      expect(await stopOf(shop)).toBeUndefined();
+      expect((await establishmentModel.findById(shop).lean())?.status).toBe(
+        EstablishmentStatus.PENDING,
+      );
     });
   });
 
@@ -1701,7 +1761,7 @@ describe('a store that stops trading (real MongoDB)', () => {
       });
       const offer = await bag(shop);
       await crashLeftOrder(shop, offer);
-      queueNotification.mockImplementationOnce(async () => {
+      enqueueNotification.mockImplementationOnce(async () => {
         await Promise.resolve();
         throw new Error('queue down');
       });
@@ -1760,9 +1820,12 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       await storeStop.settle(shop.toHexString());
 
-      expect(notices.filter(n => n.target.userId === driverId.toHexString())).toEqual([
-        expect.objectContaining({ type: 'push', trigger: 'driver_order_cancelled' }),
-      ]);
+      expect(
+        notices
+          .filter(n => n.target.userId === driverId.toHexString())
+          .map(n => `${n.trigger}:${n.type}`)
+          .sort(),
+      ).toEqual(['driver_order_cancelled:email', 'driver_order_cancelled:push']);
       expect(notices.filter(n => n.target.userId === earlier.toHexString())).toHaveLength(0);
     });
 
@@ -1770,22 +1833,29 @@ describe('a store that stops trading (real MongoDB)', () => {
       const shop = await store(unsettledTrialStop());
       const offer = await bag(shop);
       const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
-      queueNotification.mockImplementationOnce(async () => {
+      enqueueNotification.mockImplementationOnce(async () => {
         await Promise.resolve();
         throw new Error('queue down');
       });
 
       await storeStop.settle(shop.toHexString());
 
-      expect((await orderOf(id)).status).toBe(OrderStatus.CANCELLED);
-      expect((await orderOf(id))['storeStopNoticeAt']).toBeUndefined();
+      const left = await orderOf(id);
+      expect(left.status).toBe(OrderStatus.CANCELLED);
+      expect(left['storeStopNoticeAt']).toBeUndefined();
+      // Still owed, and the lease given back: the next run need not wait for it to run out.
+      expect(left['storeStopNoticePending']).toBe(true);
+      expect(left['storeStopNoticeClaimedAt']).toBeUndefined();
       expect((await stopOf(shop))?.settledAt).toBeUndefined();
       notices.length = 0;
 
       await task.handleStoreStopSweep();
 
       expect(notices.map(n => n.type).sort()).toEqual(['email', 'push']);
-      expect((await orderOf(id))['storeStopNoticeAt']).toBeInstanceOf(Date);
+      const told = await orderOf(id);
+      expect(told['storeStopNoticeAt']).toBeInstanceOf(Date);
+      expect(told['storeStopNoticePending']).toBeUndefined();
+      expect(told['storeStopNoticeClaimedAt']).toBeUndefined();
       expect((await stopOf(shop))?.settledAt).toBeInstanceOf(Date);
     });
 
@@ -1883,6 +1953,809 @@ describe('a store that stops trading (real MongoDB)', () => {
       await task.handleTrialExpiryScan();
 
       expect(systemAudits()).toHaveLength(0);
+    });
+  });
+
+  // ─── Second review wave (2026-11-22) ──────────────────────────────────────
+
+  const ADMIN_ARGS = [
+    new Types.ObjectId().toHexString(),
+    'ops@toofreshtowaste.com',
+    '127.0.0.1',
+    'jest',
+  ] as const;
+  const extendTrial = async (id: Types.ObjectId) => {
+    const result = await admin.extendTrial(
+      id.toHexString(),
+      { extendByDays: 30 } as ExtendTrialDto,
+      ...ADMIN_ARGS,
+    );
+    return result;
+  };
+  const markAsPaid = async (id: Types.ObjectId) => {
+    const result = await admin.markAsPaid(
+      id.toHexString(),
+      { cycle: 'monthly' } as MarkAsPaidDto,
+      ...ADMIN_ARGS,
+    );
+    return result;
+  };
+  /** A scheduled reactivation of `id`, due now. */
+  const scheduleDue = async (id: Types.ObjectId): Promise<void> => {
+    await establishmentModel.updateOne(
+      { _id: id },
+      {
+        $set: {
+          'metadata.scheduledReactivation': {
+            status: 'pending',
+            scheduledFor: new Date(Date.now() - SECOND),
+            scheduledAt: new Date(Date.now() - HOUR),
+            scheduledByAdminId: new Types.ObjectId().toHexString(),
+            scheduledByAdminEmail: 'ops@toofreshtowaste.com',
+          },
+        },
+      },
+    );
+  };
+  /** A store suspended by an admin who kept its orders, its stop settled. */
+  const keptSuspension = (fields: Record<string, unknown> = {}) => ({
+    status: EstablishmentStatus.SUSPENDED,
+    isActive: false,
+    tradingStop: {
+      code: 'STORE_SUSPENDED',
+      at: new Date(Date.now() - HOUR),
+      cancelOpenOrders: false,
+      settledAt: new Date(Date.now() - HOUR),
+    },
+    ...fields,
+  });
+  const MINUTE = 60 * SECOND;
+
+  describe('a notice is claimed with a lease and stamped once queued', () => {
+    it('queues each channel under its own job id: per order, recipient and channel', async () => {
+      const shop = await store(unsettledTrialStop());
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.DRIVER_ASSIGNED, {
+        deliveryMode: 'delivery',
+        driverId: await customer(),
+        driverAssignedAt: new Date(),
+      });
+
+      await storeStop.settle(shop.toHexString());
+
+      const order = id.toHexString();
+      expect([...jobIds].sort()).toEqual([
+        `store-stop-${order}-customer-email`,
+        `store-stop-${order}-customer-push`,
+        `store-stop-${order}-driver-email`,
+        `store-stop-${order}-driver-push`,
+      ]);
+    });
+
+    it('marks the order told only once every channel is queued', async () => {
+      const shop = await store(unsettledTrialStop());
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+      let pendingWhileQueued: unknown;
+      enqueueNotification.mockImplementation(
+        async (request: ISendNotificationRequest, options: { jobId: string }) => {
+          const order = await orderOf(id);
+          pendingWhileQueued ??= {
+            pending: order['storeStopNoticePending'],
+            told: order['storeStopNoticeAt'],
+          };
+          await recordNotice(request, options);
+        },
+      );
+
+      await storeStop.settle(shop.toHexString());
+
+      expect(pendingWhileQueued).toEqual({ pending: true, told: undefined });
+      const told = await orderOf(id);
+      expect(told['storeStopNoticeAt']).toBeInstanceOf(Date);
+      expect(told['storeStopNoticePending']).toBeUndefined();
+      expect(told['storeStopNoticeClaimedAt']).toBeUndefined();
+    });
+
+    it('leaves alone a notice another run holds the lease of: nothing sent, the stop left for the sweep', async () => {
+      const shop = await store(unsettledTrialStop());
+      const offer = await bag(shop);
+      const id = await crashLeftOrder(shop, offer, {
+        storeStopNoticeClaimedAt: new Date(Date.now() - MINUTE),
+      });
+
+      await storeStop.settle(shop.toHexString());
+
+      expect(notices).toHaveLength(0);
+      expect((await orderOf(id))['storeStopNoticePending']).toBe(true);
+      expect((await stopOf(shop))?.settledAt).toBeUndefined();
+    });
+
+    it('claims again a notice whose lease ran out (the run that held it crashed), and sends it', async () => {
+      const shop = await store(unsettledTrialStop());
+      const offer = await bag(shop);
+      const id = await crashLeftOrder(shop, offer, {
+        storeStopNoticeClaimedAt: new Date(Date.now() - 11 * MINUTE),
+      });
+
+      await storeStop.settle(shop.toHexString());
+
+      expect(notices.map(n => n.type).sort()).toEqual(['email', 'push']);
+      expect((await orderOf(id))['storeStopNoticeAt']).toBeInstanceOf(Date);
+      expect((await stopOf(shop))?.settledAt).toBeInstanceOf(Date);
+    });
+
+    describe('on a real Bull queue', () => {
+      const REDIS = {
+        host: process.env['REDIS_HOST'] ?? 'localhost',
+        port: Number(process.env['REDIS_PORT'] ?? '6379'),
+        ...(process.env['REDIS_PASSWORD'] ? { password: process.env['REDIS_PASSWORD'] } : {}),
+      };
+      /** Bull keys of this run only, so the dev Redis's own queue is never touched. */
+      const PREFIX = `test-store-stop-${process.pid}-${Date.now()}`;
+      let queue: Bull.Queue;
+
+      beforeAll(async () => {
+        queue = new Bull(NOTIFICATION_QUEUE, { redis: REDIS, prefix: PREFIX });
+        await queue.isReady();
+      });
+
+      afterAll(async () => {
+        await queue.obliterate({ force: true });
+        await queue.close();
+      });
+
+      beforeEach(() => {
+        // The real enqueue, onto Redis; no worker runs, so every job stays waiting.
+        const real = Object.create(NotificationService.prototype) as NotificationService;
+        Object.assign(real, { notificationQueue: queue, logger: noop() });
+        enqueueNotification.mockImplementation(
+          async (request: ISendNotificationRequest, options: { jobId: string }) => {
+            await real.enqueueNotification(request, options);
+          },
+        );
+      });
+
+      const jobsOf = async (orderId: Types.ObjectId): Promise<string[]> => {
+        const waiting = await queue.getWaiting();
+        return waiting
+          .filter(
+            job =>
+              (job.data as ISendNotificationRequest).payload.data?.['orderId'] ===
+              orderId.toHexString(),
+          )
+          .map(job => `${(job.data as ISendNotificationRequest).type}:${String(job.id)}`)
+          .sort();
+      };
+
+      it('a run that crashed after queueing, before the stamp, is not sent twice: one job per channel', async () => {
+        const shop = await store(unsettledTrialStop());
+        const offer = await bag(shop);
+        const id = await crashLeftOrder(shop, offer);
+        spies.push(
+          jest
+            .spyOn(orders, 'markStoreStopNoticeTold')
+            .mockRejectedValueOnce(new Error('crashed after queueing')),
+        );
+
+        await storeStop.settle(shop.toHexString());
+
+        const queued = [
+          `email:store-stop-${id.toHexString()}-customer-email`,
+          `push:store-stop-${id.toHexString()}-customer-push`,
+        ];
+        expect(await jobsOf(id)).toEqual(queued);
+        expect((await orderOf(id))['storeStopNoticeAt']).toBeUndefined();
+        // Not stamped, so not told: the stop stays for the sweep.
+        expect((await stopOf(shop))?.settledAt).toBeUndefined();
+
+        // The crashed run's lease runs out; the next sweep claims the notice again.
+        await orderModel.updateOne(
+          { _id: id },
+          { $set: { storeStopNoticeClaimedAt: new Date(Date.now() - 11 * MINUTE) } },
+        );
+        await task.handleStoreStopSweep();
+
+        expect(await jobsOf(id)).toEqual(queued);
+        expect((await orderOf(id))['storeStopNoticeAt']).toBeInstanceOf(Date);
+        expect((await stopOf(shop))?.settledAt).toBeInstanceOf(Date);
+      });
+
+      it('two settles at once queue each channel once', async () => {
+        const shop = await store(unsettledTrialStop());
+        const offer = await bag(shop);
+        const first = await crashLeftOrder(shop, offer);
+        const second = await crashLeftOrder(shop, offer);
+
+        await Promise.all([
+          storeStop.settle(shop.toHexString()),
+          storeStop.settle(shop.toHexString()),
+        ]);
+
+        expect(await jobsOf(first)).toHaveLength(2);
+        expect(await jobsOf(second)).toHaveLength(2);
+      });
+    });
+  });
+
+  describe('the lease writes', () => {
+    it.each([
+      [
+        'giving the lease back',
+        async (id: string, at: Date) => {
+          await orders.releaseStoreStopNotice(id, at);
+        },
+      ],
+      [
+        'stamping the notice told',
+        async (id: string, at: Date) => {
+          await orders.markStoreStopNoticeTold(id, at);
+        },
+      ],
+    ])('%s touches only its own order, and not its updatedAt', async (_l, write) => {
+      const shop = await store();
+      const offer = await bag(shop);
+      const at = new Date(Date.now() - MINUTE);
+      const other = await crashLeftOrder(shop, offer, { storeStopNoticeClaimedAt: at });
+      const id = await crashLeftOrder(shop, offer, { storeStopNoticeClaimedAt: at });
+      const before = await orderOf(id);
+
+      await write(id.toHexString(), at);
+
+      const after = await orderOf(id);
+      expect(after['storeStopNoticeClaimedAt']).toBeUndefined();
+      expect(after['updatedAt']).toEqual(before['updatedAt']);
+      const untouched = await orderOf(other);
+      expect(untouched['storeStopNoticeClaimedAt']).toEqual(at);
+      expect(untouched['storeStopNoticePending']).toBe(true);
+    });
+  });
+
+  describe('a settle with nothing to settle answers null', () => {
+    const endedTrialStop = {
+      code: 'TRIAL_EXPIRED',
+      at: new Date(Date.now() - HOUR),
+      cancelOpenOrders: true,
+    };
+
+    it('for a store with no stop', async () => {
+      const shop = await store();
+
+      expect(await storeStop.settle(shop.toHexString())).toBeNull();
+    });
+
+    it('for a store trading again: its stop is dropped', async () => {
+      const shop = await store({ tradingStop: endedTrialStop });
+
+      expect(await storeStop.settle(shop.toHexString())).toBeNull();
+      expect(await stopOf(shop)).toBeUndefined();
+    });
+
+    it('for a store trading again with a notice another run holds: its stop is kept', async () => {
+      const shop = await store({ tradingStop: endedTrialStop });
+      await crashLeftOrder(shop, await bag(shop), {
+        storeStopNoticeClaimedAt: new Date(Date.now() - MINUTE),
+      });
+
+      expect(await storeStop.settle(shop.toHexString())).toBeNull();
+      expect((await stopOf(shop))?.code).toBe('TRIAL_EXPIRED');
+    });
+  });
+
+  describe('a pending notice is told whatever became of the stop', () => {
+    it.each([
+      ['an admin reactivation', reactivate],
+      ['a trial extension', extendTrial],
+      ['marking the store paid', markAsPaid],
+    ])(
+      'the sweep tells a notice left pending when %s cleared the stop, once',
+      async (_l, clear) => {
+        const shop = await store({
+          status: EstablishmentStatus.SUSPENDED,
+          isActive: false,
+          tradingStop: {
+            code: 'STORE_SUSPENDED',
+            at: new Date(Date.now() - HOUR),
+            cancelOpenOrders: true,
+          },
+        });
+        const offer = await bag(shop);
+        const id = await crashLeftOrder(shop, offer, { cancellationCode: 'STORE_SUSPENDED' });
+        await clear(shop);
+        expect(await stopOf(shop)).toBeUndefined();
+
+        await task.handleStoreStopSweep();
+        await task.handleStoreStopSweep();
+
+        expect(notices.map(n => n.type).sort()).toEqual(['email', 'push']);
+        expect((await orderOf(id))['storeStopNoticeAt']).toBeInstanceOf(Date);
+      },
+    );
+
+    it('tells pending notices oldest first, a batch per run, across stores', async () => {
+      const first = await store();
+      const older = await crashLeftOrder(first, await bag(first));
+      const second = await store();
+      const newer = await crashLeftOrder(second, await bag(second));
+
+      expect(await storeStop.tellPendingNotices(1)).toBe(1);
+
+      expect(new Set(notices.map(n => n.payload.data?.['orderId']))).toEqual(
+        new Set([older.toHexString()]),
+      );
+
+      expect(await storeStop.tellPendingNotices(1)).toBe(1);
+      expect(await storeStop.tellPendingNotices(1)).toBe(0);
+      expect(notices.filter(n => n.payload.data?.['orderId'] === newer.toHexString())).toHaveLength(
+        2,
+      );
+    });
+
+    it('never tells a store stop for an order its customer or an account closure cancelled', async () => {
+      const shop = await store();
+      const offer = await bag(shop);
+      const who = await customer();
+      await openOrder(shop, offer, OrderStatus.RESERVED, { customerId: who });
+      await orders.cancelUserPendingOrders(who.toHexString(), 'Account closed');
+      await openOrder(shop, offer, OrderStatus.CANCELLED, {
+        cancelledBy: 'customer',
+        cancellationReason: 'Changed my mind',
+      });
+      // No writer leaves a flag without a code; the query still asks for the code.
+      await openOrder(shop, offer, OrderStatus.CANCELLED, { storeStopNoticePending: true });
+
+      await task.handleStoreStopSweep();
+      await storeStop.settle(shop.toHexString());
+
+      expect(notices).toHaveLength(0);
+    });
+  });
+
+  describe('every stopped store gets a stop record', () => {
+    it.each([
+      [
+        'admin-suspended',
+        { status: EstablishmentStatus.SUSPENDED, isActive: false },
+        'STORE_SUSPENDED',
+      ],
+      ['inactive', { status: EstablishmentStatus.INACTIVE, isActive: false }, 'STORE_SUSPENDED'],
+      ['rejected', { status: EstablishmentStatus.REJECTED }, 'STORE_SUSPENDED'],
+      [
+        'paid-period-suspended',
+        {
+          subscriptionStatus: 'suspended',
+          isActive: false,
+          trialEndsAt: null,
+          subscriptionExpiresAt: new Date(Date.now() - HOUR),
+        },
+        'SUBSCRIPTION_EXPIRED',
+      ],
+      [
+        'trial-suspended',
+        {
+          subscriptionStatus: 'suspended',
+          isActive: false,
+          trialEndsAt: new Date(Date.now() - HOUR),
+        },
+        'TRIAL_EXPIRED',
+      ],
+    ])(
+      'the sweep records and settles a stop on a %s store that has none',
+      async (_l, fields, code) => {
+        const shop = await store(fields);
+        const offer = await bag(shop);
+        const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+
+        await task.handleStoreStopSweep();
+
+        const stop = await stopOf(shop);
+        expect(stop).toMatchObject({ code, cancelOpenOrders: true });
+        expect(stop?.at).toBeInstanceOf(Date);
+        expect(stop?.settledAt).toBeInstanceOf(Date);
+        expect(await orderOf(id)).toMatchObject({
+          status: OrderStatus.CANCELLED,
+          cancellationCode: code,
+        });
+        expect((await offerOf(offer)).status).toBe(OfferStatus.SUSPENDED);
+      },
+    );
+
+    it('leaves an admin stop that keeps the orders as it is', async () => {
+      const shop = await store(keptSuspension());
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+      const before = await stopOf(shop);
+
+      await task.handleStoreStopSweep();
+
+      expect(await stopOf(shop)).toEqual(before);
+      expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED);
+    });
+
+    it.each([
+      [
+        'a trial the scan has not reached yet',
+        { subscriptionStatus: 'trial', trialEndsAt: new Date(Date.now() - HOUR) },
+        'TRIAL_EXPIRED',
+      ],
+      [
+        'a paid period that is over',
+        {
+          subscriptionStatus: 'paid',
+          trialEndsAt: null,
+          subscriptionExpiresAt: new Date(Date.now() - HOUR),
+        },
+        'SUBSCRIPTION_EXPIRED',
+      ],
+      [
+        'a paid store with no end date',
+        { subscriptionStatus: 'paid', trialEndsAt: null, subscriptionExpiresAt: null },
+        'SUBSCRIPTION_EXPIRED',
+      ],
+    ])('records and settles at once the stop of %s', async (_l, fields, code) => {
+      const shop = await store(fields);
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+
+      expect(await storeStop.recordMissingStops()).toBe(1);
+
+      const stop = await stopOf(shop);
+      expect(stop).toMatchObject({ code, cancelOpenOrders: true });
+      expect(stop?.settledAt).toBeInstanceOf(Date);
+      expect((await orderOf(id)).status).toBe(OrderStatus.CANCELLED);
+    });
+
+    it.each([
+      ['on trial', {}],
+      [
+        'paid, inside its period',
+        {
+          subscriptionStatus: 'paid',
+          trialEndsAt: null,
+          subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * HOUR),
+        },
+      ],
+    ])(
+      'reads only stopped stores: a store %s ahead of them in the batch is never written',
+      async (_l, fields) => {
+        const trading = await store(fields);
+        const stopped = await store({ status: EstablishmentStatus.SUSPENDED, isActive: false });
+
+        expect(await storeStop.recordMissingStops(1)).toBe(1);
+
+        expect(await stopOf(trading)).toBeUndefined();
+        expect((await stopOf(stopped))?.code).toBe('STORE_SUSPENDED');
+      },
+    );
+
+    it('two sweeps at once record the stop once', async () => {
+      const shop = await store({ status: EstablishmentStatus.SUSPENDED, isActive: false });
+
+      const [a, b] = await Promise.all([
+        storeStop.recordMissingStops(),
+        storeStop.recordMissingStops(),
+      ]);
+
+      expect(a + b).toBe(1);
+      expect((await stopOf(shop))?.settledAt).toBeInstanceOf(Date);
+    });
+
+    const establishments = () =>
+      new EstablishmentsService(
+        establishmentModel,
+        { emit: jest.fn() } as unknown as EventEmitter2,
+        {
+          del: jest.fn().mockResolvedValue(undefined),
+          getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+            const value = await load();
+            return value;
+          },
+        } as unknown as CacheService,
+      );
+
+    it('the approve route records no stop', async () => {
+      const shop = await store({ status: EstablishmentStatus.PENDING });
+
+      await establishments().updateStatus(shop.toHexString(), EstablishmentStatus.ACTIVE);
+
+      expect(await stopOf(shop)).toBeUndefined();
+    });
+
+    it('the reject route records the stop in its own write', async () => {
+      const shop = await store();
+
+      await establishments().updateStatus(
+        shop.toHexString(),
+        EstablishmentStatus.REJECTED,
+        'Not a real shop',
+      );
+
+      const stop = await stopOf(shop);
+      expect(stop).toMatchObject({
+        code: 'STORE_SUSPENDED',
+        cancelOpenOrders: true,
+        reason: 'Not a real shop',
+      });
+      expect(stop?.at).toBeInstanceOf(Date);
+      expect(stop?.settledAt).toBeUndefined();
+    });
+
+    it('a soft delete records the stop in its own write; the sweep then cancels its open orders', async () => {
+      const ownerId = new Types.ObjectId();
+      const shop = await store({ ownerId });
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+
+      await establishments().remove(shop.toHexString(), ownerId.toHexString(), UserRole.MERCHANT);
+      await task.handleStoreStopSweep();
+
+      expect(await orderOf(id)).toMatchObject({
+        status: OrderStatus.CANCELLED,
+        cancellationCode: 'STORE_SUSPENDED',
+      });
+      expect(notices.map(n => n.type).sort()).toEqual(['email', 'push']);
+
+      // Read raw: the model's reads leave deleted stores out.
+      const stored = await establishmentModel.collection.findOne({ _id: shop });
+      expect(stored?.['status']).toBe(EstablishmentStatus.INACTIVE);
+      expect(stored?.['tradingStop']).toMatchObject({
+        code: 'STORE_SUSPENDED',
+        cancelOpenOrders: true,
+        reason: 'Owner deletion',
+      });
+    });
+  });
+
+  describe.each([
+    ['a trial extension', extendTrial],
+    ['marking the store paid', markAsPaid],
+  ])('%s of a store an admin closed', (_label, change) => {
+    it.each([EstablishmentStatus.INACTIVE, EstablishmentStatus.REJECTED])(
+      'keeps a %s store stopped: its stop kept, still off',
+      async status => {
+        const shop = await store();
+        await setStatus(shop, status);
+        const adminStop = await stopOf(shop);
+
+        await change(shop);
+
+        const stored = await establishmentModel.findById(shop).lean();
+        expect(stored?.status).toBe(status);
+        expect(stored?.isActive).toBe(false);
+        expect(stored?.tradingStop).toEqual(adminStop);
+      },
+    );
+
+    it('records a stop on a rejected store that had none, and cancels its open orders', async () => {
+      const shop = await store({ status: EstablishmentStatus.REJECTED, isActive: false });
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+
+      await change(shop);
+
+      const stored = await establishmentModel.findById(shop).lean();
+      expect(stored?.isActive).toBe(false);
+      expect(stored?.tradingStop).toMatchObject({
+        code: 'STORE_SUSPENDED',
+        cancelOpenOrders: true,
+      });
+      expect((await orderOf(id)).status).toBe(OrderStatus.CANCELLED);
+    });
+
+    it('switches an admin-suspended store back on and clears its stop', async () => {
+      const shop = await store(keptSuspension());
+
+      await change(shop);
+
+      const stored = await establishmentModel.findById(shop).lean();
+      expect(stored?.status).toBe(EstablishmentStatus.ACTIVE);
+      expect(stored?.isActive).toBe(true);
+      expect(stored?.tradingStop).toBeUndefined();
+    });
+  });
+
+  describe('what the owner is told about the open orders', () => {
+    it.each([
+      ['trial', { trialEndsAt: new Date(Date.now() - SECOND) }, 'establishment.trial.expired'],
+      [
+        'paid period',
+        {
+          subscriptionStatus: 'paid',
+          trialEndsAt: null,
+          subscriptionExpiresAt: new Date(Date.now() - SECOND),
+        },
+        'establishment.subscription.expired',
+      ],
+    ])(
+      'the scan names the owner and the store whose %s ended, and says the orders were cancelled',
+      async (_l, fields, event) => {
+        const ownerId = await customer();
+        const shop = await store({ ownerId, ...fields });
+
+        await task.handleTrialExpiryScan();
+
+        const [, payload] = emit.mock.calls.find(([name]) => name === event) ?? [];
+        expect(payload).toMatchObject({
+          establishmentId: shop.toHexString(),
+          establishmentName: 'Patisserie Lac',
+          ownerId: ownerId.toHexString(),
+          openOrdersCancelled: true,
+        });
+      },
+    );
+
+    it('says the open orders stay open when an admin stop in force keeps them', async () => {
+      const ownerId = await customer();
+      const shop = await store(
+        keptSuspension({ ownerId, trialEndsAt: new Date(Date.now() - SECOND) }),
+      );
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+
+      await task.handleTrialExpiryScan();
+
+      const [, payload] =
+        emit.mock.calls.find(([name]) => name === 'establishment.trial.expired') ?? [];
+      expect(payload).toMatchObject({ ownerId: ownerId.toHexString(), openOrdersCancelled: false });
+      expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED);
+    });
+  });
+
+  describe('the audit survives a settle that throws after cancelling', () => {
+    /** The write that marks a stop settled fails, after its orders were cancelled. */
+    const failSettledWrite = (): void => {
+      const original = establishmentModel.updateOne.bind(establishmentModel) as (
+        ...args: unknown[]
+      ) => unknown;
+      spies.push(
+        jest.spyOn(establishmentModel, 'updateOne').mockImplementation(((...args: unknown[]) => {
+          if (JSON.stringify(args[1] ?? {}).includes('tradingStop.settledAt')) {
+            throw new Error('store write failed');
+          }
+          return original(...args);
+        }) as never),
+      );
+    };
+
+    it('an admin suspension lists in its own audit the orders it cancelled', async () => {
+      const shop = await store();
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+      failSettledWrite();
+
+      await suspend(shop);
+
+      expect((await orderOf(id)).status).toBe(OrderStatus.CANCELLED);
+      expect(logEstablishmentAction).toHaveBeenCalledTimes(1);
+      expect(logEstablishmentAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          newValue: expect.objectContaining({ cancelledOrders: [numberOf(id)] }),
+        }),
+      );
+    });
+
+    it('the sweep writes the system entry, once, however the settle ended', async () => {
+      const shop = await store(unsettledTrialStop());
+      const offer = await bag(shop);
+      const id = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+      failSettledWrite();
+
+      await task.handleStoreStopSweep();
+
+      expect((await orderOf(id)).status).toBe(OrderStatus.CANCELLED);
+      expect(systemAudits()).toEqual([
+        expect.objectContaining({
+          newValue: expect.objectContaining({ cancelledOrders: [numberOf(id)] }),
+        }),
+      ]);
+    });
+  });
+
+  describe('a scheduled reactivation', () => {
+    /** Runs `change` after the due stores were read, before the claim. */
+    const beforeClaim = (change: () => Promise<unknown>): void => {
+      const original = establishmentModel.findOneAndUpdate.bind(establishmentModel) as (
+        ...args: unknown[]
+      ) => PromiseLike<unknown>;
+      spies.push(
+        jest.spyOn(establishmentModel, 'findOneAndUpdate').mockImplementationOnce(((
+          ...args: unknown[]
+        ) => ({
+          // A thenable, as the query the claim awaits: the change lands first.
+          then: async (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => {
+            try {
+              await change();
+              const claimed = await original(...args);
+              resolve(claimed);
+            } catch (error) {
+              reject(error);
+            }
+          },
+        })) as never),
+      );
+    };
+
+    it.each([
+      [
+        'a trial extended',
+        { subscriptionStatus: 'trial', trialEndsAt: new Date(Date.now() - SECOND) },
+        { trialEndsAt: new Date(Date.now() + 30 * 24 * HOUR) },
+      ],
+      [
+        'a paid period renewed',
+        {
+          subscriptionStatus: 'paid',
+          trialEndsAt: null,
+          subscriptionExpiresAt: new Date(Date.now() - SECOND),
+        },
+        { subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * HOUR) },
+      ],
+    ])(
+      'of a store with %s between read and claim leaves it to the next run, which lets it trade',
+      async (_l, fields, renewal) => {
+        const shop = await store(keptSuspension(fields));
+        const offer = await bag(shop);
+        const kept = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+        await scheduleDue(shop);
+        beforeClaim(async () => {
+          await establishmentModel.updateOne({ _id: shop }, { $set: renewal });
+        });
+
+        expect(await admin.reactivateDueEstablishments()).toBe(0);
+        expect((await establishmentModel.findById(shop).lean())?.status).toBe(
+          EstablishmentStatus.SUSPENDED,
+        );
+
+        expect(await admin.reactivateDueEstablishments()).toBe(1);
+        const stored = await establishmentModel.findById(shop).lean();
+        expect(stored?.isActive).toBe(true);
+        expect(stored?.tradingStop).toBeUndefined();
+        expect((await orderOf(kept)).status).toBe(OrderStatus.CONFIRMED);
+      },
+    );
+
+    it('keeps a stop recorded between read and claim', async () => {
+      const shop = await store(keptSuspension());
+      await scheduleDue(shop);
+      const newer = new Date();
+      beforeClaim(async () => {
+        await establishmentModel.updateOne(
+          { _id: shop },
+          {
+            $set: {
+              tradingStop: { code: 'STORE_SUSPENDED', at: newer, cancelOpenOrders: true },
+            },
+          },
+        );
+      });
+
+      expect(await admin.reactivateDueEstablishments()).toBe(0);
+
+      expect((await stopOf(shop))?.at).toEqual(newer);
+    });
+
+    it('that cancels orders writes the system audit entry with them', async () => {
+      const shop = await store({
+        subscriptionStatus: 'suspended',
+        isActive: false,
+        trialEndsAt: null,
+        subscriptionExpiresAt: new Date(Date.now() - 24 * HOUR),
+      });
+      const offer = await bag(shop);
+      const kept = await openOrder(shop, offer, OrderStatus.CONFIRMED);
+      await suspend(shop, { suspensionKind: 'subscription', openOrders: 'keep' });
+      await scheduleDue(shop);
+
+      expect(await admin.reactivateDueEstablishments()).toBe(1);
+
+      expect(systemAudits()).toEqual([
+        expect.objectContaining({
+          newValue: expect.objectContaining({
+            stopCode: 'SUBSCRIPTION_EXPIRED',
+            cancelledOrders: [numberOf(kept)],
+          }),
+        }),
+      ]);
     });
   });
 });

@@ -291,47 +291,85 @@ export function trialExpiringSoonCopy(
   }
 }
 
-export function trialExpiredCopy(locale: AppLocale, p: { name: string }): NoticeCopy {
+/**
+ * What became of the open orders when a trial or paid period ended, per
+ * locale: cancelled with their customers told only when the stop in force
+ * cancels them; an admin's stop that keeps them leaves them open, and the
+ * owner can still finish them. Present tense: a settle may leave a few for
+ * the sweep, which cancels and tells them minutes later.
+ */
+function openOrdersLine(locale: AppLocale, cancelled: boolean): string {
+  switch (locale) {
+    case 'fr':
+      return cancelled
+        ? 'les commandes en cours sont annulées et leurs clients prévenus'
+        : 'vos commandes en cours restent ouvertes et vous pouvez encore les honorer';
+    case 'ar':
+      return cancelled
+        ? 'وتُلغى الطلبات المفتوحة ويُبلَّغ أصحابها'
+        : 'وتبقى طلباتك المفتوحة قائمة ويمكنك إتمامها';
+    default:
+      return cancelled
+        ? 'your open orders are cancelled and their customers told'
+        : 'your open orders stay open and you can still finish them';
+  }
+}
+
+/**
+ * To the owner when the trial ended and the store stopped trading. Says what
+ * stopped, what becomes of the open orders (`openOrdersCancelled`: what the
+ * stop in force does with them), and how to trade again.
+ */
+export function trialExpiredCopy(
+  locale: AppLocale,
+  p: { name: string; openOrdersCancelled: boolean },
+): NoticeCopy {
+  const orders = openOrdersLine(locale, p.openOrdersCancelled);
   switch (locale) {
     case 'fr':
       return {
         title: `🛑 L'essai gratuit de « ${p.name} » est terminé`,
-        body: 'Votre essai gratuit de 2 mois est terminé. Vos offres ne sont plus en vente, et les commandes en cours ont été annulées et leurs clients prévenus. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Abonnez-vous à une formule depuis votre tableau de bord pour vendre à nouveau.',
+        body: `Votre essai gratuit de 2 mois est terminé. Vos offres ne sont plus en vente, et ${orders}. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Abonnez-vous à une formule depuis votre tableau de bord pour vendre à nouveau.`,
       };
     case 'ar':
       return {
         title: `🛑 انتهت الفترة التجريبية المجانية لـ«${p.name}»`,
-        body: 'انتهت فترتك التجريبية المجانية التي امتدّت شهرين. لم تعد عروضك معروضة للبيع، وأُلغيت الطلبات المفتوحة وأُبلغ أصحابها. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. اشترك في إحدى الباقات من لوحة التحكم لتعود إلى البيع.',
+        body: `انتهت فترتك التجريبية المجانية التي امتدّت شهرين. لم تعد عروضك معروضة للبيع، ${orders}. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. اشترك في إحدى الباقات من لوحة التحكم لتعود إلى البيع.`,
       };
     default:
       return {
         title: `🛑 Your free trial for "${p.name}" has ended`,
-        body: 'Your 2-month free trial has ended. Your offers are no longer on sale, and any open orders were cancelled and their customers told. You can still log in and view your dashboard. Subscribe to a plan from your dashboard to start selling again.',
+        body: `Your 2-month free trial has ended. Your offers are no longer on sale, and ${orders}. You can still log in and view your dashboard. Subscribe to a plan from your dashboard to start selling again.`,
       };
   }
 }
 
 /**
  * To the owner when a paid period ended and the store stopped trading. Says
- * what stopped (offers, new orders), what became of the open orders, and how
- * to trade again. Never calls anything free (merchant pricing copy rule).
+ * what stopped (offers, new orders), what becomes of the open orders (as the
+ * trial notice does), and how to trade again. Never calls anything free
+ * (merchant pricing copy rule).
  */
-export function subscriptionExpiredCopy(locale: AppLocale, p: { name: string }): NoticeCopy {
+export function subscriptionExpiredCopy(
+  locale: AppLocale,
+  p: { name: string; openOrdersCancelled: boolean },
+): NoticeCopy {
+  const orders = openOrdersLine(locale, p.openOrdersCancelled);
   switch (locale) {
     case 'fr':
       return {
         title: `🛑 L'abonnement de « ${p.name} » est terminé`,
-        body: 'Votre période payée est terminée. Vos offres ne sont plus en vente et votre boutique ne prend plus de nouvelles commandes ; les commandes en cours ont été annulées et leurs clients prévenus. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Renouvelez votre formule depuis votre tableau de bord pour vendre à nouveau.',
+        body: `Votre période payée est terminée. Vos offres ne sont plus en vente et votre boutique ne prend plus de nouvelles commandes ; ${orders}. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Renouvelez votre formule depuis votre tableau de bord pour vendre à nouveau.`,
       };
     case 'ar':
       return {
         title: `🛑 انتهى اشتراك «${p.name}»`,
-        body: 'انتهت فترة اشتراكك المدفوعة. لم تعد عروضك معروضة للبيع ولم يعد متجرك يستقبل طلبات جديدة، وأُلغيت الطلبات المفتوحة وأُبلغ أصحابها. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. جدّد باقتك من لوحة التحكم لتعود إلى البيع.',
+        body: `انتهت فترة اشتراكك المدفوعة. لم تعد عروضك معروضة للبيع ولم يعد متجرك يستقبل طلبات جديدة، ${orders}. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. جدّد باقتك من لوحة التحكم لتعود إلى البيع.`,
       };
     default:
       return {
         title: `🛑 Your subscription for "${p.name}" has ended`,
-        body: 'Your paid period has ended. Your offers are no longer on sale and your shop takes no new orders; any open orders were cancelled and their customers told. You can still log in and view your dashboard. Renew your plan from your dashboard to start selling again.',
+        body: `Your paid period has ended. Your offers are no longer on sale and your shop takes no new orders; ${orders}. You can still log in and view your dashboard. Renew your plan from your dashboard to start selling again.`,
       };
   }
 }

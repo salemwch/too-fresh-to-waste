@@ -48,7 +48,10 @@ import { NotificationService } from '../../notifications/services/notification.s
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import {
   ADMIN_STOP_STATUSES,
+  newTradingStop,
   reactivatedTradingState,
+  tradingStateAfter,
+  type TradingState,
   trialEndAtTunisMidnight,
 } from '../../establishments/utils/store-trading.util';
 import {
@@ -683,6 +686,17 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
       }
 
+      // PENDING is the review an establishment waits in before its first
+      // approval; nothing sends it back there (the admin app only suspends
+      // and reactivates), and a store moved there would keep its offers on
+      // sale or keep a stale stop. Refused before anything is written.
+      if (
+        updateDto.status === EstablishmentStatus.PENDING &&
+        establishment.status !== EstablishmentStatus.PENDING
+      ) {
+        throw new BadRequestException(appError('ESTABLISHMENT_CANNOT_RETURN_TO_PENDING'));
+      }
+
       // Validated before anything is written, so a bad date cannot leave a
       // suspension saved with no schedule.
       const reactivationDate = this.parseReactivationDate(updateDto);
@@ -711,13 +725,11 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         // and may keep the open orders (`suspension` is set exactly for
         // SUSPENDED); INACTIVE and REJECTED always cancel them, and the
         // choice fields, documented as SUSPENDED only, are ignored there.
-        establishment.tradingStop = {
-          code: 'STORE_SUSPENDED',
-          at: new Date(),
-          ...(suspension ? { kind: suspension.kind } : {}),
+        establishment.tradingStop = newTradingStop('STORE_SUSPENDED', new Date(), {
+          kind: suspension?.kind,
           cancelOpenOrders: suspension ? suspension.openOrders === 'cancel' : true,
           reason: updateDto.reason,
-        };
+        });
         stops = true;
         if (updateDto.status === EstablishmentStatus.REJECTED) {
           establishment.rejectionReason = updateDto.reason;
@@ -821,8 +833,19 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
    */
   private applyReactivatedState(establishment: EstablishmentDocument, now: Date): boolean {
     const state = reactivatedTradingState(establishment, now);
-    establishment.isActive = state.isActive;
     establishment.lastActiveAt = state.lastActiveAt;
+    return this.applyTradingState(establishment, state);
+  }
+
+  /**
+   * Writes a trading state (`tradingStateAfter`) on the document before its
+   * save: switched on with its stop cleared only when it trades; otherwise
+   * off, its stop kept or the new one recorded.
+   *
+   * @returns true when a stop is left to settle
+   */
+  private applyTradingState(establishment: EstablishmentDocument, state: TradingState): boolean {
+    establishment.isActive = state.isActive;
     if (state.tradingStop === null) {
       establishment.set('tradingStop', undefined);
     } else if (state.tradingStop !== establishment.tradingStop) {
@@ -2034,18 +2057,20 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     const trialEndsAt = trialEndAtTunisMidnight(newTrialEndsAt);
     establishment.trialEndsAt = trialEndsAt;
     establishment.subscriptionStatus = 'trial';
-    // Trading again: an earlier stop is over.
-    establishment.set('tradingStop', undefined);
     delete (establishment as { trialExpiringNotifiedAt?: Date }).trialExpiringNotifiedAt;
-    if (!establishment.isActive) {
-      establishment.isActive = true;
-    }
     if (establishment.status === EstablishmentStatus.SUSPENDED) {
       establishment.status = EstablishmentStatus.ACTIVE;
     }
+    // The shared rule on the store as it now is: trading again only when
+    // nothing else stops it (an INACTIVE or REJECTED store stays stopped).
+    const settle = this.applyTradingState(establishment, tradingStateAfter(establishment));
 
     const updatedEstablishment = await establishment.save();
     await this.forgetCachedEstablishment(establishmentId);
+    if (settle) {
+      // Still stopped: its stop is settled (the system audit lists what it cancels). Never throws.
+      await this.storeStop.settleSafely(establishmentId);
+    }
 
     await this.auditService.logEstablishmentAction({
       adminId,
@@ -2135,21 +2160,22 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       establishment.subscriptionStatus === 'paid' ? establishment.subscriptionExpiresAt : undefined;
 
     establishment.subscriptionStatus = 'paid';
-    establishment.set('tradingStop', undefined);
     establishment.subscriptionTier = tier;
     establishment.subscriptionCycle = cycle;
     establishment.subscriptionExpiresAt = nextSubscriptionExpiry(cycle, currentExpiry);
     delete (establishment as { trialEndsAt?: Date }).trialEndsAt;
     delete (establishment as { trialExpiringNotifiedAt?: Date }).trialExpiringNotifiedAt;
-    if (!establishment.isActive) {
-      establishment.isActive = true;
-    }
     if (establishment.status === EstablishmentStatus.SUSPENDED) {
       establishment.status = EstablishmentStatus.ACTIVE;
     }
+    // The same rule as a trial extension: trading again only when nothing else stops it.
+    const settle = this.applyTradingState(establishment, tradingStateAfter(establishment));
 
     const updatedEstablishment = await establishment.save();
     await this.forgetCachedEstablishment(establishmentId);
+    if (settle) {
+      await this.storeStop.settleSafely(establishmentId);
+    }
 
     await this.auditService.logEstablishmentAction({
       adminId,

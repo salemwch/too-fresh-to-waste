@@ -74,6 +74,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   TEAM_CANNOT_REMOVE_SELF: 'Vous ne pouvez pas vous retirer de l’équipe.',
   ESTABLISHMENT_NOT_PENDING:
     'Seuls les établissements en attente peuvent être approuvés ou refusés.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'Un établissement ne peut pas revenir en attente de validation. Suspendez-le ou fermez-le plutôt.',
   REASON_REQUIRED: 'Indiquez la raison de cette action.',
   ORDER_ALREADY_REFUNDED: 'Cette commande a déjà été remboursée.',
   TICKET_NOT_FOUND: 'Nous n’avons pas trouvé ce ticket.',

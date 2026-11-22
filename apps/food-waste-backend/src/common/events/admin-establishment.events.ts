@@ -175,6 +175,8 @@ export class EstablishmentTrialExpiredEvent extends BaseAdminEstablishmentEvent 
     public readonly establishmentName: string,
     public readonly ownerId: string,
     public readonly trialEndedAt: Date,
+    /** What the stop in force does with the open orders: false when an admin's stop keeps them. */
+    public readonly openOrdersCancelled: boolean,
     correlationId?: string,
   ) {
     super(establishmentId, 'system', SYSTEM_ACTOR_EMAIL, 'Trial expired', correlationId);
@@ -192,6 +194,8 @@ export class EstablishmentSubscriptionExpiredEvent extends BaseAdminEstablishmen
     public readonly establishmentName: string,
     public readonly ownerId: string,
     public readonly expiredAt: Date,
+    /** What the stop in force does with the open orders: false when an admin's stop keeps them. */
+    public readonly openOrdersCancelled: boolean,
     correlationId?: string,
   ) {
     super(establishmentId, 'system', SYSTEM_ACTOR_EMAIL, 'Subscription expired', correlationId);

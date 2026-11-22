@@ -14,6 +14,18 @@ export interface StoreStopCancellation {
   driverId?: string | undefined;
 }
 
+/** A notice still owed, read across stores: the store names it. */
+export interface PendingStoreStopNotice extends StoreStopCancellation {
+  establishmentId: string;
+}
+
+/**
+ * How long a run holds the claim of one order's notice (`storeStopNoticeClaimedAt`).
+ * Longer than any run takes to queue one order's few jobs; a run that
+ * crashed holding it delays that notice by at most this much.
+ */
+export const STORE_STOP_NOTICE_LEASE_MS = 10 * 60 * 1000;
+
 /** The stored fields of a cancelled order that say who to tell about it. */
 export interface StoreStopNoticeSource {
   _id: Types.ObjectId;

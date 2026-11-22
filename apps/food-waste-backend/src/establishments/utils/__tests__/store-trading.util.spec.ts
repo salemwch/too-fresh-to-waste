@@ -1,8 +1,10 @@
 import { EstablishmentStatus } from '@foodwaste/shared';
 
 import {
+  newTradingStop,
   reactivatedTradingState,
   storeStopCode,
+  tradingStateAfter,
   trialEndAtTunisMidnight,
 } from '../store-trading.util';
 
@@ -232,5 +234,86 @@ describe('reactivatedTradingState (admin ACTIVE and the scheduled reactivation)'
         NOW,
       ).tradingStop,
     ).toBe(recorded);
+  });
+});
+
+describe('tradingStateAfter (a trial extension, a payment: the store as it will be)', () => {
+  const closed = {
+    code: 'STORE_SUSPENDED' as const,
+    at: before,
+    cancelOpenOrders: true,
+    settledAt: before,
+  };
+
+  it.each([EstablishmentStatus.INACTIVE, EstablishmentStatus.REJECTED])(
+    'a %s store with a trial ahead stays stopped and keeps its stop',
+    status => {
+      expect(
+        tradingStateAfter(
+          { status, subscriptionStatus: 'trial', trialEndsAt: after, tradingStop: closed },
+          NOW,
+        ),
+      ).toEqual({ isActive: false, tradingStop: closed, settle: true });
+    },
+  );
+
+  it('a closed store with no stop gets one that cancels its open orders', () => {
+    expect(
+      tradingStateAfter(
+        {
+          status: EstablishmentStatus.REJECTED,
+          subscriptionStatus: 'paid',
+          subscriptionExpiresAt: after,
+        },
+        NOW,
+      ),
+    ).toEqual({
+      isActive: false,
+      tradingStop: { code: 'STORE_SUSPENDED', at: NOW, cancelOpenOrders: true },
+      settle: true,
+    });
+  });
+
+  it('an active store with its period ahead trades: switched on, its stop cleared', () => {
+    expect(
+      tradingStateAfter(
+        {
+          status: EstablishmentStatus.ACTIVE,
+          subscriptionStatus: 'paid',
+          subscriptionExpiresAt: after,
+          tradingStop: closed,
+        },
+        NOW,
+      ),
+    ).toEqual({ isActive: true, tradingStop: null, settle: false });
+  });
+});
+
+describe('newTradingStop (every writer records the same shape)', () => {
+  it('cancels the open orders unless told otherwise, and keeps only what it is given', () => {
+    expect(newTradingStop('TRIAL_EXPIRED', NOW)).toEqual({
+      code: 'TRIAL_EXPIRED',
+      at: NOW,
+      cancelOpenOrders: true,
+    });
+    // No key at all, not an undefined one: Mongoose would store it as null.
+    expect(newTradingStop('TRIAL_EXPIRED', NOW)).not.toHaveProperty('reason');
+    expect(newTradingStop('TRIAL_EXPIRED', NOW)).not.toHaveProperty('kind');
+  });
+
+  it('carries a suspension kind, a choice and a reason', () => {
+    expect(
+      newTradingStop('STORE_SUSPENDED', NOW, {
+        kind: 'safety',
+        cancelOpenOrders: false,
+        reason: 'Hygiene',
+      }),
+    ).toEqual({
+      code: 'STORE_SUSPENDED',
+      at: NOW,
+      kind: 'safety',
+      cancelOpenOrders: false,
+      reason: 'Hygiene',
+    });
   });
 });

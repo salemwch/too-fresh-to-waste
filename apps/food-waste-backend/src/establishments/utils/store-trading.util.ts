@@ -77,36 +77,92 @@ export function storeStopCode(
   }
 }
 
-/** What a store becomes trading-wise when it goes back to ACTIVE. */
-export interface ReactivatedTradingState {
-  /** On only when it trades: a store whose subscription is over stays off, as the scan left it. */
+/**
+ * The stop recorded on a store found stopped by a writer that offers no
+ * choice (the reject route, a soft delete, a store found stopped with no
+ * record, an end found by a reactivation, an extension or a payment): its
+ * open orders are cancelled unless `cancelOpenOrders` says otherwise. The
+ * one builder, so every writer records the same shape.
+ */
+export function newTradingStop(
+  code: OrderCancellationCode,
+  at: Date,
+  options: {
+    kind?: TradingStop['kind'];
+    cancelOpenOrders?: boolean;
+    reason?: string | undefined;
+  } = {},
+): TradingStop {
+  return {
+    code,
+    at,
+    ...(options.kind ? { kind: options.kind } : {}),
+    cancelOpenOrders: options.cancelOpenOrders ?? true,
+    ...(options.reason !== undefined ? { reason: options.reason } : {}),
+  };
+}
+
+/** What a store becomes trading-wise after a change. */
+export interface TradingState {
+  /** On only when it trades. */
   isActive: boolean;
-  lastActiveAt: Date;
-  /** The stop it keeps or gets; null clears it (it trades again). */
+  /** The stop it keeps or gets; null clears it (it trades). */
   tradingStop: TradingStop | null;
   /** A stop is left to settle (`StoreStopService.settleSafely`). */
   settle: boolean;
 }
 
 /**
- * The one rule for a store going back to ACTIVE, shared by the admin status
- * change and the scheduled reactivation so the two cannot drift. Read on the
- * store as it will be (status ACTIVE) at `now`:
+ * The one rule for a store after a change that may let it trade again (a
+ * reactivation, a trial extension, a payment), read on the store as it will
+ * be at `now`, status included:
  *
- * - it trades again: switched on, its stop (settled or not) is over;
- * - its trial or paid period is over (`storeStopCode`: a lapsed subscription,
- *   or an end passed by the clock before the scan ran): it stays off and
- *   stopped. A stop already recording that end is kept as it is, with its
- *   own choice; any other (an admin suspension, perhaps keeping the orders)
- *   is replaced by that end, which cancels the open orders, including those
- *   a suspension kept, since the store can no longer finish them.
+ * - it trades (`storeStopCode` null): switched on, its stop (settled or not)
+ *   is over;
+ * - it is still stopped (an admin closure, a lapsed trial or paid period):
+ *   it stays off. A stop already recording that reason is kept as it is,
+ *   with its own choice; any other (or none) is replaced by that reason,
+ *   which cancels the open orders, including any a suspension kept, since
+ *   the store can no longer finish them.
+ */
+export function tradingStateAfter(
+  store: StoreTradingInput & { tradingStop?: TradingStop | null | undefined },
+  now: Date = new Date(),
+): TradingState {
+  // Field by field, never a spread: `store` may be a Mongoose document.
+  const code = storeStopCode(
+    {
+      status: store.status,
+      subscriptionStatus: store.subscriptionStatus,
+      trialEndsAt: store.trialEndsAt,
+      subscriptionExpiresAt: store.subscriptionExpiresAt,
+      tradingStop: store.tradingStop,
+    },
+    now,
+  );
+  if (code === null) {
+    return { isActive: true, tradingStop: null, settle: false };
+  }
+  const kept = store.tradingStop?.code === code ? store.tradingStop : null;
+  return { isActive: false, tradingStop: kept ?? newTradingStop(code, now), settle: true };
+}
+
+/** What a store becomes trading-wise when it goes back to ACTIVE. */
+export interface ReactivatedTradingState extends TradingState {
+  lastActiveAt: Date;
+}
+
+/**
+ * A store going back to ACTIVE (the admin status change, the scheduled
+ * reactivation): `tradingStateAfter` on the store with status ACTIVE. An
+ * admin suspension's stop is never kept (the suspension is over); a lapsed
+ * trial or paid period stops it again.
  */
 export function reactivatedTradingState(
   store: StoreTradingInput & { tradingStop?: TradingStop | null | undefined },
   now: Date = new Date(),
 ): ReactivatedTradingState {
-  // Field by field, never a spread: `store` may be a Mongoose document.
-  const lapsed = storeStopCode(
+  const state = tradingStateAfter(
     {
       status: EstablishmentStatus.ACTIVE,
       subscriptionStatus: store.subscriptionStatus,
@@ -116,16 +172,7 @@ export function reactivatedTradingState(
     },
     now,
   );
-  if (lapsed === null) {
-    return { isActive: true, lastActiveAt: now, tradingStop: null, settle: false };
-  }
-  const kept = store.tradingStop?.code === lapsed ? store.tradingStop : null;
-  return {
-    isActive: false,
-    lastActiveAt: now,
-    tradingStop: kept ?? { code: lapsed, at: now, cancelOpenOrders: true },
-    settle: true,
-  };
+  return { ...state, lastActiveAt: now };
 }
 
 /**

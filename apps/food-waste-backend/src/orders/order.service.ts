@@ -113,7 +113,9 @@ import {
 import { itemImpactOf } from '../analytics/utils/item-impact.util';
 import { offerCopiesOf } from './utils/order-item-copies.util';
 import {
+  STORE_STOP_NOTICE_LEASE_MS,
   storeStopNoticeOf,
+  type PendingStoreStopNotice,
   type StoreStopCancellation,
   type StoreStopNoticeSource,
 } from './utils/store-stop-notice.util';
@@ -224,7 +226,7 @@ interface OrderQuantityUpdate {
   slotEnd: string;
 }
 
-export type { StoreStopCancellation } from './utils/store-stop-notice.util';
+export type { PendingStoreStopNotice, StoreStopCancellation } from './utils/store-stop-notice.util';
 
 /** What `cancelOpenOrdersOfStore` did. */
 export interface StoreStopCancellations {
@@ -3032,7 +3034,7 @@ export class OrdersService {
     const failed: string[] = [];
     let interrupted = false;
     for (const candidate of candidates) {
-      if (stillStopped && !(await stillStopped())) {
+      if (stillStopped && !(await this.isStillStopped(stillStopped, establishmentId))) {
         interrupted = true;
         break;
       }
@@ -3073,22 +3075,56 @@ export class OrdersService {
   }
 
   /**
-   * The orders of a store that a store stop cancelled and nobody has told
-   * yet (`storeStopNoticeAt` absent): this run's, and any a crashed run
-   * left. Who to tell is read from each stored order (`storeStopNoticeOf`).
-   * Bounded by the store's own cancelled orders: stamped ones match no more.
+   * Asks `stillStopped`; a failure to answer counts as no, so the loop stops
+   * with what it already cancelled (returned, and audited) rather than
+   * throwing it away. The orders left are the sweep's.
+   */
+  private async isStillStopped(
+    stillStopped: () => Promise<boolean>,
+    establishmentId: string,
+  ): Promise<boolean> {
+    try {
+      const answer = await stillStopped();
+      return answer;
+    } catch (error) {
+      this.appLogger.error(
+        `Could not re-read stopped store ${establishmentId}; its other orders are left for the sweep: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        'OrderService.cancelOpenOrdersOfStore',
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Owed store-stop notices: cancelled by a store stop (`cancellationCode`,
+   * so never an order its customer, its merchant or an account closure
+   * cancelled), marked pending by that cancellation, not yet told.
+   */
+  private static readonly PENDING_STORE_STOP_NOTICE = {
+    storeStopNoticePending: true,
+    status: OrderStatus.CANCELLED,
+    cancellationCode: { $exists: true },
+  } as const;
+
+  private static readonly STORE_STOP_NOTICE_FIELDS =
+    'establishmentId orderNumber customerId merchantId paymentStatus cancelledAt driverUnassignments';
+
+  /**
+   * The owed notices of one store (`PENDING_STORE_STOP_NOTICE`): this run's
+   * and any a crashed run left. Who to tell is read from each stored order
+   * (`storeStopNoticeOf`).
    */
   async findUnnoticedStoreStopCancellations(
     establishmentId: string,
   ): Promise<StoreStopCancellation[]> {
     const orders = await this.orderModel
       .find({
+        ...OrdersService.PENDING_STORE_STOP_NOTICE,
         establishmentId: new Types.ObjectId(establishmentId),
-        status: OrderStatus.CANCELLED,
-        cancellationCode: { $exists: true },
-        storeStopNoticeAt: { $exists: false },
       })
-      .select('orderNumber customerId merchantId paymentStatus cancelledAt driverUnassignments')
+      .select(OrdersService.STORE_STOP_NOTICE_FIELDS)
       .sort({ _id: 1 })
       .lean<StoreStopNoticeSource[]>()
       .exec();
@@ -3096,29 +3132,74 @@ export class OrdersService {
   }
 
   /**
-   * Claims the notice of one store-stop cancellation, compare-and-set: the
-   * stamp it wrote, or null when another run already claimed it (so each
-   * customer and driver is told once). Not a change of the order itself, so
-   * `updatedAt` is left alone.
+   * The oldest `limit` owed notices of any store, whatever became of its
+   * stop (cleared by a reactivation, an extension or a payment). Served by
+   * the `store_stop_notice_pending` partial index.
+   */
+  async findPendingStoreStopNotices(limit: number): Promise<PendingStoreStopNotice[]> {
+    const orders = await this.orderModel
+      .find(OrdersService.PENDING_STORE_STOP_NOTICE)
+      .select(OrdersService.STORE_STOP_NOTICE_FIELDS)
+      .sort({ _id: 1 })
+      .limit(limit)
+      .lean<Array<StoreStopNoticeSource & { establishmentId: Types.ObjectId }>>()
+      .exec();
+    return orders.map(order => ({
+      ...storeStopNoticeOf(order),
+      establishmentId: String(order.establishmentId),
+    }));
+  }
+
+  /**
+   * Claims the lease on one owed notice, compare-and-set: the instant it
+   * wrote, or null when it is no longer owed or another run holds a lease
+   * younger than `STORE_STOP_NOTICE_LEASE_MS`. An older lease belongs to a
+   * run that crashed and is taken over. Not a change of the order itself,
+   * so `updatedAt` is left alone.
    */
   async claimStoreStopNotice(orderId: string): Promise<Date | null> {
     const at = new Date();
     const claimed = await this.orderModel
       .updateOne(
-        { _id: new Types.ObjectId(orderId), storeStopNoticeAt: { $exists: false } },
-        { $set: { storeStopNoticeAt: at } },
+        {
+          _id: new Types.ObjectId(orderId),
+          storeStopNoticePending: true,
+          // Absent, or older than the lease: `$not` also matches a missing field.
+          storeStopNoticeClaimedAt: {
+            $not: { $gt: new Date(at.getTime() - STORE_STOP_NOTICE_LEASE_MS) },
+          },
+        },
+        { $set: { storeStopNoticeClaimedAt: at } },
         { timestamps: false },
       )
       .exec();
     return claimed.modifiedCount === 1 ? at : null;
   }
 
-  /** Gives back a claim whose notice could not be queued, so the next settle sends it. */
-  async releaseStoreStopNotice(orderId: string, at: Date): Promise<void> {
+  /** Gives back a lease whose notice could not be queued, so the next run need not wait for it. */
+  async releaseStoreStopNotice(orderId: string, claimedAt: Date): Promise<void> {
     await this.orderModel
       .updateOne(
-        { _id: new Types.ObjectId(orderId), storeStopNoticeAt: at },
-        { $unset: { storeStopNoticeAt: '' } },
+        { _id: new Types.ObjectId(orderId), storeStopNoticeClaimedAt: claimedAt },
+        { $unset: { storeStopNoticeClaimedAt: '' } },
+        { timestamps: false },
+      )
+      .exec();
+  }
+
+  /**
+   * Records, once every channel is queued, that the notice went: stamped,
+   * no longer owed, the lease dropped. Under this run's own lease only; a
+   * run that lost it to a takeover leaves the stamp to the run that took it.
+   */
+  async markStoreStopNoticeTold(orderId: string, claimedAt: Date): Promise<void> {
+    await this.orderModel
+      .updateOne(
+        { _id: new Types.ObjectId(orderId), storeStopNoticeClaimedAt: claimedAt },
+        {
+          $set: { storeStopNoticeAt: new Date() },
+          $unset: { storeStopNoticePending: '', storeStopNoticeClaimedAt: '' },
+        },
         { timestamps: false },
       )
       .exec();
@@ -3165,7 +3246,9 @@ export class OrdersService {
           {
             status: OrderStatus.CANCELLED,
             cancellationReason: claim.reason,
-            ...(claim.code ? { cancellationCode: claim.code } : {}),
+            // A store stop's cancellation owes its customer a notice from the
+            // moment it commits, whatever happens to the run or the stop after.
+            ...(claim.code ? { cancellationCode: claim.code, storeStopNoticePending: true } : {}),
             cancelledAt: now,
             cancelledBy: 'system',
           },

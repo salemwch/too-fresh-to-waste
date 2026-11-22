@@ -18,6 +18,7 @@ import {
   Establishment,
   EstablishmentDocument,
   EstablishmentStatus,
+  type TradingStop,
 } from '../../establishments/schemas/establishment.schema';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import { ADMIN_STOP_STATUSES } from '../../establishments/utils/store-trading.util';
@@ -42,7 +43,9 @@ const EXPIRING_SOON_WINDOW_MS = EXPIRING_SOON_WINDOW_DAYS * 24 * 60 * 60 * 1000;
  *     the stop recorded and settled by StoreStopService (offers withdrawn, open
  *     orders cancelled and refunded, customers told), and a domain event for
  *     the owner's notice.
- *  3. Settle any stop left unsettled (StoreStopService.settlePending).
+ *  3. Record a stop on any store stopped with none (StoreStopService.recordMissingStops),
+ *     settle any stop left unsettled (settlePending), and tell every owed
+ *     customer and driver notice, whatever became of its stop (tellPendingNotices).
  *
  * Mongo is the source of truth for *when* the trial ends; the event bus is the
  * transport for *what happens next*. This keeps 60-day schedules out of any
@@ -124,9 +127,21 @@ export class TrialExpiryTask {
         },
       ],
       [
+        'stopped stores with no stop recorded',
+        async () => {
+          await this.storeStop.recordMissingStops();
+        },
+      ],
+      [
         'unsettled stops',
         async () => {
           await this.storeStop.settlePending();
+        },
+      ],
+      [
+        'owed customer and driver notices',
+        async () => {
+          await this.storeStop.tellPendingNotices();
         },
       ],
     ];
@@ -241,12 +256,12 @@ export class TrialExpiryTask {
 
     for (const establishment of expired) {
       const trialEndedAt = establishment.trialEndsAt ?? now;
-      const won = await this.stopStore(
+      const inForce = await this.stopStore(
         establishment._id,
         { subscriptionStatus: 'trial', trialEndsAt: { $lte: now } },
         { code: 'TRIAL_EXPIRED', at: trialEndedAt, cancelOpenOrders: true },
       );
-      if (!won) {
+      if (!inForce) {
         continue;
       }
       await this.storeStop.settleSafely(establishment._id.toString());
@@ -257,6 +272,7 @@ export class TrialExpiryTask {
           establishment.name,
           this.extractOwnerId(establishment.ownerId),
           trialEndedAt,
+          inForce.cancelOpenOrders,
         ),
       );
       this.logger.log(`Emitted expired event for establishment ${establishment._id.toString()}`);
@@ -299,12 +315,12 @@ export class TrialExpiryTask {
 
     for (const establishment of expired) {
       const expiredAt = establishment.subscriptionExpiresAt ?? now;
-      const won = await this.stopStore(establishment._id, lapsed, {
+      const inForce = await this.stopStore(establishment._id, lapsed, {
         code: 'SUBSCRIPTION_EXPIRED',
         at: expiredAt,
         cancelOpenOrders: true,
       });
-      if (!won) {
+      if (!inForce) {
         continue;
       }
       await this.storeStop.settleSafely(establishment._id.toString());
@@ -315,6 +331,7 @@ export class TrialExpiryTask {
           establishment.name,
           this.extractOwnerId(establishment.ownerId),
           expiredAt,
+          inForce.cancelOpenOrders,
         ),
       );
       this.logger.log(
@@ -324,8 +341,10 @@ export class TrialExpiryTask {
   }
 
   /**
-   * The flip and the stop record in one compare-and-set; true when this call
-   * won it. The cached shop read is dropped so the suspension shows at once.
+   * The flip and the stop record in one compare-and-set: the stop in force
+   * after it when this call won it, else null. The cached shop read is
+   * dropped so the suspension shows at once. The owner is told what that
+   * stop does with the open orders (an admin's "keep" stays in force).
    *
    * An admin stop in force (status SUSPENDED, INACTIVE or REJECTED with its
    * STORE_SUSPENDED stop) keeps its stop: the scan never overrides an
@@ -337,7 +356,7 @@ export class TrialExpiryTask {
     id: Types.ObjectId,
     stillLapsed: Record<string, unknown>,
     stop: { code: OrderCancellationCode; at: Date; cancelOpenOrders: boolean },
-  ): Promise<boolean> {
+  ): Promise<Pick<TradingStop, 'cancelOpenOrders'> | null> {
     const adminStopInForce = {
       $and: [
         { $in: ['$status', [...ADMIN_STOP_STATUSES]] },
@@ -356,14 +375,16 @@ export class TrialExpiryTask {
             },
           },
         ],
-        { projection: { _id: 1 } },
+        { new: true, projection: { tradingStop: 1 } },
       )
+      .lean<{ tradingStop?: TradingStop }>()
       .exec();
     if (!flipped) {
-      return false;
+      return null;
     }
     await this.forgetCachedEstablishments([id]);
-    return true;
+    // Never absent after the flip: the pipeline writes one or keeps the admin's.
+    return { cancelOpenOrders: flipped.tradingStop?.cancelOpenOrders ?? true };
   }
 
   private extractOwnerId(owner: unknown): string {

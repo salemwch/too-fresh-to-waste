@@ -68,6 +68,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   TEAM_NOT_MEMBER: 'هذا الشخص ليس عضوًا في الفريق.',
   TEAM_CANNOT_REMOVE_SELF: 'لا يمكنك إزالة نفسك من الفريق.',
   ESTABLISHMENT_NOT_PENDING: 'لا يمكن قبول أو رفض إلا المحلات قيد المراجعة.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'لا يمكن إعادة المحل إلى قيد المراجعة. علّقه أو أغلقه بدلًا من ذلك.',
   REASON_REQUIRED: 'اذكر سبب هذا الإجراء.',
   ORDER_ALREADY_REFUNDED: 'تم استرداد هذا الطلب بالفعل.',
   TICKET_NOT_FOUND: 'لم نعثر على تذكرة الدعم هذه.',

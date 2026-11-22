@@ -119,6 +119,18 @@ export function navigateFromNotification(data: NotificationNavData): void {
     return;
   }
 
+  // An accepted delivery was cancelled (its store stopped trading) → the
+  // driver's deliveries list. Drivers run in DriverStack, never MainStack.
+  if (trigger === 'driver_order_cancelled') {
+    resetTo([
+      {
+        name: 'DriverStack',
+        state: { index: 0, routes: [{ name: 'DriverOrdersList' }] },
+      },
+    ]);
+    return;
+  }
+
   // A saved offer is back (notification engine). Nothing reads
   // NOTIFICATION_ROUTES here at run time: navigateFromNotification.test.ts keeps
   // this branch and NOTIFICATION_ROUTES.favorite_back in step. An id that is not

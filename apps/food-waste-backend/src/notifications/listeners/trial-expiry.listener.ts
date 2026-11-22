@@ -144,6 +144,8 @@ export class TrialExpiryListener {
 
     const expiredCopy = trialExpiredCopy(await this.ownerLocale(event.ownerId), {
       name: event.establishmentName,
+      // An event without the flag says nothing was cancelled.
+      openOrdersCancelled: event.openOrdersCancelled === true,
     });
 
     const notificationData: ISendNotificationRequest = {
@@ -182,7 +184,8 @@ export class TrialExpiryListener {
 
   /**
    * The scan stopped a store whose paid period ended, after settling its
-   * stop (offers withdrawn, open orders cancelled, customers told). The owner
+   * stop (offers withdrawn, open orders cancelled and customers told, unless
+   * an admin's stop in force keeps them, which the copy then says). The owner
    * is told by email and push, in their language; an account notice, so the
    * channel preferences do not hold it back.
    */
@@ -197,6 +200,7 @@ export class TrialExpiryListener {
 
     const copy = subscriptionExpiredCopy(await this.ownerLocale(event.ownerId), {
       name: event.establishmentName,
+      openOrdersCancelled: event.openOrdersCancelled === true,
     });
     for (const type of [NotificationType.EMAIL, NotificationType.PUSH]) {
       try {

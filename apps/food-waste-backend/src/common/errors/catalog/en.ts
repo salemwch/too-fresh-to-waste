@@ -80,6 +80,8 @@ export const EN = {
   TEAM_NOT_MEMBER: 'This person is not a team member.',
   TEAM_CANNOT_REMOVE_SELF: 'You cannot remove yourself from the team.',
   ESTABLISHMENT_NOT_PENDING: 'Only establishments waiting for review can be approved or rejected.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'An establishment cannot go back to waiting for review. Suspend or close it instead.',
   REASON_REQUIRED: 'Give a reason for this action.',
   ORDER_ALREADY_REFUNDED: 'This order was already refunded.',
   TICKET_NOT_FOUND: 'We could not find this support ticket.',

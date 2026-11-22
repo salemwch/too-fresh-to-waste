@@ -298,12 +298,30 @@ export class Order {
 
   /**
    * When the customer (and the driver it unassigned) of an order a store stop
-   * cancelled were told (`StoreStopService`). Absent until then, so the next
-   * settle tells those a crashed run cancelled; claimed compare-and-set, so
-   * each is told once. Internal: no response exposes it.
+   * cancelled were told (`StoreStopService`): set once every channel's job is
+   * queued. Internal, as are the two fields below: no response exposes them.
    */
   @Prop({ type: Date })
   storeStopNoticeAt?: Date;
+
+  /**
+   * A store stop cancelled this order and nobody has been told yet. Written
+   * by the cancellation claim itself (with `cancellationCode`), so the notice
+   * is owed even when the run that cancelled it crashed, and whatever then
+   * becomes of the store's stop; unset once told. The sweep reads it across
+   * stores through the `store_stop_notice_pending` index.
+   */
+  @Prop({ type: Boolean })
+  storeStopNoticePending?: boolean;
+
+  /**
+   * The lease of the run telling this order's notice: claimed
+   * compare-and-set when absent or older than `STORE_STOP_NOTICE_LEASE_MS`,
+   * given back when a channel cannot be queued. A run that crashed holding
+   * it leaves it to expire, and the next run claims it again.
+   */
+  @Prop({ type: Date })
+  storeStopNoticeClaimedAt?: Date;
 
   @Prop()
   refundReason?: string;
@@ -934,6 +952,17 @@ OrderSchema.index({ 'driverUnassignments.driverId': 1 });
  * - Query pattern: find({ status: 'pending_payment', paymentExpiresAt: { $lte: now } })
  */
 OrderSchema.index({ status: 1, paymentExpiresAt: 1 });
+
+/**
+ * Store-stop notices still owed, across stores, oldest first
+ * (`OrdersService.findPendingStoreStopNotices`, the store-stop sweep).
+ * Partial: only the few orders whose notice is owed are in it, never the
+ * whole collection. Partial, not sparse (MongoDB refuses both on one index).
+ */
+OrderSchema.index(
+  { storeStopNoticePending: 1, _id: 1 },
+  { name: 'store_stop_notice_pending', partialFilterExpression: { storeStopNoticePending: true } },
+);
 
 // Virtual for checking if order is expired
 OrderSchema.virtual('isExpired').get(function () {

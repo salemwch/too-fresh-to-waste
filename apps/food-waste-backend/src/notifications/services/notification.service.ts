@@ -65,7 +65,8 @@ interface NotificationStatsAggregateResult {
 
 /**
  * Notices about the account itself: its security, a suspension, an approval or
- * rejection, the end of a trial or of a paid period. The user's channel preferences do not apply to
+ * rejection, the end of a trial or of a paid period, a delivery called off
+ * under a driver. The user's channel preferences do not apply to
  * these, as for any transactional message; someone who turned email off must
  * still learn that their account was suspended. Marketing and order updates
  * keep following the preferences.
@@ -78,6 +79,9 @@ const ACCOUNT_NOTICE_TRIGGERS: ReadonlySet<NotificationTrigger> = new Set([
   NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON,
   NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
   NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
+  // A delivery the driver accepted was called off because its store stopped:
+  // a driver who muted order updates must still not go to collect it.
+  NotificationTrigger.DRIVER_ORDER_CANCELLED,
   NotificationTrigger.USER_STATUS_ACTIVE,
   NotificationTrigger.USER_STATUS_PENDING,
   NotificationTrigger.USER_STATUS_SUSPENDED,
@@ -136,6 +140,32 @@ export class NotificationService {
           `${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /**
+   * Durable send that says when it failed: queues the notification under
+   * `jobId` and throws when it cannot be queued, for a caller that records in
+   * MongoDB whether a notice went out and must retry one that did not
+   * (`StoreStopService`). {@link queueNotification} keeps swallowing the
+   * failure for every other caller.
+   *
+   * Bull adds nothing for a `jobId` whose job still exists: waiting, running,
+   * backing off, or kept after it finished (`bull/lib/commands/addJob-6.lua`:
+   * the job key exists, so the id is returned and no job is added). A second
+   * enqueue of the same notice is a no-op while the job is kept. Jobs keep
+   * `NOTIFICATION_JOB_OPTIONS` retention (the last 1000 completed, 5000
+   * failed), so a re-enqueue after the job was trimmed from that history
+   * queues it again. Hyphens only in the id: Bull joins a rate-limit group
+   * to an id with `:`.
+   */
+  async enqueueNotification(
+    request: ISendNotificationRequest,
+    options: { jobId: string },
+  ): Promise<void> {
+    await this.notificationQueue.add(NOTIFICATION_JOB, request, {
+      ...NOTIFICATION_JOB_OPTIONS,
+      jobId: options.jobId,
+    });
   }
 
   /**

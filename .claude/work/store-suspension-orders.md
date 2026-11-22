@@ -143,36 +143,53 @@ language.
   by migration `20261121-02` with `cancelOpenOrders: false`: their offers are
   withdrawn, their orders are left for the owner to decide. Rejected: cancelling
   those orders at deploy (a mass refund nobody chose).
+- **2026-11-21 - Reversal (owner): stores stopped before the deploy cancel their
+  open orders too.** No real merchants or buyers exist yet (all test users), so
+  the clean outcome wins over the cautious one. Migration `20261121-02` is
+  removed before release (never applied anywhere) and replaced by a sweep step,
+  `recordMissingStops`: any store stopped by the clock or an admin status with
+  no `tradingStop` gets `{ code, at, cancelOpenOrders: true }` (compare-and-set
+  on the stop still absent) and is settled. It also covers the old version
+  writing during the deploy, the reject route and soft delete (which now record
+  their stop in their own write). Rejected: keeping the migration and flipping
+  its flag (a one-shot, misses writes after it ran).
+- **2026-11-21 - Round two: notices are owed on the order, not on the stop.**
+  The cancel claim sets `storeStopNoticePending` (partial index
+  `store_stop_notice_pending`); `tellPendingNotices` tells them whatever became
+  of the stop. Each order is told under a 10-minute lease
+  (`storeStopNoticeClaimedAt`), every channel queued with a deterministic Bull
+  job id (`store-stop-<order>-<recipient>-<channel>`, via the throwing
+  `enqueueNotification`), and only then stamped. Rejected: stamp then queue (a
+  crash lost the notice) and queue then stamp without a job id (a crash sent it
+  twice). The driver notice is an account notice (push and email, past
+  preferences); the owner copy says cancelled or kept from the stop's own
+  choice; the system audit runs in a `finally`; admin PENDING from another
+  status is refused (`ESTABLISHMENT_CANNOT_RETURN_TO_PENDING`); trial extension
+  and payment use the shared `tradingStateAfter`, so an INACTIVE or REJECTED
+  store stays stopped. CI is off until 2026-12-01 (owner): merged on the full
+  local gates.
 
 ## Open questions
 
-Non-blocking, outside this PR's scope (noticed 2026-11-21):
+Non-blocking, outside this PR's scope (noticed 2026-11-21, updated after round
+two):
 
-- `establishment.subscription.expired` has no listener: the merchant is not told
-  when a paid period ends (the trial end is told).
-- A DRIVER_ASSIGNED order cancelled by a store stop is unassigned with an audit
-  entry, but the driver gets no notice.
 - Web: `dashboard.admin.establishments.confirmReactivate.{title,description}`
   exist in no locale (the reactivate dialog shows raw keys); the establishments
   status mutation has no `onError`; hard-coded English in the admin order sheet
   ("Cancellation", "Customer", "Pickup Before") and the establishments filters.
 - `canKeepOpenOrders` (web) restates the backend's safety rule; could move to
   `packages/shared` so both read one rule.
-- Stores stopped before this deploy: their open orders are left open by
-  migration `20261121-02` (owner: cancel them too, or let merchants finish?).
-- An admin can set an ACTIVE store to INACTIVE / REJECTED / PENDING (the DTO
-  accepts any status); only SUSPENDED stops trading, so such a store keeps its
-  offers on sale and takes orders.
+- `PATCH /establishments/:id/status` (non-admin route, raw body, no DTO) accepts
+  any status, PENDING included, with no audit; a stop status now records a stop
+  (always cancel, replacing an admin's "keep" stop), and ACTIVE there does not
+  clear one (the sweep drops it while the store trades).
 - A stopped store's EXPIRED offers stay listable through `status=expired` (not
   orderable).
-- A customer notice is queued after the cancel loop; a crash between the two
-  loses the notice for orders already cancelled (the rerun claims nothing).
-- The admin audit lists only what the request itself cancelled; orders the sweep
-  cancels later are logged, not audited.
-- A scheduled reactivation (`reactivateOne`) neither clears nor re-records
-  `tradingStop`: orders kept on a store whose subscription lapsed meanwhile stay
-  open (new orders are still refused). It also leaves `isActive` false, where
-  the admin ACTIVE path sets it true.
+- `tellPendingNotices` names a hard-deleted store with an empty string.
+- `mutate:changed` with `STRYKER_SUITE=db` times out in its dry run on the full
+  integration suite; it needs a related-spec filter or a longer
+  `dryRunTimeoutMinutes`.
 - The Konnect subscription webhook leaves an old `tradingStop` stored (harmless:
   the next settle drops it while the store trades).
 - `GET /offers/:id` needs a token today, so the anonymous-reader 404 only
