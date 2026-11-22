@@ -2229,6 +2229,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriggerNotificationDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Triggered notifications sent",
@@ -21300,7 +21310,7 @@
             "description": "Single user ID to target"
           },
           "userIds": {
-            "description": "Multiple user IDs to target",
+            "description": "Several users: one send each, each through that user's preferences (at most 500)",
             "type": "array",
             "items": {
               "type": "string"
@@ -21309,26 +21319,6 @@
           "establishmentId": {
             "type": "string",
             "description": "Establishment ID to target"
-          },
-          "segment": {
-            "type": "string",
-            "description": "User segment to target"
-          },
-          "location": {
-            "type": "object",
-            "description": "Location-based targeting",
-            "properties": {
-              "latitude": {
-                "type": "number"
-              },
-              "longitude": {
-                "type": "number"
-              },
-              "radius": {
-                "type": "number",
-                "description": "Radius in kilometers"
-              }
-            }
           }
         }
       },
@@ -21516,6 +21506,13 @@
           "notificationId": {
             "type": "string",
             "description": "Notification ID in our system"
+          },
+          "results": {
+            "description": "One result per person when the target named several (`userIds`); `success` is then true only when every send succeeded",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SendNotificationResponseDto"
+            }
           }
         },
         "required": ["success"]
@@ -21544,6 +21541,125 @@
           }
         },
         "required": ["totalProcessed", "successCount", "failureCount", "results"]
+      },
+      "SendNotificationOverridesDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["push", "email", "sms", "in_app"],
+            "description": "Type of notification to send"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "new_offer_nearby",
+              "order_confirmed",
+              "pickup_reminder_2h",
+              "pickup_ready",
+              "order_completed",
+              "order_cancelled",
+              "weekly_newsletter",
+              "personalized_promotion",
+              "security_alert",
+              "establishment_approved",
+              "establishment_rejected",
+              "establishment_trial_expiring_soon",
+              "establishment_trial_expired",
+              "establishment_subscription_expired",
+              "establishment_status_changed",
+              "user_status_active",
+              "user_status_pending",
+              "user_status_suspended",
+              "user_status_blocked",
+              "user_status_suspended_critical",
+              "user_status_blocked_critical",
+              "admin_broadcast",
+              "new_review",
+              "prize_claimed",
+              "leaderboard_under_attack",
+              "leaderboard_dethroned",
+              "season_prize_won",
+              "season_qualify_reminder",
+              "social_post_decided",
+              "favorite_back",
+              "driver_new_order_nearby",
+              "driver_order_cancelled",
+              "order_driver_assigned",
+              "order_picked_up_by_driver",
+              "order_delivered"
+            ],
+            "description": "What triggered this notification"
+          },
+          "target": {
+            "description": "Target recipients",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationTargetDto"
+              }
+            ]
+          },
+          "payload": {
+            "description": "Notification content",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationPayloadDto"
+              }
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "critical"],
+            "description": "Notification priority"
+          },
+          "schedule": {
+            "description": "Scheduling options",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationScheduleDto"
+              }
+            ]
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Template ID to use for this notification"
+          },
+          "templateVariables": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Variables for template rendering"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Additional metadata"
+          }
+        }
+      },
+      "TriggerNotificationDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "The user the templates are sent to"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/SendNotificationOverridesDto"
+          }
+        }
       },
       "NotificationResponseDto": {
         "type": "object",
@@ -21831,8 +21947,7 @@
             "type": "boolean",
             "description": "Enable SMS notifications for this channel"
           }
-        },
-        "required": ["push", "email", "sms"]
+        }
       },
       "QuietHoursDto": {
         "type": "object",

@@ -52,6 +52,24 @@ jest.mock('../../hooks/useDriverOrders', () => ({
   }),
 }));
 
+/* The notifications card in its ready state (its other states and its saves
+ * are DriverNotificationsCard.test.tsx): push on, job alerts on. */
+jest.mock('@/features/profile/hooks/useNotificationPreferences', () => ({
+  useNotificationPreferences: () => ({
+    data: {
+      globalPushEnabled: true,
+      globalEmailEnabled: true,
+      channels: { driver_jobs: { push: true, email: false, sms: false } },
+    },
+    isError: false,
+    isFetching: false,
+    isPaused: false,
+    refetch: jest.fn(),
+  }),
+  useUpdatePushEnabled: () => ({ mutate: jest.fn(), isPending: false }),
+  useUpdateDriverJobsPush: () => ({ mutate: jest.fn(), isPending: false }),
+}));
+
 const setState = (patch: Partial<typeof mockState>) =>
   Object.assign(mockState, {
     earnings: makeEarnings(),

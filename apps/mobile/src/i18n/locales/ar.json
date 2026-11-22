@@ -1955,6 +1955,8 @@
     "allTime": "الإجمالي",
     "deliveries": "عمليات التوصيل",
     "pastDeliveries": "عمليات التوصيل السابقة",
+    "jobAlertsTitle": "مهام جديدة قريبة مني",
+    "jobAlertsDescription": "إشعار عندما تنتظرك عملية توصيل قريبة منك.",
     "pickupFailedTitle": "فشل الاستلام",
     "pickupFailedBody": "تعذّر تأكيد الاستلام. تحقق من اتصالك وحاول مرة أخرى.",
     "deliveryFailedBody": "تعذّر تعليم الطلب كمُسلّم. يرجى المحاولة مرة أخرى.",

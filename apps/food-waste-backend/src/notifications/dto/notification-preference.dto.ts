@@ -13,7 +13,10 @@ import {
   MaxLength,
   Min,
   Max,
+  ValidateBy,
 } from 'class-validator';
+import { isRecord } from '../../common/utils/is-record.util';
+import { isSettableChannel } from '../preferences/send-preference';
 import {
   DEVICE_OS_PERMISSIONS,
   type DeviceOsPermission,
@@ -22,17 +25,41 @@ import {
 } from '../utils/push-device-result.util';
 
 class ChannelPreferencesDto {
-  @ApiProperty({ description: 'Enable push notifications for this channel' })
+  @ApiPropertyOptional({ description: 'Enable push notifications for this channel' })
   @IsBoolean()
-  push!: boolean;
+  push?: boolean;
 
-  @ApiProperty({ description: 'Enable email notifications for this channel' })
+  @ApiPropertyOptional({ description: 'Enable email notifications for this channel' })
   @IsBoolean()
-  email!: boolean;
+  email?: boolean;
 
-  @ApiProperty({ description: 'Enable SMS notifications for this channel' })
+  @ApiPropertyOptional({ description: 'Enable SMS notifications for this channel' })
   @IsBoolean()
-  sms!: boolean;
+  sms?: boolean;
+}
+
+const SWITCH_KEYS: ReadonlySet<string> = new Set(['push', 'email', 'sms']);
+
+/**
+ * `channels` of a PATCH: each key a category a person can switch (not
+ * `security`, owner 2026-11-22), each value one to three of push / email /
+ * sms as booleans and nothing else. The service merges an entry over what is
+ * stored, so one switch may be sent alone.
+ */
+export function isChannelSwitchesMap(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return Object.entries(value).every(([channel, switches]) => {
+    if (!isSettableChannel(channel) || !isRecord(switches)) {
+      return false;
+    }
+    const entries = Object.entries(switches);
+    return (
+      entries.length > 0 &&
+      entries.every(([key, on]) => SWITCH_KEYS.has(key) && typeof on === 'boolean')
+    );
+  });
 }
 
 class QuietHoursDto {
@@ -100,6 +127,10 @@ export class UpdateNotificationPreferencesDto {
   })
   @IsOptional()
   @IsObject()
+  @ValidateBy(
+    { name: 'isChannelSwitchesMap', validator: { validate: isChannelSwitchesMap } },
+    { message: 'VALIDATION_FORMAT' },
+  )
   channels?: Record<string, ChannelPreferencesDto>;
 
   @ApiPropertyOptional({ description: 'Global push notification toggle' })

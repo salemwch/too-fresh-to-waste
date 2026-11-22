@@ -201,6 +201,13 @@ export class SendNotificationResponseDto {
 
   @ApiPropertyOptional({ description: 'Notification ID in our system' })
   notificationId?: string;
+
+  @ApiPropertyOptional({
+    type: () => [SendNotificationResponseDto],
+    description:
+      'One result per person when the target named several (`userIds`); `success` is then true only when every send succeeded',
+  })
+  results?: SendNotificationResponseDto[];
 }
 
 export class BulkNotificationResponseDto {

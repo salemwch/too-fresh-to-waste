@@ -24,6 +24,7 @@ import {
   SEND_PREFERENCE_FIELDS,
   sendPreferenceBlockOf,
   TRIGGER_CHANNEL,
+  type SendPreferenceBlock,
   type PreferenceReadable,
 } from '../preferences/send-preference';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
@@ -34,6 +35,8 @@ import {
   NotificationType,
   NotificationTrigger,
 } from '../types/notification.types';
+
+import { recipientRequestsOf } from '../utils/recipient-requests.util';
 
 import { EmailNotificationService } from './email-notification.service';
 import { PushNotificationService } from './push-notification.service';
@@ -161,6 +164,14 @@ export class NotificationService {
     if (request.target.userId !== undefined && !isObjectIdHex(request.target.userId)) {
       return { success: false, error: NotificationFailure.INVALID_TARGET };
     }
+    // One person, or an email to a literal staff address: anything else (several
+    // ids not yet split by `recipientRequestsOf`, an establishment alone, an
+    // in-app or push record with only an address) would reach nobody and check
+    // nobody's switches.
+    const staffEmail = request.type === 'email' && typeof request.target.email === 'string';
+    if (request.target.userId === undefined && !staffEmail) {
+      return { success: false, error: NotificationFailure.INVALID_TARGET };
+    }
     // A trigger with no category (a route or an old queued job naming a value
     // outside the enum) is never sent under a guessed one.
     if (channelOfTrigger(request.trigger) === undefined) {
@@ -170,11 +181,16 @@ export class NotificationService {
     try {
       // Sanitize input to prevent XSS attacks
       const sanitizedRequest = this.sanitizeNotificationRequest(request);
-      // Check user preferences
-      const canSend = await this.checkUserPreferences(sanitizedRequest);
-      if (!canSend) {
-        this.logger.log(`Notification blocked by user preferences: ${sanitizedRequest.trigger}`);
-        return { success: false, error: NotificationFailure.BLOCKED_BY_PREFERENCES };
+      const blocked = await this.preferenceBlockFor(sanitizedRequest);
+      if (blocked !== null) {
+        this.logger.log(
+          `Notification blocked by user preferences (${blocked}): ${sanitizedRequest.trigger}`,
+        );
+        const error =
+          blocked === 'master_off'
+            ? NotificationFailure.BLOCKED_BY_PREFERENCES
+            : NotificationFailure.BLOCKED_BY_CATEGORY;
+        return { success: false, error };
       }
 
       // Create notification record
@@ -270,7 +286,7 @@ export class NotificationService {
       });
     }
 
-    return this.sendBulkNotification(notifications);
+    return this.sendBulkNotification(notifications.flatMap(recipientRequestsOf));
   }
 
   /**
@@ -398,17 +414,23 @@ export class NotificationService {
     await this.notificationModel.updateOne({ _id: notificationId }, update);
   }
 
-  /** The one preference check (`sendPreferenceBlockOf`); a send with no user names nobody's switches. */
-  private async checkUserPreferences(request: ISendNotificationRequest): Promise<boolean> {
+  /**
+   * The one preference check (`sendPreferenceBlockOf`). A send with no user is
+   * one to a literal staff address (the only target without one that
+   * `sendNotification` lets through), which has no switches.
+   */
+  private async preferenceBlockFor(
+    request: ISendNotificationRequest,
+  ): Promise<SendPreferenceBlock | null> {
     if (!request.target.userId) {
-      return true;
+      return null;
     }
     const preferences = await this.preferencesModel
       .findOne({ userId: new Types.ObjectId(request.target.userId) })
       .select(SEND_PREFERENCE_FIELDS)
       .lean<PreferenceReadable>()
       .exec();
-    return sendPreferenceBlockOf(preferences, request.trigger, request.type) === null;
+    return sendPreferenceBlockOf(preferences, request.trigger, request.type);
   }
 
   // Public API methods for retrieving notifications

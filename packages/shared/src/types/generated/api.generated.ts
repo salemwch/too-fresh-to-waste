@@ -8661,19 +8661,10 @@ export interface components {
     NotificationTargetDto: {
       /** @description Single user ID to target */
       userId?: string;
-      /** @description Multiple user IDs to target */
+      /** @description Several users: one send each, each through that user's preferences (at most 500) */
       userIds?: string[];
       /** @description Establishment ID to target */
       establishmentId?: string;
-      /** @description User segment to target */
-      segment?: string;
-      /** @description Location-based targeting */
-      location?: {
-        latitude?: number;
-        longitude?: number;
-        /** @description Radius in kilometers */
-        radius?: number;
-      };
     };
     NotificationPayloadDto: {
       /** @description Notification title */
@@ -8789,6 +8780,8 @@ export interface components {
       };
       /** @description Notification ID in our system */
       notificationId?: string;
+      /** @description One result per person when the target named several (`userIds`); `success` is then true only when every send succeeded */
+      results?: components['schemas']['SendNotificationResponseDto'][];
     };
     BulkNotificationResponseDto: {
       /** @description Total number of notifications processed */
@@ -8799,6 +8792,85 @@ export interface components {
       failureCount: number;
       /** @description Individual results for each notification */
       results: components['schemas']['SendNotificationResponseDto'][];
+    };
+    SendNotificationOverridesDto: {
+      /**
+       * @description Type of notification to send
+       * @enum {string}
+       */
+      type?: 'push' | 'email' | 'sms' | 'in_app';
+      /**
+       * @description What triggered this notification
+       * @enum {string}
+       */
+      trigger?:
+        | 'new_offer_nearby'
+        | 'order_confirmed'
+        | 'pickup_reminder_2h'
+        | 'pickup_ready'
+        | 'order_completed'
+        | 'order_cancelled'
+        | 'weekly_newsletter'
+        | 'personalized_promotion'
+        | 'security_alert'
+        | 'establishment_approved'
+        | 'establishment_rejected'
+        | 'establishment_trial_expiring_soon'
+        | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
+        | 'establishment_status_changed'
+        | 'user_status_active'
+        | 'user_status_pending'
+        | 'user_status_suspended'
+        | 'user_status_blocked'
+        | 'user_status_suspended_critical'
+        | 'user_status_blocked_critical'
+        | 'admin_broadcast'
+        | 'new_review'
+        | 'prize_claimed'
+        | 'leaderboard_under_attack'
+        | 'leaderboard_dethroned'
+        | 'season_prize_won'
+        | 'season_qualify_reminder'
+        | 'social_post_decided'
+        | 'favorite_back'
+        | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
+        | 'order_driver_assigned'
+        | 'order_picked_up_by_driver'
+        | 'order_delivered';
+      /** @description Target recipients */
+      target?: components['schemas']['NotificationTargetDto'];
+      /** @description Notification content */
+      payload?: components['schemas']['NotificationPayloadDto'];
+      /**
+       * @description Notification priority
+       * @enum {string}
+       */
+      priority?: 'low' | 'medium' | 'high' | 'critical';
+      /** @description Scheduling options */
+      schedule?: components['schemas']['NotificationScheduleDto'];
+      /** @description Template ID to use for this notification */
+      templateId?: string;
+      /** @description Variables for template rendering */
+      templateVariables?: {
+        [key: string]: unknown;
+      };
+      /** @description Additional metadata */
+      metadata?: {
+        [key: string]: unknown;
+      };
+    };
+    TriggerNotificationDto: {
+      /** @description The user the templates are sent to */
+      userId?: string;
+      establishmentId?: string;
+      orderId?: string;
+      offerId?: string;
+      variables?: {
+        [key: string]: unknown;
+      };
+      overrides?: components['schemas']['SendNotificationOverridesDto'];
     };
     NotificationResponseDto: {
       /** @description Notification ID */
@@ -8979,11 +9051,11 @@ export interface components {
     };
     ChannelPreferencesDto: {
       /** @description Enable push notifications for this channel */
-      push: boolean;
+      push?: boolean;
       /** @description Enable email notifications for this channel */
-      email: boolean;
+      email?: boolean;
       /** @description Enable SMS notifications for this channel */
-      sms: boolean;
+      sms?: boolean;
     };
     QuietHoursDto: {
       /** @description Enable quiet hours */
@@ -14739,7 +14811,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TriggerNotificationDto'];
+      };
+    };
     responses: {
       /** @description Triggered notifications sent */
       200: {

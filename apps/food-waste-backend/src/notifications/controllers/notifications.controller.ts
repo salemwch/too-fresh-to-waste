@@ -12,14 +12,18 @@ import {
   HttpStatus,
   Logger,
   ParseEnumPipe,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { Request } from 'express';
 
 import { AdminOnlyGuard } from '../../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { appError } from '../../common/errors/app-error';
+import { createAppArrayPipe } from '../../common/errors/validation-pipe';
 import {
   SendNotificationDto,
+  TriggerNotificationDto,
   GetNotificationsQueryDto,
   UpdateNotificationPreferencesDto,
   AddDeviceTokenDto,
@@ -39,12 +43,55 @@ import {
   ISendNotificationRequest,
   INotificationContext,
 } from '../interfaces/notification.interfaces';
+import { settableChannelsOf } from '../preferences/send-preference';
+import type { NotificationPreferenceDocument } from '../schemas/notification-preference.schema';
 import { NotificationPreferencesService } from '../services/notification-preferences.service';
 import { NotificationService } from '../services/notification.service';
 import { NotificationTrigger } from '../types/notification.types';
+import { MAX_SEND_RECIPIENTS, recipientRequestsOf } from '../utils/recipient-requests.util';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 type AuthRequest = Request & { user: { userId: string } };
+
+/** 400 before anything is sent when one request would reach more than MAX_SEND_RECIPIENTS. */
+function refuseOverRecipientCap(count: number): void {
+  if (count > MAX_SEND_RECIPIENTS) {
+    throw new BadRequestException(appError('BULK_TOO_LARGE', { max: MAX_SEND_RECIPIENTS }));
+  }
+}
+
+/** One request per person named, at most MAX_SEND_RECIPIENTS in all. */
+function recipientRequestsCapped(requests: ISendNotificationRequest[]): ISendNotificationRequest[] {
+  const split = requests.flatMap(recipientRequestsOf);
+  refuseOverRecipientCap(split.length);
+  return split;
+}
+
+/**
+ * A preference row as GET and PATCH answer it: every settable category through
+ * the reader the send check uses (`settableChannelsOf`), so the settings show
+ * what decides a send. Timestamps are absent until the first change is saved:
+ * a read never creates the row.
+ */
+function toPreferencesResponse(
+  userId: string,
+  preferences: NotificationPreferenceDocument,
+): NotificationPreferencesResponseDto {
+  return {
+    userId,
+    channels: settableChannelsOf(preferences.channels),
+    globalPushEnabled: preferences.globalPushEnabled,
+    globalEmailEnabled: preferences.globalEmailEnabled,
+    globalSmsEnabled: preferences.globalSmsEnabled,
+    quietHours: preferences.quietHours,
+    deviceTokens: preferences.deviceTokens,
+    language: preferences.language,
+    timezone: preferences.timezone,
+    locationPreferences: preferences.locationPreferences,
+    createdAt: preferences.createdAt ?? null,
+    updatedAt: preferences.updatedAt ?? null,
+  } as NotificationPreferencesResponseDto;
+}
 
 @ApiTags('Notifications')
 @Controller('notifications')
@@ -73,10 +120,22 @@ export class NotificationsController {
     @Body() sendNotificationDto: SendNotificationDto,
   ): Promise<SendNotificationResponseDto> {
     try {
-      // Convert DTO to service request format
-      const serviceRequest = this.convertDtoToServiceRequest(sendNotificationDto);
-      const result = await this.notificationService.sendNotification(serviceRequest);
-      return result;
+      const requests = recipientRequestsCapped([
+        this.convertDtoToServiceRequest(sendNotificationDto),
+      ]);
+      const [only] = requests;
+      if (requests.length === 1 && only !== undefined) {
+        const result = await this.notificationService.sendNotification(only);
+        return result;
+      }
+      // Several people: one send each, each through that person's preferences.
+      const results = await this.notificationService.sendBulkNotification(requests);
+      const failed = results.find(result => !result.success);
+      return {
+        success: failed === undefined,
+        ...(failed?.error !== undefined ? { error: failed.error } : {}),
+        results: results as SendNotificationResponseDto[],
+      };
     } catch (error) {
       this.logger.error(
         `Failed to send notification: ${(error as Error).message}`,
@@ -96,11 +155,13 @@ export class NotificationsController {
     type: BulkNotificationResponseDto,
   })
   async sendBulkNotifications(
-    @Body() notifications: SendNotificationDto[],
+    // The global pipe does not look inside an array: each send is validated here.
+    @Body(createAppArrayPipe(SendNotificationDto)) notifications: SendNotificationDto[],
   ): Promise<BulkNotificationResponseDto> {
     try {
-      // Convert DTOs to service request format
-      const serviceRequests = notifications.map(dto => this.convertDtoToServiceRequest(dto));
+      const serviceRequests = recipientRequestsCapped(
+        notifications.map(dto => this.convertDtoToServiceRequest(dto)),
+      );
       const results = await this.notificationService.sendBulkNotification(serviceRequests);
 
       return {
@@ -132,21 +193,20 @@ export class NotificationsController {
   async sendTriggeredNotification(
     // A trigger outside the enum has no category to check: refused, never sent under a guess.
     @Param('trigger', new ParseEnumPipe(NotificationTrigger)) trigger: NotificationTrigger,
-    @Body()
-    context: {
-      userId?: string;
-      establishmentId?: string;
-      orderId?: string;
-      offerId?: string;
-      variables?: Record<string, unknown>;
-      overrides?: Partial<SendNotificationDto>;
-    },
+    @Body() context: TriggerNotificationDto,
   ): Promise<BulkNotificationResponseDto> {
     try {
       // Convert overrides to service request format if provided
       const convertedOverrides = context.overrides
         ? this.convertDtoToServiceRequest(context.overrides as SendNotificationDto)
         : undefined;
+      // The people an override names are capped here; an override without a target names nobody.
+      const overrideTarget: unknown = convertedOverrides?.target;
+      refuseOverRecipientCap(
+        convertedOverrides !== undefined && overrideTarget !== undefined
+          ? recipientRequestsOf(convertedOverrides).length
+          : 0,
+      );
 
       const results = await this.notificationService.sendTriggeredNotification(
         trigger,
@@ -264,22 +324,7 @@ export class NotificationsController {
   async getPreferences(@Req() req: AuthRequest): Promise<NotificationPreferencesResponseDto> {
     const userId = req.user.userId;
     const preferences = await this.preferencesService.getPreferences(userId);
-
-    return {
-      userId,
-      channels: Object.fromEntries(preferences.channels ?? new Map()),
-      globalPushEnabled: preferences.globalPushEnabled,
-      globalEmailEnabled: preferences.globalEmailEnabled,
-      globalSmsEnabled: preferences.globalSmsEnabled,
-      quietHours: preferences.quietHours,
-      deviceTokens: preferences.deviceTokens,
-      language: preferences.language,
-      timezone: preferences.timezone,
-      locationPreferences: preferences.locationPreferences,
-      // Absent until the first change is saved: a read never creates the row.
-      createdAt: preferences.createdAt ?? null,
-      updatedAt: preferences.updatedAt ?? null,
-    } as NotificationPreferencesResponseDto;
+    return toPreferencesResponse(userId, preferences);
   }
 
   @Patch('preferences')
@@ -295,21 +340,7 @@ export class NotificationsController {
   ): Promise<NotificationPreferencesResponseDto> {
     const userId = req.user.userId;
     const preferences = await this.preferencesService.updatePreferences(userId, updateDto);
-
-    return {
-      userId,
-      channels: Object.fromEntries(preferences.channels ?? new Map()),
-      globalPushEnabled: preferences.globalPushEnabled,
-      globalEmailEnabled: preferences.globalEmailEnabled,
-      globalSmsEnabled: preferences.globalSmsEnabled,
-      quietHours: preferences.quietHours,
-      deviceTokens: preferences.deviceTokens,
-      language: preferences.language,
-      timezone: preferences.timezone,
-      locationPreferences: preferences.locationPreferences,
-      createdAt: preferences.createdAt,
-      updatedAt: preferences.updatedAt,
-    } as NotificationPreferencesResponseDto;
+    return toPreferencesResponse(userId, preferences);
   }
 
   @Post('device-token')

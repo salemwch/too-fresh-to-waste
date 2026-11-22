@@ -181,16 +181,16 @@ describe('NotificationProcessor', () => {
     await expect(processor.handleSend(makeJob())).rejects.toThrow('Notification dispatch failed');
   });
 
-  it('does NOT retry a send blocked by user preferences', async () => {
-    // A correct outcome, not a failure. Retrying would hit the provider four
-    // more times to reach the same decision.
-    notificationService.sendNotification.mockResolvedValue({
-      success: false,
-      error: NotificationFailure.BLOCKED_BY_PREFERENCES,
-    });
+  it.each([NotificationFailure.BLOCKED_BY_PREFERENCES, NotificationFailure.BLOCKED_BY_CATEGORY])(
+    'does NOT retry a send blocked by user preferences (%s)',
+    async error => {
+      // A correct outcome, not a failure. Retrying would hit the provider four
+      // more times to reach the same decision.
+      notificationService.sendNotification.mockResolvedValue({ success: false, error });
 
-    await expect(processor.handleSend(makeJob())).resolves.toBeUndefined();
-  });
+      await expect(processor.handleSend(makeJob())).resolves.toBeUndefined();
+    },
+  );
 
   it('propagates a thrown dispatch error to Bull', async () => {
     notificationService.sendNotification.mockRejectedValue(new Error('network reset'));

@@ -129,7 +129,23 @@ Controller `notifications/consents`
   account notices in `ACCOUNT_NOTICE_TRIGGERS` (security alert, establishment
   notices, user status changes, a cancelled delivery job) obey only the master
   push switch; their email and SMS always go. A trigger outside the enum is
-  refused (`UNKNOWN_TRIGGER`; the admin route answers 400).
+  refused (`UNKNOWN_TRIGGER`; the admin route answers 400). A master switch off
+  fails `BLOCKED_BY_PREFERENCES`, a category off `BLOCKED_BY_CATEGORY` (the
+  season winner settles them as `push_disabled` and `category_off`).
+- **What a person sees is what the check reads**: GET and PATCH
+  `notifications/preferences` answer every settable category through
+  `settableChannelsOf` (the stored booleans over `CHANNEL_DEFAULTS`). `security`
+  is not a switch: it files account notices only, GET does not list it, PATCH
+  refuses it. A PATCH entry may carry one, two or three of push / email / sms;
+  each is written by its own path, so the others are kept (400 for an unknown
+  category or switch, or a value that is not a boolean).
+- **Targets**: a send reaches one `userId`, or a literal staff `email`; anything
+  else is refused (`INVALID_TARGET`). The admin routes split `userIds` into one
+  send per person, each through that person's switches, at most 500 sends per
+  request once split (`MAX_SEND_RECIPIENTS`, else 400 `BULK_TOO_LARGE`);
+  `segment` and `location` are not accepted (400). Every bulk item and the
+  trigger body are validated like `/send`. Segment sends are the admin broadcast
+  page's.
 - **Malformed target**: a `userId` that is not an ObjectId is refused before any
   read (`INVALID_TARGET`), so a queued job does not retry it.
 - **Payload**: sanitised before any channel service sees it.

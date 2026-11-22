@@ -1,6 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsMongoId,
+  ValidateIf,
   IsString,
   IsOptional,
   IsEnum,
@@ -16,20 +19,7 @@ import {
   NotificationPriority,
   NotificationTrigger,
 } from '../types/notification.types';
-
-class LocationTargetDto {
-  @ApiProperty({ description: 'Latitude coordinate' })
-  @IsNumber()
-  latitude!: number;
-
-  @ApiProperty({ description: 'Longitude coordinate' })
-  @IsNumber()
-  longitude!: number;
-
-  @ApiProperty({ description: 'Search radius in kilometers' })
-  @IsNumber()
-  radius!: number;
-}
+import { MAX_SEND_RECIPIENTS } from '../utils/recipient-requests.util';
 
 class RecurringScheduleDto {
   @ApiProperty({ enum: ['daily', 'weekly', 'monthly'] })
@@ -87,36 +77,20 @@ class NotificationTargetDto {
   @IsString()
   userId?: string;
 
-  @ApiPropertyOptional({ description: 'Multiple user IDs to target', type: [String] })
+  @ApiPropertyOptional({
+    description: `Several users: one send each, each through that user's preferences (at most ${MAX_SEND_RECIPIENTS})`,
+    type: [String],
+  })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(MAX_SEND_RECIPIENTS)
+  @IsMongoId({ each: true })
   userIds?: string[];
 
   @ApiPropertyOptional({ description: 'Establishment ID to target' })
   @IsOptional()
   @IsString()
   establishmentId?: string;
-
-  @ApiPropertyOptional({ description: 'User segment to target' })
-  @IsOptional()
-  @IsString()
-  segment?: string;
-
-  @ApiPropertyOptional({
-    description: 'Location-based targeting',
-    type: 'object',
-    properties: {
-      latitude: { type: 'number' },
-      longitude: { type: 'number' },
-      radius: { type: 'number', description: 'Radius in kilometers' },
-    },
-  })
-  @IsOptional()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => LocationTargetDto)
-  location?: LocationTargetDto;
 }
 
 class NotificationScheduleDto {
@@ -155,11 +129,13 @@ export class SendNotificationDto {
   trigger!: NotificationTrigger;
 
   @ApiProperty({ description: 'Target recipients', type: NotificationTargetDto })
+  @IsObject()
   @ValidateNested()
   @Type(() => NotificationTargetDto)
   target!: NotificationTargetDto;
 
   @ApiProperty({ description: 'Notification content', type: NotificationPayloadDto })
+  @IsObject()
   @ValidateNested()
   @Type(() => NotificationPayloadDto)
   payload!: NotificationPayloadDto;
@@ -197,4 +173,68 @@ export class SendNotificationDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
+}
+
+/** Absent is allowed; null is not (a send cannot go without these). */
+const presentOrAbsent = ValidateIf((_object: object, value: unknown) => value !== undefined);
+
+/**
+ * What a trigger send may override: any field of a send, each optional,
+ * validated alike. The type, target and payload may be left out but never set
+ * to null, which the send could not go without.
+ */
+export class SendNotificationOverridesDto extends PartialType(SendNotificationDto) {
+  @ApiPropertyOptional({ enum: NotificationType })
+  @presentOrAbsent
+  @IsEnum(NotificationType)
+  override type?: NotificationType;
+
+  @ApiPropertyOptional({ type: NotificationTargetDto })
+  @presentOrAbsent
+  @IsObject()
+  @ValidateNested()
+  @Type(() => NotificationTargetDto)
+  override target?: NotificationTargetDto;
+
+  @ApiPropertyOptional({ type: NotificationPayloadDto })
+  @presentOrAbsent
+  @IsObject()
+  @ValidateNested()
+  @Type(() => NotificationPayloadDto)
+  override payload?: NotificationPayloadDto;
+}
+
+/** `POST notifications/trigger/:trigger`: the context its templates are rendered with. */
+export class TriggerNotificationDto {
+  @ApiPropertyOptional({ description: 'The user the templates are sent to' })
+  @IsOptional()
+  @IsMongoId()
+  userId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  establishmentId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  orderId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  offerId?: string;
+
+  @ApiPropertyOptional({ type: 'object', additionalProperties: true })
+  @IsOptional()
+  @IsObject()
+  variables?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: () => SendNotificationOverridesDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SendNotificationOverridesDto)
+  overrides?: SendNotificationOverridesDto;
 }

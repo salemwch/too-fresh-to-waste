@@ -1814,6 +1814,8 @@
     "allTime": "Depuis le début",
     "deliveries": "Livraisons",
     "pastDeliveries": "Livraisons passées",
+    "jobAlertsTitle": "Nouvelles courses près de moi",
+    "jobAlertsDescription": "Une notification quand une livraison vous attend près de vous.",
     "pickupFailedTitle": "Échec du retrait",
     "pickupFailedBody": "Impossible de confirmer le retrait. Vérifiez votre connexion et réessayez.",
     "deliveryFailedBody": "Impossible de marquer la commande comme livrée. Veuillez réessayer.",
