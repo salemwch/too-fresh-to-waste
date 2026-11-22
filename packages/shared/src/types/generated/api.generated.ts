@@ -8819,7 +8819,8 @@ export interface components {
         | 'security'
         | 'offers'
         | 'admin'
-        | 'leaderboard';
+        | 'leaderboard'
+        | 'driver_jobs';
       /**
        * @description What triggered this notification
        * @enum {string}
@@ -14749,6 +14750,13 @@ export interface operations {
           'application/json': components['schemas']['BulkNotificationResponseDto'];
         };
       };
+      /** @description Unknown trigger */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description Admin access required */
       403: {
         headers: {
@@ -14777,7 +14785,8 @@ export interface operations {
           | 'security'
           | 'offers'
           | 'admin'
-          | 'leaderboard';
+          | 'leaderboard'
+          | 'driver_jobs';
         /** @description Filter by notification status */
         status?: 'pending' | 'sent' | 'delivered' | 'failed' | 'read';
         /** @description Filter by notification priority */
@@ -14978,7 +14987,8 @@ export interface operations {
           | 'security'
           | 'offers'
           | 'admin'
-          | 'leaderboard';
+          | 'leaderboard'
+          | 'driver_jobs';
       };
       header?: never;
       path?: never;

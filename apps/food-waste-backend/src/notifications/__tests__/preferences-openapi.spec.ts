@@ -10,6 +10,7 @@ import {
   committedOpenApiDocument,
 } from '../../../test/helpers/openapi-document';
 import { NotificationsController } from '../controllers/notifications.controller';
+import { NotificationChannel } from '../types/notification.types';
 
 import type { OpenAPIObject } from '@nestjs/swagger';
 
@@ -30,5 +31,29 @@ describe('openapi.json documents the null preference timestamps', () => {
   it.each(['createdAt', 'updatedAt'])('%s is nullable, in the DTO and openapi.json', field => {
     expect(property(built, field)).toMatchObject({ type: 'string', nullable: true });
     expect(property(committed, field)).toEqual(property(built, field));
+  });
+});
+
+/**
+ * Every channel (`NotificationChannel`) is in the committed document, which the
+ * web admin's channel labels are typed over: a channel added without
+ * `pnpm generate` fails here.
+ */
+describe('openapi.json lists every notification channel', () => {
+  it('the notification channel enum is the backend enum, in the DTO and openapi.json', async () => {
+    const built = await buildOpenApiDocument([NotificationsController]);
+    const channelEnum = (document: OpenAPIObject): unknown =>
+      (
+        document.components?.schemas?.['NotificationResponseDto'] as
+          { properties?: Record<string, { enum?: unknown }> } | undefined
+      )?.properties?.['channel']?.enum;
+
+    expect(channelEnum(built)).toEqual(Object.values(NotificationChannel));
+    expect(channelEnum(committedOpenApiDocument())).toEqual(Object.values(NotificationChannel));
+  });
+
+  it('the trigger route documents its 400 for an unknown trigger', () => {
+    const route = committedOpenApiDocument().paths['/api/v1/notifications/trigger/{trigger}'];
+    expect(route?.post?.responses?.['400']).toEqual({ description: 'Unknown trigger' });
   });
 });

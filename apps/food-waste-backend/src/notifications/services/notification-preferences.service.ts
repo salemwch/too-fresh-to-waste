@@ -8,6 +8,7 @@ import { EventBusService } from '../../common/services/event-bus/event-bus.servi
 import { isRecord } from '../../common/utils/is-record.util';
 import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 import { offersPushOf } from '../consent/favorite-back-consent';
+import { CHANNEL_DEFAULTS, NEW_ROW_MASTER_SWITCHES } from '../preferences/send-preference';
 import { UpdateNotificationPreferencesDto } from '../dto/notification-preference.dto';
 import {
   announceTurnedOff,
@@ -71,20 +72,13 @@ function turnedPushOff(
 const isNotificationChannel = (key: string): key is NotificationChannel =>
   (Object.values(NotificationChannel) as string[]).includes(key);
 
-/** The fields a new preference document starts with: today's defaults, unchanged. */
+/** The fields a new preference document starts with: the defaults the send check reads (`send-preference.ts`). */
 function defaultPreferenceFields() {
   return {
-    channels: {
-      [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
-      [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
-      [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
-      [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
-      [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
-    },
-    globalPushEnabled: true,
-    globalEmailEnabled: true,
-    globalSmsEnabled: false,
+    channels: structuredClone(CHANNEL_DEFAULTS),
+    globalPushEnabled: NEW_ROW_MASTER_SWITCHES.push,
+    globalEmailEnabled: NEW_ROW_MASTER_SWITCHES.email,
+    globalSmsEnabled: NEW_ROW_MASTER_SWITCHES.sms,
     deviceTokens: [],
     quietHours: { enabled: false, startTime: '22:00', endTime: '08:00', timezone: 'UTC' },
     locationPreferences: { radius: 5, enableNearbyOffers: true, savedLocations: [] },
@@ -140,8 +134,9 @@ export class NotificationPreferencesService {
    * The stored preferences, or today's defaults when the user never saved any.
    * A read never writes (owner, 2026-11-14): the defaults come back as an
    * unsaved document, so `createdAt` / `updatedAt` are absent, and the row
-   * is created by the first change (`ensurePreferences`). The send checks
-   * (`canSendNotification`, `isInQuietHours`) read through here too.
+   * is created by the first change (`ensurePreferences`). `isInQuietHours`
+   * reads through here too; the send check reads the same defaults
+   * (`sendPreferenceBlockOf`).
    */
   async getPreferences(userId: string): Promise<NotificationPreferenceDocument> {
     const userObjectId = new Types.ObjectId(userId);
@@ -206,9 +201,7 @@ export class NotificationPreferencesService {
     const preferences = await this.ensurePreferences(userId);
 
     const currentChannelPrefs = preferences.channels.get(channel) ?? {
-      push: true,
-      email: true,
-      sms: false,
+      ...CHANNEL_DEFAULTS[channel],
     };
 
     const updated = await this.writeSwitches(userId, {
@@ -387,9 +380,7 @@ export class NotificationPreferencesService {
     const preferences = await this.ensurePreferences(userId);
 
     const currentChannelPrefs = preferences.channels.get(channel) ?? {
-      push: true,
-      email: true,
-      sms: false,
+      ...CHANNEL_DEFAULTS[channel],
     };
 
     preferences.channels.set(channel, {
@@ -463,41 +454,6 @@ export class NotificationPreferencesService {
       preferences.locationPreferences.savedLocations.filter(loc => loc.name !== locationName);
 
     return preferences.save();
-  }
-
-  async canSendNotification(
-    userId: string,
-    channel: NotificationChannel,
-    type: 'push' | 'email' | 'sms',
-  ): Promise<boolean> {
-    const preferences = await this.getPreferences(userId);
-
-    // Check global settings first
-    switch (type) {
-      case 'push':
-        if (!preferences.globalPushEnabled) {
-          return false;
-        }
-        break;
-      case 'email':
-        if (!preferences.globalEmailEnabled) {
-          return false;
-        }
-        break;
-      case 'sms':
-        if (!preferences.globalSmsEnabled) {
-          return false;
-        }
-        break;
-    }
-
-    // Check channel-specific settings
-    const channelPrefs = preferences.channels.get(channel);
-    if (!channelPrefs) {
-      return true;
-    } // Default to true if no specific preference
-
-    return channelPrefs[type] || false;
   }
 
   async isInQuietHours(userId: string): Promise<boolean> {

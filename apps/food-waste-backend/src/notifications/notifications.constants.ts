@@ -97,6 +97,8 @@ export const NotificationFailure = {
   PUSH_UNAVAILABLE: 'Push notifications are not configured',
   /** target.userId is not an ObjectId; no retry can make it one. */
   INVALID_TARGET: 'Invalid notification target',
+  /** The trigger is not a NotificationTrigger, so it has no category to check or file it under. */
+  UNKNOWN_TRIGGER: 'Unknown notification trigger',
 } as const;
 
 export const PERMANENT_NOTIFICATION_FAILURES: ReadonlySet<string> = new Set(

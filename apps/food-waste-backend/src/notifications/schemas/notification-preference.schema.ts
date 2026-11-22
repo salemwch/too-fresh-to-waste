@@ -11,7 +11,8 @@ import {
   type PushConsentSource,
   type PushConsentStatus,
 } from '../consent/favorite-back-consent';
-import { NotificationChannel } from '../types/notification.types';
+import { CHANNEL_DEFAULTS, STORED_MASTER_DEFAULTS } from '../preferences/send-preference';
+import type { NotificationChannel } from '../types/notification.types';
 import {
   DEVICE_OS_PERMISSIONS,
   type DeviceOsPermission,
@@ -105,14 +106,7 @@ export class NotificationPreference {
       email: { type: Boolean, default: true },
       sms: { type: Boolean, default: false },
     },
-    default: () => ({
-      [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
-      [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
-      [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
-      [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
-      [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
-    }),
+    default: () => structuredClone(CHANNEL_DEFAULTS),
   })
   channels!: Map<
     NotificationChannel,
@@ -123,13 +117,13 @@ export class NotificationPreference {
     }
   >;
 
-  @Prop({ default: false })
+  @Prop({ default: STORED_MASTER_DEFAULTS.push })
   globalPushEnabled!: boolean;
 
-  @Prop({ default: true })
+  @Prop({ default: STORED_MASTER_DEFAULTS.email })
   globalEmailEnabled!: boolean;
 
-  @Prop({ default: false })
+  @Prop({ default: STORED_MASTER_DEFAULTS.sms })
   globalSmsEnabled!: boolean;
 
   /**

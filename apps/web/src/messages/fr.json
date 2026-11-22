@@ -3494,7 +3494,8 @@
       "security": "Sécurité",
       "offers": "Offres",
       "admin": "Admin",
-      "leaderboard": "Classement"
+      "leaderboard": "Classement",
+      "driverJobs": "Missions livreur"
     },
     "builder": {
       "title": "Envoyer une diffusion",

@@ -11,6 +11,7 @@ import {
   Req,
   HttpStatus,
   Logger,
+  ParseEnumPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -122,13 +123,15 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Send triggered notification with context (Admin only)' })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Admin access required' })
   @ApiParam({ name: 'trigger', enum: NotificationTrigger })
+  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Unknown trigger' })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Triggered notifications sent',
     type: BulkNotificationResponseDto,
   })
   async sendTriggeredNotification(
-    @Param('trigger') trigger: NotificationTrigger,
+    // A trigger outside the enum has no category to check: refused, never sent under a guess.
+    @Param('trigger', new ParseEnumPipe(NotificationTrigger)) trigger: NotificationTrigger,
     @Body()
     context: {
       userId?: string;

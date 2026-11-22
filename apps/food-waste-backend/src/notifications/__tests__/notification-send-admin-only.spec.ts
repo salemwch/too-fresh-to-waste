@@ -131,4 +131,13 @@ describe('Notification send routes are admin-only (HTTP)', () => {
       expect(senders[sender]).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('refuses a trigger outside the list with 400, and sends nothing', async () => {
+    role = UserRole.ADMIN;
+
+    const reply = await post('/notifications/trigger/not_a_trigger', { userId: recipient });
+
+    expect(reply.status).toBe(400);
+    expect(senders.sendTriggeredNotification).not.toHaveBeenCalled();
+  });
 });

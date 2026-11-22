@@ -3489,7 +3489,8 @@
       "security": "الأمان",
       "offers": "العروض",
       "admin": "الإدارة",
-      "leaderboard": "لوحة المتصدرين"
+      "leaderboard": "لوحة المتصدرين",
+      "driverJobs": "مهام السائقين"
     },
     "builder": {
       "title": "إرسال بث",

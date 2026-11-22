@@ -17,11 +17,12 @@ import { User, UserDocument } from '../../../../users/schemas/user.schema';
 import {
   type ConsentReadable,
   favoriteBackConsentOf,
-  masterPushOn,
-  offersPushOf,
 } from '../../../consent/favorite-back-consent';
+import { sendPreferenceBlockOf } from '../../../preferences/send-preference';
 import { noticeLocale } from '../../../i18n/notification-copy';
 import { hashToken, latestUnique } from '../../../utils/push-device-result.util';
+
+import { NotificationTrigger } from '../../../types/notification.types';
 
 import type { FavoriteBackFacts } from './favorite-back.facts';
 
@@ -93,11 +94,10 @@ export function preferenceBlockOf(
   if (favoriteBackConsentOf(prefs).status !== 'granted') {
     return 'no_consent';
   }
-  if (!masterPushOn(prefs)) {
-    return 'push_disabled';
-  }
-  if (offersPushOf(prefs?.channels) === false) {
-    return 'category_off';
+  // The master push switch, then the offers category: the check every send makes.
+  const switched = sendPreferenceBlockOf(prefs, NotificationTrigger.FAVORITE_BACK, 'push');
+  if (switched !== null) {
+    return switched === 'master_off' ? 'push_disabled' : 'category_off';
   }
   return null;
 }

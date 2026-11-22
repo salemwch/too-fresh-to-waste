@@ -3489,7 +3489,8 @@
       "security": "Security",
       "offers": "Offers",
       "admin": "Admin",
-      "leaderboard": "Leaderboard"
+      "leaderboard": "Leaderboard",
+      "driverJobs": "Driver Jobs"
     },
     "builder": {
       "title": "Send Broadcast",

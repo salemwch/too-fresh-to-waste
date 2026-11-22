@@ -2,8 +2,7 @@
  * The backend names a push's trigger; the app maps it to a screen from
  * NOTIFICATION_ROUTES (packages/shared). This spec checks that every trigger in
  * that registry is a backend NotificationTrigger, and that favorite_back files
- * its stored record under OFFERS: getChannelFromTrigger falls back to ADMIN, so
- * a trigger missing from its map would be filed among the admin notices.
+ * its stored record under OFFERS (`TRIGGER_CHANNEL`).
  */
 import {
   NOTIFICATION_ROUTES,
@@ -13,7 +12,7 @@ import {
 
 import { worstCaseCases } from '../engine/messages/favorite-back/favorite-back.fixtures';
 import { MESSAGE_CATALOGUE } from '../engine/messages/message-catalogue';
-import { NotificationService } from '../services/notification.service';
+import { TRIGGER_CHANNEL } from '../preferences/send-preference';
 import { NotificationChannel, NotificationTrigger } from '../types/notification.types';
 
 describe('notification routes', () => {
@@ -66,11 +65,6 @@ describe('notification routes', () => {
   });
 
   it('favorite_back is an offers notification, not an admin one', () => {
-    const service = Object.create(NotificationService.prototype) as {
-      getChannelFromTrigger(trigger: string): NotificationChannel;
-    };
-    expect(service.getChannelFromTrigger(NotificationTrigger.FAVORITE_BACK)).toBe(
-      NotificationChannel.OFFERS,
-    );
+    expect(TRIGGER_CHANNEL[NotificationTrigger.FAVORITE_BACK]).toBe(NotificationChannel.OFFERS);
   });
 });
