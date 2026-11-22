@@ -17,7 +17,12 @@ import {
   NotificationPreferenceSchema,
 } from '../schemas/notification-preference.schema';
 import { NotificationPreferencesService } from '../services/notification-preferences.service';
-import { NotificationChannel } from '../types/notification.types';
+import {
+  CHANNEL_DEFAULTS,
+  sendPreferenceBlockOf,
+  STORED_MASTER_DEFAULTS,
+} from '../preferences/send-preference';
+import { NotificationChannel, NotificationTrigger } from '../types/notification.types';
 
 const MONGO_URI = requireMongoTestUri();
 const quietLogger = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
@@ -88,15 +93,10 @@ describe('the preference document, created on first change', () => {
     expect(first.deviceTokens).toEqual([]);
   });
 
-  it('the send checks read the defaults and write nothing', async () => {
+  // The send check's own no-row read is in send-preference-gate.integration.spec.ts.
+  it('the quiet-hours check reads the defaults and writes nothing', async () => {
     const userId = new Types.ObjectId().toHexString();
 
-    await expect(
-      preferences.canSendNotification(userId, NotificationChannel.OFFERS, 'push'),
-    ).resolves.toBe(true);
-    await expect(
-      preferences.canSendNotification(userId, NotificationChannel.OFFERS, 'email'),
-    ).resolves.toBe(false);
     await expect(preferences.isInQuietHours(userId)).resolves.toBe(false);
     expect(await model.countDocuments({})).toBe(0);
   });
@@ -133,7 +133,7 @@ describe('the preference document, created on first change', () => {
     expect(second.updatedAt?.getTime()).toBe(first.updatedAt?.getTime());
   });
 
-  it("stores today's defaults for every channel and the location, as written in MongoDB", async () => {
+  it('stores the defaults of every channel and the location, as written in MongoDB', async () => {
     const userId = new Types.ObjectId();
 
     await preferences.ensurePreferences(userId.toHexString());
@@ -151,12 +151,70 @@ describe('the preference document, created on first change', () => {
       [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
       [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
       [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
+      [NotificationChannel.LEADERBOARD]: { push: true, email: true, sms: false },
+      [NotificationChannel.DRIVER_JOBS]: { push: true, email: false, sms: false },
     });
     expect(stored?.['locationPreferences']).toEqual({
       radius: 5,
       enableNearbyOffers: true,
       savedLocations: [],
     });
+  });
+
+  it('turning off one switch of a category the row never stored keeps that category defaults', async () => {
+    const userId = new Types.ObjectId();
+    // A row written before driver_jobs existed.
+    await model.collection.insertOne({
+      userId,
+      globalPushEnabled: true,
+      channels: { offers: { push: true, email: false, sms: false } },
+    });
+
+    await preferences.disableChannel(userId.toHexString(), NotificationChannel.DRIVER_JOBS, {
+      push: true,
+    });
+
+    const stored = await model.collection.findOne({ userId } as never);
+    const driverJobs = (stored?.['channels'] as Record<string, Record<string, unknown>>)[
+      NotificationChannel.DRIVER_JOBS
+    ];
+    expect({
+      push: driverJobs?.['push'],
+      email: driverJobs?.['email'],
+      sms: driverJobs?.['sms'],
+    }).toEqual({
+      push: false,
+      email: false,
+      sms: false,
+    });
+  });
+
+  it('a stored row missing its switches reads as the send check reads it', async () => {
+    const userId = new Types.ObjectId();
+    // An old row: no master switches, no channels.
+    await model.collection.insertOne({ userId, deviceTokens: [] });
+
+    const read = await preferences.getPreferences(userId.toHexString());
+    const lean = await model.findOne({ userId }).lean().exec();
+
+    expect({
+      push: read.globalPushEnabled,
+      email: read.globalEmailEnabled,
+      sms: read.globalSmsEnabled,
+    }).toEqual(STORED_MASTER_DEFAULTS);
+    expect(
+      Object.fromEntries(
+        Object.values(NotificationChannel).map(channel => {
+          const entry = read.channels.get(channel);
+          return [channel, { push: entry?.push, email: entry?.email, sms: entry?.sms }];
+        }),
+      ),
+    ).toEqual(CHANNEL_DEFAULTS);
+    // The check reads the row lean, where nothing was filled in.
+    expect(sendPreferenceBlockOf(lean, NotificationTrigger.ORDER_CONFIRMED, 'push')).toBe(
+      'master_off',
+    );
+    expect(sendPreferenceBlockOf(lean, NotificationTrigger.ORDER_CONFIRMED, 'email')).toBeNull();
   });
 
   it('never writes a document that exists, not even its updatedAt', async () => {

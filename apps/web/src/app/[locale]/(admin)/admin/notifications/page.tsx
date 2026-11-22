@@ -4,6 +4,8 @@ import { useState, Suspense, type SyntheticEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+
+import type { ApiSchemas } from '@foodwaste/shared';
 import {
   Bell,
   Send,
@@ -15,6 +17,7 @@ import {
   Target,
   Megaphone,
   CircleAlert,
+  Truck,
 } from 'lucide-react';
 import {
   Card,
@@ -230,7 +233,11 @@ function ChannelBreakdownCard({
   const t = useTranslations('adminNotifications');
   const totalCount = channels.reduce((s, c) => s + c.count, 0);
 
-  const channelLabels: Record<string, { label: string; icon: typeof Bell }> = {
+  // Keyed by every backend channel: a channel added there fails type-check until it has a label.
+  const channelLabels: Record<
+    ApiSchemas['NotificationResponseDto']['channel'],
+    { label: string; icon: typeof Bell }
+  > = {
     order_updates: { label: t('channels.orderUpdates'), icon: CircleCheck },
     marketing: { label: t('channels.marketing'), icon: Megaphone },
     pickup_reminders: { label: t('channels.pickupReminders'), icon: Clock },
@@ -238,6 +245,7 @@ function ChannelBreakdownCard({
     offers: { label: t('channels.offers'), icon: Target },
     admin: { label: t('channels.admin'), icon: Users },
     leaderboard: { label: t('channels.leaderboard'), icon: Store },
+    driver_jobs: { label: t('channels.driverJobs'), icon: Truck },
   };
 
   return (
@@ -247,7 +255,9 @@ function ChannelBreakdownCard({
         <div className='space-y-md'>
           {channels.map(ch => {
             const pct = totalCount > 0 ? (ch.count / totalCount) * 100 : 0;
-            const info = channelLabels[ch.channel] ?? { label: ch.channel, icon: Bell };
+            const info = channelLabels[
+              ch.channel as ApiSchemas['NotificationResponseDto']['channel']
+            ] ?? { label: ch.channel, icon: Bell };
             const Icon = info.icon;
             return (
               <div key={ch.channel} className='space-y-1.5'>

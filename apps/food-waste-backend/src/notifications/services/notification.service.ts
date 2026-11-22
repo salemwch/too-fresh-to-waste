@@ -19,13 +19,19 @@ import {
   NOTIFICATION_QUEUE,
   NotificationFailure,
 } from '../notifications.constants';
+import {
+  channelOfTrigger,
+  SEND_PREFERENCE_FIELDS,
+  sendPreferenceBlockOf,
+  TRIGGER_CHANNEL,
+  type PreferenceReadable,
+} from '../preferences/send-preference';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTemplate } from '../schemas/notification-template.schema';
 import { Notification } from '../schemas/notification.schema';
 import {
   NotificationStatus,
   NotificationType,
-  NotificationChannel,
   NotificationTrigger,
 } from '../types/notification.types';
 
@@ -62,33 +68,6 @@ interface NotificationStatsAggregateResult {
   byChannel: GroupedNotificationEntry[];
   byTrigger: GroupedNotificationEntry[];
 }
-
-/**
- * Notices about the account itself: its security, a suspension, an approval or
- * rejection, the end of a trial or of a paid period, a delivery called off
- * under a driver. The user's channel preferences do not apply to
- * these, as for any transactional message; someone who turned email off must
- * still learn that their account was suspended. Marketing and order updates
- * keep following the preferences.
- */
-const ACCOUNT_NOTICE_TRIGGERS: ReadonlySet<NotificationTrigger> = new Set([
-  NotificationTrigger.SECURITY_ALERT,
-  NotificationTrigger.ESTABLISHMENT_APPROVED,
-  NotificationTrigger.ESTABLISHMENT_REJECTED,
-  NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED,
-  NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON,
-  NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
-  NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
-  // A delivery the driver accepted was called off because its store stopped:
-  // a driver who muted order updates must still not go to collect it.
-  NotificationTrigger.DRIVER_ORDER_CANCELLED,
-  NotificationTrigger.USER_STATUS_ACTIVE,
-  NotificationTrigger.USER_STATUS_PENDING,
-  NotificationTrigger.USER_STATUS_SUSPENDED,
-  NotificationTrigger.USER_STATUS_BLOCKED,
-  NotificationTrigger.USER_STATUS_SUSPENDED_CRITICAL,
-  NotificationTrigger.USER_STATUS_BLOCKED_CRITICAL,
-]);
 
 @Injectable()
 export class NotificationService {
@@ -182,6 +161,12 @@ export class NotificationService {
     if (request.target.userId !== undefined && !isObjectIdHex(request.target.userId)) {
       return { success: false, error: NotificationFailure.INVALID_TARGET };
     }
+    // A trigger with no category (a route or an old queued job naming a value
+    // outside the enum) is never sent under a guessed one.
+    if (channelOfTrigger(request.trigger) === undefined) {
+      this.logger.warn(`Notification refused: unknown trigger ${String(request.trigger)}`);
+      return { success: false, error: NotificationFailure.UNKNOWN_TRIGGER };
+    }
     try {
       // Sanitize input to prevent XSS attacks
       const sanitizedRequest = this.sanitizeNotificationRequest(request);
@@ -259,17 +244,10 @@ export class NotificationService {
       return [];
     }
 
-    // Get user preferences
-    const preferences = context.userId ? await this.getUserPreferences(context.userId) : null;
-
     const notifications: ISendNotificationRequest[] = [];
 
+    // Each send is checked against the person's switches in sendNotification.
     for (const template of templates) {
-      // Check if user allows this type of notification
-      if (preferences && !this.isNotificationAllowed(template.type, preferences)) {
-        continue;
-      }
-
       // Sanitize template variables before rendering
       const sanitizedVariables = this.sanitizationUtil.sanitizeTemplateVariables(
         context.variables ?? {},
@@ -279,7 +257,6 @@ export class NotificationService {
 
       notifications.push({
         type: template.type,
-        trigger,
         target: { userId: context.userId },
         payload: {
           title: this.sanitizationUtil.sanitizeText(rendered.subject),
@@ -288,6 +265,8 @@ export class NotificationService {
         },
         templateId: template._id.toString(),
         ...overrides,
+        // The templates were chosen for this trigger: an override cannot file or check them under another.
+        trigger,
       });
     }
 
@@ -347,7 +326,7 @@ export class NotificationService {
   private async createNotificationRecord(request: ISendNotificationRequest): Promise<Notification> {
     const notification = new this.notificationModel({
       type: request.type,
-      channel: this.getChannelFromTrigger(request.trigger),
+      channel: TRIGGER_CHANNEL[request.trigger],
       trigger: request.trigger,
       userId: request.target.userId ? new Types.ObjectId(request.target.userId) : undefined,
       establishmentId: request.target.establishmentId
@@ -419,71 +398,17 @@ export class NotificationService {
     await this.notificationModel.updateOne({ _id: notificationId }, update);
   }
 
+  /** The one preference check (`sendPreferenceBlockOf`); a send with no user names nobody's switches. */
   private async checkUserPreferences(request: ISendNotificationRequest): Promise<boolean> {
-    if (!request.target.userId || ACCOUNT_NOTICE_TRIGGERS.has(request.trigger)) {
+    if (!request.target.userId) {
       return true;
     }
-
-    const preferences = await this.getUserPreferences(request.target.userId);
-    if (!preferences) {
-      return true;
-    }
-
-    return this.isNotificationAllowed(request.type as NotificationType, preferences);
-  }
-
-  private async getUserPreferences(userId: string): Promise<NotificationPreference | null> {
-    if (!userId) {
-      return null;
-    }
-    const preference = await this.preferencesModel.findOne({ userId: new Types.ObjectId(userId) });
-    return preference;
-  }
-
-  private isNotificationAllowed(
-    type: NotificationType,
-    preferences: NotificationPreference,
-  ): boolean {
-    // Check global preferences first
-    switch (type) {
-      case NotificationType.PUSH:
-        return preferences.globalPushEnabled;
-      case NotificationType.EMAIL:
-        return preferences.globalEmailEnabled;
-      case NotificationType.SMS:
-        return preferences.globalSmsEnabled;
-      case NotificationType.IN_APP:
-        return true;
-      default:
-        return true;
-    }
-  }
-
-  private getChannelFromTrigger(trigger: string): NotificationChannel {
-    const triggerChannelMap: Record<string, NotificationChannel> = {
-      [NotificationTrigger.ORDER_CONFIRMED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.PICKUP_REMINDER_2H]: NotificationChannel.PICKUP_REMINDERS,
-      [NotificationTrigger.NEW_OFFER_NEARBY]: NotificationChannel.OFFERS,
-      [NotificationTrigger.FAVORITE_BACK]: NotificationChannel.OFFERS,
-      [NotificationTrigger.PERSONALIZED_PROMOTION]: NotificationChannel.MARKETING,
-      [NotificationTrigger.SECURITY_ALERT]: NotificationChannel.SECURITY,
-      [NotificationTrigger.ESTABLISHMENT_APPROVED]: NotificationChannel.ADMIN,
-      [NotificationTrigger.LEADERBOARD_UNDER_ATTACK]: NotificationChannel.LEADERBOARD,
-      [NotificationTrigger.LEADERBOARD_DETHRONED]: NotificationChannel.LEADERBOARD,
-      [NotificationTrigger.SEASON_PRIZE_WON]: NotificationChannel.LEADERBOARD,
-      [NotificationTrigger.SEASON_QUALIFY_REMINDER]: NotificationChannel.LEADERBOARD,
-      // The answer to something the customer sent, about their order: never muted with marketing.
-      [NotificationTrigger.SOCIAL_POST_DECIDED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.DRIVER_NEW_ORDER_NEARBY]: NotificationChannel.OFFERS,
-      // A delivery the driver accepted is off: an order update, not an offer.
-      [NotificationTrigger.DRIVER_ORDER_CANCELLED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.ORDER_DRIVER_ASSIGNED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.ORDER_PICKED_UP_BY_DRIVER]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.ORDER_DELIVERED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.ORDER_CANCELLED]: NotificationChannel.ORDER_UPDATES,
-    };
-
-    return triggerChannelMap[trigger] ?? NotificationChannel.ADMIN;
+    const preferences = await this.preferencesModel
+      .findOne({ userId: new Types.ObjectId(request.target.userId) })
+      .select(SEND_PREFERENCE_FIELDS)
+      .lean<PreferenceReadable>()
+      .exec();
+    return sendPreferenceBlockOf(preferences, request.trigger, request.type) === null;
   }
 
   // Public API methods for retrieving notifications

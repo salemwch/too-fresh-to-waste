@@ -119,13 +119,17 @@ Controller `notifications/consents`
   is logged and swallowed so the caller's own action is not failed.
 - **Retries** (`NotificationProcessor`): a failed send throws so Bull retries;
   the failures in `PERMANENT_NOTIFICATION_FAILURES` (preferences, no email, no
-  device, push not configured, invalid target) complete the job instead. The job
-  id is the provider idempotency key, so a retry after an accepted send is
-  dropped by the provider.
-- **Preferences** (`checkUserPreferences`): follow the user's switches, except
-  the account notices in `ACCOUNT_NOTICE_TRIGGERS` (security alert,
-  establishment approval, rejection, status change and trial notices, user
-  status changes), which are always sent.
+  device, push not configured, invalid target, unknown trigger) complete the job
+  instead. The job id is the provider idempotency key, so a retry after an
+  accepted send is dropped by the provider.
+- **Preferences** (`preferences/send-preference.ts`, `sendPreferenceBlockOf`):
+  one check for the legacy path, the admin routes and the engine. The type's
+  master switch, then the switch of the trigger's category (`TRIGGER_CHANNEL`,
+  one entry per trigger), with `CHANNEL_DEFAULTS` for any value never set. The
+  account notices in `ACCOUNT_NOTICE_TRIGGERS` (security alert, establishment
+  notices, user status changes, a cancelled delivery job) obey only the master
+  push switch; their email and SMS always go. A trigger outside the enum is
+  refused (`UNKNOWN_TRIGGER`; the admin route answers 400).
 - **Malformed target**: a `userId` that is not an ObjectId is refused before any
   read (`INVALID_TARGET`), so a queued job does not retry it.
 - **Payload**: sanitised before any channel service sees it.
@@ -168,10 +172,10 @@ device, the 10 most recent tokens, one account per token);
 `listeners/admin-user-events.listener.spec.ts`;
 `utils/__tests__/push-device-result.util.spec.ts`. The engine's real-MongoDB
 specs: `consent-routes`, `device-state`, `consent-account-lifecycle`,
-`ensure-preferences`, `engine-admin-routes`, `promotional-cap`,
-`send-state-machine`, `favorite-back-react`, and for plan 1C
-`favorite-back-outcomes`, `outcome-emitters`, `send-open-route`,
-`notification-stats` and, under
+`ensure-preferences`, `send-preference-gate` (one table drives the legacy path
+and the engine), `engine-admin-routes`, `promotional-cap`, `send-state-machine`,
+`favorite-back-react`, and for plan 1C `favorite-back-outcomes`,
+`outcome-emitters`, `send-open-route`, `notification-stats` and, under
 `engine/messages/favorite-back/episodes/__tests__/`, the episodes, the waves and
 the one-minute task (`*.integration.spec.ts`);
 `notification-engine-registration.spec.ts`, and the unit specs under

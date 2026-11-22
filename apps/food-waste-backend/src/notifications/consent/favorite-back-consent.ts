@@ -1,4 +1,6 @@
 import { isRecord } from '../../common/utils/is-record.util';
+import { channelSwitchOf } from '../preferences/channel-switch';
+import { NotificationChannel } from '../types/notification.types';
 
 /**
  * Explicit consent to promotional pushes about saved offers (Apple 4.5.4).
@@ -61,10 +63,7 @@ const asDate = (value: unknown): Date | undefined =>
 
 /** `channels.offers.push` from a lean object or a hydrated Map; undefined when it is not a boolean. */
 export function offersPushOf(channels: unknown): boolean | undefined {
-  const offers: unknown =
-    channels instanceof Map ? channels.get('offers') : asRecord(channels)?.['offers'];
-  const push = asRecord(offers)?.['push'];
-  return typeof push === 'boolean' ? push : undefined;
+  return channelSwitchOf(channels, NotificationChannel.OFFERS, 'push');
 }
 
 /**

@@ -2240,6 +2240,9 @@
               }
             }
           },
+          "400": {
+            "description": "Unknown trigger"
+          },
           "403": {
             "description": "Admin access required"
           }
@@ -2314,7 +2317,8 @@
                 "security",
                 "offers",
                 "admin",
-                "leaderboard"
+                "leaderboard",
+                "driver_jobs"
               ]
             }
           },
@@ -2645,7 +2649,8 @@
                 "security",
                 "offers",
                 "admin",
-                "leaderboard"
+                "leaderboard",
+                "driver_jobs"
               ]
             }
           }
@@ -21561,7 +21566,8 @@
               "security",
               "offers",
               "admin",
-              "leaderboard"
+              "leaderboard",
+              "driver_jobs"
             ],
             "description": "Notification channel"
           },

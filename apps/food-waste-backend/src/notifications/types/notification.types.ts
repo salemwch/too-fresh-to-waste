@@ -13,6 +13,8 @@ export enum NotificationChannel {
   OFFERS = 'offers',
   ADMIN = 'admin',
   LEADERBOARD = 'leaderboard',
+  /** A driver's new delivery jobs: its own switch, so an answer about offers cannot silence them. */
+  DRIVER_JOBS = 'driver_jobs',
 }
 
 export enum NotificationStatus {
