@@ -1628,6 +1628,10 @@
           },
           "safetyCancels": "Une suspension pour sécurité alimentaire annule toujours les commandes déjà passées."
         },
+        "confirmReactivate": {
+          "title": "Réactiver l'établissement",
+          "description": "Le commerce reprend son activité : il redevient visible pour les clients et ses offres peuvent être publiées."
+        },
         "detail": {
           "title": "Détails de l'établissement",
           "contact": "Contact",
@@ -3266,6 +3270,28 @@
       "expired": "Expirée",
       "refunded": "Remboursée"
     },
+    "paymentStatuses": {
+      "pending": "En attente",
+      "held": "Retenu",
+      "paid": "Payé",
+      "failed": "Échoué",
+      "refund_pending": "Remboursement en attente",
+      "refunded": "Remboursé",
+      "partially_refunded": "Partiellement remboursé"
+    },
+    "sheet": {
+      "title": "Détails de la commande",
+      "items": "Articles",
+      "details": "Détails",
+      "orderId": "Identifiant de la commande",
+      "copyOrderId": "Copier l'identifiant de la commande",
+      "paymentProvider": "Fournisseur de paiement",
+      "created": "Créée le",
+      "pickupBefore": "À récupérer avant",
+      "cancellation": "Annulation",
+      "refundRequests": "Demandes de remboursement",
+      "actions": "Actions"
+    },
     "delivery": {
       "title": "Livraison",
       "mode": "Mode",
@@ -3293,7 +3319,8 @@
       "merchant": "Marchand",
       "status": "Statut",
       "amount": "Montant",
-      "payment": "Paiement"
+      "payment": "Paiement",
+      "actions": "Actions"
     },
     "actions": {
       "viewDetails": "Voir détails",

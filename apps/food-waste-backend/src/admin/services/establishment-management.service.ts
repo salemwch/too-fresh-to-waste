@@ -45,7 +45,10 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
-import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
+import {
+  establishmentDetailCacheKey,
+  establishmentPlaceCacheKey,
+} from '../../establishments/utils/establishment-cache-key.util';
 import {
   ADMIN_STOP_STATUSES,
   newTradingStop,
@@ -392,12 +395,22 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   /**
    * Drops the cached `GET /establishments/:id` read after a change it shows
    * (status, verification, activity), so the change shows at once rather than
-   * when the entry expires. Called after the write committed: a cache failure
+   * when the entry expires, and the sign-up check of its Google place, which
+   * the same fields decide. Called after the write committed: a cache failure
    * is logged and does not undo or fail the change.
    */
   private async forgetCachedEstablishment(establishmentId: string): Promise<void> {
     try {
       await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
+      const place = await this.establishmentModel
+        .findById(establishmentId)
+        .setOptions({ includeDeleted: true })
+        .select('googlePlaceId')
+        .lean<{ googlePlaceId?: string }>()
+        .exec();
+      if (place?.googlePlaceId) {
+        await this.cacheService.del(establishmentPlaceCacheKey(place.googlePlaceId));
+      }
     } catch (error) {
       this.logger.warn(
         `Could not drop the cached read of establishment ${establishmentId}: ${String(error)}`,

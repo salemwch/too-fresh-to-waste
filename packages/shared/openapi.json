@@ -3526,69 +3526,6 @@
         "tags": ["🏪 Establishments Management"]
       }
     },
-    "/api/v1/establishments/{id}/status": {
-      "patch": {
-        "operationId": "EstablishmentsController_updateStatus_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["🏪 Establishments Management"]
-      }
-    },
-    "/api/v1/establishments/{id}/verify": {
-      "patch": {
-        "operationId": "EstablishmentsController_verifyEstablishment_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["🏪 Establishments Management"]
-      }
-    },
-    "/api/v1/establishments/{id}/reject": {
-      "patch": {
-        "operationId": "EstablishmentsController_rejectEstablishment_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["🏪 Establishments Management"]
-      }
-    },
     "/api/v1/establishments/{id}/documents": {
       "post": {
         "description": "Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments.",

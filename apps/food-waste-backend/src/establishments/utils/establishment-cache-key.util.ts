@@ -7,7 +7,7 @@
  * otherwise, so an approval or a suspension would not show. Today that is
  * status, activity (`isActive`), verification, subscription and trial state,
  * legal documents, the fields on the public card, and the reactivation
- * schedule: `EstablishmentsService` (update, updateStatus, remove, document
+ * schedule: `EstablishmentsService` (update, remove, document
  * upload / verify / delete), the admin `EstablishmentManagementService`,
  * `TrialExpiryTask` and `SubscriptionService`.
  *
@@ -18,4 +18,15 @@
  */
 export function establishmentDetailCacheKey(establishmentId: string): string {
   return `estab:owner:${establishmentId}`;
+}
+
+/**
+ * The cache key of the sign-up check "is this Google place already claimed"
+ * (`EstablishmentsService.isGooglePlaceRegistered`: an ACTIVE, verified,
+ * undeleted establishment holds it). Every write that changes one of those
+ * deletes it, so an approval claims the place at once and a suspension,
+ * rejection or deletion frees it.
+ */
+export function establishmentPlaceCacheKey(googlePlaceId: string): string {
+  return `estab:place:${googlePlaceId}`;
 }

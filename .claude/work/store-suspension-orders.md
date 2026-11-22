@@ -169,28 +169,40 @@ language.
   store stays stopped. CI is off until 2026-12-01 (owner): merged on the full
   local gates.
 
+- **2026-11-22 - Follow-ups (branch `fix/store-stop-followups`).** The legacy
+  admin routes `PATCH /establishments/:id/status`, `/verify` and `/reject` are
+  removed (no client called them; raw body, no audit). The admin route
+  `PATCH /admin/establishments/:id/status` is the one path. Rejected: giving
+  them a DTO and audit (two routes for one action drift). Admin changes now also
+  drop the Google-place sign-up check cache (`establishmentPlaceCacheKey`),
+  which only the removed route used to clear. Web: the confirm dialog keys are a
+  typed literal map (`ACTION_COPY`), so a missing key fails `used-keys`; the
+  admin order sheet and establishments filters are translated. `mutate:changed`
+  with `STRYKER_SUITE=db` runs only the related integration specs
+  (`scripts/mutation-db-specs.mjs`).
+
 ## Open questions
 
 Non-blocking, outside this PR's scope (noticed 2026-11-21, updated after round
 two):
 
-- Web: `dashboard.admin.establishments.confirmReactivate.{title,description}`
-  exist in no locale (the reactivate dialog shows raw keys); the establishments
-  status mutation has no `onError`; hard-coded English in the admin order sheet
-  ("Cancellation", "Customer", "Pickup Before") and the establishments filters.
 - `canKeepOpenOrders` (web) restates the backend's safety rule; could move to
   `packages/shared` so both read one rule.
-- `PATCH /establishments/:id/status` (non-admin route, raw body, no DTO) accepts
-  any status, PENDING included, with no audit; a stop status now records a stop
-  (always cancel, replacing an admin's "keep" stop), and ACTIVE there does not
-  clear one (the sweep drops it while the store trades).
 - A stopped store's EXPIRED offers stay listable through `status=expired` (not
   orderable).
 - `tellPendingNotices` names a hard-deleted store with an empty string.
-- `mutate:changed` with `STRYKER_SUITE=db` times out in its dry run on the full
-  integration suite; it needs a related-spec filter or a longer
-  `dryRunTimeoutMinutes`.
 - The Konnect subscription webhook leaves an old `tradingStop` stored (harmless:
   the next settle drops it while the store trades).
 - `GET /offers/:id` needs a token today, so the anonymous-reader 404 only
   matters if the route goes public.
+- Web: the establishments status mutation has no `onError`; the establishments
+  page still has hard-coded English outside the filters (detail tabs, stats,
+  subscription block, Extend Trial / Mark as Paid dialogs, relative dates); the
+  type filter offers 8 of the 17 types; the admin order sheet's "Cancel Order"
+  and "Issue Refund" buttons have no handler (the row menu works);
+  `refund.status` shows a raw backend string.
+- Web `used-keys` cannot see a template key built over a value its scanner types
+  as `any` (e.g. `tStatus(order.status)`); a scanner fixture would hold the
+  line.
+- `mutate:changed` prints survivors from the whole incremental report, not only
+  this run's changed lines.

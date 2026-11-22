@@ -1628,6 +1628,10 @@
           },
           "safetyCancels": "الإيقاف لسبب يتعلق بسلامة الغذاء يُلغي دائمًا الطلبات المسجّلة."
         },
+        "confirmReactivate": {
+          "title": "إعادة تفعيل المنشأة",
+          "description": "تستأنف المنشأة نشاطها: تصبح مرئية للعملاء ويمكن نشر عروضها من جديد."
+        },
         "detail": {
           "title": "تفاصيل المنشأة",
           "contact": "التواصل",
@@ -3261,6 +3265,28 @@
       "expired": "منتهية",
       "refunded": "مُستردة"
     },
+    "paymentStatuses": {
+      "pending": "قيد الانتظار",
+      "held": "محجوز",
+      "paid": "مدفوع",
+      "failed": "فشل",
+      "refund_pending": "الاسترداد قيد الانتظار",
+      "refunded": "مُسترد",
+      "partially_refunded": "مُسترد جزئيًا"
+    },
+    "sheet": {
+      "title": "تفاصيل الطلب",
+      "items": "المنتجات",
+      "details": "التفاصيل",
+      "orderId": "معرّف الطلب",
+      "copyOrderId": "نسخ معرّف الطلب",
+      "paymentProvider": "مزود الدفع",
+      "created": "تاريخ الإنشاء",
+      "pickupBefore": "الاستلام قبل",
+      "cancellation": "الإلغاء",
+      "refundRequests": "طلبات الاسترداد",
+      "actions": "الإجراءات"
+    },
     "delivery": {
       "title": "التوصيل",
       "mode": "الطريقة",
@@ -3288,7 +3314,8 @@
       "merchant": "التاجر",
       "status": "الحالة",
       "amount": "المبلغ",
-      "payment": "الدفع"
+      "payment": "الدفع",
+      "actions": "الإجراءات"
     },
     "actions": {
       "viewDetails": "عرض التفاصيل",

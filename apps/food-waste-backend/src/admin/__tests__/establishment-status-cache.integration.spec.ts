@@ -3,7 +3,7 @@
  * `GET /establishments/:id` at once, over real HTTP against a real MongoDB.
  *
  * That read is served from a cache entry kept for 30 minutes
- * (`estab:owner:<id>`). `EstablishmentsService.updateStatus` deleted it, but
+ * (`estab:owner:<id>`). The former `PATCH /establishments/:id/status` deleted it, but
  * the admin module's own writes did not: after an approval the shop still
  * answered 404 to customers, a suspended shop still showed as active, and a
  * verified one as unverified, until the entry expired. The same held for the
@@ -239,6 +239,40 @@ describe('Admin changes to an establishment show on its detail read at once (rea
     const after = await read(id, CONSUMER);
     expect(after.status).toBe(200);
     expect(after.data['status']).toBe(EstablishmentStatus.ACTIVE);
+  });
+
+  describe('the sign-up check of a Google place', () => {
+    const PLACE = 'ChIJ-lac-bakery';
+    const available = async (): Promise<unknown> => {
+      const res = await fetch(`${base}/establishments/check-place/${PLACE}`);
+      const json = (await res.json()) as Json;
+      return (json['data'] as Json)['available'];
+    };
+
+    it('an approval claims the place at once', async () => {
+      const id = await shop(EstablishmentStatus.PENDING, { googlePlaceId: PLACE });
+      expect(await available()).toBe(true);
+
+      await admin.approveEstablishment(
+        id,
+        { approved: true },
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      expect(await available()).toBe(false);
+    });
+
+    it('a suspension frees the place at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, { googlePlaceId: PLACE, isVerified: true });
+      expect(await available()).toBe(false);
+
+      await setStatus(id, EstablishmentStatus.SUSPENDED);
+
+      expect(await available()).toBe(true);
+    });
   });
 
   it('a rejection shows to the owner at once', async () => {

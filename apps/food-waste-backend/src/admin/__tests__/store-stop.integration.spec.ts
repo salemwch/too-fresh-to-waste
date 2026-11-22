@@ -2453,31 +2453,17 @@ describe('a store that stops trading (real MongoDB)', () => {
         } as unknown as CacheService,
       );
 
-    it('the approve route records no stop', async () => {
+    // A rejection through the admin route is 'INACTIVE and REJECTED stop
+    // trading' above: the stop with its code, reason and cancelled orders.
+    it('an admin moving a store waiting for review to ACTIVE records no stop', async () => {
       const shop = await store({ status: EstablishmentStatus.PENDING });
 
-      await establishments().updateStatus(shop.toHexString(), EstablishmentStatus.ACTIVE);
+      await setStatus(shop, EstablishmentStatus.ACTIVE);
 
-      expect(await stopOf(shop)).toBeUndefined();
-    });
-
-    it('the reject route records the stop in its own write', async () => {
-      const shop = await store();
-
-      await establishments().updateStatus(
-        shop.toHexString(),
-        EstablishmentStatus.REJECTED,
-        'Not a real shop',
+      expect((await establishmentModel.findById(shop).lean())?.status).toBe(
+        EstablishmentStatus.ACTIVE,
       );
-
-      const stop = await stopOf(shop);
-      expect(stop).toMatchObject({
-        code: 'STORE_SUSPENDED',
-        cancelOpenOrders: true,
-        reason: 'Not a real shop',
-      });
-      expect(stop?.at).toBeInstanceOf(Date);
-      expect(stop?.settledAt).toBeUndefined();
+      expect(await stopOf(shop)).toBeUndefined();
     });
 
     it('a soft delete records the stop in its own write; the sweep then cancels its open orders', async () => {
