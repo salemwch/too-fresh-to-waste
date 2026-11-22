@@ -1,7 +1,7 @@
 import type { mongo } from 'mongoose';
 
 /** Documents written per batch by `updateInBatches`. */
-export const MIGRATION_BATCH_SIZE = 500;
+const MIGRATION_BATCH_SIZE = 500;
 
 /**
  * `updateMany` over every document `filter` matches, `batchSize` at a time

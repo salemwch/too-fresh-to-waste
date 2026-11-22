@@ -46,7 +46,7 @@ const SWITCH_KEYS: ReadonlySet<string> = new Set(['push', 'email', 'sms']);
  * sms as booleans and nothing else. The service merges an entry over what is
  * stored, so one switch may be sent alone.
  */
-export function isChannelSwitchesMap(value: unknown): boolean {
+function isChannelSwitchesMap(value: unknown): boolean {
   if (!isRecord(value)) {
     return false;
   }
