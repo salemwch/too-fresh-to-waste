@@ -87,6 +87,7 @@ export const DriverNotificationsCard = memo<DriverNotificationsCardProps>(({ sty
             onValueChange={handlePush}
             disabled={saving}
             accessibilityLabel={t('settings.pushNotifications')}
+            accessibilityHint={t('settings.pushDescription')}
             {...switchColors}
           />
         </View>
