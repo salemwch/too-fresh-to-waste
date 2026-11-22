@@ -218,12 +218,33 @@ describe('CreateCycleDto', () => {
       expect(errors).toHaveLength(0);
     });
 
-    it('passes when imageUrl uses cdn.toofreshtoowaste.com', async () => {
-      const cdnPrize = validPrize({
-        imageUrl: 'https://cdn.toofreshtoowaste.com/prizes/phone.jpg',
+    it('passes when imageUrl uses res.cloudinary.com', async () => {
+      const cloudinaryPrize = validPrize({
+        imageUrl: 'https://res.cloudinary.com/tftw/image/upload/v1/prizes/phone.jpg',
       });
-      const errors = await validateCycle(validCyclePlain({ prizes: [cdnPrize, validPrize()] }));
+      const errors = await validateCycle(
+        validCyclePlain({ prizes: [cloudinaryPrize, validPrize()] }),
+      );
       expect(errors).toHaveLength(0);
+    });
+
+    /*
+     * The list once trusted cdn.toofreshtoowaste.com: a misspelling of a
+     * domain nobody registered (DNS, 2026-11-23), so anyone could have bought
+     * it. Neither it nor cdn.toofreshtowaste.com exists.
+     */
+    it.each([
+      ['the unregistered misspelt domain', 'https://cdn.toofreshtoowaste.com/prizes/phone.jpg'],
+      [
+        'a CDN name of ours that does not exist',
+        'https://cdn.toofreshtowaste.com/prizes/phone.jpg',
+      ],
+      ['a look-alike Cloudinary host', 'https://res.cloudinary.com.evil.example/prizes/phone.jpg'],
+    ])('fails for %s', async (_label, imageUrl) => {
+      const errors = await validateCycle(
+        validCyclePlain({ prizes: [validPrize({ imageUrl }), validPrize()] }),
+      );
+      expect(allMessages(errors).some(m => /CDN|imageUrl/i.test(m))).toBe(true);
     });
 
     it('passes when a prize imageUrl is omitted (optional)', async () => {
