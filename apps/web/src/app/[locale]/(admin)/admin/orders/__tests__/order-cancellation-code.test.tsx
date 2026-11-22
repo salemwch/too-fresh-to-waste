@@ -113,10 +113,12 @@ function renderPage(locale: Locale) {
 const labelOf = (locale: Locale, code: OrderCancellationCode) =>
   MESSAGES[locale].dashboard.orderCancellation[ORDER_CANCELLATION_LABEL_KEYS[code]];
 
-const openSheet = async () => {
+const openSheet = async (locale: Locale) => {
   fireEvent.click((await screen.findAllByText('ORD-1'))[0]!);
   const sheet = within(await screen.findByRole('dialog'));
-  await waitFor(() => expect(sheet.queryByText('Customer')).not.toBeNull());
+  await waitFor(() =>
+    expect(sheet.queryByText(MESSAGES[locale].adminOrders.columns.customer)).not.toBeNull(),
+  );
   return sheet;
 };
 
@@ -126,7 +128,7 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
     renderPage(locale);
     expect(await screen.findByText(labelOf(locale, code))).toBeInTheDocument();
 
-    const sheet = await openSheet();
+    const sheet = await openSheet(locale);
     expect(sheet.getByText(labelOf(locale, code))).toBeInTheDocument();
     expect(sheet.getByText(REASON)).toBeInTheDocument();
   });
@@ -135,7 +137,7 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
 it('shows the free-text reason alone when there is no code', async () => {
   served = { cancellationReason: REASON };
   renderPage('en');
-  const sheet = await openSheet();
+  const sheet = await openSheet('en');
   expect(sheet.getByText(REASON)).toBeInTheDocument();
   for (const code of ORDER_CANCELLATION_CODES) {
     expect(screen.queryByText(labelOf('en', code))).toBeNull();
@@ -145,6 +147,6 @@ it('shows the free-text reason alone when there is no code', async () => {
 it('shows the cancellation section for a code without a free-text reason', async () => {
   served = { cancellationCode: 'TRIAL_EXPIRED' };
   renderPage('en');
-  const sheet = await openSheet();
+  const sheet = await openSheet('en');
   expect(sheet.getByText(labelOf('en', 'TRIAL_EXPIRED'))).toBeInTheDocument();
 });

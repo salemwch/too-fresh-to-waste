@@ -135,8 +135,10 @@ function renderPage(locale: Locale = 'en') {
 
 const orderLoaded = () => screen.findAllByText('ORD-1');
 
-const openRowMenu = async () => {
-  fireEvent.keyDown(await screen.findByRole('button', { name: 'Actions' }), { key: 'Enter' });
+const openRowMenu = async (locale: Locale = 'en') => {
+  fireEvent.keyDown(await screen.findByRole('button', { name: label(locale, 'columns.actions') }), {
+    key: 'Enter',
+  });
   return screen.findByRole('menu');
 };
 
@@ -179,7 +181,7 @@ describe.each(['pickup', 'delivery'] as const)('a locked %s order', deliveryMode
 
     const sheet = within(await openSheet());
 
-    await waitFor(() => expect(sheet.queryByText('Customer')).not.toBeNull());
+    await waitFor(() => expect(sheet.queryByText(label('en', 'columns.customer'))).not.toBeNull());
     expect(sheet.queryByText(label('en', 'lockedBadge')) !== null).toBe(shown);
     expect(sheet.queryByRole('button', { name: label('en', 'actions.unlockCode') }) !== null).toBe(
       shown,
@@ -256,7 +258,7 @@ describe('unlocking', () => {
       mockPatch.mockRejectedValue(error);
       renderPage(locale);
 
-      const menu = await openRowMenu();
+      const menu = await openRowMenu(locale);
       fireEvent.click(within(menu).getByText(label(locale, 'actions.unlockCode')));
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));

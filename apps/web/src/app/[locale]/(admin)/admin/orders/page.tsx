@@ -82,16 +82,6 @@ function formatCurrency(v: number) {
   return `${v.toFixed(2)} TND`;
 }
 
-function relativeDate(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const hours = Math.floor(diff / 3_600_000);
-  if (hours < 1) return 'Just now';
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  return `${days}d ago`;
-}
-
 const EM_DASH = '—';
 
 /** One timestamp in the delivery leg, or the pending placeholder. */
@@ -151,6 +141,26 @@ const CANCELLABLE_STATUSES: AdminOrderStatus[] = [
 const REFUNDABLE_PAYMENT_STATUSES: AdminPaymentStatus[] = ['paid', 'held'];
 
 /**
+ * The label of each payment status under `adminOrders`, as literal keys: the
+ * used-keys scanner resolves no imports, so a key built from
+ * `order.paymentStatus` would be invisible to it. `satisfies` keeps the map
+ * exhaustive when a status is added; it is a mapped type, not
+ * `Record<...>`, because the scanner has no lib and a lib type there would
+ * hide every key again.
+ */
+const PAYMENT_STATUS_KEYS = {
+  pending: 'paymentStatuses.pending',
+  held: 'paymentStatuses.held',
+  paid: 'paymentStatuses.paid',
+  failed: 'paymentStatuses.failed',
+  refund_pending: 'paymentStatuses.refund_pending',
+  refunded: 'paymentStatuses.refunded',
+  partially_refunded: 'paymentStatuses.partially_refunded',
+} as const satisfies { [S in AdminPaymentStatus]: string };
+
+type PaymentStatusKey = (typeof PAYMENT_STATUS_KEYS)[keyof typeof PAYMENT_STATUS_KEYS];
+
+/**
  * Five wrong codes locked it, and it is still open. Pickup or delivery alike: a
  * delivery order has nobody else who can unlock it. On a closed order the flag
  * is a leftover, with no code left to hand over.
@@ -201,6 +211,7 @@ function OrderDetailDrawer({
   onClose: () => void;
 }) {
   const fmt = useFormat();
+  const t = useTranslations('adminOrders');
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
   const tActions = useTranslations('adminOrders.actions');
@@ -212,7 +223,7 @@ function OrderDetailDrawer({
     return (
       <Sheet open={open} onOpenChange={v => !v && onClose()}>
         <SheetContent className='w-full overflow-y-auto sm:max-w-xl'>
-          <SheetTitle className='sr-only'>Order Details</SheetTitle>
+          <SheetTitle className='sr-only'>{t('sheet.title')}</SheetTitle>
           <div className='space-y-lg p-lg'>
             <Skeleton className='h-20' />
             <Skeleton className='h-40' />
@@ -223,10 +234,12 @@ function OrderDetailDrawer({
     );
   }
 
+  const paymentStatusKey: PaymentStatusKey = PAYMENT_STATUS_KEYS[order.paymentStatus];
+
   return (
     <Sheet open={open} onOpenChange={v => !v && onClose()}>
       <SheetContent className='w-full overflow-y-auto sm:max-w-xl'>
-        <SheetTitle className='sr-only'>Order Details</SheetTitle>
+        <SheetTitle className='sr-only'>{t('sheet.title')}</SheetTitle>
 
         <div className='space-y-0'>
           {/* Header */}
@@ -255,20 +268,18 @@ function OrderDetailDrawer({
                 <p className='text-lg font-bold tabular-nums'>
                   {formatCurrency(order.pricing.total)}
                 </p>
-                <p className='text-[10px] text-muted-foreground'>Amount</p>
+                <p className='text-[10px] text-muted-foreground'>{t('columns.amount')}</p>
               </div>
               <div className='flex-1 rounded-lg bg-background/60 border border-border/40 px-md py-sm text-center'>
                 <p className='text-lg font-bold tabular-nums'>{order.items?.length ?? 0}</p>
-                <p className='text-[10px] text-muted-foreground'>Items</p>
+                <p className='text-[10px] text-muted-foreground'>{t('sheet.items')}</p>
               </div>
               <div className='flex-1 rounded-lg bg-background/60 border border-border/40 px-md py-sm text-center'>
                 <div className='flex items-center justify-center gap-xs'>
                   {getPaymentStatusIcon(order.paymentStatus)}
-                  <p className='text-sm font-semibold capitalize'>
-                    {order.paymentStatus.replace(/_/g, ' ')}
-                  </p>
+                  <p className='text-sm font-semibold'>{t(paymentStatusKey)}</p>
                 </div>
-                <p className='text-[10px] text-muted-foreground'>Payment</p>
+                <p className='text-[10px] text-muted-foreground'>{t('columns.payment')}</p>
               </div>
             </div>
           </div>
@@ -278,7 +289,7 @@ function OrderDetailDrawer({
             {/* Customer */}
             <section className='space-y-md'>
               <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                Customer
+                {t('columns.customer')}
               </h3>
               <div className='flex items-center gap-md rounded-lg border border-border/60 p-md'>
                 <Avatar className='size-9'>
@@ -302,7 +313,7 @@ function OrderDetailDrawer({
             {/* Merchant */}
             <section className='space-y-md'>
               <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                Merchant
+                {t('columns.merchant')}
               </h3>
               <div className='flex items-center gap-md rounded-lg border border-border/60 p-md'>
                 <div className='size-9 rounded-lg bg-primary/10 grid place-items-center'>
@@ -375,13 +386,13 @@ function OrderDetailDrawer({
             {/* Order Details */}
             <section className='space-y-md'>
               <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                Details
+                {t('sheet.details')}
               </h3>
               <div className='space-y-2.5'>
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-1.5 text-muted-foreground'>
                     <Hash className='size-3' />
-                    <span className='text-xs'>Order ID</span>
+                    <span className='text-xs'>{t('sheet.orderId')}</span>
                   </div>
                   <div className='flex items-center gap-1.5'>
                     <span className='font-mono text-[11px] text-muted-foreground'>
@@ -390,7 +401,7 @@ function OrderDetailDrawer({
                     <button
                       onClick={() => void navigator.clipboard.writeText(order._id)}
                       className='text-muted-foreground hover:text-foreground transition-colors'
-                      aria-label='Copy order ID'
+                      aria-label={t('sheet.copyOrderId')}
                     >
                       <Copy className='size-3' />
                     </button>
@@ -399,14 +410,14 @@ function OrderDetailDrawer({
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-1.5 text-muted-foreground'>
                     <CreditCard className='size-3' />
-                    <span className='text-xs'>Payment Provider</span>
+                    <span className='text-xs'>{t('sheet.paymentProvider')}</span>
                   </div>
                   <span className='text-xs font-medium capitalize'>{order.paymentProvider}</span>
                 </div>
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-1.5 text-muted-foreground'>
                     <Calendar className='size-3' />
-                    <span className='text-xs'>Created</span>
+                    <span className='text-xs'>{t('sheet.created')}</span>
                   </div>
                   <span className='text-xs font-medium'>
                     {fmt.dateTime(order.createdAt) ?? MISSING_COUNT}
@@ -416,7 +427,7 @@ function OrderDetailDrawer({
                   <div className='flex items-center justify-between'>
                     <div className='flex items-center gap-1.5 text-muted-foreground'>
                       <MapPin className='size-3' />
-                      <span className='text-xs'>Pickup Before</span>
+                      <span className='text-xs'>{t('sheet.pickupBefore')}</span>
                     </div>
                     <span className='text-xs font-medium'>
                       {fmt.time(order.expiresAt) ?? MISSING_COUNT}
@@ -432,7 +443,7 @@ function OrderDetailDrawer({
                 <Separator />
                 <section className='space-y-md'>
                   <h3 className='text-xs font-semibold uppercase tracking-wide text-rose-600'>
-                    Cancellation
+                    {t('sheet.cancellation')}
                   </h3>
                   <div className='rounded-lg border border-rose-200 bg-rose-50/50 p-md'>
                     <div className='flex items-start gap-sm'>
@@ -459,7 +470,7 @@ function OrderDetailDrawer({
                 <Separator />
                 <section className='space-y-md'>
                   <h3 className='text-xs font-semibold uppercase tracking-wide text-sky-600'>
-                    Refund Requests
+                    {t('sheet.refundRequests')}
                   </h3>
                   {order.refundRequests.map((refund, i) => (
                     <div key={i} className='rounded-lg border border-sky-200 bg-sky-50/50 p-md'>
@@ -486,7 +497,7 @@ function OrderDetailDrawer({
             {/* Admin Actions */}
             <section className='space-y-md'>
               <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                Actions
+                {t('sheet.actions')}
               </h3>
               <div className='flex flex-wrap gap-sm'>
                 {isCodeLocked(order) && (
@@ -512,7 +523,7 @@ function OrderDetailDrawer({
                     className='text-xs text-rose-600 border-rose-200 hover:bg-rose-50'
                   >
                     <Ban className='me-1.5 size-3.5' />
-                    Cancel Order
+                    {tActions('cancel')}
                   </Button>
                 )}
                 {REFUNDABLE_PAYMENT_STATUSES.includes(order.paymentStatus) &&
@@ -524,7 +535,7 @@ function OrderDetailDrawer({
                       className='text-xs text-sky-600 border-sky-200 hover:bg-sky-50'
                     >
                       <RotateCcw className='me-1.5 size-3.5' />
-                      Issue Refund
+                      {tActions('refund')}
                     </Button>
                   )}
               </div>
@@ -539,6 +550,7 @@ function OrderDetailDrawer({
 // ─── Orders Content (with searchParams) ──────────────────────────────────────
 
 function OrdersContent() {
+  const fmt = useFormat();
   const t = useTranslations('adminOrders');
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
@@ -662,7 +674,9 @@ function OrdersContent() {
       render: order => (
         <div>
           <p className='text-xs font-semibold tabular-nums'>{order.orderNumber}</p>
-          <p className='text-[10px] text-muted-foreground'>{relativeDate(order.createdAt)}</p>
+          <p className='text-[10px] text-muted-foreground'>
+            {fmt.relative(order.createdAt) ?? MISSING_COUNT}
+          </p>
         </div>
       ),
     },
@@ -750,7 +764,7 @@ function OrdersContent() {
           <DropdownMenuTrigger asChild>
             <Button variant='ghost' size='sm' className='h-9 w-9 p-0'>
               <Ellipsis className='size-3.5' />
-              <span className='sr-only'>Actions</span>
+              <span className='sr-only'>{t('columns.actions')}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='w-40'>

@@ -8,15 +8,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
-import {
-  ClientSession,
-  Model,
-  Types,
-  FlattenMaps,
-  PipelineStage,
-  FilterQuery,
-  UpdateQuery,
-} from 'mongoose';
+import { ClientSession, Model, Types, FlattenMaps, PipelineStage, FilterQuery } from 'mongoose';
 
 import {
   EstablishmentCreatedEvent,
@@ -30,8 +22,11 @@ import {
 import { CacheService } from '../common/services/cache.service';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 import { refIdOf } from '../common/utils/mongo.utils';
-import { establishmentDetailCacheKey } from './utils/establishment-cache-key.util';
-import { ADMIN_STOP_STATUSES, newTradingStop } from './utils/store-trading.util';
+import {
+  establishmentDetailCacheKey,
+  establishmentPlaceCacheKey,
+} from './utils/establishment-cache-key.util';
+import { newTradingStop } from './utils/store-trading.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
@@ -206,7 +201,7 @@ export class EstablishmentsService {
    * registration — pending/rejected ones do not.
    */
   async isGooglePlaceRegistered(googlePlaceId: string): Promise<boolean> {
-    const cacheKey = `estab:place:${googlePlaceId}`;
+    const cacheKey = establishmentPlaceCacheKey(googlePlaceId);
     const result = await this.cacheService.getOrSet(
       cacheKey,
       async () => {
@@ -645,52 +640,6 @@ export class EstablishmentsService {
     return updatedEstablishment;
   }
 
-  async updateStatus(
-    id: string,
-    status: EstablishmentStatus,
-    rejectionReason?: string,
-  ): Promise<EstablishmentLean> {
-    const updateData: UpdateQuery<EstablishmentDocument> = { status };
-
-    if (status === EstablishmentStatus.ACTIVE) {
-      updateData['isVerified'] = true;
-      updateData['verifiedAt'] = new Date();
-    } else if (status === EstablishmentStatus.REJECTED && rejectionReason) {
-      updateData['rejectionReason'] = rejectionReason;
-    }
-    if (ADMIN_STOP_STATUSES.includes(status)) {
-      // The store stops trading: its stop is recorded in this same write, so
-      // the store-stop sweep settles it (offers withdrawn, open orders
-      // cancelled, customers told) without first having to find it.
-      updateData['tradingStop'] = newTradingStop('STORE_SUSPENDED', new Date(), {
-        reason: rejectionReason,
-      });
-    }
-
-    // Step 1: Perform mutation
-    const updateResult = await this.establishmentModel
-      .findByIdAndUpdate(id, updateData, { new: true })
-      .exec();
-
-    if (!updateResult) {
-      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
-    }
-
-    // Invalidate stale cache entries
-    await Promise.all([
-      this.cacheService.del(establishmentDetailCacheKey(id)),
-      // When status becomes ACTIVE+verified, the place check result changes
-      ...(status === EstablishmentStatus.ACTIVE && updateResult.googlePlaceId
-        ? [this.cacheService.del(`estab:place:${updateResult.googlePlaceId}`)]
-        : []),
-    ]);
-
-    // Step 2: Fetch updated document with owner via $lookup (single round-trip)
-    const establishment = await this.findByIdWithOwner(id);
-
-    return establishment;
-  }
-
   async updateStats(
     id: string,
     stats: Partial<{
@@ -767,7 +716,7 @@ export class EstablishmentsService {
     Promise.all(
       [
         establishmentDetailCacheKey(id),
-        ...(deleted?.googlePlaceId ? [`estab:place:${deleted.googlePlaceId}`] : []),
+        ...(deleted?.googlePlaceId ? [establishmentPlaceCacheKey(deleted.googlePlaceId)] : []),
       ].map(async key => {
         await this.cacheService.del(key);
       }),

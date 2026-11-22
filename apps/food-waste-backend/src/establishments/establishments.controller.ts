@@ -377,57 +377,6 @@ export class EstablishmentsController {
     }
   }
 
-  @Patch(':id/status')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  async updateStatus(
-    @ObjectIdParam('id') id: string,
-    @Body('status') status: EstablishmentStatus,
-    @Body('rejectionReason') rejectionReason?: string,
-  ) {
-    const updatedEstablishment = await this.establishmentsService.updateStatus(
-      id,
-      status,
-      rejectionReason,
-    );
-
-    return {
-      message: 'Establishment status updated successfully',
-      data: updatedEstablishment,
-    };
-  }
-
-  @Patch(':id/verify')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  async verifyEstablishment(@ObjectIdParam('id') id: string) {
-    const updatedEstablishment = await this.establishmentsService.updateStatus(
-      id,
-      EstablishmentStatus.ACTIVE,
-    );
-
-    return {
-      message: 'Establishment verified successfully',
-      data: updatedEstablishment,
-    };
-  }
-
-  @Patch(':id/reject')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  async rejectEstablishment(@ObjectIdParam('id') id: string, @Body('reason') reason: string) {
-    const updatedEstablishment = await this.establishmentsService.updateStatus(
-      id,
-      EstablishmentStatus.REJECTED,
-      reason,
-    );
-
-    return {
-      message: 'Establishment rejected successfully',
-      data: updatedEstablishment,
-    };
-  }
-
   @Post(':id/documents')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.ADMIN)

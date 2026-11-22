@@ -1628,6 +1628,10 @@
           },
           "safetyCancels": "A food safety suspension always cancels the orders already placed."
         },
+        "confirmReactivate": {
+          "title": "Reactivate Establishment",
+          "description": "The store trades again: customers can see it and its offers can be published."
+        },
         "detail": {
           "title": "Establishment Details",
           "contact": "Contact",
@@ -3261,6 +3265,28 @@
       "expired": "Expired",
       "refunded": "Refunded"
     },
+    "paymentStatuses": {
+      "pending": "Pending",
+      "held": "Held",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refund_pending": "Refund pending",
+      "refunded": "Refunded",
+      "partially_refunded": "Partially refunded"
+    },
+    "sheet": {
+      "title": "Order Details",
+      "items": "Items",
+      "details": "Details",
+      "orderId": "Order ID",
+      "copyOrderId": "Copy order ID",
+      "paymentProvider": "Payment Provider",
+      "created": "Created",
+      "pickupBefore": "Pickup Before",
+      "cancellation": "Cancellation",
+      "refundRequests": "Refund Requests",
+      "actions": "Actions"
+    },
     "delivery": {
       "title": "Delivery",
       "mode": "Mode",
@@ -3288,7 +3314,8 @@
       "merchant": "Merchant",
       "status": "Status",
       "amount": "Amount",
-      "payment": "Payment"
+      "payment": "Payment",
+      "actions": "Actions"
     },
     "actions": {
       "viewDetails": "View Details",

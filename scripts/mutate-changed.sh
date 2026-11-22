@@ -7,7 +7,7 @@
 #
 #   pnpm --filter @foodwaste/backend mutate:changed
 #   pnpm --filter @foodwaste/backend mutate:changed src/offers/offers.service.ts
-#   STRYKER_SUITE=db pnpm --filter @foodwaste/backend mutate:changed   # real MongoDB
+#   STRYKER_SUITE=db pnpm --filter @foodwaste/backend mutate:changed   # real MongoDB, related specs only
 #   MUTATE_WHOLE_FILE=1 pnpm --filter @foodwaste/backend mutate:changed <file>   # every line, on purpose only
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,7 +15,8 @@ APP="$ROOT/apps/food-waste-backend"
 BASE="${MUTATE_BASE:-origin/master}"
 
 if [ "$#" -gt 0 ]; then
-  FILES="$*"
+  # Relative to the app; a path given from the repository root works too.
+  FILES=$(for f in "$@"; do echo "${f#apps/food-waste-backend/}"; done)
 else
   # shellcheck source=changed-backend-files.sh
   . "$ROOT/scripts/changed-backend-files.sh"
@@ -39,6 +40,16 @@ fi
 echo "mutate-changed: $(echo "$FILES" | wc -w) file(s), $(echo "$PATTERNS" | wc -w) changed range(s), suite=${STRYKER_SUITE:-unit}"
 cd "$APP" || exit 2
 if [ "${STRYKER_SUITE:-unit}" = db ]; then
+  # Only the integration specs related to these files (and the ones the branch
+  # changed): the whole suite outran Stryker's dry-run limit.
+  # shellcheck disable=SC2086 # one word per file
+  STRYKER_DB_SPECS=$(MUTATE_BASE="$BASE" node "$ROOT/scripts/mutation-db-specs.mjs" "$APP" $FILES) || exit 2
+  [ -n "$STRYKER_DB_SPECS" ] || {
+    echo "mutate-changed: no integration spec is related to these files; nothing to mutate with STRYKER_SUITE=db"
+    exit 0
+  }
+  export STRYKER_DB_SPECS
+  echo "mutate-changed: $(echo "$STRYKER_DB_SPECS" | wc -l | tr -d ' ') related integration spec(s)"
   # Same connection as scripts/test-db-local.sh, exported for Stryker's runners.
   ENV_FILE="${LOCAL_DB_ENV_FILE:-$ROOT/.env}"
   # shellcheck source=local-db-env.sh

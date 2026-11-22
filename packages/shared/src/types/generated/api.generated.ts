@@ -1597,54 +1597,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/establishments/{id}/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['EstablishmentsController_updateStatus_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/establishments/{id}/verify': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['EstablishmentsController_verifyEstablishment_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/establishments/{id}/reject': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['EstablishmentsController_rejectEstablishment_api/v1'];
-    trace?: never;
-  };
   '/api/v1/establishments/{id}/documents': {
     parameters: {
       query?: never;
@@ -15659,63 +15611,6 @@ export interface operations {
     };
   };
   'EstablishmentsController_getStats_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_updateStatus_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_verifyEstablishment_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_rejectEstablishment_api/v1': {
     parameters: {
       query?: never;
       header?: never;
