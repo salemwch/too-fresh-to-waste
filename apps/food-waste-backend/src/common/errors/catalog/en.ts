@@ -367,7 +367,6 @@ export const EN = {
   NOT_ELIGIBLE: 'You are not eligible to vote in this round.',
   ALREADY_VOTED: 'You have already voted in this round.',
   INVALID_PRIZE: 'This prize is not part of the vote.',
-  SNAPSHOT_NOT_READY: 'Voting is being prepared. Please try again in a few minutes.',
   NO_ACTIVE_CYCLE: 'There is no community vote right now.',
   FIELD_LOCKED_AFTER_ACTIVATION: 'This can no longer be changed: the season has started.',
   VOTE_FIRST_TO_SEE_RESULTS: 'Vote first to see the results.',
@@ -386,7 +385,10 @@ export const EN = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'You have already claimed your prize for this vote.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'This season’s discount can no longer be changed: players have already claimed it.',
-  VOTING_SEASON_STARTS_IN_PAST: 'A season cannot start in the past. Pick today or a later date.',
+  VOTING_SEASON_STARTS_IN_PAST:
+    'This half-year is already over. Pick the current half-year or a later one.',
+  VOTING_SEASON_NOT_HALF_YEAR:
+    'A season is one half-year: 1 January to 30 June, or 1 July to 31 December. Pick one of them.',
   VOTING_SEASON_ENDS_BEFORE_START:
     'A season must end after it starts. Pick an end date after the start date.',
   VOTING_SEASON_OVERLAPS:

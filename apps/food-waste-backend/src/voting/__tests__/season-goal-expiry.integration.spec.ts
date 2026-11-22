@@ -30,6 +30,7 @@ import { SeasonStandingsService } from '../services/season-standings.service';
 import { VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
 import { VotingCycleSchema, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 import { VotingCron } from '../voting.cron';
+import type { SeasonRolloverService } from '../services/season-rollover.service';
 import { VotingService } from '../voting.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -117,7 +118,11 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
         return result;
       },
     } as unknown as CronLockService;
-    cron = new VotingCron(cycles, service, cronLock);
+    // Auto mode is season-half-year.integration.spec.ts's subject; off here.
+    const rollover = {
+      startNextSeasonIfDue: jest.fn().mockResolvedValue(null),
+    } as unknown as SeasonRolloverService;
+    cron = new VotingCron(cycles, service, cronLock, rollover);
   }, 60_000);
 
   beforeEach(async () => {

@@ -7191,17 +7191,16 @@
       "archive": "Archive",
       "searchPlaceholder": "Search cycles…",
       "empty": "No voting cycles yet",
-      "emptyDescription": "Create your first voting cycle to get started."
+      "emptyDescription": "Create your first voting cycle to get started.",
+      "autoMode": "Auto mode"
     },
     "form": {
       "editTitle": "Edit voting cycle",
       "createTitle": "Create voting cycle",
-      "lockedNoticeActive": "This cycle is {status}: players are already working toward its goal, minimum bags and prizes, so those and the start date are fixed. You can still change the name, end date, recipients and discount.",
-      "lockedNoticeClosed": "This cycle is {status}, so its dates, goals, recipients and prizes are fixed. Only the name and discount can still change.",
+      "lockedNoticeActive": "This cycle is {status}: players are already working toward its goal, minimum bags and prizes, so those and its half-year are fixed. You can still change the name, recipients, discount and auto mode.",
+      "lockedNoticeClosed": "This cycle is {status}, so its half-year, goals, recipients and prizes are fixed. Only the name, discount and auto mode can still change.",
       "name": "Cycle name",
       "namePlaceholder": "e.g. Q3 2026 voting cycle",
-      "startDate": "Start date",
-      "endDate": "End date",
       "communityGoal": "Community goal",
       "communityGoalHelp": "Bags saved target",
       "minBags": "Min. bags",
@@ -7213,7 +7212,15 @@
       "cancel": "Cancel",
       "saving": "Saving…",
       "update": "Update cycle",
-      "create": "Create cycle"
+      "create": "Create cycle",
+      "halfYear": "Season",
+      "halfYearPlaceholder": "Choose a half-year",
+      "halfYearCurrent": "{range} (current)",
+      "halfYearHelp": "A season runs from 1 January to 30 June or from 1 July to 31 December, Tunis time.",
+      "keepStoredDates": "Keep its dates: {range}",
+      "storedDatesHelp": "This season was created before seasons became half-years. It keeps its dates unless you pick a half-year.",
+      "autoNextSeason": "Start the next season automatically",
+      "autoNextSeasonHelp": "When this season ends, the next half-year starts by itself with the same prizes, discount and targets. Off: nothing starts until you start one."
     },
     "prizes": {
       "sectionLabel": "Prizes ({count})",
@@ -7253,26 +7260,28 @@
       "remainingDays": "{days}d {hours}h remaining",
       "remainingHours": "{hours}h {minutes}m remaining",
       "remainingMinutes": "{minutes}m remaining",
-      "ballot": "Ballot:",
       "communityGoal": "Community goal",
       "bagsSaved": "bags saved",
-      "snapshotNotReady": "Snapshot not ready",
-      "snapshotNotReadyDescription": "Voting is blocked until the eligibility snapshot completes.",
+      "snapshotNotReady": "Eligible count not ready",
+      "snapshotNotReadyDescription": "Voting is open. The count of eligible players updates within the hour, or now if you retry.",
       "retrying": "Retrying…",
       "retrySnapshot": "Retry snapshot",
       "ballotResults": "Ballot results",
       "participation": "{voters} / {eligible} eligible ({percent}% participation)",
       "noVotes": "No votes cast yet.",
       "leading": "Leading",
-      "resultLine": "{points} pts · {voters, plural, one {# voter} other {# voters}}",
+      "resultLine": "{votes, plural, one {# vote} other {# votes}}",
       "runningTally": "Running tally…",
       "runManualTally": "Run manual tally",
       "winnerAnnounced": "Winner announced",
-      "winnerStats": "{votes} weighted votes · {voters, plural, one {# voter} other {# voters}}",
+      "winnerStats": "{votes, plural, one {# vote} other {# votes}}",
       "winnerNote": "Top {count} leaderboard users receive this prize.",
       "discountNote": "Every other ranked player receives a {percent}% discount.",
       "expired": "Cycle expired",
-      "expiredDescription": "The community goal was not met. Archive this cycle to start a new one."
+      "expiredDescription": "The community goal was not met: every ranked player gets the season discount. With auto mode on, the next half-year starts by itself.",
+      "season": "Season: {range}",
+      "votingOpensAtGoal": "Voting opens when the community goal is reached and stays open until {date}.",
+      "votingOpenUntil": "Voting open until {date}"
     },
     "toast": {
       "created": "Voting cycle created",
@@ -7283,6 +7292,13 @@
       "tallyComplete": "Tally complete",
       "snapshotRetried": "Snapshot rebuild started",
       "error": "Something went wrong. Please try again."
+    },
+    "seasonRange": "{start} - {end}",
+    "autoMode": {
+      "label": "Auto mode",
+      "labelFor": "Auto mode for {name}",
+      "hint": "On: when this season ends, the next half-year season starts by itself with the same prizes, discount and targets. Off: nothing starts until you start one.",
+      "saveError": "Auto mode could not be saved, so it is back as it was. Please try again."
     }
   },
   "notFoundPage": {

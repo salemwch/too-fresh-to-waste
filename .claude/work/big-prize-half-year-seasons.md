@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && test:db:local src/voting
@@ -91,6 +91,42 @@ unless the admin turns auto mode off. Independent of the donation pool.
   Because season bags are counted by date from `pointsHistory`, a season started
   late but dated from its half-year start counts them with no extra code.
   Reading recorded here; the owner can correct it.
+
+- **2026-11-22 - Auto mode is a switch on each season (owner).** Chosen over a
+  platform setting (system_configs, versioned). `VotingCycle.autoNextSeason`, on
+  by default, editable in every status; the next season inherits it. A season
+  whose switch is turned on after it closed starts the next one at the next
+  check (turning auto mode back on).
+- **2026-11-22 - A draft for the next half-year stays a draft (owner).** "Keep
+  the draft in draft and start the second session with the same first session by
+  default; all the sessions are the same, only if the admin wants to change the
+  quantity of the bags etc." The roll-over copies the season that ended (name,
+  prizes, discount, recipient count, minimum bags, target, auto mode) and
+  ignores drafts in its overlap check. To keep one half-year from closing and
+  paying twice, activating a draft is refused (`VOTING_SEASON_OVERLAPS`) while
+  it overlaps a season that has started.
+- **2026-11-22 - Seasons stored before this change keep their dates (owner).**
+  Their ballot closes at their own end date. The roll-over starts the fixed
+  half-year starting at or after that end (a gap is possible), and never a
+  half-year already over: the current one at the latest. Only a create or a date
+  that changes must be a half-year.
+- **2026-11-22 - Live eligibility, the list kept for the count.** The vote
+  counts the voter's season bags at that instant (`seasonBagsExpr` up to now).
+  The eligibility list is no longer a gate; it only feeds `totalEligible`. It is
+  written when voting opens, refreshed every hour while it is open (new
+  qualifiers added, nobody removed), and a voter's own row is written with the
+  vote, so `totalEligible` is never below `totalVoters`.
+- **2026-11-22 - Ties and the no-vote default follow the prize order.** One vote
+  each; the most votes wins, a tie goes to the prize listed first, and no votes
+  at all elects the first prize. `totalWeightedVotes` stays in the responses
+  (installed apps read it) and equals `voterCount`.
+- **2026-11-22 - Winners' bags are counted up to the season end.** The close now
+  runs at the end instant, while the next season has already started; a bag
+  saved after the end counts for the next season only
+  (`min(close, cycleEndDate)`).
+- **2026-11-22 - The half-year calendar lives in `packages/shared`.** One
+  computation for the server's checks, the admin form's half-year picker and the
+  apps' "until 30 June" copy.
 
 ## Open questions
 

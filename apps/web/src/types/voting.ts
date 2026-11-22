@@ -23,7 +23,11 @@ interface PrizeOptionData {
 interface VotingWinnerData {
   prizeId: string;
   name: string;
-  /** Optional for the same reason as the cycle counters below. */
+  /**
+   * Optional for the same reason as the cycle counters below. One person one
+   * vote: equals `voterCount` (a season tallied before then weighted votes by
+   * points). Read `voterCount`.
+   */
   totalWeightedVotes?: number;
   voterCount?: number;
   announcedAt: string;
@@ -61,10 +65,33 @@ export interface VotingCycleRow {
   discountPercent?: number;
   prizes: PrizeOptionData[];
   winner: VotingWinnerData | null;
+  /**
+   * On: when the season ends, the next half-year season starts by itself as a
+   * copy of this one. Optional like the counters above: a season read from an
+   * API older than the field has none, and the server's default is on. Read it
+   * through `isAutoNextSeason`.
+   */
+  autoNextSeason?: boolean;
   ballotOpensAt: string | null;
+  /** The season's end: voting stays open until the season ends. */
   ballotClosesAt: string | null;
   snapshotReady: boolean;
   createdAt: string;
+}
+
+/** A season stored without the switch runs with the server's default: on. */
+export function isAutoNextSeason(cycle: Pick<VotingCycleRow, 'autoNextSeason'>): boolean {
+  return cycle.autoNextSeason !== false;
+}
+
+/**
+ * `autoNextSeason` is optional on both requests: left out, a new season is on
+ * and an edit leaves the switch as it is. Declared here as well as taken from
+ * the generated DTOs so the request stays optional whatever the generator
+ * makes of the field's default (see `discountPercent` below).
+ */
+interface AutoNextSeasonField {
+  autoNextSeason?: boolean;
 }
 
 type CreateCycleDto = ApiSchemas['CreateCycleDto'];
@@ -74,17 +101,20 @@ type CreateCycleDto = ApiSchemas['CreateCycleDto'];
  * `required`) and the form omits it unless the admin changed it, so the server
  * defaults it to 10. openapi-typescript types a property that has a `default`
  * as required (its `defaultNonNullable` option), which is right for a response
- * and wrong for this request, hence the one override.
+ * and wrong for this request, hence the override.
  */
-export type CreateCyclePayload = Omit<CreateCycleDto, 'discountPercent'> &
-  Partial<Pick<CreateCycleDto, 'discountPercent'>>;
+export type CreateCyclePayload = Omit<CreateCycleDto, 'discountPercent' | 'autoNextSeason'> &
+  Partial<Pick<CreateCycleDto, 'discountPercent'>> &
+  AutoNextSeasonField;
 
-export type UpdateCyclePayload = ApiSchemas['UpdateCycleDto'];
+export type UpdateCyclePayload = Omit<ApiSchemas['UpdateCycleDto'], 'autoNextSeason'> &
+  AutoNextSeasonField;
 
 export interface CycleStatsData {
   results: Array<{
     prizeId: string;
     name: string;
+    /** One person one vote: equals `voterCount`. Read `voterCount`. */
     totalWeightedVotes: number;
     voterCount: number;
   }>;

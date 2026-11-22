@@ -8325,7 +8325,14 @@
         },
         "responses": {
           "201": {
-            "description": "Discount prize claimed"
+            "description": "Discount prize claimed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeClaimResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Not eligible or challenge not ended"
@@ -8574,7 +8581,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Active cycle data (or null if no active cycle)"
+            "description": "Active cycle data (or null if no active cycle)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveVotingResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8602,16 +8616,23 @@
         },
         "responses": {
           "201": {
-            "description": "Vote cast successfully"
+            "description": "Vote cast successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Ballot not open / invalid prize"
           },
           "403": {
-            "description": "Not eligible"
+            "description": "Fewer bags in the season than its minimum"
           },
           "409": {
-            "description": "Already voted / snapshot not ready"
+            "description": "Already voted"
           }
         },
         "security": [
@@ -8638,7 +8659,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Voting results"
+            "description": "Voting results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingResultsResponseDto"
+                }
+              }
+            }
           },
           "403": {
             "description": "Must vote first to see results"
@@ -8763,7 +8791,14 @@
         },
         "responses": {
           "201": {
-            "description": "Voting cycle created"
+            "description": "Voting cycle created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8800,7 +8835,14 @@
         },
         "responses": {
           "200": {
-            "description": "Voting cycle updated"
+            "description": "Voting cycle updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8852,7 +8894,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Voting cycle activated"
+            "description": "Voting cycle activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8879,7 +8928,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Voting cycle archived"
+            "description": "Voting cycle archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8906,7 +8962,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Cycle statistics"
+            "description": "Cycle statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingStatsResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8933,7 +8996,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Tally completed"
+            "description": "Tally completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8987,7 +9057,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Winners list with claim status"
+            "description": "Winners list with claim status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VotingWinnerRowResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -23996,6 +24076,78 @@
         },
         "required": ["establishmentId"]
       },
+      "PrizeClaimResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "prizeType": {
+            "type": "string",
+            "enum": ["grand_prize", "smartphone", "discount"]
+          },
+          "prizeName": {
+            "type": "string"
+          },
+          "prizeCategory": {
+            "type": "string"
+          },
+          "discountPercent": {
+            "type": "number",
+            "description": "A discount claim: the percent it was claimed at, whatever the season says later."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "verified", "delivered", "rejected"]
+          },
+          "rank": {
+            "type": "number"
+          },
+          "totalPoints": {
+            "type": "number"
+          },
+          "cycleNumber": {
+            "type": "number"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "establishmentName": {
+            "type": "string"
+          },
+          "voucherCode": {
+            "type": "string"
+          },
+          "adminNotes": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "prizeType",
+          "status",
+          "rank",
+          "totalPoints",
+          "cycleNumber",
+          "createdAt"
+        ]
+      },
       "PublicHeroDto": {
         "type": "object",
         "properties": {
@@ -24341,6 +24493,292 @@
           }
         }
       },
+      "LocalisedTextResponseDto": {
+        "type": "object",
+        "properties": {
+          "fr": {
+            "type": "string"
+          },
+          "ar": {
+            "type": "string"
+          }
+        }
+      },
+      "PrizeOptionResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The default, and the English copy."
+          },
+          "nameI18n": {
+            "$ref": "#/components/schemas/LocalisedTextResponseDto"
+          },
+          "description": {
+            "type": "string"
+          },
+          "descriptionI18n": {
+            "$ref": "#/components/schemas/LocalisedTextResponseDto"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "PHONE",
+              "HOTEL_STAY",
+              "SHOPPING_VOUCHER",
+              "GYM_MEMBERSHIP",
+              "ELECTRIC_SCOOTER",
+              "CUSTOM"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": ["_id", "name", "description", "category", "value"]
+      },
+      "VotingWinnerResponseDto": {
+        "type": "object",
+        "properties": {
+          "prizeId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totalWeightedVotes": {
+            "type": "number",
+            "description": "One person, one vote: equal to voterCount (kept for installed apps)."
+          },
+          "voterCount": {
+            "type": "number",
+            "description": "Votes for the prize; 0 when nobody voted."
+          },
+          "announcedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["prizeId", "name", "totalWeightedVotes", "voterCount", "announcedAt"]
+      },
+      "VotingCycleResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cycleStartDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "00:00 Africa/Tunis on 1 January or 1 July (seasons stored before 2026-11-22 may differ)."
+          },
+          "cycleEndDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "00:00 Africa/Tunis on the next half-year's first day; not part of the season."
+          },
+          "seasonBagTarget": {
+            "type": "number"
+          },
+          "seasonBagProgress": {
+            "type": "number"
+          },
+          "seasonGoalMetAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ballotOpensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ballotClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Voting stays open until the season ends: the season end date."
+          },
+          "cycleNumber": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "BALLOT_OPEN",
+              "TALLYING",
+              "COMPLETED",
+              "EXPIRED",
+              "ARCHIVED"
+            ]
+          },
+          "minimumBags": {
+            "type": "number",
+            "description": "Bags in the season a player needs to vote and win."
+          },
+          "recipientCount": {
+            "type": "number",
+            "description": "How many top ranks win the voted prize."
+          },
+          "discountPercent": {
+            "type": "number",
+            "description": "The discount every other ranked player gets."
+          },
+          "autoNextSeason": {
+            "type": "boolean",
+            "description": "Auto mode: when the season ends the next half-year starts by itself as a copy of this one."
+          },
+          "prizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrizeOptionResponseDto"
+            }
+          },
+          "winner": {
+            "$ref": "#/components/schemas/VotingWinnerResponseDto"
+          },
+          "winnerPrizeId": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "isLive": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "True only on the live season."
+          },
+          "snapshotReady": {
+            "type": "boolean"
+          },
+          "standingsFrozenAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "name",
+          "cycleStartDate",
+          "cycleEndDate",
+          "seasonBagTarget",
+          "seasonBagProgress",
+          "cycleNumber",
+          "status",
+          "minimumBags",
+          "recipientCount",
+          "discountPercent",
+          "autoNextSeason",
+          "prizes",
+          "isLive",
+          "snapshotReady"
+        ]
+      },
+      "VotingEligibilityResponseDto": {
+        "type": "object",
+        "properties": {
+          "canVote": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["ALREADY_VOTED", "NOT_ENOUGH_BAGS", "BALLOT_NOT_OPEN"]
+          },
+          "userBagsInCycle": {
+            "type": "number",
+            "description": "Bags saved in the season up to now."
+          },
+          "requiredBags": {
+            "type": "number"
+          },
+          "pointsSnapshot": {
+            "type": "number",
+            "description": "The account points. No longer a vote weight: one person, one vote."
+          }
+        },
+        "required": ["canVote", "userBagsInCycle", "requiredBags", "pointsSnapshot"]
+      },
+      "VoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "cycleId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "prizeId": {
+            "type": "string"
+          },
+          "votedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["_id", "cycleId", "userId", "prizeId", "votedAt"]
+      },
+      "ActiveVotingResponseDto": {
+        "type": "object",
+        "properties": {
+          "cycle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VotingCycleResponseDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VotingEligibilityResponseDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "myVote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoteResponseDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          }
+        },
+        "required": ["cycle", "eligibility", "myVote"]
+      },
       "CastVoteDto": {
         "type": "object",
         "properties": {
@@ -24350,6 +24788,45 @@
           }
         },
         "required": ["prizeId"]
+      },
+      "PrizeTallyRowResponseDto": {
+        "type": "object",
+        "properties": {
+          "prizeId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totalWeightedVotes": {
+            "type": "number",
+            "description": "Equal to voterCount: one person, one vote."
+          },
+          "voterCount": {
+            "type": "number"
+          }
+        },
+        "required": ["prizeId", "name", "totalWeightedVotes", "voterCount"]
+      },
+      "VotingResultsResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "description": "Most votes first; a tie goes to the prize listed first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrizeTallyRowResponseDto"
+            }
+          },
+          "totalVoters": {
+            "type": "number"
+          },
+          "totalEligible": {
+            "type": "number",
+            "description": "Players with the season minimum: counted when voting opened, refreshed hourly, and every voter."
+          }
+        },
+        "required": ["results", "totalVoters", "totalEligible"]
       },
       "LocalisedTextDto": {
         "type": "object",
@@ -24411,10 +24888,14 @@
             "example": "Summer 2026"
           },
           "cycleStartDate": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-31T23:00:00.000Z"
           },
           "cycleEndDate": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time",
+            "example": "2027-06-30T23:00:00.000Z"
           },
           "seasonBagTarget": {
             "type": "number",
@@ -24445,6 +24926,10 @@
             "items": {
               "$ref": "#/components/schemas/CreatePrizeOptionDto"
             }
+          },
+          "autoNextSeason": {
+            "type": "boolean",
+            "default": true
           }
         },
         "required": [
@@ -24491,8 +24976,84 @@
             "items": {
               "$ref": "#/components/schemas/CreatePrizeOptionDto"
             }
+          },
+          "autoNextSeason": {
+            "type": "boolean"
           }
         }
+      },
+      "VotingStatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "description": "Most votes first; a tie goes to the prize listed first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrizeTallyRowResponseDto"
+            }
+          },
+          "totalVoters": {
+            "type": "number"
+          },
+          "totalEligible": {
+            "type": "number",
+            "description": "Players with the season minimum: counted when voting opened, refreshed hourly, and every voter."
+          },
+          "participationRate": {
+            "type": "number"
+          }
+        },
+        "required": ["results", "totalVoters", "totalEligible", "participationRate"]
+      },
+      "VotingWinnerRowResponseDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "number"
+          },
+          "pointsSnapshot": {
+            "type": "number"
+          },
+          "hasClaimed": {
+            "type": "boolean"
+          },
+          "claimStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "voucherCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "establishmentName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "rank",
+          "pointsSnapshot",
+          "hasClaimed",
+          "claimStatus",
+          "voucherCode",
+          "establishmentName"
+        ]
       },
       "UpdatePrizeClaimDto": {
         "type": "object",

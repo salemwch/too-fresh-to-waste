@@ -337,7 +337,6 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   NOT_ELIGIBLE: 'لست مؤهلًا للتصويت في هذه الجولة.',
   ALREADY_VOTED: 'لقد صوّتت في هذه الجولة بالفعل.',
   INVALID_PRIZE: 'هذه الجائزة ليست ضمن التصويت.',
-  SNAPSHOT_NOT_READY: 'يجري تحضير التصويت. حاول مجددًا بعد بضع دقائق.',
   NO_ACTIVE_CYCLE: 'لا يوجد تصويت مجتمعي حاليًا.',
   FIELD_LOCKED_AFTER_ACTIVATION: 'لا يمكن تغيير هذا بعد الآن: بدأ الموسم.',
   VOTE_FIRST_TO_SEE_RESULTS: 'صوّت أولًا لرؤية النتائج.',
@@ -356,8 +355,9 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'لقد طالبت بجائزتك لهذا التصويت بالفعل.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'لم يعد من الممكن تغيير خصم هذا الموسم: طالب به لاعبون بالفعل.',
-  VOTING_SEASON_STARTS_IN_PAST:
-    'لا يمكن أن يبدأ الموسم في الماضي. اختر تاريخ اليوم أو تاريخًا لاحقًا.',
+  VOTING_SEASON_STARTS_IN_PAST: 'انتهى نصف السنة هذا. اختر نصف السنة الحالي أو نصفًا لاحقًا.',
+  VOTING_SEASON_NOT_HALF_YEAR:
+    'الموسم نصف سنة: من 1 جانفي إلى 30 جوان، أو من 1 جويلية إلى 31 ديسمبر. اختر أحدهما.',
   VOTING_SEASON_ENDS_BEFORE_START:
     'يجب أن ينتهي الموسم بعد بدايته. اختر تاريخ انتهاء بعد تاريخ البداية.',
   VOTING_SEASON_OVERLAPS:

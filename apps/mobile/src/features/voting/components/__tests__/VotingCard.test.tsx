@@ -2,10 +2,19 @@
  * VotingCard Component - Unit Tests
  * Tests all 8 display states: loading, no-cycle, ACTIVE (with/without eligibility hint),
  * BALLOT_OPEN (canVote / voted / not-eligible), COMPLETED Victory Lap, COMPLETED Anticipation Hook.
+ *
+ * Voting stays open until the season ends (fixed half-years, Tunis time), so
+ * the open ballot names its closing day ("Voting open until 30 June") instead
+ * of counting hours down, and a player below the bar is told they can still
+ * vote once they reach it.
  */
 
 import { render, fireEvent } from '@testing-library/react-native';
 import React from 'react';
+
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import fr from '@/i18n/locales/fr.json';
 
 // ---------------------------------------------------------------------------
 // Mock design-system atoms — avoids ThemeProvider dependency
@@ -96,8 +105,8 @@ function makeCycle(overrides: Record<string, unknown> = {}) {
     _id: 'c1',
     name: 'Summer Eco Championship',
     status: 'ACTIVE',
-    cycleStartDate: '2026-01-01T00:00:00Z',
-    cycleEndDate: '2026-07-01T00:00:00Z',
+    cycleStartDate: '2025-12-31T23:00:00.000Z',
+    cycleEndDate: '2026-06-30T23:00:00.000Z',
     seasonBagTarget: 30000,
     seasonBagProgress: 0,
     ballotOpensAt: null,
@@ -210,7 +219,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 2 * 3_600_000).toISOString(),
       }),
       eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60, pointsSnapshot: 1200 }),
       myVote: null,
@@ -227,7 +235,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 2 * 3_600_000).toISOString(),
       }),
       eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60, pointsSnapshot: 1200 }),
       myVote: null,
@@ -249,7 +256,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
         prizes: [
           {
             _id: 'p1',
@@ -276,7 +282,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
       }),
       eligibility: makeEligibility({ canVote: false, userBagsInCycle: 5, requiredBags: 50 }),
       myVote: null,
@@ -285,7 +290,7 @@ describe('VotingCard', () => {
 
     const { getByText } = render(<VotingCard />);
     // 50 - 5 = 45 more bags needed
-    expect(getByText('Save 45 more bags to take part')).toBeTruthy();
+    expect(getByText('Save 45 more bags and you can still vote.')).toBeTruthy();
   });
 
   // 10. COMPLETED — Victory Lap (winner announced ≤ 7 days ago)
@@ -366,44 +371,98 @@ describe('VotingCard', () => {
     expect(getByText('0 / 0 bags - 0%')).toBeTruthy();
   });
 
-  // 14. Countdown format — ballot closes in ~24 hours
-  it('shows countdown in correct format when ballot closes in future', () => {
-    const future = new Date(Date.now() + 24 * 3_600_000).toISOString();
+  // 14-15. The closing day, not a countdown, in every open-ballot state.
+  // 2026-06-30T23:00:00.000Z is 1 July 00:00 in Tunis: the season's end,
+  // excluded, so the last day of voting is 30 June.
+  describe.each([
+    ['can vote', makeEligibility({ canVote: true, userBagsInCycle: 60 }), null],
+    [
+      'voted',
+      makeEligibility({ canVote: false, reason: 'ALREADY_VOTED', userBagsInCycle: 60 }),
+      { prizeId: 'p1', pointsSnapshot: 1000, votedAt: '2026-06-01T00:00:00Z' },
+    ],
+    [
+      'not enough bags',
+      makeEligibility({ canVote: false, reason: 'NOT_ENOUGH_BAGS', userBagsInCycle: 5 }),
+      null,
+    ],
+  ])('BALLOT_OPEN, %s', (_state, eligibility, myVote) => {
+    it('names the last day of the season, Tunis time', () => {
+      mockUseActiveVotingCycle.mockReturnValue({
+        cycle: makeCycle({
+          status: 'BALLOT_OPEN',
+          ballotClosesAt: '2026-06-30T23:00:00.000Z',
+        }),
+        eligibility,
+        myVote,
+        isLoading: false,
+      });
 
-    mockUseActiveVotingCycle.mockReturnValue({
-      cycle: makeCycle({
-        status: 'BALLOT_OPEN',
-        ballotClosesAt: future,
-      }),
-      eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60 }),
-      myVote: null,
-      isLoading: false,
+      const { getByText, queryByText } = render(<VotingCard />);
+      expect(getByText('Voting open until 30 June')).toBeTruthy();
+      // The 48 h ballot is gone: no hours/minutes countdown, no "closing soon".
+      expect(queryByText(/\d+h \d+m left|Closing soon/u)).toBeNull();
     });
 
-    const { getByText } = render(<VotingCard />);
-    // The component renders "Xh Ym left" — check for 'h' and 'm left' pattern
-    const countdownEl = getByText(/\d+h \d+m left/);
-    expect(countdownEl).toBeTruthy();
+    it('names 31 December for a season ending on the year end', () => {
+      mockUseActiveVotingCycle.mockReturnValue({
+        cycle: makeCycle({
+          status: 'BALLOT_OPEN',
+          cycleStartDate: '2027-06-30T23:00:00.000Z',
+          cycleEndDate: '2027-12-31T23:00:00.000Z',
+          ballotClosesAt: '2027-12-31T23:00:00.000Z',
+        }),
+        eligibility,
+        myVote,
+        isLoading: false,
+      });
+
+      const { getByText } = render(<VotingCard />);
+      expect(getByText('Voting open until 31 December')).toBeTruthy();
+    });
   });
 
   // ── Edge Cases & Weak Points ──
 
-  // 15. Countdown shows "Closing soon…" when ballotClosesAt is in the past
-  it('shows "Closing soon…" when ballot has already closed', () => {
-    const past = new Date(Date.now() - 60_000).toISOString();
-
+  // A player below the bar is not shut out: eligibility is live, so reaching
+  // the minimum while voting is open lets them vote once.
+  it('tells a player below the bar they can still vote once they reach it', () => {
     mockUseActiveVotingCycle.mockReturnValue({
-      cycle: makeCycle({
-        status: 'BALLOT_OPEN',
-        ballotClosesAt: past,
+      cycle: makeCycle({ status: 'BALLOT_OPEN' }),
+      eligibility: makeEligibility({
+        canVote: false,
+        reason: 'NOT_ENOUGH_BAGS',
+        userBagsInCycle: 12,
+        requiredBags: 18,
       }),
-      eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60 }),
       myVote: null,
       isLoading: false,
     });
 
     const { getByText } = render(<VotingCard />);
-    expect(getByText('Closing soon…')).toBeTruthy();
+    expect(getByText('Save 6 more bags and you can still vote.')).toBeTruthy();
+    expect(getByText('Voting open until 30 June')).toBeTruthy();
+  });
+
+  // A reason this app does not know (a newer server) with the bags already
+  // there: the locked card, with no "Save 0 more bags".
+  it('shows no bag count when nothing is missing but voting is refused', () => {
+    mockUseActiveVotingCycle.mockReturnValue({
+      cycle: makeCycle({ status: 'BALLOT_OPEN' }),
+      eligibility: makeEligibility({
+        canVote: false,
+        reason: 'SOME_FUTURE_REASON',
+        userBagsInCycle: 50,
+        requiredBags: 50,
+      }),
+      myVote: null,
+      isLoading: false,
+    });
+
+    const { getByText, queryByText } = render(<VotingCard />);
+    expect(getByText('Voting is live!')).toBeTruthy();
+    expect(queryByText(/more bags? and you can still vote/u)).toBeNull();
+    expect(getByText('Voting open until 30 June')).toBeTruthy();
   });
 
   // 16. Singular bag — "Save 1 more bag" not "bags"
@@ -424,7 +483,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
       }),
       eligibility: makeEligibility({ canVote: false, userBagsInCycle: 49, requiredBags: 50 }),
       myVote: null,
@@ -432,7 +490,7 @@ describe('VotingCard', () => {
     });
 
     const { getByText } = render(<VotingCard />);
-    expect(getByText('Save 1 more bag to take part')).toBeTruthy();
+    expect(getByText('Save 1 more bag and you can still vote.')).toBeTruthy();
   });
 
   // 18. Voted prize not found in prizes array — fallback to "Your choice"
@@ -440,7 +498,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
         prizes: [
           {
             _id: 'p1',
@@ -461,21 +518,21 @@ describe('VotingCard', () => {
     expect(getByText('Your choice')).toBeTruthy();
   });
 
-  // 19. Countdown with null ballotClosesAt renders empty string (no crash)
-  it('renders no countdown text when ballotClosesAt is null', () => {
+  // 19. A missing or unreadable season end names no day (never "Invalid Date")
+  it.each([
+    ['missing', null],
+    ['unreadable', 'not-a-date'],
+  ])('renders no closing day when the season end is %s', (_label, cycleEndDate) => {
     mockUseActiveVotingCycle.mockReturnValue({
-      cycle: makeCycle({
-        status: 'BALLOT_OPEN',
-        ballotClosesAt: null,
-      }),
+      cycle: makeCycle({ status: 'BALLOT_OPEN', cycleEndDate }),
       eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60 }),
       myVote: null,
       isLoading: false,
     });
 
-    const { queryByText } = render(<VotingCard />);
-    expect(queryByText(/left/)).toBeNull();
-    expect(queryByText('Closing soon…')).toBeNull();
+    const { getByText, queryByText } = render(<VotingCard />);
+    expect(getByText('Vote Now')).toBeTruthy();
+    expect(queryByText(/Voting open until|Invalid Date/u)).toBeNull();
   });
 
   // 20. Victory Lap renders confetti emoji
@@ -582,7 +639,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
       }),
       eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60, pointsSnapshot: 1200 }),
       myVote: null,
@@ -647,9 +703,7 @@ describe('VotingCard', () => {
 
     const { getByText } = render(<VotingCard />);
     expect(
-      getByText(
-        'Keep your login streaks alive and save surplus boxes to maximize your voting power!',
-      ),
+      getByText('Keep saving surplus bags this season to be ready for the next vote!'),
     ).toBeTruthy();
   });
 
@@ -676,7 +730,6 @@ describe('VotingCard', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: makeCycle({
         status: 'BALLOT_OPEN',
-        ballotClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
         minimumBags: 50,
       }),
       eligibility: null,
@@ -685,7 +738,7 @@ describe('VotingCard', () => {
     });
 
     const { getByText } = render(<VotingCard />);
-    expect(getByText('Save 50 more bags to take part')).toBeTruthy();
+    expect(getByText('Save 50 more bags and you can still vote.')).toBeTruthy();
   });
 
   // 30. Winner name null-coalesce fallback in Victory Lap
@@ -711,4 +764,75 @@ describe('VotingCard', () => {
     const { getByText } = render(<VotingCard />);
     expect(getByText(/Winner announced!/)).toBeTruthy();
   });
+});
+
+describe('VotingCard in fr and ar', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  const arDigits = (n: number): string => n.toLocaleString('ar');
+  const fill = (template: string, values: Record<string, string>): string =>
+    Object.entries(values).reduce(
+      (text, [key, value]) => text.replace(`{{${key}}}`, value),
+      template,
+    );
+
+  it.each([
+    ['fr', '2027-06-30T23:00:00.000Z', fill(fr.voting.openUntil, { date: '30 juin' })],
+    ['fr', '2027-12-31T23:00:00.000Z', fill(fr.voting.openUntil, { date: '31 décembre' })],
+    [
+      'ar',
+      '2027-06-30T23:00:00.000Z',
+      fill(ar.voting.openUntil, { date: `${arDigits(30)} يونيو` }),
+    ],
+    [
+      'ar',
+      '2027-12-31T23:00:00.000Z',
+      fill(ar.voting.openUntil, { date: `${arDigits(31)} ديسمبر` }),
+    ],
+  ])('in %s, a season ending %s reads "%s"', async (language, end, expected) => {
+    await i18n.changeLanguage(language);
+    mockUseActiveVotingCycle.mockReturnValue({
+      cycle: makeCycle({ status: 'BALLOT_OPEN', cycleEndDate: end }),
+      eligibility: makeEligibility({ canVote: true, userBagsInCycle: 60 }),
+      myVote: null,
+      isLoading: false,
+    });
+
+    const { getByText, unmount } = render(<VotingCard />);
+    expect(getByText(expected)).toBeTruthy();
+    // Unmounted before afterEach switches back to English, outside act().
+    unmount();
+  });
+
+  // Arabic has six plural forms; "few" (3-10) is the one that differs from
+  // "many", so the pair proves the count reaches the plural.
+  it.each([
+    ['fr', 6, fill(fr.voting.saveToStillVote_other, { count: '6' })],
+    ['ar', 6, fill(ar.voting.saveToStillVote_few, { count: '6' })],
+    ['ar', 2, ar.voting.saveToStillVote_two],
+    ['ar', 12, fill(ar.voting.saveToStillVote_many, { count: '12' })],
+  ])(
+    'in %s, %i missing bags still say the vote stays open',
+    async (language, missing, expected) => {
+      await i18n.changeLanguage(language);
+      mockUseActiveVotingCycle.mockReturnValue({
+        cycle: makeCycle({ status: 'BALLOT_OPEN', minimumBags: 18 }),
+        eligibility: makeEligibility({
+          canVote: false,
+          reason: 'NOT_ENOUGH_BAGS',
+          userBagsInCycle: 18 - missing,
+          requiredBags: 18,
+        }),
+        myVote: null,
+        isLoading: false,
+      });
+
+      const { getByText, unmount } = render(<VotingCard />);
+      expect(getByText(expected)).toBeTruthy();
+      // Unmounted before afterEach switches back to English, outside act().
+      unmount();
+    },
+  );
 });

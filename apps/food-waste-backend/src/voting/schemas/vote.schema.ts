@@ -12,7 +12,12 @@ export class Vote {
   @Prop({ type: Types.ObjectId, required: true })
   prizeId!: Types.ObjectId;
 
-  @Prop({ required: true })
+  /**
+   * The voter's points when they voted. Votes once weighed this much; since
+   * 2026-11-22 every vote counts one (owner: one person, one vote), and it is
+   * kept as a record only.
+   */
+  @Prop({ type: Number, default: 0 })
   pointsSnapshot!: number;
 
   @Prop({ type: Date, required: true })

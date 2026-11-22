@@ -23,6 +23,10 @@ export interface PrizeOption {
 interface VotingWinner {
   prizeId: string;
   name: string;
+  /**
+   * Still sent for installed apps; one person, one vote, so it equals
+   * `voterCount`. Show `voterCount`, never this as a weight.
+   */
   totalWeightedVotes: number;
   voterCount: number;
   announcedAt: string;
@@ -37,6 +41,11 @@ export interface VotingCycleData {
   seasonBagTarget: number;
   seasonBagProgress: number;
   ballotOpensAt: string | null;
+  /**
+   * Voting stays open until the season ends: equal to `cycleEndDate` (00:00
+   * Tunis on the next half-year's first day, excluded). Name the closing day
+   * with `votingOpenUntilDay(cycleEndDate)`, never as an hours countdown.
+   */
   ballotClosesAt: string | null;
   prizes: PrizeOption[];
   winner: VotingWinner | null;
@@ -50,16 +59,26 @@ export interface VotingCycleData {
   discountPercent?: number;
 }
 
+/** Why `canVote` is false. Eligibility is live: bags counted up to now. */
+export type VotingIneligibleReason = 'ALREADY_VOTED' | 'NOT_ENOUGH_BAGS' | 'BALLOT_NOT_OPEN';
+
 export interface VotingEligibilityData {
   canVote: boolean;
-  reason?: string;
+  /**
+   * A reason a newer server adds is still a string: the card branches on
+   * `canVote` and the bag counts only, so an unknown reason shows the locked
+   * state. (`SNAPSHOT_NOT_READY` is no longer sent.)
+   */
+  reason?: VotingIneligibleReason | (string & {});
   userBagsInCycle: number;
   requiredBags: number;
+  /** The player's season points. Ranks the season; does not weight a vote. */
   pointsSnapshot: number;
 }
 
 export interface MyVoteData {
   prizeId: string;
+  /** Points at vote time, kept for the record; one person, one vote. */
   pointsSnapshot: number;
   votedAt: string;
 }
@@ -73,6 +92,7 @@ export interface ActiveVotingResponse {
 interface VotingResultItem {
   prizeId: string;
   name: string;
+  /** Equals `voterCount` (one person, one vote); show `voterCount`. */
   totalWeightedVotes: number;
   voterCount: number;
 }

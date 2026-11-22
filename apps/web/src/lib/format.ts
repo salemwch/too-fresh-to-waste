@@ -1,3 +1,5 @@
+import { SEASON_TIME_ZONE, seasonLastInstant } from '@foodwaste/shared';
+
 /**
  * Locale-aware formatters with cached `Intl` instances.
  *
@@ -384,4 +386,80 @@ export function formatImpact(
 ): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
   return formatDecimal(locale, value, IMPACT_FRACTION_DIGITS[figure]);
+}
+
+// ─── Big prize seasons ────────────────────────────────────────────────────────
+
+const seasonDayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function seasonDayFormatter(
+  locale: string,
+  month: 'short' | 'long',
+  withYear: boolean,
+): Intl.DateTimeFormat {
+  const key = `${locale}:${month}:${withYear ? 'y' : '-'}`;
+  let formatter = seasonDayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month,
+      ...(withYear ? { year: 'numeric' } : {}),
+      timeZone: SEASON_TIME_ZONE,
+    });
+    seasonDayFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+/** The Tunis calendar year of an instant, for comparing two season days. */
+const SEASON_YEAR = new Intl.DateTimeFormat('en-US', {
+  timeZone: SEASON_TIME_ZONE,
+  year: 'numeric',
+  numberingSystem: 'latn',
+});
+
+/**
+ * A day of a big prize season on the season's own calendar - `30 June 2027`.
+ *
+ * Seasons start and end at midnight in Tunis (`SEASON_TIME_ZONE`), so a day
+ * read in the browser's zone would put the first of January on the 31st of
+ * December for an admin west of Tunis. Null when absent or unparseable.
+ */
+export function formatSeasonDay(
+  locale: string,
+  iso: DateInput,
+  month: 'short' | 'long' = 'long',
+): string | null {
+  const date = toDate(iso);
+  if (!date) return null;
+  return seasonDayFormatter(locale, month, true).format(date);
+}
+
+export interface SeasonRangeLabel {
+  start: string;
+  end: string;
+}
+
+/**
+ * A season's first and last day - `1 Jan` and `30 Jun 2027` - in Tunis.
+ *
+ * The stored end is the next season's first midnight and is not part of the
+ * season, so the last day comes from `seasonLastInstant`. The first day
+ * carries its year only when it is not the last day's year. Null when either
+ * date is absent or unparseable.
+ */
+export function formatSeasonRange(
+  locale: string,
+  start: DateInput,
+  end: DateInput,
+): SeasonRangeLabel | null {
+  const first = toDate(start);
+  const endDate = toDate(end);
+  const last = endDate ? seasonLastInstant(endDate) : null;
+  if (!first || !last) return null;
+  const sameYear = SEASON_YEAR.format(first) === SEASON_YEAR.format(last);
+  return {
+    start: seasonDayFormatter(locale, 'short', !sameYear).format(first),
+    end: seasonDayFormatter(locale, 'short', true).format(last),
+  };
 }

@@ -93,6 +93,15 @@ export const RANK_HEARTBEAT_MS = FREEZE_LEASE_MS / 5;
 export const FREEZE_RESUMABLE_MS = SEASON_STANDING_DRAFT_TTL_SECONDS * 1000 - 24 * 60 * 60 * 1000;
 
 /** Was this season's leaderboard frozen when it closed? */
+/**
+ * Up to when a closed season's bags count toward its winners: its close, or
+ * its end date when the close ran after it. Voting stays open until the end,
+ * so the close runs just after it, when the next season has already started;
+ * a bag saved in between counts for the next season only.
+ */
+export const bagsCountedUntil = (season: Pick<BagSeason, 'cycleEndDate'>, closedAt: Date): Date =>
+  season.cycleEndDate < closedAt ? season.cycleEndDate : closedAt;
+
 export const hasFrozenStandings = (season: Pick<RankedSeason, 'standingsFrozenAt'>): boolean =>
   season.standingsFrozenAt !== null && season.standingsFrozenAt !== undefined;
 
@@ -648,7 +657,11 @@ export class SeasonStandingsService {
     if (stored !== null) {
       return stored;
     }
-    const worked = await this.qualifiedFrozen(cycleId, season, season.standingsFrozenAt as Date);
+    const worked = await this.qualifiedFrozen(
+      cycleId,
+      season,
+      bagsCountedUntil(season, season.standingsFrozenAt as Date),
+    );
     return worked;
   }
 
@@ -665,7 +678,7 @@ export class SeasonStandingsService {
     if (season.recipientCount <= 0) {
       return [];
     }
-    const winners = await this.qualifiedFrozen(cycleId, season, frozenAt);
+    const winners = await this.qualifiedFrozen(cycleId, season, bagsCountedUntil(season, frozenAt));
     const ids = winners.map(w => new Types.ObjectId(w.userId));
     if (ids.length > 0) {
       await this.standingModel.updateMany(

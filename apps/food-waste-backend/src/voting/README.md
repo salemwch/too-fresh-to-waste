@@ -1,8 +1,10 @@
 # Voting module
 
-A season (`VotingCycle`, about six months) runs from DRAFT to a close. When the
-community meets the season's bag goal a 48 hour ballot opens, eligible consumers
-vote for one prize, and the tally elects the grand prize. The season's
+A season (`VotingCycle`) is a half-year: 1 January or 1 July, 00:00
+Africa/Tunis, to the next one (owner, 2026-11-18). It runs from DRAFT to a
+close. When the community meets the season's bag goal voting opens and stays
+open until the season ends; every player with the season's minimum bags votes
+once, one vote each, and the tally elects the grand prize. The season's
 leaderboard is frozen when it closes: the first `recipientCount` ranks whose
 bags in the season reach its `minimumBags` (18 unless the admin sets another)
 can claim the grand prize, every other ranked account gets the season discount.
@@ -31,10 +33,10 @@ Admin, `voting-admin.controller.ts`, `JwtAuthGuard` + `RolesGuard`, roles
 | Route                            | Service                       | Notes                                                                                                                               |
 | -------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `GET cycles`                     | `VotingService.listCycles`    | paged                                                                                                                               |
-| `POST cycles`                    | `VotingService.createCycle`   | creates a draft                                                                                                                     |
+| `POST cycles`                    | `VotingService.createCycle`   | creates a draft; `autoNextSeason` (default true)                                                                                    |
 | `PATCH cycles/:id`               | `VotingService.updateCycle`   | fields locked by status (400 `FIELD_LOCKED_AFTER_ACTIVATION`); 400 `VOTING_DISCOUNT_LOCKED_AFTER_CLAIM`, 409 `VOTING_CYCLE_CHANGED` |
 | `DELETE cycles/:id`              | `VotingService.deleteCycle`   | 400 `VOTING_CYCLE_NOT_DRAFT` unless a draft                                                                                         |
-| `POST cycles/:id/activate`       | `VotingService.activateCycle` | `DRAFT` only (400 `VOTING_CYCLE_NOT_DRAFT`); 409 `VOTING_CYCLE_EXISTS` when a live season exists; audit `ACTIVATE`                  |
+| `POST cycles/:id/activate`       | `VotingService.activateCycle` | `DRAFT` only (400 `VOTING_CYCLE_NOT_DRAFT`); 409 `VOTING_CYCLE_EXISTS` when live; 400 `VOTING_SEASON_OVERLAPS`; audit `ACTIVATE`    |
 | `POST cycles/:id/archive`        | `VotingService.archiveCycle`  | `COMPLETED` or `EXPIRED` only (400 `VOTING_CYCLE_INVALID_STATE`); audit `ARCHIVE`                                                   |
 | `GET cycles/:id/stats`           | `VotingService.getCycleStats` |                                                                                                                                     |
 | `POST cycles/:id/tally`          | `VotingService.manualTally`   | 400 `VOTING_CYCLE_INVALID_STATE` unless `TALLYING`; audit `MANUAL_TALLY`                                                            |
@@ -48,16 +50,16 @@ Unknown cycle ids answer 404 `VOTING_CYCLE_NOT_FOUND`. Route ids go through
 
 ## Data
 
-| Collection (schema)          | Key fields and indexes                                                                                                                                                                                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VotingCycle`                | `cycleNumber` (unique), `status`, `isLive` (unique where true: one live season), prizes, `winner`, `winnerPrizeId` (sparse), `seasonBagTarget`, `seasonBagProgress`, `recipientCount`, `discountPercent`, `snapshotReady`, `ballotOpensAt` / `ballotClosesAt` |
-| `Vote`                       | one per `(cycleId, userId)` (unique), `prizeId`, `pointsSnapshot`, `votedAt`                                                                                                                                                                                  |
-| `VotingEligibility`          | snapshot taken when the ballot opens: unique `(cycleId, userId)`, `pointsSnapshot`                                                                                                                                                                            |
-| `SeasonStanding`             | the frozen leaderboard: unique `(cycleId, userId)` and unique `(cycleId, rank)`, plus the winner-notice settlement fields                                                                                                                                     |
-| `SeasonQualifyReminder`      | one last-week reminder per `(cycleId, userId)` (unique), `bagsToQualify`, `outcome`                                                                                                                                                                           |
-| `VotingAuditLog`             | admin and cron transitions per cycle; TTL 2 years on `createdAt`                                                                                                                                                                                              |
-| `voting_season_dates_lock`   | no schema: one lock document (`owner`, `lockedUntil`) held while a create or a date edit checks and writes                                                                                                                                                    |
-| `Counter` (id `votingCycle`) | source of `cycleNumber`                                                                                                                                                                                                                                       |
+| Collection (schema)          | Key fields and indexes                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VotingCycle`                | `cycleNumber` (unique), `status`, `isLive` (unique where true: one live season), prizes, `winner`, `winnerPrizeId` (sparse), `seasonBagTarget`, `seasonBagProgress`, `recipientCount`, `discountPercent`, `autoNextSeason`, `snapshotReady`, `eligibilityRefreshedAt`, `ballotOpensAt` / `ballotClosesAt` |
+| `Vote`                       | one per `(cycleId, userId)` (unique), `prizeId`, `votedAt`; `pointsSnapshot` 0 on new votes (no weight)                                                                                                                                                                                                   |
+| `VotingEligibility`          | who has the minimum, for `totalEligible` only: written when voting opens, refreshed hourly, each voter's row at the vote; unique `(cycleId, userId)`                                                                                                                                                      |
+| `SeasonStanding`             | the frozen leaderboard: unique `(cycleId, userId)` and unique `(cycleId, rank)`, plus the winner-notice settlement fields                                                                                                                                                                                 |
+| `SeasonQualifyReminder`      | one last-week reminder per `(cycleId, userId)` (unique), `bagsToQualify`, `outcome`                                                                                                                                                                                                                       |
+| `VotingAuditLog`             | admin and cron transitions per cycle; TTL 2 years on `createdAt`                                                                                                                                                                                                                                          |
+| `voting_season_dates_lock`   | no schema: one lock document (`owner`, `lockedUntil`) held while a create or a date edit checks and writes                                                                                                                                                                                                |
+| `Counter` (id `votingCycle`) | source of `cycleNumber`                                                                                                                                                                                                                                                                                   |
 
 Grand prize claims are `PrizeClaim` documents (`source: VOTING`), owned by the
 prize-claim schema outside this module; a partial unique index there is what
@@ -65,14 +67,14 @@ stops a double claim.
 
 ## Jobs and events
 
-| Job                                    | Schedule constant            | Lock (`CronLockName`)        | Does                                                                                           |
-| -------------------------------------- | ---------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `VotingCron.checkCommunityGoal`        | `VOTING_COMMUNITY_GOAL`      | `VOTING_CYCLE_TRANSITION`    | goal met: open the ballot and snapshot eligibility; end date passed: expire                    |
-| `VotingCron.checkBallotClose`          | `VOTING_BALLOT_CLOSE`        | `VOTING_TALLY`               | close and tally a ballot past `ballotClosesAt`; finish a tally stuck in `TALLYING` over 10 min |
-| `VotingCron.retryFailedSnapshots`      | `VOTING_SNAPSHOT_RETRY`      | `VOTING_CLEANUP`             | retries the snapshot of a `BALLOT_OPEN` season with `snapshotReady` false                      |
-| `SeasonWinnerNoticeSweepTask`          | `SEASON_WINNER_NOTICE_SWEEP` | `SEASON_WINNER_NOTICE_SWEEP` | queues again the winner pushes whose job was lost                                              |
-| `SeasonLiveWinnersTask.refreshWinners` | `SEASON_LIVE_WINNERS`        | `SEASON_LIVE_WINNERS`        | stores who would win the live season's grand prize now in Redis (`season:live-winners:<id>`)   |
-| `SeasonLiveWinnersTask.sendReminders`  | `SEASON_QUALIFY_REMINDER`    | `SEASON_QUALIFY_REMINDER`    | last week of a season: one push to each prize-rank player short of `minimumBags`               |
+| Job                                    | Schedule constant            | Lock (`CronLockName`)        | Does                                                                                            |
+| -------------------------------------- | ---------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `VotingCron.checkCommunityGoal`        | `VOTING_COMMUNITY_GOAL`      | `VOTING_CYCLE_TRANSITION`    | goal met: open voting; end date passed: expire; then auto mode (`SeasonRolloverService`)        |
+| `VotingCron.checkBallotClose`          | `VOTING_BALLOT_CLOSE`        | `VOTING_TALLY`               | close and tally voting past `ballotClosesAt` (the season end); finish a tally stuck over 10 min |
+| `VotingCron.retryFailedSnapshots`      | `VOTING_SNAPSHOT_RETRY`      | `VOTING_CLEANUP`             | writes the eligibility list again: not ready, or older than `ELIGIBILITY_REFRESH_MS` (1 h)      |
+| `SeasonWinnerNoticeSweepTask`          | `SEASON_WINNER_NOTICE_SWEEP` | `SEASON_WINNER_NOTICE_SWEEP` | queues again the winner pushes whose job was lost                                               |
+| `SeasonLiveWinnersTask.refreshWinners` | `SEASON_LIVE_WINNERS`        | `SEASON_LIVE_WINNERS`        | stores who would win the live season's grand prize now in Redis (`season:live-winners:<id>`)    |
+| `SeasonLiveWinnersTask.sendReminders`  | `SEASON_QUALIFY_REMINDER`    | `SEASON_QUALIFY_REMINDER`    | last week of a season: one push to each prize-rank player short of `minimumBags`                |
 
 Queue: `SeasonWinnerNotifierService` adds a `season-winner-notice` job to the
 `notifications` queue (`NOTIFICATION_QUEUE`); `SeasonWinnerNoticeProcessor`
@@ -88,10 +90,17 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
 - **Bag progress** (`VotingService.incrementSeasonBagProgress`): counts only
   bags saved inside the season; with `once` it takes the order's claim in the
   same transaction, so a redelivered order counts nothing.
-- **Vote** (`VotingService.castVote`), refusals in order: `NO_ACTIVE_CYCLE`
-  (404), `SNAPSHOT_NOT_READY` (409), `BALLOT_NOT_OPEN` / `BALLOT_CLOSED` (400),
-  `INVALID_PRIZE` (400), `NOT_ELIGIBLE` (403, no snapshot row), `ALREADY_VOTED`
-  (409, also on E11000 from the unique index).
+- **Vote** (`VotingService.castVote`): open from the bag goal to the season end
+  (`ballotClosesAt` is `cycleEndDate`). Who may vote is decided at the vote: the
+  player's bags in the season up to now reach `minimumBags`, so a player who
+  qualifies while voting is open votes once. One person, one vote:
+  `totalWeightedVotes` equals `voterCount`. Refusals in order: `NO_ACTIVE_CYCLE`
+  (404), `BALLOT_NOT_OPEN` / `BALLOT_CLOSED` (400), `INVALID_PRIZE` (400),
+  `NOT_ELIGIBLE` (403, bags short), `ALREADY_VOTED` (409, also on E11000 from
+  the unique index).
+- **Tally** (`VotingService.runTally`): most votes wins; a tie goes to the prize
+  listed first; a season nobody voted in elects its first prize. A season with
+  no prize listed elects none.
 - **Close freezes first, then flips the status**
   (`SeasonStandingsService.closeSeason`): the leaderboard is staged in batches
   into `seasonstandingdrafts` under a lease on the cycle (`standingsFreeze`,
@@ -110,30 +119,41 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   `MAX_TALLY_ATTEMPTS` (5) cron attempts, each failure (or an attempt that
   closed nothing) stored in `tallyLastError` for the admin; after that only a
   manual tally moves it. A season whose freeze still writes is left alone.
-- **Season dates** (`VotingService.assertSeasonDates`): dates are instants; a
-  season runs from `cycleStartDate` up to, not including, `cycleEndDate` (the
-  form sends a picked day as its midnight UTC, so the end day itself is not in
-  the season). An end on or before the start is
-  `VOTING_SEASON_ENDS_BEFORE_START`, a changed start before today (UTC)
-  `VOTING_SEASON_STARTS_IN_PAST`, and a range that starts before another season
-  ends (its end date, or its early close `standingsFrozenAt`) and ends after it
-  starts `VOTING_SEASON_OVERLAPS`; a season may start on the day picked as the
-  previous one's end (all 400, on create and on a date edit). Creates and date
-  edits take one lock (`voting_season_dates_lock`), so two at once cannot both
-  pass the overlap check.
+- **Season dates** (`VotingService.assertSeasonDates`, calendar in
+  `packages/shared` `utils/season-calendar.ts`): a season runs from
+  `cycleStartDate` up to, not including, `cycleEndDate`, one half-year at Tunis
+  midnight. Checked only when a date changes, in order: an end on or before the
+  start is `VOTING_SEASON_ENDS_BEFORE_START`, anything but one half-year
+  `VOTING_SEASON_NOT_HALF_YEAR`, a changed start before the current half-year
+  `VOTING_SEASON_STARTS_IN_PAST` (the current one is accepted), and a range that
+  starts before another season ends (its end date, or its early close
+  `standingsFrozenAt`) and ends after it starts `VOTING_SEASON_OVERLAPS` (all
+  400, on create and on a date edit). Seasons stored before 2026-11-22 keep
+  their dates (owner). Creates, date edits, activations and the roll-over take
+  one lock (`voting_season_dates_lock`), so two at once cannot both pass the
+  overlap check. Activating a draft over a season that is not a draft is
+  `VOTING_SEASON_OVERLAPS`.
+- **Auto mode** (`services/season-rollover.service.ts`, owner 2026-11-18 and
+  2026-11-22): when the latest season that is not a draft has closed with
+  `autoNextSeason` on and none is live, the community-goal cron starts the next
+  half-year as a copy of it (name, prizes, discount, recipient count, minimum
+  bags, target), at the latest the current half-year, never one already over.
+  Drafts are passed over and stay drafts. The lock and the unique `isLive` index
+  let one writer through; audit `AUTO_START`.
 - **Claims from an account no longer active**: a claim of a frozen season (grand
   prize or discount) answers 403 `ACCOUNT_INACTIVE` unless the user is `ACTIVE`
   and the loyalty account is on; a restored account can claim.
 - **Who wins**: the vote elects the prize, the frozen leaderboard decides who
   gets it (`voting-prize.service.ts`, `season-standings.service.ts`). Owner,
   2026-10-26: a player whose bags in the season (order rows of `pointsHistory`
-  from `cycleStartDate` to the close, `bagCount` defaulting to 1) are short of
-  `minimumBags` keeps their rank and discount and is passed over; the prize goes
-  to the next qualified rank, and fewer qualified players than slots means fewer
-  winners. `SeasonStandingsService.winners` is the one computation: the close
-  stores its result (`grandPrizeWinnerIds`, not selected by default) and marks
-  those rows owed the push; the claim, the claim status, `my-prize` and the
-  admin winners list read it. A season created without `minimumBags` stores 18
+  from `cycleStartDate` to the season end, or the close if earlier,
+  `bagsCountedUntil`, `bagCount` defaulting to 1) are short of `minimumBags`
+  keeps their rank and discount and is passed over; the prize goes to the next
+  qualified rank, and fewer qualified players than slots means fewer winners.
+  `SeasonStandingsService.winners` is the one computation: the close stores its
+  result (`grandPrizeWinnerIds`, not selected by default) and marks those rows
+  owed the push; the claim, the claim status, `my-prize` and the admin winners
+  list read it. A season created without `minimumBags` stores 18
   (`DEFAULT_SEASON_MINIMUM_BAGS`).
 - **Live race** (`season-progress.service.ts`, owner 2026-10-26, concept D):
   `GET /loyalty/season-progress` gives the caller their season bags against the
@@ -162,7 +182,7 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   retried within the window; each sweep of a season pushes its
   `winnerNoticeNextSweepAt` back (`nextSweepAt`), and the sweep takes the most
   overdue first, so seasons that always fail never block the others.
-- Constants: `voting.constants.ts` (`BALLOT_DURATION_MS` 48 h,
+- Constants: `voting.constants.ts` (`ELIGIBILITY_REFRESH_MS` 1 h,
   `STUCK_TALLY_AFTER_MS` 10 min, `SEASON_WINNER_NOTICE_GRACE_MS` 5 min).
 
 ## Configuration
@@ -180,5 +200,6 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   `season-goal-expiry.integration.spec.ts`,
   `season-discount-percent.integration.spec.ts`,
   `season-field-locks.integration.spec.ts`,
+  `season-half-year.integration.spec.ts` (calendar, live votes, auto mode),
   `season-winner-notice.integration.spec.ts`,
   `season-progress.integration.spec.ts`

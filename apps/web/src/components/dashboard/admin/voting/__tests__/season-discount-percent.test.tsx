@@ -82,10 +82,12 @@ function renderForm(editingCycle: VotingCycleRow | null, locale: Locale = 'en') 
   const { rerender } = render(dialog(false, null));
   rerender(dialog(true, editingCycle));
   if (!editingCycle) {
-    // A new season needs its dates before the form can build a payload.
-    const [start, end] = Array.from(document.querySelectorAll('input[type="date"]'));
-    fireEvent.change(start as HTMLInputElement, { target: { value: '2026-11-01' } });
-    fireEvent.change(end as HTMLInputElement, { target: { value: '2027-01-31' } });
+    // A new season needs its half-year before the form can build a payload:
+    // the first one offered (option 0 is the placeholder).
+    const halfYear = screen.getByRole('combobox', {
+      name: `${MESSAGES[locale].adminVoting.form.halfYear} *`,
+    }) as HTMLSelectElement;
+    fireEvent.change(halfYear, { target: { value: halfYear.options[1]!.value } });
   }
   const input = screen.getByLabelText(
     new RegExp(MESSAGES[locale].adminVoting.form.discountPercent.replace(/[()]/g, '\\$&')),

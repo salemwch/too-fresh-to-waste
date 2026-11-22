@@ -95,6 +95,7 @@ import { VotingPrizeService } from '../services/voting-prize.service';
 import { VotingAdminController } from '../voting-admin.controller';
 import { VotingController } from '../voting.controller';
 import { VotingCron } from '../voting.cron';
+import type { SeasonRolloverService } from '../services/season-rollover.service';
 import { MAX_TALLY_ATTEMPTS } from '../voting.constants';
 import { VotingService } from '../voting.service';
 
@@ -255,7 +256,11 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         await fn();
       },
     } as unknown as CronLockService;
-    cron = new VotingCron(cycles as never, voting, cronLock);
+    // Auto mode is season-half-year.integration.spec.ts's subject; off here.
+    const rollover = {
+      startNextSeasonIfDue: jest.fn().mockResolvedValue(null),
+    } as unknown as SeasonRolloverService;
+    cron = new VotingCron(cycles as never, voting, cronLock, rollover);
 
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -722,11 +727,11 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       });
     });
 
-    it('says nothing about bags when the season elected no grand prize', async () => {
+    it('says nothing about bags when the season had no grand prize to elect', async () => {
       const short = await player(100, { bags: 17 });
       await player(90, { bags: 18 });
-      const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1 });
-      // Nobody voted: no grand prize, everyone ranked is paid the discount.
+      // No prize listed: nothing to elect, everyone ranked is paid the discount.
+      const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1, prizes: [] });
       await closeBallot(cycleId);
 
       expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
@@ -737,10 +742,11 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       });
     });
 
-    it('counts the bags short to the close, a bag saved after the end date included', async () => {
+    it('counts the bags short to the season end: a bag saved after it counts for nothing', async () => {
       const short = await player(100, { bags: 16 });
-      const winner = await player(90, { bags: 17 });
-      // The season ended an hour ago; both saved one more bag before it closed.
+      const winner = await player(90, { bags: 18 });
+      // The season ended an hour ago; both saved one more bag before the
+      // ballot was closed. Voting closes at the end, so those bags are late.
       const afterEnd = (bags: number) => ({
         orderId: nextId(),
         reasonCode: PointReasonCode.ORDER_PICKUP,
@@ -757,7 +763,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1 });
       await voteFor(cycleId, winner);
       await closeBallot(cycleId);
-      // A bag saved after the close counts for nothing in that season.
+      // Nor does one saved after the close.
       await accounts.collection.updateOne({ userId: new Types.ObjectId(short) }, {
         $push: { pointsHistory: { ...afterEnd(1), createdAt: new Date() } },
       } as never);
@@ -766,15 +772,15 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         eligiblePrizeType: 'grand_prize',
         bagsShort: null,
       });
-      // 17 at the close: not 16 at the end date, nor 18 now.
+      // 16 at the end date: not 17 at the close, nor 18 now.
       const status = data(await call('GET', '/loyalty/prize-claim/status', short)) as {
         grandPrizeMiss: { seasonStartsAt: string; seasonEndsAt: string } | null;
       };
       expect(status).toMatchObject({
         rank: 1,
         eligiblePrizeType: 'discount',
-        bagsShort: 1,
-        grandPrizeMiss: { bagsSaved: 17, minimumBags: 18 },
+        bagsShort: 2,
+        grandPrizeMiss: { bagsSaved: 16, minimumBags: 18 },
       });
       // The season's own dates, as the admin set them.
       const season = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
@@ -1805,7 +1811,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
   });
 
   describe('the season being claimed', () => {
-    it('a completed season nobody voted in has no grand prize: no older season stands in, its top ranks get the discount', async () => {
+    it('a completed season nobody voted in elects its first prize: its winners claim it, not an older season', async () => {
       const top = await player(100);
       await player(90);
       const older = await ballotSeason();
@@ -1813,7 +1819,6 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       await closeBallot(older);
       const latest = await ballotSeason();
       await closeBallot(latest);
-      const latestNumber = cycleNumber;
 
       const myPrize = data(await call('GET', '/voting/my-prize', top));
       const status = data(await call('GET', '/loyalty/prize-claim/status', top));
@@ -1822,13 +1827,26 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         establishmentId: await establishment(),
       });
 
-      expect(myPrize).toMatchObject({ isWinner: false, cycleId: latest, prizeName: null });
-      expect(status).toMatchObject({ rank: 1, eligiblePrizeType: 'discount' });
-      expect(grand.status).toBe(400);
-      expect(grand.json['code']).toBe('VOTING_NO_COMPLETED_CYCLE');
-      expect(discount.status).toBe(201);
-      expect(data(discount)).toMatchObject({ prizeType: 'discount', cycleNumber: latestNumber });
-      expect(await claims.countDocuments({ source: 'voting' })).toBe(0);
+      expect(myPrize).toMatchObject({
+        isWinner: true,
+        rank: 1,
+        cycleId: latest,
+        prizeName: 'Electric Scooter',
+      });
+      expect(status).toMatchObject({ rank: 1, eligiblePrizeType: 'grand_prize' });
+      expect(grand.status).toBe(201);
+      expect(data(grand)).toMatchObject({ isWinner: true, rank: 1, hasClaimed: true });
+      // The grand prize winner is steered away from the discount.
+      expect(discount.status).toBe(400);
+      expect(discount.json['code']).toBe('LEADERBOARD_CLAIM_GRAND_PRIZE');
+      // One claim, the grand prize of the latest season; the discount stored nothing.
+      expect(await claims.countDocuments({})).toBe(1);
+      expect(
+        await claims.countDocuments({
+          source: 'voting',
+          votingCycleId: new Types.ObjectId(latest),
+        }),
+      ).toBe(1);
     });
 
     it('a season that completes before its end date is the one both prizes are claimed for', async () => {
@@ -2583,20 +2601,25 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
   });
 
   describe('the winner push a tally queues', () => {
-    it('queues no winner push for a season nobody voted in; one with a prize queues one', async () => {
+    it('queues a winner push for a season nobody voted in, as for one with votes; none without a prize', async () => {
       await player(100);
       const unvoted = await ballotSeason();
 
       await closeBallot(unvoted);
 
-      expect(notifications).toHaveLength(0);
-      expect(await standings.countDocuments({ winnerNoticePending: true })).toBe(0);
+      // Nobody voted: the first prize is elected, its winners are told.
+      expect(notifications).toHaveLength(1);
 
       const voted = await ballotSeason();
       await voteFor(voted, await player(90));
       await closeBallot(voted);
 
-      expect(notifications).toHaveLength(1);
+      expect(notifications).toHaveLength(2);
+
+      const noPrize = await ballotSeason({ prizes: [] });
+      await closeBallot(noPrize);
+
+      expect(notifications).toHaveLength(2);
     });
   });
 });

@@ -28,6 +28,7 @@ import { VotingCron } from './voting.cron';
 import { SeasonWinnerNoticeProcessor } from './processors/season-winner-notice.processor';
 import { SeasonProgressService } from './services/season-progress.service';
 import { SeasonQualifyReminderService } from './services/season-qualify-reminder.service';
+import { SeasonRolloverService } from './services/season-rollover.service';
 import { SeasonStandingsService } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { VotingPrizeAdminService } from './services/voting-prize-admin.service';
@@ -70,6 +71,7 @@ import { VotingService } from './voting.service';
     SeasonWinnerNoticeSweepTask,
     SeasonProgressService,
     SeasonQualifyReminderService,
+    SeasonRolloverService,
     SeasonLiveWinnersTask,
   ],
   // SeasonStandingsService: the discount claim (LoyaltyModule) ranks a closed

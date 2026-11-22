@@ -37,6 +37,7 @@ import {
   VotingCycleSchema,
   type VotingCycleDocument,
 } from '../../voting/schemas/voting-cycle.schema';
+import { SeasonStandingsService } from '../../voting/services/season-standings.service';
 import { VotingService } from '../../voting/voting.service';
 import type { WebSocketService } from '../../websocket/websocket.service';
 import { OrderEventsListener } from '../listeners/order-events.listener';
@@ -183,6 +184,14 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       {},
       accounts,
       {},
+      // The season's bags, as the vote counts them: the real aggregation.
+      new (SeasonStandingsService as unknown as Ctor<SeasonStandingsService>)(
+        {},
+        accounts,
+        cycles,
+        {},
+        {},
+      ),
     );
     leaderboard = new (LeaderboardCacheService as unknown as Ctor<LeaderboardCacheService>)(
       redis,

@@ -380,7 +380,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   NOT_ELIGIBLE: 'Vous n’êtes pas éligible au vote de cette édition.',
   ALREADY_VOTED: 'Vous avez déjà voté pour cette édition.',
   INVALID_PRIZE: 'Ce prix ne fait pas partie du vote.',
-  SNAPSHOT_NOT_READY: 'Le vote est en préparation. Réessayez dans quelques minutes.',
   NO_ACTIVE_CYCLE: 'Il n’y a pas de vote communautaire en ce moment.',
   FIELD_LOCKED_AFTER_ACTIVATION: 'Ce champ ne peut plus être modifié : la saison a commencé.',
   VOTE_FIRST_TO_SEE_RESULTS: 'Votez d’abord pour voir les résultats.',
@@ -401,7 +400,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'La réduction de cette saison ne peut plus être modifiée : des joueurs l’ont déjà réclamée.',
   VOTING_SEASON_STARTS_IN_PAST:
-    'Une saison ne peut pas commencer dans le passé. Choisissez aujourd’hui ou une date ultérieure.',
+    'Ce semestre est déjà terminé. Choisissez le semestre en cours ou un semestre suivant.',
+  VOTING_SEASON_NOT_HALF_YEAR:
+    'Une saison dure un semestre : du 1er janvier au 30 juin, ou du 1er juillet au 31 décembre. Choisissez l’un des deux.',
   VOTING_SEASON_ENDS_BEFORE_START:
     'Une saison doit se terminer après son début. Choisissez une date de fin postérieure à la date de début.',
   VOTING_SEASON_OVERLAPS:

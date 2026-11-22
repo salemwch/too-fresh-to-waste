@@ -5,17 +5,17 @@
  *
  * States:
  *   ACTIVE            → community challenge progress bar
- *   BALLOT_OPEN + can vote    → "Vote Now" CTA + countdown
- *   BALLOT_OPEN + voted       → checkmark + voted prize name
- *   BALLOT_OPEN + not eligible → locked + "Save X more bags"
+ *   BALLOT_OPEN + can vote    → "Vote Now" CTA + "Voting open until 30 June"
+ *   BALLOT_OPEN + voted       → checkmark + voted prize name + the closing day
+ *   BALLOT_OPEN + not eligible → locked + "Save X more bags and you can still
+ *                                vote" (late qualifiers vote) + the closing day
  *   COMPLETED (≤7 days)       → Victory Lap: gold glow + confetti
  *   COMPLETED (>7 days)       → Anticipation Hook: teaser card
  *   no cycle / loading        → null
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import {
   Animated,
   Easing,
@@ -38,6 +38,7 @@ import {
 
 import { WinnerCelebrationModal } from '@/features/leaderboard/components/WinnerCelebrationModal';
 import { VoteBottomSheet } from './VoteBottomSheet';
+import { votingOpenUntilDay } from '../utils/votingOpenUntil';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -59,16 +60,6 @@ const MS_PER_DAY = 86_400_000;
 const VICTORY_LAP_DAYS = 7;
 
 // ── Helpers ──
-
-function getCountdown(ballotClosesAt: string | null, t: TFunction): string {
-  if (!ballotClosesAt) return '';
-  const diff = new Date(ballotClosesAt).getTime() - Date.now();
-  // NaN (unparseable date) must not render "NaNh NaNm left".
-  if (!Number.isFinite(diff) || diff <= 0) return t('voting.closingSoon');
-  const hours = Math.floor(diff / 3_600_000);
-  const minutes = Math.floor((diff % 3_600_000) / 60_000);
-  return t('voting.timeLeft', { hours, minutes });
-}
 
 function getDaysSinceAnnounced(announcedAt: string | null | undefined): number {
   if (!announcedAt) return Infinity;
@@ -229,6 +220,18 @@ export const VotingCard: React.FC = () => {
   const { user } = useCurrentUser();
   const firstName = user?.firstName ?? '';
 
+  /*
+   * Voting stays open until the season ends (fixed half-years, Tunis time), so
+   * the card names the closing day rather than counting hours down. Memoised:
+   * the card re-renders on every poll of the active cycle.
+   */
+  const cycleEndDate = cycle?.cycleEndDate;
+  const language = i18n.language;
+  const openUntil = useMemo(() => {
+    const day = votingOpenUntilDay(cycleEndDate, language);
+    return day === null ? null : t('voting.openUntil', { date: day });
+  }, [cycleEndDate, language, t]);
+
   if (isLoading || !cycle) return null;
   if (cycle.status === 'ARCHIVED' || cycle.status === 'EXPIRED') return null;
 
@@ -333,7 +336,7 @@ export const VotingCard: React.FC = () => {
             </Text>
           </View>
           <Text variant='body.small' style={[styles.subtleText, { color: TEXT_SECONDARY }]}>
-            {t('voting.keepStreaks')}
+            {t('voting.keepSaving')}
           </Text>
         </GlowCard>
       </View>
@@ -364,9 +367,11 @@ export const VotingCard: React.FC = () => {
           <Text variant='body.medium' style={styles.subText}>
             {votedPrizeName}
           </Text>
-          <Text variant='body.small' style={styles.subtleText}>
-            {getCountdown(cycle.ballotClosesAt, t)}
-          </Text>
+          {openUntil !== null && (
+            <Text variant='body.small' style={styles.subtleText}>
+              {openUntil}
+            </Text>
+          )}
         </GlowCard>
       </View>
     );
@@ -391,9 +396,11 @@ export const VotingCard: React.FC = () => {
               {t('voting.votingLive')}
             </Text>
           </View>
-          <Text variant='body.small' style={styles.subtleText}>
-            {getCountdown(cycle.ballotClosesAt, t)}
-          </Text>
+          {openUntil !== null && (
+            <Text variant='body.small' style={styles.subtleText}>
+              {openUntil}
+            </Text>
+          )}
           <Pressable
             style={({ pressed }) => [styles.voteButton, pressed && styles.voteButtonPressed]}
             onPress={() => setShowVoteSheet(true)}
@@ -412,7 +419,6 @@ export const VotingCard: React.FC = () => {
             visible={showVoteSheet}
             onClose={() => setShowVoteSheet(false)}
             prizes={cycle.prizes}
-            pointsSnapshot={eligibility.pointsSnapshot}
           />
         )}
       </View>
@@ -420,6 +426,8 @@ export const VotingCard: React.FC = () => {
   }
 
   // ── Ballot Open: Not Eligible ──
+  // Eligibility is live: a player who reaches the minimum while voting is open
+  // can still vote once, so the copy says so rather than "you are out".
   if (isBallotOpen) {
     const needed =
       (eligibility?.requiredBags ?? cycle.minimumBags) - (eligibility?.userBagsInCycle ?? 0);
@@ -440,12 +448,16 @@ export const VotingCard: React.FC = () => {
               {t('voting.votingLive')}
             </Text>
           </View>
-          <Text variant='body.medium' style={styles.subText}>
-            {t('voting.saveToParticipate', { count: needed })}
-          </Text>
-          <Text variant='body.small' style={styles.subtleText}>
-            {getCountdown(cycle.ballotClosesAt, t)}
-          </Text>
+          {needed > 0 && (
+            <Text variant='body.medium' style={styles.subText}>
+              {t('voting.saveToStillVote', { count: needed })}
+            </Text>
+          )}
+          {openUntil !== null && (
+            <Text variant='body.small' style={styles.subtleText}>
+              {openUntil}
+            </Text>
+          )}
         </GlowCard>
       </View>
     );

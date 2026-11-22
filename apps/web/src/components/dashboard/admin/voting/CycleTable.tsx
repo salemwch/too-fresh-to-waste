@@ -9,6 +9,7 @@ import type { VotingCycleRow } from '@/types/voting';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { formatCount, seasonProgressPercent } from '@/lib/format';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { AutoNextSeasonSwitch } from './AutoNextSeasonSwitch';
 
 // ─── Status badge styles ──────────────────────────────────────────────────────
 
@@ -80,15 +81,25 @@ export function CycleTable({
     {
       key: 'dates',
       header: t('table.dates'),
-      render: cycle => (
-        <div className='flex items-center gap-1.5 text-xs text-muted-foreground'>
-          <CalendarDays className='size-3 shrink-0' />
-          <span>
-            {fmt.date(cycle.cycleStartDate) ?? MISSING_COUNT} —{' '}
-            {fmt.date(cycle.cycleEndDate) ?? MISSING_COUNT}
-          </span>
-        </div>
-      ),
+      render: cycle => {
+        // First and last day in Tunis: the stored end is the next season's
+        // first midnight, not a day of this one.
+        const range = fmt.seasonRange(cycle.cycleStartDate, cycle.cycleEndDate);
+        return (
+          <div className='flex items-center gap-1.5 text-xs text-muted-foreground'>
+            <CalendarDays className='size-3 shrink-0' />
+            <span>
+              {range ? t('seasonRange', { start: range.start, end: range.end }) : MISSING_COUNT}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'autoMode',
+      header: t('table.autoMode'),
+      // Every status: a closed season turned back on starts the next one.
+      render: cycle => <AutoNextSeasonSwitch cycle={cycle} variant='compact' />,
     },
     {
       key: 'goal',
