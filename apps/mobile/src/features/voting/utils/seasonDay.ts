@@ -92,7 +92,7 @@ const readable = (iso: string | null | undefined): Date | null => {
 };
 
 /** The Tunis day holding an instant: "30 June" (long) or "30 Jun" (short). */
-export function formatSeasonDay(at: Date, language: string, month: SeasonMonth): string {
+function formatSeasonDay(at: Date, language: string, month: SeasonMonth): string {
   return formatterFor(language, month).format(at);
 }
 
