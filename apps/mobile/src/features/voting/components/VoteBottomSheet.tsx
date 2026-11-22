@@ -25,12 +25,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import FastImage from 'react-native-fast-image';
 
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import { useVoteMutation } from '../hooks/useVoting';
+import { PrizeThumbnail } from './PrizeThumbnail';
 import type { PrizeOption } from '../types/voting.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -47,6 +47,8 @@ const TEXT_PRIMARY = colorTokens.base.neutral[800];
 const TEXT_SECONDARY = colorTokens.base.neutral[600];
 const BORDER = colorTokens.base.neutral[300];
 const BORDER_SELECTED_WIDTH = 2;
+/** The prize picture's side, in dp. */
+const PRIZE_IMAGE_SIZE = 56;
 const DISABLED_BG = colorTokens.base.neutral[200];
 const SHADOW = colorTokens.base.neutral[1000];
 
@@ -170,22 +172,7 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({ visible, onClo
                   accessibilityLabel={`${prizeName} — ${prize.value}`}
                   accessibilityHint={t('voting.a11ySelectPrizeHint')}
                 >
-                  {prize.imageUrl ? (
-                    <FastImage
-                      source={{
-                        uri: prize.imageUrl,
-                        priority: FastImage.priority.normal,
-                        cache: FastImage.cacheControl.immutable,
-                      }}
-                      style={styles.prizeImage}
-                      resizeMode={FastImage.resizeMode.cover}
-                      accessibilityIgnoresInvertColors
-                    />
-                  ) : (
-                    <View style={[styles.prizeImage, styles.prizeImagePlaceholder]}>
-                      <Icon name='trophy-outline' family='Ionicons' size={24} color={BORDER} />
-                    </View>
-                  )}
+                  <PrizeThumbnail uri={prize.imageUrl} size={PRIZE_IMAGE_SIZE} />
 
                   <View style={styles.prizeInfo}>
                     <Text variant='cardTitle' style={styles.prizeNameText} numberOfLines={1}>
@@ -303,16 +290,6 @@ const styles = StyleSheet.create({
     borderColor: TEAL,
     borderWidth: BORDER_SELECTED_WIDTH,
     backgroundColor: colorTokens.base.primary[50],
-  },
-  prizeImage: {
-    width: 56,
-    height: 56,
-    borderRadius: 8,
-    backgroundColor: BORDER,
-  },
-  prizeImagePlaceholder: {
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
   },
   prizeNameText: {
     color: TEXT_PRIMARY,

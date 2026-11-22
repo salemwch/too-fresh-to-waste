@@ -11,7 +11,7 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, PixelRatio } from 'react-native';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -125,5 +125,35 @@ describe('casting', () => {
 
     expect(alert).toHaveBeenCalledWith(en.voting.voteFailedTitle, en.voting.voteFailedBody);
     alert.mockRestore();
+  });
+});
+
+describe('prize pictures', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('asks for a Cloudinary prize picture at the thumbnail size, not the original', () => {
+    jest.spyOn(PixelRatio, 'getPixelSizeForLayoutSize').mockImplementation(dp => dp * 3);
+    const original = 'https://res.cloudinary.com/tftw/image/upload/v1712/prizes/scooter.jpg';
+
+    render(
+      <VoteBottomSheet
+        visible
+        onClose={jest.fn()}
+        prizes={[{ ...(PRIZES[0] as PrizeOption), imageUrl: original }]}
+      />,
+    );
+
+    const image = screen.getByTestId('prize-thumbnail-image');
+    expect((image.props as { source: { uri: string } }).source.uri).toBe(
+      'https://res.cloudinary.com/tftw/image/upload/c_limit,w_200/f_webp/q_auto/v1712/prizes/scooter.jpg',
+    );
+  });
+
+  it('shows the trophy for a prize with no picture', () => {
+    renderSheet();
+
+    expect(screen.getByTestId('prize-thumbnail-placeholder')).toBeTruthy();
   });
 });
