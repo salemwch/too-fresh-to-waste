@@ -8778,6 +8778,7 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8795,6 +8796,7 @@ export interface components {
         | 'social_post_decided'
         | 'favorite_back'
         | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
         | 'order_delivered';
@@ -8884,6 +8886,7 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8901,6 +8904,7 @@ export interface components {
         | 'social_post_decided'
         | 'favorite_back'
         | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
         | 'order_delivered';
@@ -11754,6 +11758,16 @@ export interface components {
        */
       sendNotification?: boolean;
     };
+    /**
+     * @description What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.
+     * @enum {string}
+     */
+    EstablishmentSuspensionKind: 'administrative' | 'subscription' | 'safety';
+    /**
+     * @description What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish.
+     * @enum {string}
+     */
+    SuspensionOpenOrderChoice: 'cancel' | 'keep';
     UpdateEstablishmentStatusDto: {
       /**
        * @description New establishment status
@@ -11782,6 +11796,10 @@ export interface components {
        * @example 2024-12-31T23:59:59.999Z
        */
       reactivationDate?: string;
+      /** @description What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders. */
+      suspensionKind?: components['schemas']['EstablishmentSuspensionKind'];
+      /** @description What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish. */
+      openOrders?: components['schemas']['SuspensionOpenOrderChoice'];
     };
     BusinessHoursResponseDto: {
       /** @example 08:00 */
@@ -14743,6 +14761,7 @@ export interface operations {
           | 'establishment_rejected'
           | 'establishment_trial_expiring_soon'
           | 'establishment_trial_expired'
+          | 'establishment_subscription_expired'
           | 'establishment_status_changed'
           | 'user_status_active'
           | 'user_status_pending'
@@ -14760,6 +14779,7 @@ export interface operations {
           | 'social_post_decided'
           | 'favorite_back'
           | 'driver_new_order_nearby'
+          | 'driver_order_cancelled'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
           | 'order_delivered';

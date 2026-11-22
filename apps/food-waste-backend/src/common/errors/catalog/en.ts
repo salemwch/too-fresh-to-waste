@@ -80,6 +80,8 @@ export const EN = {
   TEAM_NOT_MEMBER: 'This person is not a team member.',
   TEAM_CANNOT_REMOVE_SELF: 'You cannot remove yourself from the team.',
   ESTABLISHMENT_NOT_PENDING: 'Only establishments waiting for review can be approved or rejected.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'An establishment cannot go back to waiting for review. Suspend or close it instead.',
   REASON_REQUIRED: 'Give a reason for this action.',
   ORDER_ALREADY_REFUNDED: 'This order was already refunded.',
   TICKET_NOT_FOUND: 'We could not find this support ticket.',
@@ -443,6 +445,9 @@ export const EN = {
   ESTABLISHMENT_REJECTED:
     'Your establishment was not approved, so offers cannot be published. Contact support to find out why.',
   ESTABLISHMENT_INACTIVE: 'Your establishment is inactive. Reactivate it before publishing offers.',
+  STORE_NOT_TRADING: 'This shop is not taking orders right now.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'A safety suspension always cancels the open orders. Choose to cancel them, or pick another kind of suspension.',
   PHONE_VERIFICATION_REQUIRED: 'Add your phone number to place an order.',
   INSUFFICIENT_STOCK: 'Some items in your order are no longer available.',
   IDEMPOTENCY_KEY_INVALID: 'We could not place your order. Please try again.',

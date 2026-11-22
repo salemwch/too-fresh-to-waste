@@ -68,6 +68,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   TEAM_NOT_MEMBER: 'هذا الشخص ليس عضوًا في الفريق.',
   TEAM_CANNOT_REMOVE_SELF: 'لا يمكنك إزالة نفسك من الفريق.',
   ESTABLISHMENT_NOT_PENDING: 'لا يمكن قبول أو رفض إلا المحلات قيد المراجعة.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'لا يمكن إعادة المحل إلى قيد المراجعة. علّقه أو أغلقه بدلًا من ذلك.',
   REASON_REQUIRED: 'اذكر سبب هذا الإجراء.',
   ORDER_ALREADY_REFUNDED: 'تم استرداد هذا الطلب بالفعل.',
   TICKET_NOT_FOUND: 'لم نعثر على تذكرة الدعم هذه.',
@@ -407,6 +409,9 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
     'حجز الزبائن أو اشتروا بالفعل {committed} سلة من هذا العرض. لا يمكن أن تكون الكمية أقل من ذلك.',
   OFFER_NO_BAGS_LEFT: 'كل سلال هذا العرض محجوزة أو مباعة. ارفع الكمية لإعادته إلى البيع.',
   ESTABLISHMENT_PENDING_APPROVAL: 'محلك قيد المراجعة. يمكنك نشر العروض بعد قبوله من فريقنا.',
+  STORE_NOT_TRADING: 'هذا المحل لا يستقبل طلبات حاليًا.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'الإيقاف لسبب يتعلّق بالسلامة يُلغي دائمًا الطلبات المفتوحة. اختر إلغاءها، أو نوعًا آخر من الإيقاف.',
   ESTABLISHMENT_SUSPENDED: 'محلك موقوف، لذا لا يمكن نشر العروض. تواصل مع الدعم.',
   ESTABLISHMENT_REJECTED: 'لم يتم قبول محلك، لذا لا يمكن نشر العروض. تواصل مع الدعم لمعرفة السبب.',
   ESTABLISHMENT_INACTIVE: 'محلك غير نشط. أعد تفعيله قبل نشر العروض.',

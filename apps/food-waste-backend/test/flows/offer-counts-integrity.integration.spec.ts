@@ -189,6 +189,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       address: {
         street: '1 Rue de Marseille',
         city: 'Tunis',

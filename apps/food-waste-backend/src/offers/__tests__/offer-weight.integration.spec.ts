@@ -137,6 +137,8 @@ describe('an offer weight per bag (real MongoDB, HTTP)', () => {
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       address: {
         street: '1 Rue de Marseille',
         city: 'Tunis',

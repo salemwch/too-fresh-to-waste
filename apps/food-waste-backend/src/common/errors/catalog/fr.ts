@@ -74,6 +74,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   TEAM_CANNOT_REMOVE_SELF: 'Vous ne pouvez pas vous retirer de l’équipe.',
   ESTABLISHMENT_NOT_PENDING:
     'Seuls les établissements en attente peuvent être approuvés ou refusés.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'Un établissement ne peut pas revenir en attente de validation. Suspendez-le ou fermez-le plutôt.',
   REASON_REQUIRED: 'Indiquez la raison de cette action.',
   ORDER_ALREADY_REFUNDED: 'Cette commande a déjà été remboursée.',
   TICKET_NOT_FOUND: 'Nous n’avons pas trouvé ce ticket.',
@@ -458,6 +460,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Tous les paniers de cette offre sont réservés ou vendus. Augmentez la quantité pour la remettre en vente.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Votre établissement est en attente d’approbation. Vous pourrez publier des offres une fois qu’il aura été approuvé.',
+  STORE_NOT_TRADING: 'Ce commerce ne prend pas de commandes pour le moment.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'Une suspension pour raison de sécurité annule toujours les commandes en cours. Choisissez de les annuler, ou un autre type de suspension.',
   ESTABLISHMENT_SUSPENDED:
     'Votre établissement est suspendu : les offres ne peuvent pas être publiées. Contactez le support.',
   ESTABLISHMENT_REJECTED:

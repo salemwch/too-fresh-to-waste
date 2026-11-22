@@ -68,6 +68,8 @@ export const CronSchedule = {
   FAVORITE_BACK_COMEBACKS: '30 * * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
+  /** Every 10 minutes from minute 6, at :15 (store stops: trial / paid period ends, unsettled stops). */
+  STORE_STOP_SWEEP: '15 6-59/10 * * * *',
   /** Hourly at :17:40. */
   INVENTORY_HOURLY: '40 17 * * * *',
   /** Hourly at :37:40. */

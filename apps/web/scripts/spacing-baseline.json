@@ -806,6 +806,7 @@
       "space-y:8": 1,
       "space-y:10": 1,
       "gap:6": 8,
+      "space-y:2": 1,
       "mb:4": 1,
       "mt:4": 1,
       "me:6": 4,
@@ -3738,6 +3739,20 @@
       "py:2": 1
     }
   },
+  "apps/web/src/components/dashboard/admin/suspension-options.tsx": {
+    "A": {
+      "gap:8": 1,
+      "p:8": 1,
+      "mt:8": 1,
+      "space-y:16": 1,
+      "space-y:8": 2,
+      "mb:4": 2,
+      "mt:2": 2
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
   "apps/web/src/components/dashboard/admin/voting/CycleFormDialog.tsx": {
     "A": {
       "px:16": 1,
@@ -4274,14 +4289,14 @@
       "px:8": 7,
       "py:2": 7,
       "p:14": 1,
-      "gap:8": 12,
+      "gap:8": 13,
       "mt:8": 1,
       "gap:6": 14,
-      "mt:6": 1,
+      "mt:6": 2,
       "mt:10": 2,
       "pt:10": 1,
-      "px:24": 5,
-      "py:16": 2,
+      "px:24": 6,
+      "py:16": 3,
       "px:4": 1,
       "p:16": 4,
       "mb:8": 6,
@@ -4320,7 +4335,7 @@
       "square:20": 1,
       "square:32": 2,
       "square:14": 12,
-      "square:16": 10,
+      "square:16": 11,
       "square:36": 1,
       "square:24": 1,
       "square:6": 2
@@ -4342,8 +4357,8 @@
       "h:28": 2,
       "h:14": 12,
       "w:14": 12,
-      "h:16": 10,
-      "w:16": 10,
+      "h:16": 11,
+      "w:16": 11,
       "h:36": 5,
       "w:36": 2,
       "h:44": 1,

@@ -140,17 +140,17 @@ const CASES: readonly ParityCase[] = [
     name: 'notifications TrialExpiryListener',
     listener: TrialExpiryListener,
     module: NotificationsModule,
-    events: ['establishment.trial.expiring_soon', 'establishment.trial.expired'],
+    events: [
+      'establishment.trial.expiring_soon',
+      'establishment.trial.expired',
+      'establishment.subscription.expired',
+    ],
   },
   {
     name: 'offers AdminEstablishmentEventsListener',
     listener: AdminEstablishmentEventsListener,
     module: OffersModule,
-    events: [
-      'admin.establishment.suspended',
-      'admin.establishment.reactivated',
-      'admin.establishment.approved',
-    ],
+    events: ['admin.establishment.reactivated', 'admin.establishment.approved'],
   },
   {
     name: 'OrderIssuesAdminUserEventsListener',

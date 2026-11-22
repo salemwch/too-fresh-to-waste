@@ -134,6 +134,14 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       notificationService: { sendNotification: jest.fn().mockResolvedValue({ success: true }) },
       cacheService,
       logger: new Logger('EstablishmentManagementServiceSpec'),
+      // The stop itself is store-stop.integration.spec.ts; here only the cache.
+      storeStop: {
+        settleSafely: jest
+          .fn()
+          .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+        settle: jest.fn().mockResolvedValue(null),
+        settlePending: jest.fn().mockResolvedValue(0),
+      },
     });
 
     const moduleRef = await Test.createTestingModule({
@@ -319,6 +327,14 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         },
         cacheService,
         logger: new Logger('TrialExpiryTaskSpec'),
+        // The stop itself is store-stop.integration.spec.ts; here only the cache.
+        storeStop: {
+          settleSafely: jest
+            .fn()
+            .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+          settle: jest.fn().mockResolvedValue(null),
+          settlePending: jest.fn().mockResolvedValue(0),
+        },
       });
       await task.handleTrialExpiryScan();
 
@@ -345,6 +361,14 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         },
         cacheService,
         logger: new Logger('TrialExpiryTaskSpec'),
+        // The stop itself is store-stop.integration.spec.ts; here only the cache.
+        storeStop: {
+          settleSafely: jest
+            .fn()
+            .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+          settle: jest.fn().mockResolvedValue(null),
+          settlePending: jest.fn().mockResolvedValue(0),
+        },
       });
       await task.handleTrialExpiryScan();
 

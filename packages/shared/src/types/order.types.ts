@@ -1,5 +1,6 @@
 import { OrderStatus } from '../enums/order.enum';
 
+import type { OrderCancellationCode } from '../constants/order.constants';
 import type { PaymentStatus } from '../enums/order.enum';
 
 /**
@@ -157,6 +158,7 @@ export interface Order {
   customerNotes?: string;
   merchantNotes?: string;
   cancellationReason?: string;
+  cancellationCode?: OrderCancellationCode;
   isRated?: boolean;
   createdAt: string;
   updatedAt: string;

@@ -31,6 +31,7 @@ import { CacheService } from '../common/services/cache.service';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { establishmentDetailCacheKey } from './utils/establishment-cache-key.util';
+import { ADMIN_STOP_STATUSES, newTradingStop } from './utils/store-trading.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
@@ -657,6 +658,14 @@ export class EstablishmentsService {
     } else if (status === EstablishmentStatus.REJECTED && rejectionReason) {
       updateData['rejectionReason'] = rejectionReason;
     }
+    if (ADMIN_STOP_STATUSES.includes(status)) {
+      // The store stops trading: its stop is recorded in this same write, so
+      // the store-stop sweep settles it (offers withdrawn, open orders
+      // cancelled, customers told) without first having to find it.
+      updateData['tradingStop'] = newTradingStop('STORE_SUSPENDED', new Date(), {
+        reason: rejectionReason,
+      });
+    }
 
     // Step 1: Perform mutation
     const updateResult = await this.establishmentModel
@@ -742,6 +751,10 @@ export class EstablishmentsService {
           deletionReason: finalDeletionReason,
           isActive: false, // Also mark as inactive
           status: EstablishmentStatus.INACTIVE,
+          // Stopped in the same write; the store-stop sweep settles it.
+          tradingStop: newTradingStop('STORE_SUSPENDED', new Date(), {
+            reason: finalDeletionReason,
+          }),
         },
         { new: true },
       )

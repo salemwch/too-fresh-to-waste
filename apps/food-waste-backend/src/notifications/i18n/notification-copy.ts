@@ -291,22 +291,150 @@ export function trialExpiringSoonCopy(
   }
 }
 
-export function trialExpiredCopy(locale: AppLocale, p: { name: string }): NoticeCopy {
+/**
+ * What became of the open orders when a trial or paid period ended, per
+ * locale: cancelled with their customers told only when the stop in force
+ * cancels them; an admin's stop that keeps them leaves them open, and the
+ * owner can still finish them. Present tense: a settle may leave a few for
+ * the sweep, which cancels and tells them minutes later.
+ */
+function openOrdersLine(locale: AppLocale, cancelled: boolean): string {
+  switch (locale) {
+    case 'fr':
+      return cancelled
+        ? 'les commandes en cours sont annulées et leurs clients prévenus'
+        : 'vos commandes en cours restent ouvertes et vous pouvez encore les honorer';
+    case 'ar':
+      return cancelled
+        ? 'وتُلغى الطلبات المفتوحة ويُبلَّغ أصحابها'
+        : 'وتبقى طلباتك المفتوحة قائمة ويمكنك إتمامها';
+    default:
+      return cancelled
+        ? 'your open orders are cancelled and their customers told'
+        : 'your open orders stay open and you can still finish them';
+  }
+}
+
+/**
+ * To the owner when the trial ended and the store stopped trading. Says what
+ * stopped, what becomes of the open orders (`openOrdersCancelled`: what the
+ * stop in force does with them), and how to trade again.
+ */
+export function trialExpiredCopy(
+  locale: AppLocale,
+  p: { name: string; openOrdersCancelled: boolean },
+): NoticeCopy {
+  const orders = openOrdersLine(locale, p.openOrdersCancelled);
   switch (locale) {
     case 'fr':
       return {
         title: `🛑 L'essai gratuit de « ${p.name} » est terminé`,
-        body: 'Votre essai gratuit de 2 mois est terminé. Vous pouvez toujours vous connecter et consulter votre tableau de bord, mais la création de nouvelles offres est suspendue. Abonnez-vous à une formule depuis votre tableau de bord pour réactiver votre compte.',
+        body: `Votre essai gratuit de 2 mois est terminé. Vos offres ne sont plus en vente, et ${orders}. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Abonnez-vous à une formule depuis votre tableau de bord pour vendre à nouveau.`,
       };
     case 'ar':
       return {
         title: `🛑 انتهت الفترة التجريبية المجانية لـ«${p.name}»`,
-        body: 'انتهت فترتك التجريبية المجانية التي امتدّت شهرين. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم، لكنّ إنشاء عروض جديدة متوقّف مؤقتًا. اشترك في إحدى الباقات من لوحة التحكم لإعادة تفعيل حسابك.',
+        body: `انتهت فترتك التجريبية المجانية التي امتدّت شهرين. لم تعد عروضك معروضة للبيع، ${orders}. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. اشترك في إحدى الباقات من لوحة التحكم لتعود إلى البيع.`,
       };
     default:
       return {
         title: `🛑 Your free trial for "${p.name}" has ended`,
-        body: 'Your 2-month free trial has ended. You can still log in and view your dashboard, but creating new offers is paused. Subscribe to a plan from your dashboard to reactivate your account.',
+        body: `Your 2-month free trial has ended. Your offers are no longer on sale, and ${orders}. You can still log in and view your dashboard. Subscribe to a plan from your dashboard to start selling again.`,
+      };
+  }
+}
+
+/**
+ * To the owner when a paid period ended and the store stopped trading. Says
+ * what stopped (offers, new orders), what becomes of the open orders (as the
+ * trial notice does), and how to trade again. Never calls anything free
+ * (merchant pricing copy rule).
+ */
+export function subscriptionExpiredCopy(
+  locale: AppLocale,
+  p: { name: string; openOrdersCancelled: boolean },
+): NoticeCopy {
+  const orders = openOrdersLine(locale, p.openOrdersCancelled);
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `🛑 L'abonnement de « ${p.name} » est terminé`,
+        body: `Votre période payée est terminée. Vos offres ne sont plus en vente et votre boutique ne prend plus de nouvelles commandes ; ${orders}. Vous pouvez toujours vous connecter et consulter votre tableau de bord. Renouvelez votre formule depuis votre tableau de bord pour vendre à nouveau.`,
+      };
+    case 'ar':
+      return {
+        title: `🛑 انتهى اشتراك «${p.name}»`,
+        body: `انتهت فترة اشتراكك المدفوعة. لم تعد عروضك معروضة للبيع ولم يعد متجرك يستقبل طلبات جديدة، ${orders}. لا يزال بإمكانك تسجيل الدخول والاطّلاع على لوحة التحكم. جدّد باقتك من لوحة التحكم لتعود إلى البيع.`,
+      };
+    default:
+      return {
+        title: `🛑 Your subscription for "${p.name}" has ended`,
+        body: `Your paid period has ended. Your offers are no longer on sale and your shop takes no new orders; ${orders}. You can still log in and view your dashboard. Renew your plan from your dashboard to start selling again.`,
+      };
+  }
+}
+
+// ── Order cancelled because the store stopped trading ─────────────────────
+
+/**
+ * To the customer of each order a store stop cancelled. One message for every
+ * reason (trial end, paid period end, suspension): the customer needs to know
+ * the order will not happen and what becomes of their money, not why the
+ * shop stopped.
+ */
+export function storeStoppedOrderCancelledCopy(
+  locale: AppLocale,
+  p: { storeName: string; orderNumber: string; refunded: boolean },
+): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Votre commande a été annulée',
+        body: `« ${p.storeName} » ne prend plus de commandes : votre commande ${p.orderNumber} a été annulée. ${
+          p.refunded ? 'Votre paiement vous sera remboursé.' : 'Vous n’avez rien à payer.'
+        }`,
+      };
+    case 'ar':
+      return {
+        title: 'تم إلغاء طلبك',
+        body: `«${p.storeName}» لم يعد يستقبل الطلبات، لذلك أُلغي طلبك ${p.orderNumber}. ${
+          p.refunded ? 'سيُردّ إليك المبلغ الذي دفعته.' : 'لا يوجد ما تدفعه.'
+        }`,
+      };
+    default:
+      return {
+        title: 'Your order was cancelled',
+        body: `"${p.storeName}" is no longer taking orders, so your order ${p.orderNumber} was cancelled. ${
+          p.refunded ? 'Your payment will be refunded.' : 'You have nothing to pay.'
+        }`,
+      };
+  }
+}
+
+/**
+ * To the driver of an accepted delivery a store stop cancelled: the order is
+ * off, and the trip to the shop is not needed. The driver was unassigned in
+ * the same transaction.
+ */
+export function storeStoppedDriverOrderCancelledCopy(
+  locale: AppLocale,
+  p: { storeName: string; orderNumber: string },
+): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Livraison annulée',
+        body: `La commande ${p.orderNumber} a été annulée : « ${p.storeName} » a cessé son activité. Ne passez pas la récupérer.`,
+      };
+    case 'ar':
+      return {
+        title: 'أُلغي التوصيل',
+        body: `أُلغي الطلب ${p.orderNumber} لأن «${p.storeName}» توقّف عن البيع. لا تذهب لاستلامه.`,
+      };
+    default:
+      return {
+        title: 'Delivery cancelled',
+        body: `Order ${p.orderNumber} was cancelled: "${p.storeName}" stopped trading. Do not go to collect it.`,
       };
   }
 }

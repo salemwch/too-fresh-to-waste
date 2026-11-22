@@ -31,6 +31,7 @@ import { TimezoneUtil } from '../common/utils/timezone.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
+import { storeStopCode, type StoreTradingInput } from '../establishments/utils/store-trading.util';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
   EstablishmentDocument,
@@ -46,7 +47,7 @@ import {
   URGENCY_THRESHOLD_HOURS,
 } from './config/featuring.config';
 import { CreateOfferDto } from './DTO/create-offer.dto';
-import { assertCanPublish } from './utils/publish-gate.util';
+import { assertCanPublish, assertStoreTrading } from './utils/publish-gate.util';
 import { OfferCardDto } from './DTO/offer-list.dto';
 import type { MyOffersFilters } from './DTO/my-offers-query.dto';
 import type { OfferShortcutDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
@@ -1370,23 +1371,70 @@ export class OffersService {
   }
 
   /**
-   * One offer with its establishment and creator.
+   * One offer with its establishment and creator, as `viewer` may see it
+   * (`GET /offers/:id`); no `viewer` is a signed-out reader, who sees what
+   * any outsider sees. Internal callers read the offer as stored
+   * (`loadOffer`).
    *
-   * With no `viewer` (internal callers: update, status, reactivate) it is the
-   * offer as stored. With a `viewer` (`GET /offers/:id`) it is what that
-   * caller may see:
-   *
+   * - A store that is not trading (`storeStopCode`, read from the clock like
+   *   order creation: its offers are withdrawn by the scan, which may not have
+   *   run yet) shows its offers only to the people who work on them. Anyone
+   *   else, a signed-out reader included, gets the 404 an unknown id gets.
    * - A DRAFT exists only for those who work on it: its creator, the owner of
    *   its establishment, the location manager assigned there, administrators
-   *   and moderators. Anyone else gets the 404 an unknown id gets, so the
-   *   answer does not say whether the id exists, and is not counted as a view.
-   * - Every other status was public once and stays readable: the app opens
-   *   sold-out, expired, cancelled and suspended offers from favourites,
-   *   notifications and deep links.
+   *   and moderators. Anyone else gets the same 404, so the answer does not
+   *   say whether the id exists, and is not counted as a view.
+   * - Every other status of a trading store was public once and stays
+   *   readable: the app opens sold-out, expired, cancelled and suspended
+   *   offers from favourites, notifications and deep links.
    * - The creator's personal email and phone are shown only to the creator
    *   and to staff. The establishment's business contact stays.
    */
   async findById(id: string, viewer?: OfferViewer): Promise<OfferDocument> {
+    const { offer, store } = await this.loadOfferWithStore(id);
+    // Looked up once, and only when a rule below needs it.
+    let worksOnIt: boolean | undefined;
+    const works = async (): Promise<boolean> => {
+      worksOnIt ??= viewer ? await this.worksOnOffer(offer, viewer) : false;
+      return worksOnIt;
+    };
+
+    if (store !== undefined && storeStopCode(store) !== null && !(await works())) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    if (offer.status === OfferStatus.DRAFT && !(await works())) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+
+    const creatorId = refIdOf(offer.merchantId);
+    if (!viewer || (!isStaff(viewer) && creatorId !== viewer.userId)) {
+      this.withoutCreatorContact(offer);
+    }
+    if (!viewer) {
+      return offer;
+    }
+
+    // Unique-view increment: atomic single op.
+    // Filter $ne ensures the update only matches when this user hasn't viewed before.
+    // If they have, filter misses → zero writes → viewCount unchanged.
+    await this.offerModel.findOneAndUpdate(
+      { _id: id, viewedBy: { $ne: viewer.userId } },
+      { $inc: { viewCount: 1 }, $addToSet: { viewedBy: viewer.userId } },
+    );
+
+    return offer;
+  }
+
+  /** The offer as stored, with its establishment and creator: internal callers (update, status, reactivate). */
+  private async loadOffer(id: string): Promise<OfferDocument> {
+    const { offer } = await this.loadOfferWithStore(id);
+    return offer;
+  }
+
+  /** One round trip: the offer, and its store's trading fields (never part of the answer). */
+  private async loadOfferWithStore(
+    id: string,
+  ): Promise<{ offer: OfferDocument; store: StoreTradingInput | undefined }> {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException(appError('INVALID_ID'));
     }
@@ -1406,40 +1454,37 @@ export class OffersService {
       },
       ...this.buildEstablishmentLookup(true),
       ...this.buildMerchantLookup(true),
+      // The store's trading fields, read in the same round trip and removed
+      // from the answer below (a trial end is not public).
+      {
+        $lookup: {
+          from: 'establishments',
+          localField: 'establishmentId._id',
+          foreignField: '_id',
+          pipeline: [
+            {
+              $project: {
+                status: 1,
+                subscriptionStatus: 1,
+                trialEndsAt: 1,
+                subscriptionExpiresAt: 1,
+                'tradingStop.code': 1,
+              },
+            },
+          ],
+          as: '_store',
+        },
+      },
     ];
 
     const results = await this.offerModel.aggregate(pipeline).exec();
-    const offer = results[0] as OfferDocument | undefined;
+    const found = results[0] as (OfferDocument & { _store?: StoreTradingInput[] }) | undefined;
 
-    if (!offer) {
+    if (!found) {
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
-
-    if (!viewer) {
-      return offer;
-    }
-
-    if (offer.status === OfferStatus.DRAFT) {
-      const mayDraft = await this.worksOnOffer(offer, viewer);
-      if (!mayDraft) {
-        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-      }
-    }
-
-    const creatorId = refIdOf(offer.merchantId);
-    if (!isStaff(viewer) && creatorId !== viewer.userId) {
-      this.withoutCreatorContact(offer);
-    }
-
-    // Unique-view increment: atomic single op.
-    // Filter $ne ensures the update only matches when this user hasn't viewed before.
-    // If they have, filter misses → zero writes → viewCount unchanged.
-    await this.offerModel.findOneAndUpdate(
-      { _id: id, viewedBy: { $ne: viewer.userId } },
-      { $inc: { viewCount: 1 }, $addToSet: { viewedBy: viewer.userId } },
-    );
-
-    return offer;
+    const { _store: store, ...rest } = found;
+    return { offer: rest as OfferDocument, store: store?.[0] };
   }
 
   /**
@@ -2076,7 +2121,7 @@ export class OffersService {
     userRole: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    const offer = await this.findById(id);
+    const offer = await this.loadOffer(id);
     const actor: OfferViewer = {
       userId,
       role: userRole,
@@ -2098,14 +2143,7 @@ export class OffersService {
      * action has to check, not just the obvious one.
      */
     const publishingShop =
-      updateOfferDto.status === OfferStatus.ACTIVE && userRole !== 'admin'
-        ? await this.validateEstablishmentOwnership(
-            this.establishmentIdOf(offer),
-            userId,
-            userRole,
-            assignedEstablishmentId,
-          )
-        : null;
+      updateOfferDto.status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
     if (updateOfferDto.pricing) {
       // ✅ SECURITY: Calculate discount percentage and enforce TND currency
@@ -2191,7 +2229,7 @@ export class OffersService {
     await this.afterStockSync(id, transitions, 'a quantity change');
 
     // Return populated result via aggregation (reuses findById pipeline)
-    return this.findById(id);
+    return this.loadOffer(id);
   }
 
   /**
@@ -2302,14 +2340,7 @@ export class OffersService {
 
     const isAdmin = actor.role === UserRole.ADMIN;
     const publishingShop =
-      status === OfferStatus.ACTIVE && !isAdmin
-        ? await this.validateEstablishmentOwnership(
-            this.establishmentIdOf(offer),
-            actor.userId,
-            actor.role,
-            actor.assignedEstablishmentId,
-          )
-        : null;
+      status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
     // Judged on the status the filter below holds, so this is the status moved from.
     const updateData: StatusUpdateData = {
@@ -3541,6 +3572,36 @@ export class OffersService {
   }
 
   /**
+   * The gate of every route that puts an existing offer on sale (`update`
+   * with a status, `updateStatus`, `reactivateOffer`), so the three cannot
+   * drift. A merchant or location manager needs the store to be theirs,
+   * approved and trading (`validateEstablishmentOwnership`). An administrator
+   * bypasses ownership and approval, but not a stopped store
+   * (`assertStoreTrading`): an admin cannot put a suspended or lapsed store's
+   * offer back on sale either.
+   *
+   * @returns the store, for the listing owner's streak; null for an
+   *          administrator, whose publication is not the merchant's
+   */
+  private async publishGate(
+    offer: OfferRefs,
+    actor: OfferViewer,
+  ): Promise<EstablishmentDocument | null> {
+    const establishmentId = this.establishmentIdOf(offer);
+    if (actor.role === UserRole.ADMIN) {
+      assertStoreTrading(await this.establishmentsService.findById(establishmentId));
+      return null;
+    }
+    const establishment = await this.validateEstablishmentOwnership(
+      establishmentId,
+      actor.userId,
+      actor.role,
+      actor.assignedEstablishmentId,
+    );
+    return establishment;
+  }
+
+  /**
    * Validates that the merchant owns the establishment AND that it is approved.
    * Used when the merchant activates an existing offer.
    *
@@ -3593,11 +3654,13 @@ export class OffersService {
       throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
     }
 
-    // Trial-expiry gate: merchant can still log in and manage existing offers,
-    // but cannot create new ones until admin reactivates their subscription.
-    if (establishment.subscriptionStatus === 'suspended') {
-      throw new ForbiddenException(appError('TRIAL_EXPIRED'));
-    }
+    // A stopped store prepares nothing: an admin-suspended store's drafts
+    // could not be published, and backend rule 13 gates every path. After a
+    // trial or paid period ends the merchant still logs in and manages
+    // existing offers, but creates none until the subscription runs again;
+    // read from the clock, as the scan may not have flipped the status yet.
+    // PENDING stays allowed (a merchant waiting on approval prepares listings).
+    assertStoreTrading(establishment);
 
     return establishment;
   }
@@ -3720,7 +3783,7 @@ export class OffersService {
     userRole: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    const offer = await this.findById(offerId);
+    const offer = await this.loadOffer(offerId);
     const actor: OfferViewer = {
       userId,
       role: userRole,
@@ -3728,19 +3791,9 @@ export class OffersService {
     };
     await this.assertMayManage(offer, actor);
 
-    // Establishment approval guard - merchants/LMs cannot reactivate offers
-    // for establishments that have not yet been approved by an admin.
-    // findById() replaces the ObjectId with a populated object via $lookup,
-    // so refIdOf() unwraps it.
-    const publishingShop =
-      userRole !== 'admin'
-        ? await this.validateEstablishmentOwnership(
-            this.establishmentIdOf(offer),
-            userId,
-            userRole,
-            assignedEstablishmentId,
-          )
-        : null;
+    // Establishment guard: merchants and location managers need an approved
+    // store of theirs; everyone, an administrator included, a trading one.
+    const publishingShop = await this.publishGate(offer, actor);
 
     // Status guard: only an offer the status machine marks reactivatable
     // (expired, cancelled, sold out, or active past its window: judged, so
@@ -3830,7 +3883,7 @@ export class OffersService {
 
     await this.afterStatusChange(from, OfferStatus.ACTIVE, this.listingOwnerOf(publishingShop));
 
-    return this.findById(offerId);
+    return this.loadOffer(offerId);
   }
 
   /**
@@ -3867,7 +3920,7 @@ export class OffersService {
       ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
     });
     await this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
-    return this.findById(offerId);
+    return this.loadOffer(offerId);
   }
 
   /**
@@ -4229,13 +4282,14 @@ export class OffersService {
    */
   async deactivateEstablishmentOffers(establishmentId: string, reason: string): Promise<number> {
     try {
-      // Find all active offers for this establishment
-      const activeOffers = await this.offerModel
-        .find({
-          establishmentId: new Types.ObjectId(establishmentId),
-          status: OfferStatus.ACTIVE,
-        })
-        .lean();
+      // ACTIVE and SOLD_OUT: a SOLD_OUT offer left alone goes back to ACTIVE
+      // (`syncSoldOutStatus`) as soon as the store's cancelled orders release
+      // their bags. SUSPENDED is never reopened by a stock move.
+      const live = {
+        establishmentId: new Types.ObjectId(establishmentId),
+        status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+      };
+      const activeOffers = await this.offerModel.find(live).select('_id title').lean();
 
       if (activeOffers.length === 0) {
         this.logger.debug(
@@ -4246,23 +4300,17 @@ export class OffersService {
       }
 
       // Update offers to suspended status
-      const result = await this.offerModel.updateMany(
-        {
-          establishmentId: new Types.ObjectId(establishmentId),
-          status: OfferStatus.ACTIVE,
+      const result = await this.offerModel.updateMany(live, {
+        $set: {
+          status: OfferStatus.SUSPENDED,
+          deactivationReason: reason,
+          deactivatedAt: new Date(),
+          deactivatedBy: 'system',
+          // Remove auto-featuring flags when deactivated
+          isFeaturedAuto: false,
+          isFeaturedManual: false,
         },
-        {
-          $set: {
-            status: OfferStatus.SUSPENDED,
-            deactivationReason: reason,
-            deactivatedAt: new Date(),
-            deactivatedBy: 'system',
-            // Remove auto-featuring flags when deactivated
-            isFeaturedAuto: false,
-            isFeaturedManual: false,
-          },
-        },
-      );
+      });
 
       this.logger.log(
         `Deactivated ${result.modifiedCount} active offers for establishment ${establishmentId}. Reason: ${reason}`,
@@ -4277,8 +4325,8 @@ export class OffersService {
         );
       }
 
-      // TODO: Future enhancement - Emit offer.deactivated events for search index updates
-      // TODO: Future enhancement - Cancel any active reservations for these offers
+      // The cached discovery lists hold visible offers only.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
 
       return result.modifiedCount;
     } catch (error) {

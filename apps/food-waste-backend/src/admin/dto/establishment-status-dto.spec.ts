@@ -4,6 +4,7 @@
  * suspension was already saved. The global ValidationPipe runs with
  * transform: true, which is what plainToInstance stands in for here.
  */
+import { ESTABLISHMENT_SUSPENSION_KINDS, SUSPENSION_OPEN_ORDER_CHOICES } from '@foodwaste/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
@@ -41,5 +42,41 @@ describe('UpdateEstablishmentStatusDto.reactivationDate', () => {
 
     expect(errors).toEqual([]);
     expect(dto.reactivationDate).toBeUndefined();
+  });
+});
+
+describe('UpdateEstablishmentStatusDto.suspensionKind', () => {
+  it.each(ESTABLISHMENT_SUSPENSION_KINDS)('accepts %s', async kind => {
+    const { errors } = await build({ suspensionKind: kind });
+
+    expect(errors).toEqual([]);
+  });
+
+  it('refuses a kind outside the list', async () => {
+    const { errors } = await build({ suspensionKind: 'other' });
+
+    expect(errors).toContain('suspensionKind');
+  });
+});
+
+describe('UpdateEstablishmentStatusDto.openOrders', () => {
+  it.each(SUSPENSION_OPEN_ORDER_CHOICES)('accepts %s', async choice => {
+    const { errors } = await build({ openOrders: choice });
+
+    expect(errors).toEqual([]);
+  });
+
+  it('refuses a choice outside cancel / keep', async () => {
+    const { errors } = await build({ openOrders: 'refund' });
+
+    expect(errors).toContain('openOrders');
+  });
+
+  it('keeps both optional', async () => {
+    const { dto, errors } = await build({});
+
+    expect(errors).toEqual([]);
+    expect(dto.suspensionKind).toBeUndefined();
+    expect(dto.openOrders).toBeUndefined();
   });
 });

@@ -68,6 +68,7 @@ import type { KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import type { AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useOrderCancellationLabel } from '@/lib/order-cancellation';
 import type {
   AdminOrderItem,
   AdminOrderStatus,
@@ -203,6 +204,7 @@ function OrderDetailDrawer({
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
   const tActions = useTranslations('adminOrders.actions');
+  const cancellationLabel = useOrderCancellationLabel();
   const { data: order } = useAdminOrderDetail(orderId);
   const { unlock, isPending: isUnlocking } = useUnlockCode();
 
@@ -425,7 +427,7 @@ function OrderDetailDrawer({
             </section>
 
             {/* Cancellation info */}
-            {order.cancellationReason && (
+            {(order.cancellationReason || cancellationLabel(order.cancellationCode)) && (
               <>
                 <Separator />
                 <section className='space-y-md'>
@@ -435,7 +437,16 @@ function OrderDetailDrawer({
                   <div className='rounded-lg border border-rose-200 bg-rose-50/50 p-md'>
                     <div className='flex items-start gap-sm'>
                       <MessageSquare className='size-4 text-rose-600 mt-xxs shrink-0' />
-                      <p className='text-xs text-rose-800'>{order.cancellationReason}</p>
+                      <div className='space-y-xxs'>
+                        {cancellationLabel(order.cancellationCode) && (
+                          <p className='text-xs font-semibold text-rose-800'>
+                            {cancellationLabel(order.cancellationCode)}
+                          </p>
+                        )}
+                        {order.cancellationReason && (
+                          <p className='text-xs text-rose-800'>{order.cancellationReason}</p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -531,6 +542,7 @@ function OrdersContent() {
   const t = useTranslations('adminOrders');
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
+  const cancellationLabel = useOrderCancellationLabel();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'all';
 
@@ -702,6 +714,11 @@ function OrdersContent() {
           >
             {tStatus(order.status)}
           </span>
+          {cancellationLabel(order.cancellationCode) && (
+            <span className='text-[10px] text-muted-foreground'>
+              {cancellationLabel(order.cancellationCode)}
+            </span>
+          )}
           {isCodeLocked(order) && <LockedBadge />}
         </div>
       ),

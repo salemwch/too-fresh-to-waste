@@ -2,75 +2,18 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
 import {
-  AdminEstablishmentSuspendedEvent,
   AdminEstablishmentReactivatedEvent,
   AdminEstablishmentApprovedEvent,
 } from '../../common/events/admin-establishment.events';
-import { OffersService } from '../offers.service';
 
 /**
- * Listener for admin establishment events in the Offers module
- * Handles offer status changes when establishments are suspended/reactivated/approved
+ * Listener for admin establishment events in the Offers module: logs
+ * reactivations and approvals. A suspension's offers are withdrawn by
+ * StoreStopService, in the admin request itself, with the store's orders.
  */
 @Injectable()
 export class AdminEstablishmentEventsListener {
   private readonly logger = new Logger(AdminEstablishmentEventsListener.name);
-
-  constructor(private readonly offersService: OffersService) {}
-
-  // ============================================
-  // ESTABLISHMENT SUSPENDED HANDLERS
-  // ============================================
-
-  /**
-   * EventEmitter2 handler for establishment suspension
-   */
-  @OnEvent('admin.establishment.suspended')
-  async handleEstablishmentSuspendedLegacy(event: AdminEstablishmentSuspendedEvent): Promise<void> {
-    await this.deactivateEstablishmentOffers(event);
-  }
-
-  /**
-   * Shared logic: Deactivate all offers when establishment is suspended
-   */
-  private async deactivateEstablishmentOffers(
-    event: AdminEstablishmentSuspendedEvent,
-  ): Promise<void> {
-    try {
-      this.logger.log(
-        `Establishment ${event.establishmentId} (${event.establishmentName}) suspended by admin ${event.adminEmail}. Deactivating all offers.`,
-      );
-
-      // Deactivate all active offers for this establishment
-      const deactivatedCount = await this.offersService.deactivateEstablishmentOffers(
-        event.establishmentId,
-        `Establishment suspended by admin: ${event.suspensionReason}`,
-      );
-
-      if (deactivatedCount > 0) {
-        this.logger.log(
-          `Successfully deactivated ${deactivatedCount} offers for suspended establishment ${event.establishmentId}`,
-        );
-      } else {
-        this.logger.debug(
-          `No active offers to deactivate for suspended establishment ${event.establishmentId}`,
-        );
-      }
-
-      // If reactivation date is set, log it
-      if (event.reactivationDate) {
-        this.logger.log(
-          `Establishment ${event.establishmentId} scheduled for reactivation on ${event.reactivationDate.toISOString()}`,
-        );
-      }
-    } catch (error) {
-      this.logger.error(
-        `Failed to deactivate offers for suspended establishment ${event.establishmentId}:`,
-        error,
-      );
-      // Don't throw - offer deactivation failure shouldn't block the suspension
-    }
-  }
 
   // ============================================
   // ESTABLISHMENT REACTIVATED HANDLERS

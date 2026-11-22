@@ -81,6 +81,8 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       type: 'bakery',
     };
     await seedPoints(connection, f, pointState);
@@ -294,6 +296,8 @@ describe('a location manager runs the offers of their own point - HTTP, real Mon
         isActive: true,
         isDeleted: false,
         subscriptionStatus: 'paid',
+        // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+        subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         type: 'bakery',
       });
       await connection

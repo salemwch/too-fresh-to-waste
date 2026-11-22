@@ -5,6 +5,7 @@ import {
   ORDER_GRACE_PERIOD_MS,
   UserRole,
   canCancelPaidOrder,
+  type OrderCancellationCode,
 } from '@foodwaste/shared';
 import { InjectQueue } from '@nestjs/bull';
 import {
@@ -73,6 +74,7 @@ import {
   resolveEstablishmentScope,
   type EstablishmentScope,
 } from '../establishments/utils/establishment-scope.util';
+import { storeStopCode } from '../establishments/utils/store-trading.util';
 import { NotificationService } from '../notifications/services/notification.service';
 import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
@@ -110,6 +112,13 @@ import {
 } from './schemas/order.schema';
 import { itemImpactOf } from '../analytics/utils/item-impact.util';
 import { offerCopiesOf } from './utils/order-item-copies.util';
+import {
+  STORE_STOP_NOTICE_LEASE_MS,
+  storeStopNoticeOf,
+  type PendingStoreStopNotice,
+  type StoreStopCancellation,
+  type StoreStopNoticeSource,
+} from './utils/store-stop-notice.util';
 
 import { appError } from '../common/errors';
 import {
@@ -215,6 +224,17 @@ interface OrderQuantityUpdate {
   quantity: number;
   slotStart: string;
   slotEnd: string;
+}
+
+export type { PendingStoreStopNotice, StoreStopCancellation } from './utils/store-stop-notice.util';
+
+/** What `cancelOpenOrdersOfStore` did. */
+export interface StoreStopCancellations {
+  cancelled: StoreStopCancellation[];
+  /** Orders that could not be cancelled; unchanged, the sweep tries again. */
+  failed: string[];
+  /** `stillStopped` said no part way: the orders left were not touched. */
+  interrupted: boolean;
 }
 
 /** Orders that ended without being fulfilled; their Idempotency-Key is free again. */
@@ -446,6 +466,12 @@ export class OrdersService {
         }
         if (!establishment) {
           throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+        }
+        // A store that stopped trading takes no order, read from the clock:
+        // the scan that withdraws its offers may not have run yet. Thrown
+        // inside the transaction, before any stock moves.
+        if (storeStopCode(establishment) !== null) {
+          throw new ForbiddenException(appError('STORE_NOT_TRADING'));
         }
 
         // Require a phone number for order placement.
@@ -757,6 +783,7 @@ export class OrdersService {
 
       if (
         error instanceof BadRequestException ||
+        error instanceof ForbiddenException ||
         error instanceof NotFoundException ||
         error instanceof ConflictException
       ) {
@@ -2894,10 +2921,13 @@ export class OrdersService {
     let cancelled = 0;
     for (const candidate of candidates) {
       try {
-        const merchantId = await this.cancelForAccountClosure(candidate._id, reason);
-        if (merchantId) {
+        const result = await this.cancelOneOrder(candidate._id, {
+          statuses: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE,
+          reason,
+        });
+        if (result) {
           cancelled++;
-          merchantIds.add(merchantId);
+          merchantIds.add(result.merchantId);
           const establishmentId = idOf(candidate.establishmentId);
           if (establishmentId) {
             establishmentIds.add(establishmentId);
@@ -2947,20 +2977,237 @@ export class OrdersService {
   }
 
   /**
-   * Statuses an account closure cancels. Unchanged from before; it never
-   * included OUT_FOR_DELIVERY, which only the failed-delivery workflow may
-   * end (see order-cancellation.util.ts).
+   * Statuses an account closure cancels. Never OUT_FOR_DELIVERY, which only
+   * the failed-delivery workflow may end (see order-cancellation.util.ts).
+   * RESERVED since 2026-11-21 (owner): a cash pickup order starts there, and
+   * a closed account will not collect it.
    */
-  private static readonly ACCOUNT_CLOSURE_CANCELLABLE: OrderStatus[] = [
+  private static readonly ACCOUNT_CLOSURE_CANCELLABLE: readonly OrderStatus[] = [
     OrderStatus.PENDING,
     OrderStatus.PENDING_PAYMENT,
+    OrderStatus.RESERVED,
     OrderStatus.CONFIRMED,
     OrderStatus.READY_FOR_PICKUP,
   ];
 
   /**
-   * Cancel one order for an account closure: claim, then everything the
-   * claim implies, in one transaction.
+   * Statuses a store stop cancels: the closure's, and DRIVER_ASSIGNED (the
+   * driver has not collected the food; they are unassigned). Never
+   * OUT_FOR_DELIVERY: the driver holds the food and the cash.
+   */
+  private static readonly STORE_STOP_CANCELLABLE: readonly OrderStatus[] = [
+    ...OrdersService.ACCOUNT_CLOSURE_CANCELLABLE,
+    OrderStatus.DRIVER_ASSIGNED,
+  ];
+
+  /**
+   * Cancels every open order of a store that stopped trading, each in its own
+   * transaction (claim, refund, stock release, and for DRIVER_ASSIGNED the
+   * driver's unassignment), with the stop's code next to its reason.
+   *
+   * Returns only the orders this call cancelled: a rerun, or a concurrent
+   * sweep, finds the others already cancelled and reports nothing for them,
+   * so each customer is told once. A failed order rolled back whole and is
+   * listed in `failed`; the next sweep tries it again.
+   *
+   * `stillStopped` is asked before each order is claimed: once it says no
+   * (the store trades again, or a newer stop replaced this one), the orders
+   * left are not touched and `interrupted` is true, so a reactivation or a
+   * later "keep the orders" choice made while this runs is honoured for
+   * every order not yet cancelled.
+   */
+  async cancelOpenOrdersOfStore(
+    establishmentId: string,
+    stop: { code: OrderCancellationCode; reason: string },
+    stillStopped?: () => Promise<boolean>,
+  ): Promise<StoreStopCancellations> {
+    const candidates = await this.orderModel
+      .find({
+        establishmentId: new Types.ObjectId(establishmentId),
+        status: { $in: OrdersService.STORE_STOP_CANCELLABLE },
+      })
+      .select('_id')
+      .sort({ _id: 1 })
+      .lean();
+
+    const cancelled: StoreStopCancellation[] = [];
+    const failed: string[] = [];
+    let interrupted = false;
+    for (const candidate of candidates) {
+      if (stillStopped && !(await this.isStillStopped(stillStopped, establishmentId))) {
+        interrupted = true;
+        break;
+      }
+      try {
+        const result = await this.cancelOneOrder(candidate._id, {
+          statuses: OrdersService.STORE_STOP_CANCELLABLE,
+          reason: stop.reason,
+          code: stop.code,
+        });
+        if (result) {
+          cancelled.push(result);
+        }
+      } catch (error) {
+        failed.push(candidate._id.toString());
+        this.appLogger.error(
+          `Failed to cancel order ${candidate._id.toString()} of stopped store ${establishmentId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          'OrderService.cancelOpenOrdersOfStore',
+        );
+      }
+    }
+
+    if (cancelled.length > 0) {
+      // Not awaited - the cancellations already committed - but caught.
+      invalidateOrderStatsCaches(
+        this.cacheService,
+        ...new Set(cancelled.flatMap(c => [c.customerId, c.merchantId])),
+        establishmentId,
+      ).catch((err: unknown) => {
+        this.appLogger.error(
+          `Cache invalidation failed after cancelling orders of store ${establishmentId}: ${String(err)}`,
+          'OrderService.cancelOpenOrdersOfStore',
+        );
+      });
+    }
+    return { cancelled, failed, interrupted };
+  }
+
+  /**
+   * Asks `stillStopped`; a failure to answer counts as no, so the loop stops
+   * with what it already cancelled (returned, and audited) rather than
+   * throwing it away. The orders left are the sweep's.
+   */
+  private async isStillStopped(
+    stillStopped: () => Promise<boolean>,
+    establishmentId: string,
+  ): Promise<boolean> {
+    try {
+      const answer = await stillStopped();
+      return answer;
+    } catch (error) {
+      this.appLogger.error(
+        `Could not re-read stopped store ${establishmentId}; its other orders are left for the sweep: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        'OrderService.cancelOpenOrdersOfStore',
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Owed store-stop notices: cancelled by a store stop (`cancellationCode`,
+   * so never an order its customer, its merchant or an account closure
+   * cancelled), marked pending by that cancellation, not yet told.
+   */
+  private static readonly PENDING_STORE_STOP_NOTICE = {
+    storeStopNoticePending: true,
+    status: OrderStatus.CANCELLED,
+    cancellationCode: { $exists: true },
+  } as const;
+
+  private static readonly STORE_STOP_NOTICE_FIELDS =
+    'establishmentId orderNumber customerId merchantId paymentStatus cancelledAt driverUnassignments';
+
+  /**
+   * The owed notices of one store (`PENDING_STORE_STOP_NOTICE`): this run's
+   * and any a crashed run left. Who to tell is read from each stored order
+   * (`storeStopNoticeOf`).
+   */
+  async findUnnoticedStoreStopCancellations(
+    establishmentId: string,
+  ): Promise<StoreStopCancellation[]> {
+    const orders = await this.orderModel
+      .find({
+        ...OrdersService.PENDING_STORE_STOP_NOTICE,
+        establishmentId: new Types.ObjectId(establishmentId),
+      })
+      .select(OrdersService.STORE_STOP_NOTICE_FIELDS)
+      .sort({ _id: 1 })
+      .lean<StoreStopNoticeSource[]>()
+      .exec();
+    return orders.map(storeStopNoticeOf);
+  }
+
+  /**
+   * The oldest `limit` owed notices of any store, whatever became of its
+   * stop (cleared by a reactivation, an extension or a payment). Served by
+   * the `store_stop_notice_pending` partial index.
+   */
+  async findPendingStoreStopNotices(limit: number): Promise<PendingStoreStopNotice[]> {
+    const orders = await this.orderModel
+      .find(OrdersService.PENDING_STORE_STOP_NOTICE)
+      .select(OrdersService.STORE_STOP_NOTICE_FIELDS)
+      .sort({ _id: 1 })
+      .limit(limit)
+      .lean<Array<StoreStopNoticeSource & { establishmentId: Types.ObjectId }>>()
+      .exec();
+    return orders.map(order => ({
+      ...storeStopNoticeOf(order),
+      establishmentId: String(order.establishmentId),
+    }));
+  }
+
+  /**
+   * Claims the lease on one owed notice, compare-and-set: the instant it
+   * wrote, or null when it is no longer owed or another run holds a lease
+   * younger than `STORE_STOP_NOTICE_LEASE_MS`. An older lease belongs to a
+   * run that crashed and is taken over. Not a change of the order itself,
+   * so `updatedAt` is left alone.
+   */
+  async claimStoreStopNotice(orderId: string): Promise<Date | null> {
+    const at = new Date();
+    const claimed = await this.orderModel
+      .updateOne(
+        {
+          _id: new Types.ObjectId(orderId),
+          storeStopNoticePending: true,
+          // Absent, or older than the lease: `$not` also matches a missing field.
+          storeStopNoticeClaimedAt: {
+            $not: { $gt: new Date(at.getTime() - STORE_STOP_NOTICE_LEASE_MS) },
+          },
+        },
+        { $set: { storeStopNoticeClaimedAt: at } },
+        { timestamps: false },
+      )
+      .exec();
+    return claimed.modifiedCount === 1 ? at : null;
+  }
+
+  /** Gives back a lease whose notice could not be queued, so the next run need not wait for it. */
+  async releaseStoreStopNotice(orderId: string, claimedAt: Date): Promise<void> {
+    await this.orderModel
+      .updateOne(
+        { _id: new Types.ObjectId(orderId), storeStopNoticeClaimedAt: claimedAt },
+        { $unset: { storeStopNoticeClaimedAt: '' } },
+        { timestamps: false },
+      )
+      .exec();
+  }
+
+  /**
+   * Records, once every channel is queued, that the notice went: stamped,
+   * no longer owed, the lease dropped. Under this run's own lease only; a
+   * run that lost it to a takeover leaves the stamp to the run that took it.
+   */
+  async markStoreStopNoticeTold(orderId: string, claimedAt: Date): Promise<void> {
+    await this.orderModel
+      .updateOne(
+        { _id: new Types.ObjectId(orderId), storeStopNoticeClaimedAt: claimedAt },
+        {
+          $set: { storeStopNoticeAt: new Date() },
+          $unset: { storeStopNoticePending: '', storeStopNoticeClaimedAt: '' },
+        },
+        { timestamps: false },
+      )
+      .exec();
+  }
+
+  /**
+   * Cancel one order for the platform (an account closure, a store stop):
+   * claim, then everything the claim implies, in one transaction.
    *
    * The claim re-checks eligibility on the stored order and returns its
    * pre-image, so the refund and stock decisions are made on the state the
@@ -2970,32 +3217,66 @@ export class OrdersService {
    * wallet reversal; a legacy held or completed payment is refunded through
    * the refund service. The reservation is released once.
    *
-   * @returns the merchant id when this call cancelled the order, else null
+   * A DRIVER_ASSIGNED order loses its driver in the same transaction: an
+   * `auto` entry in `driverUnassignments` (the audit trail every release
+   * writes) and the store-pay lock dropped, since only DRIVER_ASSIGNED orders
+   * count towards the store's reservations.
+   *
+   * @returns what this call cancelled, else null (claimed by someone else)
    */
-  private async cancelForAccountClosure(
+  private async cancelOneOrder(
     orderId: Types.ObjectId,
-    reason: string,
-  ): Promise<string | null> {
+    claim: { statuses: readonly OrderStatus[]; reason: string; code?: OrderCancellationCode },
+  ): Promise<StoreStopCancellation | null> {
     const session = await this.orderModel.db.startSession();
-    let merchantId: string | null = null;
+    let result: StoreStopCancellation | null = null;
     let refundCaseOpened = false;
     let transitions: SoldOutTransition[] = [];
     try {
       await session.withTransaction(async () => {
-        merchantId = null;
+        result = null;
         refundCaseOpened = false;
+        let refunded = false;
+        // One instant for the cancellation and the driver's unassignment:
+        // it is how the stored order says which driver this cancellation
+        // released (`storeStopNoticeOf`).
+        const now = new Date();
         const before = await this.orderModel.findOneAndUpdate(
-          { _id: orderId, status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE } },
+          { _id: orderId, status: { $in: claim.statuses } },
           {
             status: OrderStatus.CANCELLED,
-            cancellationReason: reason,
-            cancelledAt: new Date(),
+            cancellationReason: claim.reason,
+            // A store stop's cancellation owes its customer a notice from the
+            // moment it commits, whatever happens to the run or the stop after.
+            ...(claim.code ? { cancellationCode: claim.code, storeStopNoticePending: true } : {}),
+            cancelledAt: now,
             cancelledBy: 'system',
           },
           { session, new: false },
         );
         if (!before) {
           return;
+        }
+
+        const releasedDriver =
+          before.status === OrderStatus.DRIVER_ASSIGNED && before.driverId ? before.driverId : null;
+        if (releasedDriver) {
+          await this.orderModel.updateOne(
+            { _id: orderId },
+            {
+              $set: { driverId: null },
+              $unset: { driverAssignedAt: '', storePayLock: '' },
+              $push: {
+                driverUnassignments: {
+                  driverId: releasedDriver,
+                  auto: true,
+                  at: now,
+                  reason: claim.reason,
+                },
+              },
+            },
+            { session },
+          );
         }
 
         if (before.status === OrderStatus.PENDING_PAYMENT) {
@@ -3022,6 +3303,7 @@ export class OrdersService {
             session,
           );
           refundCaseOpened = true;
+          refunded = true;
         } else {
           const payment = await this.paymentModel
             .findOne({
@@ -3032,18 +3314,33 @@ export class OrdersService {
           if (payment) {
             const refund = await this.refundService.processFullRefund(
               payment._id.toString(),
-              reason,
+              claim.reason,
               session,
             );
             if (!refund.success) {
               // Aborts this order's transaction: never cancelled-but-unrefunded.
               throw new Error(`refund failed: ${refund.error ?? 'unknown'}`);
             }
+            // The order says so too, as every refunded cancellation does
+            // (`RefundService.processCancelledOrderRefund`).
+            await this.orderModel.updateOne(
+              { _id: orderId },
+              { paymentStatus: OrderPaymentStatus.REFUNDED },
+              { session },
+            );
+            refunded = true;
           }
         }
 
         transitions = await releaseReservation(this.offerModel, before.items, session);
-        merchantId = String(before.merchantId);
+        result = {
+          orderId: orderId.toString(),
+          orderNumber: before.orderNumber,
+          customerId: String(before.customerId),
+          merchantId: String(before.merchantId),
+          refunded,
+          ...(releasedDriver ? { driverId: String(releasedDriver) } : {}),
+        };
       });
     } finally {
       await session.endSession();
@@ -3052,7 +3349,7 @@ export class OrdersService {
     if (refundCaseOpened) {
       this.announceRefundCase(orderId.toString());
     }
-    return merchantId;
+    return result;
   }
 
   /**
