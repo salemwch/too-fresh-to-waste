@@ -83,8 +83,10 @@ export const engineSendJobId = (sendId: string, dueAt: Date): string =>
  * new notification record on each attempt.
  */
 export const NotificationFailure = {
-  /** The user turned this channel off. A correct outcome, not a fault. */
+  /** The user turned this type off at its master switch. A correct outcome, not a fault. */
   BLOCKED_BY_PREFERENCES: 'Blocked by user preferences',
+  /** The user turned this type off for the trigger's category only. A correct outcome, not a fault. */
+  BLOCKED_BY_CATEGORY: 'Blocked by the category preference',
   /** No reachable address: unknown, deleted or anonymised user, or no email on file. */
   NO_EMAIL_RECIPIENT: 'No email address found for target',
   /** The user has no registered device. */
@@ -95,7 +97,10 @@ export const NotificationFailure = {
    * and never retried, so no retry inside this process can change it.
    */
   PUSH_UNAVAILABLE: 'Push notifications are not configured',
-  /** target.userId is not an ObjectId; no retry can make it one. */
+  /**
+   * target.userId is not an ObjectId, or the target names neither one person
+   * nor a literal address; no retry can change either.
+   */
   INVALID_TARGET: 'Invalid notification target',
   /** The trigger is not a NotificationTrigger, so it has no category to check or file it under. */
   UNKNOWN_TRIGGER: 'Unknown notification trigger',

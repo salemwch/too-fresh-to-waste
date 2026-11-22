@@ -19,7 +19,9 @@ import {
 import { NotificationPreferencesService } from '../services/notification-preferences.service';
 import {
   CHANNEL_DEFAULTS,
+  channelSwitchesOf,
   sendPreferenceBlockOf,
+  SETTABLE_CHANNELS,
   STORED_MASTER_DEFAULTS,
 } from '../preferences/send-preference';
 import { NotificationChannel, NotificationTrigger } from '../types/notification.types';
@@ -149,7 +151,6 @@ describe('the preference document, created on first change', () => {
       [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
       [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
       [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
       [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
       [NotificationChannel.LEADERBOARD]: { push: true, email: true, sms: false },
       [NotificationChannel.DRIVER_JOBS]: { push: true, email: false, sms: false },
@@ -161,7 +162,7 @@ describe('the preference document, created on first change', () => {
     });
   });
 
-  it('turning off one switch of a category the row never stored keeps that category defaults', async () => {
+  it('turning off one switch of a category the row never stored writes only it; the rest reads as the defaults', async () => {
     const userId = new Types.ObjectId();
     // A row written before driver_jobs existed.
     await model.collection.insertOne({
@@ -175,14 +176,11 @@ describe('the preference document, created on first change', () => {
     });
 
     const stored = await model.collection.findOne({ userId } as never);
-    const driverJobs = (stored?.['channels'] as Record<string, Record<string, unknown>>)[
-      NotificationChannel.DRIVER_JOBS
-    ];
-    expect({
-      push: driverJobs?.['push'],
-      email: driverJobs?.['email'],
-      sms: driverJobs?.['sms'],
-    }).toEqual({
+    const channels = stored?.['channels'] as Record<string, Record<string, unknown>>;
+    expect(channels[NotificationChannel.DRIVER_JOBS]).toMatchObject({ push: false });
+    expect(channels[NotificationChannel.DRIVER_JOBS]).not.toHaveProperty('email');
+    expect(channels[NotificationChannel.OFFERS]).toEqual({ push: true, email: false, sms: false });
+    expect(channelSwitchesOf(channels, NotificationChannel.DRIVER_JOBS)).toEqual({
       push: false,
       email: false,
       sms: false,
@@ -204,7 +202,7 @@ describe('the preference document, created on first change', () => {
     }).toEqual(STORED_MASTER_DEFAULTS);
     expect(
       Object.fromEntries(
-        Object.values(NotificationChannel).map(channel => {
+        SETTABLE_CHANNELS.map(channel => {
           const entry = read.channels.get(channel);
           return [channel, { push: entry?.push, email: entry?.email, sms: entry?.sms }];
         }),
@@ -241,6 +239,38 @@ describe('the preference document, created on first change', () => {
     // toMatchObject above cannot see an added $set; the timestamps can.
     expect(doc?.['updatedAt']).toEqual(written);
     expect(doc?.['createdAt']).toEqual(written);
+  });
+
+  it('a write whose row went after the read (account erased) answers USER_NOT_FOUND and writes nothing', async () => {
+    const userId = new Types.ObjectId();
+    // The read found a row; erasure removed it before the write.
+    jest.spyOn(preferences, 'ensurePreferences').mockResolvedValueOnce({} as never);
+
+    await expect(
+      preferences.updatePreferences(userId.toHexString(), { globalPushEnabled: false }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    expect(await model.countDocuments({ userId })).toBe(0);
+  });
+
+  it('enableChannel sets the kinds given to the values given and keeps the others', async () => {
+    const userId = new Types.ObjectId();
+    await model.collection.insertOne({
+      userId,
+      channels: { marketing: { push: false, email: true, sms: true } },
+    });
+
+    await preferences.enableChannel(userId.toHexString(), NotificationChannel.MARKETING, {
+      push: true,
+      sms: false,
+    });
+
+    const stored = await model.collection.findOne({ userId } as never);
+    expect((stored?.['channels'] as Record<string, unknown>)['marketing']).toEqual({
+      push: true,
+      email: true,
+      sms: false,
+    });
   });
 
   it('leaves one document per user when first writers race beside a read, and none of them fails', async () => {

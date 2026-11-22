@@ -1767,6 +1767,8 @@
     "allTime": "All time",
     "deliveries": "Deliveries",
     "pastDeliveries": "Past deliveries",
+    "jobAlertsTitle": "New jobs near me",
+    "jobAlertsDescription": "A notification when a delivery near you is waiting.",
     "pickupFailedTitle": "Pickup Failed",
     "pickupFailedBody": "Could not confirm pickup. Check your connection and try again.",
     "deliveryFailedBody": "Could not mark order as delivered. Please try again.",

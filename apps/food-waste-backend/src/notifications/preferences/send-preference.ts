@@ -14,20 +14,57 @@ import { channelSwitchOf, type SwitchedType } from './channel-switch';
  * 2026-11-22 in `.claude/work/notification-preference-gate.md`.
  */
 
-type ChannelSwitches = Readonly<Record<SwitchedType, boolean>>;
+export type ChannelSwitches = Readonly<Record<SwitchedType, boolean>>;
+
+/**
+ * The categories a person can switch. `security` is not one (owner,
+ * 2026-11-22): it files account notices only, and those obey the master push
+ * switch alone, so a stored security switch would be read by nothing.
+ */
+export type SettableChannel = Exclude<NotificationChannel, NotificationChannel.SECURITY>;
 
 /** Each category's switches when the person never set them: new rows start here, and a missing value reads as this. */
-export const CHANNEL_DEFAULTS: Readonly<Record<NotificationChannel, ChannelSwitches>> = {
+export const CHANNEL_DEFAULTS: Readonly<Record<SettableChannel, ChannelSwitches>> = {
   [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
   [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
   [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
   [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-  [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
   [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
   // What leaderboard notices got before any category was read for them.
   [NotificationChannel.LEADERBOARD]: { push: true, email: true, sms: false },
   [NotificationChannel.DRIVER_JOBS]: { push: true, email: false, sms: false },
 };
+
+/** Every settable category, in the defaults table's order. */
+export const SETTABLE_CHANNELS = Object.keys(CHANNEL_DEFAULTS) as readonly SettableChannel[];
+
+/** Own keys only, so `constructor` is not a category. */
+export const isSettableChannel = (key: string): key is SettableChannel =>
+  Object.prototype.hasOwnProperty.call(CHANNEL_DEFAULTS, key);
+
+/**
+ * A category's switches as the person has them: each stored boolean, and the
+ * category's default for any value never set (or not a boolean). The send
+ * check (lean) and GET (hydrated) read through here, so what the settings show
+ * is what decides. Every switch the app writes goes through Mongoose's Boolean
+ * cast, so both see the same booleans; only a row edited by hand to hold
+ * `"false"` or `0` would read as the default in the check and as false in GET.
+ */
+export function channelSwitchesOf(channels: unknown, channel: SettableChannel): ChannelSwitches {
+  const defaults = CHANNEL_DEFAULTS[channel];
+  return {
+    push: channelSwitchOf(channels, channel, 'push') ?? defaults.push,
+    email: channelSwitchOf(channels, channel, 'email') ?? defaults.email,
+    sms: channelSwitchOf(channels, channel, 'sms') ?? defaults.sms,
+  };
+}
+
+/** Every settable category as the person has it (GET). */
+export function settableChannelsOf(channels: unknown): Record<SettableChannel, ChannelSwitches> {
+  return Object.fromEntries(
+    SETTABLE_CHANNELS.map(channel => [channel, channelSwitchesOf(channels, channel)]),
+  ) as Record<SettableChannel, ChannelSwitches>;
+}
 
 /** The master switches a new preference row starts with, and what a person with no row reads as. */
 export const NEW_ROW_MASTER_SWITCHES: ChannelSwitches = { push: true, email: true, sms: false };
@@ -154,8 +191,8 @@ function masterOn(prefs: PreferenceReadable | null | undefined, type: SwitchedTy
 
 /**
  * Which of the person's switches stops this send, or null when none does.
- * An account notice's email and SMS always
- * go; its push stops only at the master switch.
+ * An account notice's email and SMS always go; its push stops only at the
+ * master switch.
  */
 export function sendPreferenceBlockOf(
   prefs: PreferenceReadable | null | undefined,
@@ -178,6 +215,10 @@ export function sendPreferenceBlockOf(
     return null;
   }
   const channel = TRIGGER_CHANNEL[trigger];
-  const stored = prefs ? channelSwitchOf(prefs.channels, channel, type) : undefined;
-  return (stored ?? CHANNEL_DEFAULTS[channel][type]) ? null : 'category_off';
+  // Unreachable: every trigger filed under a channel that is not a switch is
+  // an account notice, returned above (send-preference.spec.ts holds it).
+  if (!isSettableChannel(channel)) {
+    return null;
+  }
+  return channelSwitchesOf(prefs?.channels, channel)[type] ? null : 'category_off';
 }

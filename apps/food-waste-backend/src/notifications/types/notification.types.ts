@@ -98,16 +98,9 @@ export interface NotificationTarget {
    * by `userId`, so the address always comes from the account.
    */
   email?: string | undefined;
+  /** Several users: `recipientRequestsOf` turns them into one send each before any send. */
   userIds?: string[] | undefined;
   establishmentId?: string | undefined;
-  segment?: string | undefined;
-  location?:
-    | {
-        latitude: number;
-        longitude: number;
-        radius: number; // in km
-      }
-    | undefined;
 }
 
 export interface NotificationSchedule {

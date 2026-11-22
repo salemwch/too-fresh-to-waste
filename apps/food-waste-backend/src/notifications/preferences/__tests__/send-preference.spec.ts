@@ -13,13 +13,18 @@ import {
   ACCOUNT_NOTICE_TRIGGERS,
   CHANNEL_DEFAULTS,
   channelOfTrigger,
+  channelSwitchesOf,
+  isSettableChannel,
   sendPreferenceBlockOf,
+  SETTABLE_CHANNELS,
+  settableChannelsOf,
   TRIGGER_CHANNEL,
   type PreferenceReadable,
 } from '../send-preference';
 
 const T = NotificationTrigger;
 const C = NotificationChannel;
+const on = { globalPushEnabled: true, globalEmailEnabled: true, globalSmsEnabled: true };
 
 const EXPECTED_CATEGORY: ReadonlyArray<[NotificationTrigger, NotificationChannel]> = [
   [T.ORDER_CONFIRMED, C.ORDER_UPDATES],
@@ -86,22 +91,41 @@ describe('every trigger has exactly one category', () => {
   );
 });
 
-describe('every category has explicit defaults', () => {
-  it.each(Object.values(NotificationChannel))('%s states push, email and SMS', channel => {
+describe('every settable category has explicit defaults', () => {
+  it('every channel is settable except security (owner, 2026-11-22)', () => {
+    expect([...SETTABLE_CHANNELS].sort()).toEqual(
+      Object.values(NotificationChannel)
+        .filter(channel => channel !== C.SECURITY)
+        .sort(),
+    );
+    expect(isSettableChannel(C.SECURITY)).toBe(false);
+    expect(isSettableChannel('constructor')).toBe(false);
+  });
+
+  // A trigger filed under a channel nobody can switch must not read a switch:
+  // the account notices are the only ones that skip the category.
+  it('every trigger filed under a channel that is not a switch is an account notice', () => {
+    const unswitched = Object.values(NotificationTrigger).filter(
+      trigger => !isSettableChannel(TRIGGER_CHANNEL[trigger]),
+    );
+    expect(unswitched.length).toBeGreaterThan(0);
+    expect(unswitched.filter(trigger => !ACCOUNT_NOTICE_TRIGGERS.has(trigger))).toEqual([]);
+  });
+
+  it.each(SETTABLE_CHANNELS)('%s states push, email and SMS', channel => {
     const defaults = CHANNEL_DEFAULTS[channel];
     expect(Object.keys(defaults).sort()).toEqual(['email', 'push', 'sms']);
     expect(Object.values(defaults).every(value => typeof value === 'boolean')).toBe(true);
   });
 
-  // The six existing rows are what new rows have always started with; the two
-  // new ones are the owner's choice of 2026-11-22.
+  // The five settable rows new rows have always started with, and the two the
+  // owner chose on 2026-11-22; security is not a switch.
   it('holds exactly these defaults', () => {
     expect(CHANNEL_DEFAULTS).toEqual({
       [C.ORDER_UPDATES]: { push: true, email: true, sms: false },
       [C.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
       [C.OFFERS]: { push: true, email: false, sms: false },
       [C.MARKETING]: { push: false, email: true, sms: false },
-      [C.SECURITY]: { push: true, email: true, sms: true },
       [C.ADMIN]: { push: true, email: true, sms: false },
       [C.LEADERBOARD]: { push: true, email: true, sms: false },
       [C.DRIVER_JOBS]: { push: true, email: false, sms: false },
@@ -109,7 +133,44 @@ describe('every category has explicit defaults', () => {
   });
 });
 
-const on = { globalPushEnabled: true, globalEmailEnabled: true, globalSmsEnabled: true };
+describe('a category as the person has it', () => {
+  it('stored booleans win, anything else reads as the default', () => {
+    const channels = { offers: { push: false, email: 'yes' } };
+    expect(channelSwitchesOf(channels, C.OFFERS)).toEqual({
+      push: false,
+      email: false,
+      sms: false,
+    });
+    expect(channelSwitchesOf(new Map([[C.MARKETING, { push: true }]]), C.MARKETING)).toEqual({
+      push: true,
+      email: true,
+      sms: false,
+    });
+    expect(channelSwitchesOf(undefined, C.DRIVER_JOBS)).toEqual(CHANNEL_DEFAULTS[C.DRIVER_JOBS]);
+  });
+
+  it('lists every settable category and never security', () => {
+    const listed = settableChannelsOf({ security: { push: false }, offers: { push: false } });
+    expect(Object.keys(listed).sort()).toEqual([...SETTABLE_CHANNELS].sort());
+    expect(listed[C.OFFERS]).toEqual({ push: false, email: false, sms: false });
+  });
+
+  // What GET shows is what the check reads, for every category and type.
+  it.each(SETTABLE_CHANNELS)('the check reads %s as GET shows it', channel => {
+    const channels = { [channel]: { push: false, sms: true } };
+    const shown = settableChannelsOf(channels)[channel];
+    const trigger = EXPECTED_CATEGORY.find(
+      ([t, c]) => c === channel && !ACCOUNT_NOTICE_TRIGGERS.has(t),
+    )?.[0];
+    if (trigger === undefined) {
+      throw new Error(`no trigger reads the ${channel} switches`);
+    }
+    for (const type of ['push', 'email', 'sms'] as const) {
+      const prefs = { ...on, channels };
+      expect(sendPreferenceBlockOf(prefs, trigger, type) === null).toBe(shown[type]);
+    }
+  });
+});
 const withChannel = (
   channel: NotificationChannel,
   switches: Record<string, unknown>,

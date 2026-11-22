@@ -776,9 +776,10 @@ describe('Two-step change: owner email and other sessions signed out (replica se
 
       expect(reply.status).toBe(200);
       expect(reply.body['otherSessions']).toBe('unchanged');
-      for (const hidden of [expired, belowVersion]) {
-        expect(await storedReasons(hidden)).toEqual([MFA_CHANGED_REVOKE_REASON]);
-      }
+      expect(await storedReasons(belowVersion)).toEqual([MFA_CHANGED_REVOKE_REASON]);
+      // The `expiresAt` TTL index reaps a backdated row whenever MongoDB's TTL
+      // monitor runs (every 60 s), so it is revoked or already gone; never live.
+      expect([[], [MFA_CHANGED_REVOKE_REASON]]).toContainEqual(await storedReasons(expired));
       expectArabicNotice(await theOneEmailTo(account), AR.enabled, {
         signedOut: false,
         secrets: [secret, ...backupCodes],

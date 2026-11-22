@@ -222,6 +222,16 @@ describe('opt-out events, on a transition only (real MongoDB)', () => {
       ]);
     });
 
+    it('off over a stored entry that is not an object (replaced whole): one notification.push.disabled', async () => {
+      const userId = user();
+      await model.collection.insertOne({ userId: oid(userId), channels: { offers: null } });
+
+      await preferences.updatePreferences(userId, { channels: { offers: { push: false } } });
+
+      expect(await offersPush(userId)).toBe(false);
+      expect(emitted).toHaveLength(1);
+    });
+
     it('on to off through disableChannel: one notification.push.disabled', async () => {
       const userId = user();
       await preferences.ensurePreferences(userId);

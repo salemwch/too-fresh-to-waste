@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Freshness } from '@/lib/react-query/freshness';
+import { OWN_ERROR_UI_META } from '@/lib/react-query/mutationMeta';
 import { Logger } from '@/utils/logger';
 import { showErrorToast } from '@/utils/toast';
 
@@ -58,6 +59,7 @@ export function useUpdatePushEnabled() {
     mutationFn: (globalPushEnabled: boolean) =>
       notificationPreferencesService.updatePreferences({ globalPushEnabled }),
     networkMode: 'always',
+    meta: OWN_ERROR_UI_META,
     onMutate: async (globalPushEnabled: boolean) => {
       await queryClient.cancelQueries({ queryKey: NOTIFICATION_PREFERENCES_KEY });
       const before = queryClient.getQueryData<NotificationPreferences>(
@@ -68,11 +70,14 @@ export function useUpdatePushEnabled() {
       );
       return { before };
     },
-    onError: (error, _value, context) => {
+    onError: (error, value, context) => {
       const before = context?.before;
       if (before !== undefined) {
+        // Only while the cache still holds this answer: never over a later one.
         queryClient.setQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY, current =>
-          current ? { ...current, globalPushEnabled: before } : current,
+          current?.globalPushEnabled === value
+            ? { ...current, globalPushEnabled: before }
+            : current,
         );
       }
       Logger.error(
@@ -83,9 +88,103 @@ export function useUpdatePushEnabled() {
       showErrorToast(t('settings.pushUpdateFailed'));
     },
     onSuccess: (updated: NotificationPreferences) => {
-      queryClient.setQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY, updated);
+      queryClient.setQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY, current =>
+        landsIn(current, updated),
+      );
     },
   });
+}
+
+/**
+ * A driver's "New jobs near me" switch (`channels.driver_jobs.push`). Like the
+ * master switch it moves at once and goes back on a failed write, but only
+ * while the cache still holds this answer. It sends the whole entry: push, and the
+ * other two switches as the screen has them.
+ */
+export function useUpdateDriverJobsPush() {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    // The whole entry, the other two as the screen has them: an API from before
+    // per-switch writes stores what it is sent, and its defaults would fill in
+    // any switch left out (email on).
+    mutationFn: (push: boolean) => {
+      const entry = queryClient.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY)
+        ?.channels.driver_jobs;
+      return notificationPreferencesService.updatePreferences({
+        channels: { driver_jobs: { push, email: entry?.email ?? false, sms: entry?.sms ?? false } },
+      });
+    },
+    networkMode: 'always',
+    meta: OWN_ERROR_UI_META,
+    onMutate: async (push: boolean) => {
+      await queryClient.cancelQueries({ queryKey: NOTIFICATION_PREFERENCES_KEY });
+      // `null`: the cache had no entry (it reads as on); a rollback removes ours.
+      const before =
+        queryClient.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY)?.channels
+          .driver_jobs ?? null;
+      queryClient.setQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY, current =>
+        current ? withDriverJobsPush(current, push) : current,
+      );
+      return { before };
+    },
+    onError: (error, push, context) => {
+      queryClient.setQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY, current => {
+        // Only while the cache still holds this answer: never over a later one.
+        if (!current || context === undefined || current.channels.driver_jobs?.push !== push) {
+          return current;
+        }
+        const { driver_jobs: _ours, ...others } = current.channels;
+        return {
+          ...current,
+          channels: context.before === null ? others : { ...others, driver_jobs: context.before },
+        };
+      });
+      Logger.error(
+        'Failed to update driver job alerts',
+        undefined,
+        error instanceof Error ? error : undefined,
+      );
+      showErrorToast(t('settings.pushUpdateFailed'));
+    },
+    onSuccess: (updated: NotificationPreferences) => {
+      queryClient.setQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_KEY, current =>
+        landsIn(current, updated),
+      );
+    },
+  });
+}
+
+/**
+ * The server's answer to a save, for the cache: never into a cache sign-out
+ * cleared, nor into another account's preferences (the key is not per user).
+ */
+function landsIn(
+  current: NotificationPreferences | undefined,
+  updated: NotificationPreferences,
+): NotificationPreferences | undefined {
+  if (current === undefined) {
+    return current;
+  }
+  return current.userId === undefined || current.userId === updated.userId ? updated : current;
+}
+
+/** The preferences with the driver's job alerts push set; the other switches as they were (or off). */
+function withDriverJobsPush(
+  current: NotificationPreferences,
+  push: boolean,
+): NotificationPreferences {
+  return {
+    ...current,
+    channels: {
+      ...current.channels,
+      driver_jobs: {
+        push,
+        email: current.channels.driver_jobs?.email ?? false,
+        sms: current.channels.driver_jobs?.sms ?? false,
+      },
+    },
+  };
 }
 
 /**

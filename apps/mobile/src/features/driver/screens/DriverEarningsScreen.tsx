@@ -16,6 +16,7 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
+import { DriverNotificationsCard } from '../components/DriverNotificationsCard';
 import { useDriverEarnings, useDriverOrderHistory } from '../hooks/useDriverOrders';
 import type { DriverAvailableOrder, DriverEarningsSummary } from '../services/driver.service';
 
@@ -121,6 +122,8 @@ const EarningsSummary: React.FC<EarningsSummaryProps> = ({ summary }) => {
           </Text>
         </View>
       </View>
+
+      <DriverNotificationsCard style={styles.notificationsCard} />
 
       <Text variant='sectionTitle' style={styles.sectionHeading}>
         {t('driver.pastDeliveries')}
@@ -324,6 +327,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       backgroundColor: c.outlineVariant,
       marginEnd: sp.md,
     },
+
+    notificationsCard: { ...CARD_SHADOW },
 
     sectionHeading: {
       marginTop: sp.md,

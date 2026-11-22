@@ -189,7 +189,12 @@ describe('one preference check for every send (real MongoDB)', () => {
         expect(result.success).toBe(true);
         expect(pushSend).toHaveBeenCalledTimes(1);
       } else {
-        expect(result.error).toBe(NotificationFailure.BLOCKED_BY_PREFERENCES);
+        // The same kind of refusal on both paths: master off vs category off.
+        expect(result.error).toBe(
+          engineBlock === 'category_off'
+            ? NotificationFailure.BLOCKED_BY_CATEGORY
+            : NotificationFailure.BLOCKED_BY_PREFERENCES,
+        );
         expect(pushSend).not.toHaveBeenCalled();
         expect(await notificationModel.countDocuments({})).toBe(0);
       }
@@ -231,7 +236,7 @@ describe('one preference check for every send (real MongoDB)', () => {
 
       const result = await send(userId, NotificationTrigger.DRIVER_NEW_ORDER_NEARBY);
 
-      expect(result.error).toBe(NotificationFailure.BLOCKED_BY_PREFERENCES);
+      expect(result.error).toBe(NotificationFailure.BLOCKED_BY_CATEGORY);
       expect(pushSend).not.toHaveBeenCalled();
     });
   });
@@ -274,7 +279,7 @@ describe('one preference check for every send (real MongoDB)', () => {
 
       const result = await send(userId, NotificationTrigger.ORDER_CONFIRMED, 'email');
 
-      expect(result.error).toBe(NotificationFailure.BLOCKED_BY_PREFERENCES);
+      expect(result.error).toBe(NotificationFailure.BLOCKED_BY_CATEGORY);
       expect(emailSend).not.toHaveBeenCalled();
     });
   });
@@ -299,6 +304,42 @@ describe('one preference check for every send (real MongoDB)', () => {
     expect(pushSend).not.toHaveBeenCalled();
     expect(await notificationModel.countDocuments({})).toBe(0);
   });
+
+  // Owner, 2026-11-22: a send reaches one person (through that person's
+  // switches) or a literal staff address; anything else would check nobody.
+  describe('a target that names no single person', () => {
+    it.each([
+      ['several ids not split first', { userIds: [new Types.ObjectId().toHexString()] }],
+      ['an establishment alone', { establishmentId: new Types.ObjectId().toHexString() }],
+      ['nothing', {}],
+    ])('%s is refused (INVALID_TARGET), and nothing is sent or stored', async (_name, target) => {
+      const result = await notifications.sendNotification({
+        type: 'push',
+        trigger: NotificationTrigger.ADMIN_BROADCAST,
+        target,
+        payload: { title: 'Title', body: 'Body' },
+      });
+
+      expect(result.error).toBe(NotificationFailure.INVALID_TARGET);
+      expect(pushSend).not.toHaveBeenCalled();
+      expect(await notificationModel.countDocuments({})).toBe(0);
+    });
+  });
+
+  it.each(['push', 'in_app', 'sms'] as const)(
+    'a %s send with only an address is refused (INVALID_TARGET): only email goes to a literal address',
+    async type => {
+      const result = await notifications.sendNotification({
+        type,
+        trigger: NotificationTrigger.ADMIN_BROADCAST,
+        target: { email: 'staff@toofreshtowaste.com' },
+        payload: { title: 'Title', body: 'Body' },
+      });
+
+      expect(result.error).toBe(NotificationFailure.INVALID_TARGET);
+      expect(await notificationModel.countDocuments({})).toBe(0);
+    },
+  );
 
   describe('the admin trigger route (sendTriggeredNotification)', () => {
     beforeEach(async () => {
@@ -337,8 +378,25 @@ describe('one preference check for every send (real MongoDB)', () => {
         { userId },
       );
 
-      expect(results[0]?.error).toBe(NotificationFailure.BLOCKED_BY_PREFERENCES);
+      expect(results[0]?.error).toBe(NotificationFailure.BLOCKED_BY_CATEGORY);
       expect(pushSend).not.toHaveBeenCalled();
+    });
+
+    it('an override naming several people sends to each through their own switches', async () => {
+      const off = await storedPreferences({ globalPushEnabled: false });
+      const on = await storedPreferences({ globalPushEnabled: true });
+
+      const results = await notifications.sendTriggeredNotification(
+        NotificationTrigger.LEADERBOARD_DETHRONED,
+        {},
+        { target: { userIds: [off, on] } },
+      );
+
+      expect(results.map(result => result.error ?? 'sent')).toEqual([
+        NotificationFailure.BLOCKED_BY_PREFERENCES,
+        'sent',
+      ]);
+      expect(pushSend).toHaveBeenCalledTimes(1);
     });
 
     it('sends when the switches allow it', async () => {
@@ -365,7 +423,7 @@ describe('one preference check for every send (real MongoDB)', () => {
         { trigger: NotificationTrigger.ORDER_CONFIRMED },
       );
 
-      expect(results[0]?.error).toBe(NotificationFailure.BLOCKED_BY_PREFERENCES);
+      expect(results[0]?.error).toBe(NotificationFailure.BLOCKED_BY_CATEGORY);
       expect(pushSend).not.toHaveBeenCalled();
     });
   });

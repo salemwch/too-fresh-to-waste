@@ -10,6 +10,8 @@ import { backfillOrderItemImpact } from './20261108-01-backfill-order-item-impac
 import { backfillOrderItemImpactAgain } from './20261112-01-backfill-order-item-impact-again';
 import { oneActiveConfigVersion } from './20261120-01-one-active-config-version';
 import { trialEndsAtTunisMidnight } from './20261121-01-trial-ends-at-tunis-midnight';
+import { notificationsFiledByTrigger } from './20261122-01-notifications-filed-by-trigger';
+import { unsetUnreadSwitches } from './20261122-02-unset-unread-switches';
 import type { Migration } from './migration';
 
 /**
@@ -37,4 +39,6 @@ export const MIGRATIONS: readonly Migration[] = [
   backfillOrderItemImpactAgain,
   oneActiveConfigVersion,
   trialEndsAtTunisMidnight,
+  notificationsFiledByTrigger,
+  unsetUnreadSwitches,
 ];

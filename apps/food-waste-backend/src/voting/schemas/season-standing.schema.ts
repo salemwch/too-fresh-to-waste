@@ -5,8 +5,10 @@ import { Document, Types } from 'mongoose';
 export const WINNER_NOTICE_OUTCOMES = {
   /** FCM accepted it. */
   SENT: 'sent',
-  /** The winner turned push notifications off. */
+  /** The winner turned push notifications off (the master switch). */
   PUSH_DISABLED: 'push_disabled',
+  /** The winner turned leaderboard pushes off, with push itself on. */
+  CATEGORY_OFF: 'category_off',
   /** The winner has no registered device. */
   NO_DEVICE: 'no_device',
   /**

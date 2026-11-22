@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 import {
   CONSENT_CLIENT_SOURCES,
@@ -101,11 +101,17 @@ export class NotificationPreference {
 
   @Prop({
     type: Map,
-    of: {
-      push: { type: Boolean, default: true },
-      email: { type: Boolean, default: true },
-      sms: { type: Boolean, default: false },
-    },
+    // No per-switch defaults: a value never set is read as its category's
+    // default (`channelSwitchesOf`), never invented here as on. No `_id`: a
+    // whole entry written (a replaced non-object) stores only its switches.
+    of: new MongooseSchema(
+      {
+        push: { type: Boolean },
+        email: { type: Boolean },
+        sms: { type: Boolean },
+      },
+      { _id: false },
+    ),
     default: () => structuredClone(CHANNEL_DEFAULTS),
   })
   channels!: Map<

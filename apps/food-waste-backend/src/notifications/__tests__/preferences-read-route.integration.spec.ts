@@ -26,6 +26,7 @@ import {
 } from '../schemas/notification-preference.schema';
 import { NotificationPreferencesService } from '../services/notification-preferences.service';
 import { NotificationService } from '../services/notification.service';
+import { NotificationChannel } from '../types/notification.types';
 
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 
@@ -113,6 +114,92 @@ describe('GET /notifications/preferences writes nothing (HTTP, real MongoDB)', (
       updatedAt: null,
     });
     expect(first['channels']).toMatchObject({ offers: { push: true, email: false, sms: false } });
+    expect(await rows()).toBe(0);
+  });
+
+  const patch = async (body: unknown): Promise<Response> => {
+    const res = await fetch(`${base}/notifications/preferences`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return res;
+  };
+  const stored = async (): Promise<Record<string, unknown> | undefined> => {
+    const row = await connection.collection('notification_preferences').findOne({ userId: caller });
+    return row?.['channels'] as Record<string, unknown> | undefined;
+  };
+
+  // Owner, 2026-11-22: security is not a switch.
+  it('lists every settable category and never security, with or without a stored one', async () => {
+    const settable = Object.values(NotificationChannel).filter(
+      c => c !== NotificationChannel.SECURITY,
+    );
+    expect(Object.keys((await read())['channels'] as Json).sort()).toEqual([...settable].sort());
+
+    await connection.collection('notification_preferences').insertOne({
+      userId: caller,
+      channels: { security: { push: false, email: false, sms: false } },
+    });
+
+    const listed = (await read())['channels'] as Json;
+    expect(listed).not.toHaveProperty('security');
+    expect(Object.keys(listed).sort()).toEqual([...settable].sort());
+  });
+
+  it('one switch sent changes that switch only; the others read as before', async () => {
+    const res = await patch({ channels: { driver_jobs: { push: false } } });
+    await assertFetchContract('PATCH', '/notifications/preferences', res);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Json };
+
+    const expected = { push: false, email: false, sms: false };
+    expect((body.data['channels'] as Json)['driver_jobs']).toEqual(expected);
+    expect(((await read())['channels'] as Json)['driver_jobs']).toEqual(expected);
+    // Every other category kept its defaults.
+    expect(((await read())['channels'] as Json)['offers']).toEqual({
+      push: true,
+      email: false,
+      sms: false,
+    });
+  });
+
+  it('one switch sent over a stored entry that is not an object replaces it: defaults under that switch', async () => {
+    // What the version before stored for `{ channels: { offers: null } }`.
+    await connection.collection('notification_preferences').insertOne({
+      userId: caller,
+      channels: { offers: null },
+    });
+
+    const res = await patch({ channels: { offers: { email: true } } });
+
+    expect(res.status).toBe(200);
+    expect((await stored())?.['offers']).toEqual({ push: true, email: true, sms: false });
+  });
+
+  it('two writes to different switches of one category both land', async () => {
+    await patch({ channels: { order_updates: { email: false } } });
+    await patch({ channels: { order_updates: { sms: true } } });
+
+    expect(((await read())['channels'] as Json)['order_updates']).toEqual({
+      push: true,
+      email: false,
+      sms: true,
+    });
+    expect((await stored())?.['order_updates']).toMatchObject({ email: false, sms: true });
+  });
+
+  it.each([
+    ['security', { security: { push: false } }],
+    ['an unknown category', { weekly: { push: false } }],
+    ['an empty entry', { offers: {} }],
+    ['an unknown switch', { offers: { push: false, whatsapp: true } }],
+    ['a switch that is not a boolean', { offers: { push: 'off' } }],
+    ['an entry that is not an object', { offers: true }],
+  ])('refuses %s with 400, and writes nothing', async (_name, channels) => {
+    const res = await patch({ globalPushEnabled: false, channels });
+
+    expect(res.status).toBe(400);
     expect(await rows()).toBe(0);
   });
 
