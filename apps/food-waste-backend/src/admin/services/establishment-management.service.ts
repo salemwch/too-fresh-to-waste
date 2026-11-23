@@ -57,6 +57,7 @@ import {
   type TradingState,
   trialEndAtTunisMidnight,
 } from '../../establishments/utils/store-trading.util';
+import { claimPublicIdentity } from '../../establishments/utils/public-identity.util';
 import {
   NotificationTrigger,
   NotificationPriority,
@@ -563,6 +564,23 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
   }
 
+  /**
+   * The public page address and Founding Partner date of a store just
+   * approved (`claimPublicIdentity`). The approval is already saved: a failure
+   * here is logged and does not fail it; the next deploy's
+   * `public-store-addresses` release step gives the store its address.
+   */
+  private async claimPublicIdentitySafely(id: Types.ObjectId, approvedAt: Date): Promise<void> {
+    try {
+      await claimPublicIdentity(this.establishmentModel, id, approvedAt);
+    } catch (error) {
+      this.logger.error(
+        `Public page address not claimed for establishment ${id.toHexString()}`,
+        error,
+      );
+    }
+  }
+
   async getEstablishmentById(establishmentId: string): Promise<IEstablishment> {
     try {
       const [establishment] =
@@ -637,6 +655,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const updatedEstablishment = await establishment.save();
+      if (approveDto.approved && establishment.verifiedAt) {
+        await this.claimPublicIdentitySafely(establishment._id, establishment.verifiedAt);
+      }
       await this.forgetCachedEstablishment(establishmentId);
 
       // Log the action
@@ -753,6 +774,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const updatedEstablishment = await establishment.save();
+      if (updateDto.status === EstablishmentStatus.ACTIVE) {
+        await this.claimPublicIdentitySafely(establishment._id, new Date());
+      }
       await this.forgetCachedEstablishment(establishmentId);
 
       // The store stops trading now: offers withdrawn, open orders cancelled
