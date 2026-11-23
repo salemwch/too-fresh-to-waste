@@ -16,22 +16,18 @@ interface StorePageProps {
 }
 
 /**
- * Store pages are built on first visit, not at build time: the list changes
- * with every approval, and a build must not depend on the API.
+ * Rendered on each request, like every page in `[locale]`, and the store's
+ * data is what is cached: `fetchPublicMerchant` keeps the API's answer for the
+ * same five minutes as the API's own cache (stale-while-revalidate), so the API
+ * is read at most once per store per five minutes.
+ *
+ * Not a cached page (ISR): the root `not-found.tsx` is rendered in every
+ * page's tree and reads the locale cookie, so a cached page fails at runtime
+ * ("changed from static to dynamic", every store answered 500 in production
+ * on 2026-11-23), and forcing it static empties the headers the 404 reads its
+ * language from (the French and Arabic 404 came out in English).
+ * tests/visual/store-page.spec.ts holds both.
  */
-export function generateStaticParams(): Array<{ slug: string }> {
-  return [];
-}
-
-/**
- * The same five minutes as the API's own cache of this page
- * (`PUBLIC_STORE_CACHE_SECONDS`; a segment option must be a literal, so
- * route.test.tsx holds the two equal), so a store hidden for cause leaves
- * the web soon after it is hidden: stale-while-revalidate, so the first visit
- * after five minutes still gets the cached page and starts the rebuild, and
- * the visits after it get the 404. The spec's hour was before that cache.
- */
-export const revalidate = 300;
 
 /** One request per render: metadata and page share it. */
 const loadStore = cache(fetchPublicMerchant);

@@ -3622,13 +3622,15 @@ Esc, focus return); nothing for the size.
 Web only, `/[locale]/m/[slug]`. §15.3 asks for a skeleton past 300 ms, but a
 `loading.tsx` starts the stream with status 200, so a hidden or unknown store
 would answer a soft 404 (Next.js `loading#status-codes`). The owner chose a real
-404 (2026-11-23). The wait is designed away instead: the page is cached on the
-web and rebuilt every five minutes (stale-while-revalidate: a visitor after the
-window still gets the cached page while it rebuilds), so a visitor waits only on
-a store's first visit in a locale since the deploy. A failed request shows the
-route's error page with a retry. **Enforced**:
-`m/[slug]/__tests__/route.test.tsx` (404 from page and metadata, failure to the
-error boundary); nothing stops a `loading.tsx` being added.
+404 (2026-11-23). The wait is designed away instead: the store's data is cached
+on the web for five minutes (stale-while-revalidate: a visitor after the window
+still gets the cached data while it refreshes), so a visitor waits on the
+render, not on the API, except on a store's first visit since the deploy. The
+page itself renders on each request like the rest of `[locale]` (a cached page
+failed at runtime, 2026-11-23). A failed request shows the route's error page
+with a retry. **Enforced**: `m/[slug]/__tests__/route.test.tsx` (404 from page
+and metadata, failure to the error boundary); nothing stops a `loading.tsx`
+being added.
 
 ## 20. Governance Rule
 
