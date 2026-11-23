@@ -218,7 +218,13 @@ function HeroSection() {
             inert - nobody chooses a marketplace for it) and the earlier 81/19
             split, which no single order looks like any more.
           */}
-          <div className='mt-2xl flex flex-col items-center gap-md lg:items-start'>
+          {/*
+            From `sm` the note hangs a quarter of its height below the label
+            and reached 1-3px into the line under it at every width in every
+            locale (tests/visual/handdrawn.spec.ts); `lg` spacing clears it.
+            Phones keep `md`: their note is in flow.
+          */}
+          <div className='mt-2xl flex flex-col items-center gap-md sm:gap-lg lg:items-start'>
             <p className='flex flex-wrap items-baseline justify-center gap-x-sm gap-y-xxs lg:justify-start'>
               <span
                 className='font-heading text-secondary leading-none tabular-nums'

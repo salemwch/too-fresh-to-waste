@@ -910,6 +910,15 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   (`storePageError`), so the browser receives four strings rather than the whole
   `storePage` namespace the server renders from.
 
+- **2026-11-23 (correction of the PR B photo decision)** - Store photos are not
+  on Cloudinary. The backend uploads establishment and offer images to Supabase
+  storage (`SupabaseStorageService.uploadFiles` in the establishments and offers
+  controllers), and `*.supabase.co` is already in the web CSP `img-src`
+  (`content-security-policy.js`) and `next/image` remote patterns
+  (`image-remote-patterns.js`). The initial avatar stays for now; showing the
+  photo needs no security-header change. Cloudinary is used only for prize image
+  links an admin pastes (`CDN_IMAGE_PATTERN`, mobile `imageTransform`).
+
 ## Open questions
 
 **Blocking for P0:** none. Both prior blockers were resolved on 2026-09-05 and
@@ -923,8 +932,11 @@ are recorded in Decisions.
 
 **Non-blocking:**
 
-- Store photos on the public page: allow the Cloudinary host in the web CSP
-  `img-src` and `next/image` remote patterns (both apps' CSPs kept in sync)?
+- Store photos on the public page: they are in Supabase storage, already allowed
+  by the web CSP `img-src` and `next/image` remote patterns (see the 2026-11-23
+  correction in Decisions), so it is a page change only. Which photo (the first
+  establishment image?), and is a store without one still shown with its
+  initial?
 - A store hidden for cause is still served once from the web cache after the
   5-minute window (stale-while-revalidate). On-demand revalidation (the API
   calling a secret-protected web route on a status change) would take it down at

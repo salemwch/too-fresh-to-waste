@@ -35,6 +35,9 @@ const EXPECTED = {
   jar: 1,
   // §13.16 ink pieces: the audience split's two doors.
   icon: 2,
+  // §13.14 ink palette (2026-10-21): section 2's sentence-ending underline
+  // carries a dot for its full stop.
+  'underline-dot': 1,
 } as const;
 
 test.beforeEach(({}, testInfo) => {
@@ -420,13 +423,22 @@ type Counts = Partial<
 >;
 
 const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts }[] = [
-  // The second circle is the saving on the first quick win (§19-E37).
-  { path: '/consumer', marks: { circle: 2, underline: 1, highlight: 1, icon: 6 } },
+  // The second circle is the saving on the first quick win (§19-E37). The note
+  // and its arrow: the page's one CTA note, over the store buttons (§13.13,
+  // 2026-10-21).
+  {
+    path: '/consumer',
+    marks: { circle: 2, underline: 1, highlight: 1, icon: 6, note: 1, arrow: 1 },
+  },
   // Round two (§19-E37): an underline on each page's key figure.
   { path: '/companies', marks: { circle: 1, underline: 2, highlight: 1 } },
   { path: '/esg', marks: { circle: 1, underline: 2, highlight: 1 } },
-  // The second underline is the 172 kg in Why now (§19-E41).
-  { path: '/partners', marks: { underline: 2, highlight: 1, icon: 6, tick: 5 } },
+  // The second underline is the 172 kg in Why now (§19-E41). The note and its
+  // arrow: the CTA note under the kit button (§13.13, 2026-10-21).
+  {
+    path: '/partners',
+    marks: { underline: 2, highlight: 1, icon: 6, tick: 5, note: 1, arrow: 1 },
+  },
   // No circle on the calculator heading: it introduces task UI (§13.14).
   // The note and its arrow: zero commission, above the closing sign-up (§19-E37).
   { path: '/marketplace-surprise-bag', marks: { underline: 2, note: 1, arrow: 1, icon: 5 } },
@@ -481,6 +493,12 @@ for (const { path, marks } of PAGES) {
     for (const width of [320, 375, 768, 1280]) {
       await visualPage.setViewportSize({ width, height: 900 });
       await openPage(visualPage, locale, at);
+      // A reveal mark below the fold has not revealed yet at load, and that is
+      // correct. Bring each one into view, as a reader scrolling would, so the
+      // check below finds only marks nothing will ever reveal.
+      for (const mark of await visualPage.locator('.hd-play-reveal').all()) {
+        await mark.scrollIntoViewIfNeeded();
+      }
 
       const report = await visualPage.evaluate(() => {
         const own = Array.from(document.querySelectorAll('[data-mark]')).filter(
@@ -503,7 +521,7 @@ for (const { path, marks } of PAGES) {
             ),
           // A reveal mark on a page with no reveal never paints (§13.14).
           neverRevealed: own.filter(
-            el => el.classList.contains('hd-play-reveal') && !el.closest('[data-revealed]'),
+            el => el.classList.contains('hd-play-reveal') && !el.closest('[data-revealed="true"]'),
           ).length,
         };
       });
@@ -573,6 +591,13 @@ test('on every marked page, a loop goes round its word and a line sits on it', a
  * Marks are non-text graphics, so 3:1 (1.4.11). A highlighted word is text on
  * the pink, so 4.5:1. This is what catches a green mark placed on a dark
  * section, or a page rule that repaints the highlighted word.
+ *
+ * Except the §13.14 ink palette (owner decision 2026-10-21): a word mark in
+ * `ink-aqua`, `ink-sky` or `ink-blue` sits behind its letters as decoration
+ * and is accepted below 3:1, on light grounds only. For those the test checks
+ * what that decision rests on instead: the ground is light (the dark teal
+ * keeps gold and cream), and the ink holds the lowest ratio DESIGN.md
+ * measured for it (aqua on cream, 1.64).
  */
 test('every mark clears contrast against the ground it is actually on', async ({
   visualPage,
@@ -657,8 +682,17 @@ test('every mark clears contrast against the ground it is actually on', async ({
         const ink = rgb(getComputedStyle(svg).color);
         const ground = groundOf(svg.parentElement ?? svg);
         if (!ink) return [];
-        return ground === 'image'
-          ? [{ label: `${label} (over an image or gradient, unmeasured)`, min: 0, value: 0 }]
+        if (ground === 'image') {
+          return [{ label: `${label} (over an image or gradient, unmeasured)`, min: 0, value: 0 }];
+        }
+        const inkPalette = ['text-ink-aqua', 'text-ink-sky', 'text-ink-blue'].some(token =>
+          svg.classList.contains(token),
+        );
+        return inkPalette
+          ? [
+              { label: `${label} ink on a light ground`, min: 0.7, value: lum(ground) },
+              { label: `${label} ink`, min: 1.6, value: ratio(ink, ground) },
+            ]
           : [{ label, min: 3, value: ratio(ink, ground) }];
       });
     });
