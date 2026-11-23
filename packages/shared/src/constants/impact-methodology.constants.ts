@@ -46,6 +46,20 @@ export const IMPACT_METHODOLOGY = Object.freeze({
   co2GramsPerCarKm: 106.4,
 } as const);
 
+/**
+ * The documents `IMPACT_METHODOLOGY` cites, for a page that links its sources
+ * (the public store page) rather than restating them.
+ */
+export const IMPACT_METHODOLOGY_SOURCES = Object.freeze({
+  /** CO2 and blue water per kg (`co2KgPerKg`, `waterLitresPerKg`). */
+  fao2013: 'https://www.fao.org/4/i3347e/i3347e.pdf',
+  /** Grams per meal (`gramsPerMeal`). */
+  wrapMeals:
+    'https://wrap.ngo/resources/guide/reporting-amounts-food-surplus-redistributed-weight-and-meal-equivalents-wrap',
+  /** CO2 a tree absorbs a year (`co2KgPerTreeYear`). */
+  europeanCommissionTrees: 'https://environment.ec.europa.eu/3-billion-trees_en',
+} as const);
+
 /** Meals in a kg of food: 1000 / `gramsPerMeal` (about 2.38). */
 export const IMPACT_MEALS_PER_KG = 1000 / IMPACT_METHODOLOGY.gramsPerMeal;
 

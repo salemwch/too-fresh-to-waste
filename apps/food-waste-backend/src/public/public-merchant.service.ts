@@ -1,4 +1,10 @@
-import { OfferStatus, UserStatus, type DonationGoalCategory } from '@foodwaste/shared';
+import {
+  OfferStatus,
+  PUBLIC_STORE_CACHE_SECONDS,
+  UserStatus,
+  isPublicSlug,
+  type DonationGoalCategory,
+} from '@foodwaste/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -16,8 +22,10 @@ import {
   Establishment,
   type EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
-import { publicMerchantCacheKey } from '../establishments/utils/establishment-cache-key.util';
-import { isPublicSlug } from '../establishments/utils/public-slug.util';
+import {
+  publicMerchantCacheKey,
+  publicMerchantListCacheKey,
+} from '../establishments/utils/establishment-cache-key.util';
 import type { SalesScope } from '../merchant-sales/merchant-sales.scope';
 import { Offer, type OfferDocument } from '../offers/schemas/offer.schema';
 import { Review, ReviewStatus, type ReviewDocument } from '../reviews/schemas/review.schema';
@@ -27,13 +35,14 @@ import { SustainabilityService } from '../sustainability/services/sustainability
 import type {
   PublicFundItemDto,
   PublicMerchantFundDto,
+  PublicMerchantListDto,
   PublicMerchantProfileDto,
   PublicTestimonialDto,
 } from './dto/public-merchant-profile.dto';
 import {
   CUSTOMERS_SERVED_PUBLIC_FLOOR,
-  PUBLIC_MERCHANT_CACHE_TTL_SECONDS,
   PUBLIC_MERCHANT_IMAGE_LIMIT,
+  PUBLIC_MERCHANT_LIST_LIMIT,
   TESTIMONIAL_LIMIT,
   TESTIMONIAL_MIN_RATING,
 } from './public-merchant.constants';
@@ -56,10 +65,11 @@ interface StoreRow extends PublicPageInput {
   createdAt?: Date;
 }
 
-const STORE_FIELDS =
-  'ownerId name description type address.city images averageRating totalReviews publicSlug ' +
-  'foundingPartnerAt verifiedAt createdAt status isActive isDeleted subscriptionStatus ' +
-  'trialEndsAt subscriptionExpiresAt tradingStop';
+/** What `publicPageState` reads, plus the address. */
+const VISIBILITY_FIELDS =
+  'publicSlug status isActive isDeleted subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop';
+
+const STORE_FIELDS = `ownerId name description type address.city images averageRating totalReviews foundingPartnerAt verifiedAt createdAt ${VISIBILITY_FIELDS}`;
 
 interface TestimonialRow {
   overallRating: number;
@@ -105,8 +115,36 @@ export class PublicMerchantService {
     if (!page) {
       throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
     }
-    await this.cache.set(key, page, PUBLIC_MERCHANT_CACHE_TTL_SECONDS);
+    await this.cache.set(key, page, PUBLIC_STORE_CACHE_SECONDS);
     return page;
+  }
+
+  /**
+   * The address of every page that shows (`publicPageState` not hidden), for
+   * the website's sitemap. Every store with an address is read and the page's
+   * own rule decides, so it lists no store the page would hide. Cached: a store
+   * hidden since can stay listed until the cache ends, and then drops out.
+   */
+  async list(): Promise<PublicMerchantListDto> {
+    const key = publicMerchantListCacheKey();
+    const cached = await this.cache.get<PublicMerchantListDto>(key);
+    if (cached) {
+      return cached;
+    }
+    const now = new Date();
+    const stores = await this.establishmentModel
+      .find({ publicSlug: { $type: 'string' }, isDeleted: { $ne: true } })
+      .select(VISIBILITY_FIELDS)
+      .sort({ publicSlug: 1 })
+      .lean<Array<PublicPageInput & { publicSlug: string }>>()
+      .exec();
+    const slugs = stores
+      .filter(store => publicPageState(store, now) !== 'hidden')
+      .slice(0, PUBLIC_MERCHANT_LIST_LIMIT)
+      .map(store => store.publicSlug);
+    const list: PublicMerchantListDto = { slugs };
+    await this.cache.set(key, list, PUBLIC_STORE_CACHE_SECONDS);
+    return list;
   }
 
   private async build(slug: string): Promise<PublicMerchantProfileDto | null> {

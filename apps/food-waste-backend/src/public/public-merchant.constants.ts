@@ -12,7 +12,8 @@ export const TESTIMONIAL_LIMIT = 3;
 export const PUBLIC_MERCHANT_IMAGE_LIMIT = 5;
 
 /**
- * Five minutes: link previews crawl the page in bursts. Its key is
- * `publicMerchantCacheKey`; an admin status change drops it at once.
+ * Addresses `GET /public/merchants` lists at most. The website's sitemap
+ * lists each in three locales, and one sitemap file holds 50,000 URLs
+ * (sitemaps.org); 15,000 stores is far past today's count.
  */
-export const PUBLIC_MERCHANT_CACHE_TTL_SECONDS = 5 * 60;
+export const PUBLIC_MERCHANT_LIST_LIMIT = 15_000;

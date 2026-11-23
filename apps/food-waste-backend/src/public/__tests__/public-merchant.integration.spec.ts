@@ -1,7 +1,8 @@
 /**
  * `GET /public/merchants/:slug` over real HTTP against a real MongoDB replica
  * set: a store's public impact page (`.claude/work/merchant-impact-social-proof.md`,
- * PR A).
+ * PR A), and `GET /public/merchants`, the addresses of every page the
+ * website's sitemap lists (PR B).
  *
  * What must hold: the four visibility states (owner, 2026-11-23), customers
  * counted once each and published only from 50, people helped hidden with
@@ -40,7 +41,7 @@ type Json = Record<string, unknown>;
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-describe('GET /public/merchants/:slug (real MongoDB, HTTP)', () => {
+describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
   let connection: Connection;
   let app: INestApplication;
   let base: string;
@@ -55,6 +56,8 @@ describe('GET /public/merchants/:slug (real MongoDB, HTTP)', () => {
   const safetySuspended = new Types.ObjectId();
   const pending = new Types.ObjectId();
   const inactive = new Types.ObjectId();
+  const deleted = new Types.ObjectId();
+  const noAddress = new Types.ObjectId();
   const later = new Date(Date.now() + 30 * DAY_MS);
   const earlier = new Date(Date.now() - 30 * DAY_MS);
   const october = new Date('2026-10-03T09:00:00+01:00');
@@ -172,6 +175,9 @@ describe('GET /public/merchants/:slug (real MongoDB, HTTP)', () => {
       }),
       store(pending, 'pending-shop', { status: EstablishmentStatus.PENDING }),
       store(inactive, 'inactive-shop', { status: EstablishmentStatus.INACTIVE, isActive: false }),
+      store(deleted, 'deleted-shop', { isDeleted: true }),
+      // Approved before addresses existed and not yet given one by the release step.
+      store(noAddress, 'unused', { publicSlug: undefined }),
     ] as never[]);
 
     // ── Orders ────────────────────────────────────────────────────────────
@@ -509,6 +515,57 @@ describe('GET /public/merchants/:slug (real MongoDB, HTTP)', () => {
     expect(status).toBe(404);
     // Each probed address would otherwise hold a key for the whole TTL.
     expect([...cache.keys()]).toEqual([]);
+  });
+
+  describe('the list of addresses', () => {
+    async function list(): Promise<{ status: number; data: Json }> {
+      const path = '/public/merchants';
+      const res = await fetch(`${base}${path}`);
+      if (res.status === 200) {
+        await assertFetchContract('GET', path, res.clone());
+      }
+      const json = (await res.json()) as Json;
+      return { status: res.status, data: json['data'] as Json };
+    }
+
+    it('lists every store whose page shows, the lapsed ones too, in address order', async () => {
+      const { status, data } = await list();
+      expect(status).toBe(200);
+      expect(data).toEqual({
+        slugs: [
+          'chez-ali-tunis',
+          'chez-ali-tunis-2',
+          'lapsed-shop',
+          'small-shop',
+          'subscription-suspended',
+        ],
+      });
+    });
+
+    it('never lists a page that answers 404', async () => {
+      const { data } = await list();
+      for (const slug of data['slugs'] as string[]) {
+        expect((await get(slug)).status).toBe(200);
+      }
+      for (const hidden of ['safety-suspended', 'pending-shop', 'inactive-shop', 'deleted-shop']) {
+        expect((await get(hidden)).status).toBe(404);
+        expect(data['slugs']).not.toContain(hidden);
+      }
+    });
+
+    it('serves the cached list to the next caller without reading again', async () => {
+      const first = await list();
+      await connection
+        .collection('establishments')
+        .updateOne({ _id: pending }, { $set: { status: EstablishmentStatus.ACTIVE } });
+
+      const second = await list();
+
+      expect(second.data).toEqual(first.data);
+      await connection
+        .collection('establishments')
+        .updateOne({ _id: pending }, { $set: { status: EstablishmentStatus.PENDING } });
+    });
   });
 
   it('serves the cached page to the next caller without reading again', async () => {

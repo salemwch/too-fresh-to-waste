@@ -1,9 +1,8 @@
+import { PUBLIC_SLUG_MAX_LENGTH, isPublicSlug } from '@foodwaste/shared';
 import { Types } from 'mongoose';
 
 import {
-  PUBLIC_SLUG_MAX_LENGTH,
   claimPublicSlug,
-  isPublicSlug,
   publicSlugBase,
   publicSlugCandidates,
   type SlugClaimResult,
@@ -86,15 +85,6 @@ describe('publicSlugCandidates', () => {
       expect(isPublicSlug(slug)).toBe(true);
     }
   });
-});
-
-describe('isPublicSlug', () => {
-  it.each(['', '-a', 'a-', 'a--b', 'Chez-Ali', 'chez ali', 'a/b', '../x', 'x'.repeat(61)])(
-    'refuses %j',
-    value => {
-      expect(isPublicSlug(value)).toBe(false);
-    },
-  );
 });
 
 describe('claimPublicSlug', () => {

@@ -1,8 +1,6 @@
+import { PUBLIC_SLUG_MAX_LENGTH } from '@foodwaste/shared';
 import slugify from 'slugify';
 import type { Types } from 'mongoose';
-
-/** Long enough for a name and a city, short enough to print on a sticker. */
-export const PUBLIC_SLUG_MAX_LENGTH = 60;
 
 /**
  * One store per public address. Partial, never sparse alongside it: only
@@ -19,16 +17,6 @@ export const PUBLIC_SLUG_INDEX = {
     partialFilterExpression: { publicSlug: { $type: 'string' } },
   },
 } as const;
-
-/**
- * Whether a string can be a store's address at all: what the claim writes
- * (lower-case ascii words joined by single hyphens, at most
- * {@link PUBLIC_SLUG_MAX_LENGTH}). The public read answers anything else with
- * a 404 before touching the database.
- */
-export function isPublicSlug(value: string): boolean {
-  return value.length <= PUBLIC_SLUG_MAX_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
-}
 
 /** Numbered tries (`-2` to `-9`) before the store's short id settles it. */
 const NUMBERED_TRIES = 8;
