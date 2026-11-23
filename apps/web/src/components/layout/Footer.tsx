@@ -327,7 +327,14 @@ export default function Footer() {
         <p className='font-annotation text-xl font-bold text-secondary -rotate-2 rtl:rotate-2'>
           {t('madeIn')}
         </p>
-        <p className='text-white/70 text-xs sm:text-sm'>{t('copyright', { year: currentYear })}</p>
+        {/*
+          The page is cached for up to a day, so on 1 January its HTML can still
+          carry last year while the browser computes this one: a known, harmless
+          difference, not a hydration bug to report.
+        */}
+        <p className='text-white/70 text-xs sm:text-sm' suppressHydrationWarning>
+          {t('copyright', { year: currentYear })}
+        </p>
       </div>
     </footer>
   );

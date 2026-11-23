@@ -2,10 +2,12 @@
  * The `/m/[slug]` route around the page body: a hidden or unknown store is a
  * real 404 (from the metadata and the page alike, before anything streams), a
  * failed API call reaches the error boundary instead of an empty page, the
- * metadata names the store in all three locales, and nothing is prerendered.
+ * metadata names the store in all three locales, and the page is cached.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+
+import { PUBLIC_STORE_CACHE_SECONDS } from '@foodwaste/shared';
 
 import { fetchPublicMerchant } from '@/lib/public-api';
 import ar from '@/messages/ar.json';
@@ -187,12 +189,15 @@ describe('the segment layout', () => {
 });
 
 describe('caching', () => {
-  // The data is cached (lib/public-api.ts, revalidate on the fetch), not the
-  // page: a cached page fails at runtime here, and a forced-static one loses
-  // the 404's language (page.tsx). Real-browser proof: tests/visual/store-page.spec.ts.
-  it('renders on each request: no page cache, no forced static', () => {
-    expect(storeRouteModule).not.toHaveProperty('revalidate');
+  // These hold the configuration only. Whether a store really renders and then
+  // comes from the cache, and whether its 404 keeps the visitor's language, is
+  // tests/visual/store-page.spec.ts on the production build.
+  it('is cached for as long as the API caches the store', () => {
+    expect(storeRouteModule.revalidate).toBe(PUBLIC_STORE_CACHE_SECONDS);
+  });
+
+  it('renders each store on its first visit, none at build, and is never forced static', () => {
+    expect(storeRouteModule.generateStaticParams()).toEqual([]);
     expect(storeRouteModule).not.toHaveProperty('dynamic');
-    expect(storeRouteModule).not.toHaveProperty('generateStaticParams');
   });
 });

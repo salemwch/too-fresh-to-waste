@@ -1,15 +1,18 @@
 /**
  * The public store page (`/m/[slug]`) on the production build: the only place
  * its rendering mode is real. Jest renders the component; it cannot see what
- * Next does with the route at runtime.
+ * Next does with the route at runtime, and the build renders no store (each is
+ * rendered on its first visit), so `scripts/check-static-routes.mjs` cannot
+ * see inside one either.
  *
  * On 2026-11-23 every store page answered 500 in production: the page was
- * cached (`revalidate`), and the root `not-found.tsx`, rendered in every
- * page's tree, reads the locale cookie, which a cached page refuses at
- * runtime. Forcing it static fixed the 500 but emptied the headers, and the
- * French and Arabic 404 came out in English. This build has no API, so the
- * address checked here is one the page refuses before any request (not a
- * store address at all): it must be a 404, in the visitor's language.
+ * cached (`revalidate`) while the root `not-found.tsx`, rendered in every
+ * page's tree, read the locale cookie, which a cached page refuses at runtime.
+ * Forcing it static fixed the 500 but emptied the request, and the French and
+ * Arabic 404 came out in English. So, per locale: a real store (served by
+ * tests/visual/stub-api.ts) renders, then comes from the cache, and an address
+ * that is not a store is a 404 in the visitor's language. Anything in the
+ * store's tree that reads the request turns the first into a 500.
  *
  * Runs once per locale (the light desktop projects).
  */
@@ -17,6 +20,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
+
+import { storePageFixture } from '../../src/test-support/public-merchant-fixtures';
 
 test.beforeEach(({}, testInfo) => {
   const { viewport, theme } = testInfo.project.metadata as Record<string, string>;
@@ -31,12 +36,33 @@ const notFoundTitle = (locale: string): string => {
   return messages.notFoundPage.title;
 };
 
-test('an address that is not a store is a 404 in the visitor’s language', async ({
+const store = storePageFixture();
+
+test('a store renders, in the visitor’s language, then comes from the cache', async ({
   page,
 }, testInfo) => {
   const { locale } = testInfo.project.metadata as { locale: string };
-  const response = await page.goto(`/${locale}/m/not.a.store`);
+  const address = `/${locale}/m/${store.slug}`;
 
-  expect(response?.status()).toBe(404);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(notFoundTitle(locale));
+  const first = await page.goto(address);
+  expect(first?.status()).toBe(200);
+  await expect(page.locator('html')).toHaveAttribute('lang', locale);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(store.name);
+
+  // The first visit rendered and stored it; the next one is answered from the store.
+  const again = await page.request.get(address);
+  expect(again.status()).toBe(200);
+  expect(again.headers()['x-nextjs-cache']).toBe('HIT');
 });
+
+// `not.a.store` is refused before any request (not an address at all);
+// `no-such-store` is one the API answers 404 for (unknown or hidden).
+for (const slug of ['not.a.store', 'no-such-store']) {
+  test(`${slug}: a 404 in the visitor’s language`, async ({ page }, testInfo) => {
+    const { locale } = testInfo.project.metadata as { locale: string };
+    const response = await page.goto(`/${locale}/m/${slug}`);
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(notFoundTitle(locale));
+  });
+}

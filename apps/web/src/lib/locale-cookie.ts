@@ -3,8 +3,9 @@ import type { Locale } from '@/i18n/config';
 /**
  * Name of the locale preference cookie: the one source for every reader and
  * writer of it - the switcher (below), the middleware that picks the locale
- * for a request on the Edge, and the root 404. next-intl also uses this exact
- * name by convention.
+ * for a request on the Edge. next-intl also uses this exact name by
+ * convention. No page reads it while rendering: that makes every page render
+ * per request (`app/not-found.tsx` says how that happened once).
  */
 export const LOCALE_COOKIE = 'NEXT_LOCALE';
 

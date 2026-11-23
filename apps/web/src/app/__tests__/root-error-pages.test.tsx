@@ -6,26 +6,34 @@
  * a dotted path the middleware skips, which the `[locale]` layout rejects) and
  * global-error (which replaces every layout). Both used to be English with
  * `lang="en"` and global-error offered only a retry.
+ *
+ * The root 404 is rendered in every page's tree, so it must not read the
+ * request: reading the locale cookie there made every page on the site render
+ * per request (2026-11-03 to 2026-11-23). The request APIs below throw.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { LOCALE_COOKIE } from '@/lib/locale-cookie';
-
 import ar from '../../messages/ar.json';
+import en from '../../messages/en.json';
 import fr from '../../messages/fr.json';
 
-let mockCookie: string | undefined;
-let mockAcceptLanguage: string | null = null;
 let mockPathname = '/fr/login';
 
 jest.mock('next/headers', () => ({
-  cookies: async () => ({
-    get: (name: string) =>
-      name === LOCALE_COOKIE && mockCookie ? { value: mockCookie } : undefined,
-  }),
-  headers: async () => ({
-    get: (name: string) => (name === 'accept-language' ? mockAcceptLanguage : null),
-  }),
+  cookies: () => {
+    throw new Error('the root 404 read cookies()');
+  },
+  headers: () => {
+    throw new Error('the root 404 read headers()');
+  },
+  draftMode: () => {
+    throw new Error('the root 404 read draftMode()');
+  },
+}));
+jest.mock('next/server', () => ({
+  connection: () => {
+    throw new Error('the root 404 called connection()');
+  },
 }));
 jest.mock('next-intl/server', () => ({
   getTranslations: async ({ locale, namespace }: { locale: string; namespace: string }) => {
@@ -41,28 +49,30 @@ import NotFound from '../not-found';
 import GlobalError from '../global-error';
 
 beforeEach(() => {
-  mockCookie = undefined;
-  mockAcceptLanguage = null;
   mockPathname = '/fr/login';
 });
 
 describe('root not-found', () => {
-  it('answers in the saved language, with lang, dir and a way home', async () => {
-    mockCookie = 'ar';
+  it('says it in all three languages, each with its own lang, dir and way home', async () => {
     const html = renderToStaticMarkup(await NotFound());
 
-    expect(html).toContain('<html lang="ar" dir="rtl">');
-    expect(html).toContain(ar.notFoundPage.title);
-    expect(html).toContain(`href="/ar"`);
-    expect(html).toContain(ar.notFoundPage.ctaHome);
+    expect(html).toContain('<html lang="en" dir="ltr">');
+    for (const [locale, dir, messages] of [
+      ['en', 'ltr', en],
+      ['fr', 'ltr', fr],
+      ['ar', 'rtl', ar],
+    ] as const) {
+      expect(html).toContain(`lang="${locale}" dir="${dir}"`);
+      expect(html).toContain(messages.notFoundPage.title);
+      expect(html).toContain(messages.notFoundPage.body);
+      expect(html).toContain(`href="/${locale}"`);
+      expect(html).toContain(messages.notFoundPage.ctaHome);
+    }
   });
 
-  it("falls back to the browser's language", async () => {
-    mockAcceptLanguage = 'fr-TN,fr;q=0.9,en;q=0.8';
+  it('has one main heading', async () => {
     const html = renderToStaticMarkup(await NotFound());
-
-    expect(html).toContain('<html lang="fr" dir="ltr">');
-    expect(html).toContain(fr.notFoundPage.body);
+    expect(html.match(/<h1/g)).toHaveLength(1);
   });
 });
 
