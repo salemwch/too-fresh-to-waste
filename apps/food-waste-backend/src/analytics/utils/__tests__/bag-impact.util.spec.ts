@@ -1,5 +1,5 @@
 import { BAG_IMPACT } from '../../constants/sustainability.constants';
-import { bagImpact } from '../bag-impact.util';
+import { bagImpact, impactFromTotals } from '../bag-impact.util';
 
 describe('bagImpact', () => {
   const ZERO = {
@@ -80,6 +80,59 @@ describe('bagImpact', () => {
         Math.round(
           (Math.round(kg * BAG_IMPACT.mealsPerKg) / BAG_IMPACT.mealsPerPersonPerDay) * 10,
         ) / 10,
+    });
+  });
+});
+
+describe('impactFromTotals', () => {
+  it('rounds raw line totals the way a dashboard shows them', () => {
+    // 2.44 kg of food, 24.36 kg CO2, 2440.4 L: one decimal, one decimal, whole.
+    expect(impactFromTotals({ foodKg: 2.44, co2Kg: 24.36, waterLitres: 2440.4 })).toEqual({
+      foodKg: 2.4,
+      meals: 4,
+      co2Kg: 24.4,
+      waterLitres: 2440,
+      carKm: 203,
+      treeYears: 1.16,
+      personDaysOfMeals: 1.3,
+    });
+  });
+
+  it('derives car-km and tree-years from the CO2 total, not from the food weight', () => {
+    // Meat: little food, much CO2.
+    expect(impactFromTotals({ foodKg: 1, co2Kg: 27, waterLitres: 15415 })).toMatchObject({
+      foodKg: 1,
+      meals: 2,
+      co2Kg: 27,
+      carKm: 225,
+      treeYears: 1.29,
+    });
+  });
+
+  it('is what bagImpact shows for the same totals', () => {
+    const kg = 3 * BAG_IMPACT.avgKgPerBag;
+    expect(
+      impactFromTotals({
+        foodKg: kg,
+        co2Kg: kg * BAG_IMPACT.carbonPerKg,
+        waterLitres: kg * BAG_IMPACT.waterPerKg,
+      }),
+    ).toEqual(bagImpact(3));
+  });
+
+  it.each([
+    ['food', { foodKg: Number.NaN, co2Kg: 0, waterLitres: 0 }],
+    ['CO2', { foodKg: 0, co2Kg: -4, waterLitres: 0 }],
+    ['water', { foodKg: 0, co2Kg: 0, waterLitres: Number.POSITIVE_INFINITY }],
+  ])('a %s total that is not a finite positive number reads as none', (_case, totals) => {
+    expect(impactFromTotals(totals)).toEqual({
+      foodKg: 0,
+      meals: 0,
+      co2Kg: 0,
+      waterLitres: 0,
+      carKm: 0,
+      treeYears: 0,
+      personDaysOfMeals: 0,
     });
   });
 });

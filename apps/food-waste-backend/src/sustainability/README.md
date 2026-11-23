@@ -54,8 +54,16 @@ No event consumed here. `OffersService` calls `StreakService.recordListing`
   `Ambassadeur`, `AmbassadeurElite`, `Legende`). Bags are the sum of
   `items.quantity` over the merchant's `PICKED_UP` or `COMPLETED` orders, not
   soft deleted.
-- **Impact coefficients** come from `BAG_IMPACT`, shared with admin platform
-  analytics so the two cannot diverge.
+- **Impact figures** (food kg, CO2, water, and the meals, car-km, tree-years,
+  packaging and energy derived from them) are summed from each order line's
+  impact fixed at order time (`items.impact`), through the line expression
+  shared with platform analytics
+  (`analytics/utils/order-line-impact.pipeline.ts`; a line with none counts as
+  `LINE_WITHOUT_IMPACT`), never bags x an average bag (owner, 2026-11-23). One
+  aggregation (`impactTotals`) gives bags and the three totals; every figure is
+  rounded by `impactFromTotals` (`analytics/utils/bag-impact.util.ts`), the rule
+  `bagImpact` also uses. `getImpact` is the all-time figure set for the public
+  store profile.
 - **Dates in Tunis**: a `period` is resolved by `resolveSalesPeriod`
   (`merchant-sales`), the monthly goal's month and the "since" label are read in
   `Africa/Tunis`.

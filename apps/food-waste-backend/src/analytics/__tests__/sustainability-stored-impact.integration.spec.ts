@@ -42,6 +42,8 @@ interface Figures {
   foodSaved: number;
   carbonReduced: number;
   waterSaved: number;
+  packagingSaved: number;
+  energySaved: number;
   totalOrders: number;
 }
 
@@ -104,12 +106,45 @@ describe('sustainability figures read the impact stored on each order line (real
     await connection.close();
   });
 
+  /** Fulfilled, paid orders of `lines` (one order each) in a shop of their own; returns its figures. */
+  const figuresOfOrders = async (
+    orders: readonly (readonly Line[])[],
+    kind: FulfilmentKind = 'picked_up',
+  ): Promise<Figures> => {
+    const establishmentId = new Types.ObjectId();
+    for (const lines of orders) {
+      await insertOrder(establishmentId, lines, kind);
+    }
+    logger.error.mockClear();
+    logger.warn.mockClear();
+    const result = await service.calculateSustainabilityMetrics.call(service, {
+      dateRange: {
+        startDate: new Date('2026-10-01T00:00:00Z'),
+        endDate: new Date('2026-10-31T00:00:00Z'),
+      },
+      establishmentIds: [establishmentId.toHexString()],
+      granularity: { period: 'day' },
+    });
+    // A zero must be the figure, not the error fallback.
+    expect(logger.error.mock.calls).toEqual([]);
+    expect(result.totalOrders).toBe(orders.length);
+    return result;
+  };
+
   /** One fulfilled, paid order of `lines` in a shop of its own; returns its figures. */
   const figuresOf = async (
     lines: readonly Line[],
     kind: FulfilmentKind = 'picked_up',
   ): Promise<Figures> => {
-    const establishmentId = new Types.ObjectId();
+    const result = await figuresOfOrders([lines], kind);
+    return result;
+  };
+
+  const insertOrder = async (
+    establishmentId: Types.ObjectId,
+    lines: readonly Line[],
+    kind: FulfilmentKind,
+  ): Promise<void> => {
     const base = fulfilmentOrder({
       kind,
       merchantId: new Types.ObjectId(),
@@ -127,21 +162,6 @@ describe('sustainability figures read the impact stored on each order line (real
       ...(line.impact ? { impact: line.impact } : {}),
     }));
     await orderModel.collection.insertOne({ ...base, items } as never);
-
-    logger.error.mockClear();
-    logger.warn.mockClear();
-    const result = await service.calculateSustainabilityMetrics.call(service, {
-      dateRange: {
-        startDate: new Date('2026-10-01T00:00:00Z'),
-        endDate: new Date('2026-10-31T00:00:00Z'),
-      },
-      establishmentIds: [establishmentId.toHexString()],
-      granularity: { period: 'day' },
-    });
-    // A zero must be the figure, not the error fallback.
-    expect(logger.error.mock.calls).toEqual([]);
-    expect(result.totalOrders).toBe(1);
-    return result;
   };
 
   it('a stated weight: kgPerUnit x quantity, carbon and water at the stored coefficients', async () => {
@@ -150,7 +170,19 @@ describe('sustainability figures read the impact stored on each order line (real
     expect(figures.foodSaved).toBeCloseTo(3, 2);
     expect(figures.carbonReduced).toBeCloseTo(carbonOf(3, MEAT.carbonFootprint), 1);
     expect(figures.waterSaved).toBe(Math.round(3 * MEAT.waterFootprint));
+    // Packaging and energy from the same 3 kg.
+    expect(figures.packagingSaved).toBeCloseTo(3 * SUSTAINABILITY_FACTORS.packagingReduction, 2);
+    expect(figures.energySaved).toBeCloseTo(3 * SUSTAINABILITY_FACTORS.energySavings, 2);
     expect(logger.warn.mock.calls).toEqual([]);
+  });
+
+  it('two orders count as two, their lines summed', async () => {
+    const figures = await figuresOfOrders([
+      [{ quantity: 2, impact: STATED_MEAT }],
+      [{ quantity: 1, impact: STATED_MEAT }],
+    ]);
+
+    expect(figures.foodSaved).toBeCloseTo(4.5, 2);
   });
 
   it('an estimate: the stored multiplier applies', async () => {

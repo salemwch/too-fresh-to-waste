@@ -14,7 +14,15 @@ import {
   BAG_IMPACT,
   SUSTAINABILITY_FACTORS,
 } from '../../analytics/constants/sustainability.constants';
-import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import {
+  impactFromTotals,
+  type BagImpact,
+  type ImpactTotals,
+} from '../../analytics/utils/bag-impact.util';
+import {
+  orderLineImpactStages,
+  type OrderLineImpact,
+} from '../../analytics/utils/order-line-impact.pipeline';
 import { scopeMatch, type SalesScope } from '../../merchant-sales/merchant-sales.scope';
 import type {
   EsgTierResponse,
@@ -36,10 +44,23 @@ export const ESG_TIERS: { name: string; label: string; badge: string | null; thr
     { name: 'Legende', label: 'Légende', badge: null, threshold: 500 },
   ];
 
-// Impact figures come from `bagImpact`, shared with admin platform analytics so
-// the two surfaces can never diverge. See BAG_IMPACT for the ADEME methodology.
-const AVG_KG_PER_BAG = BAG_IMPACT.avgKgPerBag;
+// Food, CO2 and water are summed from each order line's stored impact
+// (`orderLineImpactStages`, shared with platform analytics) and rounded by
+// `impactFromTotals`, the rule every impact surface uses. The display factors
+// (meals, value, trees) are BAG_IMPACT's, see it for the ADEME methodology.
 const TND_VALUE_PER_KG = BAG_IMPACT.tndValuePerKg;
+
+/** Bags and the raw (unrounded) impact of a scope's fulfilled orders. */
+interface ScopeImpactTotals extends ImpactTotals {
+  bags: number;
+}
+
+const NO_IMPACT: ScopeImpactTotals = { bags: 0, foodKg: 0, co2Kg: 0, waterLitres: 0 };
+
+/** The all-time impact of a scope's fulfilled orders, rounded for display. */
+export interface ScopeImpact extends BagImpact {
+  bagsSaved: number;
+}
 
 /**
  * "Since <day>" for a period start, the day read in Tunis. A Tunis midnight is
@@ -60,24 +81,26 @@ export class SustainabilityService {
     @InjectModel(MerchantGoal.name) private readonly goalModel: Model<MerchantGoalDocument>,
   ) {}
 
-  // ── Bags saved ────────────────────────────────────────────────────────────
+  // ── Bags and impact ───────────────────────────────────────────────────────
 
   /**
-   * Bags in the scope's fulfilled orders, from `since` when given: the one
-   * count every figure on the page is built from, so they cannot disagree.
+   * Bags, food, CO2 and water of the scope's fulfilled orders, from `since`
+   * when given: the one aggregation every figure on the page is built from, so
+   * they cannot disagree. Bags are the sum of `items.quantity`; the weights are
+   * each line's stored impact (`orderLineImpactStages`), never an average bag.
    * The scope is `salesScopeForRequest`'s, the one the earnings summary, chart
    * and payments read, so a location manager counts their assigned shop's
    * orders (whose `merchantId` is the owner, never the manager). A scope that
    * names no one counts nothing, never every order.
    */
-  private async countBagsSaved(scope: SalesScope, since?: Date): Promise<number> {
+  private async impactTotals(scope: SalesScope, since?: Date): Promise<ScopeImpactTotals> {
     const scoped = scopeMatch(scope);
     if (!scoped) {
-      return 0;
+      return NO_IMPACT;
     }
 
-    const result = await this.orderModel
-      .aggregate([
+    const [result] = await this.orderModel
+      .aggregate<ScopeImpactTotals>([
         {
           $match: {
             ...scoped,
@@ -86,23 +109,41 @@ export class SustainabilityService {
             ...(since ? { createdAt: { $gte: since } } : {}),
           },
         },
-        { $project: { bagCount: { $sum: '$items.quantity' } } },
-        { $group: { _id: null, total: { $sum: '$bagCount' } } },
+        ...orderLineImpactStages(),
+        {
+          $group: {
+            _id: null,
+            bags: { $sum: '$bags' satisfies `$${keyof OrderLineImpact}` },
+            foodKg: { $sum: '$foodKg' satisfies `$${keyof OrderLineImpact}` },
+            co2Kg: { $sum: '$co2Kg' satisfies `$${keyof OrderLineImpact}` },
+            waterLitres: { $sum: '$waterLitres' satisfies `$${keyof OrderLineImpact}` },
+          },
+        },
+        { $project: { _id: 0 } },
       ])
       .exec();
 
-    return (result[0] as { total?: number } | undefined)?.total ?? 0;
+    return result ?? NO_IMPACT;
   }
 
   async getAllTimeBagsSaved(scope: SalesScope): Promise<number> {
-    const bagsSaved = await this.countBagsSaved(scope);
-    return bagsSaved;
+    const { bags } = await this.impactTotals(scope);
+    return bags;
+  }
+
+  /**
+   * The scope's all-time impact (every fulfilled order), rounded by the rule
+   * every impact surface shares: what a public store profile shows.
+   */
+  async getImpact(scope: SalesScope): Promise<ScopeImpact> {
+    const totals = await this.impactTotals(scope);
+    return { bagsSaved: totals.bags, ...impactFromTotals(totals) };
   }
 
   // ── ESG Tier ─────────────────────────────────────────────────────────────
 
   async getEsgTier(scope: SalesScope): Promise<EsgTierResponse> {
-    const bagsSaved = await this.countBagsSaved(scope);
+    const { bags: bagsSaved } = await this.impactTotals(scope);
 
     // Find current tier (highest threshold not exceeding bagsSaved)
     let currentIndex = 0;
@@ -169,10 +210,11 @@ export class SustainabilityService {
     // Never null: `now` is a valid date by construction.
     const monthLabel = TimezoneUtil.getCalendarMonth(now) ?? '';
 
-    const currentMonthBags = await this.countBagsSaved(scope, startOfMonth);
+    const month = await this.impactTotals(scope, startOfMonth);
+    const currentMonthBags = month.bags;
     const targetBags = goal?.targetBagsPerMonth ?? DEFAULT_MONTHLY_BAG_TARGET;
     const progressPercentage = Math.min(Math.round((currentMonthBags / targetBags) * 100), 100);
-    const treesEquivalent = Math.max(1, Math.round(bagImpact(currentMonthBags).treeYears));
+    const treesEquivalent = Math.max(1, Math.round(impactFromTotals(month).treeYears));
 
     return {
       targetBagsPerMonth: targetBags,
@@ -202,10 +244,12 @@ export class SustainabilityService {
   // ── Carbon metrics ────────────────────────────────────────────────────────
 
   async getCarbonMetrics(scope: SalesScope, startDate?: Date): Promise<CarbonMetricsResponse> {
-    const bagsSaved = await this.countBagsSaved(scope, startDate);
-    const foodWeightKg = bagsSaved * AVG_KG_PER_BAG;
-    // The admin platform figures derive from the same function and rounding.
-    const impact = bagImpact(bagsSaved);
+    const totals = await this.impactTotals(scope, startDate);
+    const bagsSaved = totals.bags;
+    // Packaging and energy from the unrounded food weight, as before.
+    const foodWeightKg = totals.foodKg;
+    // Every impact surface rounds through the same function.
+    const impact = impactFromTotals(totals);
     const carbonKgAvoided = impact.co2Kg;
     const waterLitersAvoided = impact.waterLitres;
     const packagingKgSaved =
@@ -233,8 +277,9 @@ export class SustainabilityService {
   // ── Social impact ─────────────────────────────────────────────────────────
 
   async getSocialImpact(scope: SalesScope, startDate?: Date): Promise<SocialImpactResponse> {
-    const bagsSaved = await this.countBagsSaved(scope, startDate);
-    const impact = bagImpact(bagsSaved);
+    const totals = await this.impactTotals(scope, startDate);
+    const bagsSaved = totals.bags;
+    const impact = impactFromTotals(totals);
     const foodWeightKg = impact.foodKg;
     const mealsDistributed = impact.meals;
     const peopleServedEstimate = Math.round(mealsDistributed / BAG_IMPACT.mealsPerPersonPerDay);

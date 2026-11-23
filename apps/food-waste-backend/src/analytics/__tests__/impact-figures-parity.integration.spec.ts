@@ -1,17 +1,20 @@
 /**
- * The admin dashboard, admin Analytics and the merchant carbon report show the
- * same impact figures for the same orders, against a real MongoDB.
+ * The admin dashboard and the merchant carbon report count the same orders and
+ * round their impact the same way, against a real MongoDB.
  *
  * Production, 2026-11-07: the same three bags read 15.75 kg of CO₂ on Analytics
  * and 15.8 on the dashboard. Admin kept two decimals, the merchant report one,
- * and each service restated the factors. Both now derive from `bagImpact`;
- * this holds them to it, over every fulfilment outcome:
+ * and each service restated the factors. Both now round through
+ * `impactFromTotals`; this holds them to it, over every fulfilment outcome:
  *
  * - only food that reached a customer (picked up, delivered) counts; an order
  *   still with a driver, cancelled, or soft-deleted counts nothing;
- * - each surface shows `bagImpact` of its own bag count, so a figure can only
- *   differ when the bags differ;
- * - the platform bag count is the sum of its merchants' bag counts.
+ * - the platform bag count is the sum of its merchants' bag counts;
+ * - the admin dashboard shows `bagImpact` of its bag count (an average bag),
+ *   the merchant report the order lines' stored impact (owner, 2026-11-23,
+ *   `.claude/work/merchant-impact-social-proof.md`). These lines were written
+ *   before the impact was captured, so the merchant counts each bag as
+ *   `LINE_WITHOUT_IMPACT`; both round through `impactFromTotals`.
  *
  *   pnpm --filter @foodwaste/backend test:db:local <this file>
  */
@@ -31,7 +34,8 @@ import type {
 import { AdminAnalyticsService } from '../../admin/services/admin-analytics.service';
 import { OrderSchema, type OrderDocument } from '../../orders/schemas/order.schema';
 import { SustainabilityService } from '../../sustainability/services/sustainability.service';
-import { bagImpact } from '../utils/bag-impact.util';
+import { bagImpact, impactFromTotals } from '../utils/bag-impact.util';
+import { LINE_WITHOUT_IMPACT } from '../utils/order-line-impact.pipeline';
 
 const MONGO_URI = requireMongoTestUri();
 const ORDERED_AT = new Date('2026-10-10T09:00:00Z');
@@ -42,6 +46,16 @@ const PERIOD: AnalyticsPeriod = {
 };
 /** Bags on every order that must not count: large, so a leak is visible. */
 const NOISE_BAGS = 50;
+
+/** The merchant figures of `bags` bags on lines with no stored impact. */
+const legacyLinesImpact = (bags: number) => {
+  const foodKg = bags * LINE_WITHOUT_IMPACT.kgPerUnit * LINE_WITHOUT_IMPACT.multiplier;
+  return impactFromTotals({
+    foodKg,
+    co2Kg: foodKg * LINE_WITHOUT_IMPACT.carbonPerKg,
+    waterLitres: foodKg * LINE_WITHOUT_IMPACT.waterPerKg,
+  });
+};
 
 interface PrivateAdminAnalytics {
   calculateWasteReductionImpact: (p: AnalyticsPeriod) => Promise<WasteReductionMetrics>;
@@ -129,9 +143,10 @@ describe('Impact figures agree across admin and merchant surfaces (real MongoDB)
     await orderModel.deleteMany({});
   });
 
-  it('one shop: admin and the merchant report show the same figures, from bagImpact(3)', async () => {
+  it('one shop: the same bags; admin from the average bag, the merchant from its lines', async () => {
     await seedShopA();
     const expected = bagImpact(3);
+    const lines = legacyLinesImpact(3);
 
     const platform = await admin.calculateWasteReductionImpact(PERIOD);
     const { carbon, social } = await merchantFigures(shopA);
@@ -147,21 +162,23 @@ describe('Impact figures agree across admin and merchant surfaces (real MongoDB)
       personDaysOfMeals: expected.personDaysOfMeals,
     });
     expect(carbon).toMatchObject({
-      bagsSaved: 3,
-      foodWeightKg: platform.totalKgSaved,
-      carbonKgAvoided: platform.co2ReductionKg,
-      waterLitersAvoided: platform.waterLitersSaved,
-      carKmEquivalent: platform.carKmEquivalent,
+      bagsSaved: platform.totalBagsSaved,
+      foodWeightKg: lines.foodKg,
+      carbonKgAvoided: lines.co2Kg,
+      waterLitersAvoided: lines.waterLitres,
+      carKmEquivalent: lines.carKm,
     });
     expect(social).toMatchObject({
-      foodWeightKg: platform.totalKgSaved,
-      mealsDistributed: platform.totalMealsSaved,
+      bagsSaved: platform.totalBagsSaved,
+      foodWeightKg: lines.foodKg,
+      mealsDistributed: lines.meals,
     });
-    // The figure production showed two ways.
-    expect([platform.co2ReductionKg, carbon.carbonKgAvoided]).toEqual([15.8, 15.8]);
+    // The figure production showed two ways, now one decimal on admin; the
+    // merchant's 3 legacy lines are 1.2 kg of food, 4.2 kg of CO2.
+    expect([platform.co2ReductionKg, carbon.carbonKgAvoided]).toEqual([15.8, 4.2]);
   });
 
-  it('two shops: the platform bag count is the sum of its merchants, and each surface is bagImpact of its own bags', async () => {
+  it('two shops: the platform bag count is the sum of its merchants, each merchant its own lines', async () => {
     await seedShopA();
     await seed(shopB, [{ kind: 'delivered', quantity: 4 }]);
 
@@ -171,7 +188,7 @@ describe('Impact figures agree across admin and merchant surfaces (real MongoDB)
     expect(platform.totalBagsSaved).toBe(a.carbon.bagsSaved + b.carbon.bagsSaved);
     expect([a.carbon.bagsSaved, b.carbon.bagsSaved]).toEqual([3, 4]);
     expect(platform.co2ReductionKg).toBe(bagImpact(7).co2Kg);
-    expect(b.carbon.carbonKgAvoided).toBe(bagImpact(4).co2Kg);
+    expect(b.carbon.carbonKgAvoided).toBe(legacyLinesImpact(4).co2Kg);
   });
 
   it('nothing fulfilled: every surface reads zero, the empty figures complete', async () => {
