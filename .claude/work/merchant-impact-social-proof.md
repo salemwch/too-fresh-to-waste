@@ -919,6 +919,19 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   photo needs no security-header change. Cloudinary is used only for prize image
   links an admin pastes (`CDN_IMAGE_PATTERN`, mobile `imageTransform`).
 
+- **2026-11-23 (hotfix after PR B, reverses the ISR part of the two PR B
+  decisions above)** - The store page renders on each request; the store's data
+  is what is cached (the fetch keeps the API answer 5 minutes,
+  stale-while-revalidate). In production every store page answered 500: the root
+  `not-found.tsx` is rendered in every page's tree and reads the locale cookie,
+  which a cached (ISR) page refuses at runtime. Rejected:
+  `dynamic = 'force-static'` (it empties the headers, and the French and Arabic
+  404 came out in English), and removing the cookie read from the root 404
+  (every page in `[locale]` renders per request today for the same reason;
+  making the site static again is its own piece of work, open question below).
+  Guarded by `tests/visual/store-page.spec.ts` (404 in each locale's language)
+  and `route.test.tsx` (no page cache exported).
+
 ## Open questions
 
 **Blocking for P0:** none. Both prior blockers were resolved on 2026-09-05 and
@@ -945,6 +958,11 @@ are recorded in Decisions.
   (`FOOD_IMPACT_COEFFICIENTS`, PR A) have no stated source, unlike the default
   2.5 kg CO2e/kg (FAO 2013). The page no longer links FAO for them; source them
   or fold them into `IMPACT_METHODOLOGY`?
+- Every page in `[locale]` renders on each request (the root `not-found.tsx`
+  reads the locale cookie and is in every tree; the build prerenders no
+  marketing page). The homepage took ~40 s on a cold start on 2026-11-23. Making
+  marketing pages static (a cookie-free root 404, then ISR where it fits) is
+  worth its own PR.
 - Store pages have a sitemap entry but no internal link yet: PR C's share links
   and the merchant "My wins" tab are the natural first ones. A store list page
   (`/m`) would be another.

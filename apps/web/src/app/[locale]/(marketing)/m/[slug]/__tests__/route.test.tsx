@@ -15,11 +15,11 @@ import { newStoreFixture, storePageFixture } from '@/test-support/public-merchan
 
 import * as Sentry from '@sentry/nextjs';
 import { setRequestLocale } from 'next-intl/server';
-import { PUBLIC_STORE_CACHE_SECONDS } from '@foodwaste/shared';
 
 import StorePageError from '../error';
 import StoreLayout from '../layout';
-import StoreRoute, { generateMetadata, generateStaticParams, revalidate } from '../page';
+import * as storeRouteModule from '../page';
+import StoreRoute, { generateMetadata } from '../page';
 
 import type { ComponentProps } from 'react';
 
@@ -187,8 +187,12 @@ describe('the segment layout', () => {
 });
 
 describe('caching', () => {
-  it('prerenders nothing at build time and refreshes with the API cache', () => {
-    expect(generateStaticParams()).toEqual([]);
-    expect(revalidate).toBe(PUBLIC_STORE_CACHE_SECONDS);
+  // The data is cached (lib/public-api.ts, revalidate on the fetch), not the
+  // page: a cached page fails at runtime here, and a forced-static one loses
+  // the 404's language (page.tsx). Real-browser proof: tests/visual/store-page.spec.ts.
+  it('renders on each request: no page cache, no forced static', () => {
+    expect(storeRouteModule).not.toHaveProperty('revalidate');
+    expect(storeRouteModule).not.toHaveProperty('dynamic');
+    expect(storeRouteModule).not.toHaveProperty('generateStaticParams');
   });
 });
