@@ -43,7 +43,11 @@ export class PublicMerchantImpactDto {
   @ApiProperty({ type: Number, description: 'Bags in fulfilled orders, all time.' })
   bagsSaved!: number;
 
-  @ApiProperty({ type: Number, description: 'Meals, from the food weight recorded on each order.' })
+  @ApiProperty({
+    type: Number,
+    description:
+      'Meals (an estimate), from the food weight of each order line: the weight the shop stated, or a typical weight for its category.',
+  })
   mealsRecovered!: number;
 
   @ApiProperty({ type: Number, description: 'Food saved, kg, one decimal.' })
@@ -94,6 +98,17 @@ export class PublicTestimonialDto {
 export interface PublicRatingDto {
   average: number;
   count: number;
+}
+
+/** `GET /public/merchants`: the address of every store page that shows. */
+export class PublicMerchantListDto {
+  @ApiProperty({
+    type: [String],
+    example: ['boulangerie-el-menzah-ariana'],
+    description:
+      'Addresses (`publicSlug`) of every store whose page shows by the page rule, lapsed ones included, in address order, as of the last cache refresh.',
+  })
+  slugs!: string[];
 }
 
 export class PublicMerchantProfileDto {

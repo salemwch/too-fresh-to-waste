@@ -53,6 +53,7 @@ export const MARKETING_ROUTE_NAMESPACES = {
   '/humanity-mission': ['header', 'languageSwitcher'],
   '/locations': ['header', 'languageSwitcher'],
   '/locations/[city]': ['header', 'languageSwitcher'],
+  '/m/[slug]': ['header', 'languageSwitcher', 'storePageError'],
   '/marketplace-surprise-bag': ['header', 'languageSwitcher', 'revenueCalculator'],
   '/mission-driven': ['header', 'languageSwitcher', 'missionDriven'],
   '/parcless-bag': ['common', 'enterpriseInquiry', 'header', 'languageSwitcher', 'parclessBag'],

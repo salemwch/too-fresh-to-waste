@@ -7351,5 +7351,72 @@
     "businessTitle": "Sign up as Business",
     "businessSubtitle": "Continue on web",
     "tagline": "Save food. Save money. Earn rewards."
+  },
+  "storePage": {
+    "meta": {
+      "title": "{name}: meals saved and who its sales helped",
+      "description": "At {name}, food that would have been thrown away became about {count, plural, one {# meal} other {# meals}}. See who the shop’s sales helped: children, the elderly and the planet.",
+      "descriptionNew": "{name} has just joined Too Fresh To Waste. Every bag it sells saves food from the bin and adds to the community fund for children and the elderly."
+    },
+    "foundingPartner": "Founding Partner 2026",
+    "partnerSince": "Partner since {month}",
+    "level": "Level: {tier}",
+    "rating": "{average} / 5 · {count, plural, one {# review} other {# reviews}}",
+    "noRating": "No review yet",
+    "estimate": "estimate",
+    "meals": "{count, plural, one {# meal} other {# meals}}",
+    "mealsBody": "Food from this shop that would have been thrown away, counted from each order’s weight: the weight the shop stated, or a typical weight when it gave none.",
+    "customersServed": "{count, plural, one {customer served} other {customers served}}",
+    "peopleHelped": "{count, plural, one {person helped} other {people helped}}",
+    "peopleFormula": "Each customer counted once, however many times they ordered, plus one person for each item this shop’s sales funded.",
+    "newStore": "This shop has just joined. Its first sale starts the count.",
+    "helped": {
+      "title": "Who this shop’s sales helped",
+      "lead": "Part of every sale goes to the Too Fresh To Waste community fund. It comes from our share of the sale and is never added to the price.",
+      "children": "Children",
+      "childrenBody": "Clothes for children who have nothing to wear, then school kits.",
+      "elderly": "The elderly",
+      "elderlyBody": "Medicine for elderly people who cannot afford treatment.",
+      "nothingYet": "Nothing yet.",
+      "fundEmpty": "Not a whole item yet: every sale here adds to the fund."
+    },
+    "planet": {
+      "title": "The planet",
+      "food": "Food saved",
+      "co2": "CO₂ avoided",
+      "water": "Water saved",
+      "trees": "Tree-years of CO₂",
+      "kg": "{value} kg",
+      "litres": "{value} L",
+      "years": "{count, plural, one {{value} year} other {{value} years}}",
+      "method": "Estimates, from the weight the shop stated on each order, or a typical weight for its category when it gave none. Meat, fish, dairy, fruit and vegetables each count with their own CO₂ factor.",
+      "co2Source": "CO₂: {co2} kg CO₂e per kg of food.",
+      "waterSource": "Water: {water} L of blue water per kg of food.",
+      "mealSource": "A meal is {grams} g of food.",
+      "treeSource": "A tree absorbs about {kg} kg of CO₂ a year: an illustration, not an offset.",
+      "fao": "FAO 2013",
+      "wrap": "WRAP",
+      "europeanCommission": "European Commission"
+    },
+    "reviews": {
+      "title": "What customers say",
+      "note": "A selection of reviews of 3 stars and more. The rating counts every review.",
+      "none": "No review to show yet.",
+      "anonymous": "A customer",
+      "stars": "{rating} out of 5 stars"
+    },
+    "offers": {
+      "title": "Rescue a bag from this shop",
+      "live": "{count, plural, one {# bag on sale now} other {# bags on sale now}}",
+      "none": "Nothing on sale right now. New bags show in the app as soon as the shop adds them.",
+      "stopped": "This shop is not selling on Too Fresh To Waste at the moment. What its sales did stays here.",
+      "cta": "Get the app"
+    }
+  },
+  "storePageError": {
+    "title": "This page could not load",
+    "body": "Something went wrong on our side. Please try again in a moment.",
+    "retry": "Try again",
+    "home": "Back to the home page"
   }
 }

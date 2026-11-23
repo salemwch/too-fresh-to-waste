@@ -7916,6 +7916,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/public/merchants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The address of every store page
+     * @description Every store whose public page shows by the page rule (lapsed subscriptions included), for the website's sitemap. Addresses only. Cached five minutes, identical for every caller.
+     */
+    get: operations['PublicMerchantController_list_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/public/merchants/{slug}': {
     parameters: {
       query?: never;
@@ -13215,7 +13235,7 @@ export interface components {
     PublicMerchantImpactDto: {
       /** @description Bags in fulfilled orders, all time. */
       bagsSaved: number;
-      /** @description Meals, from the food weight recorded on each order. */
+      /** @description Meals (an estimate), from the food weight of each order line: the weight the shop stated, or a typical weight for its category. */
       mealsRecovered: number;
       /** @description Food saved, kg, one decimal. */
       foodKg: number;
@@ -13245,6 +13265,15 @@ export interface components {
       comment: string | null;
       /** Format: date-time */
       createdAt: string;
+    };
+    PublicMerchantListDto: {
+      /**
+       * @description Addresses (`publicSlug`) of every store whose page shows by the page rule, lapsed ones included, in address order, as of the last cache refresh.
+       * @example [
+       *       "boulangerie-el-menzah-ariana"
+       *     ]
+       */
+      slugs: string[];
     };
     PublicMerchantProfileDto: {
       /** @example boulangerie-el-menzah-ariana */
@@ -27520,6 +27549,26 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  'PublicMerchantController_list_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Addresses */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicMerchantListDto'];
+        };
       };
     };
   };

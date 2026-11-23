@@ -20060,6 +20060,27 @@
         "tags": ["Public"]
       }
     },
+    "/api/v1/public/merchants": {
+      "get": {
+        "description": "Every store whose public page shows by the page rule (lapsed subscriptions included), for the website's sitemap. Addresses only. Cached five minutes, identical for every caller.",
+        "operationId": "PublicMerchantController_list_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMerchantListDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The address of every store page",
+        "tags": ["Public"]
+      }
+    },
     "/api/v1/public/merchants/{slug}": {
       "get": {
         "description": "Who its sales helped (children, the elderly, the planet), its customers, rating and highlights. 404 for an unknown address or a store with no public page (pending, rejected, closed, deleted, suspended for cause). A store whose subscription lapsed keeps its page, without offers. Cached five minutes, identical for every caller.",
@@ -30615,7 +30636,7 @@
           },
           "mealsRecovered": {
             "type": "number",
-            "description": "Meals, from the food weight recorded on each order."
+            "description": "Meals (an estimate), from the food weight of each order line: the weight the shop stated, or a typical weight for its category."
           },
           "foodKg": {
             "type": "number",
@@ -30690,6 +30711,20 @@
           }
         },
         "required": ["name", "rating", "tags", "comment", "createdAt"]
+      },
+      "PublicMerchantListDto": {
+        "type": "object",
+        "properties": {
+          "slugs": {
+            "example": ["boulangerie-el-menzah-ariana"],
+            "description": "Addresses (`publicSlug`) of every store whose page shows by the page rule, lapsed ones included, in address order, as of the last cache refresh.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["slugs"]
       },
       "PublicMerchantProfileDto": {
         "type": "object",

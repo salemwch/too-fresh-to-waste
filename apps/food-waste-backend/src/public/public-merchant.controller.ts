@@ -4,7 +4,11 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 import { Public } from '../common/decorators/public.decorator';
 
-import { PublicFundItemDto, PublicMerchantProfileDto } from './dto/public-merchant-profile.dto';
+import {
+  PublicFundItemDto,
+  PublicMerchantListDto,
+  PublicMerchantProfileDto,
+} from './dto/public-merchant-profile.dto';
 import { PublicMerchantService } from './public-merchant.service';
 
 /**
@@ -16,6 +20,21 @@ import { PublicMerchantService } from './public-merchant.service';
 @Controller('public/merchants')
 export class PublicMerchantController {
   constructor(private readonly publicMerchantService: PublicMerchantService) {}
+
+  @Public()
+  @Get()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'The address of every store page',
+    description:
+      "Every store whose public page shows by the page rule (lapsed subscriptions included), for the website's sitemap. Addresses only. Cached five minutes, identical for every caller.",
+  })
+  @ApiResponse({ status: HttpStatus.OK, description: 'Addresses', type: PublicMerchantListDto })
+  async list(): Promise<{ statusCode: number; message: string; data: PublicMerchantListDto }> {
+    const data = await this.publicMerchantService.list();
+    return { statusCode: HttpStatus.OK, message: 'Store addresses retrieved successfully', data };
+  }
 
   @Public()
   @Get(':slug')

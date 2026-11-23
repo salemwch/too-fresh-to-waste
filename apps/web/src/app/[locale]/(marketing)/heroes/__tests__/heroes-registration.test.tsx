@@ -16,7 +16,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 import ar from '../../../../../messages/ar.json';
 import en from '../../../../../messages/en.json';
 import fr from '../../../../../messages/fr.json';
-import sitemap from '@/app/sitemap';
+import { staticSitemapEntries } from '@/lib/sitemap-entries';
 import { usePublicHeroes } from '@/hooks/use-public';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 import { apiClient } from '@/lib/api-client';
@@ -108,7 +108,7 @@ describe.each(LOCALES)('/heroes registration (%s)', (locale, messages) => {
   });
 
   it('is in the sitemap', () => {
-    const urls = sitemap().map(entry => entry.url);
+    const urls = staticSitemapEntries().map(entry => entry.url);
     expect(urls.some(url => url.endsWith(`/${locale}/heroes`))).toBe(true);
   });
 
