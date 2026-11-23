@@ -764,6 +764,30 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   through to the next eligible one in priority order. At 50+ the exact distinct
   completed-order customer count is shown. Never rounded, never inflated. The
   precise value is always visible in the merchant dashboard regardless of floor.
+- **2026-11-23 (owner)** - Start P0 now. The public page and every card say who
+  the store's sales helped, in the fund's own words and order: **children**
+  (t-shirts, trousers and shoes for children with nothing to wear, then school
+  kits) and **the elderly** (medicine for those who cannot afford treatment),
+  plus **the planet** (food saved, CO2) as supporting figures. Hero priority
+  unchanged (meals > customers served > funded items > bags > environmental).
+  Wording stays "your sales funded". The 2026-09-05 spec predates the endless
+  donation rounds (PR #195), order-time impact (`items.impact`, PR #176) and the
+  merchant wins tab (PR #187): verify every symbol it names before building on
+  it, and reuse those rather than adding a second calculation.
+- **2026-11-23** - Split into PRs, one per session, in this order (the profile
+  is the keystone every card links to; Founding Partner must exist before the
+  2026-12-31 cutoff):
+  1. **PR A - data:** donation attribution (`merchantId`, `establishmentId`,
+     optional event field + order fallback, backfill migration), `publicSlug` (+
+     index, backfill), `foundingPartnerAt` (+ migration), customers served,
+     public profile endpoint (four visibility states, throttling, testimonials).
+  2. **PR B - public page:** `(marketing)/m/[slug]`, `lib/public-api.ts`,
+     sitemap segment, en/fr/ar + RTL, empty/loading/error states.
+  3. **PR C - sharing:** immutable snapshots + mint endpoint, square / story /
+     OG cards, share sheet, first-sale prompt, merchant dashboard entry.
+  4. **PR D - print:** window sticker and shelf card PDF, Founding Partner
+     variant. P1 (milestones, monthly recap) and P2 (rankings, awards) stay
+     later.
 
 ## Open questions
 
