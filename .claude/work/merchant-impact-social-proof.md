@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -788,6 +788,40 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   4. **PR D - print:** window sticker and shelf card PDF, Founding Partner
      variant. P1 (milestones, monthly recap) and P2 (rankings, awards) stay
      later.
+
+- **2026-11-23 (PR A, verified at HEAD 38aad1a2)** - Already built on 2026-09-05
+  (`a1563c04`): `UserDonation.merchantId` / `establishmentId` /
+  `goalCategoryAtContribution`, the optional
+  `OrderCompletedEvent.establishmentId` with the order fallback,
+  `FundLedgerService` and `GET /sustainability/fund-ledger`. The backfill
+  existed only as a hand-run script
+  (`scripts/migrations/backfill-donation-merchant-attribution.ts`), never proven
+  run in production: PR A registers it as a release-step migration and removes
+  the script. Customers served exists as `MerchantSalesService.customersAndBags`
+  (period `all`, earnings orders): reused, not rewritten. `MerchantAward` does
+  not exist (Phase 3): no awards field in PR A.
+- **2026-11-23 (owner)** - Visibility: 200 with offers while the store trades
+  (`storeStopCode` null); 200 without offers when only its trial or paid period
+  lapsed, or an admin suspension of kind `subscription`; 404 for PENDING,
+  REJECTED, INACTIVE, deleted and suspensions of kind `administrative` /
+  `safety`. Replaces the 2026-09-05 table, which named a `BLOCKED` status that
+  does not exist.
+- **2026-11-23 (owner)** - Impact figures move to `items.impact` in PR A:
+  `SustainabilityService` (ESG page, My wins, PDF, public profile) reads the
+  order-time line impact through the one expression analytics already uses,
+  instead of bags x `BAG_IMPACT.avgKgPerBag`. Same orders as before; merchant
+  figures change to the recorded weights.
+- **2026-11-23 (owner)** - Below the 50-customer floor, `peopleHelped` is null
+  too: with funded items public, it would give the customer count away by
+  subtraction.
+- **2026-11-23 (owner)** - Founding Partner: a migration sets
+  `foundingPartnerAt = verifiedAt ?? createdAt` on every store approved on or
+  before the cutoff and not PENDING, REJECTED or deleted; approval sets it too
+  while the Tunis date is on or before 2026-12-31. Never written twice.
+- **2026-11-23** - Testimonials: reviews written since 2026-10-24 carry no
+  comment (rating + `tags`), so "prefer a non-empty comment" becomes a tie
+  break, not a filter; `isVerified` is `isVerifiedPurchase` on the schema. Names
+  use the hero wall's first name + initial rule, moved to one shared util.
 
 ## Open questions
 
