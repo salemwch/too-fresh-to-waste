@@ -1,4 +1,4 @@
-import sitemap from '@/app/sitemap';
+import { staticSitemapEntries } from '@/lib/sitemap-entries';
 import { seoConfig } from '@/config/seo.config';
 import { locales } from '@/i18n/config';
 import { citySlugs } from '@/content/locations';
@@ -213,7 +213,8 @@ describe('internal links inside posts resolve', () => {
 });
 
 describe('sitemap blog entries', () => {
-  const blogEntries = () => sitemap().filter(e => /\/(en|fr|ar)\/blog\/[^/]+$/.test(e.url));
+  const blogEntries = () =>
+    staticSitemapEntries().filter(e => /\/(en|fr|ar)\/blog\/[^/]+$/.test(e.url));
 
   it('advertises a blog URL only where the post actually exists', () => {
     blogEntries().forEach(entry => {
@@ -256,7 +257,7 @@ describe('sitemap blog entries', () => {
   });
 
   it('every blog URL in the sitemap is locale-prefixed', () => {
-    sitemap()
+    staticSitemapEntries()
       .filter(e => e.url.includes('/blog'))
       .forEach(e => {
         expect(e.url).toMatch(new RegExp(`^${seoConfig.url}/(en|fr|ar)/blog`));

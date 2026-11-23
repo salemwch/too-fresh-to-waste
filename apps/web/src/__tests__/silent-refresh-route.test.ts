@@ -10,6 +10,7 @@
 import { NextRequest } from 'next/server';
 
 import { GET } from '../app/api/auth/silent-refresh/route';
+import { SERVER_API_BASE_URL } from '../lib/server-api-base-url';
 
 const fetchMock = jest.fn();
 
@@ -36,6 +37,16 @@ const backendSays = (ok: boolean) => {
 };
 
 describe('silent refresh', () => {
+  it('calls the API at its server address, never the relative proxy path', async () => {
+    backendSays(true);
+
+    await GET(requestTo('/fr/merchant/dashboard'));
+
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${SERVER_API_BASE_URL}/auth/refresh`);
+    expect(url).toMatch(/^https?:\/\//);
+  });
+
   it('sends the page locale to the backend, with the cookies', async () => {
     backendSays(true);
 

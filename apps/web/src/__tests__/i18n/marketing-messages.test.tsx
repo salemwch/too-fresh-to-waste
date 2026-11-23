@@ -12,7 +12,7 @@
  * registry entry. A new page, a new client component or a new useTranslations
  * call fails here until the registry agrees.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
 import { render } from '@testing-library/react';
@@ -79,8 +79,31 @@ it('finds the marketing routes', () => {
   expect(ROUTES.map(r => r.key)).toEqual(expect.arrayContaining(['/', '/heroes', 'not-found']));
 });
 
+/**
+ * A segment's `error.tsx` renders inside the segment's layout in place of the
+ * page, so the route's entry must cover it too, and only the layout can send it.
+ */
+const errorBoundaryOf = (page: string): string | null => {
+  const file = join(dirname(page), 'error.tsx');
+  return existsSync(file) ? file : null;
+};
+
 describe.each(ROUTES)('$key', ({ file, key }) => {
-  const needed = clientNamespacesOf(file);
+  const errorBoundary = key === 'not-found' ? null : errorBoundaryOf(file);
+  const needed = sorted([
+    ...new Set([
+      ...clientNamespacesOf(file),
+      ...(errorBoundary ? clientNamespacesOf(errorBoundary) : []),
+    ]),
+  ]);
+
+  it('sends an error boundary its messages from the layout, the provider above it', () => {
+    if (!errorBoundary || clientNamespacesOf(errorBoundary).length === 0) return;
+    const layout = join(dirname(file), 'layout.tsx');
+    expect(existsSync(layout) ? readFileSync(layout, 'utf8') : '').toContain(
+      `MARKETING_ROUTE_NAMESPACES['${key}']`,
+    );
+  });
 
   it('its registry entry is exactly what its client components read', () => {
     if (needed.length === 0) {

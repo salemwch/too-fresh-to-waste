@@ -15,7 +15,7 @@
 import { createTranslator } from 'next-intl';
 import type { Metadata } from 'next';
 
-import sitemap from '@/app/sitemap';
+import { staticSitemapEntries } from '@/lib/sitemap-entries';
 import { generateMetadata as layoutMetadata } from '@/app/[locale]/layout';
 import { seoConfig } from '@/config/seo.config';
 import { MAX_TITLE_LENGTH, TITLE_BRAND, composePageTitle, titleLength } from '@/lib/page-title';
@@ -95,7 +95,7 @@ function renderTitle(title: Metadata['title'], template: string): string {
 
 const URL_RE = new RegExp(`^${seoConfig.url}/(en|fr|ar)(/.*)?$`);
 
-const cases = sitemap().map(entry => {
+const cases = staticSitemapEntries().map(entry => {
   const match = entry.url.match(URL_RE);
   if (!match) throw new Error(`Unexpected sitemap URL ${entry.url}`);
   return { url: entry.url, locale: match[1] as string, path: decodeURIComponent(match[2] ?? '') };

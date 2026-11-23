@@ -14,7 +14,7 @@
  * type-checks, builds, renders and looks completely correct.
  */
 
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -28,6 +28,17 @@ import { buildPageMetadata } from '@/lib/seo-metadata';
 import { locales } from '@/i18n/config';
 
 const MARKETING = join(process.cwd(), 'src/app/[locale]/(marketing)');
+
+/** Whether a page renders at or anywhere below `dir` (`/m` has only `/m/[slug]`). */
+const rendersPage = (dir: string): boolean =>
+  existsSync(join(dir, 'page.tsx')) ||
+  readdirSync(dir).some(
+    name =>
+      name !== '__tests__' &&
+      !name.startsWith('_') &&
+      statSync(join(dir, name)).isDirectory() &&
+      rendersPage(join(dir, name)),
+  );
 
 /**
  * Top-level marketing routes that render a page, from the filesystem. Not the
@@ -44,7 +55,7 @@ const marketingRoutes = readdirSync(MARKETING, { withFileTypes: true })
       !e.name.startsWith('[...'),
   )
   .map(e => `/${e.name}`)
-  .filter(route => existsSync(join(MARKETING, route.slice(1), 'page.tsx')));
+  .filter(route => rendersPage(join(MARKETING, route.slice(1))));
 
 describe('the two lists are a partition, not two opinions', () => {
   it('found marketing routes to check, so this suite is not vacuous', () => {

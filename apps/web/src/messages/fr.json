@@ -7360,5 +7360,72 @@
     "businessTitle": "S'inscrire comme commerce",
     "businessSubtitle": "Continuer sur le web",
     "tagline": "Sauvez de la nourriture. Économisez. Gagnez des récompenses."
+  },
+  "storePage": {
+    "meta": {
+      "title": "{name} : repas sauvés et qui ses ventes ont aidé",
+      "description": "Chez {name}, la nourriture qui aurait été jetée est devenue environ {count, plural, one {# repas} other {# repas}}. Découvrez qui les ventes du commerce ont aidé : enfants, personnes âgées et planète.",
+      "descriptionNew": "{name} vient de rejoindre Too Fresh To Waste. Chaque panier vendu sauve de la nourriture et alimente le fonds solidaire pour les enfants et les personnes âgées."
+    },
+    "foundingPartner": "Partenaire fondateur 2026",
+    "partnerSince": "Partenaire depuis {month}",
+    "level": "Niveau : {tier}",
+    "rating": "{average} / 5 · {count, plural, one {# avis} other {# avis}}",
+    "noRating": "Pas encore d’avis",
+    "estimate": "estimation",
+    "meals": "{count, plural, one {# repas} other {# repas}}",
+    "mealsBody": "La nourriture de ce commerce qui aurait été jetée, comptée à partir du poids de chaque commande : celui indiqué par le commerce, ou un poids type quand il n’en a pas indiqué.",
+    "customersServed": "{count, plural, one {client servi} other {clients servis}}",
+    "peopleHelped": "{count, plural, one {personne aidée} other {personnes aidées}}",
+    "peopleFormula": "Chaque client compté une seule fois, quel que soit le nombre de ses commandes, plus une personne par article financé par les ventes de ce commerce.",
+    "newStore": "Ce commerce vient de nous rejoindre. Sa première vente lance le compteur.",
+    "helped": {
+      "title": "Qui les ventes de ce commerce ont aidé",
+      "lead": "Une part de chaque vente va au fonds solidaire de Too Fresh To Waste. Elle est prise sur notre part de la vente et n’est jamais ajoutée au prix.",
+      "children": "Les enfants",
+      "childrenBody": "Des vêtements pour les enfants qui n’ont rien à porter, puis des kits scolaires.",
+      "elderly": "Les personnes âgées",
+      "elderlyBody": "Des médicaments pour les personnes âgées qui ne peuvent pas payer leur traitement.",
+      "nothingYet": "Rien pour l’instant.",
+      "fundEmpty": "Pas encore un article entier : chaque vente ici alimente le fonds."
+    },
+    "planet": {
+      "title": "La planète",
+      "food": "Nourriture sauvée",
+      "co2": "CO₂ évité",
+      "water": "Eau économisée",
+      "trees": "Années-arbre de CO₂",
+      "kg": "{value} kg",
+      "litres": "{value} L",
+      "years": "{count, plural, one {{value} an} other {{value} ans}}",
+      "method": "Estimations, à partir du poids indiqué par le commerce sur chaque commande, ou d’un poids type selon la catégorie quand il n’en a pas indiqué. La viande, le poisson, les produits laitiers, les fruits et les légumes ont chacun leur propre facteur CO₂.",
+      "co2Source": "CO₂ : {co2} kg CO₂e par kg de nourriture.",
+      "waterSource": "Eau : {water} L d’eau bleue par kg de nourriture.",
+      "mealSource": "Un repas correspond à {grams} g de nourriture.",
+      "treeSource": "Un arbre absorbe environ {kg} kg de CO₂ par an : une illustration, pas une compensation.",
+      "fao": "FAO 2013",
+      "wrap": "WRAP",
+      "europeanCommission": "Commission européenne"
+    },
+    "reviews": {
+      "title": "Ce que disent les clients",
+      "note": "Une sélection d’avis de 3 étoiles et plus. La note compte tous les avis.",
+      "none": "Pas encore d’avis à afficher.",
+      "anonymous": "Un client",
+      "stars": "{rating} étoiles sur 5"
+    },
+    "offers": {
+      "title": "Sauvez un panier de ce commerce",
+      "live": "{count, plural, one {# panier en vente maintenant} other {# paniers en vente maintenant}}",
+      "none": "Rien en vente pour le moment. Les nouveaux paniers apparaissent dans l’appli dès que le commerce les ajoute.",
+      "stopped": "Ce commerce ne vend pas sur Too Fresh To Waste en ce moment. Ce que ses ventes ont permis reste ici.",
+      "cta": "Télécharger l’appli"
+    }
+  },
+  "storePageError": {
+    "title": "Cette page n’a pas pu se charger",
+    "body": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+    "retry": "Réessayer",
+    "home": "Retour à l’accueil"
   }
 }

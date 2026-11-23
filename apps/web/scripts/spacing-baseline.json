@@ -2197,6 +2197,114 @@
       "size:32": 1
     }
   },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreHelped.tsx": {
+    "A": {
+      "p:24": 1,
+      "space-y:4": 3,
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 1,
+      "py:80": 1,
+      "mt:8": 2,
+      "mt:32": 1,
+      "gap:16": 1,
+      "mt:4": 2,
+      "mb:16": 2,
+      "mt:16": 2,
+      "gap-x:16": 1,
+      "gap-y:8": 1,
+      "mt:24": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreHero.tsx": {
+    "A": {
+      "px:16": 2,
+      "py:4": 1,
+      "pb:64": 1,
+      "pt:112": 1,
+      "px:24": 1,
+      "px:32": 1,
+      "pb:80": 1,
+      "pt:128": 1,
+      "gap:16": 1,
+      "mt:4": 2,
+      "mt:24": 1,
+      "gap:8": 1,
+      "mt:40": 2,
+      "mt:8": 1,
+      "mt:32": 1,
+      "gap:24": 1,
+      "ms:8": 1,
+      "px:8": 1
+    },
+    "B": {
+      "size:64": 1
+    },
+    "C": {
+      "min-w:0": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreOffers.tsx": {
+    "A": {
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 1,
+      "gap:24": 1,
+      "mt:8": 1,
+      "px:40": 1,
+      "py:16": 1
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreReviews.tsx": {
+    "A": {
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 1,
+      "py:80": 1,
+      "mt:8": 1,
+      "mt:32": 2,
+      "gap:16": 1,
+      "p:24": 1,
+      "gap:8": 1,
+      "gap:2": 1,
+      "mt:16": 3,
+      "gap:4": 1,
+      "px:8": 1,
+      "py:2": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/error.tsx": {
+    "A": {
+      "gap:24": 1,
+      "px:16": 1,
+      "pb:64": 1,
+      "pt:112": 1,
+      "pt:128": 1,
+      "space-y:4": 1,
+      "gap:8": 2,
+      "px:24": 2
+    },
+    "B": {
+      "size:56": 1,
+      "size:28": 1,
+      "size:16": 1
+    },
+    "C": {
+      "min-h:44": 2
+    }
+  },
   "apps/web/src/app/[locale]/(marketing)/marketplace-surprise-bag/page.tsx": {
     "A": {
       "px:40": 9,

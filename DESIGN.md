@@ -3618,6 +3618,18 @@ Hover still opens the panel and the parent link stays a full-size target.
 **Enforced**: `components/layout/__tests__/header-a11y.test.tsx` (keyboard open,
 Esc, focus return); nothing for the size.
 
+**E56. The public store page has no loading skeleton.** `ACCEPTED 2026-11-23`
+Web only, `/[locale]/m/[slug]`. §15.3 asks for a skeleton past 300 ms, but a
+`loading.tsx` starts the stream with status 200, so a hidden or unknown store
+would answer a soft 404 (Next.js `loading#status-codes`). The owner chose a real
+404 (2026-11-23). The wait is designed away instead: the page is cached on the
+web and rebuilt every five minutes (stale-while-revalidate: a visitor after the
+window still gets the cached page while it rebuilds), so a visitor waits only on
+a store's first visit in a locale since the deploy. A failed request shows the
+route's error page with a retry. **Enforced**:
+`m/[slug]/__tests__/route.test.tsx` (404 from page and metadata, failure to the
+error boundary); nothing stops a `loading.tsx` being added.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does

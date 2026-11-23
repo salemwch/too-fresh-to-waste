@@ -664,8 +664,8 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
 - [x] Testimonials selection: `status: APPROVED` only, 3 max, 3-star and above,
       first name + initial - a `PENDING` or `HIDDEN` review must be provably
       unreachable from the public payload
-- [ ] `(marketing)/m/[slug]` profile page, ISR, sitemap entry, 3 locales + RTL,
-      with the people-helped formula printed beside the number
+- [x] `(marketing)/m/[slug]` profile page, ISR, sitemap entry, 3 locales + RTL,
+      with the people-helped formula printed beside the number (PR B)
 - [ ] `(marketing)/impact/[slug]` share landing with offers + app CTA
 - [ ] Square + story + OG card renderers, 3 locales, Arabic renders with the
       vendored font - visual check in all three, not only English
@@ -871,6 +871,45 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   stays a migration with no dry run: the owner counts the donations it would
   touch with a read-only query before deploying (in the PR).
 
+- **2026-11-23 (owner, PR B)** - Store page design: concept A "Ledger" of three
+  (teal hero with the meals figure in gold, then children / the elderly / the
+  planet as cards on cream, reviews, offers block). Rejected: B "Storefront"
+  (photo-led: most stores have no photo, and its overlapping name card is a new
+  pattern) and C "Letter" (slowest to scan, most copy to proofread).
+- **2026-11-23 (owner, PR B)** - Sitemap: a new `GET /public/merchants` lists
+  the address of every store whose page is not hidden (the same
+  `publicPageState` the page uses), and the web sitemap reads it. Rejected:
+  leaving stores out of the sitemap. It returns slugs only, no last-updated
+  date: the page's figures change with every order, so the store record's
+  `updatedAt` would state a false `lastmod`.
+- **2026-11-23 (owner, PR B)** - A hidden or unknown store answers a real 404,
+  so the page has no `loading.tsx`: a loading boundary starts the response
+  stream with 200 and turns `notFound()` into a soft 404 (Next 16
+  `loading#status-codes`). The page is ISR-cached and the API caches it for 5
+  minutes, so there is normally no wait to show. Rejected: a skeleton with a
+  soft 404, and a middleware lookup on every request.
+- **2026-11-23 (PR B)** - The web page refreshes every 5 minutes, not the hour
+  this spec first said: the API caches the page for 5 minutes too
+  (`PUBLIC_STORE_CACHE_SECONDS`, shared). ISR is stale-while-revalidate, so a
+  store hidden for cause still shows to the first visitor after the window, and
+  that visit starts the rebuild that turns it into a 404 (on-demand revalidation
+  on a status change is an open question). The sitemap refreshes hourly and can
+  list a store hidden since for that long. When the list cannot be read the
+  sitemap ships without stores (reported to Sentry) rather than failing the
+  build or the refresh.
+- **2026-11-23 (PR B)** - Reviews on the page: highlights as chips in the
+  viewer's language, and the comment only when a customer wrote it (a review
+  from before structured reviews). The sentence the dashboard composes from
+  stars and highlights is not shown: a machine sentence under a customer's name
+  would read as their quote.
+- **2026-11-23 (PR B)** - The page shows the store's initial, not its photo:
+  store photos are on Cloudinary, which is in neither the web CSP `img-src` nor
+  `next/image` remote patterns. Adding both is a security-header change for its
+  own PR (open question below).
+- **2026-11-23 (PR B)** - The error page copy is its own namespace
+  (`storePageError`), so the browser receives four strings rather than the whole
+  `storePage` namespace the server renders from.
+
 ## Open questions
 
 **Blocking for P0:** none. Both prior blockers were resolved on 2026-09-05 and
@@ -883,6 +922,20 @@ are recorded in Decisions.
 - Who is the named editorial owner of Featured Partner, and at what cadence?
 
 **Non-blocking:**
+
+- Store photos on the public page: allow the Cloudinary host in the web CSP
+  `img-src` and `next/image` remote patterns (both apps' CSPs kept in sync)?
+- A store hidden for cause is still served once from the web cache after the
+  5-minute window (stale-while-revalidate). On-demand revalidation (the API
+  calling a secret-protected web route on a status change) would take it down at
+  once: worth a PR?
+- The CO2 factors for meat, fish, dairy, fruit and vegetables
+  (`FOOD_IMPACT_COEFFICIENTS`, PR A) have no stated source, unlike the default
+  2.5 kg CO2e/kg (FAO 2013). The page no longer links FAO for them; source them
+  or fold them into `IMPACT_METHODOLOGY`?
+- Store pages have a sitemap entry but no internal link yet: PR C's share links
+  and the merchant "My wins" tab are the natural first ones. A store list page
+  (`/m`) would be another.
 
 - Admin dashboard, hero wall and `GET /public/impact` count average bags (1 kg)
   while the merchant pages and the store page count recorded line weights: move

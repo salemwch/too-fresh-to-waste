@@ -54,6 +54,8 @@ export const FULLY_TRANSLATED_ROUTES = new Set<string>([
   // Built translated: the page's copy is the `heroesWall` namespace in all
   // three locales, and its metadata is written per locale in page.tsx.
   '/heroes',
+  // Store pages (`/m/<slug>`): the `storePage` namespace in all three locales.
+  '/m',
 ]);
 
 /**

@@ -9,7 +9,7 @@ import { SoftwareAppSchema } from '@/components/seo/schemas/software-app-schema'
 import { WebPageSchema } from '@/components/seo/schemas/webpage-schema';
 import { EventSchema } from '@/components/seo/schemas/event-schema';
 import { DonateActionSchema } from '@/components/seo/schemas/donate-action-schema';
-import sitemap from '@/app/sitemap';
+import { staticSitemapEntries } from '@/lib/sitemap-entries';
 import en from '@/messages/en.json';
 
 describe('getCanonicalUrl', () => {
@@ -243,13 +243,13 @@ describe('BreadcrumbSchema empty guard', () => {
 
 describe('sitemap', () => {
   it('includes locale prefix for default locale (en)', () => {
-    const entries = sitemap();
+    const entries = staticSitemapEntries();
     const homepageEn = entries.find(e => e.url === `${seoConfig.url}/en`);
     expect(homepageEn).toBeTruthy();
   });
 
   it('includes all three locales for each page', () => {
-    const entries = sitemap();
+    const entries = staticSitemapEntries();
     const homepages = entries.filter(
       e =>
         e.url === `${seoConfig.url}/en` ||
