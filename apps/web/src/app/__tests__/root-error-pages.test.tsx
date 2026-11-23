@@ -26,6 +26,14 @@ jest.mock('next/headers', () => ({
   headers: () => {
     throw new Error('the root 404 read headers()');
   },
+  draftMode: () => {
+    throw new Error('the root 404 read draftMode()');
+  },
+}));
+jest.mock('next/server', () => ({
+  connection: () => {
+    throw new Error('the root 404 called connection()');
+  },
 }));
 jest.mock('next-intl/server', () => ({
   getTranslations: async ({ locale, namespace }: { locale: string; namespace: string }) => {

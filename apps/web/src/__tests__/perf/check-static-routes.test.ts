@@ -1,9 +1,14 @@
 /**
  * The build gate that keeps public pages served from the cache
  * (`scripts/check-static-routes.mjs`), against hand-built manifests shaped like
- * the ones Next writes. The broken case is the real one: on 2026-11-23 the
+ * the ones Next writes. The broken case is the build of 2026-11-23: its
  * prerender manifest held only the visual harness, robots and the sitemap.
  */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { PER_REQUEST, findPerRequestPages } from '../../../scripts/check-static-routes.mjs';
 
 const APP_PATHS = {
@@ -73,5 +78,43 @@ describe('findPerRequestPages', () => {
     for (const reason of Object.values(PER_REQUEST)) {
       expect(reason.length).toBeGreaterThan(20);
     }
+  });
+});
+
+/**
+ * The script as `pnpm build` runs it: a separate Node process, reading the
+ * manifests from disk, its exit code the verdict. A guard that stopped running
+ * as the entry point would exit 0 here and fail these.
+ */
+describe('the command', () => {
+  const SCRIPT = join(__dirname, '..', '..', '..', 'scripts', 'check-static-routes.mjs');
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'static-routes-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const run = (prerender: object | null) => {
+    writeFileSync(join(dir, 'app-path-routes-manifest.json'), JSON.stringify(APP_PATHS));
+    if (prerender) writeFileSync(join(dir, 'prerender-manifest.json'), JSON.stringify(prerender));
+    return spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' });
+  };
+
+  it('exits 0 on a build where every page is cached', () => {
+    const result = run(cachedEverywhere);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  it('exits 1 and names each page on a build where pages went per-request', () => {
+    const result = run({ routes: { '/sitemap.xml': {} }, dynamicRoutes: {} });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('/[locale]/consumer renders on every request');
+    expect(result.stderr).toContain('PER_REQUEST');
+  });
+
+  it('fails, rather than passing, when a manifest is missing', () => {
+    expect(run(null).status).not.toBe(0);
   });
 });

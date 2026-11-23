@@ -21,10 +21,24 @@ import { defaultLocale, locales, localeConfig } from '@/i18n/config';
  * spell waited up to a minute (2026-11-23). `scripts/check-static-routes.mjs`
  * fails the build if a page goes per-request again.
  *
- * The copy is the same `notFoundPage` messages the localized 404 uses, read on
- * the server: nothing is sent to the browser. It renders its own `<html>`
- * because the root layout is a passthrough.
+ * For the same reason it is kept small: it rides in every page's payload. The
+ * copy is the same `notFoundPage` messages the localized 404 uses, read on the
+ * server. It renders its own `<html>` because the root layout is a passthrough.
  */
+
+/**
+ * Once, not inline on each block. No stylesheet reaches this page, so the
+ * colours are by value, as in `global-error.tsx`.
+ */
+const STYLES = [
+  'body{font-family:system-ui,sans-serif;text-align:center;padding:4rem 1rem;color:#1E4448}',
+  'section+section{margin-top:3rem}',
+  'section>p:first-child{font-weight:700}',
+  'h1,h2{font-size:2.25rem;margin:.5rem 0 0}',
+  'section>p+p{font-size:1.125rem;color:#64748b;margin-top:.5rem}',
+  'a{display:inline-block;margin-top:1.5rem;padding:.75rem 1.5rem;background:#1E4448;color:#fff;border-radius:.5rem;text-decoration:none}',
+].join('');
+
 export default async function NotFound() {
   const blocks = await Promise.all(
     locales.map(async locale => {
@@ -41,45 +55,19 @@ export default async function NotFound() {
 
   return (
     <html lang={defaultLocale} dir={localeConfig[defaultLocale].direction}>
-      <body
-        style={{ fontFamily: 'system-ui, sans-serif', textAlign: 'center', padding: '4rem 1rem' }}
-      >
+      <head>
+        <style>{STYLES}</style>
+      </head>
+      <body>
         {blocks.map(({ locale, eyebrow, title, body, ctaHome }, index) => {
           // One main heading for the page; the other languages are its subheadings.
           const Heading = index === 0 ? 'h1' : 'h2';
           return (
-            <section
-              key={locale}
-              lang={locale}
-              dir={localeConfig[locale].direction}
-              style={{ marginTop: index === 0 ? 0 : '3rem' }}
-            >
-              <p style={{ fontSize: '1rem', fontWeight: 700, color: '#1E4448' }}>{eyebrow}</p>
-              <Heading
-                style={{
-                  fontSize: '2.25rem',
-                  fontWeight: 700,
-                  color: '#1E4448',
-                  marginTop: '0.5rem',
-                }}
-              >
-                {title}
-              </Heading>
-              <p style={{ fontSize: '1.125rem', color: '#64748b', marginTop: '0.5rem' }}>{body}</p>
-              <Link
-                href={`/${locale}`}
-                style={{
-                  display: 'inline-block',
-                  marginTop: '1.5rem',
-                  padding: '0.75rem 1.5rem',
-                  backgroundColor: '#1E4448',
-                  color: '#fff',
-                  borderRadius: '0.5rem',
-                  textDecoration: 'none',
-                }}
-              >
-                {ctaHome}
-              </Link>
+            <section key={locale} lang={locale} dir={localeConfig[locale].direction}>
+              <p>{eyebrow}</p>
+              <Heading>{title}</Heading>
+              <p>{body}</p>
+              <Link href={`/${locale}`}>{ctaHome}</Link>
             </section>
           );
         })}

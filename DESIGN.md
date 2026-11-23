@@ -3628,8 +3628,8 @@ visitor after the window still gets the cached page while it refreshes), so only
 a store's first visit since the deploy waits on the API. A failed request shows
 the route's error page with a retry. **Enforced**:
 `m/[slug]/__tests__/route.test.tsx` (404 from page and metadata, failure to the
-error boundary, cache time), `scripts/check-static-routes.mjs` in `pnpm build`
-(cached); nothing stops a `loading.tsx` being added.
+error boundary, cache time), `tests/visual/store-page.spec.ts` (a real store
+renders, then comes from the cache); nothing stops a `loading.tsx` being added.
 
 ## 20. Governance Rule
 

@@ -26,8 +26,9 @@ interface StorePageProps {
  *
  * It answered 500 in production on 2026-11-23 while the root `not-found.tsx`
  * read the locale cookie (no page could be cached then); that is fixed at the
- * source, and scripts/check-static-routes.mjs (the build) and
- * tests/visual/store-page.spec.ts (a real browser) hold it.
+ * source. The build renders no store, so only tests/visual/store-page.spec.ts
+ * (a real store on the production build) would see anything in this tree that
+ * reads the request: it turns every store into a 500 at runtime.
  * Not `dynamic = 'force-static'`: it empties the request, and the French and
  * Arabic 404 came out in English.
  */

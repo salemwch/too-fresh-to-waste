@@ -23,6 +23,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3111;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+/** tests/visual/stub-api.ts, given this port by its webServer entry below. */
+const STUB_API_PORT = 3112;
+const STUB_API_URL = `http://127.0.0.1:${STUB_API_PORT}/api/v1`;
 
 /** 360 is the documented floor (DESIGN.md 9.1); 768 tablet; 1280 desktop. */
 const VIEWPORTS = {
@@ -120,33 +123,50 @@ export default defineConfig({
     metadata: { viewport, theme, locale },
   })),
 
-  webServer: {
-    /*
-     * A production build, not `next dev`. Dev mode injects the error overlay and
-     * hot-reload client, recompiles on first request (making the first
-     * screenshot of a route slower and occasionally mid-paint), and does not
-     * run the CSS through the same pipeline as the build being shipped.
-     */
-    command: 'pnpm build && pnpm start -p ' + PORT,
-    url: BASE_URL + '/en',
-    /*
-     * Never reuse a server by default.
-     *
-     * The failure mode is silent and expensive: an already-running server holds
-     * the previous build, so after any source change it serves HTML that
-     * references a CSS bundle whose hash no longer exists. The page renders
-     * completely unstyled and every screenshot "fails" for a reason that has
-     * nothing to do with the change under test - or worse, gets accepted as a
-     * new baseline.
-     *
-     * Set VISUAL_REUSE_SERVER=1 to opt in while iterating on the specs
-     * themselves, where the app build is not moving.
-     */
-    reuseExistingServer: process.env.VISUAL_REUSE_SERVER === '1',
-    timeout: 10 * 60 * 1000,
-    env: {
-      NEXT_PUBLIC_VISUAL_HARNESS: '1',
-      NEXT_TELEMETRY_DISABLED: '1',
+  webServer: [
+    {
+      /*
+       * The API's public store routes, from the unit-test fixture, so
+       * store-page.spec.ts opens a real store page on the production build.
+       * Nothing else in the suite calls the API from the server.
+       */
+      command: 'node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/visual/stub-api.ts',
+      url: `${STUB_API_URL}/public/merchants`,
+      reuseExistingServer: process.env.VISUAL_REUSE_SERVER === '1',
+      timeout: 30 * 1000,
+      env: { STUB_API_PORT: String(STUB_API_PORT) },
     },
-  },
+    {
+      /*
+       * A production build, not `next dev`. Dev mode injects the error overlay and
+       * hot-reload client, recompiles on first request (making the first
+       * screenshot of a route slower and occasionally mid-paint), and does not
+       * run the CSS through the same pipeline as the build being shipped.
+       */
+      command: 'pnpm build && pnpm start -p ' + PORT,
+      url: BASE_URL + '/en',
+      /*
+       * Never reuse a server by default.
+       *
+       * The failure mode is silent and expensive: an already-running server holds
+       * the previous build, so after any source change it serves HTML that
+       * references a CSS bundle whose hash no longer exists. The page renders
+       * completely unstyled and every screenshot "fails" for a reason that has
+       * nothing to do with the change under test - or worse, gets accepted as a
+       * new baseline.
+       *
+       * Set VISUAL_REUSE_SERVER=1 to opt in while iterating on the specs
+       * themselves, where the app build is not moving.
+       */
+      reuseExistingServer: process.env.VISUAL_REUSE_SERVER === '1',
+      timeout: 10 * 60 * 1000,
+      env: {
+        NEXT_PUBLIC_VISUAL_HARNESS: '1',
+        NEXT_TELEMETRY_DISABLED: '1',
+        // Server-side reads only (lib/server-api-base-url.ts); the browser's own
+        // API calls are untouched.
+        BACKEND_INTERNAL_URL: STUB_API_URL,
+      },
+    },
+  ],
 });

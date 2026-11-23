@@ -189,9 +189,9 @@ describe('the segment layout', () => {
 });
 
 describe('caching', () => {
-  // Proof from what Next built that the page is cached:
-  // scripts/check-static-routes.mjs, run by `pnpm build`. A real browser checks
-  // its 404 keeps the visitor's language: tests/visual/store-page.spec.ts.
+  // These hold the configuration only. Whether a store really renders and then
+  // comes from the cache, and whether its 404 keeps the visitor's language, is
+  // tests/visual/store-page.spec.ts on the production build.
   it('is cached for as long as the API caches the store', () => {
     expect(storeRouteModule.revalidate).toBe(PUBLIC_STORE_CACHE_SECONDS);
   });

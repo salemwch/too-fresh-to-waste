@@ -7,8 +7,8 @@
  * read the locale cookie; Next.js renders that boundary in every page's tree,
  * so every page on the site became per-request. Type-check, tests and the build
  * stayed green, and the first visit after a quiet spell waited up to a minute
- * (the Arabic home page took 64 s once). One build went from 9 cached pages to
- * 213 when the cookie read was removed.
+ * (the Arabic home page took 64 s once). With the cookie read removed, the
+ * same build prerendered 210 pages instead of 9 (the visual harness, forced).
  *
  * It reads what Next itself decided, after `next build`:
  * - `.next/app-path-routes-manifest.json`: every page route;
@@ -19,8 +19,12 @@
  * reason. Runs as the second half of `pnpm build`, so on Vercel too: a site
  * that would silently go slow fails its deploy instead.
  *
+ * What it cannot see: a page whose `generateStaticParams` returns [] (the store
+ * page) is listed as cached whatever its tree reads, because the build renders
+ * none of it. tests/visual/store-page.spec.ts opens a real one.
+ *
  *   pnpm --filter @foodwaste/web build
- *   node apps/web/scripts/check-static-routes.mjs      (again, without building)
+ *   node apps/web/scripts/check-static-routes.mjs [distDir]   (again, without building)
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +37,7 @@ const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
  * covers every page under it.
  */
 export const PER_REQUEST = {
-  '/[locale]/admin/': 'the admin layout reads the session cookie on the server',
+  '/[locale]/admin/': 'the admin layout reads the sidebar-collapsed cookie on the server, to draw it closed',
   '/[locale]/[...rest]':
     'any unknown path; it only renders the 404, and caching it would store one copy per junk URL',
   '/[locale]/r/[code]':
@@ -65,11 +69,9 @@ export function findPerRequestPages(appPathRoutes, prerender) {
   return { unexpected, stale };
 }
 
-function readManifest(name) {
-  return JSON.parse(readFileSync(join(ROOT, '.next', name), 'utf8'));
-}
-
-function main() {
+/** Exit code: 0 clean, 1 a per-request page or a stale exemption. A missing manifest throws. */
+export function main(distDir = join(ROOT, '.next')) {
+  const readManifest = name => JSON.parse(readFileSync(join(distDir, name), 'utf8'));
   const { unexpected, stale } = findPerRequestPages(
     readManifest('app-path-routes-manifest.json'),
     readManifest('prerender-manifest.json'),
@@ -92,5 +94,5 @@ function main() {
 
 // Runs only as the entry point (Node 24); importing it, as the tests do, runs nothing.
 if (import.meta.main) {
-  process.exit(main());
+  process.exit(main(process.argv[2]));
 }

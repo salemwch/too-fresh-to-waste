@@ -940,17 +940,23 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   one static page in all three languages (its URL carries no locale);
   `negotiateLocale` is retired with its tests. The store page is ISR again
   (`revalidate = 300`; `generateStaticParams` returns [] so a deploy never
-  depends on the API), and the link-preview image is drawn at build.
-  `scripts/check-static-routes.mjs` runs after `next build` (on Vercel too) and
-  fails when a page renders per request outside its `PER_REQUEST` list (admin,
-  the catch-all 404, referral codes). Measured on `next start`: cached pages
+  depends on the API). `scripts/check-static-routes.mjs` runs after `next build`
+  (on Vercel too) and fails when a page renders per request outside its
+  `PER_REQUEST` list (admin, the catch-all 404, referral codes). It cannot see
+  inside the store page (the build renders none), so the real-browser suite now
+  opens a real store from a stub API (`tests/visual/stub-api.ts`): 200 in each
+  locale, then `x-nextjs-cache: HIT`. Measured on `next start`: cached pages
   10-50 ms, a store's first visit 2.2 s then 14 ms, 404s in each language.
   Rejected: `global-not-found` (an experimental flag, and `/wp-login.php`
   matches `[locale]`, so it also needs `dynamicParams = false` on the locale
-  layout, which every dynamic child would have to undo), and a language pick in
-  the browser on the root 404 (a flash of the wrong language). Cost: the root
-  404's three short blocks ride in every page's RSC payload (about 1 KB before
-  compression).
+  layout, which every dynamic child would have to undo), a language pick in the
+  browser on the root 404 (a flash of the wrong language), and prerendering
+  every store at build (one failed store request would fail the deploy). Cost:
+  the root 404's three short blocks ride in every page's RSC payload, so its
+  styles are one `<style>` block, not inline three times. Review correction
+  before merge: the first draft also prerendered the `[locale]/opengraph-image`
+  card, but no page uses it (every `og:image` is a static `/images/*` file), so
+  that change was dropped.
 
 ## Open questions
 
@@ -978,6 +984,17 @@ are recorded in Decisions.
   (`FOOD_IMPACT_COEFFICIENTS`, PR A) have no stated source, unlike the default
   2.5 kg CO2e/kg (FAO 2013). The page no longer links FAO for them; source them
   or fold them into `IMPACT_METHODOLOGY`?
+- Cached routes with open params store one 404 per junk address (observed on
+  `next start`: `/en/m/zzzz-junk-1`, `/en/blog/nope-1`, `/en/locations/nowhere`,
+  and dotted paths such as `/x.php`, which reach `[locale]` with a junk locale).
+  Each is an ISR write on Vercel. Blog and city slugs are a fixed list, so
+  `dynamicParams = false` there is the standard fix; for stores, refuse a slug
+  that fails `isPublicSlug` before caching. Its own PR, after checking the 404
+  language under `dynamicParams = false`.
+- `[locale]/opengraph-image.tsx` draws a card no page uses (layouts and
+  `buildPageMetadata` set static `/images/*` files): use it or remove it.
+- `(auth)/(card)/layout.tsx` prints the year from the server, and those pages
+  never revalidate, so after 1 January it shows last year until the next deploy.
 - Store pages have a sitemap entry but no internal link yet: PR C's share links
   and the merchant "My wins" tab are the natural first ones. A store list page
   (`/m`) would be another.
