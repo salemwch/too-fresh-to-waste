@@ -4933,7 +4933,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get ADEME Scope 3 carbon impact metrics",
+        "summary": "Get estimated Scope 3 carbon impact metrics (IMPACT_METHODOLOGY)",
         "tags": ["Sustainability"]
       }
     },
@@ -5055,7 +5055,7 @@
             "bearer": []
           }
         ],
-        "summary": "Download ESG Carbon Balance PDF report (ISO 14001 format)",
+        "summary": "Download the ESG carbon balance PDF report",
         "tags": ["Sustainability"]
       }
     },
@@ -20060,6 +20060,40 @@
         "tags": ["Public"]
       }
     },
+    "/api/v1/public/merchants/{slug}": {
+      "get": {
+        "description": "Who its sales helped (children, the elderly, the planet), its customers, rating and highlights. 404 for an unknown address or a store with no public page (pending, rejected, closed, deleted, suspended for cause). A store whose subscription lapsed keeps its page, without offers. Cached five minutes, identical for every caller.",
+        "operationId": "PublicMerchantController_getProfile_api/v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "boulangerie-el-menzah-ariana",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMerchantProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No public page at this address"
+          }
+        },
+        "summary": "A store's public impact page",
+        "tags": ["Public"]
+      }
+    },
     "/api/v1/waitlist/subscribe": {
       "post": {
         "operationId": "WaitlistController_subscribe_api/v1",
@@ -26724,7 +26758,7 @@
           },
           "waterLitersSaved": {
             "type": "number",
-            "description": "Litres of water footprint avoided across all merchants (ADEME)",
+            "description": "Litres of blue water avoided across all merchants (FAO 2013 factor, an estimate)",
             "example": 623400,
             "minimum": 0
           },
@@ -30557,6 +30591,213 @@
           }
         },
         "required": ["email", "zone"]
+      },
+      "PublicFundItemDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"]
+          },
+          "count": {
+            "type": "number",
+            "description": "Whole items the store sales funded."
+          }
+        },
+        "required": ["category", "count"]
+      },
+      "PublicMerchantImpactDto": {
+        "type": "object",
+        "properties": {
+          "bagsSaved": {
+            "type": "number",
+            "description": "Bags in fulfilled orders, all time."
+          },
+          "mealsRecovered": {
+            "type": "number",
+            "description": "Meals, from the food weight recorded on each order."
+          },
+          "foodKg": {
+            "type": "number",
+            "description": "Food saved, kg, one decimal."
+          },
+          "co2Kg": {
+            "type": "number",
+            "description": "CO2 avoided, kg, one decimal. Never the hero figure."
+          },
+          "waterLitres": {
+            "type": "number",
+            "description": "Water footprint avoided, litres."
+          },
+          "treeYears": {
+            "type": "number",
+            "description": "Years one tree takes to absorb the same CO2."
+          }
+        },
+        "required": ["bagsSaved", "mealsRecovered", "foodKg", "co2Kg", "waterLitres", "treeYears"]
+      },
+      "PublicMerchantFundDto": {
+        "type": "object",
+        "properties": {
+          "totalItems": {
+            "type": "number",
+            "description": "Items funded, every category."
+          },
+          "children": {
+            "description": "Clothes and school kits for children, in the order the fund buys them; only categories with an item.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFundItemDto"
+            }
+          },
+          "elderly": {
+            "description": "Medicine for the elderly; only categories with an item.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFundItemDto"
+            }
+          }
+        },
+        "required": ["totalItems", "children", "elderly"]
+      },
+      "PublicTestimonialDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "First name and initial (\"Yassine B.\"); null when the account holds no usable name."
+          },
+          "rating": {
+            "type": "number",
+            "description": "3 to 5."
+          },
+          "tags": {
+            "description": "Highlights the reviewer chose; the apps word them.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true,
+            "description": "Free text, only on reviews written before 2026-10-24."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["name", "rating", "tags", "comment", "createdAt"]
+      },
+      "PublicMerchantProfileDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "boulangerie-el-menzah-ariana"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Establishment type key."
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "images": {
+            "description": "Up to 5 image URLs.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "average": {
+                "type": "number",
+                "description": "Every approved review, not only the highlights."
+              },
+              "count": {
+                "type": "number"
+              }
+            },
+            "required": ["average", "count"],
+            "description": "Null with no review."
+          },
+          "tier": {
+            "type": "string",
+            "description": "ESG tier key, by bags saved (the apps translate it)."
+          },
+          "partnerSince": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "Month the store became a partner (approval, else sign-up), Tunis time."
+          },
+          "foundingPartner": {
+            "type": "boolean",
+            "description": "Approved on or before 2026-12-31. Never revoked."
+          },
+          "trading": {
+            "type": "boolean",
+            "description": "False when only its subscription stopped it: the page stays, its offers do not show."
+          },
+          "liveOffers": {
+            "type": "number",
+            "description": "Offers on sale now; 0 when not trading."
+          },
+          "customersServed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Distinct customers, all time; null below 50, never rounded up."
+          },
+          "peopleHelped": {
+            "type": "number",
+            "nullable": true,
+            "description": "Estimated: each customer once plus one person per item funded. Null with customersServed."
+          },
+          "impact": {
+            "$ref": "#/components/schemas/PublicMerchantImpactDto"
+          },
+          "fund": {
+            "$ref": "#/components/schemas/PublicMerchantFundDto"
+          },
+          "testimonials": {
+            "description": "Up to 3 approved reviews of 3 stars or more.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicTestimonialDto"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "description",
+          "type",
+          "city",
+          "images",
+          "rating",
+          "tier",
+          "partnerSince",
+          "foundingPartner",
+          "trading",
+          "liveOffers",
+          "customersServed",
+          "peopleHelped",
+          "impact",
+          "fund",
+          "testimonials"
+        ]
       },
       "SubscribeWaitlistDto": {
         "type": "object",

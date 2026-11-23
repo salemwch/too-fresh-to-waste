@@ -30,3 +30,29 @@ export function establishmentDetailCacheKey(establishmentId: string): string {
 export function establishmentPlaceCacheKey(googlePlaceId: string): string {
   return `estab:place:${googlePlaceId}`;
 }
+
+/**
+ * The cache key of a store's public page (`GET /public/merchants/:slug`),
+ * by slug only: the page is the same for every viewer. An admin status change
+ * and a store deletion delete it, so a store stopped for cause leaves at once;
+ * a lapsed trial leaves it to its 5-minute TTL (the page stays, without offers).
+ */
+export function publicMerchantCacheKey(slug: string): string {
+  return `public-merchant:v1:${slug}`;
+}
+
+/**
+ * Every cached read of one store, for the writes that change what all of them
+ * show (status, deletion): its detail, its Google place claim, its public page.
+ */
+export function storeCacheKeysOf(store: {
+  id: string;
+  googlePlaceId?: string | null | undefined;
+  publicSlug?: string | null | undefined;
+}): string[] {
+  return [
+    establishmentDetailCacheKey(store.id),
+    ...(store.googlePlaceId ? [establishmentPlaceCacheKey(store.googlePlaceId)] : []),
+    ...(store.publicSlug ? [publicMerchantCacheKey(store.publicSlug)] : []),
+  ];
+}

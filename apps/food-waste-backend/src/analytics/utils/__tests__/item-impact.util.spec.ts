@@ -1,4 +1,4 @@
-import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
+import { formatOfferWeight, IMPACT_METHODOLOGY, OFFER_WEIGHT_KG } from '@foodwaste/shared';
 
 import { WEIGHT_IN_TEXT_CASES } from '../../../../test/helpers/weight-in-text-cases';
 import { OfferType } from '../../../offers/schemas/offer.schema';
@@ -126,23 +126,24 @@ describe('itemImpactOf', () => {
   });
 
   describe('the first category', () => {
+    // Method 2: carbon by group, else the methodology's 2.5; one water factor, 190 L.
     it.each<[string, number, number, number]>([
-      ['Meat', 0.5, 27.0, 15415],
-      ['Fresh salmon', 0.3, 3.5, 1500], // weight table knows salmon, footprint table does not
-      ['Seafood', 0.3, 13.6, 3500],
-      ['Yogurt', 0.4, 3.5, 1500],
-      ['Cheese', 0.4, 9.8, 1628],
-      ['Eggs', 0.05, 3.5, 1500],
-      ['Bakery', 0.8, 3.5, 1500],
-      ['Cereal', 0.5, 3.5, 1500],
-      ['Pasta', 0.5, 3.5, 1500],
-      ['Greens', 0.3, 3.5, 1500],
-      ['Salad', 0.3, 2.0, 287],
-      ['Fruit', 0.2, 1.1, 962],
-      ['Prepared meals', 0.6, 3.5, 1500],
-      ['Pastry', 0.3, 3.5, 1500],
-      ['Juice', 0.5, 3.5, 1500],
-      ['Unknown', DEFAULT.avgWeight, DEFAULT.carbonFootprint, DEFAULT.waterFootprint],
+      ['Meat', 0.5, 27.0, 190],
+      ['Fresh salmon', 0.3, 2.5, 190], // weight table knows salmon, footprint table does not
+      ['Seafood', 0.3, 13.6, 190],
+      ['Yogurt', 0.4, 2.5, 190],
+      ['Cheese', 0.4, 9.8, 190],
+      ['Eggs', 0.05, 2.5, 190],
+      ['Bakery', 0.8, 2.5, 190],
+      ['Cereal', 0.5, 2.5, 190],
+      ['Pasta', 0.5, 2.5, 190],
+      ['Greens', 0.3, 2.5, 190],
+      ['Salad', 0.3, 2.0, 190],
+      ['Fruit', 0.2, 1.1, 190],
+      ['Prepared meals', 0.6, 2.5, 190],
+      ['Pastry', 0.3, 2.5, 190],
+      ['Juice', 0.5, 2.5, 190],
+      ['Unknown', DEFAULT.avgWeight, DEFAULT.carbonFootprint, IMPACT_METHODOLOGY.waterLitresPerKg],
     ])('%s: %d kg estimate, %d kg CO2 and %d L per kg', (category, kg, carbon, water) => {
       expect(impact({ type: OfferType.SPECIFIC_ITEMS, categories: [category, 'meat'] })).toEqual(
         expect.objectContaining({
@@ -158,7 +159,7 @@ describe('itemImpactOf', () => {
       expect(impact({ estimatedWeight: '2 kg', categories: ['Meat'] })).toMatchObject({
         kgPerUnit: 2,
         carbonPerKg: FOOD_IMPACT_COEFFICIENTS.meat.carbonFootprint,
-        waterPerKg: FOOD_IMPACT_COEFFICIENTS.meat.waterFootprint,
+        waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
       });
     });
   });
@@ -172,7 +173,7 @@ describe('itemImpactOf', () => {
       category: '',
       multiplier: 1,
       carbonPerKg: DEFAULT.carbonFootprint,
-      waterPerKg: DEFAULT.waterFootprint,
+      waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
       basis: 'order_time',
     });
   });

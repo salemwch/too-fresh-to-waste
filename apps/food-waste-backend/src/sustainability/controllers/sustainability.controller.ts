@@ -107,7 +107,7 @@ export class SustainabilityController {
 
   @Get('carbon-metrics')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get ADEME Scope 3 carbon impact metrics' })
+  @ApiOperation({ summary: 'Get estimated Scope 3 carbon impact metrics (IMPACT_METHODOLOGY)' })
   @ApiQuery({
     name: 'since',
     required: false,
@@ -256,7 +256,7 @@ export class SustainabilityController {
 
   @Get('reports/carbon-balance')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Download ESG Carbon Balance PDF report (ISO 14001 format)' })
+  @ApiOperation({ summary: 'Download the ESG carbon balance PDF report' })
   @ApiQuery({ name: 'establishmentId', required: false, description: 'Filter by establishment' })
   @ApiResponse({ status: HttpStatus.OK, description: 'PDF binary stream' })
   async downloadCarbonBalanceReport(

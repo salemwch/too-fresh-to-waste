@@ -16,6 +16,7 @@ import { Document, Types, Query } from 'mongoose';
 
 import { applySoftDeleteFilter } from '../../common/utils/soft-delete-aggregate.util';
 import { CoordinatesDto } from '../DTO/cordinates.dto';
+import { PUBLIC_SLUG_INDEX } from '../utils/public-slug.util';
 
 export type EstablishmentDocument = Establishment & Document;
 
@@ -462,6 +463,25 @@ export class Establishment {
   @Prop()
   verifiedAt?: Date;
 
+  /**
+   * The address of the store's public impact page (`/m/<publicSlug>`), from
+   * its name and city (`public-slug.util.ts`). Claimed once, when the store is
+   * first approved, and never changed after: a merchant prints it on a
+   * sticker and links it from Instagram, so a rename must not break it.
+   * Absent until then (the `public-store-identity` release step catches up
+   * any approved store without one).
+   */
+  @Prop({ type: String })
+  publicSlug?: string;
+
+  /**
+   * Founding Partner since this date: approved on or before 2026-12-31
+   * (`founding-partner.util.ts`). Written once, at approval or by migration
+   * 20261123-02, never derived and never revoked. Absent for every other store.
+   */
+  @Prop({ type: Date })
+  foundingPartnerAt?: Date;
+
   @Prop()
   lastActiveAt?: Date;
 
@@ -614,6 +634,9 @@ EstablishmentSchema.index({
  * - Query pattern: find({ isVerified: true, verifiedAt: { $gte: startDate } })
  */
 EstablishmentSchema.index({ isVerified: 1, verifiedAt: 1 }, { sparse: true });
+
+// One store per public address (`public-slug.util.ts`).
+EstablishmentSchema.index(PUBLIC_SLUG_INDEX.key, PUBLIC_SLUG_INDEX.options);
 
 /**
  * Pending Verification Queue Index

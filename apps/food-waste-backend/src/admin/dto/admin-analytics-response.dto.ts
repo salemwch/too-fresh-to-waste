@@ -476,7 +476,7 @@ class WasteReductionMetricsResponseDto {
   co2ReductionKg!: number;
 
   @ApiProperty({
-    description: 'Litres of water footprint avoided across all merchants (ADEME)',
+    description: 'Litres of blue water avoided across all merchants (FAO 2013 factor, an estimate)',
     example: 623_400,
     minimum: 0,
   })

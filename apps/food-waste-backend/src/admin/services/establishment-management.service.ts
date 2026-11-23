@@ -45,10 +45,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
-import {
-  establishmentDetailCacheKey,
-  establishmentPlaceCacheKey,
-} from '../../establishments/utils/establishment-cache-key.util';
+import { storeCacheKeysOf } from '../../establishments/utils/establishment-cache-key.util';
 import {
   ADMIN_STOP_STATUSES,
   newTradingStop,
@@ -57,6 +54,7 @@ import {
   type TradingState,
   trialEndAtTunisMidnight,
 } from '../../establishments/utils/store-trading.util';
+import { claimPublicIdentity } from '../../establishments/utils/public-identity.util';
 import {
   NotificationTrigger,
   NotificationPriority,
@@ -401,15 +399,14 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
    */
   private async forgetCachedEstablishment(establishmentId: string): Promise<void> {
     try {
-      await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
-      const place = await this.establishmentModel
+      const store = await this.establishmentModel
         .findById(establishmentId)
         .setOptions({ includeDeleted: true })
-        .select('googlePlaceId')
-        .lean<{ googlePlaceId?: string }>()
+        .select('googlePlaceId publicSlug')
+        .lean<{ googlePlaceId?: string; publicSlug?: string }>()
         .exec();
-      if (place?.googlePlaceId) {
-        await this.cacheService.del(establishmentPlaceCacheKey(place.googlePlaceId));
+      for (const key of storeCacheKeysOf({ id: establishmentId, ...store })) {
+        await this.cacheService.del(key);
       }
     } catch (error) {
       this.logger.warn(
@@ -563,6 +560,30 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
   }
 
+  /**
+   * The public page address and Founding Partner date of a store just
+   * approved (`claimPublicIdentity`). The approval is already saved: a failure
+   * here is logged and does not fail it; the next deploy's
+   * `public-store-identity` release step gives the store its address and,
+   * approved before the cutoff, its Founding Partner date.
+   */
+  private async claimPublicIdentitySafely(id: Types.ObjectId, approvedAt: Date): Promise<void> {
+    try {
+      const slug = await claimPublicIdentity(this.establishmentModel, id, approvedAt);
+      if (slug === null) {
+        // The release step tries again on the next deploy and counts it.
+        this.logger.warn(
+          `Establishment ${id.toHexString()} approved without a public page address: every candidate is taken`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Public page address not claimed for establishment ${id.toHexString()}`,
+        error,
+      );
+    }
+  }
+
   async getEstablishmentById(establishmentId: string): Promise<IEstablishment> {
     try {
       const [establishment] =
@@ -637,6 +658,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const updatedEstablishment = await establishment.save();
+      if (approveDto.approved && establishment.verifiedAt) {
+        await this.claimPublicIdentitySafely(establishment._id, establishment.verifiedAt);
+      }
       await this.forgetCachedEstablishment(establishmentId);
 
       // Log the action
@@ -753,6 +777,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const updatedEstablishment = await establishment.save();
+      if (updateDto.status === EstablishmentStatus.ACTIVE) {
+        await this.claimPublicIdentitySafely(establishment._id, new Date());
+      }
       await this.forgetCachedEstablishment(establishmentId);
 
       // The store stops trading now: offers withdrawn, open orders cancelled

@@ -54,8 +54,22 @@ No event consumed here. `OffersService` calls `StreakService.recordListing`
   `Ambassadeur`, `AmbassadeurElite`, `Legende`). Bags are the sum of
   `items.quantity` over the merchant's `PICKED_UP` or `COMPLETED` orders, not
   soft deleted.
-- **Impact coefficients** come from `BAG_IMPACT`, shared with admin platform
-  analytics so the two cannot diverge.
+- **Impact figures** (food kg, CO2, water, and the meals, car-km, tree-years,
+  packaging and energy derived from them) are summed from each order line's
+  impact fixed at order time (`items.impact`), through the line expression
+  shared with platform analytics
+  (`analytics/utils/order-line-impact.pipeline.ts`; a line with none counts as
+  `LINE_WITHOUT_IMPACT`), never bags x an average bag (owner, 2026-11-23). One
+  aggregation (`impactTotals`) gives bags and the three totals; the figures come
+  from `impactFromTotals` (`analytics/utils/bag-impact.util.ts`), the rule
+  `bagImpact` also uses (a card may round further, as whole tree-years).
+  `getImpact` is the all-time figure set for the public store profile.
+- **Factors**: `IMPACT_METHODOLOGY` in `@foodwaste/shared`, each with its source
+  (FAO 2013 CO2e and blue water, 1 kg a bag, WRAP 420 g a meal), the same object
+  the website's copy is tested against. A line stores the factors it was written
+  with (`methodVersion`); method 1 lines are restated by the
+  `order-line-impact-v2` release step. The PDF's method note is built from it
+  and says the figures are estimates, not audited or certified.
 - **Dates in Tunis**: a `period` is resolved by `resolveSalesPeriod`
   (`merchant-sales`), the monthly goal's month and the "since" label are read in
   `Africa/Tunis`.

@@ -2153,7 +2153,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get ADEME Scope 3 carbon impact metrics */
+    /** Get estimated Scope 3 carbon impact metrics (IMPACT_METHODOLOGY) */
     get: operations['SustainabilityController_getCarbonMetrics_api/v1'];
     put?: never;
     post?: never;
@@ -2221,7 +2221,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Download ESG Carbon Balance PDF report (ISO 14001 format) */
+    /** Download the ESG carbon balance PDF report */
     get: operations['SustainabilityController_downloadCarbonBalanceReport_api/v1'];
     put?: never;
     post?: never;
@@ -7916,6 +7916,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/public/merchants/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A store's public impact page
+     * @description Who its sales helped (children, the elderly, the planet), its customers, rating and highlights. 404 for an unknown address or a store with no public page (pending, rejected, closed, deleted, suspended for cause). A store whose subscription lapsed keeps its page, without offers. Cached five minutes, identical for every caller.
+     */
+    get: operations['PublicMerchantController_getProfile_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/waitlist/subscribe': {
     parameters: {
       query?: never;
@@ -11437,7 +11457,7 @@ export interface components {
        */
       co2ReductionKg: number;
       /**
-       * @description Litres of water footprint avoided across all merchants (ADEME)
+       * @description Litres of blue water avoided across all merchants (FAO 2013 factor, an estimate)
        * @example 623400
        */
       waterLitersSaved: number;
@@ -13185,6 +13205,84 @@ export interface components {
        * @enum {string}
        */
       audience: 'consumer' | 'merchant';
+    };
+    PublicFundItemDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /** @description Whole items the store sales funded. */
+      count: number;
+    };
+    PublicMerchantImpactDto: {
+      /** @description Bags in fulfilled orders, all time. */
+      bagsSaved: number;
+      /** @description Meals, from the food weight recorded on each order. */
+      mealsRecovered: number;
+      /** @description Food saved, kg, one decimal. */
+      foodKg: number;
+      /** @description CO2 avoided, kg, one decimal. Never the hero figure. */
+      co2Kg: number;
+      /** @description Water footprint avoided, litres. */
+      waterLitres: number;
+      /** @description Years one tree takes to absorb the same CO2. */
+      treeYears: number;
+    };
+    PublicMerchantFundDto: {
+      /** @description Items funded, every category. */
+      totalItems: number;
+      /** @description Clothes and school kits for children, in the order the fund buys them; only categories with an item. */
+      children: components['schemas']['PublicFundItemDto'][];
+      /** @description Medicine for the elderly; only categories with an item. */
+      elderly: components['schemas']['PublicFundItemDto'][];
+    };
+    PublicTestimonialDto: {
+      /** @description First name and initial ("Yassine B."); null when the account holds no usable name. */
+      name: string | null;
+      /** @description 3 to 5. */
+      rating: number;
+      /** @description Highlights the reviewer chose; the apps word them. */
+      tags: string[];
+      /** @description Free text, only on reviews written before 2026-10-24. */
+      comment: string | null;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    PublicMerchantProfileDto: {
+      /** @example boulangerie-el-menzah-ariana */
+      slug: string;
+      name: string;
+      description: string;
+      /** @description Establishment type key. */
+      type: string;
+      city: string | null;
+      /** @description Up to 5 image URLs. */
+      images: string[];
+      /** @description Null with no review. */
+      rating: {
+        /** @description Every approved review, not only the highlights. */
+        average: number;
+        count: number;
+      } | null;
+      /** @description ESG tier key, by bags saved (the apps translate it). */
+      tier: string;
+      /**
+       * @description Month the store became a partner (approval, else sign-up), Tunis time.
+       * @example 2026-10
+       */
+      partnerSince: string;
+      /** @description Approved on or before 2026-12-31. Never revoked. */
+      foundingPartner: boolean;
+      /** @description False when only its subscription stopped it: the page stays, its offers do not show. */
+      trading: boolean;
+      /** @description Offers on sale now; 0 when not trading. */
+      liveOffers: number;
+      /** @description Distinct customers, all time; null below 50, never rounded up. */
+      customersServed: number | null;
+      /** @description Estimated: each customer once plus one person per item funded. Null with customersServed. */
+      peopleHelped: number | null;
+      impact: components['schemas']['PublicMerchantImpactDto'];
+      fund: components['schemas']['PublicMerchantFundDto'];
+      /** @description Up to 3 approved reviews of 3 stars or more. */
+      testimonials: components['schemas']['PublicTestimonialDto'][];
     };
     SubscribeWaitlistDto: Record<string, never>;
     CreateEnterpriseInquiryDto: Record<string, never>;
@@ -27418,6 +27516,35 @@ export interface operations {
     responses: {
       /** @description Added to the waiting list */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PublicMerchantController_getProfile_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Profile */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicMerchantProfileDto'];
+        };
+      };
+      /** @description No public page at this address */
+      404: {
         headers: {
           [name: string]: unknown;
         };

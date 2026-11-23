@@ -48,6 +48,23 @@ const strangerShop = new Types.ObjectId();
 /** Bags per shop, each from fulfilled orders this month. */
 const BAGS = { shopA: 3, shopB: 5, strangerShop: 7 } as const;
 
+/**
+ * Shop A's line impact: 1.2 kg a bag, 10 kg CO2 and 1000 L a kg, so its 3 bags
+ * are 3.6 kg, 36 kg CO2. Shop B's lines have none: 0.4 kg a bag
+ * (`LINE_WITHOUT_IMPACT`), 2 kg for its 5 bags.
+ */
+const SHOP_A_IMPACT = {
+  methodVersion: 1,
+  kgPerUnit: 1.2,
+  weightSource: 'weight_field',
+  offerType: 'surprise_bag',
+  category: 'Bakery',
+  multiplier: 1,
+  carbonPerKg: 10,
+  waterPerKg: 1000,
+  basis: 'order_time',
+};
+
 interface TestUser {
   userId: string;
   role: UserRole;
@@ -130,23 +147,35 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
     ) as unknown as Model<MerchantGoalDocument>;
     await goalModel.createIndexes();
 
-    const order = (merchantId: Types.ObjectId, establishmentId: Types.ObjectId, qty: number) => ({
+    const order = (
+      merchantId: Types.ObjectId,
+      establishmentId: Types.ObjectId,
+      qty: number,
+      impact?: typeof SHOP_A_IMPACT,
+    ) => ({
       merchantId,
       establishmentId,
       customerId: new Types.ObjectId(),
       status: OrderStatus.COMPLETED,
       deliveryMode: 'pickup',
       isDeleted: false,
-      items: [{ offerId: new Types.ObjectId(), quantity: qty, originalPrice: 10 }],
+      items: [
+        {
+          offerId: new Types.ObjectId(),
+          quantity: qty,
+          originalPrice: 10,
+          ...(impact ? { impact } : {}),
+        },
+      ],
       pricing: { subtotal: 10, discountAmount: 0, taxAmount: 0, deliveryFee: 0, total: 10 },
       createdAt: new Date(),
     });
     await orderModel.collection.insertMany([
-      order(ownerId, shopA, BAGS.shopA),
+      order(ownerId, shopA, BAGS.shopA, SHOP_A_IMPACT),
       order(ownerId, shopB, BAGS.shopB),
       order(strangerId, strangerShop, BAGS.strangerShop),
       // Not fulfilled: never counted, whoever reads.
-      { ...order(ownerId, shopA, 100), status: OrderStatus.CANCELLED },
+      { ...order(ownerId, shopA, 100, SHOP_A_IMPACT), status: OrderStatus.CANCELLED },
     ]);
 
     const moduleRef = await Test.createTestingModule({
@@ -192,6 +221,18 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
   describe('location manager', () => {
     it("reads the assigned shop's fulfilled orders on every figure", async () => {
       expect(await bags(MANAGER)).toEqual(all(BAGS.shopA));
+    });
+
+    it("weighs the assigned shop's order lines, not the owner's other shop", async () => {
+      const { status, data } = await request(MANAGER, 'carbon-metrics');
+
+      expect(status).toBe(200);
+      expect(data).toMatchObject({
+        bagsSaved: BAGS.shopA,
+        foodWeightKg: 3.6,
+        carbonKgAvoided: 36,
+        waterLitersAvoided: 3600,
+      });
     });
 
     it('stays on the assigned shop whatever establishmentId the query names', async () => {
@@ -287,6 +328,8 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
   describe('merchant', () => {
     it('reads every shop they own', async () => {
       expect(await bags(OWNER)).toEqual(all(BAGS.shopA + BAGS.shopB));
+      // 3.6 kg from shop A's lines + 5 x 0.4 kg from shop B's.
+      expect((await request(OWNER, 'carbon-metrics')).data['foodWeightKg']).toBe(5.6);
     });
 
     it('narrows to one of their shops when it is named', async () => {

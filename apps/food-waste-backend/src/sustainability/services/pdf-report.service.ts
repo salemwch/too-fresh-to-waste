@@ -1,3 +1,4 @@
+import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { PDFDocument, StandardFonts, rgb, PageSizes } from 'pdf-lib';
 
@@ -24,6 +25,25 @@ const TEAL = rgb(0.118, 0.267, 0.282); // #1E4448
 const CORAL = rgb(1, 0.475, 0.451); // #FF7973
 const LIGHT_GRAY = rgb(0.96, 0.96, 0.96);
 const MID_GRAY = rgb(0.5, 0.5, 0.5);
+
+/** French decimal comma ("2,5"). */
+const frDecimal = (value: number): string => String(value).replace('.', ',');
+
+/**
+ * The report's method lines, from the same factors the figures use, saying
+ * only what the calculation does (`itemImpactOf`): a weight the shop wrote,
+ * else an estimate by category and offer type; five food groups with their own
+ * CO2 factor (`footprintOf`), the methodology's for every other food.
+ */
+const METHODOLOGY_LINES = [
+  `Estimations : ${frDecimal(IMPACT_METHODOLOGY.co2KgPerKg)} kg CO2e et ` +
+    `${IMPACT_METHODOLOGY.waterLitresPerKg} L d'eau bleue par kg (FAO 2013), ` +
+    `${IMPACT_METHODOLOGY.gramsPerMeal} g par repas (WRAP).`,
+  "Poids indiqué par le commerce, sinon estimé selon la catégorie et le type d'offre " +
+    `(${frDecimal(IMPACT_METHODOLOGY.kgPerBag)} kg pour un panier surprise de catégorie inconnue).`,
+  'Viande, poisson, produits laitiers, légumes et fruits ont leur propre facteur CO2. ' +
+    'Estimations, ni auditées ni certifiées.',
+] as const;
 
 /** Replace characters that WinAnsi (StandardFonts) cannot encode with ASCII equivalents. */
 function sanitizeForPdf(text: string): string {
@@ -237,32 +257,21 @@ export class PdfReportService {
     y -= 14;
     page.drawText('MÉTHODOLOGIE', { x: margin, y, size: 8, font: boldFont, color: MID_GRAY });
     y -= 12;
-    const note =
-      'Calculs basés sur les coefficients ADEME 2023 (Guide BILAN CARBONE®). Facteur moyen: 3.5 kg CO2/kg aliment rescapé.';
-    page.drawText(note, {
-      x: margin,
-      y,
-      size: 8,
-      font: obliqueFont,
-      color: MID_GRAY,
-      maxWidth: contentWidth,
-    });
-    y -= 12;
-    page.drawText(
-      'Ce rapport est formaté pour un audit ISO 14001. Données certifiées par Too Fresh to Waste.',
-      {
+    for (const line of METHODOLOGY_LINES) {
+      page.drawText(line, {
         x: margin,
         y,
         size: 8,
         font: obliqueFont,
         color: MID_GRAY,
         maxWidth: contentWidth,
-      },
-    );
+      });
+      y -= 12;
+    }
 
     // ── Footer ─────────────────────────────────────────────────────────────
     page.drawRectangle({ x: 0, y: 0, width, height: 30, color: TEAL });
-    page.drawText('Too Fresh to Waste · www.toofreshto waste.com · ESG Report 2026', {
+    page.drawText('Too Fresh to Waste · www.toofreshtowaste.com · ESG Report 2026', {
       x: margin,
       y: 10,
       size: 8,

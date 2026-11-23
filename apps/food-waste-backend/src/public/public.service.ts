@@ -135,8 +135,9 @@ export class PublicService {
 
     const bagsRescued = (bagResult[0] as { bags: number } | undefined)?.bags ?? 0;
 
-    // bagImpact, as the admin dashboard and the merchant carbon report use it,
-    // so the public figure, the PDF and the admin card cannot disagree.
+    // bagImpact: bags x the average bag, as the admin dashboard counts. The
+    // store pages and the merchant PDF sum each line's stored impact: same
+    // factors, a different basis (open question in the merchant impact spec).
     const impact = bagImpact(bagsRescued);
 
     return {

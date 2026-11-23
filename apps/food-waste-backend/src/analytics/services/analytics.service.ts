@@ -48,7 +48,7 @@ import { resolveEstablishmentScope } from '../../establishments/utils/establishm
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { AnalyticsCache, AnalyticsCacheDocument } from '../schemas/analytics-cache.schema';
 import { AnalyticsUtil } from '../utils/analytics.util';
-import { itemImpactOf } from '../utils/item-impact.util';
+import { orderLineImpactStages } from '../utils/order-line-impact.pipeline';
 
 import { appError } from '../../common/errors';
 interface TotalUsersAggregationResult {
@@ -100,12 +100,6 @@ interface SustainabilityAggregationResult {
   totalEnergySaved: number;
   linesWithoutImpact: number;
 }
-
-/**
- * How a line with no `items.impact` is counted: an offer with no weight, type
- * or category. Derived from the one calculation so it cannot drift from it.
- */
-const LINE_WITHOUT_IMPACT = itemImpactOf({});
 
 interface CacheCategoryAggregationResult {
   _id: string | null;
@@ -774,46 +768,25 @@ export class AnalyticsService {
           },
         },
         // Each line counted from the impact fixed when the order was placed
-        // (`items.impact`, `itemImpactOf`): never re-read from the live offer,
-        // so editing an offer does not restate a past order. A line with no
-        // impact (written by the previous version during a deploy or a
-        // rollback, after the backfill ran) counts as an offer with no weight,
-        // type or category, and is counted in `linesWithoutImpact`.
-        { $unwind: '$items' },
-        {
-          $project: {
-            orderId: '$_id',
-            noImpact: { $eq: [{ $ifNull: ['$items.impact', null] }, null] },
-            totalWeight: {
-              $multiply: [
-                { $ifNull: ['$items.impact.kgPerUnit', LINE_WITHOUT_IMPACT.kgPerUnit] },
-                '$items.quantity',
-                { $ifNull: ['$items.impact.multiplier', LINE_WITHOUT_IMPACT.multiplier] },
-              ],
-            },
-            carbonPerKg: {
-              $ifNull: ['$items.impact.carbonPerKg', LINE_WITHOUT_IMPACT.carbonPerKg],
-            },
-            waterPerKg: { $ifNull: ['$items.impact.waterPerKg', LINE_WITHOUT_IMPACT.waterPerKg] },
-          },
-        },
+        // (`orderLineImpactStages`, shared with the merchant sustainability
+        // page). A line with no impact counts as `LINE_WITHOUT_IMPACT` and is
+        // counted in `linesWithoutImpact`.
+        ...orderLineImpactStages(),
         {
           $addFields: {
-            carbonImpact: { $multiply: ['$totalWeight', '$carbonPerKg'] },
-            waterImpact: { $multiply: ['$totalWeight', '$waterPerKg'] },
             packagingImpact: {
-              $multiply: ['$totalWeight', SUSTAINABILITY_FACTORS.packagingReduction],
+              $multiply: ['$foodKg', SUSTAINABILITY_FACTORS.packagingReduction],
             },
-            energyImpact: { $multiply: ['$totalWeight', SUSTAINABILITY_FACTORS.energySavings] },
+            energyImpact: { $multiply: ['$foodKg', SUSTAINABILITY_FACTORS.energySavings] },
           },
         },
         // Group by order to avoid double counting, then sum all metrics
         {
           $group: {
             _id: '$orderId',
-            totalWeight: { $sum: '$totalWeight' },
-            carbonImpact: { $sum: '$carbonImpact' },
-            waterImpact: { $sum: '$waterImpact' },
+            totalWeight: { $sum: '$foodKg' },
+            carbonImpact: { $sum: '$co2Kg' },
+            waterImpact: { $sum: '$waterLitres' },
             packagingImpact: { $sum: '$packagingImpact' },
             energyImpact: { $sum: '$energyImpact' },
             linesWithoutImpact: { $sum: { $cond: ['$noImpact', 1, 0] } },
@@ -869,10 +842,6 @@ export class AnalyticsService {
       const packagingSaved = Math.max(0, result?.totalPackagingSaved ?? 0);
       const energySaved = Math.max(0, result?.totalEnergySaved ?? 0);
 
-      // Additional environmental calculations
-      const disposalEmissionsSaved = foodSaved * SUSTAINABILITY_FACTORS.disposalEmissions;
-      const totalCarbonWithDisposal = carbonReduced + disposalEmissionsSaved;
-
       const computationTime = Date.now() - startTime;
       this.logger.debug(
         `Sustainability metrics calculated in ${computationTime}ms for ${totalOrders} orders`,
@@ -890,14 +859,15 @@ export class AnalyticsService {
         filters,
         totalOrders,
         foodSaved,
-        carbonReduced: totalCarbonWithDisposal,
+        carbonReduced,
         waterSaved,
         computationTime,
       });
 
       const finalResult = {
         foodSaved: Math.round(foodSaved * 100) / 100, // Round to 2 decimal places
-        carbonReduced: Math.round(totalCarbonWithDisposal * 100) / 100,
+        // The stored factor is the food's whole footprint (FAO 2013): nothing is added on top.
+        carbonReduced: Math.round(carbonReduced * 100) / 100,
         waterSaved: Math.round(waterSaved),
         packagingSaved: Math.round(packagingSaved * 100) / 100,
         energySaved: Math.round(energySaved * 100) / 100,

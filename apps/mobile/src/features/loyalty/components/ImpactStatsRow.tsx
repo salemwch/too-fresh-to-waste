@@ -3,14 +3,15 @@
  * Three white mini-cards: Bags Saved, kg CO₂ Saved, Liters Water.
  * Design: bold teal number + label + sublabel on white rounded cards.
  *
- * Calculations (1 bag ≈ 1 kg of food by default):
- *   CO₂  = totalKg × 2.5 kg CO₂e   (WRAP / FAO average for mixed food waste)
- *   Water = totalKg × 810 L          (Water Footprint Network global average)
+ * Calculations: bags × the shared per-bag figures (`IMPACT_PER_BAG`, 1 kg of
+ * food: 2.5 kg CO₂e and 190 L of blue water, FAO 2013), the same factors the
+ * website and the store reports use.
  *
  * Uses `totalBagsSaved` (actual bag count across all orders).
  * Falls back to `totalOrdersCount` for accounts created before the migration.
  */
 
+import { IMPACT_PER_BAG } from '@foodwaste/shared';
 import React, { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, Platform } from 'react-native';
@@ -22,16 +23,6 @@ interface ImpactStatsRowProps {
   totalBagsSaved: number;
 }
 
-/** Default weight per surprise bag (kg) — used when offer has no estimatedWeight */
-const DEFAULT_WEIGHT_PER_BAG_KG = 1;
-
-/** 1 kg of food waste avoided = 2.7 kg CO₂e (WRAP UK / FAO) */
-const CO2_PER_KG = 2.5;
-
-/** 1 kg of food waste avoided = 810 L virtual water (Water Footprint Network) */
-const WATER_PER_KG = 810;
-
-/** Format large numbers (e.g. 34000 → "34.0K") */
 /**
  * 2430 -> "2.4K", "2,4 k", "2.4 ألف": the reader's own short form. A hand-made
  * "K" was English in every language.
@@ -58,9 +49,8 @@ const SHADOW = '#000';
 
 const ImpactStatsRowComponent: React.FC<ImpactStatsRowProps> = ({ totalBagsSaved }) => {
   const { t, i18n } = useTranslation();
-  const totalWeightKg = totalBagsSaved * DEFAULT_WEIGHT_PER_BAG_KG;
-  const co2Saved = Math.round(totalWeightKg * CO2_PER_KG);
-  const waterSaved = Math.round(totalWeightKg * WATER_PER_KG);
+  const co2Saved = Math.round(totalBagsSaved * IMPACT_PER_BAG.co2Kg);
+  const waterSaved = Math.round(totalBagsSaved * IMPACT_PER_BAG.waterLitres);
 
   const cards: StatCard[] = useMemo(
     () => [

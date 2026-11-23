@@ -25,6 +25,7 @@ import { refIdOf } from '../common/utils/mongo.utils';
 import {
   establishmentDetailCacheKey,
   establishmentPlaceCacheKey,
+  storeCacheKeysOf,
 } from './utils/establishment-cache-key.util';
 import { newTradingStop } from './utils/store-trading.util';
 
@@ -714,10 +715,11 @@ export class EstablishmentsService {
     // outage is logged rather than swallowed by the global unhandledRejection
     // handler in main.ts.
     Promise.all(
-      [
-        establishmentDetailCacheKey(id),
-        ...(deleted?.googlePlaceId ? [establishmentPlaceCacheKey(deleted.googlePlaceId)] : []),
-      ].map(async key => {
+      storeCacheKeysOf({
+        id,
+        googlePlaceId: deleted?.googlePlaceId,
+        publicSlug: deleted?.publicSlug,
+      }).map(async key => {
         await this.cacheService.del(key);
       }),
     ).catch((err: unknown) => {

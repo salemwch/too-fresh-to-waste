@@ -214,7 +214,7 @@
         "body": "5% de ce que nous gagnons aide des familles, des enfants et des personnes âgées."
       },
       "planet": {
-        "chip": "5,25 KG CO₂e · 2 250 L D'EAU",
+        "chip": "2,5 KG CO₂e · 190 L D'EAU",
         "title": "Vous devenez un héros pour la planète",
         "body": "Jusqu'à un dixième des gaz à effet de serre vient du gaspillage. Pas du vôtre."
       }
@@ -2396,7 +2396,7 @@
     },
     "reportingBar": {
       "title": "Besoin de votre Bilan Carbone ?",
-      "description": "Rapport PDF formaté pour votre audit ISO 14001 · données impact 2026 incluses.",
+      "description": "Rapport PDF de votre impact 2026, avec la méthode et la source de chaque chiffre.",
       "generateButton": "Générer le rapport 2026",
       "generating": "Génération…",
       "toastSuccess": "Rapport PDF téléchargé avec succès.",
@@ -2432,7 +2432,7 @@
       "noCampaigns": "Lancez votre première campagne de sauvetage.",
       "nextTier": "Prochain palier",
       "nextTierText": "Plus que {remaining} paniers avant le statut Légende.",
-      "nextTierReward": "Vous débloquerez un rapport ESG annuel certifié et la mise en avant prioritaire."
+      "nextTierReward": "Vous débloquerez un rapport ESG annuel et la mise en avant prioritaire."
     },
     "merchantCommunity": {
       "breadcrumb": "Communauté · Too Fresh to Waste",
@@ -2462,9 +2462,9 @@
     "merchantEsg": {
       "pdfDownloaded": "Rapport PDF téléchargé avec succès.",
       "pdfError": "Erreur lors de la génération du rapport.",
-      "breadcrumb": "Rapport ESG · ISO 14001",
+      "breadcrumb": "Rapport ESG",
       "title": "Bilan Carbone",
-      "subtitle": "Toutes vos données d'impact environnemental et social, calculées selon les coefficients ADEME 2023.",
+      "subtitle": "Toutes vos données d'impact environnemental et social, estimées à partir du poids de nourriture enregistré sur chaque commande.",
       "downloadPdf": "Télécharger le rapport PDF",
       "downloading": "Génération…",
       "esgProgression": "Progression ESG",
@@ -2472,7 +2472,7 @@
       "bags": "paniers",
       "reached": "Atteint",
       "remaining": "Il vous reste {count} paniers pour atteindre le prochain palier{tier}.",
-      "carbonTitle": "Impact Carbone · Scope 3 (ADEME 2023)",
+      "carbonTitle": "Impact Carbone · Scope 3 (estimation)",
       "bagsSaved": "Paniers sauvés",
       "foodWeight": "Poids alimentaire rescapé",
       "co2Avoided": "CO₂ évité",
@@ -2492,7 +2492,7 @@
       "monthlyGoal": "Objectif mensuel",
       "bagsThisMonth": "{current} / {target} paniers ce mois",
       "treesEq": "{count} arbres ≡",
-      "methodology": "Calculs basés sur les coefficients ADEME 2023 (Guide BILAN CARBONE®). Facteur moyen : 3.5 kg CO₂/kg aliment rescapé. Ce rapport est formaté pour un audit ISO 14001. Données certifiées par Too Fresh to Waste.",
+      "methodology": "Estimations. 2,5 kg CO₂e et 190 L d'eau bleue par kg de nourriture (FAO 2013, Food Wastage Footprint), 420 g par repas (WRAP). Poids indiqué par le commerce, sinon estimé selon la catégorie d'aliments et le type d'offre (1 kg pour un panier surprise de catégorie inconnue). Viande, poisson, produits laitiers, légumes et fruits ont leur propre facteur CO₂. Ces chiffres ne sont ni audités ni certifiés.",
       "liters": "litres",
       "plastic": "kg plastique",
       "kmNotDriven": "km non parcourus",
@@ -2860,9 +2860,9 @@
       "cta": "Demander un Partenariat",
       "stats": [
         {
-          "value": "5,25 kg",
+          "value": "2,5 kg",
           "label": "de CO₂e évités pour chaque panier sauvé par vos équipes",
-          "source": "1,5 kg par panier x 3,5 kg CO₂e par kg, nos propres chiffres"
+          "source": "1 kg par panier x 2,5 kg CO₂e par kg (FAO 2013), une estimation"
         },
         {
           "value": "8%",
@@ -3234,7 +3234,7 @@
     "proFeature1": "Tout dans Standard",
     "proFeature2": "Notifications push aux consommateurs dans un rayon de 3 km",
     "proFeature3": "Rapports ESG et empreinte carbone",
-    "proFeature4": "Rapports de conformité ISO 14001",
+    "proFeature4": "Rapports d'impact carbone (PDF)",
     "proFeature5": "Support prioritaire",
     "proOnly": "Fonctionnalité Pro",
     "proOnlyDescription": "Cette fonctionnalité est disponible exclusivement avec le plan Pro. Passez au Pro pour débloquer les analytiques avancées, les rapports ESG et plus encore.",
@@ -4995,9 +4995,9 @@
       "globalLabel": "Gaspillage alimentaire mondial",
       "globalValue": "1/3",
       "globalBody": "de toute la nourriture produite dans le monde est gaspillée chaque année. Soit 1,3 milliard de tonnes.",
-      "co2Value": "5,25 kg CO₂e",
+      "co2Value": "2,5 kg CO₂e",
       "co2Label": "évités par panier sauvé",
-      "waterValue": "2 250 L",
+      "waterValue": "190 L",
       "waterLabel": "d’eau économisés par panier",
       "eyebrow": "Votre impact",
       "titleStart": "Votre pause déjeuner peut",
@@ -5885,9 +5885,9 @@
         {
           "pillar": "E",
           "title": "Réduction carbone directe et documentée",
-          "body": "Chaque panier sauvé via Too Fresh To Waste détourne de la nourriture de la décharge et évite des émissions de méthane. Nous fournissons les données d’évitement de CO₂ par panier - une contribution vérifiée et quantifiable à la réduction de votre Scope 3.",
-          "metric": "5,25 kg CO₂e",
-          "metricLabel": "évités par panier - 1,5 kg x 3,5 kg CO₂e/kg"
+          "body": "Chaque panier sauvé via Too Fresh To Waste détourne de la nourriture de la décharge et évite des émissions de méthane. Nous fournissons une estimation du CO₂ évité par panier, avec sa méthode et ses sources, pour votre reporting Scope 3.",
+          "metric": "2,5 kg CO₂e",
+          "metricLabel": "évités par panier - 1 kg x 2,5 kg CO₂e/kg (FAO)"
         },
         {
           "pillar": "S",
@@ -5899,7 +5899,7 @@
         {
           "pillar": "G",
           "title": "Données d’impact transparentes, prêtes pour l’audit",
-          "body": "Notre plateforme génère des rapports d’impact structurés - paniers sauvés, CO₂ évité, familles touchées - dans des formats compatibles avec les modèles GRI, SASB et CSRD. Donnez à vos auditeurs de vrais chiffres, pas des estimations.",
+          "body": "Notre plateforme génère des rapports d’impact structurés - paniers sauvés, CO₂ évité, familles touchées - dans des formats compatibles avec les modèles GRI, SASB et CSRD. Les paniers et les articles financés sont comptés sur de vraies commandes ; le CO₂ et l’eau sont des estimations à partir de facteurs publiés (FAO 2013), avec la méthode sur chaque rapport.",
           "metric": "GRI · SASB",
           "metricLabel": "compatible reporting"
         }
@@ -7331,7 +7331,7 @@
     "bagsSaved": "Paniers sauvés / an",
     "co2": "CO₂e évité / an",
     "water": "Eau économisée / an",
-    "footnote": "* Estimations : environ 1,5 kg de nourriture par panier, soit 5,25 kg de CO₂e et 2 250 L d’eau (méthode ADEME).",
+    "footnote": "* Estimations : 1 kg de nourriture par panier, soit 2,5 kg de CO₂e et 190 L d’eau bleue (FAO 2013).",
     "units": {
       "bags": "{count, plural, one {panier} other {paniers}}",
       "currency": "TND",
