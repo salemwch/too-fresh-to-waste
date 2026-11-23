@@ -173,9 +173,9 @@ describe('Impact figures agree across admin and merchant surfaces (real MongoDB)
       foodWeightKg: lines.foodKg,
       mealsDistributed: lines.meals,
     });
-    // The figure production showed two ways, now one decimal on admin; the
-    // merchant's 3 legacy lines are 1.2 kg of food, 4.2 kg of CO2.
-    expect([platform.co2ReductionKg, carbon.carbonKgAvoided]).toEqual([15.8, 4.2]);
+    // Admin: 3 average bags, 3 kg x 2.5 kg CO2e. The merchant's 3 legacy lines
+    // are 1.2 kg of food x 2.5, 3 kg of CO2e (one decimal on both).
+    expect([platform.co2ReductionKg, carbon.carbonKgAvoided]).toEqual([7.5, 3]);
   });
 
   it('two shops: the platform bag count is the sum of its merchants, each merchant its own lines', async () => {

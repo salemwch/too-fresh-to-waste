@@ -60,3 +60,20 @@ export function positionAfter(category: DonationGoalCategory, round: number): Go
     completedGoals: GOAL_SEQUENCE.slice(0, goalIndex),
   };
 }
+
+/** Who a goal helps, in the fund's own words (owner, 2026-11-23). */
+export type GoalBeneficiary = 'children' | 'elderly';
+
+/**
+ * Clothes (t-shirts, trousers, shoes) for children with nothing to wear, and
+ * school kits, go to children; medicine goes to the elderly who cannot afford
+ * treatment. A `Record` over the enum: a goal added later does not compile
+ * until it is given its beneficiary.
+ */
+export const GOAL_BENEFICIARY: Readonly<Record<DonationGoalCategory, GoalBeneficiary>> = {
+  [DonationGoalCategory.TSHIRTS]: 'children',
+  [DonationGoalCategory.PANTS]: 'children',
+  [DonationGoalCategory.SHOES]: 'children',
+  [DonationGoalCategory.CHILDREN_STUDIES]: 'children',
+  [DonationGoalCategory.MEDICINE]: 'elderly',
+};

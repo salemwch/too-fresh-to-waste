@@ -8,7 +8,7 @@ export const PUBLIC_SLUG_MAX_LENGTH = 60;
  * One store per public address. Partial, never sparse alongside it: only
  * stores that have claimed one are indexed, and a claim that loses a race
  * gets E11000 and tries the next candidate. Declared on the schema and built
- * by the `public-store-addresses` release step before it claims, from this one
+ * by the `public-store-identity` release step before it claims, from this one
  * definition.
  */
 export const PUBLIC_SLUG_INDEX = {
@@ -19,6 +19,16 @@ export const PUBLIC_SLUG_INDEX = {
     partialFilterExpression: { publicSlug: { $type: 'string' } },
   },
 } as const;
+
+/**
+ * Whether a string can be a store's address at all: what the claim writes
+ * (lower-case ascii words joined by single hyphens, at most
+ * {@link PUBLIC_SLUG_MAX_LENGTH}). The public read answers anything else with
+ * a 404 before touching the database.
+ */
+export function isPublicSlug(value: string): boolean {
+  return value.length <= PUBLIC_SLUG_MAX_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
 
 /** Numbered tries (`-2` to `-9`) before the store's short id settles it. */
 const NUMBERED_TRIES = 8;
@@ -56,7 +66,13 @@ export function publicSlugBase(store: PublicSlugSource, id: Types.ObjectId): str
     return clip([name, city].filter(Boolean).join('-'), PUBLIC_SLUG_MAX_LENGTH);
   }
   const type = toSlug(store.type) || 'shop';
-  return [type, city, shortIdOf(id)].filter(Boolean).join('-');
+  const shortId = shortIdOf(id);
+  // The city has no length limit: clip it, never the short id that makes it unique.
+  const head = clip(
+    [type, city].filter(Boolean).join('-'),
+    PUBLIC_SLUG_MAX_LENGTH - shortId.length - 1,
+  );
+  return `${head}-${shortId}`;
 }
 
 /**

@@ -16,6 +16,7 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/sustainability/__tests__/sustainability-stored-impact
  */
+import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
 import mongoose, { type Connection, type Model, Types } from 'mongoose';
 
 import {
@@ -129,24 +130,24 @@ describe('merchant sustainability figures read the impact stored on each order l
     expect(LINE_WITHOUT_IMPACT).toMatchObject({
       kgPerUnit: 0.4,
       multiplier: 1,
-      carbonPerKg: 3.5,
-      waterPerKg: 1500,
+      carbonPerKg: IMPACT_METHODOLOGY.co2KgPerKg,
+      waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
     });
   });
 
   it('2 bags of 1.2 kg: 2.4 kg and their own carbon and water, not 2 average bags', async () => {
     await seed([{ quantity: 2, impact: BREAD }]);
 
-    // Two average bags would read 3 kg, 10.5 kg CO2, 4500 L.
+    // Two average bags would read 2 kg, 5 kg CO2, 380 L.
     expect(await service.getImpact(MERCHANT)).toEqual({
       bagsSaved: 2,
       foodKg: 2.4,
-      meals: 4,
+      meals: 6, // 5.71
       co2Kg: 24,
       waterLitres: 2400,
-      carKm: 200,
-      treeYears: 1.14,
-      personDaysOfMeals: 1.3,
+      carKm: 226, // 225.56
+      treeYears: 1.09,
+      personDaysOfMeals: 2,
     });
   });
 
@@ -160,14 +161,14 @@ describe('merchant sustainability figures read the impact stored on each order l
       waterLitersAvoided: 2400,
       packagingKgSaved: 0.4,
       energyKwhSaved: 10.1,
-      carKmEquivalent: 200,
+      carKmEquivalent: 226,
       treesEquivalent: 1,
       periodLabel: 'All time',
     });
     expect(await service.getSocialImpact(MERCHANT)).toEqual({
       bagsSaved: 2,
-      mealsDistributed: 4,
-      peopleServedEstimate: 1,
+      mealsDistributed: 6,
+      peopleServedEstimate: 2,
       foodWeightKg: 2.4,
       estimatedValueTnd: 12,
       periodLabel: 'All time',
@@ -190,14 +191,14 @@ describe('merchant sustainability figures read the impact stored on each order l
   });
 
   it('a line with no stored impact counts at the default line, not the average bag', async () => {
-    // 3 x 0.4 kg = 1.2 kg, 4.2 kg CO2, 1800 L. Three average bags read 4.5 kg.
+    // 3 x 0.4 kg = 1.2 kg, 3 kg CO2, 228 L. Three average bags read 3 kg.
     await seed([{ quantity: 3 }]);
 
     expect(await service.getImpact(MERCHANT)).toMatchObject({
       bagsSaved: 3,
       foodKg: 1.2,
-      co2Kg: 4.2,
-      waterLitres: 1800,
+      co2Kg: 3,
+      waterLitres: 228,
     });
   });
 
@@ -272,12 +273,12 @@ describe('merchant sustainability figures read the impact stored on each order l
   });
 
   it("the monthly goal's trees come from this month's line carbon", async () => {
-    // 0.4 x 2 x 2.5 = 2 kg of meat, 54 kg CO2: 2.57 tree-years, 3 trees.
-    // Two average bags would read 10.5 kg CO2, one tree.
+    // 0.4 x 2 x 2.5 = 2 kg of meat, 54 kg CO2: 2.45 tree-years, 2 trees.
+    // Two average bags would read 5 kg CO2, one tree.
     await seed([{ quantity: 2, impact: MEAT_ESTIMATE }]);
 
     const goal = await service.getMonthlyGoal(merchantId.toString(), MERCHANT);
 
-    expect(goal).toMatchObject({ currentMonthBags: 2, treesEquivalent: 3 });
+    expect(goal).toMatchObject({ currentMonthBags: 2, treesEquivalent: 2 });
   });
 });

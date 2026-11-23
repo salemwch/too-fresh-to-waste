@@ -84,6 +84,8 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
     'The public rollout map. Per-city counts and launch status; no establishment or person is named.',
   'GET /public/season':
     "The homepage jar: the live season's bag target, bags saved, end date and whether the goal is met. Four aggregate fields read from one voting cycle; no person, vote or prize winner. Cached as one shared entry.",
+  'GET /public/merchants/:slug':
+    "A store's public impact page, linked from its Instagram and its door. Only stores that trade or whose subscription lapsed (404 otherwise); aggregates (customers only from 50, funded items, never TND), and reviews as first name and initial, no ids or contact details. Throttled to 300/min per IP, cached by slug only.",
   'POST /public/waitlist':
     'City waiting-list capture on the rollout map. Anonymous by necessity — the visitor has no account in a city we have not opened. Throttled to 5/min, writes one row keyed by (email, city), and returns the same message whether or not the address was already present.',
   'GET /heroes':

@@ -47,7 +47,7 @@ export const ESG_TIERS: { name: string; label: string; badge: string | null; thr
 // Food, CO2 and water are summed from each order line's stored impact
 // (`orderLineImpactStages`, shared with platform analytics) and rounded by
 // `impactFromTotals`, the rule every impact surface uses. The display factors
-// (meals, value, trees) are BAG_IMPACT's, see it for the ADEME methodology.
+// (meals, value, trees) are BAG_IMPACT's, see it for the methodology and its sources.
 const TND_VALUE_PER_KG = BAG_IMPACT.tndValuePerKg;
 
 /** Bags and the raw (unrounded) impact of a scope's fulfilled orders. */
@@ -56,6 +56,24 @@ interface ScopeImpactTotals extends ImpactTotals {
 }
 
 const NO_IMPACT: ScopeImpactTotals = { bags: 0, foodKg: 0, co2Kg: 0, waterLitres: 0 };
+
+/**
+ * The scope's orders whose food reached the customer, not deleted, optionally
+ * since a date: what every impact figure and the customers served count. Null
+ * for a scope that matches no store.
+ */
+function fulfilledMatch(scope: SalesScope, since?: Date): Record<string, unknown> | null {
+  const scoped = scopeMatch(scope);
+  if (!scoped) {
+    return null;
+  }
+  return {
+    ...scoped,
+    status: { $in: FULFILLED_STATUSES },
+    isDeleted: { $ne: true },
+    ...(since ? { createdAt: { $gte: since } } : {}),
+  };
+}
 
 /** The all-time impact of a scope's fulfilled orders, rounded for display. */
 export interface ScopeImpact extends BagImpact {
@@ -94,21 +112,14 @@ export class SustainabilityService {
    * names no one counts nothing, never every order.
    */
   private async impactTotals(scope: SalesScope, since?: Date): Promise<ScopeImpactTotals> {
-    const scoped = scopeMatch(scope);
-    if (!scoped) {
+    const fulfilled = fulfilledMatch(scope, since);
+    if (!fulfilled) {
       return NO_IMPACT;
     }
 
     const [result] = await this.orderModel
       .aggregate<ScopeImpactTotals>([
-        {
-          $match: {
-            ...scoped,
-            status: { $in: FULFILLED_STATUSES },
-            isDeleted: { $ne: true },
-            ...(since ? { createdAt: { $gte: since } } : {}),
-          },
-        },
+        { $match: fulfilled },
         ...orderLineImpactStages(),
         {
           $group: {
@@ -124,6 +135,27 @@ export class SustainabilityService {
       .exec();
 
     return result ?? NO_IMPACT;
+  }
+
+  /**
+   * People the scope served, all time: distinct customers of the orders the
+   * impact counts (`FULFILLED_STATUSES`), so the food reached each of them.
+   * Not the earnings population, which also counts a delivery still with the
+   * driver or failed after pickup.
+   */
+  async getCustomersServed(scope: SalesScope): Promise<number> {
+    const fulfilled = fulfilledMatch(scope);
+    if (!fulfilled) {
+      return 0;
+    }
+    const [row] = await this.orderModel
+      .aggregate<{ customers: number }>([
+        { $match: { ...fulfilled, customerId: { $ne: null } } },
+        { $group: { _id: '$customerId' } },
+        { $count: 'customers' },
+      ])
+      .exec();
+    return row?.customers ?? 0;
   }
 
   async getAllTimeBagsSaved(scope: SalesScope): Promise<number> {

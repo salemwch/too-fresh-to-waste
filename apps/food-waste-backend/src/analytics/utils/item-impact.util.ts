@@ -1,3 +1,5 @@
+import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
+
 import {
   CALCULATION_THRESHOLDS,
   FOOD_IMPACT_COEFFICIENTS,
@@ -75,9 +77,9 @@ const CATEGORY_WEIGHT: readonly (readonly [RegExp, number])[] = [
 ];
 
 /**
- * Carbon and water per kg by the first category. Narrower than the weight
- * table (five groups, fewer words); both are the rules the aggregation applied
- * before `methodVersion` 1, kept as they were. The one reading that differs is
+ * Carbon per kg by the first category. Narrower than the weight table (five
+ * groups, fewer words); both are the rules the aggregation applied before
+ * `methodVersion` 1, kept as they were. The one reading that differs is
  * the text parse: JavaScript's `s` takes a non-breaking space ("2 kg"),
  * MongoDB's did not, so such a weight now counts as stated.
  */
@@ -101,6 +103,20 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 
 function firstCategoryOf(categories: unknown): string {
   return Array.isArray(categories) ? text((categories as unknown[])[0]) : '';
+}
+
+/**
+ * kg CO2e and litres of water per kg of food in `category` (an order line's
+ * stored `impact.category`): its group's carbon factor, else the
+ * methodology's; one water factor for every food. Also restates version 1
+ * lines (`order-line-impact-v2` release step).
+ */
+export function footprintOf(category: string): { carbonPerKg: number; waterPerKg: number } {
+  return {
+    carbonPerKg: lookup(CATEGORY_FOOTPRINT, category, FOOD_IMPACT_COEFFICIENTS.default)
+      .carbonFootprint,
+    waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
+  };
 }
 
 function lookup<T>(table: readonly (readonly [RegExp, T])[], category: string, fallback: T): T {
@@ -136,7 +152,7 @@ function statedWeightOf(
  * A weight the merchant wrote is kept when inside the sanity range
  * (`CALCULATION_THRESHOLDS`) and takes no multiplier: it is already the weight
  * of one unit. Otherwise the first category's one-item estimate, scaled to a
- * bag by the type multiplier. Carbon and water come from the first category.
+ * bag by the type multiplier. Carbon comes from the first category (`footprintOf`).
  */
 export function itemImpactOf(offer: ImpactSource, basis: ImpactBasis = 'order_time'): ItemImpact {
   const category = firstCategoryOf(offer.categories);
@@ -146,7 +162,6 @@ export function itemImpactOf(offer: ImpactSource, basis: ImpactBasis = 'order_ti
     stated !== null &&
     stated.kg >= CALCULATION_THRESHOLDS.minReasonableWeightPerItem &&
     stated.kg <= CALCULATION_THRESHOLDS.maxReasonableWeightPerItem;
-  const footprint = lookup(CATEGORY_FOOTPRINT, category, FOOD_IMPACT_COEFFICIENTS.default);
   return {
     methodVersion: IMPACT_METHOD_VERSION,
     kgPerUnit: inRange
@@ -158,8 +173,7 @@ export function itemImpactOf(offer: ImpactSource, basis: ImpactBasis = 'order_ti
     multiplier: inRange
       ? 1
       : (ESTIMATE_MULTIPLIER.get(offerType) ?? OFFER_TYPE_MULTIPLIERS.specific_items),
-    carbonPerKg: footprint.carbonFootprint,
-    waterPerKg: footprint.waterFootprint,
+    ...footprintOf(category),
     basis,
   };
 }

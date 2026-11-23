@@ -1,5 +1,25 @@
-import { BAG_IMPACT } from '../../constants/sustainability.constants';
+import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
+
+import { BAG_IMPACT, FOOD_IMPACT_COEFFICIENTS } from '../../constants/sustainability.constants';
 import { bagImpact, impactFromTotals } from '../bag-impact.util';
+
+describe('BAG_IMPACT', () => {
+  it('is the methodology the website shows, not a copy of it', () => {
+    expect(BAG_IMPACT).toMatchObject({
+      avgKgPerBag: IMPACT_METHODOLOGY.kgPerBag,
+      carbonPerKg: IMPACT_METHODOLOGY.co2KgPerKg,
+      waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
+      mealsPerKg: 1000 / IMPACT_METHODOLOGY.gramsPerMeal,
+      co2PerTreeYear: IMPACT_METHODOLOGY.co2KgPerTreeYear,
+      gramsCo2PerCarKm: IMPACT_METHODOLOGY.co2GramsPerCarKm,
+    });
+  });
+
+  it('makes a surprise bag of unknown food weigh the methodology bag', () => {
+    // itemImpactOf: one item of no category x the surprise-bag multiplier.
+    expect(FOOD_IMPACT_COEFFICIENTS.default.avgWeight * 2.5).toBe(IMPACT_METHODOLOGY.kgPerBag);
+  });
+});
 
 describe('bagImpact', () => {
   const ZERO = {
@@ -13,42 +33,42 @@ describe('bagImpact', () => {
   };
 
   it.each([
-    // Production, 2026-11-07, last 7 days: 3 bags read 15.75 kg CO₂ on
-    // Analytics and 15.8 on the dashboard. One rounding now: 15.8 everywhere.
+    // IMPACT_METHODOLOGY: 1 kg a bag, 2.5 kg CO2e and 190 L per kg, 420 g a
+    // meal, 22 kg CO2 a tree-year, 106.4 g CO2 a car-km.
     [
       3,
       {
-        foodKg: 4.5,
-        meals: 8,
-        co2Kg: 15.8,
-        waterLitres: 6750,
-        carKm: 131,
-        treeYears: 0.75,
-        personDaysOfMeals: 2.7,
+        foodKg: 3,
+        meals: 7, // 7.14
+        co2Kg: 7.5,
+        waterLitres: 570,
+        carKm: 70, // 70.49
+        treeYears: 0.34, // 0.341
+        personDaysOfMeals: 2.3,
       },
     ],
     [
       1,
       {
-        foodKg: 1.5,
-        meals: 3,
-        co2Kg: 5.3,
-        waterLitres: 2250,
-        carKm: 44,
-        treeYears: 0.25,
-        personDaysOfMeals: 1,
+        foodKg: 1,
+        meals: 2, // 2.38
+        co2Kg: 2.5,
+        waterLitres: 190,
+        carKm: 23, // 23.496
+        treeYears: 0.11,
+        personDaysOfMeals: 0.7,
       },
     ],
     [
       1000,
       {
-        foodKg: 1500,
-        meals: 2505,
-        co2Kg: 5250,
-        waterLitres: 2_250_000,
-        carKm: 43_750,
-        treeYears: 250,
-        personDaysOfMeals: 835,
+        foodKg: 1000,
+        meals: 2381, // 2380.95
+        co2Kg: 2500,
+        waterLitres: 190_000,
+        carKm: 23_496,
+        treeYears: 113.64,
+        personDaysOfMeals: 793.7,
       },
     ],
   ])('%i bags give the figures a dashboard shows', (bags, expected) => {
@@ -64,7 +84,7 @@ describe('bagImpact', () => {
     expect(bagImpact(bags)).toEqual(ZERO);
   });
 
-  it('derives every figure from the shared ADEME factors, not local copies', () => {
+  it('derives every figure from the shared methodology factors, not local copies', () => {
     const bags = 40;
     const kg = bags * BAG_IMPACT.avgKgPerBag;
     const co2 = kg * BAG_IMPACT.carbonPerKg;
@@ -89,12 +109,12 @@ describe('impactFromTotals', () => {
     // 2.44 kg of food, 24.36 kg CO2, 2440.4 L: one decimal, one decimal, whole.
     expect(impactFromTotals({ foodKg: 2.44, co2Kg: 24.36, waterLitres: 2440.4 })).toEqual({
       foodKg: 2.4,
-      meals: 4,
+      meals: 6, // 5.81
       co2Kg: 24.4,
       waterLitres: 2440,
-      carKm: 203,
-      treeYears: 1.16,
-      personDaysOfMeals: 1.3,
+      carKm: 229, // 228.95
+      treeYears: 1.11,
+      personDaysOfMeals: 2,
     });
   });
 
@@ -104,8 +124,8 @@ describe('impactFromTotals', () => {
       foodKg: 1,
       meals: 2,
       co2Kg: 27,
-      carKm: 225,
-      treeYears: 1.29,
+      carKm: 254, // 253.76
+      treeYears: 1.23,
     });
   });
 

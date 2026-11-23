@@ -214,7 +214,7 @@
         "body": "5% of what we earn helps families, children and older people."
       },
       "planet": {
-        "chip": "5.25 KG CO₂e · 2,250 L WATER",
+        "chip": "2.5 KG CO₂e · 190 L WATER",
         "title": "You become a hero for the planet",
         "body": "Up to a tenth of greenhouse gas comes from food waste. Never from yours."
       }
@@ -2396,7 +2396,7 @@
     },
     "reportingBar": {
       "title": "Need your Carbon Report?",
-      "description": "PDF report formatted for your ISO 14001 audit · 2026 impact data included.",
+      "description": "PDF report of your 2026 impact, with the method and source behind each figure.",
       "generateButton": "Generate 2026 Report",
       "generating": "Generating…",
       "toastSuccess": "PDF report downloaded successfully.",
@@ -2432,7 +2432,7 @@
       "noCampaigns": "Launch your first rescue campaign.",
       "nextTier": "Next milestone",
       "nextTierText": "{remaining} more bags to reach Legendary status.",
-      "nextTierReward": "You will unlock a certified annual ESG report and priority listing."
+      "nextTierReward": "You will unlock an annual ESG report and priority listing."
     },
     "merchantCommunity": {
       "breadcrumb": "Community · Too Fresh to Waste",
@@ -2462,9 +2462,9 @@
     "merchantEsg": {
       "pdfDownloaded": "PDF report downloaded successfully.",
       "pdfError": "Error generating the report.",
-      "breadcrumb": "ESG Report · ISO 14001",
+      "breadcrumb": "ESG Report",
       "title": "Carbon Balance",
-      "subtitle": "All your environmental and social impact data, calculated using ADEME 2023 coefficients.",
+      "subtitle": "All your environmental and social impact, estimated from the food weight recorded on each order.",
       "downloadPdf": "Download PDF report",
       "downloading": "Generating…",
       "esgProgression": "ESG Progression",
@@ -2472,7 +2472,7 @@
       "bags": "bags",
       "reached": "Reached",
       "remaining": "You have {count} bags left to reach the next tier{tier}.",
-      "carbonTitle": "Carbon Impact · Scope 3 (ADEME 2023)",
+      "carbonTitle": "Carbon Impact · Scope 3 (estimate)",
       "bagsSaved": "Bags saved",
       "foodWeight": "Rescued food weight",
       "co2Avoided": "CO₂ avoided",
@@ -2492,7 +2492,7 @@
       "monthlyGoal": "Monthly goal",
       "bagsThisMonth": "{current} / {target} bags this month",
       "treesEq": "{count} trees ≡",
-      "methodology": "Calculations based on ADEME 2023 coefficients (BILAN CARBONE® Guide). Average factor: 3.5 kg CO₂/kg rescued food. This report is formatted for an ISO 14001 audit. Data certified by Too Fresh to Waste.",
+      "methodology": "Estimates. 2.5 kg CO₂e and 190 L of blue water per kg of food (FAO 2013, Food Wastage Footprint), 420 g per meal (WRAP). Weight as the shop states it, otherwise estimated by food category and offer type (1 kg for a surprise bag of unknown category). Meat, fish, dairy, vegetables and fruit use their own CO₂ factor. These figures are not audited or certified.",
       "liters": "liters",
       "plastic": "kg plastic",
       "kmNotDriven": "km not driven",
@@ -2860,9 +2860,9 @@
       "cta": "Request a Partnership",
       "stats": [
         {
-          "value": "5.25 kg",
+          "value": "2.5 kg",
           "label": "of CO₂e avoided for every bag your team rescues",
-          "source": "1.5 kg per bag x 3.5 kg CO₂e per kg, our own figures"
+          "source": "1 kg per bag x 2.5 kg CO₂e per kg (FAO 2013), an estimate"
         },
         {
           "value": "8%",
@@ -3229,7 +3229,7 @@
     "proFeature1": "Everything in Standard",
     "proFeature2": "Push notifications to consumers within 3 km",
     "proFeature3": "ESG & carbon footprint reports",
-    "proFeature4": "ISO 14001 compliance reports",
+    "proFeature4": "Carbon impact reports (PDF)",
     "proFeature5": "Priority support",
     "proOnly": "Pro Feature",
     "proOnlyDescription": "This feature is available exclusively with the Pro plan. Upgrade to unlock advanced analytics, ESG reports, and more.",
@@ -4990,9 +4990,9 @@
       "globalLabel": "Global food waste",
       "globalValue": "1/3",
       "globalBody": "of all food produced globally is wasted every year. That is 1.3 billion tonnes.",
-      "co2Value": "5.25 kg CO₂e",
+      "co2Value": "2.5 kg CO₂e",
       "co2Label": "avoided per bag rescued",
-      "waterValue": "2,250 L",
+      "waterValue": "190 L",
       "waterLabel": "of water saved per bag",
       "eyebrow": "Your Impact",
       "titleStart": "Your lunch break can",
@@ -5880,9 +5880,9 @@
         {
           "pillar": "E",
           "title": "Direct carbon reduction, documented",
-          "body": "Every bag rescued through Too Fresh To Waste diverts food from landfill, preventing methane emissions. We provide per-bag CO₂ avoidance data - a verified, quantifiable contribution to your Scope 3 emissions reduction.",
-          "metric": "5.25 kg CO₂e",
-          "metricLabel": "avoided per bag - 1.5 kg x 3.5 kg CO₂e/kg"
+          "body": "Every bag rescued through Too Fresh To Waste diverts food from landfill, preventing methane emissions. We provide a per-bag CO₂ estimate with its method and sources, for your Scope 3 reporting.",
+          "metric": "2.5 kg CO₂e",
+          "metricLabel": "avoided per bag - 1 kg x 2.5 kg CO₂e/kg (FAO)"
         },
         {
           "pillar": "S",
@@ -5894,7 +5894,7 @@
         {
           "pillar": "G",
           "title": "Transparent, audit-ready impact data",
-          "body": "Our platform generates structured impact reports - bags saved, CO₂ avoided, families reached - in formats compatible with GRI, SASB, and CSRD reporting templates. Give your auditors real numbers, not estimates.",
+          "body": "Our platform generates structured impact reports - bags saved, CO₂ avoided, families reached - in formats compatible with GRI, SASB, and CSRD reporting templates. Bags and items funded are counted from real orders; CO₂ and water are estimates from published factors (FAO 2013), with the method on every report.",
           "metric": "GRI · SASB",
           "metricLabel": "reporting compatible"
         }
@@ -7322,7 +7322,7 @@
     "bagsSaved": "Bags saved / year",
     "co2": "CO₂e avoided / year",
     "water": "Water saved / year",
-    "footnote": "* Estimates: about 1.5 kg of food per bag, so 5.25 kg CO₂e and 2,250 L of water (ADEME method).",
+    "footnote": "* Estimates: 1 kg of food per bag, so 2.5 kg CO₂e and 190 L of blue water (FAO 2013).",
     "units": {
       "bags": "{count, plural, one {bag} other {bags}}",
       "currency": "TND",

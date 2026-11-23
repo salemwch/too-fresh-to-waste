@@ -6,6 +6,7 @@ import { Model, PipelineStage, Types } from 'mongoose';
 import { bagImpact } from '../../analytics/utils/bag-impact.util';
 import { appError } from '../../common/errors';
 import { CacheService } from '../../common/services/cache.service';
+import { displayNameOf, NOT_A_NAME } from '../../common/utils/public-name.util';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import {
@@ -72,30 +73,6 @@ interface WallFacet {
 const trimmedString = (path: string): Record<string, unknown> => ({
   $trim: { input: { $cond: [{ $eq: [{ $type: path }, 'string'] }, path, ''] } },
 });
-
-/**
- * The first letter of a name, as a whole code point, after NFC so a decomposed
- * "é" is one character rather than "e" plus a lone accent. Leading punctuation,
- * digits or symbols are skipped ("-Ben Salah" -> "B"); no letter, no initial.
- * Arabic letters are single code points; vowel marks are not letters.
- */
-const initialOf = (name: string): string => /\p{L}/u.exec(name.normalize('NFC'))?.[0] ?? '';
-
-/**
- * "Yassine B." - or just "Yassine" when there is no last name. Only the first
- * word of the first-name field is published: someone who typed their whole
- * name there must not have it shown in full, because the wall promises a first
- * name and an initial, never a full name. A compound first name ("Mohamed
- * Amine") shows its first part.
- */
-const displayNameOf = (firstName: string, lastName: string): string => {
-  const given = firstName.normalize('NFC').trim().split(/\s+/)[0] ?? '';
-  const initial = initialOf(lastName);
-  return initial === '' ? given : `${given} ${initial.toLocaleUpperCase()}.`;
-};
-
-/** A first-name field holding an email or a phone number is not a name to publish. */
-const NOT_A_NAME = /[@\d]/;
 
 /**
  * `profileImage > avatar > null`, only with photo consent, and only an https

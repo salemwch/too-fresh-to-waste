@@ -7,9 +7,11 @@
  * count) shows the wrong word under the right number. Each case picks a count
  * whose Arabic form differs from its neighbours.
  *
- * Litres are bags x 810, so their plural follows n % 100 of that product:
- * 1 bag -> 810 L (few), 3 bags -> 2430 L (many).
+ * Litres are bags x the shared factor (`IMPACT_PER_BAG`, 190 L), so their
+ * plural follows n % 100 of that product: 9 bags -> 1710 L (few), 1 bag ->
+ * 190 L (many).
  */
+import { IMPACT_PER_BAG } from '@foodwaste/shared';
 import { render } from '@testing-library/react-native';
 import React from 'react';
 
@@ -54,8 +56,8 @@ describe('in ar, the bags card', () => {
 
 describe('in ar, the water card', () => {
   it.each([
-    [1, 810, I.liters_few],
-    [3, 2430, I.liters_many],
+    [9, 1710, I.liters_few],
+    [1, 190, I.liters_many],
   ])('labels the litres from %i bags (%i L) in their own form', async (bags, _litres, label) => {
     await i18n.changeLanguage('ar');
 
@@ -70,13 +72,13 @@ describe('in ar, the water card', () => {
 // Written out rather than computed with Intl, which is what the card uses.
 describe('the water figure', () => {
   it.each([
-    ['en', '2.4K'],
-    ['fr', '2,4 k'],
-    ['ar', '2.4 ألف'],
+    ['en', '1.7K'],
+    ['fr', '1,7 k'],
+    ['ar', '1.7 ألف'],
   ])('is written the %s way', async (language, figure) => {
     await i18n.changeLanguage(language);
 
-    const { getByText } = render(<ImpactStatsRow totalBagsSaved={3} />);
+    const { getByText } = render(<ImpactStatsRow totalBagsSaved={9} />);
 
     expect(getByText(figure)).toBeTruthy();
   });
@@ -84,12 +86,19 @@ describe('the water figure', () => {
   it('stays a plain number under a thousand', () => {
     const { getByText } = render(<ImpactStatsRow totalBagsSaved={1} />);
 
-    expect(getByText('810')).toBeTruthy();
+    expect(getByText('190')).toBeTruthy();
+  });
+
+  it('uses the factors the website and the store reports use', () => {
+    const { getByText } = render(<ImpactStatsRow totalBagsSaved={2} />);
+
+    expect(getByText(String(Math.round(2 * IMPACT_PER_BAG.waterLitres)))).toBeTruthy();
+    expect(getByText(String(Math.round(2 * IMPACT_PER_BAG.co2Kg)))).toBeTruthy();
   });
 });
 
 // One bag is singular in French and every other count plural; the bag count
-// and the litre count (810) fall on different sides of that line.
+// and the litre count (190) fall on different sides of that line.
 it('in fr, agrees each unit with its own number', async () => {
   await i18n.changeLanguage('fr');
 

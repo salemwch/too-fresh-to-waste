@@ -1096,8 +1096,11 @@ export class AdminAnalyticsService {
    *   - It does not filter offers by `createdAt`. Impact is realised when food
    *     is collected, so an offer listed before the period but picked up inside
    *     it must count. Attribution is by order date.
-   *   - It does not carry its own coefficients. All figures derive from
-   *     BAG_IMPACT (ADEME Scope 3) so admin and merchant can never diverge.
+   *   - It does not carry its own coefficients: it uses BAG_IMPACT
+   *     (IMPACT_METHODOLOGY), the factors the merchant pages use. It counts
+   *     bags x an average bag, while the merchant figures sum each order
+   *     line's stored impact, so the two agree only for average bags (open
+   *     question in .claude/work/merchant-impact-social-proof.md).
    */
   private async calculateWasteReductionImpact(
     period: AnalyticsPeriod,
@@ -1143,8 +1146,8 @@ export class AdminAnalyticsService {
         return empty;
       }
 
-      // The merchant carbon report derives from the same function, so the two
-      // surfaces show the same figure for the same orders.
+      // Bags x the average bag. The merchant figures sum each line's stored
+      // impact instead: same factors, not the same figure for the same orders.
       const impact = bagImpact(totalBagsSaved);
 
       return {

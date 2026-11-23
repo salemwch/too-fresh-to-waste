@@ -3,9 +3,10 @@
  * each one has a guard here because each one is a string in a file.
  *
  *  1. A claim that contradicted our own code. This page said a rescued bag
- *     avoids ~2.5 kg CO₂ while /companies said 5.25 kg. BAG_IMPACT settles it:
- *     avgKgPerBag 1.5 x carbonPerKg 3.5 = 5.25. Two pages, one bag, two
- *     numbers, and nothing anywhere objected.
+ *     avoids ~2.5 kg CO₂ while /companies said 5.25 kg. Two pages, one bag,
+ *     two numbers, and nothing anywhere objected. Since 2026-11-23 every page
+ *     states `IMPACT_PER_BAG` (packages/shared, FAO 2013: 1 kg x 2.5 kg
+ *     CO₂e/kg), checked across the site in `i18n/impact-methodology-copy.test.ts`.
  *
  *  2. Regulatory dates that Omnibus I falsified in March 2026 while the page
  *     sat unchanged. These cannot be asserted as "correct" by a test, so what
@@ -29,6 +30,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { IMPACT_PER_BAG } from '@foodwaste/shared';
+
 import ar from '../../messages/ar.json';
 import en from '../../messages/en.json';
 import fr from '../../messages/fr.json';
@@ -45,21 +48,17 @@ const LOCALES = [
 /** Everything the page renders in a given locale, flattened for text sweeps. */
 const esgTextOf = (messages: unknown) => JSON.stringify((messages as { esg: unknown }).esg);
 
-describe.each(LOCALES)('per-bag impact agrees with the backend constants - %s', (_l, messages) => {
-  /** apps/food-waste-backend/src/analytics/constants/sustainability.constants.ts */
-  const AVG_KG_PER_BAG = 1.5;
-  const CARBON_PER_KG = 3.5;
+describe.each(LOCALES)('per-bag impact agrees with the methodology - %s', (_l, messages) => {
+  // French writes 2,5 - the decimal comma is a locale convention, not a
+  // different number, so both spellings are accepted and nothing else is.
+  const figure = String(IMPACT_PER_BAG.co2Kg).replace('.', '[.,]');
 
-  it('states the figure the constants produce', () => {
-    const expected = AVG_KG_PER_BAG * CARBON_PER_KG;
-    expect(expected).toBe(5.25);
-    // French writes it 5,25 - the decimal comma is a locale convention, not a
-    // different number, so both spellings are accepted and nothing else is.
-    expect(esgTextOf(messages)).toMatch(/5[.,]25 (kg|كغ) CO₂e/);
+  it('states the figure the methodology produces', () => {
+    expect(esgTextOf(messages)).toMatch(new RegExp(`(^|[^.,\\d])${figure} (kg|كغ) CO₂e`));
   });
 
-  it('no longer states the figure that contradicted /companies', () => {
-    expect(esgTextOf(messages)).not.toMatch(/[^.,\d]2[.,]5 (kg|كغ) CO₂/);
+  it('no longer states the 1.5 kg x 3.5 figure', () => {
+    expect(esgTextOf(messages)).not.toMatch(/5[.,]25|3[.,]5 (kg|كغ) CO₂e/);
   });
 });
 

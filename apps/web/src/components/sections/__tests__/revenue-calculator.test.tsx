@@ -63,12 +63,12 @@ describe('revenue calculator figures (en)', () => {
     expect(screen.getByText('24,000')).toBeInTheDocument();
   });
 
-  it('uses the backend per-bag impact: 5.25 kg CO2e and 2,250 L of water', () => {
+  it('uses the methodology per-bag impact: 2.5 kg CO2e and 190 L of water', () => {
     renderIn('en');
     // 10 bags x 25 days x 12 months = 3,000 bags a year.
     expect(screen.getByText('3,000')).toBeInTheDocument();
-    expect(screen.getByText('15.8 t')).toBeInTheDocument(); // 3,000 x 5.25 kg
-    expect(screen.getByText('6.8M L')).toBeInTheDocument(); // 3,000 x 2,250 L
+    expect(screen.getByText('7.5 t')).toBeInTheDocument(); // 3,000 x 2.5 kg
+    expect(screen.getByText('570K L')).toBeInTheDocument(); // 3,000 x 190 L
   });
 
   it('keeps the formula equal to the revenue when the bag price has cents', () => {

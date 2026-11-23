@@ -17,6 +17,7 @@ import {
   EstablishmentStatus,
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import * as publicIdentity from '../../establishments/utils/public-identity.util';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrderSchema } from '../../orders/schemas/order.schema';
 import type {
@@ -75,6 +76,7 @@ describe('Public identity at approval (real MongoDB replica set)', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -232,5 +234,45 @@ describe('Public identity at approval (real MongoDB replica set)', () => {
 
     expect((await read(first))?.['publicSlug']).toBe('chez-ali-tunis');
     expect((await read(second))?.['publicSlug']).toBe('chez-ali-tunis-2');
+  });
+
+  it('a claim that fails leaves the approval saved, and says so', async () => {
+    const id = await pending();
+    jest
+      .spyOn(publicIdentity, 'claimPublicIdentity')
+      .mockRejectedValueOnce(new Error('primary stepped down'));
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    await approve(id);
+
+    const doc = await read(id);
+    expect(doc?.['status']).toBe(EstablishmentStatus.ACTIVE);
+    expect(doc).not.toHaveProperty('publicSlug');
+    expect(logged).toHaveBeenCalledWith(
+      `Public page address not claimed for establishment ${id}`,
+      expect.any(Error),
+    );
+  });
+
+  it('a store every candidate address is taken for is approved, and says it has no address', async () => {
+    const id = await pending();
+    const shortId = id.slice(-6);
+    for (const slug of [
+      'chez-ali-tunis',
+      ...Array.from({ length: 8 }, (_, n) => `chez-ali-tunis-${n + 2}`),
+      `chez-ali-tunis-${shortId}`,
+    ]) {
+      await pending({ status: EstablishmentStatus.ACTIVE, publicSlug: slug });
+    }
+    const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await approve(id);
+
+    const doc = await read(id);
+    expect(doc?.['status']).toBe(EstablishmentStatus.ACTIVE);
+    expect(doc).not.toHaveProperty('publicSlug');
+    expect(warned).toHaveBeenCalledWith(
+      `Establishment ${id} approved without a public page address: every candidate is taken`,
+    );
   });
 });

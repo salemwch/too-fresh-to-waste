@@ -33,6 +33,7 @@ export * from './constants/support-contact.constants';
 export * from './constants/mfa-settings.constants';
 export * from './constants/session-sign-out.constants';
 export * from './constants/account-deletion.constants';
+export * from './constants/impact-methodology.constants';
 
 // Utils — pure domain utilities shared across apps
 export * from './utils/deliveryFee';

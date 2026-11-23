@@ -15,6 +15,7 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/analytics/__tests__/sustainability-stored-impact
  */
+import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
 import mongoose, { type Connection, type Model, Types } from 'mongoose';
 
 import {
@@ -55,9 +56,11 @@ const ORDERED_AT = new Date('2026-10-10T09:00:00Z');
 const DEFAULT = FOOD_IMPACT_COEFFICIENTS.default;
 const MEAT = FOOD_IMPACT_COEFFICIENTS.meat;
 
-/** What the figures report as carbon for `kg` of food (disposal emissions added). */
-const carbonOf = (kg: number, carbonPerKg: number): number =>
-  kg * carbonPerKg + kg * SUSTAINABILITY_FACTORS.disposalEmissions;
+/**
+ * What the figures report as carbon for `kg` of food: the stored factor alone.
+ * The FAO factor is the food's whole footprint; nothing is added on top.
+ */
+const carbonOf = (kg: number, carbonPerKg: number): number => kg * carbonPerKg;
 
 /** A stated 1.5 kg surprise bag of meat. */
 const STATED_MEAT = itemImpactOf({
@@ -169,7 +172,7 @@ describe('sustainability figures read the impact stored on each order line (real
 
     expect(figures.foodSaved).toBeCloseTo(3, 2);
     expect(figures.carbonReduced).toBeCloseTo(carbonOf(3, MEAT.carbonFootprint), 1);
-    expect(figures.waterSaved).toBe(Math.round(3 * MEAT.waterFootprint));
+    expect(figures.waterSaved).toBe(Math.round(3 * IMPACT_METHODOLOGY.waterLitresPerKg));
     // Packaging and energy from the same 3 kg.
     expect(figures.packagingSaved).toBeCloseTo(3 * SUSTAINABILITY_FACTORS.packagingReduction, 2);
     expect(figures.energySaved).toBeCloseTo(3 * SUSTAINABILITY_FACTORS.energySavings, 2);
@@ -191,7 +194,7 @@ describe('sustainability figures read the impact stored on each order line (real
     const figures = await figuresOf([{ quantity: 2, impact: ESTIMATED_MEAL }]);
 
     expect(figures.foodSaved).toBeCloseTo(kg, 2);
-    expect(figures.waterSaved).toBe(Math.round(kg * DEFAULT.waterFootprint));
+    expect(figures.waterSaved).toBe(Math.round(kg * IMPACT_METHODOLOGY.waterLitresPerKg));
   });
 
   it('one order of a stated line and an estimated one: each counted its own way', async () => {
@@ -233,7 +236,10 @@ describe('sustainability figures read the impact stored on each order line (real
       1,
     );
     expect(figures.waterSaved).toBe(
-      Math.round(DEFAULT.avgWeight * 3 * DEFAULT.waterFootprint + 1.5 * MEAT.waterFootprint),
+      Math.round(
+        DEFAULT.avgWeight * 3 * IMPACT_METHODOLOGY.waterLitresPerKg +
+          1.5 * IMPACT_METHODOLOGY.waterLitresPerKg,
+      ),
     );
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(String(logger.warn.mock.calls[0]?.[0])).toContain('1 order line(s)');

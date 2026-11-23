@@ -37,6 +37,7 @@ import {
   EstablishmentStatus,
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import { publicMerchantCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrderSchema } from '../../orders/schemas/order.schema';
 import { User, UserSchema } from '../../users/schemas/user.schema';
@@ -547,6 +548,40 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       expect(new Date(String(schedule?.['scheduledFor'])).getTime()).toBe(
         reactivationDate.getTime(),
       );
+    });
+  });
+
+  describe('the public store page (GET /public/merchants/:slug)', () => {
+    const SLUG = 'boulangerie-lac-tunis';
+    const PAGE = publicMerchantCacheKey(SLUG);
+
+    it('a suspension for cause takes the cached page down at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, { publicSlug: SLUG, isVerified: true });
+      cache.set(PAGE, JSON.stringify({ slug: SLUG, trading: true }));
+
+      await setStatus(id, EstablishmentStatus.SUSPENDED);
+
+      expect(cache.has(PAGE)).toBe(false);
+    });
+
+    it('deleting the store takes the cached page down at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, { publicSlug: SLUG, isVerified: true });
+      cache.set(PAGE, JSON.stringify({ slug: SLUG, trading: true }));
+      const establishments = Object.create(
+        EstablishmentsService.prototype,
+      ) as EstablishmentsService;
+      Object.assign(establishments, {
+        establishmentModel,
+        cacheService,
+        eventEmitter: { emit: jest.fn() },
+        logger: new Logger('EstablishmentsServiceSpec'),
+      });
+
+      await establishments.remove(id, owner.toHexString(), UserRole.MERCHANT);
+      // The invalidation runs after the committed delete, not awaited by it.
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(cache.has(PAGE)).toBe(false);
     });
   });
 });

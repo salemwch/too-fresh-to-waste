@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import {
   PUBLIC_SLUG_MAX_LENGTH,
   claimPublicSlug,
+  isPublicSlug,
   publicSlugBase,
   publicSlugCandidates,
   type SlugClaimResult,
@@ -51,6 +52,17 @@ describe('publicSlugBase', () => {
     expect(slug.length).toBeLessThanOrEqual(PUBLIC_SLUG_MAX_LENGTH);
     expect(slug.endsWith('-')).toBe(false);
   });
+
+  it('keeps the fallback within the limit too, short id intact, so the page can be read', () => {
+    // The city has no length limit on the schema.
+    const slug = publicSlugBase(
+      { name: '🍞', type: 'bakery', address: { city: 'Sidi Bou Said '.repeat(8) } },
+      id,
+    );
+    expect(slug.length).toBeLessThanOrEqual(PUBLIC_SLUG_MAX_LENGTH);
+    expect(slug.endsWith('-b8c9d0')).toBe(true);
+    expect(isPublicSlug(slug)).toBe(true);
+  });
 });
 
 describe('publicSlugCandidates', () => {
@@ -61,6 +73,28 @@ describe('publicSlugCandidates', () => {
     expect(candidates.at(-1)).toBe('chez-ali-tunis-b8c9d0');
     expect(new Set(candidates).size).toBe(candidates.length);
   });
+
+  it('every candidate, even from a name at the length limit, is an address the public read accepts', () => {
+    const long = publicSlugBase(
+      { name: 'Boulangerie '.repeat(10), address: { city: 'Tunis' } },
+      id,
+    );
+    for (const slug of [
+      ...publicSlugCandidates(long, id),
+      ...publicSlugCandidates(publicSlugBase({ name: '🍞' }, id), id),
+    ]) {
+      expect(isPublicSlug(slug)).toBe(true);
+    }
+  });
+});
+
+describe('isPublicSlug', () => {
+  it.each(['', '-a', 'a-', 'a--b', 'Chez-Ali', 'chez ali', 'a/b', '../x', 'x'.repeat(61)])(
+    'refuses %j',
+    value => {
+      expect(isPublicSlug(value)).toBe(false);
+    },
+  );
 });
 
 describe('claimPublicSlug', () => {

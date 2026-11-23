@@ -842,10 +842,6 @@ export class AnalyticsService {
       const packagingSaved = Math.max(0, result?.totalPackagingSaved ?? 0);
       const energySaved = Math.max(0, result?.totalEnergySaved ?? 0);
 
-      // Additional environmental calculations
-      const disposalEmissionsSaved = foodSaved * SUSTAINABILITY_FACTORS.disposalEmissions;
-      const totalCarbonWithDisposal = carbonReduced + disposalEmissionsSaved;
-
       const computationTime = Date.now() - startTime;
       this.logger.debug(
         `Sustainability metrics calculated in ${computationTime}ms for ${totalOrders} orders`,
@@ -863,14 +859,15 @@ export class AnalyticsService {
         filters,
         totalOrders,
         foodSaved,
-        carbonReduced: totalCarbonWithDisposal,
+        carbonReduced,
         waterSaved,
         computationTime,
       });
 
       const finalResult = {
         foodSaved: Math.round(foodSaved * 100) / 100, // Round to 2 decimal places
-        carbonReduced: Math.round(totalCarbonWithDisposal * 100) / 100,
+        // The stored factor is the food's whole footprint (FAO 2013): nothing is added on top.
+        carbonReduced: Math.round(carbonReduced * 100) / 100,
         waterSaved: Math.round(waterSaved),
         packagingSaved: Math.round(packagingSaved * 100) / 100,
         energySaved: Math.round(energySaved * 100) / 100,

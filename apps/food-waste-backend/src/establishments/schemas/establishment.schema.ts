@@ -468,7 +468,7 @@ export class Establishment {
    * its name and city (`public-slug.util.ts`). Claimed once, when the store is
    * first approved, and never changed after: a merchant prints it on a
    * sticker and links it from Instagram, so a rename must not break it.
-   * Absent until then (the `public-store-addresses` release step catches up
+   * Absent until then (the `public-store-identity` release step catches up
    * any approved store without one).
    */
   @Prop({ type: String })

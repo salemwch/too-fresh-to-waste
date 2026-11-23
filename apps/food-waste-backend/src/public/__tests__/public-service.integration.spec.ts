@@ -298,12 +298,12 @@ describe('PublicService — against a real MongoDB', () => {
       expect((await service.getImpact()).people).toBe(3);
     });
 
-    it('derives CO₂ and meals from the shared ADEME coefficients', async () => {
+    it('derives CO₂ and meals from the shared methodology', async () => {
       const impact = await service.getImpact();
-      // 21 bags: 31.5 kg of food, 110.25 kg of CO2. One decimal, as the admin
-      // card shows it; the whole-number rounding here read 110.
-      expect(impact.carbonAvoidedKg).toBe(110.3);
-      expect(impact.mealsRescued).toBe(53);
+      // 21 bags: 21 kg of food, 52.5 kg of CO2e, 50 meals (420 g each). One
+      // decimal of CO2, as the admin card shows it.
+      expect(impact.carbonAvoidedKg).toBe(52.5);
+      expect(impact.mealsRescued).toBe(50);
       expect(impact).toMatchObject({
         carbonAvoidedKg: bagImpact(21).co2Kg,
         mealsRescued: bagImpact(21).meals,

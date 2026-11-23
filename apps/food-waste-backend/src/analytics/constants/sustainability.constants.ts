@@ -1,83 +1,80 @@
 /**
- * Sustainability calculation constants and formulas for environmental impact metrics
- * Based on industry research and FAO guidelines for food waste environmental impact
+ * Sustainability calculation constants. The methodology's factors (CO2 of food
+ * of no known category, water, bag weight, meals, tree and car equivalents)
+ * come from `IMPACT_METHODOLOGY` in `@foodwaste/shared`, each with its source;
+ * the website reads the same object.
  */
-import { toAsciiDigits, toAsciiNumber } from '@foodwaste/shared';
+import {
+  IMPACT_MEALS_PER_KG,
+  IMPACT_METHODOLOGY,
+  toAsciiDigits,
+  toAsciiNumber,
+} from '@foodwaste/shared';
 
-// Food category environmental impact coefficients (per kg)
+// kg CO2e per kg by food category, and one item's weight. Water is one factor
+// for every food (`IMPACT_METHODOLOGY.waterLitresPerKg`).
 export const FOOD_IMPACT_COEFFICIENTS = {
   // Meat & Protein
   meat: {
     carbonFootprint: 27.0, // kg CO2 per kg
-    waterFootprint: 15415, // liters per kg
     avgWeight: 0.5, // average weight per item in kg
   },
   fish: {
     carbonFootprint: 13.6,
-    waterFootprint: 3500,
     avgWeight: 0.3,
   },
   dairy: {
     carbonFootprint: 9.8,
-    waterFootprint: 1628,
     avgWeight: 0.4,
   },
   eggs: {
     carbonFootprint: 4.2,
-    waterFootprint: 3265,
     avgWeight: 0.05, // per egg
   },
 
   // Grains & Cereals
   bread: {
     carbonFootprint: 1.4,
-    waterFootprint: 1608,
     avgWeight: 0.8, // per loaf
   },
   rice: {
     carbonFootprint: 4.0,
-    waterFootprint: 2497,
     avgWeight: 0.5,
   },
   pasta: {
     carbonFootprint: 1.1,
-    waterFootprint: 1849,
     avgWeight: 0.5,
   },
 
   // Fruits & Vegetables
   vegetables: {
     carbonFootprint: 2.0,
-    waterFootprint: 287,
     avgWeight: 0.3,
   },
   fruits: {
     carbonFootprint: 1.1,
-    waterFootprint: 962,
     avgWeight: 0.2,
   },
 
   // Prepared Foods
   prepared_meals: {
     carbonFootprint: 5.5, // Mixed category average
-    waterFootprint: 2500,
     avgWeight: 0.6,
   },
   desserts: {
     carbonFootprint: 3.2,
-    waterFootprint: 1200,
     avgWeight: 0.3,
   },
   beverages: {
     carbonFootprint: 0.7,
-    waterFootprint: 168,
     avgWeight: 0.5, // per bottle/can
   },
 
   // Default fallback for unknown categories
+  // Food of no known category: the methodology's factor (FAO 2013). 0.4 kg x the
+  // surprise-bag multiplier 2.5 is its 1 kg bag.
   default: {
-    carbonFootprint: 3.5, // Average across all food categories
-    waterFootprint: 1500,
+    carbonFootprint: IMPACT_METHODOLOGY.co2KgPerKg,
     avgWeight: 0.4,
   },
 } as const;
@@ -101,9 +98,6 @@ export const SUSTAINABILITY_FACTORS = {
 
   // Average distance food travels before waste (km)
   avgFoodMiles: 2400,
-
-  // Food waste disposal emissions (kg CO2 per kg food)
-  disposalEmissions: 3.3,
 
   // Energy savings from avoiding food production (kWh per kg)
   energySavings: 4.2,
@@ -139,23 +133,23 @@ export const WEIGHT_ESTIMATION_RULES = {
  * under-reported platform CO₂ by ~6.5× versus the merchant dashboards for the
  * same orders. Never reintroduce local copies.
  *
- * Methodology: ADEME (French Agency for Ecological Transition) Scope 3.
+ * Methodology: `IMPACT_METHODOLOGY` (`@foodwaste/shared`), sources there.
  */
 export const BAG_IMPACT = {
-  /** Average surprise bag: ~1.5 kg mixed food (ADEME research) */
-  avgKgPerBag: 1.5,
-  /** Weighted-average carbon footprint of the rescued food mix (kg CO₂ per kg) */
+  /** A bag of no stated weight (Too Good To Go's conservative figure). */
+  avgKgPerBag: IMPACT_METHODOLOGY.kgPerBag,
+  /** kg CO2e per kg of food of no known category (FAO 2013). */
   carbonPerKg: FOOD_IMPACT_COEFFICIENTS.default.carbonFootprint,
-  /** Weighted-average water footprint (litres per kg) */
-  waterPerKg: FOOD_IMPACT_COEFFICIENTS.default.waterFootprint,
-  /** ADEME: 1 kg of food ≈ 1.67 meals */
-  mealsPerKg: 1.67,
+  /** Litres of blue water per kg of food (FAO 2013). */
+  waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
+  /** WRAP: 420 g per meal. */
+  mealsPerKg: IMPACT_MEALS_PER_KG,
   /** Market estimate for Tunisia (TND per kg of rescued food) */
   tndValuePerKg: 5.0,
-  /** One tree absorbs ~21 kg CO₂ per year */
-  co2PerTreeYear: 21,
-  /** Average car emits 120 g CO₂ per km */
-  gramsCo2PerCarKm: 120,
+  /** kg CO2 a mature tree absorbs in a year (European Commission). */
+  co2PerTreeYear: IMPACT_METHODOLOGY.co2KgPerTreeYear,
+  /** g CO2 per km of a new EU car (EEA 2023). */
+  gramsCo2PerCarKm: IMPACT_METHODOLOGY.co2GramsPerCarKm,
   /** Assumed meals consumed per person per day */
   mealsPerPersonPerDay: 3,
 } as const;
@@ -165,8 +159,14 @@ export const BAG_IMPACT = {
  * stored on every order line's `items.impact`. Raise it with any change to
  * those rules or to the coefficients above: lines already stored keep the
  * figures they were written with unless a migration deliberately restates them.
+ *
+ * 1: the unsourced "ADEME" factors (3.5 kg CO2e/kg for unknown food, total
+ *    water footprints by category, 1,500 L/kg otherwise).
+ * 2 (2026-11-23): `IMPACT_METHODOLOGY` - 2.5 kg CO2e/kg for unknown food,
+ *    190 L of blue water per kg for every food. Weights unchanged, so version
+ *    1 lines are restated from what they store (`order-line-impact-v2`).
  */
-export const IMPACT_METHOD_VERSION = 1;
+export const IMPACT_METHOD_VERSION = 2;
 
 // Cache TTL for sustainability calculations (5 minutes)
 export const SUSTAINABILITY_CACHE_TTL = 5 * 60 * 1000;
