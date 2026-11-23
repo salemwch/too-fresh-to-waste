@@ -13,7 +13,7 @@ export type PublicMerchantProfile = ApiSchemas['PublicMerchantProfileDto'];
  * The store page's data is kept as long as the API caches it
  * (`PUBLIC_STORE_CACHE_SECONDS`, stale-while-revalidate): a store stopped for
  * cause leaves the site on the first read after five minutes, not hours later.
- * The page itself renders on each request (`m/[slug]/page.tsx` says why).
+ * The page is cached for the same time (`m/[slug]/page.tsx`).
  */
 export const PUBLIC_STORE_REVALIDATE_SECONDS = PUBLIC_STORE_CACHE_SECONDS;
 

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { ImageResponse } from 'next/og';
 
+import { locales } from '@/i18n/config';
 import { RtlLine } from '@/lib/og-rtl-line';
 
 /*
@@ -20,6 +21,15 @@ import { RtlLine } from '@/lib/og-rtl-line';
 export const alt = 'Too Fresh To Waste';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+
+/*
+ * One card per locale, drawn at build. Without it the card was drawn on demand
+ * on every crawl, so a link shared after a quiet spell had its preview wait on
+ * a cold function (2026-11-23).
+ */
+export function generateStaticParams(): { locale: string }[] {
+  return locales.map(locale => ({ locale }));
+}
 
 /*
  * The Arabic face, read from disk as the Next 16 docs do on the Node runtime

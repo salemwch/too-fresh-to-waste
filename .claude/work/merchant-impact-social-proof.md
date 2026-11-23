@@ -932,6 +932,26 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   Guarded by `tests/visual/store-page.spec.ts` (404 in each locale's language)
   and `route.test.tsx` (no page cache exported).
 
+- **2026-11-23 (perf PR, reverses the hotfix above)** - The site is served from
+  the cache again. Cause, measured: the root `not-found.tsx` read the locale
+  cookie since 2026-11-03 (`ff493bf3`), and Next renders that boundary in every
+  page's tree, so the build prerendered 9 pages, all of them forced. With only
+  the cookie read removed, the same build prerendered 210. The root 404 is now
+  one static page in all three languages (its URL carries no locale);
+  `negotiateLocale` is retired with its tests. The store page is ISR again
+  (`revalidate = 300`; `generateStaticParams` returns [] so a deploy never
+  depends on the API), and the link-preview image is drawn at build.
+  `scripts/check-static-routes.mjs` runs after `next build` (on Vercel too) and
+  fails when a page renders per request outside its `PER_REQUEST` list (admin,
+  the catch-all 404, referral codes). Measured on `next start`: cached pages
+  10-50 ms, a store's first visit 2.2 s then 14 ms, 404s in each language.
+  Rejected: `global-not-found` (an experimental flag, and `/wp-login.php`
+  matches `[locale]`, so it also needs `dynamicParams = false` on the locale
+  layout, which every dynamic child would have to undo), and a language pick in
+  the browser on the root 404 (a flash of the wrong language). Cost: the root
+  404's three short blocks ride in every page's RSC payload (about 1 KB before
+  compression).
+
 ## Open questions
 
 **Blocking for P0:** none. Both prior blockers were resolved on 2026-09-05 and
@@ -950,19 +970,14 @@ are recorded in Decisions.
   correction in Decisions), so it is a page change only. Which photo (the first
   establishment image?), and is a store without one still shown with its
   initial?
-- A store hidden for cause is still served once from the web cache after the
-  5-minute window (stale-while-revalidate). On-demand revalidation (the API
-  calling a secret-protected web route on a status change) would take it down at
-  once: worth a PR?
+- A store hidden for cause stays on the cached page up to 5 minutes, then is
+  served once more while the cache refreshes (stale-while-revalidate). On-demand
+  revalidation (the API calling a secret-protected web route on a status change)
+  would take it down at once: worth a PR?
 - The CO2 factors for meat, fish, dairy, fruit and vegetables
   (`FOOD_IMPACT_COEFFICIENTS`, PR A) have no stated source, unlike the default
   2.5 kg CO2e/kg (FAO 2013). The page no longer links FAO for them; source them
   or fold them into `IMPACT_METHODOLOGY`?
-- Every page in `[locale]` renders on each request (the root `not-found.tsx`
-  reads the locale cookie and is in every tree; the build prerenders no
-  marketing page). The homepage took ~40 s on a cold start on 2026-11-23. Making
-  marketing pages static (a cookie-free root 404, then ISR where it fits) is
-  worth its own PR.
 - Store pages have a sitemap entry but no internal link yet: PR C's share links
   and the merchant "My wins" tab are the natural first ones. A store list page
   (`/m`) would be another.

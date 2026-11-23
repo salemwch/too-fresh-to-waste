@@ -16,18 +16,26 @@ interface StorePageProps {
 }
 
 /**
- * Rendered on each request, like every page in `[locale]`, and the store's
- * data is what is cached: `fetchPublicMerchant` keeps the API's answer for the
- * same five minutes as the API's own cache (stale-while-revalidate), so the API
- * is read at most once per store per five minutes.
+ * A cached page (ISR), refreshed in the background at most every five minutes,
+ * the same as the API's own cache (`PUBLIC_STORE_CACHE_SECONDS`; Next only
+ * accepts a literal here, so the route test holds the two together).
+ * Each store is rendered on its first visit after a deploy and served from the
+ * cache after that, so no visitor waits on the API again; nothing is rendered
+ * at build, so a slow or failing API can never fail a deploy. A hidden store's
+ * 404 is cached the same five minutes.
  *
- * Not a cached page (ISR): the root `not-found.tsx` is rendered in every
- * page's tree and reads the locale cookie, so a cached page fails at runtime
- * ("changed from static to dynamic", every store answered 500 in production
- * on 2026-11-23), and forcing it static empties the headers the 404 reads its
- * language from (the French and Arabic 404 came out in English).
- * tests/visual/store-page.spec.ts holds both.
+ * It answered 500 in production on 2026-11-23 while the root `not-found.tsx`
+ * read the locale cookie (no page could be cached then); that is fixed at the
+ * source, and scripts/check-static-routes.mjs (the build) and
+ * tests/visual/store-page.spec.ts (a real browser) hold it.
+ * Not `dynamic = 'force-static'`: it empties the request, and the French and
+ * Arabic 404 came out in English.
  */
+export const revalidate = 300;
+
+export function generateStaticParams(): { slug: string }[] {
+  return [];
+}
 
 /** One request per render: metadata and page share it. */
 const loadStore = cache(fetchPublicMerchant);
