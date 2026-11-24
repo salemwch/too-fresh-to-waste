@@ -11,7 +11,7 @@ import { itemImpactOf } from './item-impact.util';
 export const LINE_WITHOUT_IMPACT = itemImpactOf({});
 
 /** One order line after `orderLineImpactStages`. */
-export interface OrderLineImpact {
+interface OrderLineImpact {
   /** The order the line belongs to. */
   orderId: unknown;
   /** Bags on the line (`items.quantity`). */
