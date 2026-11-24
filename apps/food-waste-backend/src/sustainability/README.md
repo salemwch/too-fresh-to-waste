@@ -67,9 +67,11 @@ No event consumed here. `OffersService` calls `StreakService.recordListing`
 - **Factors**: `IMPACT_METHODOLOGY` in `@foodwaste/shared`, each with its source
   (FAO 2013 CO2e and blue water, 1 kg a bag, WRAP 420 g a meal), the same object
   the website's copy is tested against. A line stores the factors it was written
-  with (`methodVersion`); method 1 lines are restated by the
-  `order-line-impact-v2` release step. The PDF's method note is built from it
-  and says the figures are estimates, not audited or certified.
+  with (`methodVersion`); lines of an older method are restated by the
+  `order-line-impact` release step. CO2 is one factor for every food (method 3,
+  owner 2026-11-24); only the estimated weight depends on the category. The
+  PDF's method note is built from it and says the figures are estimates, not
+  audited or certified.
 - **Dates in Tunis**: a `period` is resolved by `resolveSalesPeriod`
   (`merchant-sales`), the monthly goal's month and the "since" label are read in
   `Africa/Tunis`.

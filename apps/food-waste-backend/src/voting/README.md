@@ -45,6 +45,23 @@ Admin, `voting-admin.controller.ts`, `JwtAuthGuard` + `RolesGuard`, roles
 | `GET prize-claims`               | `VotingPrizeAdminService`     | grand prize claims                                                                                                                  |
 | `PATCH prize-claims/:id`         | `VotingPrizeAdminService`     | 404 `VOTING_CLAIM_NOT_FOUND`, 400 `VOTING_CLAIM_FINAL`                                                                              |
 
+Prize pictures, `prize-image-admin.controller.ts`, same guards and roles:
+`POST voting/admin/prize-images` takes one `image` (JPEG, PNG, WebP or GIF),
+stores it in our public Supabase bucket under `prizes/` resized to
+`IMAGE_PRESETS.prize` (400 px, WebP) and answers `{ url }`. Multer stops reading
+the body past 10 MB (`PrizeImageUploadInterceptor`), so an oversized upload is
+never held in memory; the storage service still checks
+`SUPABASE_MAX_FILE_SIZE_MB`, and both answer 400 `FILE_TOO_LARGE` naming the
+smaller of the two limits. Refusals: 400 `FILE_REQUIRED`, `FILE_EMPTY`,
+`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_TYPE_UNKNOWN`,
+`FILE_TYPE_MISMATCH`; 500 `IMAGE_PROCESSING_FAILED`, `STORAGE_UNAVAILABLE`,
+`FILE_UPLOAD_FAILED`. A prize `imageUrl` is accepted only when it is a public
+object of our own project and bucket (`IsOwnPublicStorageUrl`,
+`common/utils/own-public-storage-url.ts`); any other link is 400
+`VALIDATION_FORMAT` on the field. Auto mode copies a prize image into the next
+season only when it is such a link: a legacy one (Cloudinary) is left behind and
+the prize shows its fallback.
+
 Unknown cycle ids answer 404 `VOTING_CYCLE_NOT_FOUND`. Route ids go through
 `@ObjectIdParam` / `@ObjectIdQuery`.
 

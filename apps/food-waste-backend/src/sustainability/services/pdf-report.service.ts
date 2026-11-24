@@ -32,8 +32,8 @@ const frDecimal = (value: number): string => String(value).replace('.', ',');
 /**
  * The report's method lines, from the same factors the figures use, saying
  * only what the calculation does (`itemImpactOf`): a weight the shop wrote,
- * else an estimate by category and offer type; five food groups with their own
- * CO2 factor (`footprintOf`), the methodology's for every other food.
+ * else an estimate by category and offer type; one CO2 factor for every food
+ * (`FOOD_FOOTPRINT_PER_KG`).
  */
 const METHODOLOGY_LINES = [
   `Estimations : ${frDecimal(IMPACT_METHODOLOGY.co2KgPerKg)} kg CO2e et ` +
@@ -41,8 +41,7 @@ const METHODOLOGY_LINES = [
     `${IMPACT_METHODOLOGY.gramsPerMeal} g par repas (WRAP).`,
   "Poids indiqué par le commerce, sinon estimé selon la catégorie et le type d'offre " +
     `(${frDecimal(IMPACT_METHODOLOGY.kgPerBag)} kg pour un panier surprise de catégorie inconnue).`,
-  'Viande, poisson, produits laitiers, légumes et fruits ont leur propre facteur CO2. ' +
-    'Estimations, ni auditées ni certifiées.',
+  'Le même facteur CO2 pour tous les aliments. Estimations, ni auditées ni certifiées.',
 ] as const;
 
 /** Replace characters that WinAnsi (StandardFonts) cannot encode with ASCII equivalents. */

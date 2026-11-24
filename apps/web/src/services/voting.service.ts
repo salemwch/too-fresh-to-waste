@@ -1,3 +1,4 @@
+import type { ApiSchemas } from '@foodwaste/shared';
 import { apiClient } from '@/lib/api-client';
 import type { BackendEnvelope } from '@/types/dashboard';
 import type {
@@ -118,6 +119,21 @@ export const votingAdminService = {
     return apiClient.patch<BackendEnvelope<PrizeClaimRow>>(
       `${VOTING_ADMIN}/prize-claims/${id}`,
       payload,
+    );
+  },
+
+  /**
+   * POST /voting/admin/prize-images
+   * Uploads one prize picture to our storage (resized to the prize thumbnail as
+   * WebP) and answers its public URL, the only prize `imageUrl` a season accepts.
+   */
+  uploadPrizeImage(file: File) {
+    const formData = new FormData();
+    formData.append('image', file);
+    return apiClient.post<BackendEnvelope<ApiSchemas['PrizeImageUploadResponseDto']>>(
+      `${VOTING_ADMIN}/prize-images`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
     );
   },
 };

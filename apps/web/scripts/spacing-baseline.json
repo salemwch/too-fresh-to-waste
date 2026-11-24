@@ -1957,11 +1957,6 @@
       "top:8": 1
     }
   },
-  "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroPhoto.tsx": {
-    "D": {
-      "inset:0": 1
-    }
-  },
   "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroesHero.tsx": {
     "A": {
       "gap:8": 1,
@@ -3906,7 +3901,7 @@
       "p:24": 1,
       "p:0": 1,
       "gap:16": 2,
-      "space-y:4": 6,
+      "space-y:4": 5,
       "px:16": 1,
       "py:8": 1,
       "mt:16": 1,
@@ -3919,7 +3914,20 @@
     },
     "C": {
       "w:24": 1,
-      "h:28": 7
+      "h:28": 6
+    }
+  },
+  "apps/web/src/components/dashboard/admin/voting/PrizeImageField.tsx": {
+    "A": {
+      "space-y:4": 1,
+      "gap:16": 1,
+      "gap:8": 1,
+      "gap:4": 1
+    },
+    "B": {
+      "size:64": 1,
+      "size:16": 1,
+      "size:14": 4
     }
   },
   "apps/web/src/components/dashboard/admin/voting/VotingDashboard.tsx": {
@@ -5883,6 +5891,11 @@
       "w:80": 1,
       "h:40": 1,
       "w:40": 1
+    }
+  },
+  "apps/web/src/components/photo/PhotoOrInitial.tsx": {
+    "D": {
+      "inset:0": 1
     }
   },
   "apps/web/src/components/sections/AppLaunchModal.tsx": {

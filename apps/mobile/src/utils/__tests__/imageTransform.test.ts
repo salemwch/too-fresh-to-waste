@@ -8,9 +8,6 @@
 
 import {
   buildSupabaseRenderUrl,
-  CLOUDINARY_MAX_WIDTH_PX,
-  CLOUDINARY_WIDTH_STEP_PX,
-  cloudinarySizedUrl,
   getOptimizedImageUrl,
   IMAGE_PRESETS,
   SUPABASE_IMAGE_TRANSFORMS_ENABLED,
@@ -137,76 +134,5 @@ describe('IMAGE_PRESETS', () => {
   it('fullWidth preset uses higher quality', () => {
     expect(IMAGE_PRESETS.fullWidth.quality).toBe(85);
     expect(IMAGE_PRESETS.fullWidth.width).toBe(800);
-  });
-});
-
-/*
- * Prize images are links an admin pastes (Cloudinary, Google Storage or our
- * CDN), shown as a small thumbnail. A Cloudinary link is asked for at the size
- * it is shown, as WebP; anything Cloudinary would refuse once changed (a signed
- * URL, another delivery type, a URL already carrying a transformation) is
- * served as given.
- */
-describe('cloudinarySizedUrl', () => {
-  const CLOUD = 'https://res.cloudinary.com/tftw/image/upload';
-  const sized = (w: number) => `c_limit,w_${w}/f_webp/q_auto`;
-
-  it.each([
-    [
-      'a versioned public id',
-      `${CLOUD}/v1712/prizes/tv.jpg`,
-      `${CLOUD}/${sized(200)}/v1712/prizes/tv.jpg`,
-    ],
-    ['a public id with no version', `${CLOUD}/tv.png`, `${CLOUD}/${sized(200)}/tv.png`],
-    ['a folder with no version', `${CLOUD}/prizes/tv.jpg`, `${CLOUD}/${sized(200)}/prizes/tv.jpg`],
-    [
-      'a query string, kept after the path',
-      `${CLOUD}/v1/tv.jpg?_a=BAMAK+Go0`,
-      `${CLOUD}/${sized(200)}/v1/tv.jpg?_a=BAMAK+Go0`,
-    ],
-  ])('sizes %s', (_label, url, expected) => {
-    expect(cloudinarySizedUrl(url, 168)).toBe(expected);
-  });
-
-  it.each([
-    ['one pixel', 1, 100],
-    ['exactly a step', 200, 200],
-    ['one pixel past a step', 201, 300],
-    ['a fraction', 167.5, 200],
-    ['past the cap', 5000, CLOUDINARY_MAX_WIDTH_PX],
-  ])('rounds %s up to a %s-pixel step, so few sizes are derived', (_label, px, width) => {
-    expect(cloudinarySizedUrl(`${CLOUD}/v1/tv.jpg`, px)).toBe(`${CLOUD}/${sized(width)}/v1/tv.jpg`);
-  });
-
-  it('steps by CLOUDINARY_WIDTH_STEP_PX', () => {
-    expect(CLOUDINARY_WIDTH_STEP_PX).toBe(100);
-  });
-
-  it.each([
-    ['zero', 0],
-    ['negative', -5],
-    ['NaN', Number.NaN],
-    ['infinite', Number.POSITIVE_INFINITY],
-  ])('leaves the URL as given for a %s width', (_label, px) => {
-    expect(cloudinarySizedUrl(`${CLOUD}/v1/tv.jpg`, px)).toBe(`${CLOUD}/v1/tv.jpg`);
-  });
-
-  it.each([
-    ['a signed URL', `${CLOUD}/s--Ab12Cd34--/v1/tv.jpg`],
-    ['a transformation already there', `${CLOUD}/w_500/v1/tv.jpg`],
-    ['a chained transformation already there', `${CLOUD}/c_fill,h_300,w_300/r_30/tv.jpg`],
-    ['a named transformation', `${CLOUD}/t_thumb/v1/tv.jpg`],
-    ['a variable', `${CLOUD}/$w_200/v1/tv.jpg`],
-    ['an authenticated asset', 'https://res.cloudinary.com/tftw/image/authenticated/v1/tv.jpg'],
-    ['a private asset', 'https://res.cloudinary.com/tftw/image/private/v1/tv.jpg'],
-    ['a fetched remote image', 'https://res.cloudinary.com/tftw/image/fetch/https://x.com/a.jpg'],
-    ['a video', 'https://res.cloudinary.com/tftw/video/upload/v1/clip.mp4'],
-    ['plain http', 'http://res.cloudinary.com/tftw/image/upload/v1/tv.jpg'],
-    ['a look-alike host', 'https://res.cloudinary.com.evil.example/tftw/image/upload/v1/tv.jpg'],
-    ['Google Storage', 'https://storage.googleapis.com/bucket/tv.jpg'],
-    ['our CDN', 'https://cdn.toofreshtowaste.com/prizes/tv.jpg'],
-    ['a Cloudinary link with no public id', `${CLOUD}/`],
-  ])('leaves %s as given', (_label, url) => {
-    expect(cloudinarySizedUrl(url, 168)).toBe(url);
   });
 });

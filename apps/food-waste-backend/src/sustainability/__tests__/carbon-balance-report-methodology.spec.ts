@@ -7,7 +7,7 @@ import { PdfReportService } from '../services/pdf-report.service';
  * The method lines printed on the ESG carbon balance report state the factors
  * the figures use (`IMPACT_METHODOLOGY`) and say only what the calculation
  * does: a weight the shop wrote, else an estimate by category and offer type;
- * five food groups with their own CO2 factor. No database: the text alone.
+ * one CO2 factor for every food. No database: the text alone.
  */
 const carbon = {
   bagsSaved: 3,
@@ -65,10 +65,9 @@ describe('Carbon balance report - method lines', () => {
     expect(text).not.toContain('par panier sans poids indiqué');
   });
 
-  it('names the five food groups that have their own CO2 factor, and no others', () => {
-    expect(text).toContain(
-      'Viande, poisson, produits laitiers, légumes et fruits ont leur propre facteur CO2',
-    );
+  it('says one CO2 factor counts for every food, and names no food group of its own', () => {
+    expect(text).toContain('Le même facteur CO2 pour tous les aliments');
+    expect(text).not.toContain('propre facteur');
     expect(text).not.toContain('catégories d');
   });
 

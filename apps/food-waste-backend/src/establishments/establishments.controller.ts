@@ -115,8 +115,8 @@ export class EstablishmentsController {
           type: 'bakery',
           status: 'pending',
           images: [
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg',
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/interior_1625097600000_def456.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/interior_1625097600000_def456.jpg',
           ],
           address: {
             street: '123 Main Street',
@@ -316,8 +316,8 @@ export class EstablishmentsController {
           id: '507f1f77bcf86cd799439011',
           name: 'Updated Bakery Name',
           images: [
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg',
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/new_interior_1625097700000_def456.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg',
           ],
         },
         timestamp: '2026-10-25T10:00:00.000Z',
@@ -398,7 +398,7 @@ export class EstablishmentsController {
           success: true,
           document: {
             type: 'business_license',
-            url: 'https://storage.googleapis.com/.../business_license_123.pdf',
+            url: 'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf',
             fileName: 'business_license.pdf',
             fileSize: 245760,
             mimeType: 'application/pdf',

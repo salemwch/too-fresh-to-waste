@@ -136,14 +136,16 @@ describe('VotingService', () => {
             {
               name: 'Phone',
               description: 'A phone',
-              imageUrl: 'https://res.cloudinary.com/img.jpg',
+              imageUrl:
+                'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/img.webp',
               category: PrizeCategory.PHONE,
               value: '1000 DT',
             },
             {
               name: 'Scooter',
               description: 'A scooter',
-              imageUrl: 'https://res.cloudinary.com/img2.jpg',
+              imageUrl:
+                'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/img2.webp',
               category: PrizeCategory.ELECTRIC_SCOOTER,
               value: '2000 DT',
             },
@@ -514,7 +516,8 @@ describe('VotingService', () => {
             {
               name: 'Updated Phone',
               description: 'desc',
-              imageUrl: 'https://res.cloudinary.com/img.jpg',
+              imageUrl:
+                'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/img.webp',
               category: PrizeCategory.PHONE,
               value: '1000 DT',
             },

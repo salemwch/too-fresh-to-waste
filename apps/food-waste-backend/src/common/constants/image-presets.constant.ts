@@ -15,4 +15,10 @@ export const IMAGE_PRESETS = {
   offer: { maxWidth: 800, maxHeight: 600, quality: 80, format: 'webp' },
   establishment: { maxWidth: 1000, maxHeight: 750, quality: 85, format: 'webp' },
   profile: { maxWidth: 400, maxHeight: 400, quality: 85, format: 'webp' },
+  /**
+   * A prize picture: a 56 dp thumbnail in the app's vote sheet (168 px on a 3x
+   * screen) and the admin form's preview. 400 px covers both with room to
+   * spare, and the apps load it as stored.
+   */
+  prize: { maxWidth: 400, maxHeight: 400, quality: 80, format: 'webp' },
 } as const satisfies Record<string, ImageProcessingOptions>;

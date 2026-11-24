@@ -77,7 +77,7 @@ export class OffersController {
           title: 'Fresh Bakery Surprise Bag',
           description: "Delicious pastries and bread from today's batch",
           images: [
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg',
           ],
           pricing: {
             originalPrice: 15.0,
@@ -801,8 +801,8 @@ export class OffersController {
           id: '507f1f77bcf86cd799439011',
           title: 'Updated Bakery Surprise Bag',
           images: [
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg',
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097700000_def456.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097700000_def456.jpg',
           ],
         },
         timestamp: '2026-10-25T10:00:00.000Z',

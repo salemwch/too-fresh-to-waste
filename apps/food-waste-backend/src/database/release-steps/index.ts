@@ -1,5 +1,5 @@
 import { mfaSecretsAtRest } from './mfa-secrets-at-rest';
-import { orderLineImpactV2 } from './order-line-impact-v2';
+import { orderLineImpact } from './order-line-impact';
 import { publicStoreIdentity } from './public-store-identity';
 import type { ReleaseStep } from './release-step';
 
@@ -11,5 +11,5 @@ import type { ReleaseStep } from './release-step';
 export const RELEASE_STEPS: readonly ReleaseStep[] = [
   mfaSecretsAtRest,
   publicStoreIdentity,
-  orderLineImpactV2,
+  orderLineImpact,
 ];

@@ -4072,6 +4072,26 @@ export interface paths {
     patch: operations['VotingAdminController_updatePrizeClaim_api/v1'];
     trace?: never;
   };
+  '/api/v1/voting/admin/prize-images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload a prize picture
+     * @description One image (JPEG, PNG, WebP or GIF, at most SUPABASE_MAX_FILE_SIZE_MB and never over 10 MB), stored in our public storage resized to the prize thumbnail as WebP. Answers its public URL, to send as a prize imageUrl.
+     */
+    post: operations['PrizeImageAdminController_uploadPrizeImage_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/community-goal/stats': {
     parameters: {
       query?: never;
@@ -10380,7 +10400,7 @@ export interface components {
       /** @example Brand new flagship phone */
       description: string;
       descriptionI18n?: components['schemas']['LocalisedTextDto'];
-      /** @example https://res.cloudinary.com/... */
+      /** @example https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp */
       imageUrl?: string;
       /** @enum {string} */
       category:
@@ -10454,6 +10474,13 @@ export interface components {
       claimStatus: string | null;
       voucherCode: string | null;
       establishmentName: string | null;
+    };
+    PrizeImageUploadResponseDto: {
+      /**
+       * @description The public URL of the stored picture in our storage, to send as a prize `imageUrl`.
+       * @example https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp
+       */
+      url: string;
     };
     UpdatePrizeClaimDto: {
       /** @enum {string} */
@@ -20113,6 +20140,47 @@ export interface operations {
     responses: {
       /** @description Prize claim updated */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PrizeImageAdminController_uploadPrizeImage_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          image: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Picture stored */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrizeImageUploadResponseDto'];
+        };
+      };
+      /** @description FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description IMAGE_PROCESSING_FAILED (the image could not be resized), STORAGE_UNAVAILABLE (storage not configured), FILE_UPLOAD_FAILED (storage refused the file) */
+      500: {
         headers: {
           [name: string]: unknown;
         };

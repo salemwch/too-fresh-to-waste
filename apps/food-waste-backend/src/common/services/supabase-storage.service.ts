@@ -16,6 +16,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { FileObject } from '@supabase/storage-js';
 
 import { appError } from '../errors';
+import { publicStorageBucketName } from '../utils/own-public-storage-url';
 export interface UploadedFileInfo {
   fileName: string;
   downloadURL: string;
@@ -64,8 +65,9 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
     try {
       this.supabaseUrl = this.configService.get<string>('SUPABASE_URL') ?? '';
       const serviceRoleKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
-      this.bucketName =
-        this.configService.get<string>('SUPABASE_STORAGE_BUCKET', 'uploads') || 'uploads';
+      this.bucketName = publicStorageBucketName(
+        this.configService.get<string>('SUPABASE_STORAGE_BUCKET'),
+      );
 
       if (!this.supabaseUrl || !serviceRoleKey) {
         this.logger.warn(
@@ -483,6 +485,17 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
     return fileNameOrUrl;
   }
 
+  /**
+   * The largest file this service stores, in MB (`SUPABASE_MAX_FILE_SIZE_MB`,
+   * 10 when unset). Read per call, as the check below reads it. A route that
+   * also cuts the body earlier (multer `limits.fileSize`) names the smaller of
+   * the two in its refusal.
+   */
+  maxFileSizeMb(): number {
+    const value = parseInt(this.configService.get<string>('SUPABASE_MAX_FILE_SIZE_MB', '10'), 10);
+    return value;
+  }
+
   private validateFile(file: Express.Multer.File | undefined): void {
     if (file === null || file === undefined) {
       throw new BadRequestException(appError('FILE_REQUIRED'));
@@ -492,10 +505,7 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
       throw new BadRequestException(appError('FILE_EMPTY'));
     }
 
-    const maxSizeMB = parseInt(
-      this.configService.get<string>('SUPABASE_MAX_FILE_SIZE_MB', '10'),
-      10,
-    );
+    const maxSizeMB = this.maxFileSizeMb();
     const maxSize = maxSizeMB * 1024 * 1024;
     if (file.size > maxSize) {
       throw new BadRequestException(appError('FILE_TOO_LARGE', { maxMb: maxSizeMB }));

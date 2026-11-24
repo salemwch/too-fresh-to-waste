@@ -278,3 +278,15 @@ export class VotingWinnerRowResponseDto {
   @ApiProperty({ type: String, nullable: true })
   establishmentName!: string | null;
 }
+
+/** `POST /voting/admin/prize-images`: where the uploaded prize picture now lives. */
+export class PrizeImageUploadResponseDto {
+  @ApiProperty({
+    type: String,
+    description:
+      'The public URL of the stored picture in our storage, to send as a prize `imageUrl`.',
+    example:
+      'https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp',
+  })
+  url!: string;
+}

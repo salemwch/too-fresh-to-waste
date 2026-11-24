@@ -3,15 +3,21 @@
  * factors the backend, the website and the app use, so no surface states a
  * factor of its own. Each factor names its source; a change here is a
  * methodology change: raise the backend's `IMPACT_METHOD_VERSION` and restate
- * stored order lines with a migration or a release step (as
- * `order-line-impact-v2` did).
+ * stored order lines (the backend's `order-line-impact` release step restates
+ * every line below the current version).
+ *
+ * Method 3 (owner, 2026-11-24): one CO2 factor and one water factor for every
+ * food, whatever its category. Method 2 still gave five groups (meat, fish,
+ * dairy, vegetables, fruit) carbon factors of their own; they had no source,
+ * matched only categories naming those words, and a bag's contents are
+ * unknown anyway, so the sourced FAO average now applies to every line.
  *
  * Every figure is an estimate and is labelled as one wherever it is shown.
  * Spec: `.claude/work/merchant-impact-social-proof.md` (Decisions, 2026-11-23).
  */
 export const IMPACT_METHODOLOGY = Object.freeze({
   /**
-   * kg CO2e per kg of food wasted, for food of no known category. FAO 2013,
+   * kg CO2e per kg of food wasted, the one factor for every food. FAO 2013,
    * Food Wastage Footprint: 3.3 Gt CO2e for 1.3 Gt of food lost or wasted,
    * land-use change excluded. https://www.fao.org/4/i3347e/i3347e.pdf
    */
@@ -70,7 +76,7 @@ export interface FoodImpactEstimate {
   meals: number;
 }
 
-/** CO2, blue water and meals of `kg` of food of no known category. */
+/** CO2, blue water and meals of `kg` of food (one factor each for every food). */
 export function impactOfFoodKg(kg: number): FoodImpactEstimate {
   return {
     co2Kg: kg * IMPACT_METHODOLOGY.co2KgPerKg,

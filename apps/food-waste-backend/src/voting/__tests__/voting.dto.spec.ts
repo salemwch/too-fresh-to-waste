@@ -2,6 +2,7 @@ import { PrizeCategory } from '@foodwaste/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
+import { ownStorageUrl, useOwnStorageEnv } from '../../../test/helpers/own-storage';
 import { CastVoteDto } from '../dto/cast-vote.dto';
 import { CreateCycleDto, CreatePrizeOptionDto } from '../dto/create-cycle.dto';
 import { UpdateCycleDto } from '../dto/update-cycle.dto';
@@ -15,7 +16,7 @@ function validPrize(overrides: Partial<Record<string, unknown>> = {}): Record<st
   return {
     name: 'Smartphone',
     description: 'Brand new flagship phone',
-    imageUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+    imageUrl: ownStorageUrl('prizes/sample_1767945302733_b1cac63c.webp'),
     category: PrizeCategory.PHONE,
     value: '1000 DT',
     ...overrides,
@@ -59,6 +60,9 @@ function allMessages(errors: Awaited<ReturnType<typeof validate>>): string[] {
 // ---------------------------------------------------------------------------
 // CreateCycleDto
 // ---------------------------------------------------------------------------
+// Prize images are checked against our own storage, as the environment names it.
+useOwnStorageEnv();
+
 describe('CreateCycleDto', () => {
   async function validateCycle(plain: Record<string, unknown>) {
     const errors = await validate(plainToInstance(CreateCycleDto, plain), { whitelist: true });
@@ -203,48 +207,39 @@ describe('CreateCycleDto', () => {
       expect(messages.some(m => /string|name/i.test(m))).toBe(true);
     });
 
-    it('fails when a prize imageUrl does not match a trusted CDN domain', async () => {
-      const badPrize = validPrize({ imageUrl: 'https://untrusted.example.com/img.jpg' });
-      const errors = await validateCycle(validCyclePlain({ prizes: [validPrize(), badPrize] }));
-      const messages = allMessages(errors);
-      expect(messages.some(m => /CDN|imageUrl/i.test(m))).toBe(true);
-    });
-
-    it('passes when imageUrl uses storage.googleapis.com', async () => {
-      const gcsPrize = validPrize({
-        imageUrl: 'https://storage.googleapis.com/my-bucket/photo.jpg',
-      });
-      const errors = await validateCycle(validCyclePlain({ prizes: [gcsPrize, validPrize()] }));
-      expect(errors).toHaveLength(0);
-    });
-
-    it('passes when imageUrl uses res.cloudinary.com', async () => {
-      const cloudinaryPrize = validPrize({
-        imageUrl: 'https://res.cloudinary.com/tftw/image/upload/v1/prizes/phone.jpg',
-      });
+    it('passes when imageUrl is a public object of our own storage', async () => {
       const errors = await validateCycle(
-        validCyclePlain({ prizes: [cloudinaryPrize, validPrize()] }),
+        validCyclePlain({ prizes: [validPrize({ imageUrl: ownStorageUrl() }), validPrize()] }),
       );
       expect(errors).toHaveLength(0);
     });
 
     /*
-     * The list once trusted cdn.toofreshtoowaste.com: a misspelling of a
-     * domain nobody registered (DNS, 2026-11-23), so anyone could have bought
-     * it. Neither it nor cdn.toofreshtowaste.com exists.
+     * Only our own project and bucket: pasted links from other hosts, and the
+     * old allow-list's Cloudinary and Google Storage, are refused with the
+     * catalogue's VALIDATION_FORMAT. The list once also trusted
+     * cdn.toofreshtoowaste.com, a misspelling of a domain nobody registered.
      */
     it.each([
-      ['the unregistered misspelt domain', 'https://cdn.toofreshtoowaste.com/prizes/phone.jpg'],
+      ['a Cloudinary link', 'https://res.cloudinary.com/tftw/image/upload/v1/prizes/phone.jpg'],
+      ['a Google Storage link', 'https://storage.googleapis.com/my-bucket/photo.jpg'],
       [
-        'a CDN name of ours that does not exist',
-        'https://cdn.toofreshtowaste.com/prizes/phone.jpg',
+        'another Supabase project',
+        'https://otherproject.supabase.co/storage/v1/object/public/uploads/prizes/phone.webp',
       ],
-      ['a look-alike Cloudinary host', 'https://res.cloudinary.com.evil.example/prizes/phone.jpg'],
+      ['a look-alike host', ownStorageUrl().replace('.supabase.co/', '.supabase.co.evil.example/')],
+      ['plain http', ownStorageUrl().replace('https://', 'http://')],
+      [
+        'a path outside the bucket',
+        ownStorageUrl().replace('/public/uploads/', '/public/private-uploads/'),
+      ],
+      ['the unregistered misspelt domain', 'https://cdn.toofreshtoowaste.com/prizes/phone.jpg'],
+      ['an untrusted host', 'https://untrusted.example.com/img.jpg'],
     ])('fails for %s', async (_label, imageUrl) => {
       const errors = await validateCycle(
         validCyclePlain({ prizes: [validPrize({ imageUrl }), validPrize()] }),
       );
-      expect(allMessages(errors).some(m => /CDN|imageUrl/i.test(m))).toBe(true);
+      expect(allMessages(errors)).toEqual(['VALIDATION_FORMAT']);
     });
 
     it('passes when a prize imageUrl is omitted (optional)', async () => {
@@ -292,11 +287,11 @@ describe('CreatePrizeOptionDto', () => {
     expect(errors.some(e => e.property === 'name')).toBe(true);
   });
 
-  it('fails when imageUrl does not match CDN pattern', async () => {
+  it('fails when imageUrl is not our own storage', async () => {
     const errors = await validatePrize(validPrize({ imageUrl: 'https://evil.com/steal.jpg' }));
     const err = errors.find(e => e.property === 'imageUrl');
     expect(err).toBeDefined();
-    expect(Object.keys(err!.constraints ?? {})).toContain('matches');
+    expect(err!.constraints).toEqual({ isOwnPublicStorageUrl: 'VALIDATION_FORMAT' });
   });
 
   it('fails when category is not a valid PrizeCategory enum value', async () => {
@@ -383,6 +378,15 @@ describe('UpdateCycleDto', () => {
     it('passes when only prizes are updated (with 2 valid prizes)', async () => {
       const errors = await validateUpdate({ prizes: [validPrize(), validPrize()] });
       expect(errors).toHaveLength(0);
+    });
+
+    // The edit form's PATCH runs the same prize check as a create.
+    it.each([
+      ['a Cloudinary link', 'https://res.cloudinary.com/tftw/image/upload/v1/prizes/phone.jpg'],
+      ['an untrusted host', 'https://untrusted.example.com/img.jpg'],
+    ])('refuses a prize with %s with VALIDATION_FORMAT', async (_label, imageUrl) => {
+      const errors = await validateUpdate({ prizes: [validPrize(), validPrize({ imageUrl })] });
+      expect(allMessages(errors)).toEqual(['VALIDATION_FORMAT']);
     });
 
     it('passes a full valid partial update with multiple fields', async () => {

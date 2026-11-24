@@ -17,7 +17,6 @@ import {
   ValidateNested,
   Min,
   Max,
-  Matches,
   ArrayMinSize,
   ArrayMaxSize,
   IsOptional,
@@ -26,7 +25,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 
-import { CDN_IMAGE_PATTERN } from '../voting.constants';
+import { IsOwnPublicStorageUrl } from '../../common/validators/is-own-public-storage-url.validator';
 
 /**
  * Caps a translated prize string. Matches nothing stricter than the default
@@ -80,10 +79,18 @@ export class CreatePrizeOptionDto {
   @Type(() => LocalisedTextDto)
   descriptionI18n?: LocalisedTextDto;
 
-  @ApiProperty({ example: 'https://res.cloudinary.com/...', required: false })
+  /**
+   * A public object of our own storage, as `POST /voting/admin/prize-images`
+   * answers it. Links to other hosts are refused.
+   */
+  @ApiProperty({
+    example:
+      'https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp',
+    required: false,
+  })
   @ValidateIf((_o, value) => value !== undefined && value !== null && value !== '')
   @IsString()
-  @Matches(CDN_IMAGE_PATTERN, { message: 'imageUrl must match a trusted CDN domain' })
+  @IsOwnPublicStorageUrl()
   imageUrl?: string;
 
   @ApiProperty({ enum: PrizeCategory })

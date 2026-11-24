@@ -10,7 +10,7 @@
  * labelled an estimate, and the sources are the shared methodology's figures
  * and links, never a copy.
  */
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { IMPACT_METHODOLOGY, IMPACT_METHODOLOGY_SOURCES } from '@foodwaste/shared';
 
@@ -78,6 +78,40 @@ describe('a trading store past the floor', () => {
     expect(screen.getByText('Partner since October 2026')).toBeInTheDocument();
     expect(screen.getByText('Level: Ambassador')).toBeInTheDocument();
     expect(screen.getAllByText('4.7 / 5 · 38 reviews').length).toBeGreaterThan(0);
+  });
+
+  describe('its photo', () => {
+    const PHOTO = 'https://abcd.supabase.co/storage/v1/object/public/uploads/establishments/a.webp';
+    const avatarOf = (container: HTMLElement) =>
+      container.querySelector('#store-name')?.closest('section')?.querySelector('img') ?? null;
+
+    it('shows the first of its photos, unannounced (the name is beside it)', async () => {
+      const { container } = await renderStore(
+        storePageFixture({ images: [PHOTO, `${PHOTO}?second`] }),
+      );
+      const img = avatarOf(container);
+      expect(img).not.toBeNull();
+      expect(decodeURIComponent(img?.getAttribute('src') ?? '')).toContain(PHOTO);
+      expect(img).toHaveAttribute('alt', '');
+      expect(img).not.toHaveAttribute('loading', 'lazy');
+    });
+
+    it.each([
+      ['no photo', []],
+      ['a photo the optimiser may not fetch', ['https://res.cloudinary.com/x/image/upload/a.jpg']],
+    ])('shows its initial when it has %s', async (_, images) => {
+      const { container } = await renderStore(storePageFixture({ images }));
+      expect(avatarOf(container)).toBeNull();
+      const hero = container.querySelector('#store-name')?.closest('section') as HTMLElement;
+      expect(within(hero).getByText('B')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('falls back to its initial when the photo fails to load', async () => {
+      const { container } = await renderStore(storePageFixture({ images: [PHOTO] }));
+      const img = avatarOf(container) as HTMLImageElement;
+      fireEvent.error(img);
+      expect(avatarOf(container)).toBeNull();
+    });
   });
 
   it('carries the Founding Partner 2026 badge', async () => {

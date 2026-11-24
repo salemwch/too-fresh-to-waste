@@ -302,6 +302,8 @@ export function CycleFormDialog({
   const [choices, setChoices] = useState(() => halfYearChoices(new Date(), editingCycle));
   const setField = <K extends keyof CycleFormValues>(key: K, value: CycleFormValues[K]) =>
     setValues(current => ({ ...current, [key]: value }));
+  // A prize picture still uploading: saving now would store the prize without it.
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   /*
    * Load the cycle being edited, or clear the form for a new one.
@@ -317,6 +319,7 @@ export function CycleFormDialog({
     setLoaded(next);
     setValues(next);
     setChoices(halfYearChoices(new Date(), editingCycle));
+    setUploadingImage(false);
   }
 
   /** `1 Jan - 30 Jun 2027`, the first and last day in Tunis. */
@@ -332,6 +335,7 @@ export function CycleFormDialog({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (uploadingImage) return;
     if (editingCycle) {
       const payload = changedFields(loaded, values, locked, choices);
       // Nothing to save: no request, and nothing for the server to refuse.
@@ -537,6 +541,7 @@ export function CycleFormDialog({
           <PrizeBuilder
             prizes={values.prizes}
             onChange={prizes => setField('prizes', prizes)}
+            onUploadingChange={setUploadingImage}
             disabled={isLocked('prizes')}
           />
 
@@ -550,7 +555,11 @@ export function CycleFormDialog({
             >
               {t('cancel')}
             </Button>
-            <Button type='submit' disabled={isSubmitting} className='px-lg text-xs'>
+            <Button
+              type='submit'
+              disabled={isSubmitting || uploadingImage}
+              className='px-lg text-xs'
+            >
               {isSubmitting ? t('saving') : isEdit ? t('update') : t('create')}
             </Button>
           </div>

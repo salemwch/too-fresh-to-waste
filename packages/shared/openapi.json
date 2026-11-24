@@ -3286,8 +3286,8 @@
                       "type": "bakery",
                       "status": "pending",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg",
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/interior_1625097600000_def456.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg",
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/interior_1625097600000_def456.jpg"
                       ],
                       "address": {
                         "street": "123 Main Street",
@@ -3477,8 +3477,8 @@
                       "id": "507f1f77bcf86cd799439011",
                       "name": "Updated Bakery Name",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg",
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/new_interior_1625097700000_def456.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg",
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg"
                       ]
                     },
                     "timestamp": "2026-10-25T10:00:00.000Z"
@@ -3568,7 +3568,7 @@
                       "success": true,
                       "document": {
                         "type": "business_license",
-                        "url": "https://storage.googleapis.com/.../business_license_123.pdf",
+                        "url": "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf",
                         "fileName": "business_license.pdf",
                         "fileSize": 245760,
                         "mimeType": "application/pdf",
@@ -3714,7 +3714,7 @@
                       "title": "Fresh Bakery Surprise Bag",
                       "description": "Delicious pastries and bread from today's batch",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg"
                       ],
                       "pricing": {
                         "originalPrice": 15,
@@ -4603,8 +4603,8 @@
                       "id": "507f1f77bcf86cd799439011",
                       "title": "Updated Bakery Surprise Bag",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg",
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097700000_def456.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg",
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097700000_def456.jpg"
                       ]
                     },
                     "timestamp": "2026-10-25T10:00:00.000Z"
@@ -9164,6 +9164,55 @@
           }
         ],
         "summary": "Update prize claim status (verify, deliver, reject)",
+        "tags": ["Voting Admin"]
+      }
+    },
+    "/api/v1/voting/admin/prize-images": {
+      "post": {
+        "description": "One image (JPEG, PNG, WebP or GIF, at most SUPABASE_MAX_FILE_SIZE_MB and never over 10 MB), stored in our public storage resized to the prize thumbnail as WebP. Answers its public URL, to send as a prize imageUrl.",
+        "operationId": "PrizeImageAdminController_uploadPrizeImage_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["image"],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Picture stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeImageUploadResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared)"
+          },
+          "500": {
+            "description": "IMAGE_PROCESSING_FAILED (the image could not be resized), STORAGE_UNAVAILABLE (storage not configured), FILE_UPLOAD_FAILED (storage refused the file)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a prize picture",
         "tags": ["Voting Admin"]
       }
     },
@@ -24915,7 +24964,7 @@
           },
           "imageUrl": {
             "type": "string",
-            "example": "https://res.cloudinary.com/..."
+            "example": "https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp"
           },
           "category": {
             "type": "string",
@@ -25109,6 +25158,17 @@
           "voucherCode",
           "establishmentName"
         ]
+      },
+      "PrizeImageUploadResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The public URL of the stored picture in our storage, to send as a prize `imageUrl`.",
+            "example": "https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp"
+          }
+        },
+        "required": ["url"]
       },
       "UpdatePrizeClaimDto": {
         "type": "object",

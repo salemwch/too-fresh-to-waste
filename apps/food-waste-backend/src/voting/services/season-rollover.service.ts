@@ -9,6 +9,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { appError } from '../../common/errors';
+import { isOwnPublicStorageUrl } from '../../common/utils/own-public-storage-url';
 import {
   LoyaltyAccount,
   type LoyaltyAccountDocument,
@@ -27,13 +28,19 @@ import { seasonBagsSoFar } from '../utils/season-seed.util';
 import { writeVotingAudit } from '../utils/voting-audit.util';
 import { VOTING_AUDIT_ACTIONS, VOTING_COUNTER_ID } from '../voting.constants';
 
-/** The prize fields an admin sets; the copy gets its own ids. */
+/**
+ * The prize fields an admin sets; the copy gets its own ids. Its picture goes along
+ * only when it is a public object of our own storage, the one kind a season
+ * accepts today (`IsOwnPublicStorageUrl`): a legacy link from another site
+ * (Cloudinary) is left behind, and the prize shows its fallback until the
+ * admin uploads one.
+ */
 const copyPrize = (prize: PrizeOption): Omit<PrizeOption, '_id'> => ({
   name: prize.name,
   description: prize.description,
   category: prize.category,
   value: prize.value,
-  ...(prize.imageUrl ? { imageUrl: prize.imageUrl } : {}),
+  ...(isOwnPublicStorageUrl(prize.imageUrl) ? { imageUrl: prize.imageUrl } : {}),
   ...(prize.nameI18n ? { nameI18n: { ...prize.nameI18n } } : {}),
   ...(prize.descriptionI18n ? { descriptionI18n: { ...prize.descriptionI18n } } : {}),
 });

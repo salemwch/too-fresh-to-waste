@@ -1,6 +1,6 @@
 import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
 
-import { BAG_IMPACT, FOOD_IMPACT_COEFFICIENTS } from '../../constants/sustainability.constants';
+import { BAG_IMPACT, FOOD_UNIT_WEIGHT_KG } from '../../constants/sustainability.constants';
 import { bagImpact, impactFromTotals } from '../bag-impact.util';
 
 describe('BAG_IMPACT', () => {
@@ -17,7 +17,7 @@ describe('BAG_IMPACT', () => {
 
   it('makes a surprise bag of unknown food weigh the methodology bag', () => {
     // itemImpactOf: one item of no category x the surprise-bag multiplier.
-    expect(FOOD_IMPACT_COEFFICIENTS.default.avgWeight * 2.5).toBe(IMPACT_METHODOLOGY.kgPerBag);
+    expect(FOOD_UNIT_WEIGHT_KG.default * 2.5).toBe(IMPACT_METHODOLOGY.kgPerBag);
   });
 });
 
