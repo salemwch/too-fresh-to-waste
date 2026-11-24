@@ -1,14 +1,18 @@
 /**
  * Which links count as a public object of our own Supabase storage: the exact
  * project host of `SUPABASE_URL` and our bucket, never any `*.supabase.co`.
- * The prize image check (`IsOwnPublicStorageUrl`) and the upload's bucket both
+ * The prize image check (`assertPrizeImageLinks`) and the upload's bucket both
  * read this module, so what the upload returns is what the check accepts.
  */
+import { createClient } from '@supabase/supabase-js';
+
 import {
   DEFAULT_PUBLIC_STORAGE_BUCKET,
   isOwnPublicStorageUrl,
+  ownPublicObjectPath,
   publicStorageBucketName,
   publicStorageFromEnv,
+  publicStorageUrlPrefix,
 } from '../own-public-storage-url';
 
 const STORAGE = {
@@ -135,15 +139,41 @@ describe('publicStorageFromEnv', () => {
     ).toEqual(expected);
   });
 
-  it.each(['https://proxy.example.tn/supabase', 'https://proxy.example.tn/supabase//'])(
-    'keeps the base path of %s without its trailing slashes',
-    url => {
-      expect(publicStorageFromEnv({ SUPABASE_URL: url })).toEqual({
-        origin: 'https://proxy.example.tn',
-        prefix: '/supabase/storage/v1/object/public/uploads/',
-      });
-    },
-  );
+  /**
+   * The prefix is the one supabase-js itself builds: what `getPublicUrl`
+   * answers for an upload (the URL the prize route hands back) must be ours,
+   * whatever form `SUPABASE_URL` is written in.
+   */
+  it.each([
+    'https://tftwtest.supabase.co',
+    'https://tftwtest.supabase.co/',
+    'https://tftwtest.supabase.co//',
+    ' https://tftwtest.supabase.co ',
+    'https://proxy.example.tn/supabase',
+    'https://proxy.example.tn/supabase/',
+    'https://proxy.example.tn/supabase//',
+    'https://proxy.example.tn/a/b',
+  ])('matches the public URL supabase-js builds for SUPABASE_URL %p', url => {
+    const storage = publicStorageFromEnv({ SUPABASE_URL: url, SUPABASE_STORAGE_BUCKET: 'media' });
+    const client = createClient(url, 'test-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { publicUrl } = client.storage
+      .from('media')
+      .getPublicUrl('prizes/phone_1_ab12.webp').data;
+
+    expect(publicStorageUrlPrefix(storage)).toBe(
+      publicUrl.slice(0, -'prizes/phone_1_ab12.webp'.length),
+    );
+    expect(isOwnPublicStorageUrl(publicUrl, storage)).toBe(true);
+    expect(ownPublicObjectPath(publicUrl, storage)).toBe('prizes/phone_1_ab12.webp');
+  });
+
+  it('has no prefix and no object path when our storage is not configured', () => {
+    expect(publicStorageUrlPrefix(null)).toBeNull();
+    expect(ownPublicObjectPath(OWN, null)).toBeNull();
+    expect(ownPublicObjectPath('https://evil.example/a.webp', STORAGE)).toBeNull();
+  });
 
   it.each<[string, string | undefined]>([
     ['unset', undefined],

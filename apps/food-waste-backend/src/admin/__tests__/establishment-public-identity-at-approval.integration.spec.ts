@@ -11,6 +11,7 @@ import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import {
   Establishment,
   EstablishmentSchema,
@@ -62,6 +63,7 @@ describe('Public identity at approval (real MongoDB replica set)', () => {
       notificationService: { sendNotification: jest.fn().mockResolvedValue({ success: true }) },
       cacheService: { del: jest.fn().mockResolvedValue(undefined) },
       logger: new Logger('PublicIdentityAtApprovalSpec'),
+      storePages: storePageRevalidationStub(),
       storeStop: {
         settleSafely: jest
           .fn()

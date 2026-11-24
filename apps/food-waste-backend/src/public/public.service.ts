@@ -4,7 +4,12 @@ import { EstablishmentStatus, UserRole, UserStatus } from '@foodwaste/shared';
 import { Model, PipelineStage, Types } from 'mongoose';
 
 import { Geozone, GeozoneDocument, GeozoneStatus } from '../admin/schemas/geozone.schema';
-import { bagImpact } from '../analytics/utils/bag-impact.util';
+import { impactFromTotals } from '../analytics/utils/bag-impact.util';
+import {
+  orderLineImpactStages,
+  orderLineImpactTotalsStage,
+  type OrderLineImpactTotals,
+} from '../analytics/utils/order-line-impact.pipeline';
 import { CacheService } from '../common/services/cache.service';
 import {
   Establishment,
@@ -115,12 +120,14 @@ export class PublicService {
         },
       },
       { $match: { est: { $ne: [] } } },
-      { $unwind: '$items' },
-      { $group: { _id: null, bags: { $sum: '$items.quantity' } } },
+      // Each line's stored impact (`items.impact`), as the admin dashboard and
+      // the store pages count it, never bags x an average bag.
+      ...orderLineImpactStages(),
+      orderLineImpactTotalsStage(),
     ];
 
     const [bagResult, partners, people, citiesLive, peopleWaiting] = await Promise.all([
-      this.orderModel.aggregate(bagPipeline).exec(),
+      this.orderModel.aggregate<OrderLineImpactTotals>(bagPipeline).exec(),
       this.establishmentModel.countDocuments({ status: EstablishmentStatus.ACTIVE }).exec(),
       // User rows are never removed: a closed or erased account is no longer a person here.
       this.userModel
@@ -133,12 +140,10 @@ export class PublicService {
       this.waitlistService.totalWaiting(),
     ]);
 
-    const bagsRescued = (bagResult[0] as { bags: number } | undefined)?.bags ?? 0;
-
-    // bagImpact: bags x the average bag, as the admin dashboard counts. The
-    // store pages and the merchant PDF sum each line's stored impact: same
-    // factors, a different basis (open question in the merchant impact spec).
-    const impact = bagImpact(bagsRescued);
+    const totals = bagResult[0];
+    const bagsRescued = totals?.bags ?? 0;
+    // Rounded by the rule every impact surface shares.
+    const impact = impactFromTotals(totals ?? { foodKg: 0, co2Kg: 0, waterLitres: 0 });
 
     return {
       bagsRescued,

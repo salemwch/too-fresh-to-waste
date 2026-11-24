@@ -3543,7 +3543,7 @@
     },
     "/api/v1/establishments/{id}/documents": {
       "post": {
-        "description": "Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments.",
+        "description": "Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments. Stored in the private bucket: the answer and the establishment carry its object path, never a URL; it is read through GET /establishments/{id}/documents/{documentType}/url.",
         "operationId": "EstablishmentsController_uploadDocument_api/v1",
         "parameters": [
           {
@@ -3568,8 +3568,8 @@
                       "success": true,
                       "document": {
                         "type": "business_license",
-                        "url": "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf",
-                        "fileName": "business_license.pdf",
+                        "path": "establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf",
+                        "fileName": "establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf",
                         "fileSize": 245760,
                         "mimeType": "application/pdf",
                         "uploadedAt": "2025-10-26T10:30:00.000Z",
@@ -7870,7 +7870,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Loyalty account retrieved successfully"
+            "description": "Loyalty account retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyAccountResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Loyalty account not found"
@@ -9201,7 +9208,7 @@
             }
           },
           "400": {
-            "description": "FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared)"
+            "description": "FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared), FILE_UPLOAD_UNREADABLE (a file in another field, a second file, or a malformed body)"
           },
           "500": {
             "description": "IMAGE_PROCESSING_FAILED (the image could not be resized), STORAGE_UNAVAILABLE (storage not configured), FILE_UPLOAD_FAILED (storage refused the file)"
@@ -20296,6 +20303,91 @@
         "summary": "Runtime feature flags",
         "tags": ["Config"]
       }
+    },
+    "/api/v1/establishments/{id}/documents/{documentType}/url": {
+      "get": {
+        "description": "A signed URL to one legal document, valid 300 seconds, for those who see the documents on GET /establishments/{id}: its owner, an administrator, a moderator, and the location manager assigned to it. An additional document (documentType `additional`) is named by its entry's _id in `documentId`; a single-document type ignores `documentId`.",
+        "operationId": "EstablishmentsController_documentLink_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": false,
+            "in": "query",
+            "description": "The additional document entry _id (legalDocuments.additionalDocuments[]._id). Required when documentType is `additional`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentLinkResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DOCUMENT_TYPE_INVALID, DOCUMENT_ID_REQUIRED (an additional document without documentId), INVALID_ID (id or documentId)"
+          },
+          "403": {
+            "description": "ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND (unknown, or hidden from the caller), FILE_NOT_FOUND (no such document stored privately)"
+          },
+          "500": {
+            "description": "FILE_URL_FAILED, STORAGE_UNAVAILABLE"
+          }
+        },
+        "summary": "Open a legal document",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/voting/admin/prize-images/settings": {
+      "get": {
+        "description": "Our storage public URL prefix (null while storage is not configured) and the upload limit in MB, so the admin form names the limit and flags a link that is not ours. The season write holds the exact rule.",
+        "operationId": "PrizeImageAdminController_getSettings_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeImageSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prize picture settings",
+        "tags": ["Voting Admin"]
+      }
     }
   },
   "info": {
@@ -24280,7 +24372,7 @@
           "carbonAvoidedKg": {
             "type": "number",
             "example": 21,
-            "description": "kg of CO2 avoided, one decimal (bagImpact)"
+            "description": "kg of CO2e avoided, one decimal: the stored impact of the lines of their fulfilled orders"
           },
           "heroSince": {
             "type": "string",
@@ -31019,6 +31111,133 @@
           "googleSignup",
           "newSignups"
         ]
+      },
+      "DocumentLinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A signed URL to the document in the private bucket. Open it at once; it stops working after expiresInSeconds.",
+            "example": "https://<project>.supabase.co/storage/v1/object/sign/private-uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf?token=..."
+          },
+          "expiresInSeconds": {
+            "type": "number",
+            "description": "How long the URL stays valid, in seconds.",
+            "example": 300
+          }
+        },
+        "required": ["url", "expiresInSeconds"]
+      },
+      "PrizeImageSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "storagePrefix": {
+            "type": "string",
+            "nullable": true,
+            "description": "The start of every public URL of our storage (a prize picture link that is ours begins with it), or null while storage is not configured. The season write holds the exact rule.",
+            "example": "https://<project>.supabase.co/storage/v1/object/public/uploads/"
+          },
+          "maxUploadMb": {
+            "type": "number",
+            "description": "The largest picture the upload accepts, in MB.",
+            "example": 10
+          }
+        },
+        "required": ["storagePrefix", "maxUploadMb"]
+      },
+      "LoyaltyAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "totalPoints": {
+            "type": "number"
+          },
+          "availablePoints": {
+            "type": "number"
+          },
+          "lifetimePointsEarned": {
+            "type": "number"
+          },
+          "totalOrdersCount": {
+            "type": "number"
+          },
+          "totalBagsSaved": {
+            "type": "number",
+            "description": "Bags across every fulfilled order"
+          },
+          "totalAmountSpent": {
+            "type": "number"
+          },
+          "currentTier": {
+            "type": "string",
+            "example": "bronze"
+          },
+          "referralCount": {
+            "type": "number"
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "pointsHistory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "heroWall": {
+            "$ref": "#/components/schemas/HeroWallConsentDto"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/LoyaltyAccountImpactDto"
+          }
+        },
+        "required": [
+          "_id",
+          "userId",
+          "availablePoints",
+          "lifetimePointsEarned",
+          "totalOrdersCount",
+          "totalBagsSaved",
+          "currentTier",
+          "badges",
+          "pointsHistory",
+          "impact"
+        ]
+      },
+      "LoyaltyAccountImpactDto": {
+        "type": "object",
+        "properties": {
+          "foodKg": {
+            "type": "number",
+            "example": 3.4,
+            "description": "Food rescued, kg, one decimal"
+          },
+          "co2Kg": {
+            "type": "number",
+            "example": 8.5,
+            "description": "CO2e avoided, kg, one decimal"
+          },
+          "waterLitres": {
+            "type": "number",
+            "example": 646,
+            "description": "Blue water avoided, litres, whole"
+          }
+        },
+        "required": ["foodKg", "co2Kg", "waterLitres"]
       }
     }
   }

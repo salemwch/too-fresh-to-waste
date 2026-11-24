@@ -19,6 +19,9 @@ import {
   storeStoppedOrderCancelledCopy,
 } from '../../notifications/i18n/notification-copy';
 import { NotificationService } from '../../notifications/services/notification.service';
+import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
+import { forgetStoreReads } from '../../establishments/utils/forget-store-reads.util';
 import {
   NotificationPriority,
   NotificationTrigger,
@@ -140,6 +143,8 @@ export class StoreStopService {
     private readonly ordersService: OrdersService,
     private readonly notificationService: NotificationService,
     private readonly auditService: AdminAuditService,
+    private readonly cacheService: CacheService,
+    private readonly storePages: StorePageRevalidationService,
   ) {}
 
   /**
@@ -352,10 +357,12 @@ export class StoreStopService {
         ],
       })
       .setOptions(WITH_DELETED)
-      .select(TRADING_FIELDS)
+      .select(`${TRADING_FIELDS} googlePlaceId publicSlug`)
       .sort({ _id: 1 })
       .limit(limit)
-      .lean<Array<TradingFields & { _id: Types.ObjectId }>>()
+      .lean<
+        Array<TradingFields & { _id: Types.ObjectId; googlePlaceId?: string; publicSlug?: string }>
+      >()
       .exec();
     let recorded = 0;
     for (const store of stopped) {
@@ -375,6 +382,15 @@ export class StoreStopService {
           continue;
         }
         recorded++;
+        // The stop decides what its public page shows (`publicPageState`).
+        await forgetStoreReads(
+          { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+          {
+            id: store._id.toString(),
+            googlePlaceId: store.googlePlaceId,
+            publicSlug: store.publicSlug,
+          },
+        );
         this.logger.warn(
           `Store ${store._id.toString()} was stopped (${code}) with no stop recorded; recorded and settling`,
         );

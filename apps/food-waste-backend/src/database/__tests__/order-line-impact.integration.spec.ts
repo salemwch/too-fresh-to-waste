@@ -217,6 +217,87 @@ describe('Release step order-line-impact (real MongoDB replica set)', () => {
 
     const lines = await linesOf(id);
     expect(lines.map(l => l.impact?.['methodVersion'])).toEqual([1, 2]);
-    expect(logs).toEqual(['orders: 1 order(s) with lines below impact method 3 would be restated']);
+    expect(logs).toEqual([
+      'orders: 1 order(s) with lines below impact method 3 would be restated',
+      'orders: 0 order line(s) with an impact but no numeric method version, left as they are',
+    ]);
+  });
+
+  /**
+   * A line whose impact names no method (missing, null, a string) cannot be
+   * placed below or above the current one, so the step cannot restate it.
+   * It is counted and logged on every run, dry or not, and never written.
+   */
+  describe('lines it cannot restate', () => {
+    const unplaceable = [
+      line({ methodVersion: undefined }),
+      line({ methodVersion: null }),
+      line({ methodVersion: '2' }),
+      line({ methodVersion: { v: 1 } }),
+    ];
+    const UNPLACEABLE_LOG = (n: number): string =>
+      `orders: ${n} order line(s) with an impact but no numeric method version, left as they are`;
+
+    it.each([false, true])('counts them and leaves them as stored (dry run: %s)', async dryRun => {
+      const first = await order([
+        { impact: unplaceable[0] },
+        { impact: line() },
+        { impact: unplaceable[1] },
+      ]);
+      const second = await order([{ impact: unplaceable[2] }, { impact: unplaceable[3] }]);
+      // Not this step's concern: no impact at all (the backfill's), and a current line.
+      await order([
+        { impact: null },
+        { offerTitle: 'no impact field' },
+        { impact: line({ methodVersion: 3 }) },
+      ]);
+      const before = [await linesOf(first), await linesOf(second)];
+
+      await run(dryRun);
+
+      expect(logs).toContain(UNPLACEABLE_LOG(4));
+      const after = [await linesOf(first), await linesOf(second)];
+      expect(after[0]?.[0]).toEqual(before[0]?.[0]);
+      expect(after[0]?.[2]).toEqual(before[0]?.[2]);
+      expect(after[1]).toEqual(before[1]);
+    });
+
+    it('counts an impact stored as a string, a number or an array (even of a current line), and leaves it as stored', async () => {
+      const id = await order([
+        { impact: 'co2: 2.5' },
+        { impact: 42 },
+        { impact: [] },
+        { impact: line({ methodVersion: 3 }) },
+      ]);
+      // Alone on its order: only an array test in the query finds it.
+      const arrayOnly = await order([{ impact: [line({ methodVersion: 3 })] }]);
+      const before = [await linesOf(id), await linesOf(arrayOnly)];
+
+      await run();
+
+      expect(logs).toContain(UNPLACEABLE_LOG(4));
+      expect([await linesOf(id), await linesOf(arrayOnly)]).toEqual(before);
+    });
+
+    it('logs zero when every impact names its method', async () => {
+      await order([{ impact: line() }, { impact: line({ methodVersion: 3 }) }]);
+
+      await run();
+
+      expect(logs).toContain(UNPLACEABLE_LOG(0));
+    });
+
+    it('counts across batches', async () => {
+      await Promise.all(
+        Array.from({ length: 502 }, async () => {
+          const id = await order([{ impact: line({ methodVersion: null }) }]);
+          return id;
+        }),
+      );
+
+      await run();
+
+      expect(logs).toContain(UNPLACEABLE_LOG(502));
+    });
   });
 });

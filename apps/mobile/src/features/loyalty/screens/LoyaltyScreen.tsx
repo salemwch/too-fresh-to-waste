@@ -142,7 +142,10 @@ export const LoyaltyScreen: React.FC<LoyaltyScreenProps> = ({ navigation, route 
         />
 
         {/* Impact Stats — uses totalBagsSaved; falls back to totalOrdersCount for legacy accounts */}
-        <ImpactStatsRow totalBagsSaved={account.totalBagsSaved || account.totalOrdersCount} />
+        <ImpactStatsRow
+          totalBagsSaved={account.totalBagsSaved || account.totalOrdersCount}
+          impact={account.impact}
+        />
 
         {/* Voting Card — shows only when an active cycle exists */}
         <VotingCard />

@@ -42,6 +42,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { ownStorageUrl, useOwnStorageEnv } from '../../../test/helpers/own-storage';
@@ -215,6 +216,7 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
         VotingCron,
         SeasonRolloverService,
         VotingService,
+        prizeImageCleanupStub(),
         VotingPrizeService,
         VotingPrizeAdminService,
         PrizeClaimService,

@@ -3,7 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
 
-import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import { impactFromTotals } from '../../analytics/utils/bag-impact.util';
 import { appError } from '../../common/errors';
 import { CacheService } from '../../common/services/cache.service';
 import { displayNameOf, NOT_A_NAME } from '../../common/utils/public-name.util';
@@ -19,6 +19,7 @@ import {
   LoyaltyAccount,
   LoyaltyAccountDocument,
 } from '../schemas/loyalty-account.schema';
+import { customerImpactTotals, NO_CUSTOMER_IMPACT } from '../utils/customer-impact.util';
 
 /** What `PATCH /loyalty/hero-wall` accepts: both switches, every time. */
 export interface HeroWallConsentInput {
@@ -281,7 +282,11 @@ export class HeroWallService {
     const rows = facet?.heroes ?? [];
     const total = facet?.total[0]?.count ?? 0;
 
-    const cities = await this.citiesFor(rows.map(row => row.userId));
+    const userIds = rows.map(row => row.userId);
+    const [cities, impacts] = await Promise.all([
+      this.citiesFor(userIds),
+      customerImpactTotals(this.orderModel, userIds),
+    ]);
 
     const heroes = rows.map((row, index): PublicHero => ({
       rank: index + 1,
@@ -289,9 +294,10 @@ export class HeroWallService {
       photoUrl: photoUrlOf(row),
       city: cities.get(String(row.userId)) ?? null,
       bagsSaved: row.bagsSaved,
-      // bagImpact, as /public/impact uses it, so a hero's figure and the
-      // platform figure are computed and rounded the same way.
-      carbonAvoidedKg: bagImpact(row.bagsSaved).co2Kg,
+      // The stored impact of the lines of their own fulfilled orders, rounded
+      // as /public/impact rounds the platform figure (`impactFromTotals`).
+      carbonAvoidedKg: impactFromTotals(impacts.get(String(row.userId)) ?? NO_CUSTOMER_IMPACT)
+        .co2Kg,
       heroSince: row.optedInAt.toISOString().slice(0, 10),
     }));
 

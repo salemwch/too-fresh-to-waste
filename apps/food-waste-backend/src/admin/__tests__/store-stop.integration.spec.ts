@@ -17,6 +17,7 @@ import Bull from 'bull';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import type { CacheService } from '../../common/services/cache.service';
 import type { CronLockService } from '../../common/services/cron-lock.service';
@@ -156,11 +157,18 @@ describe('a store that stops trading (real MongoDB)', () => {
     } as unknown as NotificationService;
     enqueueNotification = (notifications as unknown as { enqueueNotification: jest.Mock })
       .enqueueNotification;
-    storeStop = new StoreStopService(establishmentModel, userModel, offers, orders, notifications, {
-      logEstablishmentAction,
-    } as unknown as AdminAuditService);
-
     const cache = { del: jest.fn().mockResolvedValue(undefined) } as unknown as CacheService;
+    storeStop = new StoreStopService(
+      establishmentModel,
+      userModel,
+      offers,
+      orders,
+      notifications,
+      { logEstablishmentAction } as unknown as AdminAuditService,
+      cache,
+      storePageRevalidationStub(),
+    );
+
     task = new TrialExpiryTask(
       establishmentModel,
       { emit } as unknown as EventBusService,
@@ -172,6 +180,7 @@ describe('a store that stops trading (real MongoDB)', () => {
       } as unknown as CronLockService,
       cache,
       storeStop,
+      storePageRevalidationStub(),
     );
     admin = new EstablishmentManagementService(
       establishmentModel,
@@ -183,6 +192,7 @@ describe('a store that stops trading (real MongoDB)', () => {
       {} as RegexSecurityUtil,
       cache,
       storeStop,
+      storePageRevalidationStub(),
       notifications,
     );
   }, 60_000);
@@ -2451,6 +2461,7 @@ describe('a store that stops trading (real MongoDB)', () => {
             return value;
           },
         } as unknown as CacheService,
+        storePageRevalidationStub(),
       );
 
     // A rejection through the admin route is 'INACTIVE and REJECTED stop

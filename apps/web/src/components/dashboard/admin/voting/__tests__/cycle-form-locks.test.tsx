@@ -7,6 +7,7 @@ import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 
 import { CycleFormDialog, type CycleFormSubmission } from '../CycleFormDialog';
+import { WithPrizeImageSettings, prizeImageQueryClient } from '../__testing__/prize-image-settings';
 
 import type { VotingCycleRow } from '@/types/voting';
 
@@ -92,15 +93,17 @@ function renderOpen(editingCycle: VotingCycleRow | null, locale: Locale = 'en') 
   const onSubmit = jest.fn<void, [CycleFormSubmission]>();
   const onOpenChange = jest.fn<void, [boolean]>();
   render(
-    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
-      <CycleFormDialog
-        open
-        onOpenChange={onOpenChange}
-        editingCycle={editingCycle}
-        onSubmit={onSubmit}
-        isSubmitting={false}
-      />
-    </NextIntlClientProvider>,
+    <WithPrizeImageSettings client={prizeImageQueryClient()}>
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
+        <CycleFormDialog
+          open
+          onOpenChange={onOpenChange}
+          editingCycle={editingCycle}
+          onSubmit={onSubmit}
+          isSubmitting={false}
+        />
+      </NextIntlClientProvider>
+    </WithPrizeImageSettings>,
   );
   const t = MESSAGES[locale].adminVoting.form;
   const field = (label: string) =>

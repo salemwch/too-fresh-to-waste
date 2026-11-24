@@ -11,6 +11,17 @@ export type LegalDocumentType =
 
 const BASE = '/establishments';
 
+/**
+ * What `POST /establishments/:id/documents` answers: the stored document and
+ * a summary of its establishment, not the establishment itself. Read the
+ * establishment again to show it.
+ */
+export interface LegalDocumentUpload {
+  success: boolean;
+  document: { type: LegalDocumentType; path: string; fileSize: number; verified: boolean };
+  establishment: { id: string; name: string; status: string };
+}
+
 interface UpdateEstablishmentData {
   name?: string;
   description?: string;
@@ -76,9 +87,13 @@ export const establishmentService = {
     if (options?.expiryDate) formData.append('expiryDate', options.expiryDate);
     if (options?.notes) formData.append('notes', options.notes);
     if (options?.additionalType) formData.append('additionalType', options.additionalType);
-    return apiClient.post<BackendEnvelope<MyEstablishment>>(`${BASE}/${id}/documents`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    return apiClient.post<BackendEnvelope<LegalDocumentUpload>>(
+      `${BASE}/${id}/documents`,
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      },
+    );
   },
 
   /**
@@ -86,7 +101,8 @@ export const establishmentService = {
    * Remove an uploaded legal document.
    */
   deleteDocument(id: string, documentType: LegalDocumentType) {
-    return apiClient.delete<BackendEnvelope<MyEstablishment>>(
+    // Answers `{ success, message }`, not the establishment.
+    return apiClient.delete<BackendEnvelope<{ success: boolean; message: string }>>(
       `${BASE}/${id}/documents/${documentType}`,
     );
   },

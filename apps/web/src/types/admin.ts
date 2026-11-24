@@ -156,8 +156,9 @@ interface CategoryStats {
 }
 
 /**
- * The platform impact figures, every one from the backend's `bagImpact` (bags,
- * kg, meals, CO₂, water, and their everyday equivalents). Generated, not
+ * The platform impact figures, every one from the backend's sum of the stored
+ * order line impacts, rounded once by `impactFromTotals` (bags, kg, meals,
+ * CO₂, water, and their everyday equivalents). Generated, not
  * mirrored: a figure the backend adds or renames reaches the cards' types.
  */
 export type WasteReductionMetrics = ApiSchemas['WasteReductionMetricsResponseDto'];

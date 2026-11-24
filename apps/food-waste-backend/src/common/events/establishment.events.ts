@@ -114,7 +114,8 @@ export class EstablishmentDocumentUploadedEvent extends BaseEstablishmentEvent {
     ownerId: string,
     public readonly establishmentName: string,
     public readonly documentType: DocumentType,
-    public readonly documentUrl: string,
+    /** The object path in the PRIVATE bucket, never a URL: read only through a signed link. */
+    public readonly documentPath: string,
     public readonly uploadedBy: string,
     public readonly metadata: {
       fileName: string;

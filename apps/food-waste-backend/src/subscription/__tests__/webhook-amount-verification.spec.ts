@@ -28,6 +28,8 @@ import { EventBusService } from '../../common/services/event-bus/event-bus.servi
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import { User } from '../../users/schemas/user.schema';
 import { KonnectService } from '../services/konnect.service';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { SubscriptionService } from '../services/subscription.service';
 
 import type { TestingModule } from '@nestjs/testing';
@@ -83,6 +85,7 @@ describe('SubscriptionService.handleWebhook — amount verification', () => {
         { provide: KonnectService, useValue: { getPaymentDetails } },
         { provide: EventBusService, useValue: { emit } },
         { provide: CacheService, useValue: { del: jest.fn().mockResolvedValue(undefined) } },
+        { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
       ],
     }).compile();
 

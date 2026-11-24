@@ -123,6 +123,17 @@ export const votingAdminService = {
   },
 
   /**
+   * GET /voting/admin/prize-images/settings
+   * Our storage's public URL prefix (null while storage is not configured) and
+   * the largest picture the upload takes, in MB.
+   */
+  getPrizeImageSettings() {
+    return apiClient.get<BackendEnvelope<ApiSchemas['PrizeImageSettingsResponseDto']>>(
+      `${VOTING_ADMIN}/prize-images/settings`,
+    );
+  },
+
+  /**
    * POST /voting/admin/prize-images
    * Uploads one prize picture to our storage (resized to the prize thumbnail as
    * WebP) and answers its public URL, the only prize `imageUrl` a season accepts.

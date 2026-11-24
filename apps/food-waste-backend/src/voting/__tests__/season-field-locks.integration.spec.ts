@@ -41,6 +41,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { ownStorageUrl, useOwnStorageEnv } from '../../../test/helpers/own-storage';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -249,6 +250,7 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
       controllers: [VotingAdminController],
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         SeasonStandingsService,
         SeasonWinnerNotifier,
         { provide: getQueueToken(NOTIFICATION_QUEUE), useValue: { add: jest.fn() } },

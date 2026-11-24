@@ -214,34 +214,6 @@ describe('CreateCycleDto', () => {
       expect(errors).toHaveLength(0);
     });
 
-    /*
-     * Only our own project and bucket: pasted links from other hosts, and the
-     * old allow-list's Cloudinary and Google Storage, are refused with the
-     * catalogue's VALIDATION_FORMAT. The list once also trusted
-     * cdn.toofreshtoowaste.com, a misspelling of a domain nobody registered.
-     */
-    it.each([
-      ['a Cloudinary link', 'https://res.cloudinary.com/tftw/image/upload/v1/prizes/phone.jpg'],
-      ['a Google Storage link', 'https://storage.googleapis.com/my-bucket/photo.jpg'],
-      [
-        'another Supabase project',
-        'https://otherproject.supabase.co/storage/v1/object/public/uploads/prizes/phone.webp',
-      ],
-      ['a look-alike host', ownStorageUrl().replace('.supabase.co/', '.supabase.co.evil.example/')],
-      ['plain http', ownStorageUrl().replace('https://', 'http://')],
-      [
-        'a path outside the bucket',
-        ownStorageUrl().replace('/public/uploads/', '/public/private-uploads/'),
-      ],
-      ['the unregistered misspelt domain', 'https://cdn.toofreshtoowaste.com/prizes/phone.jpg'],
-      ['an untrusted host', 'https://untrusted.example.com/img.jpg'],
-    ])('fails for %s', async (_label, imageUrl) => {
-      const errors = await validateCycle(
-        validCyclePlain({ prizes: [validPrize({ imageUrl }), validPrize()] }),
-      );
-      expect(allMessages(errors)).toEqual(['VALIDATION_FORMAT']);
-    });
-
     it('passes when a prize imageUrl is omitted (optional)', async () => {
       const noImagePrize = validPrize();
       delete noImagePrize['imageUrl'];
@@ -287,11 +259,17 @@ describe('CreatePrizeOptionDto', () => {
     expect(errors.some(e => e.property === 'name')).toBe(true);
   });
 
-  it('fails when imageUrl is not our own storage', async () => {
+  // Whose link it is needs the season as stored (a link it already holds is
+  // accepted as resent): the season write checks it (assertPrizeImageLinks,
+  // prize-image-upload.integration.spec), not the DTO.
+  it('leaves the own-storage rule to the season write: any text link passes here', async () => {
     const errors = await validatePrize(validPrize({ imageUrl: 'https://evil.com/steal.jpg' }));
-    const err = errors.find(e => e.property === 'imageUrl');
-    expect(err).toBeDefined();
-    expect(err!.constraints).toEqual({ isOwnPublicStorageUrl: 'VALIDATION_FORMAT' });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('fails when imageUrl is not a string', async () => {
+    const errors = await validatePrize(validPrize({ imageUrl: 42 }));
+    expect(errors.find(e => e.property === 'imageUrl')?.constraints).toHaveProperty('isString');
   });
 
   it('fails when category is not a valid PrizeCategory enum value', async () => {
@@ -378,15 +356,6 @@ describe('UpdateCycleDto', () => {
     it('passes when only prizes are updated (with 2 valid prizes)', async () => {
       const errors = await validateUpdate({ prizes: [validPrize(), validPrize()] });
       expect(errors).toHaveLength(0);
-    });
-
-    // The edit form's PATCH runs the same prize check as a create.
-    it.each([
-      ['a Cloudinary link', 'https://res.cloudinary.com/tftw/image/upload/v1/prizes/phone.jpg'],
-      ['an untrusted host', 'https://untrusted.example.com/img.jpg'],
-    ])('refuses a prize with %s with VALIDATION_FORMAT', async (_label, imageUrl) => {
-      const errors = await validateUpdate({ prizes: [validPrize(), validPrize({ imageUrl })] });
-      expect(allMessages(errors)).toEqual(['VALIDATION_FORMAT']);
     });
 
     it('passes a full valid partial update with multiple fields', async () => {

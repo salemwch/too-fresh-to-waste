@@ -27,6 +27,7 @@ import { VotingAdminController } from './voting-admin.controller';
 import { VotingController } from './voting.controller';
 import { VotingCron } from './voting.cron';
 import { SeasonWinnerNoticeProcessor } from './processors/season-winner-notice.processor';
+import { PrizeImageCleanupService } from './services/prize-image-cleanup.service';
 import { SeasonProgressService } from './services/season-progress.service';
 import { SeasonQualifyReminderService } from './services/season-qualify-reminder.service';
 import { SeasonRolloverService } from './services/season-rollover.service';
@@ -34,6 +35,7 @@ import { SeasonStandingsService } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { VotingPrizeAdminService } from './services/voting-prize-admin.service';
 import { VotingPrizeService } from './services/voting-prize.service';
+import { PrizeImageSweepTask } from './tasks/prize-image-sweep.task';
 import { SeasonLiveWinnersTask } from './tasks/season-live-winners.task';
 import { SeasonWinnerNoticeSweepTask } from './tasks/season-winner-notice-sweep.task';
 import { VotingService } from './voting.service';
@@ -74,6 +76,8 @@ import { VotingService } from './voting.service';
     SeasonQualifyReminderService,
     SeasonRolloverService,
     SeasonLiveWinnersTask,
+    PrizeImageCleanupService,
+    PrizeImageSweepTask,
   ],
   // SeasonStandingsService: the discount claim (LoyaltyModule) ranks a closed
   // season from the same frozen standings as the grand prize.

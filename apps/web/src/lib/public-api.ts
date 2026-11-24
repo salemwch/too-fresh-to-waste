@@ -11,14 +11,27 @@ export type PublicMerchantProfile = ApiSchemas['PublicMerchantProfileDto'];
 
 /**
  * The store page's data is kept as long as the API caches it
- * (`PUBLIC_STORE_CACHE_SECONDS`, stale-while-revalidate): a store stopped for
- * cause leaves the site on the first read after five minutes, not hours later.
- * The page is cached for the same time (`m/[slug]/page.tsx`).
+ * (`PUBLIC_STORE_CACHE_SECONDS`, stale-while-revalidate). A store hidden,
+ * suspended, rejected or closed leaves at once: the API calls
+ * `/api/revalidate/store`, which drops its page and data; five minutes is the
+ * fallback when that call fails. The page is cached for the same time
+ * (`m/[slug]/page.tsx`).
  */
 export const PUBLIC_STORE_REVALIDATE_SECONDS = PUBLIC_STORE_CACHE_SECONDS;
 
 /** The sitemap's store addresses: read hourly, like the sitemap itself. */
 export const PUBLIC_STORE_LIST_REVALIDATE_SECONDS = 3600;
+
+/**
+ * The cache tag of one store's data, so a takedown (`/api/revalidate/store`)
+ * drops that store and no other.
+ */
+export function publicStoreTag(slug: string): string {
+  return `public-store:${slug}`;
+}
+
+/** The cache tag of the store address list the sitemap reads. */
+export const PUBLIC_STORE_LIST_TAG = 'public-store-list';
 
 /** A slow API must not hold a render for long; the error boundary takes over. */
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -58,7 +71,7 @@ export async function fetchPublicMerchant(slug: string): Promise<PublicMerchantP
   const path = `/public/merchants/${slug}`;
   const response = await fetch(`${SERVER_API_BASE_URL}${path}`, {
     headers: { Accept: 'application/json' },
-    next: { revalidate: PUBLIC_STORE_REVALIDATE_SECONDS },
+    next: { revalidate: PUBLIC_STORE_REVALIDATE_SECONDS, tags: [publicStoreTag(slug)] },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (response.status === 404) return null;
@@ -80,7 +93,7 @@ export async function fetchPublicMerchantSlugs(): Promise<string[]> {
   const path = '/public/merchants';
   const response = await fetch(`${SERVER_API_BASE_URL}${path}`, {
     headers: { Accept: 'application/json' },
-    next: { revalidate: PUBLIC_STORE_LIST_REVALIDATE_SECONDS },
+    next: { revalidate: PUBLIC_STORE_LIST_REVALIDATE_SECONDS, tags: [PUBLIC_STORE_LIST_TAG] },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) {

@@ -20,19 +20,27 @@ import {
   EstablishmentStatsUpdatedEvent,
 } from '../common/events';
 import { CacheService } from '../common/services/cache.service';
+import { StorePageRevalidationService } from '../common/services/store-page-revalidation.service';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import {
   establishmentDetailCacheKey,
   establishmentPlaceCacheKey,
-  storeCacheKeysOf,
 } from './utils/establishment-cache-key.util';
+import { forgetStoreReads } from './utils/forget-store-reads.util';
 import { newTradingStop } from './utils/store-trading.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
 import { UpdateEstablishmentDto } from './DTO/update-establishment.dto';
 import { DocumentType } from './DTO/upload-documents.dto';
+import {
+  DOCUMENT_METADATA_FIELDS,
+  DOCUMENT_PATH_FIELDS,
+  isEstablishmentDocumentPath,
+  releasedDocumentPath,
+  singleDocumentField,
+} from './utils/establishment-document-path.util';
 import {
   establishmentAccessFor,
   establishmentListViewFor,
@@ -84,6 +92,18 @@ interface AggregateCountResult {
 }
 
 /**
+ * How many times a legal document write reads the field again when another
+ * write changed it between its read and its write: once, then 409.
+ */
+const DOCUMENT_WRITE_ATTEMPTS = 2;
+
+/** A saved legal document write, and the private object it left behind (null when none). */
+export interface LegalDocumentWrite {
+  establishment: EstablishmentDocument;
+  releasedPath: string | null;
+}
+
+/**
  * What a write to an establishment is: `'owner'` work (closing it, its legal
  * documents) is the owner's or an administrator's; `'point'` work (its
  * settings, its figures) is also the location manager's assigned to it.
@@ -114,6 +134,7 @@ export class EstablishmentsService {
     readonly establishmentModel: Model<EstablishmentDocument>,
     private readonly eventEmitter: EventEmitter2,
     private readonly cacheService: CacheService,
+    private readonly storePages: StorePageRevalidationService,
   ) {}
 
   async create(
@@ -607,12 +628,25 @@ export class EstablishmentsService {
     }
 
     // Step 1: Perform mutation
-    await this.establishmentModel
+    const saved = await this.establishmentModel
       .findByIdAndUpdate(id, updateEstablishmentDto, { new: true })
+      .select('googlePlaceId publicSlug')
+      .lean<{ googlePlaceId?: string; publicSlug?: string }>()
       .exec();
 
-    // Invalidate stale cache so next read fetches fresh data
-    await this.cacheService.del(establishmentDetailCacheKey(id));
+    // Every cached read of the store (its public page shows the name,
+    // pictures and status this edit may change), then the website's copy.
+    await forgetStoreReads(
+      { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+      { id, googlePlaceId: saved?.googlePlaceId, publicSlug: saved?.publicSlug },
+      {
+        previous: {
+          id,
+          googlePlaceId: establishment.googlePlaceId,
+          publicSlug: establishment.publicSlug,
+        },
+      },
+    );
 
     // Step 2: Fetch updated document with owner via $lookup (single round-trip)
     const updatedEstablishment = await this.findByIdWithOwner(id);
@@ -710,21 +744,21 @@ export class EstablishmentsService {
       )
       .exec();
 
-    // Invalidate all cached data for this establishment.
+    // Invalidate all cached data for this establishment, then tell the website
+    // to drop its public page (it answers 404 now).
     // Not awaited — the delete already committed — but caught, so a Redis
     // outage is logged rather than swallowed by the global unhandledRejection
-    // handler in main.ts.
-    Promise.all(
-      storeCacheKeysOf({
+    // handler in main.ts. The website is told only once the API's own copy is
+    // gone, so its re-render reads the deletion.
+    // Each key on its own: a failed delete never skips the website call.
+    void forgetStoreReads(
+      { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+      {
         id,
         googlePlaceId: deleted?.googlePlaceId,
         publicSlug: deleted?.publicSlug,
-      }).map(async key => {
-        await this.cacheService.del(key);
-      }),
-    ).catch((err: unknown) => {
-      this.logger.warn(`Cache invalidation failed for deleted establishment ${id}: ${String(err)}`);
-    });
+      },
+    );
 
     // ✅ EVENT: Emit establishment deleted event
     try {
@@ -854,6 +888,70 @@ export class EstablishmentsService {
     this.assertMayManage(establishment, viewer, work);
   }
 
+  /**
+   * The private object path of one of the establishment's legal documents,
+   * for a caller who may read it: exactly those who see the documents on
+   * `GET /establishments/:id` (owner, administrator, moderator, and the
+   * location manager assigned to it, `establishmentAccessFor` 'full' or
+   * 'manager'). Anyone else gets the answer that route gives them: 404 when
+   * it is hidden from them, 403 when only its public card is theirs.
+   *
+   * 404 `FILE_NOT_FOUND` when no document of that type is stored, or what is
+   * stored is not a private path of this establishment's own folder (a legacy
+   * public URL the release step has not moved, or a value written by hand):
+   * only our own private objects are ever signed.
+   *
+   * An additional document is named by its entry's `_id` (`documentId`, 400
+   * `DOCUMENT_ID_REQUIRED` without it; 404 `FILE_NOT_FOUND` when this
+   * establishment has no such entry). A single-document type ignores it.
+   */
+  async documentPathFor(
+    id: string,
+    documentType: DocumentType,
+    viewer: EstablishmentViewer,
+    documentId?: string,
+  ): Promise<string> {
+    const additional = documentType === DocumentType.ADDITIONAL;
+    if (additional && documentId === undefined) {
+      throw new BadRequestException(appError('DOCUMENT_ID_REQUIRED'));
+    }
+    const field = additional ? 'additionalDocuments' : singleDocumentField(documentType);
+    if (field === null) {
+      throw new BadRequestException(appError('DOCUMENT_TYPE_INVALID'));
+    }
+    const establishment = await this.establishmentModel
+      .findById(id)
+      .select(`ownerId status legalDocuments.${field}`)
+      .lean<{
+        _id: unknown;
+        ownerId?: unknown;
+        status?: unknown;
+        legalDocuments?: Record<string, unknown> & {
+          additionalDocuments?: Array<{ _id?: unknown; url?: unknown }>;
+        };
+      }>()
+      .exec();
+    if (!establishment) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    const access = establishmentAccessFor(establishment, viewer);
+    if (access === 'none') {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    if (access === 'public') {
+      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+    }
+    const path = additional
+      ? establishment.legalDocuments?.additionalDocuments?.find(
+          entry => String(entry._id) === documentId?.toLowerCase(),
+        )?.url
+      : establishment.legalDocuments?.[field];
+    if (!isEstablishmentDocumentPath(id, path)) {
+      throw new NotFoundException(appError('FILE_NOT_FOUND'));
+    }
+    return path;
+  }
+
   async getStats(id: string): Promise<{
     totalOffers: number;
     completedOrders: number;
@@ -871,13 +969,20 @@ export class EstablishmentsService {
   }
 
   /**
-   * Upload a legal document to an establishment
-   * Enterprise-grade document management with full metadata tracking
+   * Records an uploaded legal document (its private object path) on the
+   * establishment. Answers the establishment and `releasedPath`: the private
+   * object the document replaced, for the caller to delete now that the write
+   * is saved (`releasedDocumentPath`), or null.
+   *
+   * A single-document type is written compare-and-set on the path it read
+   * (`writeDocumentField`): 409 `DOCUMENT_CHANGED_MEANWHILE` when another
+   * write keeps changing it. Throws only when nothing was written, so the
+   * caller can delete the object it stored for this write.
    */
   async uploadDocument(
     establishmentId: string,
     documentType: DocumentType,
-    documentUrl: string,
+    documentPath: string,
     metadata: {
       fileName: string;
       fileSize: number;
@@ -889,13 +994,8 @@ export class EstablishmentsService {
     userId: string,
     userRole: string,
     assignedEstablishmentId?: string,
-  ): Promise<EstablishmentDocument> {
-    // Validate establishment exists and user has permission
-    const establishment = await this.findById(establishmentId);
-
-    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
-
-    // Create document metadata
+  ): Promise<LegalDocumentWrite> {
+    const viewer = { userId, role: userRole, assignedEstablishmentId };
     const documentMetadata: DocumentMetadata = {
       fileName: metadata.fileName,
       fileSize: metadata.fileSize,
@@ -907,54 +1007,37 @@ export class EstablishmentsService {
       notes: metadata.notes,
     };
 
-    // Initialize legalDocuments if it doesn't exist
-    establishment.legalDocuments ??= {};
-
-    // Update the appropriate document field based on type
-    switch (documentType) {
-      case DocumentType.BUSINESS_LICENSE:
-        establishment.legalDocuments.businessLicenseUrl = documentUrl;
-        establishment.legalDocuments.businessLicenseMetadata = documentMetadata;
-        break;
-
-      case DocumentType.FOOD_SAFETY_LICENSE:
-        establishment.legalDocuments.foodSafetyLicenseUrl = documentUrl;
-        establishment.legalDocuments.foodSafetyLicenseMetadata = documentMetadata;
-        break;
-
-      case DocumentType.INSURANCE_DOCUMENT:
-        establishment.legalDocuments.insuranceDocumentUrl = documentUrl;
-        establishment.legalDocuments.insuranceDocumentMetadata = documentMetadata;
-        break;
-
-      case DocumentType.TAX_CERTIFICATE:
-        establishment.legalDocuments.taxCertificateUrl = documentUrl;
-        establishment.legalDocuments.taxCertificateMetadata = documentMetadata;
-        break;
-
-      case DocumentType.OWNER_ID_DOCUMENT:
-        establishment.legalDocuments.ownerIdDocumentUrl = documentUrl;
-        establishment.legalDocuments.ownerIdDocumentMetadata = documentMetadata;
-        break;
-
-      case DocumentType.ADDITIONAL:
-        // Add to additional documents array
-        establishment.legalDocuments.additionalDocuments ??= [];
-        establishment.legalDocuments.additionalDocuments.push({
-          type: metadata.notes ?? 'Additional Document',
-          url: documentUrl,
-          metadata: documentMetadata,
-        });
-        break;
-
-      default:
-        throw new BadRequestException(appError('DOCUMENT_TYPE_INVALID'));
+    let establishment: EstablishmentDocument;
+    let previousPath: unknown;
+    if (documentType === DocumentType.ADDITIONAL) {
+      establishment = await this.findById(establishmentId);
+      this.assertMayManage(establishment, viewer);
+      // One atomic push: two additions never overwrite each other.
+      await this.establishmentModel
+        .updateOne(
+          { _id: establishment._id },
+          {
+            $push: {
+              'legalDocuments.additionalDocuments': {
+                type: metadata.notes ?? 'Additional Document',
+                url: documentPath,
+                metadata: documentMetadata,
+              },
+            },
+          },
+        )
+        .exec();
+    } else {
+      ({ establishment, previous: previousPath } = await this.writeDocumentField(
+        establishmentId,
+        viewer,
+        documentType,
+        { path: documentPath, metadata: documentMetadata },
+      ));
     }
 
-    // Save and return updated establishment
-    await establishment.save();
     // The owner's `GET /establishments/:id` shows the legal documents.
-    await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
+    await this.forgetEstablishmentDetail(establishmentId);
 
     // ✅ EVENT: Emit document uploaded event
     try {
@@ -963,7 +1046,7 @@ export class EstablishmentsService {
         establishment.ownerId.toString(),
         establishment.name,
         documentType,
-        documentUrl,
+        documentPath,
         userId,
         {
           fileName: metadata.fileName,
@@ -982,7 +1065,96 @@ export class EstablishmentsService {
       );
     }
 
-    return establishment;
+    return {
+      establishment,
+      releasedPath: releasedDocumentPath(establishmentId, previousPath, documentPath),
+    };
+  }
+
+  /**
+   * Whether any establishment still stores `path` as a legal document. A
+   * failed upload's object is deleted only when this answers false, so a
+   * write that landed although it reported a failure keeps its file.
+   */
+  async isDocumentPathStored(path: string): Promise<boolean> {
+    const holder = await this.establishmentModel
+      .exists({
+        $or: [
+          ...Object.values(DOCUMENT_PATH_FIELDS).map(field => ({
+            [`legalDocuments.${field}`]: path,
+          })),
+          { 'legalDocuments.additionalDocuments.url': path },
+        ],
+      })
+      .setOptions({ includeDeleted: true })
+      .exec();
+    return holder !== null;
+  }
+
+  /**
+   * Writes (`next`) or clears (`null`) one single-document field, with its
+   * metadata, compare-and-set on the path it read, so a write never lands on
+   * a value it did not see: the caller releases exactly the path this write
+   * replaced (`previous`). When another write changed the field in between,
+   * it reads again and retries once (the permission is checked again too);
+   * when that loses as well, 409 `DOCUMENT_CHANGED_MEANWHILE` and nothing
+   * is written.
+   */
+  private async writeDocumentField(
+    establishmentId: string,
+    viewer: EstablishmentViewer,
+    documentType: DocumentType,
+    next: { path: string; metadata: DocumentMetadata } | null,
+    { requireDocuments = false }: { requireDocuments?: boolean } = {},
+  ): Promise<{ establishment: EstablishmentDocument; previous: unknown }> {
+    for (let attempt = 1; ; attempt++) {
+      const establishment = await this.findById(establishmentId);
+      this.assertMayManage(establishment, viewer);
+      if (requireDocuments && !establishment.legalDocuments) {
+        throw new BadRequestException(appError('DOCUMENTS_NOT_FOUND'));
+      }
+      if (documentType === DocumentType.ADDITIONAL) {
+        throw new BadRequestException(appError('DOCUMENT_ID_REQUIRED'));
+      }
+      const field = singleDocumentField(documentType);
+      if (field === null) {
+        throw new BadRequestException(appError('DOCUMENT_TYPE_INVALID'));
+      }
+      const pathKey = `legalDocuments.${field}`;
+      const metadataKey = `legalDocuments.${DOCUMENT_METADATA_FIELDS[field]}`;
+      const previous: unknown = establishment.legalDocuments?.[field];
+      const written = await this.establishmentModel
+        .updateOne(
+          // `null` matches a field never set as well as one cleared.
+          { _id: establishment._id, [pathKey]: previous ?? null },
+          next === null
+            ? { $unset: { [pathKey]: '', [metadataKey]: '' } }
+            : { $set: { [pathKey]: next.path, [metadataKey]: next.metadata } },
+        )
+        .exec();
+      if (written.matchedCount === 1) {
+        return { establishment, previous };
+      }
+      if (attempt >= DOCUMENT_WRITE_ATTEMPTS) {
+        throw new ConflictException(appError('DOCUMENT_CHANGED_MEANWHILE'));
+      }
+    }
+  }
+
+  /**
+   * Drops the cached `GET /establishments/:id` read after a legal document
+   * write that is already saved. Best-effort: a cache failure is logged and
+   * neither fails the request nor skips what follows the write (releasing
+   * the replaced object).
+   */
+  private async forgetEstablishmentDetail(establishmentId: string): Promise<void> {
+    try {
+      await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
+    } catch (error) {
+      this.logger.warn(
+        `Could not drop the cached read of establishment ${establishmentId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**
@@ -1063,7 +1235,7 @@ export class EstablishmentsService {
 
     await establishment.save();
     // The owner's `GET /establishments/:id` shows the legal documents.
-    await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
+    await this.forgetEstablishmentDetail(establishmentId);
 
     // Check if all required documents are verified
     const allDocumentsVerified =
@@ -1099,7 +1271,13 @@ export class EstablishmentsService {
   }
 
   /**
-   * Delete a document from an establishment
+   * Removes a legal document from an establishment. Answers the establishment
+   * and `releasedPath`: the private object it held, for the caller to delete
+   * now that the write is saved (`releasedDocumentPath`), or null.
+   *
+   * Compare-and-set on the path it read (`writeDocumentField`): a document
+   * uploaded meanwhile is the one removed and released, never the stale read;
+   * 409 `DOCUMENT_CHANGED_MEANWHILE` when another write keeps changing it.
    */
   async deleteDocument(
     establishmentId: string,
@@ -1107,54 +1285,18 @@ export class EstablishmentsService {
     userId: string,
     userRole: string,
     assignedEstablishmentId?: string,
-  ): Promise<EstablishmentDocument> {
-    const establishment = await this.findById(establishmentId);
-
-    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
-
-    if (!establishment.legalDocuments) {
-      throw new BadRequestException(appError('DOCUMENTS_NOT_FOUND'));
-    }
-
+  ): Promise<LegalDocumentWrite> {
     const isAdminDeletion = userRole === 'admin';
+    const { establishment, previous } = await this.writeDocumentField(
+      establishmentId,
+      { userId, role: userRole, assignedEstablishmentId },
+      documentType,
+      null,
+      { requireDocuments: true },
+    );
 
-    // Remove the document based on type
-    switch (documentType) {
-      case DocumentType.BUSINESS_LICENSE:
-        establishment.legalDocuments.businessLicenseUrl = undefined;
-        establishment.legalDocuments.businessLicenseMetadata = undefined;
-        break;
-
-      case DocumentType.FOOD_SAFETY_LICENSE:
-        establishment.legalDocuments.foodSafetyLicenseUrl = undefined;
-        establishment.legalDocuments.foodSafetyLicenseMetadata = undefined;
-        break;
-
-      case DocumentType.INSURANCE_DOCUMENT:
-        establishment.legalDocuments.insuranceDocumentUrl = undefined;
-        establishment.legalDocuments.insuranceDocumentMetadata = undefined;
-        break;
-
-      case DocumentType.TAX_CERTIFICATE:
-        establishment.legalDocuments.taxCertificateUrl = undefined;
-        establishment.legalDocuments.taxCertificateMetadata = undefined;
-        break;
-
-      case DocumentType.OWNER_ID_DOCUMENT:
-        establishment.legalDocuments.ownerIdDocumentUrl = undefined;
-        establishment.legalDocuments.ownerIdDocumentMetadata = undefined;
-        break;
-
-      case DocumentType.ADDITIONAL:
-        throw new BadRequestException(appError('DOCUMENT_ID_REQUIRED'));
-
-      default:
-        throw new BadRequestException(appError('DOCUMENT_TYPE_INVALID'));
-    }
-
-    await establishment.save();
     // The owner's `GET /establishments/:id` shows the legal documents.
-    await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
+    await this.forgetEstablishmentDetail(establishmentId);
 
     // ✅ EVENT: Emit document deleted event
     try {
@@ -1177,7 +1319,10 @@ export class EstablishmentsService {
       );
     }
 
-    return establishment;
+    return {
+      establishment,
+      releasedPath: releasedDocumentPath(establishmentId, previous, undefined),
+    };
   }
 
   /**

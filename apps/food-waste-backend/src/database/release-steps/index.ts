@@ -1,3 +1,4 @@
+import { establishmentDocumentsPrivate } from './establishment-documents-private';
 import { mfaSecretsAtRest } from './mfa-secrets-at-rest';
 import { orderLineImpact } from './order-line-impact';
 import { publicStoreIdentity } from './public-store-identity';
@@ -12,4 +13,5 @@ export const RELEASE_STEPS: readonly ReleaseStep[] = [
   mfaSecretsAtRest,
   publicStoreIdentity,
   orderLineImpact,
+  establishmentDocumentsPrivate,
 ];

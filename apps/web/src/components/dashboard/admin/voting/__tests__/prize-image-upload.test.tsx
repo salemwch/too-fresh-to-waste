@@ -8,7 +8,12 @@ import { votingAdminService } from '@/services/voting.service';
 
 import { CycleFormDialog, type CycleFormSubmission } from '../CycleFormDialog';
 import { PrizeBuilder, type PrizeFormItem } from '../PrizeBuilder';
-import { PRIZE_IMAGE_MAX_BYTES } from '../PrizeImageField';
+import {
+  TEST_PRIZE_IMAGE_SETTINGS,
+  WithPrizeImageSettings,
+  prizeImageQueryClient,
+} from '../__testing__/prize-image-settings';
+import { PRIZE_IMAGE_SETTINGS_RETRIES, type PrizeImageSettings } from '../usePrizeImageSettings';
 
 /**
  * A prize's picture in the season form: uploaded to our storage through
@@ -17,7 +22,7 @@ import { PRIZE_IMAGE_MAX_BYTES } from '../PrizeImageField';
  */
 
 jest.mock('@/services/voting.service', () => ({
-  votingAdminService: { uploadPrizeImage: jest.fn() },
+  votingAdminService: { uploadPrizeImage: jest.fn(), getPrizeImageSettings: jest.fn() },
 }));
 
 jest.mock('next/image', () => ({
@@ -30,10 +35,21 @@ const upload = votingAdminService.uploadPrizeImage as jest.MockedFunction<
   typeof votingAdminService.uploadPrizeImage
 >;
 
+const readSettings = votingAdminService.getPrizeImageSettings as jest.MockedFunction<
+  typeof votingAdminService.getPrizeImageSettings
+>;
+
 const t = en.adminVoting.prizes;
-const OWN = 'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/phone_1_ab.webp';
-const NEW = 'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/tv_2_cd.webp';
+const PREFIX = TEST_PRIZE_IMAGE_SETTINGS.storagePrefix ?? '';
+const OWN = `${PREFIX}prizes/phone_1_ab.webp`;
+const NEW = `${PREFIX}prizes/tv_2_cd.webp`;
 const LEGACY = 'https://res.cloudinary.com/demo/image/upload/phone.jpg';
+/** Another Supabase project: optimisable by the web, but not our storage. */
+const OTHER_PROJECT = 'https://someone.supabase.co/storage/v1/object/public/uploads/prizes/a.webp';
+const MAX_MB = String(TEST_PRIZE_IMAGE_SETTINGS.maxUploadMb);
+const MAX_BYTES = TEST_PRIZE_IMAGE_SETTINGS.maxUploadMb * 1024 * 1024;
+const hint = t.imageHint.replace('{maxMb}', MAX_MB);
+const sizeError = t.imageSizeError.replace('{maxMb}', MAX_MB);
 
 const prize = (over: Partial<PrizeFormItem> = {}): PrizeFormItem => ({
   name: 'Phone',
@@ -47,30 +63,25 @@ const prize = (over: Partial<PrizeFormItem> = {}): PrizeFormItem => ({
 function renderBuilder(
   prizes: PrizeFormItem[] = [prize(), prize({ name: 'TV' })],
   props: Partial<ComponentProps<typeof PrizeBuilder>> = {},
+  settings: PrizeImageSettings | null = TEST_PRIZE_IMAGE_SETTINGS,
 ) {
   const onChange = jest.fn<void, [PrizeFormItem[]]>();
   const onUploadingChange = jest.fn<void, [boolean]>();
-  const view = render(
-    <NextIntlClientProvider locale='en' messages={en}>
-      <PrizeBuilder
-        prizes={prizes}
-        onChange={onChange}
-        onUploadingChange={onUploadingChange}
-        {...props}
-      />
-    </NextIntlClientProvider>,
-  );
-  const rerender = (next: PrizeFormItem[]) =>
-    view.rerender(
+  const client = prizeImageQueryClient(settings);
+  const tree = (list: PrizeFormItem[]) => (
+    <WithPrizeImageSettings client={client}>
       <NextIntlClientProvider locale='en' messages={en}>
         <PrizeBuilder
-          prizes={next}
+          prizes={list}
           onChange={onChange}
           onUploadingChange={onUploadingChange}
           {...props}
         />
-      </NextIntlClientProvider>,
-    );
+      </NextIntlClientProvider>
+    </WithPrizeImageSettings>
+  );
+  const view = render(tree(prizes));
+  const rerender = (next: PrizeFormItem[]) => view.rerender(tree(next));
   return { onChange, onUploadingChange, rerender };
 }
 
@@ -98,6 +109,7 @@ function pendingUpload() {
 
 beforeEach(() => {
   upload.mockReset();
+  readSettings.mockReset();
 });
 
 describe('Prize picture upload', () => {
@@ -106,7 +118,7 @@ describe('Prize picture upload', () => {
 
     expect(screen.getAllByRole('button', { name: t.imageUpload })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: t.imageRemove })).toBeNull();
-    expect(screen.getAllByText(t.imageHint)).toHaveLength(2);
+    expect(screen.getAllByText(hint)).toHaveLength(2);
     expect(fileInputs()[0]!.accept).toBe('image/jpeg,image/png,image/webp,image/gif');
   });
 
@@ -221,7 +233,7 @@ describe('Prize picture upload', () => {
       new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }),
       t.imageTypeError,
     ],
-    ['a picture over the size limit', png(PRIZE_IMAGE_MAX_BYTES + 1), t.imageSizeError],
+    ['a picture over the size limit the API gives', png(MAX_BYTES + 1), sizeError],
   ])('refuses %s without sending it', (_label, file, message) => {
     const { onChange } = renderBuilder([prize()]);
 
@@ -236,7 +248,7 @@ describe('Prize picture upload', () => {
     upload.mockResolvedValueOnce({ data: { data: { url: NEW } } } as never);
     renderBuilder([prize()]);
 
-    pick(0, png(PRIZE_IMAGE_MAX_BYTES));
+    pick(0, png(MAX_BYTES));
 
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
   });
@@ -252,19 +264,92 @@ describe('Prize picture upload', () => {
     expect(onChange).toHaveBeenCalledWith([prize({ imageUrl: '' }), prize()]);
   });
 
-  it('names a link to another site instead of previewing it', () => {
-    renderBuilder([prize({ imageUrl: LEGACY })]);
+  it.each([
+    ['a link to another site', LEGACY],
+    ['a picture of another Supabase project', OTHER_PROJECT],
+    ['the storage prefix alone', PREFIX],
+  ])('names %s instead of previewing it', (_label, link) => {
+    renderBuilder([prize({ imageUrl: link })]);
 
     expect(screen.queryByRole('img', { name: t.imageAlt })).toBeNull();
     expect(screen.getByText(t.imageNotOurs)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: t.imageRemove })).toBeInTheDocument();
   });
 
+  it('while the settings are unknown, flags nothing, checks no size and names no limit', async () => {
+    readSettings.mockReturnValue(new Promise(() => undefined));
+    upload.mockResolvedValueOnce({ data: { data: { url: NEW } } } as never);
+    renderBuilder([prize({ imageUrl: LEGACY }), prize()], {}, null);
+
+    expect(screen.queryByText(t.imageNotOurs)).toBeNull();
+    expect(screen.queryByRole('img', { name: t.imageAlt })).toBeNull();
+    expect(screen.getAllByText(t.imageHintTypes)).toHaveLength(2);
+
+    pick(1, png(MAX_BYTES * 10));
+
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+  });
+
+  it('previews a picture of ours while the settings are still loading', () => {
+    readSettings.mockReturnValue(new Promise(() => undefined));
+    renderBuilder([prize({ imageUrl: OWN })], {}, null);
+
+    expect(screen.getByRole('img', { name: t.imageAlt })).toHaveAttribute('src', OWN);
+    expect(screen.queryByText(t.imageNotOurs)).toBeNull();
+  });
+
+  it('tries the settings read again, and after every try failed flags nothing and still previews ours', async () => {
+    jest.useFakeTimers();
+    try {
+      readSettings.mockRejectedValue(new Error('Network Error'));
+      renderBuilder([prize({ imageUrl: OWN }), prize({ imageUrl: LEGACY })], {}, null);
+
+      // 1 s, 2 s and 4 s apart: well inside a minute.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(60_000);
+      });
+
+      expect(readSettings).toHaveBeenCalledTimes(1 + PRIZE_IMAGE_SETTINGS_RETRIES);
+      expect(screen.getByRole('img', { name: t.imageAlt })).toHaveAttribute('src', OWN);
+      expect(screen.queryByText(t.imageNotOurs)).toBeNull();
+      expect(screen.getAllByText(t.imageHintTypes)).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a settings read that fails once and then answers flags and checks as usual', async () => {
+    jest.useFakeTimers();
+    try {
+      readSettings
+        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockResolvedValueOnce({ data: { data: TEST_PRIZE_IMAGE_SETTINGS } } as never);
+      renderBuilder([prize({ imageUrl: LEGACY })], {}, null);
+
+      expect(screen.queryByText(t.imageNotOurs)).toBeNull();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5_000);
+      });
+
+      expect(readSettings).toHaveBeenCalledTimes(2);
+      expect(screen.getByText(t.imageNotOurs)).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('flags every link while our storage is not configured', () => {
+    renderBuilder([prize({ imageUrl: OWN })], {}, { storagePrefix: null, maxUploadMb: 10 });
+
+    expect(screen.queryByRole('img', { name: t.imageAlt })).toBeNull();
+    expect(screen.getByText(t.imageNotOurs)).toBeInTheDocument();
+  });
+
   it('does not ask to upload again or remove a link to another site when prizes are locked', () => {
     renderBuilder([prize({ imageUrl: LEGACY })], { disabled: true });
 
     expect(screen.queryByText(t.imageNotOurs)).toBeNull();
-    expect(screen.getByText(t.imageHint)).toBeInTheDocument();
+    expect(screen.getByText(hint)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t.imageRemove })).toBeNull();
   });
 
@@ -282,15 +367,17 @@ describe('Season form while a prize picture uploads', () => {
   function renderDialog() {
     const onSubmit = jest.fn<void, [CycleFormSubmission]>();
     render(
-      <NextIntlClientProvider locale='en' messages={en}>
-        <CycleFormDialog
-          open
-          onOpenChange={jest.fn()}
-          editingCycle={null}
-          onSubmit={onSubmit}
-          isSubmitting={false}
-        />
-      </NextIntlClientProvider>,
+      <WithPrizeImageSettings client={prizeImageQueryClient()}>
+        <NextIntlClientProvider locale='en' messages={en}>
+          <CycleFormDialog
+            open
+            onOpenChange={jest.fn()}
+            editingCycle={null}
+            onSubmit={onSubmit}
+            isSubmitting={false}
+          />
+        </NextIntlClientProvider>
+      </WithPrizeImageSettings>,
     );
     const form = en.adminVoting.form;
     fireEvent.change(screen.getByPlaceholderText(form.namePlaceholder), {

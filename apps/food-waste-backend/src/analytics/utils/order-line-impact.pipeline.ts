@@ -34,29 +34,52 @@ export interface OrderLineImpact {
  * (`items.impact`, `itemImpactOf`): never re-read from the live offer, so
  * editing an offer does not restate a past order. Put it after the stage that
  * selects the orders; it emits one document per line shaped as
- * `OrderLineImpact`.
+ * `OrderLineImpact`, plus the order fields named in `carry` (output name to
+ * the order's field path, e.g. `{ customerId: '$customerId' }`).
  */
-export function orderLineImpactStages(): PipelineStage[] {
+/**
+ * A stored impact field as a number: the field when it is one, `fallback`
+ * when it is missing or null (a line with no stored impact), and 0 when it
+ * holds anything else (text, an array, a boolean). A corrupt line then counts
+ * nothing instead of failing `$multiply`, which would fail the whole
+ * aggregation and, in the admin `$facet`, the money figures with it.
+ */
+function storedNumber(path: string, fallback: number): Record<string, unknown> {
+  return {
+    $cond: [
+      { $isNumber: path },
+      path,
+      { $cond: [{ $eq: [{ $ifNull: [path, null] }, null] }, fallback, 0] },
+    ],
+  };
+}
+
+export function orderLineImpactStages(
+  carry: Record<string, string> = {},
+): PipelineStage.FacetPipelineStage[] {
+  const kept = Object.fromEntries(Object.keys(carry).map(name => [name, 1]));
   return [
     { $unwind: '$items' },
     {
       $project: {
+        ...carry,
         orderId: '$_id',
         bags: '$items.quantity',
         noImpact: { $eq: [{ $ifNull: ['$items.impact', null] }, null] },
         foodKg: {
           $multiply: [
-            { $ifNull: ['$items.impact.kgPerUnit', LINE_WITHOUT_IMPACT.kgPerUnit] },
+            storedNumber('$items.impact.kgPerUnit', LINE_WITHOUT_IMPACT.kgPerUnit),
             '$items.quantity',
-            { $ifNull: ['$items.impact.multiplier', LINE_WITHOUT_IMPACT.multiplier] },
+            storedNumber('$items.impact.multiplier', LINE_WITHOUT_IMPACT.multiplier),
           ],
         },
-        carbonPerKg: { $ifNull: ['$items.impact.carbonPerKg', LINE_WITHOUT_IMPACT.carbonPerKg] },
-        waterPerKg: { $ifNull: ['$items.impact.waterPerKg', LINE_WITHOUT_IMPACT.waterPerKg] },
+        carbonPerKg: storedNumber('$items.impact.carbonPerKg', LINE_WITHOUT_IMPACT.carbonPerKg),
+        waterPerKg: storedNumber('$items.impact.waterPerKg', LINE_WITHOUT_IMPACT.waterPerKg),
       },
     },
     {
       $project: {
+        ...kept,
         orderId: 1,
         bags: 1,
         noImpact: 1,
@@ -66,4 +89,30 @@ export function orderLineImpactStages(): PipelineStage[] {
       },
     },
   ];
+}
+
+/** Totals of `orderLineImpactStages` lines, per group: what `impactFromTotals` reads. */
+export interface OrderLineImpactTotals {
+  bags: number;
+  foodKg: number;
+  co2Kg: number;
+  waterLitres: number;
+}
+
+/**
+ * Sums the lines of `orderLineImpactStages` into `OrderLineImpactTotals`, one
+ * document per `groupBy` value (`null`: one for every line). The one totals
+ * stage for every surface that counts real orders, so none sums a field the
+ * others do not.
+ */
+export function orderLineImpactTotalsStage(groupBy: string | null = null): PipelineStage.Group {
+  return {
+    $group: {
+      _id: groupBy,
+      bags: { $sum: '$bags' satisfies `$${keyof OrderLineImpact}` },
+      foodKg: { $sum: '$foodKg' satisfies `$${keyof OrderLineImpact}` },
+      co2Kg: { $sum: '$co2Kg' satisfies `$${keyof OrderLineImpact}` },
+      waterLitres: { $sum: '$waterLitres' satisfies `$${keyof OrderLineImpact}` },
+    },
+  };
 }

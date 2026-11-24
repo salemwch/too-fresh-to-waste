@@ -13,9 +13,37 @@ const BATCH_SIZE = 500;
 /** A numeric `methodVersion` below the current one (a string or null never matches). */
 const HAS_OLDER_LINE = { 'items.impact.methodVersion': { $lt: IMPACT_METHOD_VERSION } };
 
+/**
+ * An order with a line whose impact names no method: an `impact` that is
+ * there (not missing, not null) and is an array, not an object at all (text,
+ * a number), or an object whose `methodVersion` is missing, null or not a
+ * number (`$not: { $type }` also matches the missing field). An array gets its
+ * own branch: `$type: 'object'` matches an array through its elements. A
+ * superset of `isUnplaceable`, which counts; the two agree line by line.
+ */
+const HAS_UNPLACEABLE_LINE = {
+  items: {
+    $elemMatch: {
+      $or: [
+        { impact: { $type: 'array' } },
+        { impact: { $exists: true, $not: { $type: ['object', 'null'] } } },
+        { impact: { $type: 'object' }, 'impact.methodVersion': { $not: { $type: 'number' } } },
+      ],
+    },
+  },
+};
+
 interface StoredLine {
-  impact?: { methodVersion?: unknown } | null;
+  impact?: unknown;
 }
+
+/** An impact this step cannot place below or above the current method. */
+const isUnplaceable = ({ impact }: StoredLine): boolean =>
+  impact !== undefined &&
+  impact !== null &&
+  (typeof impact !== 'object' ||
+    Array.isArray(impact) ||
+    typeof (impact as { methodVersion?: unknown }).methodVersion !== 'number');
 
 /**
  * Restates every order line stored under an impact method older than the
@@ -32,6 +60,10 @@ interface StoredLine {
  * (compare-and-set on its index), so a rerun changes nothing. Driver writes:
  * `updatedAt` stays. The next methodology change that alters weights needs a
  * restatement of its own, not this one.
+ *
+ * A line whose impact names no method (an array, not an object, or an object
+ * whose version is missing, null or not a number) cannot be placed against the current one: it is counted and logged on every run,
+ * dry or not, and left as stored for someone to look at.
  */
 export const orderLineImpact: ReleaseStep = {
   name: 'order-line-impact',
@@ -43,6 +75,7 @@ export const orderLineImpact: ReleaseStep = {
       log(
         `${COLLECTION}: ${count} order(s) with lines below impact method ${IMPACT_METHOD_VERSION} would be restated`,
       );
+      await logUnplaceableLines(orders, log);
       return;
     }
 
@@ -65,7 +98,9 @@ export const orderLineImpact: ReleaseStep = {
       const writes: mongo.AnyBulkWriteOperation[] = [];
       for (const order of batch) {
         ((order['items'] ?? []) as StoredLine[]).forEach((line, index) => {
-          const version = line.impact?.methodVersion;
+          const version = isUnplaceable(line)
+            ? undefined
+            : (line.impact as { methodVersion?: unknown } | null | undefined)?.methodVersion;
           if (typeof version !== 'number' || version >= IMPACT_METHOD_VERSION) {
             return;
           }
@@ -91,5 +126,25 @@ export const orderLineImpact: ReleaseStep = {
     log(
       `${COLLECTION}: ${restated} order line(s) restated to impact method ${IMPACT_METHOD_VERSION}`,
     );
+    await logUnplaceableLines(orders, log);
   },
 };
+
+/** Counts the lines whose impact names no method, read only, and logs the count. */
+async function logUnplaceableLines(
+  orders: mongo.Collection,
+  log: (message: string) => void,
+): Promise<void> {
+  let lines = 0;
+  const cursor = orders
+    // The whole impact: projecting `items.impact.methodVersion` drops an impact
+    // stored as text or a number, which must be counted.
+    .find(HAS_UNPLACEABLE_LINE, { projection: { 'items.impact': 1 } })
+    .batchSize(BATCH_SIZE);
+  for await (const order of cursor) {
+    lines += ((order['items'] ?? []) as StoredLine[]).filter(isUnplaceable).length;
+  }
+  log(
+    `${COLLECTION}: ${lines} order line(s) with an impact but no numeric method version, left as they are`,
+  );
+}

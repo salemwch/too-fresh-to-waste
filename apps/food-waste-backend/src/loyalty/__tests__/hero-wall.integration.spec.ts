@@ -36,8 +36,9 @@ import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
 import { Connection, Model, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
-import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import { LINE_WITHOUT_IMPACT } from '../../analytics/utils/order-line-impact.pipeline';
 import { RefreshToken, RefreshTokenSchema } from '../../auth/schemas/refresh-token.schema';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
@@ -49,6 +50,7 @@ import {
   AdminUserDeletedEvent,
   AdminUserRestoredEvent,
 } from '../../common/events/admin-user.events';
+import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
@@ -265,6 +267,7 @@ describe('Heroes Wall - consent and the public wall', () => {
     customerId: Types.ObjectId,
     establishmentId: Types.ObjectId,
     status: OrderStatus = OrderStatus.PICKED_UP,
+    impact?: Json,
   ): Json => ({
     _id: new Types.ObjectId(),
     // Both unique in the schema; the indexes exist here because the model is registered.
@@ -273,8 +276,26 @@ describe('Heroes Wall - consent and the public wall', () => {
     customerId,
     establishmentId,
     status,
-    items: [{ offerId: new Types.ObjectId(), quantity: 1 }],
+    items: [{ offerId: new Types.ObjectId(), quantity: 1, ...(impact ? { impact } : {}) }],
   });
+
+  /**
+   * A hero's orders for the CO2 figures: one line of a stated 3 kg (7.5 kg of
+   * CO2e), one with no stored impact (`LINE_WITHOUT_IMPACT`, 0.4 kg: 1 kg of
+   * CO2e), and what must not count: a cancelled order, a deleted one, and
+   * someone else's.
+   */
+  const seedImpactOrders = async (customerId: Types.ObjectId): Promise<void> => {
+    const shop = await aShop('Tunis');
+    const stated = { ...LINE_WITHOUT_IMPACT, kgPerUnit: 3, multiplier: 1 };
+    await orders().insertMany([
+      anOrder(customerId, shop, OrderStatus.PICKED_UP, stated),
+      anOrder(customerId, shop, OrderStatus.DELIVERED),
+      anOrder(customerId, shop, OrderStatus.CANCELLED, stated),
+      { ...anOrder(customerId, shop, OrderStatus.PICKED_UP, stated), isDeleted: true },
+      anOrder(new Types.ObjectId(), shop, OrderStatus.PICKED_UP, stated),
+    ]);
+  };
 
   beforeAll(async () => {
     const config = {
@@ -332,6 +353,8 @@ describe('Heroes Wall - consent and the public wall', () => {
 
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalPipes(createAppValidationPipe());
+    // The production envelope, which the contract check holds GET /loyalty/account to.
+    app.useGlobalInterceptors(new TransformInterceptor());
     await app.listen(0);
     const { port } = app.getHttpServer().address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${port}`;
@@ -396,6 +419,33 @@ describe('Heroes Wall - consent and the public wall', () => {
       expect(wall).toEqual({ heroes: [], total: 0 });
     });
 
+    it('GET /loyalty/account carries the impact of their own fulfilled orders, from the stored lines', async () => {
+      const seeded = await seedHero({ heroWall: null, bags: 4 });
+      await seedImpactOrders(seeded.userId);
+
+      const reply = await call('GET', '/loyalty/account', undefined, await tokenFor(seeded));
+
+      expect(reply.status).toBe(200);
+      assertResponseContract({ method: 'GET', path: '/loyalty/account', ...reply });
+      const account = reply.body['data'] as Json;
+      // 3 + 0.4 kg of food: 8.5 kg of CO2e, 646 L of water (190 L/kg).
+      expect(account['impact']).toEqual({ foodKg: 3.4, co2Kg: 8.5, waterLitres: 646 });
+      expect(account['totalBagsSaved']).toBe(4);
+    });
+
+    it('GET /loyalty/account reads zero impact for an account with no fulfilled order', async () => {
+      const seeded = await seedHero({ heroWall: null, bags: 0 });
+
+      const reply = await call('GET', '/loyalty/account', undefined, await tokenFor(seeded));
+      assertResponseContract({ method: 'GET', path: '/loyalty/account', ...reply });
+
+      expect((reply.body['data'] as Json)['impact']).toEqual({
+        foodKg: 0,
+        co2Kg: 0,
+        waterLitres: 0,
+      });
+    });
+
     it('stored as explicitly off is left out too', async () => {
       await seedHero({
         heroWall: { optedIn: false, showPhoto: false, optedInAt: null, updatedAt: OPTED_IN_AT },
@@ -439,7 +489,8 @@ describe('Heroes Wall - consent and the public wall', () => {
         photoUrl: null,
         city: null,
         bagsSaved: 4,
-        carbonAvoidedKg: bagImpact(4).co2Kg,
+        // No orders seeded here: the CO2 comes from orders (see "CO2" below).
+        carbonAvoidedKg: 0,
         // 22:30 UTC on the 4th: the UTC date, whatever the server's zone.
         heroSince: '2026-03-04',
       });
@@ -449,6 +500,17 @@ describe('Heroes Wall - consent and the public wall', () => {
       expect(raw).not.toContain(seeded.email);
       expect(raw).not.toContain('Bouazizi');
       expect(Object.keys(wall).sort()).toEqual(['heroes', 'total']);
+    });
+
+    it("counts CO2 from the stored lines of the hero's own fulfilled orders, not bags x an average bag", async () => {
+      const seeded = await seedHero({ firstName: 'Amira', lastName: 'Ben Salah', bags: 4 });
+      await seedImpactOrders(seeded.userId);
+
+      const [hero] = (await getWall()).heroes as [PublicHero];
+
+      // 7.5 + 1 kg of CO2e; 4 average bags would read 10.
+      expect(hero.carbonAvoidedKg).toBe(8.5);
+      expect(hero.bagsSaved).toBe(4);
     });
 
     it('shows no photo without photo consent, even when the profile has one', async () => {

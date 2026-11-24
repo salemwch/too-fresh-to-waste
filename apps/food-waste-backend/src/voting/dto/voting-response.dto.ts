@@ -290,3 +290,22 @@ export class PrizeImageUploadResponseDto {
   })
   url!: string;
 }
+
+/** `GET /voting/admin/prize-images/settings`: what the admin form needs to know about prize pictures. */
+export class PrizeImageSettingsResponseDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The start of every public URL of our storage (a prize picture link that is ours begins with it), or null while storage is not configured. The season write holds the exact rule.',
+    example: 'https://<project>.supabase.co/storage/v1/object/public/uploads/',
+  })
+  storagePrefix!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    description: 'The largest picture the upload accepts, in MB.',
+    example: 10,
+  })
+  maxUploadMb!: number;
+}

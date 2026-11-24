@@ -34,11 +34,17 @@ import {
 import { CastVoteDto } from './dto/cast-vote.dto';
 import { CreateCycleDto } from './dto/create-cycle.dto';
 import { UpdateCycleDto } from './dto/update-cycle.dto';
+import { PrizeImageCleanupService } from './services/prize-image-cleanup.service';
 import { SeasonStandingsService, winnerNoticeRanks } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { grandPrizeBagBar } from './utils/season-bags.util';
 import { withSeasonDatesLock } from './utils/season-dates-lock.util';
 import { isUnchangedSeasonField } from './utils/season-field-unchanged.util';
+import {
+  assertPrizeImageLinks,
+  droppedPrizeImages,
+  prizeImageLinks,
+} from './utils/prize-image-links.util';
 import { overlapsAnotherSeason } from './utils/season-overlap.util';
 import { seasonBagsSoFar } from './utils/season-seed.util';
 import { writeVotingAudit } from './utils/voting-audit.util';
@@ -100,6 +106,7 @@ export class VotingService {
     // Last, so the tests that build this class by position need no change.
     @InjectModel(PrizeClaim.name)
     private readonly prizeClaimModel: Model<PrizeClaimDocument>,
+    private readonly prizeImages: PrizeImageCleanupService,
   ) {}
 
   // ── Audit helper ──────────────────────────────────────────────────────────
@@ -123,6 +130,10 @@ export class VotingService {
   // ── Cycle CRUD ────────────────────────────────────────────────────────────
 
   async createCycle(dto: CreateCycleDto, adminId: string): Promise<VotingCycleDocument> {
+    // Every picture of a new season is new: each must be ours.
+    assertPrizeImageLinks(dto.prizes);
+    // A new picture of ours must still be stored (swept, deleted: upload it again).
+    await this.prizeImages.assertStillStored(dto.prizes);
     // The dates are checked against the other seasons and written under one lock (L10).
     const created = await this.underSeasonDatesLock(async () => {
       const inserted = await this.insertCycle(dto, adminId);
@@ -165,21 +176,22 @@ export class VotingService {
     // Dates and the auto mode switch are written under the season-dates lock:
     // the roll-over reads both under it, so a switch turned off is either
     // seen by it or written after the next season started (L10).
-    if (
+    const { cycle, droppedImages } =
       dto.cycleStartDate === undefined &&
       dto.cycleEndDate === undefined &&
       dto.autoNextSeason === undefined
-    ) {
-      const updated = await this.applyCycleUpdate(cycleId, dto);
-      return updated;
-    }
-    // The season is read, its dates checked against the others and written
-    // under one lock (L10), so neither a create nor another edit lands between.
-    const updated = await this.underSeasonDatesLock(async () => {
-      const applied = await this.applyCycleUpdate(cycleId, dto);
-      return applied;
-    });
-    return updated;
+        ? await this.applyCycleUpdate(cycleId, dto)
+        : // The season is read, its dates checked against the others and
+          // written under one lock (L10), so neither a create nor another
+          // edit lands between.
+          await this.underSeasonDatesLock(async () => {
+            const applied = await this.applyCycleUpdate(cycleId, dto);
+            return applied;
+          });
+    // After the write, outside the lock: a picture the edit replaced or
+    // removed goes once no season holds it (never throws).
+    await this.prizeImages.releaseUnused(droppedImages);
+    return cycle;
   }
 
   /** See `utils/season-dates-lock.util.ts`. */
@@ -195,7 +207,7 @@ export class VotingService {
   private async applyCycleUpdate(
     cycleId: string,
     sent: UpdateCycleDto,
-  ): Promise<VotingCycleDocument> {
+  ): Promise<{ cycle: VotingCycleDocument; droppedImages: string[] }> {
     const cycle = await this.cycleModel.findById(cycleId);
     if (!cycle) {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
@@ -214,6 +226,13 @@ export class VotingService {
         );
       }
       delete dto[field];
+    }
+
+    // A picture the season already holds is accepted as sent back; a new or
+    // changed one must be ours (assertPrizeImageLinks).
+    if (dto.prizes !== undefined) {
+      assertPrizeImageLinks(dto.prizes, cycle.prizes);
+      await this.prizeImages.assertStillStored(dto.prizes, cycle.prizes);
     }
 
     if (dto.cycleStartDate !== undefined || dto.cycleEndDate !== undefined) {
@@ -266,7 +285,7 @@ export class VotingService {
     }
     // Only unchanged fields were sent: nothing to write, not even updatedAt.
     if (Object.keys(updateFields).length === 0) {
-      return cycle;
+      return { cycle, droppedImages: [] };
     }
 
     // The locks above were checked against the status just read. Writing only
@@ -285,7 +304,9 @@ export class VotingService {
       }
       throw new ConflictException(appError('VOTING_CYCLE_CHANGED'));
     }
-    return updated;
+    const droppedImages =
+      dto.prizes !== undefined ? droppedPrizeImages(cycle.prizes, updated.prizes) : [];
+    return { cycle: updated, droppedImages };
   }
 
   /**
@@ -366,7 +387,10 @@ export class VotingService {
     if (cycle.status !== CycleStatus.DRAFT) {
       throw new BadRequestException(appError('VOTING_CYCLE_NOT_DRAFT'));
     }
-    await this.cycleModel.deleteOne({ _id: cycle._id });
+    const { deletedCount } = await this.cycleModel.deleteOne({ _id: cycle._id });
+    if (deletedCount > 0) {
+      await this.prizeImages.releaseUnused(prizeImageLinks(cycle.prizes));
+    }
   }
 
   async listCycles(

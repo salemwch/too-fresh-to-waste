@@ -214,7 +214,9 @@ export function PrizeBuilder({ prizes, onChange, disabled, onUploadingChange }: 
         <div key={index} className='rounded-lg border border-border/60 bg-muted/10 p-lg space-y-md'>
           {/* Prize header */}
           <div className='flex items-center justify-between'>
-            <span className='text-xs font-semibold text-muted-foreground'>Prize {index + 1}</span>
+            <span className='text-xs font-semibold text-muted-foreground'>
+              {t('prizeLabel', { number: index + 1 })}
+            </span>
             {/* Not while a picture uploads: the prizes after it would move under it. */}
             {!disabled && prizes.length > 2 && (
               <Button
@@ -309,7 +311,7 @@ export function PrizeBuilder({ prizes, onChange, disabled, onUploadingChange }: 
                   </div>
                 ))}
               </div>
-              <p className='mt-sm text-[10px] text-muted-foreground'>{t('translationsHint')}</p>
+              <p className='mt-sm text-sm text-muted-foreground'>{t('translationsHint')}</p>
             </details>
 
             <div className='space-y-xs'>

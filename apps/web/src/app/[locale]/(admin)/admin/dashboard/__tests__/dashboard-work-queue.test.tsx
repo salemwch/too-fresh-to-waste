@@ -96,7 +96,7 @@ const ANALYTICS = {
   orders: { totalOrders: 4, orderTrends: [] },
   establishments: { activeEstablishments: 0 },
   offers: {
-    // bagImpact(4), as the API sends it.
+    // Four bags' figures, as the API sends them (already rounded).
     wasteReductionImpact: {
       totalBagsSaved: 4,
       totalKgSaved: 6,

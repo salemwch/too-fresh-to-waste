@@ -18,6 +18,7 @@ import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { EstablishmentManagementController } from '../../admin/controllers/establishment-management.controller';
 import { EstablishmentManagementService } from '../../admin/services/establishment-management.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -79,6 +80,7 @@ describe('an admin changes a store status through the admin route only (real Mon
       cacheService,
       eventEmitter: { emit: jest.fn() },
       logger: new Logger('EstablishmentsServiceSpec'),
+      storePages: storePageRevalidationStub(),
     });
     const admin = Object.create(
       EstablishmentManagementService.prototype,
@@ -94,6 +96,7 @@ describe('an admin changes a store status through the admin route only (real Mon
       notificationService: { sendNotification: jest.fn().mockResolvedValue({ success: true }) },
       cacheService,
       logger: new Logger('EstablishmentManagementServiceSpec'),
+      storePages: storePageRevalidationStub(),
       // The stop itself is store-stop.integration.spec.ts; here only the route.
       storeStop: {
         settleSafely: jest

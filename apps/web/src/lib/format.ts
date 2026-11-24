@@ -361,7 +361,7 @@ export function formatCompact(locale: string, value: number | null | undefined):
  *
  * The dashboard card read CO2 through `formatCompact` and Analytics through
  * `formatCount`, so the same 15.8 kg read "15.8" on one page and "16" on the
- * other (2026-11-07). The backend already rounds each figure once (`bagImpact`);
+ * other (2026-11-07). The backend already rounds each figure once (`impactFromTotals`);
  * this is the one display rule on top of it, so two pages can only disagree
  * when their numbers do.
  */

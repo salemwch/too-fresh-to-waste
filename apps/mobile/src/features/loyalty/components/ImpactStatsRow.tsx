@@ -3,15 +3,20 @@
  * Three white mini-cards: Bags Saved, kg CO₂ Saved, Liters Water.
  * Design: bold teal number + label + sublabel on white rounded cards.
  *
- * Calculations: bags × the shared per-bag figures (`IMPACT_PER_BAG`, 1 kg of
- * food: 2.5 kg CO₂e and 190 L of blue water, FAO 2013), the same factors the
- * website and the store reports use.
+ * CO₂ and water: the account's `impact` (`GET /loyalty/account`), the stored
+ * impact of the lines of the customer's fulfilled orders, as every other
+ * surface about real orders counts it. A backend older than that field sends
+ * none; then, and only then, bags × the per-bag estimate (`IMPACT_PER_BAG`,
+ * 1 kg of food: 2.5 kg CO₂e and 190 L of blue water, FAO 2013). The same
+ * estimate stands in for any one figure missing or not a finite number.
  *
  * Uses `totalBagsSaved` (actual bag count across all orders).
  * Falls back to `totalOrdersCount` for accounts created before the migration.
  */
 
 import { IMPACT_PER_BAG } from '@foodwaste/shared';
+
+import type { LoyaltyAccountImpact } from '../types/loyalty.types';
 import React, { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, Platform } from 'react-native';
@@ -21,6 +26,8 @@ import { colorTokens } from '@/design-system/tokens/colors';
 
 interface ImpactStatsRowProps {
   totalBagsSaved: number;
+  /** The account's impact from its stored order lines; absent from an older backend. */
+  impact?: LoyaltyAccountImpact | undefined;
 }
 
 /**
@@ -31,6 +38,15 @@ function formatCompact(n: number, language: string): string {
   return new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(
     n,
   );
+}
+
+/**
+ * The account's own figure when it is a finite number, else the per-bag
+ * estimate for that figure alone: a field missing from the answer, or not a
+ * number, never renders NaN.
+ */
+function figureOr(stored: unknown, estimate: number): number {
+  return typeof stored === 'number' && Number.isFinite(stored) ? stored : estimate;
 }
 
 interface StatCard {
@@ -47,10 +63,12 @@ const TEXT_PRIMARY = colorTokens.base.neutral[900];
 const TEXT_SECONDARY = colorTokens.base.neutral[700];
 const SHADOW = '#000';
 
-const ImpactStatsRowComponent: React.FC<ImpactStatsRowProps> = ({ totalBagsSaved }) => {
+const ImpactStatsRowComponent: React.FC<ImpactStatsRowProps> = ({ totalBagsSaved, impact }) => {
   const { t, i18n } = useTranslation();
-  const co2Saved = Math.round(totalBagsSaved * IMPACT_PER_BAG.co2Kg);
-  const waterSaved = Math.round(totalBagsSaved * IMPACT_PER_BAG.waterLitres);
+  const co2Saved = Math.round(figureOr(impact?.co2Kg, totalBagsSaved * IMPACT_PER_BAG.co2Kg));
+  const waterSaved = Math.round(
+    figureOr(impact?.waterLitres, totalBagsSaved * IMPACT_PER_BAG.waterLitres),
+  );
 
   const cards: StatCard[] = useMemo(
     () => [

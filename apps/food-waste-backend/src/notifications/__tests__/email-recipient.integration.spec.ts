@@ -21,6 +21,7 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 import { UserRole, UserStatus } from '@foodwaste/shared';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import type { AdminAuditService } from '../../admin/services/admin-audit.service';
 import type {
   ApproveEstablishmentDto,
@@ -172,6 +173,7 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
           .fn()
           .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
       } as never,
+      storePageRevalidationStub(),
       notifications,
     );
     users = new UserManagementService(

@@ -1608,7 +1608,7 @@ export interface paths {
     put?: never;
     /**
      * 📄 Upload Legal Document
-     * @description Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments.
+     * @description Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments. Stored in the private bucket: the answer and the establishment carry its object path, never a URL; it is read through GET /establishments/{id}/documents/{documentType}/url.
      */
     post: operations['EstablishmentsController_uploadDocument_api/v1'];
     delete?: never;
@@ -8067,6 +8067,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/establishments/{id}/documents/{documentType}/url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Open a legal document
+     * @description A signed URL to one legal document, valid 300 seconds, for those who see the documents on GET /establishments/{id}: its owner, an administrator, a moderator, and the location manager assigned to it. An additional document (documentType `additional`) is named by its entry's _id in `documentId`; a single-document type ignores `documentId`.
+     */
+    get: operations['EstablishmentsController_documentLink_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/prize-images/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Prize picture settings
+     * @description Our storage public URL prefix (null while storage is not configured) and the upload limit in MB, so the admin form names the limit and flags a link that is not ours. The season write holds the exact rule.
+     */
+    get: operations['PrizeImageAdminController_getSettings_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10084,7 +10124,7 @@ export interface components {
       city: string | null;
       bagsSaved: number;
       /**
-       * @description kg of CO2 avoided, one decimal (bagImpact)
+       * @description kg of CO2e avoided, one decimal: the stored impact of the lines of their fulfilled orders
        * @example 21
        */
       carbonAvoidedKg: number;
@@ -13404,6 +13444,71 @@ export interface components {
       googleSignup: boolean;
       /** @description Public sign-up by email and Google (FEATURE_NEW_SIGNUPS). */
       newSignups: boolean;
+    };
+    DocumentLinkResponseDto: {
+      /**
+       * @description A signed URL to the document in the private bucket. Open it at once; it stops working after expiresInSeconds.
+       * @example https://<project>.supabase.co/storage/v1/object/sign/private-uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf?token=...
+       */
+      url: string;
+      /**
+       * @description How long the URL stays valid, in seconds.
+       * @example 300
+       */
+      expiresInSeconds: number;
+    };
+    PrizeImageSettingsResponseDto: {
+      /**
+       * @description The start of every public URL of our storage (a prize picture link that is ours begins with it), or null while storage is not configured. The season write holds the exact rule.
+       * @example https://<project>.supabase.co/storage/v1/object/public/uploads/
+       */
+      storagePrefix: string | null;
+      /**
+       * @description The largest picture the upload accepts, in MB.
+       * @example 10
+       */
+      maxUploadMb: number;
+    };
+    LoyaltyAccountResponseDto: {
+      _id: string;
+      userId: string;
+      totalPoints?: number;
+      availablePoints: number;
+      lifetimePointsEarned: number;
+      totalOrdersCount: number;
+      /** @description Bags across every fulfilled order */
+      totalBagsSaved: number;
+      totalAmountSpent?: number;
+      /** @example bronze */
+      currentTier: string;
+      referralCount?: number;
+      /** Format: date-time */
+      joinedAt?: string;
+      badges: {
+        [key: string]: unknown;
+      }[];
+      pointsHistory: {
+        [key: string]: unknown;
+      }[];
+      heroWall?: components['schemas']['HeroWallConsentDto'];
+      impact: components['schemas']['LoyaltyAccountImpactDto'];
+    };
+    LoyaltyAccountImpactDto: {
+      /**
+       * @description Food rescued, kg, one decimal
+       * @example 3.4
+       */
+      foodKg: number;
+      /**
+       * @description CO2e avoided, kg, one decimal
+       * @example 8.5
+       */
+      co2Kg: number;
+      /**
+       * @description Blue water avoided, litres, whole
+       * @example 646
+       */
+      waterLitres: number;
     };
   };
   responses: never;
@@ -19072,7 +19177,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['LoyaltyAccountResponseDto'];
+        };
       };
       /** @description Loyalty account not found */
       404: {
@@ -20172,7 +20279,7 @@ export interface operations {
           'application/json': components['schemas']['PrizeImageUploadResponseDto'];
         };
       };
-      /** @description FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared) */
+      /** @description FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared), FILE_UPLOAD_UNREADABLE (a file in another field, a second file, or a malformed body) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -27785,6 +27892,80 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FeaturesResponseDto'];
+        };
+      };
+    };
+  };
+  'EstablishmentsController_documentLink_api/v1': {
+    parameters: {
+      query?: {
+        /** @description The additional document entry _id (legalDocuments.additionalDocuments[]._id). Required when documentType is `additional`. */
+        documentId?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+        documentType: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Signed URL */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentLinkResponseDto'];
+        };
+      };
+      /** @description DOCUMENT_TYPE_INVALID, DOCUMENT_ID_REQUIRED (an additional document without documentId), INVALID_ID (id or documentId) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND (unknown, or hidden from the caller), FILE_NOT_FOUND (no such document stored privately) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FILE_URL_FAILED, STORAGE_UNAVAILABLE */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PrizeImageAdminController_getSettings_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Settings */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrizeImageSettingsResponseDto'];
         };
       };
     };

@@ -33,6 +33,8 @@ import {
 } from '../../common/interfaces/establishment.interface';
 import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
 import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
+import { forgetStoreReads } from '../../establishments/utils/forget-store-reads.util';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { LeanDocument } from '../../common/types/mongoose.types';
 import { RegexSecurityUtil, type WordCondition } from '../../common/utils/regex-security.util';
@@ -45,7 +47,6 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
-import { storeCacheKeysOf } from '../../establishments/utils/establishment-cache-key.util';
 import {
   ADMIN_STOP_STATUSES,
   newTradingStop,
@@ -387,6 +388,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     private readonly regexSecurityUtil: RegexSecurityUtil,
     private readonly cacheService: CacheService,
     private readonly storeStop: StoreStopService,
+    private readonly storePages: StorePageRevalidationService,
     @Optional() private readonly notificationService?: NotificationService,
   ) {}
 
@@ -396,8 +398,16 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
    * when the entry expires, and the sign-up check of its Google place, which
    * the same fields decide. Called after the write committed: a cache failure
    * is logged and does not undo or fail the change.
+   *
+   * Then, once the API's own copy is gone, tells the website to drop the
+   * store's public page (fire-and-forget, `StorePageRevalidationService`), so
+   * a store hidden, suspended, rejected or reactivated shows so at once.
+   * `tellWebsite: false` for a second clear after the same change.
    */
-  private async forgetCachedEstablishment(establishmentId: string): Promise<void> {
+  private async forgetCachedEstablishment(
+    establishmentId: string,
+    { tellWebsite = true }: { tellWebsite?: boolean } = {},
+  ): Promise<void> {
     try {
       const store = await this.establishmentModel
         .findById(establishmentId)
@@ -405,9 +415,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         .select('googlePlaceId publicSlug')
         .lean<{ googlePlaceId?: string; publicSlug?: string }>()
         .exec();
-      for (const key of storeCacheKeysOf({ id: establishmentId, ...store })) {
-        await this.cacheService.del(key);
-      }
+      // Each key on its own: a failed delete never skips the website call.
+      await forgetStoreReads(
+        { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+        { id: establishmentId, ...store },
+        { tellWebsite },
+      );
     } catch (error) {
       this.logger.warn(
         `Could not drop the cached read of establishment ${establishmentId}: ${String(error)}`,
@@ -852,7 +865,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       // Cleared again after the last write: the clear after `save()` lets the
       // status show at once, but a read since then (the audit, the events and
       // the notification run in between) cached the shop without its schedule.
-      await this.forgetCachedEstablishment(establishmentId);
+      // The website was told after the first clear; the schedule is not on its page.
+      await this.forgetCachedEstablishment(establishmentId, { tellWebsite: false });
 
       return EstablishmentMapper.toInterface(
         updatedEstablishment as unknown as Parameters<typeof EstablishmentMapper.toInterface>[0],

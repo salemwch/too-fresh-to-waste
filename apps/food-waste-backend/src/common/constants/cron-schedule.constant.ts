@@ -80,6 +80,11 @@ export const CronSchedule = {
   LOYALTY_OWED_ORDER_SWEEP: '35 53 * * * *',
   /** Hourly at :27:20. */
   SEASON_QUALIFY_REMINDER: '20 27 * * * *',
+  /**
+   * Daily at 04:23:40 UTC (10 s from SEASON_WINNER_NOTICE_SWEEP's :50 and 15 s
+   * from OFFER_EXPIRY's :25 that minute): unused prize pictures deleted.
+   */
+  PRIZE_IMAGE_SWEEP: '40 23 4 * * *',
 } as const;
 
 export type CronScheduleName = keyof typeof CronSchedule;

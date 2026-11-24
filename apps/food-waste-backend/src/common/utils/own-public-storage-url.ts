@@ -30,28 +30,64 @@ export function publicStorageBucketName(value: string | undefined): string {
 
 /**
  * Our public storage as the environment names it, read when called (the
- * validation pipe calls it per request). Null when `SUPABASE_URL` is unset,
+ * season checks call it per request). Null when `SUPABASE_URL` is unset,
  * not a URL, or not https: then no link is ours.
+ *
+ * Built exactly as supabase-js builds a public URL: the client trims
+ * `SUPABASE_URL`, adds one trailing slash when there is none
+ * (`validateSupabaseUrl`), resolves `storage/v1` against it, and
+ * `getPublicUrl` appends `/object/public/<bucket>/<path>` and runs `encodeURI`
+ * over the whole. So a URL with a path (`https://host/proxy`) keeps it, and
+ * extra trailing slashes stay in the URL as they do in the client's.
  */
 export function publicStorageFromEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): PublicStorage | null {
-  const raw = env['SUPABASE_URL'];
+  const raw = env['SUPABASE_URL']?.trim();
   if (!raw) {
     return null;
   }
-  let project: URL;
+  let storage: URL;
   try {
-    project = new URL(raw);
+    storage = new URL('storage/v1', new URL(raw.endsWith('/') ? raw : `${raw}/`));
   } catch {
     return null;
   }
-  if (project.protocol !== 'https:') {
+  if (storage.protocol !== 'https:') {
     return null;
   }
-  const basePath = project.pathname.replace(/\/+$/, '');
   const bucket = publicStorageBucketName(env['SUPABASE_STORAGE_BUCKET']);
-  return { origin: project.origin, prefix: `${basePath}/storage/v1/object/public/${bucket}/` };
+  return {
+    origin: storage.origin,
+    prefix: encodeURI(`${storage.pathname}/object/public/${bucket}/`),
+  };
+}
+
+/** The start every public URL of our storage has (origin and path), or null when none is ours. */
+export function publicStorageUrlPrefix(
+  storage: PublicStorage | null = publicStorageFromEnv(),
+): string | null {
+  return storage === null ? null : `${storage.origin}${storage.prefix}`;
+}
+
+/**
+ * The object path inside our public bucket of a link that is ours
+ * (`isOwnPublicStorageUrl`), as the storage API names it; null for any other
+ * link. `prizes/phone_1_ab.webp` for `.../object/public/uploads/prizes/phone_1_ab.webp`.
+ */
+export function ownPublicObjectPath(
+  value: unknown,
+  storage: PublicStorage | null = publicStorageFromEnv(),
+): string | null {
+  if (storage === null || !isOwnPublicStorageUrl(value, storage)) {
+    return null;
+  }
+  const encoded = new URL(value).pathname.slice(storage.prefix.length);
+  try {
+    return decodeURI(encoded);
+  } catch {
+    return null;
+  }
 }
 
 /**

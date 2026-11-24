@@ -81,9 +81,10 @@ export const WEIGHT_ESTIMATION_RULES = {
 } as const;
 
 /**
- * Bag-level impact constants — the SINGLE SOURCE OF TRUTH for rescued-food
- * impact, shared by the merchant sustainability endpoints and the admin
- * platform analytics.
+ * The equivalence constants (meals, value, tree-years, car-km, person-days)
+ * every impact surface derives from its food and CO2 totals
+ * (`impactFromTotals`). The food, CO2 and water themselves come from each
+ * order line's stored impact (`items.impact`), never from an average bag.
  *
  * ⚠️ Both surfaces MUST derive from these. Admin analytics previously carried
  * its own inline numbers (0.35 kg/item, 2.3 kg CO₂/kg, 0.3 kg/meal), which
@@ -93,12 +94,6 @@ export const WEIGHT_ESTIMATION_RULES = {
  * Methodology: `IMPACT_METHODOLOGY` (`@foodwaste/shared`), sources there.
  */
 export const BAG_IMPACT = {
-  /** A bag of no stated weight (Too Good To Go's conservative figure). */
-  avgKgPerBag: IMPACT_METHODOLOGY.kgPerBag,
-  /** kg CO2e per kg of food, every food (FAO 2013). */
-  carbonPerKg: IMPACT_METHODOLOGY.co2KgPerKg,
-  /** Litres of blue water per kg of food (FAO 2013). */
-  waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
   /** WRAP: 420 g per meal. */
   mealsPerKg: IMPACT_MEALS_PER_KG,
   /** Market estimate for Tunisia (TND per kg of rescued food) */

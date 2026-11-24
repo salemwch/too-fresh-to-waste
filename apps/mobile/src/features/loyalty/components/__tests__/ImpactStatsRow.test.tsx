@@ -108,3 +108,57 @@ it('in fr, agrees each unit with its own number', async () => {
   expect(getByText(fr.loyalty.impact.bagsSaved_one)).toBeTruthy();
   expect(getByText(fr.loyalty.impact.liters_other)).toBeTruthy();
 });
+
+// The account's own impact (`GET /loyalty/account` `impact`): the stored
+// impact of the lines of their fulfilled orders. 4 average bags would read
+// 10 kg and 760 L; these are what the orders recorded.
+describe("with the account's impact", () => {
+  const impact = { foodKg: 3.4, co2Kg: 8.4, waterLitres: 646 };
+
+  it('shows the CO2 and water of the stored order lines, not bags x the average bag', () => {
+    const { getByText, queryByText } = render(
+      <ImpactStatsRow totalBagsSaved={4} impact={impact} />,
+    );
+
+    expect(getByText('4')).toBeTruthy();
+    expect(getByText('8')).toBeTruthy();
+    expect(getByText('646')).toBeTruthy();
+    expect(queryByText('10')).toBeNull();
+    expect(queryByText('760')).toBeNull();
+  });
+
+  it('shows zero for an account whose orders recorded no food yet', () => {
+    const { getAllByText } = render(
+      <ImpactStatsRow totalBagsSaved={0} impact={{ foodKg: 0, co2Kg: 0, waterLitres: 0 }} />,
+    );
+
+    expect(getAllByText('0')).toHaveLength(3);
+  });
+
+  it.each<[string, unknown, unknown]>([
+    ['missing', undefined, undefined],
+    ['text', '8.4', '646'],
+    ['NaN', Number.NaN, Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY, null],
+  ])(
+    'falls back to the per-bag estimate for a figure that is %s, and never shows NaN',
+    (_l, co2, water) => {
+      const broken = { foodKg: 3.4, co2Kg: co2, waterLitres: water } as unknown as typeof impact;
+      const { getByText, queryByText } = render(
+        <ImpactStatsRow totalBagsSaved={4} impact={broken} />,
+      );
+
+      expect(getByText(String(4 * IMPACT_PER_BAG.co2Kg))).toBeTruthy();
+      expect(getByText(String(4 * IMPACT_PER_BAG.waterLitres))).toBeTruthy();
+      expect(queryByText(/NaN|∞/u)).toBeNull();
+    },
+  );
+
+  it('falls back for one figure only, keeping the other', () => {
+    const partial = { foodKg: 3.4, co2Kg: 8.4 } as unknown as typeof impact;
+    const { getByText } = render(<ImpactStatsRow totalBagsSaved={4} impact={partial} />);
+
+    expect(getByText('8')).toBeTruthy();
+    expect(getByText(String(4 * IMPACT_PER_BAG.waterLitres))).toBeTruthy();
+  });
+});

@@ -43,8 +43,9 @@ export function publicMerchantCacheKey(slug: string): string {
 
 /**
  * The cache key of the list of public page addresses (`GET /public/merchants`,
- * read by the website's sitemap). Left to its 5-minute TTL: the sitemap is
- * read hourly, and the API page of a store that turned hidden answers 404 at once.
+ * read by the website's sitemap). Deleted with a store's own keys
+ * (`storeCacheKeysOf`) whenever the store has a public address, so the
+ * sitemap the website rebuilds on a takedown no longer lists a hidden store.
  */
 export function publicMerchantListCacheKey(): string {
   return 'public-merchant:list:v1';
@@ -52,7 +53,8 @@ export function publicMerchantListCacheKey(): string {
 
 /**
  * Every cached read of one store, for the writes that change what all of them
- * show (status, deletion): its detail, its Google place claim, its public page.
+ * show (status, deletion): its detail, its Google place claim, its public page
+ * and the address list that names it.
  */
 export function storeCacheKeysOf(store: {
   id: string;
@@ -62,6 +64,8 @@ export function storeCacheKeysOf(store: {
   return [
     establishmentDetailCacheKey(store.id),
     ...(store.googlePlaceId ? [establishmentPlaceCacheKey(store.googlePlaceId)] : []),
-    ...(store.publicSlug ? [publicMerchantCacheKey(store.publicSlug)] : []),
+    ...(store.publicSlug
+      ? [publicMerchantCacheKey(store.publicSlug), publicMerchantListCacheKey()]
+      : []),
   ];
 }

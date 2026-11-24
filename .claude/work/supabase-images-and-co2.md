@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: in-progress
 scope: cross-app
 gate:
   pnpm type-check && pnpm --filter @foodwaste/backend check:all && pnpm --filter
@@ -40,7 +40,34 @@ a customer or the ESG page.
 - [x] CO2: one factor for every food; per-category carbon factors removed;
       `IMPACT_METHOD_VERSION` 3; one release step restates every line below the
       current version; copy that promised per-category factors updated.
-- [ ] Gate for the scope, adversarial review, PR.
+- [x] Gate for the scope, adversarial review, PR (#211, wave 1).
+
+Wave 2 (owner 2026-11-24: "fix the not fixed ones", takedown approved), same PR:
+
+- [x] Business licences private: stored in a private bucket
+      (`SUPABASE_PRIVATE_BUCKET`), referenced by object path, read only through
+      a short-lived signed URL by the roles allowed to see them; licences
+      already in the public bucket moved (idempotent release step) and the
+      public copy deleted.
+- [x] Unused prize pictures deleted: the old object when a saved prize picture
+      is replaced or removed (if nothing else references it), and a daily sweep
+      of `prizes/` objects older than 7 days that no season references.
+- [x] Prize link rules: an unchanged stored link is accepted on PATCH (the
+      own-storage rule applies to new links only); the own-storage check builds
+      the prefix exactly as supabase-js does; the web form gets our storage
+      prefix and size limit from the API instead of guessing.
+- [x] `SUPABASE_MAX_FILE_SIZE_MB` validated at boot; every multer refusal on the
+      prize route is a catalogued code; PrizeBuilder uses `prizeLabel` and a
+      design token for its badge text.
+- [x] Release step `order-line-impact` counts and logs lines it cannot restate
+      (missing or non-number version).
+- [x] CO2 shown from bag counts uses stored order lines wherever the figure is
+      about real orders; a figure that is a hypothetical (calculator) says so.
+- [x] Takedown: a store hidden, suspended, rejected, stopped or renamed takes
+      its public page down at once: the API calls a secret-protected web route
+      that revalidates that store's pages in every locale; the 5-minute expiry
+      stays as the fallback when the call fails.
+- [x] Gate for the scope, review lenses, PR #211 updated.
 
 ## Decisions
 
@@ -67,6 +94,36 @@ a customer or the ESG page.
   normalising the link (lets `..`, `%2e%2e`, backslashes through).
 - 2026-11-24 - The store page shows its photo through one shared
   `PhotoOrInitial` (also the heroes wall), helpers in `lib/photo.ts`.
+
+- 2026-11-24 - Every legal document type is private, not only the business
+  licence (the owner ID is personal data). Stored as an object path in the
+  existing `SUPABASE_PRIVATE_BUCKET`, opened through
+  `GET /establishments/:id/documents/:documentType/url` (300 s signed URL, owner
+  / admin / moderator / assigned manager). Rejected: signing inside
+  `GET /establishments/:id` (cached answer, one storage call per request).
+  Release step `establishment-documents-private` moves old public copies only
+  when the bucket is set explicitly and is private.
+- 2026-11-24 - The own-storage rule moved from the DTO to the season write: a
+  season keeps any link it already holds; only new links must be ours. The web
+  form reads the storage prefix and upload limit from
+  `GET /voting/admin/prize-images/settings`.
+
+- 2026-11-24 - Takedown: `StorePageRevalidationService` (CommonModule) POSTs
+  after the commit and the API cache clear, 3 tries, never throws; web
+  `POST /api/revalidate/store` checks a bearer `STORE_PAGE_REVALIDATE_SECRET`
+  (timing-safe, 503 when unset) and clears the store tag, every locale path, the
+  list and the sitemap. It also redraws on approval / reactivation. The 5-minute
+  expiry stays as the fallback. Rejected: a queue or domain event (more parts,
+  same fallback).
+- 2026-11-24 - CO2 about real orders (admin analytics, public stats, hero wall,
+  mobile impact row via `GET /loyalty/account` `impact`) reads stored line
+  impact; the revenue calculator stays a per-bag estimate.
+
+- 2026-11-24 - The prize sweep grace is 7 days, not a day: a picture uploaded in
+  a form left open overnight must survive until the season is saved.
+- 2026-11-24 - Wave 2 review: the takedown box reopened (owner rename, trial
+  lapse, store-stop sweep and payment webhook did not call the website); fixed
+  in the review wave.
 
 ## Open questions
 
@@ -106,3 +163,11 @@ a customer or the ESG page.
   non-number turns the service size check off); other multer refusals on the
   prize route (wrong field name, malformed multipart) answer multer's English
   text.
+- Wave 2 noticed: a trial or subscription lapse does not call the website
+  (5-minute expiry applies); `GET /loyalty/account` has no documented response
+  schema (mobile type hand-written); admin analytics cache serves old CO2 until
+  it expires; `deleteDocument` / `verifyDocument` refuse additional documents
+  (no by-id route); a private object uploaded before a failed DB write, or a
+  middle object from two replaces at once, is left in the bucket; stored
+  `additionalDocuments` without an `_id` cannot be opened by id (likely none:
+  every save of one failed before the schema fix).

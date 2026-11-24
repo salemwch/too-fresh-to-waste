@@ -86,7 +86,11 @@ export class PublicHeroDto implements PublicHero {
   @ApiProperty()
   bagsSaved!: number;
 
-  @ApiProperty({ example: 21, description: 'kg of CO2 avoided, one decimal (bagImpact)' })
+  @ApiProperty({
+    example: 21,
+    description:
+      'kg of CO2e avoided, one decimal: the stored impact of the lines of their fulfilled orders',
+  })
   carbonAvoidedKg!: number;
 
   @ApiProperty({ example: '2026-10-15', description: 'YYYY-MM-DD (UTC)' })

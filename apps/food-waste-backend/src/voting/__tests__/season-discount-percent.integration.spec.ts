@@ -39,6 +39,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -179,6 +180,7 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
       controllers: [VotingController, VotingAdminController, LoyaltyController],
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         VotingPrizeService,
         VotingPrizeAdminService,
         PrizeClaimService,

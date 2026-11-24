@@ -20,7 +20,8 @@ import {
   EstablishmentStatus,
   type TradingStop,
 } from '../../establishments/schemas/establishment.schema';
-import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
+import { forgetStoreReads } from '../../establishments/utils/forget-store-reads.util';
 import { ADMIN_STOP_STATUSES } from '../../establishments/utils/store-trading.util';
 import { StoreStopService } from '../services/store-stop.service';
 
@@ -63,20 +64,8 @@ export class TrialExpiryTask {
     private readonly cronLock: CronLockService,
     private readonly cacheService: CacheService,
     private readonly storeStop: StoreStopService,
+    private readonly storePages: StorePageRevalidationService,
   ) {}
-
-  /**
-   * Drops the cached `GET /establishments/:id` read of each shop a scan just
-   * suspended, so the suspension shows at once rather than after 30 minutes.
-   * `CacheService.del` logs a failure and never throws.
-   */
-  private async forgetCachedEstablishments(ids: readonly Types.ObjectId[]): Promise<void> {
-    await Promise.all(
-      ids.map(async id => {
-        await this.cacheService.del(establishmentDetailCacheKey(id.toString()));
-      }),
-    );
-  }
 
   /**
    * Locked: each expiry emits a domain event, so an unlocked run on N replicas
@@ -375,14 +364,22 @@ export class TrialExpiryTask {
             },
           },
         ],
-        { new: true, projection: { tradingStop: 1 } },
+        { new: true, projection: { tradingStop: 1, googlePlaceId: 1, publicSlug: 1 } },
       )
-      .lean<{ tradingStop?: TradingStop }>()
+      .lean<{ tradingStop?: TradingStop; googlePlaceId?: string; publicSlug?: string }>()
       .exec();
     if (!flipped) {
       return null;
     }
-    await this.forgetCachedEstablishments([id]);
+    // The suspension shows at once on every cached read and on the website.
+    await forgetStoreReads(
+      { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+      {
+        id: id.toString(),
+        googlePlaceId: flipped.googlePlaceId,
+        publicSlug: flipped.publicSlug,
+      },
+    );
     // Never absent after the flip: the pipeline writes one or keeps the admin's.
     return { cancelOpenOrders: flipped.tradingStop?.cancelOpenOrders ?? true };
   }

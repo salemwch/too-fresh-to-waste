@@ -93,6 +93,7 @@ export const CronLockName = {
   ESTABLISHMENT_REACTIVATION: 'admin.establishment-reactivation',
   SUPPORT_EMAIL_SWEEP: 'order-issues.support-email-sweep',
   PRIVATE_UPLOAD_SWEEP: 'order-issues.private-upload-sweep',
+  PRIZE_IMAGE_SWEEP: 'voting.prize-image-sweep',
   REVIEW_OWNER_NOTICE_SWEEP: 'reviews.owner-notice-sweep',
   SEASON_WINNER_NOTICE_SWEEP: 'voting.winner-notice-sweep',
   SEASON_LIVE_WINNERS: 'voting.live-winners',

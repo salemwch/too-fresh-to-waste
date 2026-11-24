@@ -21,19 +21,33 @@ import { SupabaseStorageService } from '../common/services/supabase-storage.serv
  */
 export const PRIZE_IMAGE_MAX_UPLOAD_MB = 10;
 
+/**
+ * The largest prize picture accepted, in MB: the route's cap or the storage
+ * service's limit, whichever is lower. The refusal names it and the admin
+ * form reads it (`GET /voting/admin/prize-images/settings`).
+ */
+export function prizeImageMaxUploadMb(
+  storage: Pick<SupabaseStorageService, 'maxFileSizeMb'>,
+): number {
+  return Math.min(PRIZE_IMAGE_MAX_UPLOAD_MB, storage.maxFileSizeMb());
+}
+
 /** Multer for the prize route: one `image` part, cut past the cap. */
 const PrizeImageMulterInterceptor = FileInterceptor('image', {
   limits: { fileSize: PRIZE_IMAGE_MAX_UPLOAD_MB * 1024 * 1024 },
 });
 
 /**
- * Nest's FileInterceptor for the `image` part, with its size refusal answered
- * as the storage service answers one: 400 `FILE_TOO_LARGE` in the caller's
- * language, naming the limit that applies (the smaller of the route's cap and
- * the service's). Multer's own answer is a 413 with English developer text
- * ("File too large"). Mapped by status, not by multer's message, which changes
- * between releases. Any other multer refusal passes through unchanged, and so
- * do the handler's own errors (they travel in the returned Observable).
+ * Nest's FileInterceptor for the `image` part, with every multer refusal
+ * answered as a catalogued 400 in the caller's language. A body over the cap
+ * is `FILE_TOO_LARGE`, naming the limit that applies
+ * (`prizeImageMaxUploadMb`), as the storage service answers one; multer's own
+ * answer is a 413 with English developer text ("File too large"). Any other
+ * refusal (a file in another field, a second file, too many parts, a
+ * malformed or cut-off multipart body) is `FILE_UPLOAD_UNREADABLE` instead of
+ * Nest's English 400, or a 500 for a busboy error Nest does not map. Mapped
+ * by status, not by multer's message, which changes between releases. The
+ * handler's own errors travel in the returned Observable and pass unchanged.
  */
 @Injectable()
 export class PrizeImageUploadInterceptor implements NestInterceptor {
@@ -47,10 +61,10 @@ export class PrizeImageUploadInterceptor implements NestInterceptor {
       return handled as Observable<unknown>;
     } catch (error) {
       if (error instanceof HttpException && error.getStatus() === HttpStatus.PAYLOAD_TOO_LARGE) {
-        const maxMb = Math.min(PRIZE_IMAGE_MAX_UPLOAD_MB, this.storage.maxFileSizeMb());
+        const maxMb = prizeImageMaxUploadMb(this.storage);
         throw new BadRequestException(appError('FILE_TOO_LARGE', { maxMb }));
       }
-      throw error;
+      throw new BadRequestException(appError('FILE_UPLOAD_UNREADABLE'));
     }
   }
 }

@@ -21,7 +21,7 @@ import {
 } from '../../analytics/utils/bag-impact.util';
 import {
   orderLineImpactStages,
-  type OrderLineImpact,
+  orderLineImpactTotalsStage,
 } from '../../analytics/utils/order-line-impact.pipeline';
 import { scopeMatch, type SalesScope } from '../../merchant-sales/merchant-sales.scope';
 import type {
@@ -121,15 +121,7 @@ export class SustainabilityService {
       .aggregate<ScopeImpactTotals>([
         { $match: fulfilled },
         ...orderLineImpactStages(),
-        {
-          $group: {
-            _id: null,
-            bags: { $sum: '$bags' satisfies `$${keyof OrderLineImpact}` },
-            foodKg: { $sum: '$foodKg' satisfies `$${keyof OrderLineImpact}` },
-            co2Kg: { $sum: '$co2Kg' satisfies `$${keyof OrderLineImpact}` },
-            waterLitres: { $sum: '$waterLitres' satisfies `$${keyof OrderLineImpact}` },
-          },
-        },
+        orderLineImpactTotalsStage(),
         { $project: { _id: 0 } },
       ])
       .exec();

@@ -8,15 +8,12 @@ import { CircleAlert, ImagePlus, LoaderCircle, Trash2 } from 'lucide-react';
 import { votingAdminService } from '@/services/voting.service';
 import { serverMessage } from '@/lib/server-message';
 import { isOptimisablePhoto } from '@/lib/photo';
+import { isOurPrizeImage, usePrizeImageSettings } from './usePrizeImageSettings';
 
 /** The types the API takes for a prize picture (`PrizeImageAdminController`). */
 const PRIZE_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 const PRIZE_IMAGE_TYPES: ReadonlySet<string> = new Set(PRIZE_IMAGE_ACCEPT.split(','));
-/**
- * The API's limit, `SUPABASE_MAX_FILE_SIZE_MB` (10 by default). Checked here
- * too so a large photo is refused before it is sent; the server checks again.
- */
-export const PRIZE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const BYTES_PER_MB = 1024 * 1024;
 
 interface PrizeImageFieldProps {
   /** The stored URL, or '' when the prize has no picture. */
@@ -30,12 +27,15 @@ interface PrizeImageFieldProps {
 
 /**
  * A prize's picture: uploaded to our storage (resized there for the app) and
- * kept as the URL the API answers. The web does not know our exact project and
- * bucket (it has no Supabase settings), so it only flags a link outside the
- * image patterns it optimises (`isOptimisablePhoto`): such a link is not
- * previewed, and while the prizes can be edited the admin is asked to upload
- * the picture again or remove it. The API holds the exact rule
- * (`IsOwnPublicStorageUrl`) and refuses any other link on save.
+ * kept as the URL the API answers. The API tells the form our storage prefix
+ * and the upload limit (`usePrizeImageSettings`): a link outside the prefix is
+ * not previewed, and while the prizes can be edited the admin is asked to
+ * upload the picture again or remove it (the season keeps it if left as it
+ * is); a file over the limit is refused before it is sent. Until the settings
+ * arrive (and if every read fails) nothing is flagged and no size is checked,
+ * and a picture the image optimiser can load (`isOptimisablePhoto`) is still
+ * previewed. The API holds the exact rule (`assertPrizeImageLinks`) and
+ * refuses a new link that is not ours.
  */
 export function PrizeImageField({
   value,
@@ -51,8 +51,14 @@ export function PrizeImageField({
   const labelId = useId();
   const messageId = useId();
 
+  const settings = usePrizeImageSettings();
   const hasImage = value.length > 0;
-  const previewable = isOptimisablePhoto(value) && previewFailed !== value;
+  const ours = settings !== undefined && isOurPrizeImage(value, settings);
+  // Until the settings are known (loading, or every read failed) whether a
+  // link is ours is unknown: a picture the optimiser can load is still shown.
+  const previewable =
+    (settings === undefined || ours) && isOptimisablePhoto(value) && previewFailed !== value;
+  const notOurs = settings !== undefined && hasImage && !ours;
 
   function choose() {
     inputRef.current?.click();
@@ -67,8 +73,8 @@ export function PrizeImageField({
       setError(t('imageTypeError'));
       return;
     }
-    if (file.size > PRIZE_IMAGE_MAX_BYTES) {
-      setError(t('imageSizeError'));
+    if (settings !== undefined && file.size > settings.maxUploadMb * BYTES_PER_MB) {
+      setError(t('imageSizeError', { maxMb: settings.maxUploadMb }));
       return;
     }
 
@@ -178,11 +184,13 @@ export function PrizeImageField({
             <CircleAlert className='size-3.5 shrink-0' aria-hidden='true' />
             <span>{error}</span>
           </>
-        ) : !disabled && hasImage && !isOptimisablePhoto(value) ? (
+        ) : !disabled && notOurs ? (
           // Locked prizes offer neither upload nor remove, so nothing to ask.
           t('imageNotOurs')
+        ) : settings !== undefined ? (
+          t('imageHint', { maxMb: settings.maxUploadMb })
         ) : (
-          t('imageHint')
+          t('imageHintTypes')
         )}
       </p>
     </div>

@@ -25,8 +25,6 @@ import {
   IsBoolean,
 } from 'class-validator';
 
-import { IsOwnPublicStorageUrl } from '../../common/validators/is-own-public-storage-url.validator';
-
 /**
  * Caps a translated prize string. Matches nothing stricter than the default
  * field, which is unbounded today - this is about keeping an optional,
@@ -81,7 +79,9 @@ export class CreatePrizeOptionDto {
 
   /**
    * A public object of our own storage, as `POST /voting/admin/prize-images`
-   * answers it. Links to other hosts are refused.
+   * answers it. A new or changed link to another host is refused by the
+   * season write (`assertPrizeImageLinks`), which knows the links the season
+   * already holds: one resent unchanged on an edit is accepted.
    */
   @ApiProperty({
     example:
@@ -90,7 +90,6 @@ export class CreatePrizeOptionDto {
   })
   @ValidateIf((_o, value) => value !== undefined && value !== null && value !== '')
   @IsString()
-  @IsOwnPublicStorageUrl()
   imageUrl?: string;
 
   @ApiProperty({ enum: PrizeCategory })

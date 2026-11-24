@@ -31,7 +31,7 @@ import { VOTING_AUDIT_ACTIONS, VOTING_COUNTER_ID } from '../voting.constants';
 /**
  * The prize fields an admin sets; the copy gets its own ids. Its picture goes along
  * only when it is a public object of our own storage, the one kind a season
- * accepts today (`IsOwnPublicStorageUrl`): a legacy link from another site
+ * accepts today (`isOwnPublicStorageUrl`): a legacy link from another site
  * (Cloudinary) is left behind, and the prize shows its fallback until the
  * admin uploads one.
  */

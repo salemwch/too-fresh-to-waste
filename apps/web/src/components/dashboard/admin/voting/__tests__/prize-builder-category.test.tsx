@@ -3,9 +3,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 
+import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
+import fr from '@/messages/fr.json';
 
 import { DEFAULT_PRIZES, PrizeBuilder, type PrizeFormItem } from '../PrizeBuilder';
+import { WithPrizeImageSettings, prizeImageQueryClient } from '../__testing__/prize-image-settings';
 
 /**
  * A prize's category as the form writes it.
@@ -26,12 +29,19 @@ jest.mock('@/components/ui/select', () => ({
   SelectValue: () => null,
 }));
 
-function renderBuilder(prizes: PrizeFormItem[] = DEFAULT_PRIZES) {
+const MESSAGES = { en, fr, ar } as const;
+
+function renderBuilder(
+  prizes: PrizeFormItem[] = DEFAULT_PRIZES,
+  locale: keyof typeof MESSAGES = 'en',
+) {
   const onChange = jest.fn<void, [PrizeFormItem[]]>();
   render(
-    <NextIntlClientProvider locale='en' messages={en}>
-      <PrizeBuilder prizes={prizes} onChange={onChange} />
-    </NextIntlClientProvider>,
+    <WithPrizeImageSettings client={prizeImageQueryClient()}>
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
+        <PrizeBuilder prizes={prizes} onChange={onChange} />
+      </NextIntlClientProvider>
+    </WithPrizeImageSettings>,
   );
   return { onChange, selects: screen.getAllByLabelText('category') };
 }
@@ -54,5 +64,16 @@ describe('PrizeBuilder category', () => {
     fireEvent.change(selects[0]!, { target: { value: 'phone' } });
 
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('PrizeBuilder prize titles', () => {
+  it.each<keyof typeof MESSAGES>(['en', 'fr', 'ar'])('numbers each prize in %s', locale => {
+    renderBuilder(DEFAULT_PRIZES, locale);
+
+    const label = MESSAGES[locale].adminVoting.prizes.prizeLabel;
+    DEFAULT_PRIZES.forEach((_prize, index) => {
+      expect(screen.getByText(label.replace('{number}', String(index + 1)))).toBeInTheDocument();
+    });
   });
 });
