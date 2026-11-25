@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm type-check && pnpm --filter @foodwaste/backend check:all && pnpm --filter
@@ -133,8 +133,9 @@ Wave 2 (owner 2026-11-24: "fix the not fixed ones", takedown approved), same PR:
   weight to 1 kg? It lowers bakery totals.
 - Non-blocking, owner: packaging (0.15 kg/kg) and energy (4.2 kWh/kg) on the
   merchant ESG page have no source.
-- Blocking before merge, owner: read-only count of prizes whose `imageUrl` is
-  not our Supabase storage (a season edit would refuse them).
+- Answered 2026-11-25 (owner ran it: no results): read-only count of prizes
+  whose `imageUrl` is not our Supabase storage (a season edit would refuse
+  them).
 - Non-blocking, own PR (privacy): `SupabaseStorageService.uploadFile` ignores
   `makePublic`, so establishment business licences ("private - signed URLs")
   land in the public bucket.
