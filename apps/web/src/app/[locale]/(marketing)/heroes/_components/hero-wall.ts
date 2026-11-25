@@ -1,7 +1,5 @@
 import type { PublicHero } from '@/types/public';
 
-import { IMAGE_REMOTE_PATTERNS } from '../../../../../../image-remote-patterns';
-
 /**
  * The wall's four tabs, in the mockup's order: everyone by rank, the top
  * contributors, the newest arrivals, and one city at a time.
@@ -66,53 +64,4 @@ export function heroesForView(
  */
 export function rankBadgeTone(rank: number): 'gold' | 'teal' {
   return rank % 2 === 1 ? 'gold' : 'teal';
-}
-
-/** `*.` is exactly one label, `**.` any number, anything else an exact host. */
-function hostMatches(pattern: string, host: string): boolean {
-  if (pattern.startsWith('**.')) return host.endsWith(pattern.slice(2));
-  if (pattern.startsWith('*.')) {
-    const suffix = pattern.slice(1);
-    return (
-      host.endsWith(suffix) &&
-      !host.slice(0, -suffix.length).includes('.') &&
-      host.length > suffix.length
-    );
-  }
-  return host === pattern;
-}
-
-/** No pathname means any path; a trailing `/**` means anything under it. */
-function pathMatches(pattern: string | undefined, path: string): boolean {
-  if (pattern === undefined) return true;
-  if (pattern.endsWith('/**')) return path.startsWith(pattern.slice(0, -2));
-  return path === pattern;
-}
-
-/**
- * Whether `next/image` may optimise this URL: the same `IMAGE_REMOTE_PATTERNS`
- * that `next.config.js` hands to `images.remotePatterns`, so the two cannot
- * disagree. A URL outside it would make the optimiser answer 400, so the card
- * shows the person's initial instead of a broken image.
- */
-export function isOptimisablePhoto(url: string | null): url is string {
-  if (!url) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  return IMAGE_REMOTE_PATTERNS.some(
-    pattern =>
-      parsed.protocol === `${pattern.protocol}:` &&
-      hostMatches(pattern.hostname, parsed.hostname) &&
-      pathMatches(pattern.pathname, parsed.pathname),
-  );
-}
-
-/** The first letter of the name, whole even when it is not a single UTF-16 unit. */
-export function initialOf(displayName: string, locale: string): string {
-  const first = Array.from(displayName.trim())[0] ?? '';
-  return first.toLocaleUpperCase(locale);
 }

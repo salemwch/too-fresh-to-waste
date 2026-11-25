@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { VISUAL_REVALIDATE_SECRET } from './tests/visual/revalidate-secret';
+
 /**
  * Visual regression configuration.
  *
@@ -166,6 +168,8 @@ export default defineConfig({
         // Server-side reads only (lib/server-api-base-url.ts); the browser's own
         // API calls are untouched.
         BACKEND_INTERNAL_URL: STUB_API_URL,
+        // Read by /api/revalidate/store (lib/store-page-revalidation.ts).
+        STORE_PAGE_REVALIDATE_SECRET: VISUAL_REVALIDATE_SECRET,
       },
     },
   ],

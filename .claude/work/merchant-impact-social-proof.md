@@ -983,7 +983,8 @@ are recorded in Decisions.
 - The CO2 factors for meat, fish, dairy, fruit and vegetables
   (`FOOD_IMPACT_COEFFICIENTS`, PR A) have no stated source, unlike the default
   2.5 kg CO2e/kg (FAO 2013). The page no longer links FAO for them; source them
-  or fold them into `IMPACT_METHODOLOGY`?
+  or fold them into `IMPACT_METHODOLOGY`? Answered 2026-11-24: folded, one
+  factor for every food, method 3 (`.claude/work/supabase-images-and-co2.md`).
 - Cached routes with open params store one 404 per junk address (observed on
   `next start`: `/en/m/zzzz-junk-1`, `/en/blog/nope-1`, `/en/locations/nowhere`,
   and dotted paths such as `/x.php`, which reach `[locale]` with a junk locale).

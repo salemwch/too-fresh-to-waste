@@ -161,7 +161,8 @@ describe('Favourite request bodies - validated at the boundary (real MongoDB, HT
         type: 'offer',
         itemId: id,
         itemName: 'Panier surprise',
-        itemImage: 'https://res.cloudinary.com/demo/image/upload/panier.jpg',
+        itemImage:
+          'https://tftwtest.supabase.co/storage/v1/object/public/uploads/offers/panier.webp',
       };
 
       const on = await post('toggle', body);

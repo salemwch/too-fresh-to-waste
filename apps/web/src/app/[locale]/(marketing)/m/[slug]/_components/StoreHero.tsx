@@ -1,6 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 
+import { PhotoOrInitial } from '@/components/photo/PhotoOrInitial';
 import { formatCount, formatDecimal, formatMonthYear } from '@/lib/format';
+import { initialOf } from '@/lib/photo';
 
 import { hasSales, partnerMonthInstant, storeTypeLabelKey } from './store-page-model';
 
@@ -44,12 +46,15 @@ export async function StoreHero({ store, locale }: StoreHeroProps) {
     >
       <div className='mx-auto max-w-7xl'>
         <div className='flex items-center gap-md'>
-          <div
-            aria-hidden='true'
-            className='flex size-16 shrink-0 items-center justify-center rounded-md bg-primary-100 font-heading text-3xl font-bold text-primary-500'
-          >
-            {Array.from(store.name.trim())[0]?.toLocaleUpperCase(locale) ?? ''}
-          </div>
+          {/* The store's own photo (Supabase storage), else its initial. */}
+          <PhotoOrInitial
+            photoUrl={store.images[0] ?? null}
+            initial={initialOf(store.name, locale)}
+            sizes='64px'
+            eager
+            className='size-16 shrink-0 rounded-md'
+            initialClassName='text-3xl'
+          />
           <div className='min-w-0'>
             <h1
               id='store-name'

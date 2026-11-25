@@ -64,9 +64,10 @@ function SliderRow({ label, value, min, max, step, unit, rtl, onChange }: Slider
   );
 }
 
-// Per bag of no stated weight, from the one impact methodology the backend computes
-// with (`IMPACT_METHODOLOGY` in packages/shared). The dashboard weighs each item by
-// its recorded weight and category instead, so the footnote does not promise the two agree.
+// A projection, not real orders: bags the merchant has not sold yet, so the per-bag
+// estimate (`IMPACT_PER_BAG`, from `IMPACT_METHODOLOGY` in packages/shared) and a
+// footnote that says "Estimates" in every locale. Every figure about real orders
+// (dashboards, store pages, the heroes wall, the app) reads each order line's stored impact.
 const CO2_KG_PER_BAG = IMPACT_PER_BAG.co2Kg;
 const WATER_L_PER_BAG = IMPACT_PER_BAG.waterLitres;
 

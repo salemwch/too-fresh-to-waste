@@ -45,6 +45,39 @@ Admin, `voting-admin.controller.ts`, `JwtAuthGuard` + `RolesGuard`, roles
 | `GET prize-claims`               | `VotingPrizeAdminService`     | grand prize claims                                                                                                                  |
 | `PATCH prize-claims/:id`         | `VotingPrizeAdminService`     | 404 `VOTING_CLAIM_NOT_FOUND`, 400 `VOTING_CLAIM_FINAL`                                                                              |
 
+Prize pictures, `prize-image-admin.controller.ts`, same guards and roles:
+`POST voting/admin/prize-images` takes one `image` (JPEG, PNG, WebP or GIF),
+stores it in our public Supabase bucket under `prizes/` resized to
+`IMAGE_PRESETS.prize` (400 px, WebP) and answers `{ url }`. Multer stops reading
+the body past 10 MB (`PrizeImageUploadInterceptor`), so an oversized upload is
+never held in memory; the storage service still checks
+`SUPABASE_MAX_FILE_SIZE_MB`, and both answer 400 `FILE_TOO_LARGE` naming the
+smaller of the two limits. Refusals: 400 `FILE_REQUIRED`, `FILE_EMPTY`,
+`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_TYPE_UNKNOWN`,
+`FILE_TYPE_MISMATCH`, `FILE_UPLOAD_UNREADABLE` (any other multer refusal: a file
+in another field, a second file, a malformed body); 500
+`IMAGE_PROCESSING_FAILED`, `STORAGE_UNAVAILABLE`, `FILE_UPLOAD_FAILED`.
+`GET /voting/admin/prize-images/settings` answers our storage's public URL
+prefix and the upload limit in MB, which the admin form shows and checks.
+
+A new or changed prize `imageUrl` is accepted only when it is a public object of
+our own project and bucket (`assertPrizeImageLinks` in the season write, over
+`isOwnPublicStorageUrl`, `common/utils/own-public-storage-url.ts`, which builds
+the prefix as supabase-js `getPublicUrl` does); any other link is 400
+`VALIDATION_FAILED` with `VALIDATION_FORMAT` on `prizes.<i>.imageUrl`. A link
+the season already holds is accepted as resent, so a legacy link does not block
+an edit of the season's other fields. Auto mode copies a prize image into the
+next season only when it is ours: a legacy one (Cloudinary) is left behind and
+the prize shows its fallback.
+
+A picture a season write replaces or removes (or a deleted draft held) is
+deleted from storage after the write, once no season holds it; only our objects
+under `prizes/` are ever deleted, and a failed delete is logged. A daily sweep
+(`PrizeImageSweepTask`, 04:23:40 UTC) deletes `prizes/` objects older than a
+week (`PRIZE_IMAGE_UNUSED_GRACE_MS`) that no season holds (uploaded and never
+saved, or a failed delete). A week, so a season form left open for a few days
+keeps the picture it uploaded until it is saved.
+
 Unknown cycle ids answer 404 `VOTING_CYCLE_NOT_FOUND`. Route ids go through
 `@ObjectIdParam` / `@ObjectIdQuery`.
 

@@ -89,6 +89,8 @@ export interface LegalDocuments {
   // Additional documents
   additionalDocuments?:
     | Array<{
+        /** Set by Mongoose on every entry it saves; absent on an entry written by hand. */
+        _id?: Types.ObjectId;
         type: string;
         url: string;
         metadata: DocumentMetadata;
@@ -304,10 +306,14 @@ export class Establishment {
         notes: String,
       },
 
-      // Additional documents array
+      // Additional documents array. `type` is spelled `{ type: String }`: a
+      // bare `type: String` made Mongoose read the whole entry as `[String]`,
+      // so no additional document could be saved and an establishment holding
+      // one could not be saved at all. Each entry has its own `_id`, the id
+      // `GET /establishments/:id/documents/additional/url?documentId=` opens.
       additionalDocuments: [
         {
-          type: String,
+          type: { type: String },
           url: String,
           metadata: {
             fileName: String,

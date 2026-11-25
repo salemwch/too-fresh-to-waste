@@ -26,6 +26,7 @@ import {
   UpdateLeaderboardConsentDto,
 } from './dto/loyalty-account.dto';
 import { HeroWallConsentResponseDto, UpdateHeroWallDto } from './dto/hero-wall.dto';
+import { LoyaltyAccountResponseDto } from './dto/loyalty-account-response.dto';
 import { ClaimDiscountDto, PrizeClaimResponseDto } from './dto/prize-claim.dto';
 import { MarkLockedInSeenDto, SeasonProgressResponseDto } from './dto/season-progress.dto';
 import { LoyaltyService } from './loyalty.service';
@@ -70,10 +71,14 @@ export class LoyaltyController {
   @Get('account')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get user loyalty account' })
-  @ApiResponse({ status: 200, description: 'Loyalty account retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Loyalty account retrieved successfully',
+    type: LoyaltyAccountResponseDto,
+  })
   @ApiResponse({ status: 404, description: 'Loyalty account not found' })
   async getAccount(@GetUser('id') userId: string) {
-    const account = await this.loyaltyService.getLoyaltyAccountWithBagCount(userId);
+    const account = await this.loyaltyService.getLoyaltyAccountWithImpact(userId);
     return { message: 'Loyalty account retrieved successfully', data: account };
   }
 

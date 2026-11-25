@@ -11,7 +11,7 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-import { Alert, PixelRatio } from 'react-native';
+import { Alert } from 'react-native';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -133,22 +133,20 @@ describe('prize pictures', () => {
     jest.restoreAllMocks();
   });
 
-  it('asks for a Cloudinary prize picture at the thumbnail size, not the original', () => {
-    jest.spyOn(PixelRatio, 'getPixelSizeForLayoutSize').mockImplementation(dp => dp * 3);
-    const original = 'https://res.cloudinary.com/tftw/image/upload/v1712/prizes/scooter.jpg';
+  it('shows a prize picture from our storage as stored', () => {
+    const stored =
+      'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/scooter_1767945302733_b1cac63c.webp';
 
     render(
       <VoteBottomSheet
         visible
         onClose={jest.fn()}
-        prizes={[{ ...(PRIZES[0] as PrizeOption), imageUrl: original }]}
+        prizes={[{ ...(PRIZES[0] as PrizeOption), imageUrl: stored }]}
       />,
     );
 
     const image = screen.getByTestId('prize-thumbnail-image');
-    expect((image.props as { source: { uri: string } }).source.uri).toBe(
-      'https://res.cloudinary.com/tftw/image/upload/c_limit,w_200/f_webp/q_auto/v1712/prizes/scooter.jpg',
-    );
+    expect((image.props as { source: { uri: string } }).source.uri).toBe(stored);
   });
 
   it('shows the trophy for a prize with no picture', () => {

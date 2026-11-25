@@ -34,7 +34,12 @@ import {
   EstablishmentRevenue,
   AnomalyAlert,
 } from '../interfaces/admin-analytics.interface';
-import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import { impactFromTotals } from '../../analytics/utils/bag-impact.util';
+import {
+  orderLineImpactStages,
+  orderLineImpactTotalsStage,
+  type OrderLineImpactTotals,
+} from '../../analytics/utils/order-line-impact.pipeline';
 
 /** No food rescued: every impact figure zero. Copied, never mutated. */
 const NO_WASTE_REDUCTION: Readonly<WasteReductionMetrics> = Object.freeze({
@@ -1088,19 +1093,20 @@ export class AdminAnalyticsService {
   /**
    * Platform-wide rescued-food impact, aggregated across ALL merchants.
    *
-   * Source of truth is the ORDER collection, matching the merchant-facing
-   * sustainability endpoints, so the admin total is genuinely the sum of what
-   * every merchant sees rather than a parallel estimate.
+   * Source of truth is the ORDER collection, read through the same per-line
+   * stages as the merchant-facing sustainability endpoints rather than a
+   * parallel estimate.
    *
    * Two things this deliberately does NOT do:
    *   - It does not filter offers by `createdAt`. Impact is realised when food
    *     is collected, so an offer listed before the period but picked up inside
    *     it must count. Attribution is by order date.
-   *   - It does not carry its own coefficients: it uses BAG_IMPACT
-   *     (IMPACT_METHODOLOGY), the factors the merchant pages use. It counts
-   *     bags x an average bag, while the merchant figures sum each order
-   *     line's stored impact, so the two agree only for average bags (open
-   *     question in .claude/work/merchant-impact-social-proof.md).
+   *   - It does not count bags x an average bag: food, CO2 and water are each
+   *     order line's stored impact (`items.impact`, `orderLineImpactStages`),
+   *     summed over every line of every merchant and rounded once, by the
+   *     same rule as the merchant page (`impactFromTotals`). So the admin total
+   *     is not the sum of the merchants' rounded figures: those each round
+   *     their own sum, and can differ from it by the rounding.
    */
   private async calculateWasteReductionImpact(
     period: AnalyticsPeriod,
@@ -1118,37 +1124,48 @@ export class AdminAnalyticsService {
             createdAt: { $gte: period.startDate, $lte: period.endDate },
           },
         },
-        // Per-item so we can separate what the food was WORTH from what was PAID.
-        { $unwind: '$items' },
         {
-          $group: {
-            _id: null,
-            totalBags: { $sum: '$items.quantity' },
-            // Retail value of the rescued food — the loss avoided.
-            estimatedValue: {
-              $sum: {
-                $multiply: ['$items.quantity', { $ifNull: ['$items.originalPrice', 0] }],
+          $facet: {
+            // Per-item so we can separate what the food was WORTH from what was PAID.
+            money: [
+              { $unwind: '$items' },
+              {
+                $group: {
+                  _id: null,
+                  totalBags: { $sum: '$items.quantity' },
+                  // Retail value of the rescued food: the loss avoided.
+                  estimatedValue: {
+                    $sum: {
+                      $multiply: ['$items.quantity', { $ifNull: ['$items.originalPrice', 0] }],
+                    },
+                  },
+                  // What customers actually paid for it.
+                  actualRevenue: {
+                    $sum: {
+                      $multiply: ['$items.quantity', { $ifNull: ['$items.unitPrice', 0] }],
+                    },
+                  },
+                },
               },
-            },
-            // What customers actually paid for it.
-            actualRevenue: {
-              $sum: {
-                $multiply: ['$items.quantity', { $ifNull: ['$items.unitPrice', 0] }],
-              },
-            },
+            ],
+            // The same orders, each line's stored impact: one read, two sums.
+            impact: [...orderLineImpactStages(), orderLineImpactTotalsStage()],
           },
         },
       ];
 
-      const [result] = await this.orderModel.aggregate<WasteReductionAggregate>(pipeline);
+      const [facet] = await this.orderModel.aggregate<{
+        money: WasteReductionAggregate[];
+        impact: OrderLineImpactTotals[];
+      }>(pipeline);
+      const result = facet?.money[0];
       const totalBagsSaved = result?.totalBags ?? 0;
-      if (totalBagsSaved <= 0) {
+      const totals = facet?.impact[0];
+      if (totalBagsSaved <= 0 || !totals) {
         return empty;
       }
 
-      // Bags x the average bag. The merchant figures sum each line's stored
-      // impact instead: same factors, not the same figure for the same orders.
-      const impact = bagImpact(totalBagsSaved);
+      const impact = impactFromTotals(totals);
 
       return {
         totalBagsSaved,

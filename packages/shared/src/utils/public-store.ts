@@ -24,3 +24,15 @@ export function isPublicSlug(value: string): boolean {
  * rebuild), so a store hidden for cause leaves the web on that rebuild.
  */
 export const PUBLIC_STORE_CACHE_SECONDS = 5 * 60;
+
+/**
+ * The website route the API calls when a store's public page changes (hidden,
+ * suspended, rejected, closed, reactivated): it drops that store's cached
+ * pages at once, in every locale. The five-minute expiry above stays the
+ * fallback when the call fails. Sent as `POST` with `{ slug }` and
+ * `Authorization: Bearer <STORE_PAGE_REVALIDATE_SECRET>`.
+ */
+export const STORE_PAGE_REVALIDATE_PATH = '/api/revalidate/store';
+
+/** The shortest shared secret either side accepts for that route. */
+export const STORE_PAGE_REVALIDATE_SECRET_MIN_LENGTH = 32;

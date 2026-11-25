@@ -42,8 +42,10 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { ownStorageUrl, useOwnStorageEnv } from '../../../test/helpers/own-storage';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -138,6 +140,8 @@ function sideChannel<T>(): T {
 }
 
 describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
+  useOwnStorageEnv();
+
   let connection: Connection;
   let app: INestApplication;
   let base: string;
@@ -212,6 +216,7 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
         VotingCron,
         SeasonRolloverService,
         VotingService,
+        prizeImageCleanupStub(),
         VotingPrizeService,
         VotingPrizeAdminService,
         PrizeClaimService,
@@ -314,7 +319,7 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
       description: 'A scooter',
       category: PrizeCategory.ELECTRIC_SCOOTER,
       value: '2000 DT',
-      imageUrl: 'https://res.cloudinary.com/demo/image/upload/scooter.jpg',
+      imageUrl: ownStorageUrl(),
       nameI18n: { fr: 'Trottinette électrique', ar: 'دراجة كهربائية' },
       descriptionI18n: { fr: 'Une trottinette', ar: 'دراجة' },
     },
@@ -818,6 +823,27 @@ describe('Big prize half-year seasons (real MongoDB, HTTP)', () => {
         ...(p['descriptionI18n'] ? { descriptionI18n: p['descriptionI18n'] } : {}),
       }));
       expect(copied).toEqual(PRIZES);
+    });
+
+    it('carries a prize image of our storage into the next season, and leaves a legacy link from another site behind', async () => {
+      setClock('2027-01-05T09:00:00.000Z');
+      const cycleId = await liveSeason();
+      // Stored before seasons took only our storage; the API refuses it today.
+      const legacy = 'https://res.cloudinary.com/demo/image/upload/phone.jpg';
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        { $set: { 'prizes.1.imageUrl': legacy } },
+      );
+
+      setClock(H1_2027.end);
+      await tick();
+
+      const [next] = await liveSeasons();
+      const prizes = next?.['prizes'] as Json[];
+      expect(prizes.map(p => p['name'])).toEqual(PRIZES.map(p => p.name));
+      expect(prizes[0]?.['imageUrl']).toBe(ownStorageUrl());
+      // The phone shows its fallback until the admin uploads a picture.
+      expect(prizes[1]).not.toHaveProperty('imageUrl');
     });
 
     it('a season that ends with a vote starts the next one too, once however often the cron runs', async () => {

@@ -39,7 +39,7 @@ const mockAnalytics = adminService.getPlatformAnalytics as jest.MockedFunction<
   typeof adminService.getPlatformAnalytics
 >;
 
-/** `bagImpact(n)` from the backend, as the API sends it: the parity spec there pins these. */
+/** Figures as the API sends them, already rounded by the backend's `impactFromTotals`. */
 const THREE_BAGS: WasteReductionMetrics = {
   totalBagsSaved: 3,
   totalKgSaved: 4.5,

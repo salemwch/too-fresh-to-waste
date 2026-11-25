@@ -21,7 +21,7 @@ import {
   UploadedFile,
 } from '@nestjs/common';
 import { FilesInterceptor, FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiOperation, ApiResponse, ApiConsumes } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -39,14 +39,19 @@ import {
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
 import { UpdateEstablishmentDto } from './DTO/update-establishment.dto';
 import { DocumentType, VerifyDocumentDto } from './DTO/upload-documents.dto';
-import { EstablishmentsService } from './establishments.service';
+import { EstablishmentsService, type LegalDocumentWrite } from './establishments.service';
 import { ParseFloatPipe } from './float/parse-float.pipe';
 import { EstablishmentStatus } from './schemas/establishment.schema';
+import {
+  DOCUMENT_LINK_TTL_SECONDS,
+  establishmentDocumentFolder,
+} from './utils/establishment-document-path.util';
+import { DocumentLinkResponseDto } from './DTO/document-link-response.dto';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError, toHttpException } from '../common/errors';
 import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
-import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 @ApiTags('🏪 Establishments Management')
 @Controller('establishments')
 @UseGuards(JwtAuthGuard)
@@ -115,8 +120,8 @@ export class EstablishmentsController {
           type: 'bakery',
           status: 'pending',
           images: [
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg',
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/interior_1625097600000_def456.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/interior_1625097600000_def456.jpg',
           ],
           address: {
             street: '123 Main Street',
@@ -316,8 +321,8 @@ export class EstablishmentsController {
           id: '507f1f77bcf86cd799439011',
           name: 'Updated Bakery Name',
           images: [
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg',
-            'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/new_interior_1625097700000_def456.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg',
+            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg',
           ],
         },
         timestamp: '2026-10-25T10:00:00.000Z',
@@ -384,7 +389,7 @@ export class EstablishmentsController {
   @ApiOperation({
     summary: '📄 Upload Legal Document',
     description:
-      'Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments.',
+      'Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments. Stored in the private bucket: the answer and the establishment carry its object path, never a URL; it is read through GET /establishments/{id}/documents/{documentType}/url.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiResponse({
@@ -398,8 +403,9 @@ export class EstablishmentsController {
           success: true,
           document: {
             type: 'business_license',
-            url: 'https://storage.googleapis.com/.../business_license_123.pdf',
-            fileName: 'business_license.pdf',
+            path: 'establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf',
+            fileName:
+              'establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf',
             fileSize: 245760,
             mimeType: 'application/pdf',
             uploadedAt: '2025-10-26T10:30:00.000Z',
@@ -450,44 +456,50 @@ export class EstablishmentsController {
 
       logger.debug(`Uploading ${documentType} for establishment ${id}`);
 
-      // Upload to Supabase Storage (private — documents use signed URLs)
-      const uploadResult = await this.supabaseStorageService.uploadFile(file, {
-        folder: `establishments/${id}/documents`,
-        makePublic: false,
-        metadata: {
-          uploadedBy: req.user.userId,
-          category: 'establishment-document',
-          establishmentId: id,
-        },
+      // The private bucket: read only through a short-lived signed URL
+      // (documentLink). The establishment keeps the object path.
+      const uploadResult = await this.supabaseStorageService.uploadPrivateFile(file, {
+        folder: establishmentDocumentFolder(id).slice(0, -1),
       });
 
-      logger.debug(`Document uploaded: ${uploadResult.downloadURL}`);
+      logger.debug(`Document stored: ${uploadResult.path}`);
 
       // Save document reference in database
-      const updatedEstablishment = await this.establishmentsService.uploadDocument(
-        id,
-        documentType,
-        uploadResult.downloadURL,
-        {
-          fileName: uploadResult.fileName,
-          fileSize: uploadResult.size,
-          mimeType: uploadResult.mimeType,
-          uploadedBy: req.user.userId,
-          expiryDate: expiryDate ? new Date(expiryDate) : undefined,
-          notes,
-        },
-        req.user.userId,
-        req.user.role,
-        req.user.assignedEstablishmentId,
-      );
+      let written: LegalDocumentWrite;
+      try {
+        written = await this.establishmentsService.uploadDocument(
+          id,
+          documentType,
+          uploadResult.path,
+          {
+            fileName: uploadResult.path,
+            fileSize: uploadResult.size,
+            mimeType: uploadResult.mimeType,
+            uploadedBy: req.user.userId,
+            expiryDate: expiryDate ? new Date(expiryDate) : undefined,
+            notes,
+          },
+          req.user.userId,
+          req.user.role,
+          req.user.assignedEstablishmentId,
+        );
+      } catch (error) {
+        // Nothing records the new object: it goes, unless a write that
+        // reported a failure stored it after all.
+        await this.releaseUnrecordedUpload(uploadResult.path, logger);
+        throw error;
+      }
+      const { establishment: updatedEstablishment, releasedPath } = written;
+      // The replaced document's object, now that the new path is saved.
+      await this.releaseDocumentObject(releasedPath, logger);
 
       return {
         success: true,
         message: `${documentType.replace(/_/g, ' ')} uploaded successfully`,
         document: {
           type: documentType,
-          url: uploadResult.downloadURL,
-          fileName: uploadResult.fileName,
+          path: uploadResult.path,
+          fileName: uploadResult.path,
           fileSize: uploadResult.size,
           mimeType: uploadResult.mimeType,
           uploadedAt: new Date(),
@@ -505,6 +517,54 @@ export class EstablishmentsController {
       logger.error('Failed to upload document', (error as Error).stack ?? error);
       throw error;
     }
+  }
+
+  @Get(':id/documents/:documentType/url')
+  @ApiOperation({
+    summary: 'Open a legal document',
+    description: `A signed URL to one legal document, valid ${DOCUMENT_LINK_TTL_SECONDS} seconds, for those who see the documents on GET /establishments/{id}: its owner, an administrator, a moderator, and the location manager assigned to it. An additional document (documentType \`additional\`) is named by its entry's _id in \`documentId\`; a single-document type ignores \`documentId\`.`,
+  })
+  @ApiQuery({
+    name: 'documentId',
+    required: false,
+    type: String,
+    description:
+      'The additional document entry _id (legalDocuments.additionalDocuments[]._id). Required when documentType is `additional`.',
+  })
+  @ApiResponse({ status: 200, description: 'Signed URL', type: DocumentLinkResponseDto })
+  @ApiResponse({
+    status: 400,
+    description:
+      'DOCUMENT_TYPE_INVALID, DOCUMENT_ID_REQUIRED (an additional document without documentId), INVALID_ID (id or documentId)',
+  })
+  @ApiResponse({ status: 403, description: 'ESTABLISHMENT_NOT_YOURS' })
+  @ApiResponse({
+    status: 404,
+    description:
+      'ESTABLISHMENT_NOT_FOUND (unknown, or hidden from the caller), FILE_NOT_FOUND (no such document stored privately)',
+  })
+  @ApiResponse({ status: 500, description: 'FILE_URL_FAILED, STORAGE_UNAVAILABLE' })
+  async documentLink(
+    @ObjectIdParam('id') id: string,
+    @Param('documentType') documentType: DocumentType,
+    @Request() req: AuthenticatedRequest,
+    @ObjectIdQuery('documentId', { optional: true }) documentId?: string,
+  ): Promise<{ message: string; data: DocumentLinkResponseDto }> {
+    const path = await this.establishmentsService.documentPathFor(
+      id,
+      documentType,
+      req.user,
+      documentId,
+    );
+    // The signed URL is a bearer credential to the document: never logged.
+    const url = await this.supabaseStorageService.getPrivateSignedUrl(
+      path,
+      DOCUMENT_LINK_TTL_SECONDS,
+    );
+    return {
+      message: 'Document link',
+      data: { url, expiresInSeconds: DOCUMENT_LINK_TTL_SECONDS },
+    };
   }
 
   @Patch(':id/documents/:documentType/verify')
@@ -567,13 +627,15 @@ export class EstablishmentsController {
     @Param('documentType') documentType: DocumentType,
     @Request() req: AuthenticatedRequest,
   ) {
-    await this.establishmentsService.deleteDocument(
+    const { releasedPath } = await this.establishmentsService.deleteDocument(
       id,
       documentType,
       req.user.userId,
       req.user.role,
       req.user.assignedEstablishmentId,
     );
+    // The removed document's object, now that the field is cleared.
+    await this.releaseDocumentObject(releasedPath, new Logger('EstablishmentsController'));
 
     return {
       success: true,
@@ -595,5 +657,44 @@ export class EstablishmentsController {
     return {
       message: 'Establishment deleted successfully',
     };
+  }
+
+  /**
+   * Deletes a legal document's private object once the write that dropped it
+   * is saved. Never throws: a failed delete leaves an object nothing points
+   * at, so it is only logged (by its path; no signed URL is ever made here),
+   * and the write stands.
+   */
+  private async releaseDocumentObject(path: string | null, logger: Logger): Promise<void> {
+    if (path === null) {
+      return;
+    }
+    try {
+      await this.supabaseStorageService.deletePrivateObject(path);
+    } catch (error) {
+      logger.warn(
+        `Could not delete the replaced or removed document ${path}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * Deletes the private object an upload stored when the write that should
+   * record it failed, once no establishment stores its path. Never throws: a
+   * failed check or delete leaves an object nothing points at, logged by its
+   * path (no signed URL is ever made here), and the request answers the
+   * write's own error.
+   */
+  private async releaseUnrecordedUpload(path: string, logger: Logger): Promise<void> {
+    try {
+      if (await this.establishmentsService.isDocumentPathStored(path)) {
+        return;
+      }
+      await this.supabaseStorageService.deletePrivateObject(path);
+    } catch (error) {
+      logger.warn(
+        `Could not delete the document ${path} stored for a failed write: ${(error as Error).message}`,
+      );
+    }
   }
 }

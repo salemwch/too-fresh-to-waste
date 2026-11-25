@@ -36,9 +36,8 @@ const counted = (value: number): number => (Number.isFinite(value) && value > 0 
 /**
  * Every impact figure a dashboard shows, from the raw totals, with ONE
  * rounding rule - for admin platform analytics, the merchant sustainability
- * page and the public profile alike, whether the totals come from an average
- * bag (`bagImpact`) or from each order line's stored impact
- * (`orderLineImpactStages`).
+ * page, the customer's account and the public profile alike, from the totals
+ * of each order line's stored impact (`orderLineImpactStages`).
  *
  * They each rounded on their own: admin kept two decimals of CO₂ (15.75 kg),
  * the merchant report one (15.8 kg), and the web formatted the two differently
@@ -61,17 +60,4 @@ export function impactFromTotals(totals: ImpactTotals): BagImpact {
     treeYears: round(co2Kg / BAG_IMPACT.co2PerTreeYear, 2),
     personDaysOfMeals: round(meals / BAG_IMPACT.mealsPerPersonPerDay, 1),
   };
-}
-
-/**
- * The impact of `bags` average bags (`BAG_IMPACT`), for the surfaces that have
- * only a bag count. Rounded by `impactFromTotals`.
- */
-export function bagImpact(bags: number): BagImpact {
-  const foodKg = counted(bags) * BAG_IMPACT.avgKgPerBag;
-  return impactFromTotals({
-    foodKg,
-    co2Kg: foodKg * BAG_IMPACT.carbonPerKg,
-    waterLitres: foodKg * BAG_IMPACT.waterPerKg,
-  });
 }

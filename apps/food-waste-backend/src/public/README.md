@@ -22,10 +22,11 @@ auth.
 - Bags rescued count fulfilled orders
   (`orders/constants/fulfilled-statuses.constant.ts`) whose establishment still
   exists, not whether it is active: a suspended shop did not un-rescue food it
-  sold. Meals and CO2 are `bagImpact` of the bag count, the function the admin
-  dashboard and the merchant carbon report use, so none of them can disagree
-  (CO2 to one decimal). People are consumer accounts that are not closed or
-  erased (a user row is never removed).
+  sold. Meals and CO2 are the sum of those orders' stored line impacts
+  (`items.impact`, `orderLineImpactStages`), rounded once by `impactFromTotals`
+  as the admin dashboard and the merchant carbon report do (CO2 to one decimal).
+  People are consumer accounts that are not closed or erased (a user row is
+  never removed).
 - The season figure reads the live cycle (`isLive`); a cycle stored before the
   target existed uses the schema default, and a non-number progress reads as 0.
 - A zone's establishments are found by its boundary, not by comparing city names

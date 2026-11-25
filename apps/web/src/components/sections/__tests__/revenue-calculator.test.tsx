@@ -36,8 +36,20 @@ const slider = (locale: Locale, key: 'bagsPerDay' | 'productValue' | 'discount' 
 const setSlider = (el: HTMLElement, value: number) =>
   fireEvent.change(el, { target: { value: String(value) } });
 
+/**
+ * The impact tiles are a projection (bags not sold yet, x the per-bag
+ * estimate), not real orders: the footnote under them must say so in each
+ * locale. Every figure about real orders reads the stored order lines instead.
+ */
+const ESTIMATE_WORD: Record<Locale, string> = { en: 'Estimates', fr: 'Estimations', ar: 'تقديرات' };
+
 describe.each(['en', 'fr', 'ar'] as const)('revenue calculator (%s)', locale => {
   const t = MESSAGES[locale].revenueCalculator;
+
+  it('says under its impact figures that they are estimates', () => {
+    renderIn(locale);
+    expect(screen.getByText(t.footnote).textContent).toContain(ESTIMATE_WORD[locale]);
+  });
 
   it('renders every label from the messages, no raw key', () => {
     const { container } = renderIn(locale);

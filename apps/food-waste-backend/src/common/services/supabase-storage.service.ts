@@ -5,6 +5,7 @@ import {
   Logger,
   BadRequestException,
   InternalServerErrorException,
+  NotFoundException,
   OnApplicationBootstrap,
   OnModuleInit,
 } from '@nestjs/common';
@@ -16,6 +17,11 @@ import { v4 as uuidv4 } from 'uuid';
 import type { FileObject } from '@supabase/storage-js';
 
 import { appError } from '../errors';
+import { publicStorageBucketName } from '../utils/own-public-storage-url';
+
+/** `SUPABASE_MAX_FILE_SIZE_MB` when unset (the env schema's default too). */
+const DEFAULT_MAX_FILE_SIZE_MB = 10;
+
 export interface UploadedFileInfo {
   fileName: string;
   downloadURL: string;
@@ -36,10 +42,48 @@ export interface ImageProcessingOptions {
 
 export interface UploadOptions {
   folder?: string;
-  makePublic?: boolean;
+  /**
+   * `uploadFile` stores in the PUBLIC bucket, always: anyone with the link
+   * reads the file. Only `true` is accepted, so a caller cannot ask for a
+   * private file here and get a public one (as legal documents once did). A
+   * private file goes through `uploadPrivateFile`.
+   */
+  makePublic?: true;
   metadata?: Record<string, string>;
   imageProcessing?: ImageProcessingOptions;
 }
+
+/** A file stored in the private bucket: reachable only through `getPrivateSignedUrl(path)`. */
+export interface PrivateUploadedFileInfo {
+  /** The object path in SUPABASE_PRIVATE_BUCKET, e.g. `establishments/<id>/documents/<name>.pdf`. */
+  path: string;
+  size: number;
+  mimeType: string;
+}
+
+/** One object of a public folder listing. */
+export interface StoredObject {
+  /** The object path in the public bucket (`<folder>/<name>`). */
+  path: string;
+  /** `created_at`, null when the listing has none or it is not a date. */
+  createdAt: Date | null;
+  /** `updated_at`, read the same way. */
+  updatedAt: Date | null;
+  /** `last_accessed_at`, read the same way. */
+  lastAccessedAt: Date | null;
+}
+
+/** A listing date as a Date, or null when it is missing or not a date. */
+function listingDate(value: unknown): Date | null {
+  if (typeof value !== 'string' || value === '') {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Objects per page of a folder listing (the storage API's own default). */
+const LIST_PAGE_SIZE = 100;
 
 @Injectable()
 export class SupabaseStorageService implements OnModuleInit, OnApplicationBootstrap {
@@ -64,8 +108,9 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
     try {
       this.supabaseUrl = this.configService.get<string>('SUPABASE_URL') ?? '';
       const serviceRoleKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
-      this.bucketName =
-        this.configService.get<string>('SUPABASE_STORAGE_BUCKET', 'uploads') || 'uploads';
+      this.bucketName = publicStorageBucketName(
+        this.configService.get<string>('SUPABASE_STORAGE_BUCKET'),
+      );
 
       if (!this.supabaseUrl || !serviceRoleKey) {
         this.logger.warn(
@@ -116,22 +161,11 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
   ): Promise<UploadedFileInfo> {
     try {
       this.ensureInitialized();
-      this.validateFile(file);
-
-      let processedBuffer: Buffer;
-      let finalMimeType = file.mimetype;
-      let finalExtension = extname(file.originalname);
-
-      if (options.imageProcessing && this.isImageFile(file)) {
-        const processed = await this.processImage(file.buffer, options.imageProcessing);
-        processedBuffer = processed.buffer;
-        finalMimeType = processed.mimeType;
-        finalExtension = processed.extension;
-      } else {
-        processedBuffer = file.buffer;
-      }
-
-      const fileName = this.generateFileName(file.originalname, finalExtension, options.folder);
+      const {
+        buffer: processedBuffer,
+        mimeType: finalMimeType,
+        fileName,
+      } = await this.prepareFile(file, options);
 
       const { error: uploadError } = await this.supabase.storage
         .from(this.bucketName)
@@ -167,6 +201,86 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
       }
       this.logger.error('Failed to upload file:', error);
       throw new InternalServerErrorException(appError('FILE_UPLOAD_FAILED'));
+    }
+  }
+
+  /**
+   * Checks a file as `uploadFile` does (size, type, content), re-encodes it
+   * when asked, and names it under `options.folder`.
+   */
+  private async prepareFile(
+    file: Express.Multer.File,
+    options: Pick<UploadOptions, 'folder' | 'imageProcessing'>,
+  ): Promise<{ buffer: Buffer; mimeType: string; fileName: string }> {
+    this.validateFile(file);
+
+    let buffer = file.buffer;
+    let mimeType = file.mimetype;
+    let extension = extname(file.originalname);
+    if (options.imageProcessing && this.isImageFile(file)) {
+      const processed = await this.processImage(file.buffer, options.imageProcessing);
+      buffer = processed.buffer;
+      mimeType = processed.mimeType;
+      extension = processed.extension;
+    }
+    const fileName = this.generateFileName(file.originalname, extension, options.folder);
+    return { buffer, mimeType, fileName };
+  }
+
+  /**
+   * Stores a file in the PRIVATE bucket (SUPABASE_PRIVATE_BUCKET), checked
+   * as `uploadFile` checks it, and answers its object path: there is no public
+   * URL, it is read only through a short-lived `getPrivateSignedUrl(path)`.
+   */
+  async uploadPrivateFile(
+    file: Express.Multer.File,
+    options: Pick<UploadOptions, 'folder' | 'imageProcessing'> = {},
+  ): Promise<PrivateUploadedFileInfo> {
+    try {
+      this.ensureInitialized();
+      const { buffer, mimeType, fileName } = await this.prepareFile(file, options);
+      await this.uploadPrivateObject(fileName, buffer, mimeType);
+      return { path: fileName, size: buffer.length, mimeType };
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof InternalServerErrorException) {
+        throw error;
+      }
+      this.logger.error(`Failed to upload private file: ${this.getErrorMessage(error)}`);
+      throw new InternalServerErrorException(appError('FILE_UPLOAD_FAILED'));
+    }
+  }
+
+  /**
+   * Every object directly in `folder` of the public bucket, page by page,
+   * oldest first. Sub-folders (listed without an id) are left out.
+   */
+  async listPublicObjects(folder: string): Promise<StoredObject[]> {
+    this.ensureInitialized();
+    const objects: StoredObject[] = [];
+    for (let offset = 0; ; offset += LIST_PAGE_SIZE) {
+      const { data, error } = await this.supabase.storage.from(this.bucketName).list(folder, {
+        limit: LIST_PAGE_SIZE,
+        offset,
+        sortBy: { column: 'created_at', order: 'asc' },
+      });
+      if (error) {
+        this.logger.error(`Listing ${folder}/ failed: ${error.message}`);
+        throw new InternalServerErrorException(appError('FILE_URL_FAILED'));
+      }
+      for (const entry of data) {
+        if (!entry.id) {
+          continue;
+        }
+        objects.push({
+          path: `${folder}/${entry.name}`,
+          createdAt: listingDate(entry.created_at),
+          updatedAt: listingDate(entry.updated_at),
+          lastAccessedAt: listingDate(entry.last_accessed_at),
+        });
+      }
+      if (data.length < LIST_PAGE_SIZE) {
+        return objects;
+      }
     }
   }
 
@@ -403,17 +517,43 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
     }
   }
 
-  /** A signed URL for `path` in the private bucket, valid `expiresInSeconds`. */
+  /**
+   * A signed URL for `path` in the private bucket, valid `expiresInSeconds`.
+   * 404 `FILE_NOT_FOUND` when no object is stored there (Supabase answers
+   * "Object not found", body `statusCode: "404"`, with HTTP 400 or 404).
+   */
   async getPrivateSignedUrl(path: string, expiresInSeconds: number): Promise<string> {
     this.ensureInitialized();
     const { data, error } = await this.supabase.storage
       .from(this.getPrivateBucketName())
       .createSignedUrl(path, expiresInSeconds);
     if (error) {
+      const { status, statusCode } = error as { status?: unknown; statusCode?: unknown };
+      if (status === 404 || statusCode === '404') {
+        this.logger.warn(`No private object at ${path}`);
+        throw new NotFoundException(appError('FILE_NOT_FOUND'));
+      }
       this.logger.error(`Signed URL failed for ${path}: ${error.message}`);
       throw new InternalServerErrorException(appError('FILE_URL_FAILED'));
     }
     return data.signedUrl;
+  }
+
+  /**
+   * Whether the object at `path` (exactly that path, not a name search) is in
+   * the public bucket: a HEAD request through storage-js `exists`, which
+   * answers false for 400 and 404. Any other failure (storage down, not
+   * configured) throws STORAGE_UNAVAILABLE: an unknown answer is not "gone".
+   */
+  async publicObjectExists(path: string): Promise<boolean> {
+    this.ensureInitialized();
+    try {
+      const { data } = await this.supabase.storage.from(this.bucketName).exists(path);
+      return data;
+    } catch (error) {
+      this.logger.error(`Could not check ${path}: ${this.getErrorMessage(error)}`);
+      throw new InternalServerErrorException(appError('STORAGE_UNAVAILABLE'));
+    }
   }
 
   /**
@@ -483,6 +623,22 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
     return fileNameOrUrl;
   }
 
+  /**
+   * The largest file this service stores, in MB (`SUPABASE_MAX_FILE_SIZE_MB`,
+   * a positive number checked at boot, 10 when unset). Read per call, as the
+   * check below reads it. A route that also cuts the body earlier (multer
+   * `limits.fileSize`) names the smaller of the two in its refusal.
+   */
+  maxFileSizeMb(): number {
+    const value = Number(
+      this.configService.get<number | string>(
+        'SUPABASE_MAX_FILE_SIZE_MB',
+        DEFAULT_MAX_FILE_SIZE_MB,
+      ),
+    );
+    return value;
+  }
+
   private validateFile(file: Express.Multer.File | undefined): void {
     if (file === null || file === undefined) {
       throw new BadRequestException(appError('FILE_REQUIRED'));
@@ -492,10 +648,7 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
       throw new BadRequestException(appError('FILE_EMPTY'));
     }
 
-    const maxSizeMB = parseInt(
-      this.configService.get<string>('SUPABASE_MAX_FILE_SIZE_MB', '10'),
-      10,
-    );
+    const maxSizeMB = this.maxFileSizeMb();
     const maxSize = maxSizeMB * 1024 * 1024;
     if (file.size > maxSize) {
       throw new BadRequestException(appError('FILE_TOO_LARGE', { maxMb: maxSizeMB }));
@@ -709,8 +862,11 @@ export class SupabaseStorageService implements OnModuleInit, OnApplicationBootst
     const timestamp = Date.now();
     const randomId = uuidv4().split('-')[0];
     const baseName = originalName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_');
+    // Letters and digits only, so every stored name is one path segment of
+    // safe characters (`isEstablishmentDocumentPath` accepts each one).
+    const safeExtension = extension.replace(/[^A-Za-z0-9]/g, '');
 
-    const fileName = `${baseName}_${timestamp}_${randomId}${extension}`;
+    const fileName = `${baseName}_${timestamp}_${randomId}${safeExtension ? `.${safeExtension}` : ''}`;
 
     return folder ? `${folder}/${fileName}` : fileName;
   }

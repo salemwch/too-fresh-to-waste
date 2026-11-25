@@ -6,7 +6,7 @@
  * Source: apps/food-waste-backend/src/loyalty/dto/loyalty-account.dto.ts
  */
 
-import type { LoyaltyAccount as SharedLoyaltyAccount } from '@foodwaste/shared';
+import type { ApiSchemas, LoyaltyAccount as SharedLoyaltyAccount } from '@foodwaste/shared';
 
 // ============================================================================
 // Shared types — re-exported from @foodwaste/shared (single source of truth)
@@ -61,4 +61,13 @@ export interface HeroWallConsentUpdate extends HeroWallChoice {
  */
 export interface LoyaltyAccount extends SharedLoyaltyAccount {
   heroWall?: HeroWallConsent;
+  /** Absent from a backend older than the field (2026-11-24). */
+  impact?: LoyaltyAccountImpact;
 }
+
+/**
+ * What the customer's rescued food meant, from the stored impact of the lines
+ * of their fulfilled orders: the generated `LoyaltyAccountImpactDto` of
+ * `GET /loyalty/account`.
+ */
+export type LoyaltyAccountImpact = ApiSchemas['LoyaltyAccountImpactDto'];

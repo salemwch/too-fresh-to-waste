@@ -162,6 +162,7 @@ export const EN = {
   FILE_UPLOAD_FAILED: 'Could not upload the file. Please try again.',
   IMAGE_PROCESSING_FAILED: 'Could not process this image. Try another one.',
   FILE_REQUIRED: 'Choose a file to upload.',
+  FILE_UPLOAD_UNREADABLE: 'We could not read this upload. Choose one file and try again.',
   STORAGE_UNAVAILABLE: 'File storage is temporarily unavailable. Please try again later.',
   PRO_PLAN_REQUIRED: 'This feature needs a Pro subscription.',
   APP_UPDATE_REQUIRED: 'Please update the app to continue.',
@@ -197,6 +198,8 @@ export const EN = {
   DOCUMENT_REQUIRED: 'Choose a document to upload.',
   DOCUMENTS_NOT_FOUND: 'No documents have been uploaded for this establishment.',
   DOCUMENT_PDF_ONLY: 'Legal documents must be PDF files.',
+  DOCUMENT_CHANGED_MEANWHILE:
+    'This document was changed at the same moment from another session. Refresh the page and try again.',
   LOCATION_ALREADY_REGISTERED:
     'This business location is already registered. If it is yours, contact support.',
   LOCATION_OUTSIDE_TUNISIA: 'Place the pin on your business in Tunisia, then try again.',
@@ -393,6 +396,8 @@ export const EN = {
     'A season must end after it starts. Pick an end date after the start date.',
   VOTING_SEASON_OVERLAPS:
     'These dates overlap another season. Start this season once the season before it has ended.',
+  VOTING_PRIZE_IMAGE_GONE:
+    'This prize picture is no longer in our storage. Upload the picture again, then save.',
   VALIDATION_FAILED: 'Some details are not valid. Check them and try again.',
   VALIDATION_REQUIRED: 'This field is required.',
   VALIDATION_EMAIL: 'Enter a valid email address.',

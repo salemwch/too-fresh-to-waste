@@ -992,7 +992,7 @@ Soft delete implementation.
 
 ---
 
-##### `uploadDocument(establishmentId, documentType, documentUrl, metadata, userId, userRole): Promise<EstablishmentDocument>`
+##### `uploadDocument(establishmentId, documentType, documentPath, metadata, userId, userRole): Promise<LegalDocumentWrite>`
 
 Enterprise-grade document management.
 

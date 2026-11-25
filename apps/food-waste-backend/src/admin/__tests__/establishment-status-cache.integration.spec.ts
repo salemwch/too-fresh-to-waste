@@ -24,6 +24,7 @@ import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -116,7 +117,11 @@ describe('Admin changes to an establishment show on its detail read at once (rea
     });
 
     const establishments = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
-    Object.assign(establishments, { establishmentModel, cacheService });
+    Object.assign(establishments, {
+      establishmentModel,
+      cacheService,
+      storePages: storePageRevalidationStub(),
+    });
 
     // Built from its prototype, as the other specs here build services, so the
     // same harness runs whatever the constructor takes; the cache is the one
@@ -135,6 +140,7 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       notificationService: { sendNotification: jest.fn().mockResolvedValue({ success: true }) },
       cacheService,
       logger: new Logger('EstablishmentManagementServiceSpec'),
+      storePages: storePageRevalidationStub(),
       // The stop itself is store-stop.integration.spec.ts; here only the cache.
       storeStop: {
         settleSafely: jest
@@ -448,6 +454,7 @@ describe('Admin changes to an establishment show on its detail read at once (rea
           cacheService,
           eventEmitter: { emit: jest.fn() },
           logger: new Logger('EstablishmentsServiceSpec'),
+          storePages: storePageRevalidationStub(),
         });
         return service;
       };
@@ -575,6 +582,7 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         cacheService,
         eventEmitter: { emit: jest.fn() },
         logger: new Logger('EstablishmentsServiceSpec'),
+        storePages: storePageRevalidationStub(),
       });
 
       await establishments.remove(id, owner.toHexString(), UserRole.MERCHANT);

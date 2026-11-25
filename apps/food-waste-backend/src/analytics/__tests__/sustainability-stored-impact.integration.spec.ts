@@ -26,7 +26,7 @@ import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { OfferSchema, OfferType } from '../../offers/schemas/offer.schema';
 import { OrderSchema, type OrderDocument } from '../../orders/schemas/order.schema';
 import {
-  FOOD_IMPACT_COEFFICIENTS,
+  FOOD_UNIT_WEIGHT_KG,
   OFFER_TYPE_MULTIPLIERS,
   SUSTAINABILITY_FACTORS,
 } from '../constants/sustainability.constants';
@@ -53,8 +53,9 @@ interface PrivateMetrics {
 }
 
 const ORDERED_AT = new Date('2026-10-10T09:00:00Z');
-const DEFAULT = FOOD_IMPACT_COEFFICIENTS.default;
-const MEAT = FOOD_IMPACT_COEFFICIENTS.meat;
+const DEFAULT_KG = FOOD_UNIT_WEIGHT_KG.default;
+/** kg CO2e per kg, the one factor for every food (method 3). */
+const CO2_PER_KG = IMPACT_METHODOLOGY.co2KgPerKg;
 
 /**
  * What the figures report as carbon for `kg` of food: the stored factor alone.
@@ -171,7 +172,7 @@ describe('sustainability figures read the impact stored on each order line (real
     const figures = await figuresOf([{ quantity: 2, impact: STATED_MEAT }]);
 
     expect(figures.foodSaved).toBeCloseTo(3, 2);
-    expect(figures.carbonReduced).toBeCloseTo(carbonOf(3, MEAT.carbonFootprint), 1);
+    expect(figures.carbonReduced).toBeCloseTo(carbonOf(3, CO2_PER_KG), 1);
     expect(figures.waterSaved).toBe(Math.round(3 * IMPACT_METHODOLOGY.waterLitresPerKg));
     // Packaging and energy from the same 3 kg.
     expect(figures.packagingSaved).toBeCloseTo(3 * SUSTAINABILITY_FACTORS.packagingReduction, 2);
@@ -189,7 +190,7 @@ describe('sustainability figures read the impact stored on each order line (real
   });
 
   it('an estimate: the stored multiplier applies', async () => {
-    const kg = DEFAULT.avgWeight * 2 * OFFER_TYPE_MULTIPLIERS.meal_deal;
+    const kg = DEFAULT_KG * 2 * OFFER_TYPE_MULTIPLIERS.meal_deal;
 
     const figures = await figuresOf([{ quantity: 2, impact: ESTIMATED_MEAL }]);
 
@@ -204,7 +205,7 @@ describe('sustainability figures read the impact stored on each order line (real
     ]);
 
     expect(figures.foodSaved).toBeCloseTo(
-      1.5 * 2 + DEFAULT.avgWeight * OFFER_TYPE_MULTIPLIERS.meal_deal,
+      1.5 * 2 + DEFAULT_KG * OFFER_TYPE_MULTIPLIERS.meal_deal,
       2,
     );
   });
@@ -229,15 +230,14 @@ describe('sustainability figures read the impact stored on each order line (real
   it('a line with no impact counts as the default estimate and is reported', async () => {
     const figures = await figuresOf([{ quantity: 3 }, { quantity: 1, impact: STATED_MEAT }]);
 
-    expect(figures.foodSaved).toBeCloseTo(DEFAULT.avgWeight * 3 + 1.5, 2);
+    expect(figures.foodSaved).toBeCloseTo(DEFAULT_KG * 3 + 1.5, 2);
     expect(figures.carbonReduced).toBeCloseTo(
-      carbonOf(DEFAULT.avgWeight * 3, DEFAULT.carbonFootprint) +
-        carbonOf(1.5, MEAT.carbonFootprint),
+      carbonOf(DEFAULT_KG * 3, CO2_PER_KG) + carbonOf(1.5, CO2_PER_KG),
       1,
     );
     expect(figures.waterSaved).toBe(
       Math.round(
-        DEFAULT.avgWeight * 3 * IMPACT_METHODOLOGY.waterLitresPerKg +
+        DEFAULT_KG * 3 * IMPACT_METHODOLOGY.waterLitresPerKg +
           1.5 * IMPACT_METHODOLOGY.waterLitresPerKg,
       ),
     );

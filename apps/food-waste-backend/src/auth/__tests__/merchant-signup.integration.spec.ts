@@ -35,11 +35,13 @@ import { Connection, Model, Types } from 'mongoose';
 
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { KillSwitch } from '../../app-config/feature-flags';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
@@ -360,6 +362,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
         GoogleNonceService,
         MerchantAccountService,
         EstablishmentsService,
+        { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
         {
           provide: CacheService,
           // No cache: each place check reads MongoDB.

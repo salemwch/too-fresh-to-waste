@@ -41,7 +41,9 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { ownStorageUrl, useOwnStorageEnv } from '../../../test/helpers/own-storage';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -181,6 +183,8 @@ function sideChannel<T>(): T {
 }
 
 describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', () => {
+  useOwnStorageEnv();
+
   let connection: Connection;
   let app: INestApplication | undefined;
   let base: string;
@@ -246,6 +250,7 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
       controllers: [VotingAdminController],
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         SeasonStandingsService,
         SeasonWinnerNotifier,
         { provide: getQueueToken(NOTIFICATION_QUEUE), useValue: { add: jest.fn() } },
@@ -460,10 +465,7 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
     ['a prize name', firstPrize({ name: 'Electric Bike' })],
     ['a prize description', firstPrize({ description: 'A faster scooter' })],
     ['a prize category', firstPrize({ category: PrizeCategory.PHONE })],
-    [
-      'a prize image',
-      firstPrize({ imageUrl: 'https://res.cloudinary.com/demo/image/upload/scooter.jpg' }),
-    ],
+    ['a prize image', firstPrize({ imageUrl: ownStorageUrl() })],
     ['a prize translation', firstPrize({ nameI18n: { fr: 'Trottinette' } })],
     ['a prize translation in Arabic', firstPrize({ nameI18n: { ar: 'سكوتر كهربائي' } })],
     ['a prize description translation', firstPrize({ descriptionI18n: { ar: 'سكوتر' } })],

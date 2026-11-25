@@ -44,6 +44,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import type { CronLockService } from '../../common/services/cron-lock.service';
@@ -226,6 +227,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       controllers: [VotingController, VotingAdminController, LoyaltyController],
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         VotingPrizeService,
         VotingPrizeAdminService,
         PrizeClaimService,

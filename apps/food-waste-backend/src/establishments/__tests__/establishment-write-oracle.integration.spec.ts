@@ -64,6 +64,8 @@ describe('Establishment writes do not reveal what the caller may not see (real M
   let establishments: Collection;
   const uploadFiles = jest.fn();
   const uploadFile = jest.fn();
+  /** Legal documents go to the private bucket. */
+  const uploadPrivateFile = jest.fn();
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -222,7 +224,10 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       controllers: [EstablishmentsController],
       providers: [
         { provide: EstablishmentsService, useValue: service },
-        { provide: SupabaseStorageService, useValue: { uploadFiles, uploadFile } },
+        {
+          provide: SupabaseStorageService,
+          useValue: { uploadFiles, uploadFile, uploadPrivateFile },
+        },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -248,6 +253,12 @@ describe('Establishment writes do not reveal what the caller may not see (real M
     uploadFile.mockResolvedValue({
       downloadURL: 'https://storage.test/new-licence.pdf',
       fileName: 'licence.pdf',
+      size: 8,
+      mimeType: 'application/pdf',
+    });
+    uploadPrivateFile.mockReset();
+    uploadPrivateFile.mockResolvedValue({
+      path: `establishments/${pending.toHexString()}/documents/licence_1_ab.pdf`,
       size: 8,
       mimeType: 'application/pdf',
     });
@@ -326,6 +337,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
         expect(hidden.status).not.toBeLessThan(400);
         expect(uploadFiles).not.toHaveBeenCalled();
         expect(uploadFile).not.toHaveBeenCalled();
+        expect(uploadPrivateFile).not.toHaveBeenCalled();
         route.unchanged(await stored(pending));
       },
     );
@@ -337,6 +349,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
         expect(a.status).toBe(403);
         expect(uploadFiles).not.toHaveBeenCalled();
         expect(uploadFile).not.toHaveBeenCalled();
+        expect(uploadPrivateFile).not.toHaveBeenCalled();
         route.unchanged(await stored(pending));
       },
     );
@@ -346,6 +359,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       expect(a).toEqual({ status: 403, code: 'ESTABLISHMENT_NOT_YOURS' });
       expect(uploadFiles).not.toHaveBeenCalled();
       expect(uploadFile).not.toHaveBeenCalled();
+      expect(uploadPrivateFile).not.toHaveBeenCalled();
       route.unchanged(await stored(active));
     });
 

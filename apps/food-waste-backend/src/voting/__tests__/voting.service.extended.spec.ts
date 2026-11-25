@@ -14,6 +14,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
 import { PrizeClaim } from '../../loyalty/schemas/prize-claim.schema';
 import { Counter } from '../schemas/counter.schema';
@@ -108,6 +109,7 @@ describe('VotingService (extended)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         { provide: getModelToken(VotingCycle.name), useValue: cycleModel },
         { provide: getModelToken(Vote.name), useValue: voteModel },
         { provide: getModelToken(VotingEligibility.name), useValue: eligibilityModel },

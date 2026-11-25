@@ -5,8 +5,10 @@ import { storePageFixture } from '@/test-support/public-merchant-fixtures';
 
 import {
   PUBLIC_STORE_LIST_REVALIDATE_SECONDS,
+  PUBLIC_STORE_LIST_TAG,
   PUBLIC_STORE_REVALIDATE_SECONDS,
   fetchPublicMerchant,
+  publicStoreTag,
   fetchPublicMerchantSlugs,
 } from '../public-api';
 import { SERVER_API_BASE_URL } from '../server-api-base-url';
@@ -37,6 +39,11 @@ describe('fetchPublicMerchant', () => {
       PUBLIC_STORE_REVALIDATE_SECONDS,
     );
     expect(PUBLIC_STORE_REVALIDATE_SECONDS).toBe(PUBLIC_STORE_CACHE_SECONDS);
+    // Tagged with its own store only, so a takedown drops this store and no other.
+    expect((init as { next?: { tags?: string[] } }).next?.tags).toEqual([
+      publicStoreTag('boulangerie-el-menzah-ariana'),
+    ]);
+    expect(publicStoreTag('a')).not.toBe(publicStoreTag('b'));
     // A slow API gives up rather than holding the render.
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
@@ -84,6 +91,8 @@ describe('fetchPublicMerchantSlugs', () => {
     expect((init as { next?: { revalidate?: number } }).next?.revalidate).toBe(
       PUBLIC_STORE_LIST_REVALIDATE_SECONDS,
     );
+    // A takedown drops it too, so the sitemap stops listing the store.
+    expect((init as { next?: { tags?: string[] } }).next?.tags).toEqual([PUBLIC_STORE_LIST_TAG]);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 

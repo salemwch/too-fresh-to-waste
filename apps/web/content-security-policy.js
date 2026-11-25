@@ -53,7 +53,7 @@ function buildContentSecurityPolicy({ isDev, apiOrigin, wsOrigin }) {
       "img-src 'self' data: blob:",
       ...backendHttp,
       ...devImages,
-      'https://storage.googleapis.com https://firebasestorage.googleapis.com https://*.supabase.co https://www.google-analytics.com https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleusercontent.com',
+      'https://*.supabase.co https://www.google-analytics.com https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleusercontent.com',
     ].join(' '),
     "font-src 'self' https://fonts.gstatic.com",
     // The Maps JS API fetches tile metadata and place data over XHR.

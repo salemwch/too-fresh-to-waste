@@ -13,6 +13,7 @@ import fr from '@/messages/fr.json';
 
 import { CycleFormDialog, type CycleFormSubmission } from '../CycleFormDialog';
 import { VotingDashboard } from '../VotingDashboard';
+import { WithPrizeImageSettings, prizeImageQueryClient } from '../__testing__/prize-image-settings';
 
 import type { CreateCyclePayload, UpdateCyclePayload, VotingCycleRow } from '@/types/voting';
 
@@ -68,16 +69,19 @@ const cycle = (over: Partial<VotingCycleRow> = {}): VotingCycleRow => ({
  */
 function renderForm(editingCycle: VotingCycleRow | null, locale: Locale = 'en') {
   const onSubmit = jest.fn<void, [CycleFormSubmission]>();
+  const client = prizeImageQueryClient();
   const dialog = (open: boolean, row: VotingCycleRow | null) => (
-    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
-      <CycleFormDialog
-        open={open}
-        onOpenChange={jest.fn()}
-        editingCycle={row}
-        onSubmit={onSubmit}
-        isSubmitting={false}
-      />
-    </NextIntlClientProvider>
+    <WithPrizeImageSettings client={client}>
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
+        <CycleFormDialog
+          open={open}
+          onOpenChange={jest.fn()}
+          editingCycle={row}
+          onSubmit={onSubmit}
+          isSubmitting={false}
+        />
+      </NextIntlClientProvider>
+    </WithPrizeImageSettings>
   );
   const { rerender } = render(dialog(false, null));
   rerender(dialog(true, editingCycle));

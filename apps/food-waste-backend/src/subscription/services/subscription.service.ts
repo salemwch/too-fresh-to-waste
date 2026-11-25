@@ -12,6 +12,8 @@ import { Model, Types } from 'mongoose';
 import { PRODUCT_NAME } from '../../common/constants/product.constant';
 import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
+import { forgetStoreReads } from '../../establishments/utils/forget-store-reads.util';
 import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import {
   Establishment,
@@ -60,6 +62,7 @@ export class SubscriptionService {
     private readonly konnectService: KonnectService,
     private readonly eventBus: EventBusService,
     private readonly cacheService: CacheService,
+    private readonly storePages: StorePageRevalidationService,
   ) {}
 
   async getStatus(
@@ -265,9 +268,16 @@ export class SubscriptionService {
         $unset: { pendingTier: 1, pendingCycle: 1 },
       })
       .exec();
-    // The shop reopens (`isActive`) on `GET /establishments/:id` at once,
-    // not when the cached read expires. `CacheService.del` never throws.
-    await this.cacheService.del(establishmentDetailCacheKey(establishment._id.toString()));
+    // The shop reopens (`isActive`) on every cached read and on its public
+    // page at once, not when the cached copies expire.
+    await forgetStoreReads(
+      { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+      {
+        id: establishment._id.toString(),
+        googlePlaceId: establishment.googlePlaceId,
+        publicSlug: establishment.publicSlug,
+      },
+    );
 
     await this.eventBus.emit('establishment.subscription.activated', {
       establishmentId: establishment._id.toString(),

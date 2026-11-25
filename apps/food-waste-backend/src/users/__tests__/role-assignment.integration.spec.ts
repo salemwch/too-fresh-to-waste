@@ -66,6 +66,7 @@ import { TokenService } from '../../auth/services/token.service';
 import { JwtStrategy } from '../../auth/strategies/jwt.strategie';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
@@ -79,6 +80,7 @@ import {
 import { RedisService } from '../../redis/redis.service';
 import { SmsNotificationService } from '../../notifications/services/sms-notification.service';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import type { CreateUserDto } from '../DTO/create-user.dto';
 import { User, UserSchema, type UserDocument } from '../schemas/user.schema';
 import { UsersController } from '../user.controller';
@@ -325,6 +327,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
         GoogleNonceService,
         MerchantAccountService,
         EstablishmentsService,
+        { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
         {
           provide: CacheService,
           useValue: sideChannel({

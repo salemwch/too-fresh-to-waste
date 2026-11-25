@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import type { LocalisedText } from '@foodwaste/shared';
 import { Button } from '@foodwaste/ui';
 import { useTranslations } from 'next-intl';
@@ -15,6 +16,7 @@ import {
 import { PrizeCategory } from '@foodwaste/shared';
 import { Trash2, Plus } from 'lucide-react';
 import type { PrizeCategoryValue } from '@/types/voting';
+import { PrizeImageField } from './PrizeImageField';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -32,6 +34,7 @@ export interface PrizeFormItem {
   nameI18n?: LocalisedText;
   description: string;
   descriptionI18n?: LocalisedText;
+  /** A public URL of our storage, from `POST /voting/admin/prize-images`; '' for none. */
   imageUrl?: string;
   category: PrizeCategoryValue;
   value: string;
@@ -41,6 +44,8 @@ interface PrizeBuilderProps {
   prizes: PrizeFormItem[];
   onChange: (prizes: PrizeFormItem[]) => void;
   disabled?: boolean;
+  /** Told when the first picture upload starts and the last one ends. */
+  onUploadingChange?: (uploading: boolean) => void;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -104,25 +109,64 @@ const EMPTY_PRIZE: PrizeFormItem = {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) {
+export function PrizeBuilder({ prizes, onChange, disabled, onUploadingChange }: PrizeBuilderProps) {
   const t = useTranslations('adminVoting.prizes');
-  function updatePrize(
-    index: number,
-    field: 'name' | 'description' | 'imageUrl' | 'value',
-    value: string,
-  ) {
-    const updated = [...prizes];
-    updated[index] = { ...updated[index]!, [field]: value };
+  // Every write builds on the latest list, not on the one this render saw: an
+  // upload ends after the admin may have typed into other fields, and two
+  // uploads can end before the parent re-renders. `commit` records each new
+  // list at once; the effect takes the parent's list when it changes.
+  const latestPrizes = useRef(prizes);
+  useEffect(() => {
+    latestPrizes.current = prizes;
+  }, [prizes]);
+
+  function commit(updated: PrizeFormItem[]) {
+    latestPrizes.current = updated;
     onChange(updated);
+  }
+  const uploads = useRef(0);
+  const [uploading, setUploading] = useState(false);
+  // A closed dialog unmounts the builder; an upload that ends after that
+  // writes nothing into whatever the form shows next.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function trackUpload(started: boolean) {
+    if (!mounted.current) return;
+    uploads.current = Math.max(0, uploads.current + (started ? 1 : -1));
+    const now = uploads.current > 0;
+    setUploading(now);
+    onUploadingChange?.(now);
+  }
+
+  function setImage(index: number, url: string) {
+    if (!mounted.current) return;
+    const current = latestPrizes.current;
+    const prize = current[index];
+    if (!prize) return;
+    const updated = [...current];
+    updated[index] = { ...prize, imageUrl: url };
+    commit(updated);
+  }
+
+  function updatePrize(index: number, field: 'name' | 'description' | 'value', value: string) {
+    const updated = [...latestPrizes.current];
+    updated[index] = { ...updated[index]!, [field]: value };
+    commit(updated);
   }
 
   /** The Select hands back a plain string; only a known category is written. */
   function updateCategory(index: number, value: string) {
     const category = CATEGORIES.find(c => c === value);
     if (category === undefined) return;
-    const updated = [...prizes];
+    const updated = [...latestPrizes.current];
     updated[index] = { ...updated[index]!, category };
-    onChange(updated);
+    commit(updated);
   }
 
   /**
@@ -138,7 +182,7 @@ export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) 
     locale: 'fr' | 'ar',
     value: string,
   ) {
-    const updated = [...prizes];
+    const updated = [...latestPrizes.current];
     const current = updated[index]!;
     const next: LocalisedText = { ...(current[field] ?? {}) };
 
@@ -149,15 +193,15 @@ export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) 
       ...current,
       ...(Object.keys(next).length > 0 ? { [field]: next } : { [field]: undefined }),
     };
-    onChange(updated);
+    commit(updated);
   }
 
   function addPrize() {
-    onChange([...prizes, { ...EMPTY_PRIZE }]);
+    commit([...latestPrizes.current, { ...EMPTY_PRIZE }]);
   }
 
   function removePrize(index: number) {
-    onChange(prizes.filter((_, i) => i !== index));
+    commit(latestPrizes.current.filter((_, i) => i !== index));
   }
 
   return (
@@ -170,9 +214,13 @@ export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) 
         <div key={index} className='rounded-lg border border-border/60 bg-muted/10 p-lg space-y-md'>
           {/* Prize header */}
           <div className='flex items-center justify-between'>
-            <span className='text-xs font-semibold text-muted-foreground'>Prize {index + 1}</span>
+            <span className='text-xs font-semibold text-muted-foreground'>
+              {t('prizeLabel', { number: index + 1 })}
+            </span>
+            {/* Not while a picture uploads: the prizes after it would move under it. */}
             {!disabled && prizes.length > 2 && (
               <Button
+                disabled={uploading}
                 type='button'
                 size='sm'
                 variant='outline'
@@ -263,7 +311,7 @@ export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) 
                   </div>
                 ))}
               </div>
-              <p className='mt-sm text-[10px] text-muted-foreground'>{t('translationsHint')}</p>
+              <p className='mt-sm text-sm text-muted-foreground'>{t('translationsHint')}</p>
             </details>
 
             <div className='space-y-xs'>
@@ -286,16 +334,12 @@ export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) 
               </Select>
             </div>
 
-            <div className='space-y-xs'>
-              <Label className='text-xs'>{t('imageUrl')}</Label>
-              <Input
-                value={prize.imageUrl}
-                onChange={e => updatePrize(index, 'imageUrl', e.target.value)}
-                disabled={disabled}
-                placeholder={t('imageUrlPlaceholder')}
-                className='h-7 text-xs'
-              />
-            </div>
+            <PrizeImageField
+              value={prize.imageUrl ?? ''}
+              onChange={url => setImage(index, url)}
+              onUploadingChange={trackUpload}
+              disabled={disabled}
+            />
           </div>
         </div>
       ))}

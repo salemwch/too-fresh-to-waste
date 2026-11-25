@@ -23,6 +23,8 @@ import { expect, test } from '@playwright/test';
 
 import { storePageFixture } from '../../src/test-support/public-merchant-fixtures';
 
+import { VISUAL_REVALIDATE_SECRET } from './revalidate-secret';
+
 test.beforeEach(({}, testInfo) => {
   const { viewport, theme } = testInfo.project.metadata as Record<string, string>;
   test.skip(viewport !== 'desktop' || theme !== 'light', 'runs once per locale');
@@ -66,3 +68,50 @@ for (const slug of ['not.a.store', 'no-such-store']) {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(notFoundTitle(locale));
   });
 }
+
+/**
+ * The takedown the API sends when a store is hidden, suspended or reopened
+ * (`POST /api/revalidate/store`): the cached page goes at once, and only for
+ * the right secret. Its own store (the stub counts its reads in the name), so
+ * dropping it never touches the page the other tests read from the cache.
+ * Once, in English: the route drops every locale.
+ */
+test('a takedown with the secret drops the cached page; a wrong secret changes nothing', async ({
+  page,
+}, testInfo) => {
+  const { locale } = testInfo.project.metadata as { locale: string };
+  test.skip(locale !== 'en', 'the route drops every locale at once');
+  const slug = 'boulangerie-revalidate-test';
+  const address = `/en/m/${slug}`;
+  const nameOf = async (): Promise<string> => {
+    const text = await page.getByRole('heading', { level: 1 }).innerText();
+    return text;
+  };
+  const takedown = async (secret: string) => {
+    const res = await page.request.post('/api/revalidate/store', {
+      headers: { Authorization: `Bearer ${secret}` },
+      data: { slug },
+    });
+    return res;
+  };
+
+  await page.goto(address);
+  const cachedName = await nameOf();
+  const cached = await page.request.get(address);
+  expect(cached.headers()['x-nextjs-cache']).toBe('HIT');
+
+  const refused = await takedown('not-the-secret-not-the-secret-0123456789');
+  expect(refused.status()).toBe(401);
+  const stillCached = await page.request.get(address);
+  expect(stillCached.headers()['x-nextjs-cache']).toBe('HIT');
+  await page.goto(address);
+  expect(await nameOf()).toBe(cachedName);
+
+  const accepted = await takedown(VISUAL_REVALIDATE_SECRET);
+  expect(accepted.status()).toBe(200);
+  const fresh = await page.request.get(address);
+  expect(fresh.status()).toBe(200);
+  expect(fresh.headers()['x-nextjs-cache']).not.toBe('HIT');
+  await page.goto(address);
+  expect(await nameOf()).not.toBe(cachedName);
+});

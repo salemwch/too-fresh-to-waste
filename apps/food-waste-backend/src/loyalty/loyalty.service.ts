@@ -51,6 +51,15 @@ import {
   type OrderEffect,
 } from './utils/order-points-row.util';
 import { PRODUCT_NAME } from '../common/constants/product.constant';
+import { customerImpact } from './utils/customer-impact.util';
+
+/** A customer's rescued food on `GET /loyalty/account`: kg of food, kg of CO2e, litres. */
+export interface LoyaltyAccountImpact {
+  foodKg: number;
+  co2Kg: number;
+  waterLitres: number;
+}
+
 /** The wait before an order's first retry, written with its points. */
 const firstRetryDelayMs = (): number => ORDER_COMPLETION_RETRY_DELAYS_MS[0] ?? 0;
 
@@ -197,6 +206,26 @@ export class LoyaltyService {
     }
 
     return account;
+  }
+
+  /**
+   * `GET /loyalty/account`: the account (`getLoyaltyAccountWithBagCount`)
+   * with what the customer's own rescued food meant, from the stored impact of
+   * their fulfilled orders' lines (`customerImpact`), never bags x an average
+   * bag. Serialised as the account document would be, plus `impact`.
+   */
+  async getLoyaltyAccountWithImpact(
+    userId: string,
+  ): Promise<Record<string, unknown> & { impact: LoyaltyAccountImpact }> {
+    const [account, impact] = await Promise.all([
+      this.getLoyaltyAccountWithBagCount(userId),
+      customerImpact(this.orderModel, new Types.ObjectId(userId)),
+    ]);
+    const json = account.toJSON() as unknown as Record<string, unknown>;
+    return {
+      ...json,
+      impact: { foodKg: impact.foodKg, co2Kg: impact.co2Kg, waterLitres: impact.waterLitres },
+    };
   }
 
   /**

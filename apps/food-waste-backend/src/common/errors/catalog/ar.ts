@@ -147,6 +147,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   FILE_UPLOAD_FAILED: 'تعذّر رفع الملف. حاول مرة أخرى.',
   IMAGE_PROCESSING_FAILED: 'تعذّرت معالجة هذه الصورة. جرّب صورة أخرى.',
   FILE_REQUIRED: 'اختر ملفًا لرفعه.',
+  FILE_UPLOAD_UNREADABLE: 'تعذّرت قراءة الملف المرسل. اختر ملفًا واحدًا وحاول مرة أخرى.',
   STORAGE_UNAVAILABLE: 'تخزين الملفات غير متاح مؤقتًا. حاول لاحقًا.',
   PRO_PLAN_REQUIRED: 'هذه الميزة تتطلب اشتراك Pro.',
   APP_UPDATE_REQUIRED: 'يرجى تحديث التطبيق للمتابعة.',
@@ -179,6 +180,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DOCUMENT_REQUIRED: 'اختر مستندًا لرفعه.',
   DOCUMENTS_NOT_FOUND: 'لم تُرفع أي مستندات لهذا المحل.',
   DOCUMENT_PDF_ONLY: 'يجب أن تكون المستندات القانونية بصيغة PDF.',
+  DOCUMENT_CHANGED_MEANWHILE:
+    'تم تعديل هذا المستند في اللحظة نفسها من جلسة أخرى. حدّث الصفحة وحاول مجددًا.',
   LOCATION_ALREADY_REGISTERED: 'موقع هذا النشاط مسجّل بالفعل. إذا كان لك، تواصل مع الدعم.',
   LOCATION_OUTSIDE_TUNISIA: 'ضع العلامة على نشاطك التجاري داخل تونس، ثم حاول مرة أخرى.',
   ESTABLISHMENT_LIMIT_REACHED: 'لديك محل بالفعل. أنشئ مؤسسة لإضافة مواقع أخرى.',
@@ -362,6 +365,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
     'يجب أن ينتهي الموسم بعد بدايته. اختر تاريخ انتهاء بعد تاريخ البداية.',
   VOTING_SEASON_OVERLAPS:
     'تتداخل هذه التواريخ مع موسم آخر. اجعل هذا الموسم يبدأ بعد انتهاء الموسم الذي قبله.',
+  VOTING_PRIZE_IMAGE_GONE: 'صورة هذه الجائزة لم تعد في تخزيننا. ارفع الصورة من جديد ثم احفظ.',
   VALIDATION_FAILED: 'بعض البيانات غير صالحة. تحقق منها وحاول مجددًا.',
   VALIDATION_REQUIRED: 'هذا الحقل مطلوب.',
   VALIDATION_EMAIL: 'أدخل بريدًا إلكترونيًا صالحًا.',

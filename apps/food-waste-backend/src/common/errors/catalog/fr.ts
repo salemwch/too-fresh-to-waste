@@ -163,6 +163,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   FILE_UPLOAD_FAILED: 'Impossible d’envoyer le fichier. Veuillez réessayer.',
   IMAGE_PROCESSING_FAILED: 'Impossible de traiter cette image. Essayez-en une autre.',
   FILE_REQUIRED: 'Choisissez un fichier à envoyer.',
+  FILE_UPLOAD_UNREADABLE:
+    'Nous n’avons pas pu lire cet envoi. Choisissez un seul fichier et réessayez.',
   STORAGE_UNAVAILABLE:
     'Le stockage de fichiers est temporairement indisponible. Réessayez plus tard.',
   PRO_PLAN_REQUIRED: 'Cette fonctionnalité nécessite un abonnement Pro.',
@@ -201,6 +203,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DOCUMENT_REQUIRED: 'Choisissez un document à envoyer.',
   DOCUMENTS_NOT_FOUND: 'Aucun document n’a été envoyé pour cet établissement.',
   DOCUMENT_PDF_ONLY: 'Les documents légaux doivent être au format PDF.',
+  DOCUMENT_CHANGED_MEANWHILE:
+    'Ce document a été modifié au même moment depuis une autre session. Actualisez la page et réessayez.',
   LOCATION_ALREADY_REGISTERED:
     'Cette adresse commerciale est déjà enregistrée. Si c’est la vôtre, contactez le support.',
   LOCATION_OUTSIDE_TUNISIA: 'Placez le repère sur votre commerce, en Tunisie, puis réessayez.',
@@ -407,6 +411,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Une saison doit se terminer après son début. Choisissez une date de fin postérieure à la date de début.',
   VOTING_SEASON_OVERLAPS:
     'Ces dates chevauchent une autre saison. Faites commencer cette saison une fois la précédente terminée.',
+  VOTING_PRIZE_IMAGE_GONE:
+    'Cette image de prix n’est plus dans notre stockage. Envoyez l’image à nouveau, puis enregistrez.',
   VALIDATION_FAILED: 'Certaines informations ne sont pas valides. Vérifiez-les et réessayez.',
   VALIDATION_REQUIRED: 'Ce champ est obligatoire.',
   VALIDATION_EMAIL: 'Saisissez une adresse e-mail valide.',

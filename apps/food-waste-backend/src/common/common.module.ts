@@ -18,6 +18,7 @@ import { AppLoggerService } from './services/logger.service';
 import { PhoneNumberService } from './services/phone-number.service';
 import { PrometheusMetricsService } from './services/prometheus-metrics.service';
 import { SentryService } from './services/sentry.service';
+import { StorePageRevalidationService } from './services/store-page-revalidation.service';
 import { SupabaseStorageService } from './services/supabase-storage.service';
 import { RegexSecurityUtil } from './utils/regex-security.util';
 import { SanitizationUtil } from './utils/sanitization.util';
@@ -42,6 +43,7 @@ import { IsNotProfaneConstraint } from './validators/business-constraints.valida
     FirebaseAdminService,
     SupabaseStorageService,
     PhoneNumberService,
+    StorePageRevalidationService, // Drops a changed store's page on the website
     IsNotProfaneConstraint, // Injectable custom validator
     GlobalSanitizationMiddleware, // Global XSS prevention
     EventBusService, // In-process event publishing (EventEmitter2)
@@ -59,6 +61,7 @@ import { IsNotProfaneConstraint } from './validators/business-constraints.valida
     FirebaseAdminService,
     SupabaseStorageService,
     PhoneNumberService,
+    StorePageRevalidationService,
     IsNotProfaneConstraint,
     GlobalSanitizationMiddleware,
     EventBusService, // Export for all modules to use event bus

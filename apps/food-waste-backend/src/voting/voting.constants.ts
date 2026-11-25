@@ -1,12 +1,5 @@
 export const VOTING_COUNTER_ID = 'votingCycle';
 
-/**
- * Hosts a prize image link may point at. `cdn.toofreshtoowaste.com` was listed
- * until 2026-11-23: a misspelling of a domain nobody registered, so whoever
- * bought it would have been trusted. We run no CDN of our own.
- */
-export const CDN_IMAGE_PATTERN = /^https:\/\/(res\.cloudinary\.com|storage\.googleapis\.com)\//;
-
 export const VOTING_ERROR_CODES = {
   BALLOT_NOT_OPEN: 'BALLOT_NOT_OPEN',
   BALLOT_CLOSED: 'BALLOT_CLOSED',

@@ -2,7 +2,7 @@ import { IMPACT_METHODOLOGY } from '@foodwaste/shared';
 
 import {
   CALCULATION_THRESHOLDS,
-  FOOD_IMPACT_COEFFICIENTS,
+  FOOD_UNIT_WEIGHT_KG,
   IMPACT_METHOD_VERSION,
   OFFER_TYPE_MULTIPLIERS,
   WEIGHT_ESTIMATION_RULES,
@@ -60,38 +60,26 @@ export interface ImpactSource {
   categories?: unknown;
 }
 
-/** One unit's weight by the first category; the first pattern that matches wins. */
-const CATEGORY_WEIGHT: readonly (readonly [RegExp, number])[] = [
-  [/meat|beef|pork|chicken|lamb/i, FOOD_IMPACT_COEFFICIENTS.meat.avgWeight],
-  [/fish|seafood|salmon|tuna/i, FOOD_IMPACT_COEFFICIENTS.fish.avgWeight],
-  [/dairy|milk|cheese|yogurt/i, FOOD_IMPACT_COEFFICIENTS.dairy.avgWeight],
-  [/egg/i, FOOD_IMPACT_COEFFICIENTS.eggs.avgWeight],
-  [/bread|bakery/i, FOOD_IMPACT_COEFFICIENTS.bread.avgWeight],
-  [/rice|grain|cereal/i, FOOD_IMPACT_COEFFICIENTS.rice.avgWeight],
-  [/pasta/i, FOOD_IMPACT_COEFFICIENTS.pasta.avgWeight],
-  [/vegetable|salad|greens/i, FOOD_IMPACT_COEFFICIENTS.vegetables.avgWeight],
-  [/fruit|apple|banana|orange/i, FOOD_IMPACT_COEFFICIENTS.fruits.avgWeight],
-  [/prepared|meal|dinner|lunch/i, FOOD_IMPACT_COEFFICIENTS.prepared_meals.avgWeight],
-  [/dessert|cake|pastry|sweet/i, FOOD_IMPACT_COEFFICIENTS.desserts.avgWeight],
-  [/beverage|drink|coffee|tea|juice/i, FOOD_IMPACT_COEFFICIENTS.beverages.avgWeight],
-];
-
 /**
- * Carbon per kg by the first category. Narrower than the weight table (five
- * groups, fewer words); both are the rules the aggregation applied before
- * `methodVersion` 1, kept as they were. The one reading that differs is
- * the text parse: JavaScript's `s` takes a non-breaking space ("2 kg"),
- * MongoDB's did not, so such a weight now counts as stated.
+ * One unit's weight by the first category; the first pattern that matches wins.
+ * The rules the aggregation applied before `methodVersion` 1, kept as they
+ * were. The one reading that differs is the text parse: JavaScript's `\s`
+ * takes a non-breaking space ("2 kg"), MongoDB's did not, so such a weight now
+ * counts as stated.
  */
-const CATEGORY_FOOTPRINT: readonly (readonly [
-  RegExp,
-  (typeof FOOD_IMPACT_COEFFICIENTS)[keyof typeof FOOD_IMPACT_COEFFICIENTS],
-])[] = [
-  [/meat|beef|pork|chicken|lamb/i, FOOD_IMPACT_COEFFICIENTS.meat],
-  [/fish|seafood/i, FOOD_IMPACT_COEFFICIENTS.fish],
-  [/dairy|milk|cheese/i, FOOD_IMPACT_COEFFICIENTS.dairy],
-  [/vegetable|salad/i, FOOD_IMPACT_COEFFICIENTS.vegetables],
-  [/fruit/i, FOOD_IMPACT_COEFFICIENTS.fruits],
+const CATEGORY_WEIGHT: readonly (readonly [RegExp, number])[] = [
+  [/meat|beef|pork|chicken|lamb/i, FOOD_UNIT_WEIGHT_KG.meat],
+  [/fish|seafood|salmon|tuna/i, FOOD_UNIT_WEIGHT_KG.fish],
+  [/dairy|milk|cheese|yogurt/i, FOOD_UNIT_WEIGHT_KG.dairy],
+  [/egg/i, FOOD_UNIT_WEIGHT_KG.eggs],
+  [/bread|bakery/i, FOOD_UNIT_WEIGHT_KG.bread],
+  [/rice|grain|cereal/i, FOOD_UNIT_WEIGHT_KG.rice],
+  [/pasta/i, FOOD_UNIT_WEIGHT_KG.pasta],
+  [/vegetable|salad|greens/i, FOOD_UNIT_WEIGHT_KG.vegetables],
+  [/fruit|apple|banana|orange/i, FOOD_UNIT_WEIGHT_KG.fruits],
+  [/prepared|meal|dinner|lunch/i, FOOD_UNIT_WEIGHT_KG.prepared_meals],
+  [/dessert|cake|pastry|sweet/i, FOOD_UNIT_WEIGHT_KG.desserts],
+  [/beverage|drink|coffee|tea|juice/i, FOOD_UNIT_WEIGHT_KG.beverages],
 ];
 
 /** The multiplier a category estimate takes by offer type; any other type counts as specific items. */
@@ -106,18 +94,16 @@ function firstCategoryOf(categories: unknown): string {
 }
 
 /**
- * kg CO2e and litres of water per kg of food in `category` (an order line's
- * stored `impact.category`): its group's carbon factor, else the
- * methodology's; one water factor for every food. Also restates version 1
- * lines (`order-line-impact-v2` release step).
+ * kg CO2e and litres of water per kg of food: one factor each for every food,
+ * whatever its category (`IMPACT_METHODOLOGY`, FAO 2013; method 3). Written on
+ * every new order line and by the `order-line-impact` release step when it
+ * restates a line of an older method.
  */
-export function footprintOf(category: string): { carbonPerKg: number; waterPerKg: number } {
-  return {
-    carbonPerKg: lookup(CATEGORY_FOOTPRINT, category, FOOD_IMPACT_COEFFICIENTS.default)
-      .carbonFootprint,
+export const FOOD_FOOTPRINT_PER_KG: Readonly<{ carbonPerKg: number; waterPerKg: number }> =
+  Object.freeze({
+    carbonPerKg: IMPACT_METHODOLOGY.co2KgPerKg,
     waterPerKg: IMPACT_METHODOLOGY.waterLitresPerKg,
-  };
-}
+  });
 
 function lookup<T>(table: readonly (readonly [RegExp, T])[], category: string, fallback: T): T {
   return table.find(([pattern]) => pattern.test(category))?.[1] ?? fallback;
@@ -152,7 +138,8 @@ function statedWeightOf(
  * A weight the merchant wrote is kept when inside the sanity range
  * (`CALCULATION_THRESHOLDS`) and takes no multiplier: it is already the weight
  * of one unit. Otherwise the first category's one-item estimate, scaled to a
- * bag by the type multiplier. Carbon comes from the first category (`footprintOf`).
+ * bag by the type multiplier. CO2 and water: one factor each for every food
+ * (`FOOD_FOOTPRINT_PER_KG`).
  */
 export function itemImpactOf(offer: ImpactSource, basis: ImpactBasis = 'order_time'): ItemImpact {
   const category = firstCategoryOf(offer.categories);
@@ -164,16 +151,14 @@ export function itemImpactOf(offer: ImpactSource, basis: ImpactBasis = 'order_ti
     stated.kg <= CALCULATION_THRESHOLDS.maxReasonableWeightPerItem;
   return {
     methodVersion: IMPACT_METHOD_VERSION,
-    kgPerUnit: inRange
-      ? stated.kg
-      : lookup(CATEGORY_WEIGHT, category, FOOD_IMPACT_COEFFICIENTS.default.avgWeight),
+    kgPerUnit: inRange ? stated.kg : lookup(CATEGORY_WEIGHT, category, FOOD_UNIT_WEIGHT_KG.default),
     weightSource: inRange ? stated.from : 'category_estimate',
     offerType,
     category,
     multiplier: inRange
       ? 1
       : (ESTIMATE_MULTIPLIER.get(offerType) ?? OFFER_TYPE_MULTIPLIERS.specific_items),
-    ...footprintOf(category),
+    ...FOOD_FOOTPRINT_PER_KG,
     basis,
   };
 }

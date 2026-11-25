@@ -462,13 +462,27 @@ export default function MerchantEstablishmentPage() {
     if (!establishment) return;
     setDocUploading(p => ({ ...p, [docType]: true }));
     setDocFeedback(null);
+    const uploadedId = establishment._id;
     try {
-      const res = await establishmentService.uploadDocument(establishment._id, docType, file);
-      setEstablishment(res.data.data);
-      setDocFeedback({ type: 'success', msg: t('docUploadSuccess') });
-      setTimeout(() => setDocFeedback(null), 4000);
+      await establishmentService.uploadDocument(uploadedId, docType, file);
     } catch {
       setDocFeedback({ type: 'error', msg: t('docUploadError') });
+      setDocUploading(p => ({ ...p, [docType]: false }));
+      return;
+    }
+    setDocFeedback({ type: 'success', msg: t('docUploadSuccess') });
+    setTimeout(() => setDocFeedback(null), 4000);
+    // The upload answers the stored document, not the establishment: read it
+    // again the way the page loads it. The form is left as typed.
+    try {
+      const res = await establishmentService.getMyEstablishment();
+      const fresh = Array.isArray(res.data.data)
+        ? res.data.data.find(e => e._id === uploadedId)
+        : undefined;
+      // Only while the page still shows the establishment the file went to.
+      if (fresh) setEstablishment(cur => (cur?._id === uploadedId ? fresh : cur));
+    } catch {
+      // Saved: the row shows it on the next load.
     } finally {
       setDocUploading(p => ({ ...p, [docType]: false }));
     }

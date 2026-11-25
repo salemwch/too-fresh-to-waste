@@ -66,6 +66,7 @@ const EXPECTED_PER_DAY: Record<keyof typeof CronSchedule, number> = {
   PRIVATE_UPLOAD_SWEEP: 24,
   LOYALTY_OWED_ORDER_SWEEP: 24,
   SEASON_QUALIFY_REMINDER: 24,
+  PRIZE_IMAGE_SWEEP: 1,
 };
 
 /** Each item with the one after it. */

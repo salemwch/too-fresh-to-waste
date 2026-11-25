@@ -71,14 +71,33 @@ describe.each(LOCALES)('per-bag impact copy states the methodology - %s', (_l, m
     expect(method).toMatch(figure(IMPACT_METHODOLOGY.kgPerBag));
     expect(method).toMatch(figure(IMPACT_METHODOLOGY.gramsPerMeal));
     expect(method).toMatch(figure(IMPACT_METHODOLOGY.waterLitresPerKg));
-    // Only an unknown-category surprise bag comes to 1 kg; only five groups have
-    // their own CO₂ factor. The old wording claimed both more widely.
+    // Only an unknown-category surprise bag comes to 1 kg. The old wording
+    // claimed it more widely.
     expect(method).not.toMatch(
       /(when the shop states no weight|quand le commerce n'indique pas de poids|إذا لم يذكر المتجر الوزن)/,
     );
     expect(method).not.toMatch(
       /(Known food categories|catégories d'aliments connues|لفئات الطعام المعروفة)/,
     );
+  });
+
+  // One CO₂ factor for every food (method 3, owner 2026-11-24): no copy may
+  // promise a factor per food group, which the backend no longer has.
+  it.each(['dashboard.merchantEsg.methodology', 'storePage.planet.method'])(
+    '%s says one CO₂ factor for every food, and none per food group',
+    path => {
+      const text = at(messages, path);
+      expect(text).toMatch(
+        /(same CO₂ factor counts for every food|même facteur CO₂ vaut pour tous les aliments|معامل (CO₂ )?واحد (لثاني أكسيد الكربون )?لكل أنواع الطعام)/,
+      );
+      expect(text).toMatch(/(Estimates|Estimations|تقديرات)/);
+      expect(text).not.toMatch(/(own CO₂ factor|propre facteur|خاص ب)/);
+    },
+  );
+
+  it('promises no per-food-group CO₂ factor anywhere', () => {
+    const all = JSON.stringify(messages);
+    expect(all).not.toMatch(/(own CO₂ factor|leur propre facteur CO₂|معامل CO₂ خاص)/);
   });
 
   it('never tells the reader the CO₂ is not an estimate', () => {

@@ -13,6 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import type { CacheService } from '../../common/services/cache.service';
 import type { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import type { RegexSecurityUtil } from '../../common/utils/regex-security.util';
@@ -67,6 +68,7 @@ describe('scheduled establishment reactivation (real MongoDB)', () => {
           .fn()
           .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
       } as never,
+      storePageRevalidationStub(),
       { sendNotification } as unknown as NotificationService,
     );
   });
