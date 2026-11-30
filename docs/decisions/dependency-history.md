@@ -1059,3 +1059,16 @@ baseline alone, every other route within its old value.
 After it, `pnpm audit` lists no `next` advisory; left as it was: the low
 `fast-xml-parser` advisory (GHSA-474x-hrwr-fgx4, backend, under the audit
 level).
+
+## Node 24.22.2 everywhere, after a Dockerfile-only bump was merged (2026-11-30)
+
+Dependabot #189 moved only the API image to `node:24.22.2-alpine` (index digest
+`sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8`). It
+was merged without CI on the owner's order (Actions billing), and check 5 of
+`check-manifest-overrides.mjs` then failed `check:lockfile` on master, as it is
+meant to. `.nvmrc`, CI `NODE_VERSION` and CLAUDE.md follow to 24.22.2, so the
+four pins agree again; `engines` stays `24.x`.
+
+Not verified locally: the runner image was not built (Docker Desktop was not
+running), and the backend suites ran on the local 24.22.1, not 24.22.2. Build
+the image once before the next API deploy.
