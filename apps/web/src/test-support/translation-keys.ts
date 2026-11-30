@@ -90,16 +90,19 @@ const MAX_DEPTH = 6;
 type Translator =
   { kind: 'translator'; namespaces: string[] } | { kind: 'unresolved'; origin: ts.Node };
 
-/** Source files under `root`, without tests, declarations or test helpers. */
-export function sourceFilesUnder(root: string): string[] {
+/**
+ * Source files under `root`, without tests, declarations or test helpers.
+ * `extensions` widens it past TypeScript (messages, posts, `public/` text).
+ */
+export function sourceFilesUnder(root: string, extensions: RegExp = /\.tsx?$/): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap(entry => {
     const path = join(root, entry.name);
     if (entry.isDirectory()) {
       return entry.name === '__tests__' || entry.name === 'test-support'
         ? []
-        : sourceFilesUnder(path);
+        : sourceFilesUnder(path, extensions);
     }
-    if (!/\.tsx?$/.test(entry.name)) return [];
+    if (!extensions.test(entry.name)) return [];
     if (entry.name.endsWith('.d.ts') || /\.(test|spec)\.tsx?$/.test(entry.name)) return [];
     return [path];
   });
