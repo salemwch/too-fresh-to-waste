@@ -1,6 +1,8 @@
 // Tests for the repository check scripts run by CI's verify step. Each check is
 // a gate: if it silently passed everything, nothing else would notice. They
 // run against throwaway fixture trees, never the real repository.
+// Before anything spawns git: see git-isolation.mjs.
+import './git-isolation.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-import { UserRole } from '@foodwaste/shared';
+import { subscriptionPrice, UserRole } from '@foodwaste/shared';
 import {
   BadRequestException,
   ForbiddenException,
@@ -38,17 +38,6 @@ type SubscriptionFields = Pick<
   | 'trialEndsAt'
   | 'subscriptionExpiresAt'
 >;
-
-const PRICES_MILLIMES: Record<'standard' | 'pro', Record<'monthly' | 'yearly', number>> = {
-  standard: {
-    monthly: 15_500,
-    yearly: 15_500 * 12,
-  },
-  pro: {
-    monthly: 30_500,
-    yearly: 30_500 * 12,
-  },
-};
 
 @Injectable()
 export class SubscriptionService {
@@ -149,7 +138,8 @@ export class SubscriptionService {
       throw new NotFoundException(appError('MERCHANT_NOT_FOUND'));
     }
 
-    const amount = PRICES_MILLIMES[tier][cycle];
+    // TTC, from the one price table the dashboard also shows (`@foodwaste/shared`).
+    const amount = subscriptionPrice(tier, cycle).ttcMillimes;
     const token = `SUB${Date.now().toString(36)}`;
 
     const tierLabel = tier === 'standard' ? 'Standard' : 'Pro';
@@ -157,7 +147,7 @@ export class SubscriptionService {
 
     await this.establishmentModel
       .findByIdAndUpdate(establishment._id, {
-        $set: { pendingTier: tier, pendingCycle: cycle },
+        $set: { pendingTier: tier, pendingCycle: cycle, pendingAmountMillimes: amount },
       })
       .exec();
 
@@ -228,9 +218,9 @@ export class SubscriptionService {
       'standard' | 'pro';
     const cycle = toSubscriptionCycle(establishment.get('pendingCycle'));
 
-    // Confirm the amount actually captured matches what this tier and cycle
-    // cost. `status === 'completed'` says a payment succeeded, not that it
-    // succeeded for the right price — without this, a completed payment for
+    // Confirm the amount actually captured matches what this payment was
+    // started for. `status === 'completed'` says a payment succeeded, not that
+    // it succeeded for the right price — without this, a completed payment for
     // one month grants whatever `pendingTier`/`pendingCycle` currently say,
     // including a yearly Pro subscription.
     //
@@ -238,7 +228,7 @@ export class SubscriptionService {
     // has always had it and this one did not. Do not grant on a mismatch: the
     // pending fields are left in place so the discrepancy stays visible for
     // reconciliation rather than being silently consumed.
-    const expectedMillimes = PRICES_MILLIMES[tier][cycle];
+    const expectedMillimes = SubscriptionService.expectedAmount(establishment, tier, cycle);
     const paidMillimes = details.payment?.amount;
 
     if (paidMillimes !== expectedMillimes) {
@@ -265,7 +255,7 @@ export class SubscriptionService {
           subscriptionExpiresAt,
           isActive: true,
         },
-        $unset: { pendingTier: 1, pendingCycle: 1 },
+        $unset: { pendingTier: 1, pendingCycle: 1, pendingAmountMillimes: 1 },
       })
       .exec();
     // The shop reopens (`isActive`) on every cached read and on its public
@@ -292,6 +282,25 @@ export class SubscriptionService {
     this.logger.log(
       `Subscription activated for establishment ${establishment._id.toString()}: tier=${tier}, cycle=${cycle}, expires=${subscriptionExpiresAt.toISOString()}`,
     );
+  }
+
+  /**
+   * The amount the pending payment must have captured: the TTC stored when it
+   * was started, so a payment started before a price change is checked
+   * against what the merchant was asked to pay, not against the table at
+   * webhook time. A payment started before that field existed has none and is
+   * checked against the table. Only `initiatePayment` writes the field, always
+   * a positive whole number of millimes; anything else is treated as absent.
+   */
+  private static expectedAmount(
+    establishment: EstablishmentDocument,
+    tier: 'standard' | 'pro',
+    cycle: 'monthly' | 'yearly',
+  ): number {
+    const stored: unknown = establishment.get('pendingAmountMillimes');
+    return typeof stored === 'number' && Number.isSafeInteger(stored) && stored > 0
+      ? stored
+      : subscriptionPrice(tier, cycle).ttcMillimes;
   }
 
   async handlePaymentCallback(

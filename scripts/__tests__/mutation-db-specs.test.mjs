@@ -4,6 +4,8 @@
 // its dry run and hit Stryker's 5-minute dry-run limit before mutating
 // anything. A spec left out here is a mutant nothing tries to kill, so the
 // cases check what stays in, including against the real backend.
+// Before anything spawns a process: see git-isolation.mjs.
+import './git-isolation.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';

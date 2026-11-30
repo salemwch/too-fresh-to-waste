@@ -3,6 +3,8 @@
 // live password would land in a terminal or an agent transcript, and nothing
 // else would notice. That each script sends its output through it, with the
 // right secrets, is tested by running them: local-db-scripts.test.mjs.
+// Before anything spawns a process: see git-isolation.mjs.
+import './git-isolation.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';

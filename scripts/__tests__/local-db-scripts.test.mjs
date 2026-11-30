@@ -3,6 +3,8 @@
 // commands. Each test executes the shell, so a mask dropped from the set, a
 // credential put back on a command line, or a listing that skips a renamed
 // file fails here rather than in a terminal or an agent transcript.
+// Before anything spawns git: see git-isolation.mjs.
+import './git-isolation.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

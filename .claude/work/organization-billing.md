@@ -95,6 +95,13 @@ a month, yearly 12x, VAT not separated.
 - 2026-11-05 (owner, confirmed): when an organization stops after a failed 1
   January charge, orders consumers already placed (and paid) are still
   completed; only new activity (offers, new orders) stops.
+- 2026-11-17: the price table task is split out to
+  `.claude/work/subscription-price-grid.md` (its own PR, live before the first
+  trials end). The yearly Business price charged is 238 (Standard) / 358 (Pro)
+  HT, as the owner confirmed on 2026-11-17, not 12 x the monthly price the
+  Prices table above shows. The merchant plan dialog shows the price per day as
+  decided on 2026-11-05. The table task here stays open for the pricing page and
+  the organization prices.
 
 ## Open questions
 

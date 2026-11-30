@@ -17,7 +17,7 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { UserRole } from '@foodwaste/shared';
+import { subscriptionPrice, UserRole } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -431,9 +431,12 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         establishmentModel,
         userModel: {},
         konnectService: {
-          getPaymentDetails: jest
-            .fn()
-            .mockResolvedValue({ payment: { status: 'completed', amount: 15_500 } }),
+          getPaymentDetails: jest.fn().mockResolvedValue({
+            payment: {
+              status: 'completed',
+              amount: subscriptionPrice('standard', 'monthly').ttcMillimes,
+            },
+          }),
         },
         eventBus: { emit: jest.fn().mockResolvedValue(undefined) },
         cacheService,

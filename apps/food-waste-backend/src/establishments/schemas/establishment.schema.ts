@@ -439,6 +439,10 @@ export class Establishment {
   @Prop({ type: String, enum: ['monthly', 'yearly'] })
   pendingCycle?: 'monthly' | 'yearly';
 
+  /** What the pending payment was started for, TTC, in millimes: the amount the webhook must see captured. */
+  @Prop({ type: Number })
+  pendingAmountMillimes?: number;
+
   /**
    * The moment this store stopped trading and what is left to do about it
    * (`StoreStopService`): withdraw its offers, cancel its open orders unless

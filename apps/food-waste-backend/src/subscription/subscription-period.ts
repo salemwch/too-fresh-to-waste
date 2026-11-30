@@ -10,16 +10,18 @@
  *
  * Pure and shared so the two paths cannot drift again.
  */
+import { SUBSCRIPTION_CYCLE_DAYS, type SubscriptionCycle } from '@foodwaste/shared';
 
-export type SubscriptionCycle = 'monthly' | 'yearly';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * A month is 30 days and a year is 365, matching what the merchant is charged
- * for — `PRICES_MILLIMES` bills yearly as twelve monthly payments.
+ * A month is 30 days and a year is 365: `SUBSCRIPTION_CYCLE_DAYS`, the same
+ * lengths the dashboard divides the price by to show it per day, so the days
+ * granted are the days the merchant was told they pay for.
  */
 export const SUBSCRIPTION_DURATION_MS: Record<SubscriptionCycle, number> = {
-  monthly: 30 * 24 * 60 * 60 * 1000,
-  yearly: 365 * 24 * 60 * 60 * 1000,
+  monthly: SUBSCRIPTION_CYCLE_DAYS.monthly * DAY_MS,
+  yearly: SUBSCRIPTION_CYCLE_DAYS.yearly * DAY_MS,
 };
 
 /**
