@@ -18,7 +18,7 @@ This file provides guidance to Claude Code when working with this repository.
 **Too Fresh To Waste** — Food waste reduction marketplace (Tunisia market).
 Monorepo: `apps/mobile` (React Native 0.81) + `apps/web` (Next.js 15) +
 `apps/food-waste-backend` (NestJS 11) + `packages/shared` + `packages/ui`.
-**Node**: 24.22.1 | **pnpm**: 10.17.0 | **Turborepo**: 2.6
+**Node**: 24.22.2 | **pnpm**: 10.17.0 | **Turborepo**: 2.6
 
 ---
 
