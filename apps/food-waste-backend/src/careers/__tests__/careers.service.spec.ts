@@ -67,6 +67,16 @@ describe('CareersService.apply', () => {
     );
   });
 
+  it('sends the notification to the team with the applicant as Reply-To, so Reply answers them', async () => {
+    const { service, sendEmail } = setup();
+
+    await service.apply(application({ email: 'mariem@example.com' }));
+
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'contact@toofreshtowaste.com', replyTo: 'mariem@example.com' }),
+    );
+  });
+
   it('never stores the consent flag or the honeypot field', async () => {
     const { service, create } = setup();
 

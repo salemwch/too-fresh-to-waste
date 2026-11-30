@@ -93,6 +93,15 @@ describe('Career applications (real MongoDB)', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it('asks the mail provider to send replies to the applicant, not to our own address', async () => {
+    await controller.apply(application);
+
+    const [, payload] = post.mock.calls[0] as [string, { from: string; reply_to?: string }];
+    expect(payload.reply_to).toBe('amira@example.com');
+    // From stays our own domain: sending as the applicant's domain would fail DMARC.
+    expect(payload.from).toContain('no-reply@toofreshtowaste.com');
+  });
+
   it('answers a filled honeypot exactly like a real application, and stores nothing', async () => {
     await expect(
       controller.apply({ ...application, website: 'http://spam.example' }),
