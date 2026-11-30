@@ -36,8 +36,20 @@ const slider = (locale: Locale, key: 'bagsPerDay' | 'productValue' | 'discount' 
 const setSlider = (el: HTMLElement, value: number) =>
   fireEvent.change(el, { target: { value: String(value) } });
 
+/**
+ * The impact tiles are a projection (bags not sold yet, x the per-bag
+ * estimate), not real orders: the footnote under them must say so in each
+ * locale. Every figure about real orders reads the stored order lines instead.
+ */
+const ESTIMATE_WORD: Record<Locale, string> = { en: 'Estimates', fr: 'Estimations', ar: 'تقديرات' };
+
 describe.each(['en', 'fr', 'ar'] as const)('revenue calculator (%s)', locale => {
   const t = MESSAGES[locale].revenueCalculator;
+
+  it('says under its impact figures that they are estimates', () => {
+    renderIn(locale);
+    expect(screen.getByText(t.footnote).textContent).toContain(ESTIMATE_WORD[locale]);
+  });
 
   it('renders every label from the messages, no raw key', () => {
     const { container } = renderIn(locale);
@@ -63,12 +75,12 @@ describe('revenue calculator figures (en)', () => {
     expect(screen.getByText('24,000')).toBeInTheDocument();
   });
 
-  it('uses the backend per-bag impact: 5.25 kg CO2e and 2,250 L of water', () => {
+  it('uses the methodology per-bag impact: 2.5 kg CO2e and 190 L of water', () => {
     renderIn('en');
     // 10 bags x 25 days x 12 months = 3,000 bags a year.
     expect(screen.getByText('3,000')).toBeInTheDocument();
-    expect(screen.getByText('15.8 t')).toBeInTheDocument(); // 3,000 x 5.25 kg
-    expect(screen.getByText('6.8M L')).toBeInTheDocument(); // 3,000 x 2,250 L
+    expect(screen.getByText('7.5 t')).toBeInTheDocument(); // 3,000 x 2.5 kg
+    expect(screen.getByText('570K L')).toBeInTheDocument(); // 3,000 x 190 L
   });
 
   it('keeps the formula equal to the revenue when the bag price has cents', () => {

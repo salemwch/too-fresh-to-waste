@@ -5,7 +5,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated large-light-en 
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -150,6 +150,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated large-light-en 
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -229,6 +285,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated large-light-en 
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -238,7 +312,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated small-dark-en 1
   "RCTScrollView[0]": {
     "backgroundColor": "#2C2C2C",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#BDBDBD",
     "fontSize": 20,
     "fontWeight": "700",
@@ -383,6 +457,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated small-dark-en 1
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -462,6 +592,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated small-dark-en 1
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#1E1E1E",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
   },
 }
 `;
@@ -471,7 +619,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated small-light-en 
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -616,6 +764,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated small-light-en 
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -695,6 +899,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated small-light-en 
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -704,7 +926,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-dark-a
   "RCTScrollView[0]": {
     "backgroundColor": "#2C2C2C",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#BDBDBD",
     "fontSize": 20,
     "fontWeight": "700",
@@ -849,6 +1071,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-dark-a
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -928,6 +1206,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-dark-a
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#1E1E1E",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
   },
 }
 `;
@@ -937,7 +1233,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-dark-e
   "RCTScrollView[0]": {
     "backgroundColor": "#2C2C2C",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#BDBDBD",
     "fontSize": 20,
     "fontWeight": "700",
@@ -1082,6 +1378,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-dark-e
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#1E1E1E",
     "borderRadius": 12,
@@ -1161,6 +1513,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-dark-e
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#1E1E1E",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
   },
 }
 `;
@@ -1170,7 +1540,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -1315,6 +1685,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -1394,6 +1820,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -1403,7 +1847,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -1548,6 +1992,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
     "backgroundColor": "#FAFAFA",
     "borderRadius": 12,
@@ -1627,6 +2127,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
     "lineHeight": 18,
     "marginTop": 2,
     "textAlign": "left",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -1636,7 +2154,7 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -1779,6 +2297,62 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
     "letterSpacing": 0,
     "lineHeight": 24,
     "marginTop": 2,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
     "textAlign": "left",
   },
   "RCTScrollView[0]/View[1]/View[1]/View[0]": {
@@ -1861,6 +2435,24 @@ exports[`DriverEarningsScreen earnings with deliveries populated standard-light-
     "marginTop": 2,
     "textAlign": "left",
   },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
 }
 `;
 
@@ -1869,7 +2461,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history large-li
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -2014,6 +2606,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history large-li
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -2043,6 +2691,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history large-li
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -2052,7 +2718,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history small-da
   "RCTScrollView[0]": {
     "backgroundColor": "#2C2C2C",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#BDBDBD",
     "fontSize": 20,
     "fontWeight": "700",
@@ -2197,6 +2863,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history small-da
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -2226,6 +2948,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history small-da
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#1E1E1E",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
   },
 }
 `;
@@ -2235,7 +2975,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history small-li
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -2380,6 +3120,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history small-li
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -2409,6 +3205,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history small-li
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -2418,7 +3232,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
   "RCTScrollView[0]": {
     "backgroundColor": "#2C2C2C",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#BDBDBD",
     "fontSize": 20,
     "fontWeight": "700",
@@ -2563,6 +3377,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -2592,6 +3462,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#1E1E1E",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
   },
 }
 `;
@@ -2601,7 +3489,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
   "RCTScrollView[0]": {
     "backgroundColor": "#2C2C2C",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#BDBDBD",
     "fontSize": 20,
     "fontWeight": "700",
@@ -2746,6 +3634,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -2776,6 +3720,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "lineHeight": 21,
     "textAlign": "center",
   },
+  "driver-jobs-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#1E1E1E",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#616161",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#616161",
+    "borderRadius": 16,
+  },
 }
 `;
 
@@ -2784,7 +3746,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -2929,6 +3891,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -2958,6 +3976,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -2967,7 +4003,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -3112,6 +4148,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -3141,6 +4233,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;
@@ -3150,7 +4260,7 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
   "RCTScrollView[0]": {
     "backgroundColor": "#F5F5F5",
   },
-  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[3]": {
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/Text[4]": {
     "color": "#616161",
     "fontSize": 20,
     "fontWeight": "700",
@@ -3295,6 +4405,62 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "marginTop": 2,
     "textAlign": "left",
   },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[1]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]": {
+    "flexDirection": "row",
+    "paddingVertical": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]": {
+    "marginEnd": 12,
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "RCTScrollView[0]/View[1]/View[0]/View[0]/View[3]/View[2]/View[0]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 12,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 18,
+    "marginTop": 4,
+    "textAlign": "left",
+  },
   "RCTScrollView[0]/View[1]/View[1]": {
     "paddingHorizontal": 24,
     "paddingVertical": 40,
@@ -3324,6 +4490,24 @@ exports[`DriverEarningsScreen earnings with empty history empty-history standard
     "letterSpacing": 0,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "driver-jobs-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
+  },
+  "driver-notifications-card": {
+    "backgroundColor": "#FAFAFA",
+    "borderRadius": 12,
+    "paddingHorizontal": 16,
+    "paddingTop": 16,
+  },
+  "driver-push-switch": {
+    "@tintColor": "#E0E0E0",
+    "alignSelf": "flex-start",
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 16,
   },
 }
 `;

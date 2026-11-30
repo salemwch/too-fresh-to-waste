@@ -11,10 +11,8 @@
  *    stale http `profileImage` does not hide a good `avatar` behind it.
  * 2. The web only renders a photo `next/image` may optimise: `images.
  *    remotePatterns` in apps/web/next.config.js, mirrored by
- *    `isOptimisablePhoto` in
- *    apps/web/src/app/[locale]/(marketing)/heroes/_components/hero-wall.ts.
- *    Any other URL shows the person's initial instead. Keep this in step with
- *    both of those files.
+ *    `isOptimisablePhoto` in apps/web/src/lib/photo.ts. Any other URL shows
+ *    the person's initial instead. Keep this in step with both of those files.
  *
  * Parsed with a regular expression rather than `new URL()`: React Native's
  * `URL` reads hosts and paths with its own loose patterns (it never throws and

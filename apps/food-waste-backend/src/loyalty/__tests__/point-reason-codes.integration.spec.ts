@@ -131,9 +131,12 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
   beforeEach(async () => {
     await accounts.deleteMany({});
 
+    // The pool side of a points donation is stubbed; the points debit it
+    // is handed runs for real, outside a transaction.
     const donations = {
-      getActivePool: jest.fn().mockResolvedValue({ _id: new Types.ObjectId() }),
-      donationPoolModel: { findByIdAndUpdate: jest.fn().mockResolvedValue(null) },
+      donateFromPoints: jest.fn((_amount: number, debit: (session: undefined) => unknown) =>
+        debit(undefined),
+      ),
     };
     loyalty = new LoyaltyService(
       accounts,

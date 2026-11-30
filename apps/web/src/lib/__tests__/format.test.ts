@@ -12,6 +12,8 @@ import {
   formatMoney,
   formatMonthYear,
   formatRelative,
+  formatSeasonDay,
+  formatSeasonRange,
   formatTime,
 } from '../format';
 
@@ -174,6 +176,35 @@ describe('formatDateShort: pinned to Africa/Tunis', () => {
     }).format(new Date(NEAR_MIDNIGHT_UTC));
 
     expect(formatDateShort(EN, NEAR_MIDNIGHT_UTC)).toBe(expected);
+  });
+});
+
+describe('big prize season days: the Tunis calendar', () => {
+  // 1 January - 30 June 2027: midnight to midnight in Tunis (UTC+1). The end
+  // is the next season's first instant, not a day of this one.
+  const START = '2026-12-31T23:00:00.000Z';
+  const END = '2027-06-30T23:00:00.000Z';
+
+  it('names the first and last day in Tunis, the year once', () => {
+    expect(formatSeasonRange(EN, START, END)).toEqual({ start: 'Jan 1', end: 'Jun 30, 2027' });
+  });
+
+  it('gives the first day its year when the season crosses New Year', () => {
+    expect(formatSeasonRange(EN, '2026-11-01T00:00:00.000Z', '2027-01-31T00:00:00.000Z')).toEqual({
+      start: 'Nov 1, 2026',
+      end: 'Jan 31, 2027',
+    });
+  });
+
+  it('reads the last day in Tunis, not in UTC', () => {
+    expect(formatSeasonDay(EN, '2027-06-30T22:59:59.999Z')).toBe('June 30, 2027');
+    expect(formatSeasonDay(EN, START, 'short')).toBe('Jan 1, 2027');
+  });
+
+  it.each([null, undefined, '', 'not a date'])('gives null for %p', value => {
+    expect(formatSeasonDay(EN, value)).toBeNull();
+    expect(formatSeasonRange(EN, value, END)).toBeNull();
+    expect(formatSeasonRange(EN, START, value)).toBeNull();
   });
 });
 

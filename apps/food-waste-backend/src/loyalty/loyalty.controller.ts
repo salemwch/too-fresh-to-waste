@@ -26,7 +26,8 @@ import {
   UpdateLeaderboardConsentDto,
 } from './dto/loyalty-account.dto';
 import { HeroWallConsentResponseDto, UpdateHeroWallDto } from './dto/hero-wall.dto';
-import { ClaimDiscountDto } from './dto/prize-claim.dto';
+import { LoyaltyAccountResponseDto } from './dto/loyalty-account-response.dto';
+import { ClaimDiscountDto, PrizeClaimResponseDto } from './dto/prize-claim.dto';
 import { MarkLockedInSeenDto, SeasonProgressResponseDto } from './dto/season-progress.dto';
 import { LoyaltyService } from './loyalty.service';
 import { GamificationService } from './services/gamification.service';
@@ -70,10 +71,14 @@ export class LoyaltyController {
   @Get('account')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get user loyalty account' })
-  @ApiResponse({ status: 200, description: 'Loyalty account retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Loyalty account retrieved successfully',
+    type: LoyaltyAccountResponseDto,
+  })
   @ApiResponse({ status: 404, description: 'Loyalty account not found' })
   async getAccount(@GetUser('id') userId: string) {
-    const account = await this.loyaltyService.getLoyaltyAccountWithBagCount(userId);
+    const account = await this.loyaltyService.getLoyaltyAccountWithImpact(userId);
     return { message: 'Loyalty account retrieved successfully', data: account };
   }
 
@@ -375,7 +380,7 @@ export class LoyaltyController {
     description:
       'Ranks below the season recipientCount choose a partner business to receive the season discount from (VotingCycle.discountPercent, 10 unless the admin set another); the claim stores that percent. A season without a grand prize pays its top ranks a discount here too.',
   })
-  @ApiResponse({ status: 201, description: 'Discount prize claimed' })
+  @ApiResponse({ status: 201, description: 'Discount prize claimed', type: PrizeClaimResponseDto })
   @ApiResponse({ status: 400, description: 'Not eligible or challenge not ended' })
   @ApiResponse({ status: 409, description: 'Already claimed' })
   async claimDiscount(@GetUser('id') userId: string, @Body() dto: ClaimDiscountDto) {

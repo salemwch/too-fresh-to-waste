@@ -354,30 +354,6 @@ export class AnalyticsUtil {
   }
 
   /**
-   * Calculate sustainability metrics
-   */
-  static calculateSustainabilityMetrics(foodSavedKg: number): {
-    carbonReduced: number;
-    waterSaved: number;
-    mealsSaved: number;
-  } {
-    // Average carbon footprint: 2.5 kg CO2 per kg of food
-    const carbonReduced = foodSavedKg * 2.5;
-
-    // Average water footprint: 1000 liters per kg of food
-    const waterSaved = foodSavedKg * 1000;
-
-    // Average meal weight: 0.5 kg
-    const mealsSaved = Math.floor(foodSavedKg / 0.5);
-
-    return {
-      carbonReduced: parseFloat(carbonReduced.toFixed(2)),
-      waterSaved: parseFloat(waterSaved.toFixed(2)),
-      mealsSaved,
-    };
-  }
-
-  /**
    * Calculate distance between two coordinates (Haversine formula)
    */
   static calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {

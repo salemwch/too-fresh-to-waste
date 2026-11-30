@@ -135,6 +135,8 @@ interface PlayerOptions {
   language?: string;
   /** NotificationPreference.globalPushEnabled. */
   push?: boolean;
+  /** NotificationPreference.channels.leaderboard.push; none stored when omitted. */
+  leaderboardPush?: boolean;
   /** A registered device. */
   device?: boolean;
   status?: UserStatus;
@@ -323,6 +325,9 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       globalEmailEnabled: true,
       globalSmsEnabled: false,
       deviceTokens: (over.device ?? true) ? [token] : [],
+      ...(over.leaderboardPush !== undefined
+        ? { channels: { leaderboard: { push: over.leaderboardPush } } }
+        : {}),
     });
     return id;
   }
@@ -745,6 +750,22 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
     expect(await standingOf(off)).toMatchObject({
       winnerNoticePending: false,
       winnerNoticeOutcome: 'push_disabled',
+    });
+    await expect(notifier.sendOwed(afterGrace())).resolves.toBe(0);
+  });
+
+  it('tells apart a winner who turned only leaderboard pushes off: category_off, settled', async () => {
+    const off = await player(100, { leaderboardPush: false });
+    const on = await player(90);
+    const cycleId = await season();
+    await closeWithWinner(cycleId);
+
+    await expect(notifier.deliver(cycleId)).resolves.toBe(2);
+
+    expect(pushedTo()).toEqual([on]);
+    expect(await standingOf(off)).toMatchObject({
+      winnerNoticePending: false,
+      winnerNoticeOutcome: 'category_off',
     });
     await expect(notifier.sendOwed(afterGrace())).resolves.toBe(0);
   });

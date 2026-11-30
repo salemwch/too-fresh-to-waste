@@ -1,6 +1,6 @@
 import { DonationGoalCategory } from '@foodwaste/shared';
 
-import { getNextGoal, isLastGoal, GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
+import { getNextGoal, isLastGoal } from '../constants/goal-sequence.constant';
 import { DEFAULT_CATEGORY_PRICES } from '../interfaces/donation.interface';
 import { DonationPoolStatus } from '../schemas/donation-pool.schema';
 
@@ -45,8 +45,8 @@ describe('Auto-rotation logic', () => {
       expect(getNextGoal(current)).toBe(expected);
     });
 
-    it('returns null after MEDICINE (triggers season complete)', () => {
-      expect(getNextGoal(DonationGoalCategory.MEDICINE)).toBeNull();
+    it('returns TSHIRTS after MEDICINE: the next round starts', () => {
+      expect(getNextGoal(DonationGoalCategory.MEDICINE)).toBe(DonationGoalCategory.TSHIRTS);
     });
   });
 
@@ -102,22 +102,9 @@ describe('Auto-rotation logic', () => {
     });
   });
 
-  describe('season completion', () => {
+  describe('end of a round', () => {
     it('MEDICINE is the last goal', () => {
       expect(isLastGoal(DonationGoalCategory.MEDICINE)).toBe(true);
-    });
-
-    it('completing MEDICINE triggers SEASON_COMPLETE', () => {
-      const status = isLastGoal(DonationGoalCategory.MEDICINE)
-        ? DonationPoolStatus.SEASON_COMPLETE
-        : DonationPoolStatus.FUNDED;
-      expect(status).toBe(DonationPoolStatus.SEASON_COMPLETE);
-    });
-
-    it('all 5 categories appear in completedGoals at season end', () => {
-      const completedGoals = [...GOAL_SEQUENCE];
-      expect(completedGoals).toHaveLength(5);
-      expect(completedGoals).toEqual(GOAL_SEQUENCE);
     });
   });
 });

@@ -6,6 +6,8 @@ import {
   getNextGoal,
   isLastGoal,
   getFirstGoal,
+  positionAfter,
+  roundStart,
 } from '../constants/goal-sequence.constant';
 
 describe('Goal sequence', () => {
@@ -60,12 +62,38 @@ describe('Goal sequence', () => {
       );
     });
 
-    it('returns null after MEDICINE (last goal)', () => {
-      expect(getNextGoal(DonationGoalCategory.MEDICINE)).toBeNull();
+    it('returns TSHIRTS after MEDICINE: the next round starts again (owner, 2026-11-18)', () => {
+      expect(getNextGoal(DonationGoalCategory.MEDICINE)).toBe(DonationGoalCategory.TSHIRTS);
     });
 
-    it('returns null for unknown category', () => {
-      expect(getNextGoal('UNKNOWN' as DonationGoalCategory)).toBeNull();
+    it('restarts the sequence after a category outside it', () => {
+      expect(getNextGoal('UNKNOWN' as DonationGoalCategory)).toBe(DonationGoalCategory.TSHIRTS);
+    });
+  });
+
+  describe('positionAfter / roundStart', () => {
+    it.each([
+      [DonationGoalCategory.TSHIRTS, 2, DonationGoalCategory.PANTS, 2, 1],
+      [DonationGoalCategory.PANTS, 2, DonationGoalCategory.SHOES, 2, 2],
+      [DonationGoalCategory.SHOES, 2, DonationGoalCategory.CHILDREN_STUDIES, 2, 3],
+      [DonationGoalCategory.CHILDREN_STUDIES, 2, DonationGoalCategory.MEDICINE, 2, 4],
+      [DonationGoalCategory.MEDICINE, 2, DonationGoalCategory.TSHIRTS, 3, 0],
+    ])('after %s of round %i: %s of round %i, at %i', (goal, round, next, nextRound, index) => {
+      expect(positionAfter(goal, round)).toEqual({
+        activeGoalCategory: next,
+        season: nextRound,
+        goalIndex: index,
+        completedGoals: GOAL_SEQUENCE.slice(0, index),
+      });
+    });
+
+    it('a round starts at the first goal with nothing completed', () => {
+      expect(roundStart(7)).toEqual({
+        activeGoalCategory: DonationGoalCategory.TSHIRTS,
+        season: 7,
+        goalIndex: 0,
+        completedGoals: [],
+      });
     });
   });
 

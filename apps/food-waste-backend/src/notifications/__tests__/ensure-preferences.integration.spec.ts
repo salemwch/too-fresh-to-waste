@@ -1,7 +1,8 @@
 /**
- * A user's preference document is created on first use by one upsert,
- * whoever reads first: the settings screen, a channel switch or a device
- * registration. Real: NotificationPreferencesService and its collection on a
+ * A user's preference document is created on first change by one upsert,
+ * whoever writes first: a channel switch, the settings form or a device
+ * registration. A read (the settings screen, a send check) answers today's
+ * defaults without writing (owner, 2026-11-14: a GET never creates a record). Real: NotificationPreferencesService and its collection on a
  * replica set (the unique userId index decides every race).
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/ensure-preferences
@@ -16,13 +17,20 @@ import {
   NotificationPreferenceSchema,
 } from '../schemas/notification-preference.schema';
 import { NotificationPreferencesService } from '../services/notification-preferences.service';
-import { NotificationChannel } from '../types/notification.types';
+import {
+  CHANNEL_DEFAULTS,
+  channelSwitchesOf,
+  sendPreferenceBlockOf,
+  SETTABLE_CHANNELS,
+  STORED_MASTER_DEFAULTS,
+} from '../preferences/send-preference';
+import { NotificationChannel, NotificationTrigger } from '../types/notification.types';
 
 const MONGO_URI = requireMongoTestUri();
 const quietLogger = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
 const duplicateKey = () => Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
 
-describe('the preference document, created on first use', () => {
+describe('the preference document, created on first change', () => {
   let connection: Connection;
   let model: Model<NotificationPreferenceDocument>;
   let preferences: NotificationPreferencesService;
@@ -59,17 +67,17 @@ describe('the preference document, created on first use', () => {
     return row;
   };
 
-  it('creates the defaults on the first read, once', async () => {
+  it("a read with no document answers today's defaults and writes nothing", async () => {
     const userId = new Types.ObjectId().toHexString();
 
     const first = await preferences.getPreferences(userId);
-    const second = await preferences.getPreferences(userId);
+    await preferences.getPreferences(userId);
 
-    expect(String(second._id)).toBe(String(first._id));
-    expect(await model.countDocuments({})).toBe(1);
-    expect(first.createdAt).toBeInstanceOf(Date);
-    // The second read wrote nothing: an upsert with timestamps on would $set updatedAt every time.
-    expect(second.updatedAt?.getTime()).toBe(first.updatedAt?.getTime());
+    expect(await model.countDocuments({})).toBe(0);
+    // Never saved, so no timestamps: the route answers them as null.
+    expect(first.createdAt).toBeUndefined();
+    expect(first.updatedAt).toBeUndefined();
+    expect(String(first.userId)).toBe(userId);
     expect(first.globalPushEnabled).toBe(true);
     expect(first.globalEmailEnabled).toBe(true);
     expect(first.globalSmsEnabled).toBe(false);
@@ -87,10 +95,50 @@ describe('the preference document, created on first use', () => {
     expect(first.deviceTokens).toEqual([]);
   });
 
-  it("stores today's defaults for every channel and the location, as written in MongoDB", async () => {
+  // The send check's own no-row read is in send-preference-gate.integration.spec.ts.
+  it('the quiet-hours check reads the defaults and writes nothing', async () => {
+    const userId = new Types.ObjectId().toHexString();
+
+    await expect(preferences.isInQuietHours(userId)).resolves.toBe(false);
+    expect(await model.countDocuments({})).toBe(0);
+  });
+
+  it('a read answers the stored document, not the defaults', async () => {
+    const userId = new Types.ObjectId();
+    const written = new Date('2026-01-15T09:00:00.000Z');
+    await model.collection.insertOne({
+      userId,
+      globalPushEnabled: false,
+      deviceTokens: ['kept'],
+      createdAt: written,
+      updatedAt: written,
+    } as never);
+
+    const read = await preferences.getPreferences(userId.toHexString());
+
+    expect(read.globalPushEnabled).toBe(false);
+    expect(read.deviceTokens).toEqual(['kept']);
+    expect(read.createdAt).toEqual(written);
+    expect(await model.countDocuments({})).toBe(1);
+  });
+
+  it('the first change creates the defaults, once', async () => {
+    const userId = new Types.ObjectId().toHexString();
+
+    const first = await preferences.ensurePreferences(userId);
+    const second = await preferences.ensurePreferences(userId);
+
+    expect(String(second._id)).toBe(String(first._id));
+    expect(await model.countDocuments({})).toBe(1);
+    expect(first.createdAt).toBeInstanceOf(Date);
+    // The second call wrote nothing: an upsert with timestamps on would $set updatedAt every time.
+    expect(second.updatedAt?.getTime()).toBe(first.updatedAt?.getTime());
+  });
+
+  it('stores the defaults of every channel and the location, as written in MongoDB', async () => {
     const userId = new Types.ObjectId();
 
-    await preferences.getPreferences(userId.toHexString());
+    await preferences.ensurePreferences(userId.toHexString());
 
     const stored = await model.collection.findOne({ userId } as never);
     // Each channel is a subdocument (Mongoose adds its _id); the switches are what matter.
@@ -103,14 +151,68 @@ describe('the preference document, created on first use', () => {
       [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
       [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
       [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
       [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
+      [NotificationChannel.LEADERBOARD]: { push: true, email: true, sms: false },
+      [NotificationChannel.DRIVER_JOBS]: { push: true, email: false, sms: false },
     });
     expect(stored?.['locationPreferences']).toEqual({
       radius: 5,
       enableNearbyOffers: true,
       savedLocations: [],
     });
+  });
+
+  it('turning off one switch of a category the row never stored writes only it; the rest reads as the defaults', async () => {
+    const userId = new Types.ObjectId();
+    // A row written before driver_jobs existed.
+    await model.collection.insertOne({
+      userId,
+      globalPushEnabled: true,
+      channels: { offers: { push: true, email: false, sms: false } },
+    });
+
+    await preferences.disableChannel(userId.toHexString(), NotificationChannel.DRIVER_JOBS, {
+      push: true,
+    });
+
+    const stored = await model.collection.findOne({ userId } as never);
+    const channels = stored?.['channels'] as Record<string, Record<string, unknown>>;
+    expect(channels[NotificationChannel.DRIVER_JOBS]).toMatchObject({ push: false });
+    expect(channels[NotificationChannel.DRIVER_JOBS]).not.toHaveProperty('email');
+    expect(channels[NotificationChannel.OFFERS]).toEqual({ push: true, email: false, sms: false });
+    expect(channelSwitchesOf(channels, NotificationChannel.DRIVER_JOBS)).toEqual({
+      push: false,
+      email: false,
+      sms: false,
+    });
+  });
+
+  it('a stored row missing its switches reads as the send check reads it', async () => {
+    const userId = new Types.ObjectId();
+    // An old row: no master switches, no channels.
+    await model.collection.insertOne({ userId, deviceTokens: [] });
+
+    const read = await preferences.getPreferences(userId.toHexString());
+    const lean = await model.findOne({ userId }).lean().exec();
+
+    expect({
+      push: read.globalPushEnabled,
+      email: read.globalEmailEnabled,
+      sms: read.globalSmsEnabled,
+    }).toEqual(STORED_MASTER_DEFAULTS);
+    expect(
+      Object.fromEntries(
+        SETTABLE_CHANNELS.map(channel => {
+          const entry = read.channels.get(channel);
+          return [channel, { push: entry?.push, email: entry?.email, sms: entry?.sms }];
+        }),
+      ),
+    ).toEqual(CHANNEL_DEFAULTS);
+    // The check reads the row lean, where nothing was filled in.
+    expect(sendPreferenceBlockOf(lean, NotificationTrigger.ORDER_CONFIRMED, 'push')).toBe(
+      'master_off',
+    );
+    expect(sendPreferenceBlockOf(lean, NotificationTrigger.ORDER_CONFIRMED, 'email')).toBeNull();
   });
 
   it('never writes a document that exists, not even its updatedAt', async () => {
@@ -139,7 +241,39 @@ describe('the preference document, created on first use', () => {
     expect(doc?.['createdAt']).toEqual(written);
   });
 
-  it('leaves one document per user when first readers race, and none of them fails', async () => {
+  it('a write whose row went after the read (account erased) answers USER_NOT_FOUND and writes nothing', async () => {
+    const userId = new Types.ObjectId();
+    // The read found a row; erasure removed it before the write.
+    jest.spyOn(preferences, 'ensurePreferences').mockResolvedValueOnce({} as never);
+
+    await expect(
+      preferences.updatePreferences(userId.toHexString(), { globalPushEnabled: false }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    expect(await model.countDocuments({ userId })).toBe(0);
+  });
+
+  it('enableChannel sets the kinds given to the values given and keeps the others', async () => {
+    const userId = new Types.ObjectId();
+    await model.collection.insertOne({
+      userId,
+      channels: { marketing: { push: false, email: true, sms: true } },
+    });
+
+    await preferences.enableChannel(userId.toHexString(), NotificationChannel.MARKETING, {
+      push: true,
+      sms: false,
+    });
+
+    const stored = await model.collection.findOne({ userId } as never);
+    expect((stored?.['channels'] as Record<string, unknown>)['marketing']).toEqual({
+      push: true,
+      email: true,
+      sms: false,
+    });
+  });
+
+  it('leaves one document per user when first writers race beside a read, and none of them fails', async () => {
     const userIds = Array.from({ length: 10 }, () => new Types.ObjectId().toHexString());
 
     const answers = await Promise.allSettled(

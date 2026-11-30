@@ -49,6 +49,23 @@ function renderPage(page: ReactElement) {
   );
 }
 
+/** A pool as `GET /admin/donations/pool` answers it, in `status`. */
+function poolIn(status: 'active' | 'season_complete') {
+  return {
+    totalDonations: 480,
+    targetAmount: 480,
+    progressPercentage: 100,
+    mealCount: 120,
+    contributorCount: 9,
+    status,
+    season: 2,
+    cause: 'Meals',
+    targetDate: null,
+    activeGoalCategory: 'MEDICINE',
+    categoryProgress: [],
+  };
+}
+
 /** The card a label heads, by the label's `span`. */
 async function card(label: string): Promise<HTMLElement> {
   const span = await screen.findByText(label, { selector: 'span' });
@@ -73,6 +90,83 @@ describe('stat cards when the request failed', () => {
     for (const label of [t.raised, t.target, t.meals, t.contributors]) {
       expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
     }
+  });
+});
+
+/**
+ * The page's buttons, by name. Nothing starts a pool any more: the pool never
+ * ends, the next donation opens the next one (owner, 2026-11-18), and
+ * `POST /admin/donations/pool/start-season` is gone. Only the reset (the
+ * admin's restart at the first goal) and, for the active pool, its save remain.
+ */
+function buttonNames(): string[] {
+  return screen
+    .getAllByRole('button')
+    .map(button => button.textContent?.trim() ?? '')
+    .sort();
+}
+
+const poolCopy = en.dashboard.adminDonationPool;
+/** Every state's buttons: the history link, the refresh, the reset. */
+const ALWAYS = [poolCopy.viewHistory, 'Refresh', poolCopy.reset.button].sort();
+
+/**
+ * `GET /admin/donations/pool` answers `data: null` only before the first
+ * donation ever: it never creates one on a read (owner, 2026-11-14). The page
+ * then says the next completed order opens the fund, instead of figures for a
+ * pool that is not there, and offers nothing to start.
+ */
+describe('no donation pool yet', () => {
+  it('missing figures, a line saying the next order opens the fund, and nothing to start', async () => {
+    mockGet.mockResolvedValue({ data: { status: 200, message: 'ok', data: null } } as never);
+    renderPage(<AdminDonationPoolPage />);
+
+    expect(await screen.findByText(poolCopy.noPoolDescription)).toBeInTheDocument();
+    for (const label of [poolCopy.raised, poolCopy.target, poolCopy.meals, poolCopy.contributors]) {
+      expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
+    }
+    expect(buttonNames()).toEqual(ALWAYS);
+  });
+
+  /*
+   * A round the old season stop left complete (only pools stored before the
+   * endless rounds can be `season_complete`). It is not shown as running: the
+   * badge says the round is complete, the page says the next order continues
+   * it, and its settings are not offered (a save edits the active pool, which
+   * is not the one on screen).
+   */
+  it('a completed round: not running, the next order continues it, nothing to start or save', async () => {
+    mockGet.mockResolvedValue({
+      data: { status: 200, message: 'ok', data: poolIn('season_complete') },
+    } as never);
+    renderPage(<AdminDonationPoolPage />);
+
+    expect(await screen.findByText(poolCopy.roundCompleteDescription)).toBeInTheDocument();
+    expect(screen.getByText(poolCopy.status.season_complete)).toBeInTheDocument();
+    expect(screen.queryByText(poolCopy.status.active)).toBeNull();
+    expect(screen.queryByText(poolCopy.settings.title)).toBeNull();
+    expect(buttonNames()).toEqual(ALWAYS);
+  });
+
+  it('an active pool: its settings are offered, and nothing to start', async () => {
+    mockGet.mockResolvedValue({
+      data: { status: 200, message: 'ok', data: poolIn('active') },
+    } as never);
+    renderPage(<AdminDonationPoolPage />);
+
+    expect(await screen.findByRole('button', { name: poolCopy.settings.save })).toBeInTheDocument();
+    expect(buttonNames()).toEqual([...ALWAYS, poolCopy.settings.save].sort());
+    expect(screen.queryByText(poolCopy.roundCompleteDescription)).toBeNull();
+    expect(screen.queryByText(poolCopy.noPoolDescription)).toBeNull();
+  });
+
+  it('a request that failed is not "no pool": no line about the next order', async () => {
+    renderPage(<AdminDonationPoolPage />);
+
+    await card(poolCopy.raised);
+    expect(screen.queryByText(poolCopy.noPoolDescription)).toBeNull();
+    expect(screen.queryByText(poolCopy.roundCompleteDescription)).toBeNull();
+    expect(buttonNames()).toEqual(ALWAYS);
   });
 });
 

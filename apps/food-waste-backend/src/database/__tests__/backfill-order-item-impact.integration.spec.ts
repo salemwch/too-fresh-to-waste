@@ -11,9 +11,10 @@
  */
 import mongoose, { type Connection, type mongo, Types } from 'mongoose';
 
+import { beforeEachBulkWrite } from '../../../test/helpers/before-bulk-write';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import {
-  FOOD_IMPACT_COEFFICIENTS,
+  FOOD_UNIT_WEIGHT_KG,
   OFFER_TYPE_MULTIPLIERS,
 } from '../../analytics/constants/sustainability.constants';
 import { itemImpactOf } from '../../analytics/utils/item-impact.util';
@@ -29,41 +30,6 @@ const LONG_AGO = new Date('2026-09-01T09:00:00.000Z');
 const PAST_ONE_BATCH = 501;
 
 type Json = Record<string, unknown>;
-
-/**
- * `db` with `hook(n)` awaited before the n-th `orders.bulkWrite` (from 1):
- * a write that fails, or a change made between the batch read and its write.
- */
-function beforeEachBulkWrite(db: mongo.Db, hook: (call: number) => void | Promise<void>): mongo.Db {
-  let calls = 0;
-  return new Proxy(db, {
-    get(target, key, receiver) {
-      if (key !== 'collection') {
-        return Reflect.get(target, key, receiver) as unknown;
-      }
-      return (name: string) => {
-        const collection = target.collection(name);
-        if (name !== 'orders') {
-          return collection;
-        }
-        return new Proxy(collection, {
-          get(c, k, r) {
-            if (k === 'bulkWrite') {
-              return async (...args: Parameters<typeof collection.bulkWrite>) => {
-                calls += 1;
-                await hook(calls);
-                const result = await c.bulkWrite(...args);
-                return result;
-              };
-            }
-            const value = Reflect.get(c, k, r) as unknown;
-            return typeof value === 'function' ? (value as () => unknown).bind(c) : value;
-          },
-        });
-      };
-    },
-  });
-}
 
 describe('Migration 20261108-01 backfill order item impact (real MongoDB replica set)', () => {
   let connection: Connection;
@@ -173,7 +139,7 @@ describe('Migration 20261108-01 backfill order item impact (real MongoDB replica
       await run();
 
       expect((await stored(id)).items[0]?.['impact']).toMatchObject({
-        kgPerUnit: FOOD_IMPACT_COEFFICIENTS.default.avgWeight,
+        kgPerUnit: FOOD_UNIT_WEIGHT_KG.default,
         multiplier: OFFER_TYPE_MULTIPLIERS.surprise_bag,
       });
     });
@@ -210,7 +176,8 @@ describe('Migration 20261108-01 backfill order item impact (real MongoDB replica
         offerType: 'meal_deal',
         category: 'Fish',
         multiplier: OFFER_TYPE_MULTIPLIERS.meal_deal,
-        carbonPerKg: FOOD_IMPACT_COEFFICIENTS.fish.carbonFootprint,
+        // The estimate reads the offer's category now: a fish item's weight.
+        kgPerUnit: FOOD_UNIT_WEIGHT_KG.fish,
       });
     });
 

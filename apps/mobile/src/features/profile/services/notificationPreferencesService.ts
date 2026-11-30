@@ -22,6 +22,8 @@ interface ChannelPreference {
 }
 
 export interface NotificationPreferences {
+  /** Whose preferences these are (the server always sends it). */
+  userId?: string;
   globalPushEnabled: boolean;
   globalEmailEnabled: boolean;
   channels: {
@@ -29,13 +31,17 @@ export interface NotificationPreferences {
     order_updates?: ChannelPreference;
     pickup_reminders?: ChannelPreference;
     marketing?: ChannelPreference;
-    security?: ChannelPreference;
+    /** A driver's new delivery jobs nearby. */
+    driver_jobs?: ChannelPreference;
   };
 }
 
+type ChannelKey = keyof NotificationPreferences['channels'];
+
 interface UpdateNotificationPreferencesDto {
   globalPushEnabled?: boolean;
-  channels?: Partial<NotificationPreferences['channels']>;
+  /** Only the switches sent change; the server keeps the others. */
+  channels?: Partial<Record<ChannelKey, Partial<ChannelPreference>>>;
 }
 
 // ============================================================================

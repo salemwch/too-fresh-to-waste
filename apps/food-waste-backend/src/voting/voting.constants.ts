@@ -1,9 +1,4 @@
-export const BALLOT_DURATION_MS = 48 * 60 * 60 * 1000; // 48 hours
-
 export const VOTING_COUNTER_ID = 'votingCycle';
-
-export const CDN_IMAGE_PATTERN =
-  /^https:\/\/(res\.cloudinary\.com|storage\.googleapis\.com|cdn\.toofreshtoowaste\.com)\//;
 
 export const VOTING_ERROR_CODES = {
   BALLOT_NOT_OPEN: 'BALLOT_NOT_OPEN',
@@ -11,7 +6,6 @@ export const VOTING_ERROR_CODES = {
   NOT_ELIGIBLE: 'NOT_ELIGIBLE',
   ALREADY_VOTED: 'ALREADY_VOTED',
   INVALID_PRIZE: 'INVALID_PRIZE',
-  SNAPSHOT_NOT_READY: 'SNAPSHOT_NOT_READY',
   NO_ACTIVE_CYCLE: 'NO_ACTIVE_CYCLE',
   FIELD_LOCKED_AFTER_ACTIVATION: 'FIELD_LOCKED_AFTER_ACTIVATION',
   VOTE_FIRST_TO_SEE_RESULTS: 'VOTE_FIRST_TO_SEE_RESULTS',
@@ -26,7 +20,17 @@ export const VOTING_AUDIT_ACTIONS = {
   ARCHIVE: 'ARCHIVE',
   EXPIRE: 'EXPIRE',
   RETRY_SNAPSHOT: 'RETRY_SNAPSHOT',
+  /** Auto mode started the next half-year (`SeasonRolloverService`). */
+  AUTO_START: 'AUTO_START',
 } as const;
+
+/**
+ * How often the eligibility list of an open vote is refreshed. The list no
+ * longer decides who may vote (the vote counts the voter's bags itself); it
+ * feeds `totalEligible`, so players who reach the minimum while voting is
+ * open are added within this long.
+ */
+export const ELIGIBILITY_REFRESH_MS = 60 * 60 * 1000;
 
 /**
  * How long a cycle may sit in TALLYING before the ballot-close cron finishes

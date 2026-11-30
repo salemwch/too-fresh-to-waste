@@ -1029,13 +1029,14 @@ describe('lock in your spot', () => {
     expect(screen.getByTestId('prize-info-season-rule')).toBeTruthy();
     expect(screen.getByText(L.whoCanWinTitle)).toBeTruthy();
     // The running season's own minimum (25 in the fixture), not the default 18.
-    const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+    // Its days on the Tunis calendar, written out: it starts 1 October 01:00
+    // and its last instant (one ms before FUTURE) is 1 January 00:59 in Tunis.
     expect(
       screen.getByText(
         fill(L.qualifyRule_other, {
           count: 25,
-          start: new Date('2026-10-01T00:00:00.000Z').toLocaleDateString('en', day),
-          end: new Date(FUTURE).toLocaleDateString('en', day),
+          start: '1 Oct',
+          end: '1 Jan',
         }),
       ),
     ).toBeTruthy();
@@ -1051,22 +1052,22 @@ describe('lock in your spot', () => {
       grandPrizeMiss: {
         bagsSaved: 14,
         minimumBags: 18,
-        seasonStartsAt: '2026-09-01T00:00:00.000Z',
-        seasonEndsAt: '2026-09-30T00:00:00.000Z',
+        // The second half of 2026, midnight to midnight in Tunis.
+        seasonStartsAt: '2026-06-30T23:00:00.000Z',
+        seasonEndsAt: '2026-12-31T23:00:00.000Z',
       },
     });
     mockState.progress = seasonProgress({ lockedInSeen: true });
 
     const screen = renderScreen();
 
-    const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
     expect(
       screen.getByText(
         fill(L.grandPrizeMissBody_other, {
           rank: 2,
           count: 18,
-          start: new Date('2026-09-01T00:00:00.000Z').toLocaleDateString('en', day),
-          end: new Date('2026-09-30T00:00:00.000Z').toLocaleDateString('en', day),
+          start: '1 Jul',
+          end: '31 Dec',
           saved: 14,
         }),
       ),

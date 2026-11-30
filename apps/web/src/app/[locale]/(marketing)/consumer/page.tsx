@@ -222,7 +222,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                   height={1000}
                   sizes='(max-width: 1024px) 260px, 360px'
                   className='w-full max-w-[260px] lg:max-w-[360px] h-auto object-contain drop-shadow-2xl'
-                  priority
+                  preload
                 />
               </div>
             </div>

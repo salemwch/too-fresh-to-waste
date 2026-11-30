@@ -8,8 +8,10 @@ import { useFormat } from '@/lib/use-format';
 import { cn } from '@/lib/utils';
 import type { PublicHero } from '@/types/public';
 
-import { initialOf, rankBadgeTone } from './hero-wall';
-import { HeroPhoto } from './HeroPhoto';
+import { PhotoOrInitial } from '@/components/photo/PhotoOrInitial';
+import { initialOf } from '@/lib/photo';
+
+import { rankBadgeTone } from './hero-wall';
 
 const CARD_SIZES = '(min-width: 1024px) 18rem, (min-width: 768px) 30vw, 45vw';
 
@@ -40,11 +42,12 @@ export const HeroCard = memo(function HeroCard({ hero }: HeroCardProps) {
     <li className='sr-up'>
       <article className='flex h-full flex-col overflow-hidden rounded-md border border-border bg-white shadow-xs'>
         <div className='relative'>
-          <HeroPhoto
+          <PhotoOrInitial
             photoUrl={hero.photoUrl}
             initial={initialOf(hero.displayName, locale)}
             sizes={CARD_SIZES}
             className='aspect-[8/5] rounded-none'
+            initialClassName='text-7xl'
           />
           <span
             className={cn(

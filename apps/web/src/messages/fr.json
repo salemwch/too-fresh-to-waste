@@ -214,7 +214,7 @@
         "body": "5% de ce que nous gagnons aide des familles, des enfants et des personnes âgées."
       },
       "planet": {
-        "chip": "5,25 KG CO₂e · 2 250 L D'EAU",
+        "chip": "2,5 KG CO₂e · 190 L D'EAU",
         "title": "Vous devenez un héros pour la planète",
         "body": "Jusqu'à un dixième des gaz à effet de serre vient du gaspillage. Pas du vôtre."
       }
@@ -1605,7 +1605,32 @@
           "title": "Suspendre l'établissement",
           "description": "Cet établissement sera masqué des clients.",
           "reasonLabel": "Raison",
-          "reasonPlaceholder": "Décrivez la raison de la suspension…"
+          "reasonPlaceholder": "Décrivez la raison de la suspension…",
+          "kindLabel": "Pourquoi le suspendre ?",
+          "kindTitle": {
+            "administrative": "Administratif",
+            "subscription": "Abonnement",
+            "safety": "Sécurité alimentaire"
+          },
+          "kindHint": {
+            "administrative": "Documents manquants, plainte ou problème de compte.",
+            "subscription": "L'abonnement du commerce n'est pas réglé.",
+            "safety": "Les produits pourraient ne pas être sûrs à remettre."
+          },
+          "openOrdersLabel": "Commandes déjà passées",
+          "openOrdersTitle": {
+            "cancel": "Les annuler",
+            "keep": "Les garder"
+          },
+          "openOrdersHint": {
+            "cancel": "Les clients sont prévenus et les commandes payées sont remboursées.",
+            "keep": "Le commerce peut encore les honorer."
+          },
+          "safetyCancels": "Une suspension pour sécurité alimentaire annule toujours les commandes déjà passées."
+        },
+        "confirmReactivate": {
+          "title": "Réactiver l'établissement",
+          "description": "Le commerce reprend son activité : il redevient visible pour les clients et ses offres peuvent être publiées."
         },
         "detail": {
           "title": "Détails de l'établissement",
@@ -1924,7 +1949,7 @@
         "funded": "Financée",
         "distributed": "Distribuée",
         "archived": "Archivée",
-        "season_complete": "Saison terminée"
+        "season_complete": "Tour terminé"
       },
       "settings": {
         "title": "Paramètres",
@@ -1955,26 +1980,26 @@
         "saveSuccess": "Paramètres mis à jour avec succès"
       },
       "reset": {
-        "title": "Réinitialiser",
-        "description": "Archiver la cagnotte actuelle et démarrer une nouvelle campagne. Les dons existants sont conservés.",
-        "button": "Réinitialiser",
-        "confirmTitle": "Réinitialiser la cagnotte ?",
-        "confirmDescription": "La cagnotte actuelle sera archivée et une nouvelle sera créée. L'historique des dons n'est pas supprimé.",
-        "confirm": "Oui, réinitialiser",
-        "success": "Cagnotte réinitialisée avec succès"
+        "title": "Relancer au premier objectif",
+        "description": "Archive toutes les cagnottes et lance un nouveau tour au premier objectif, les t-shirts, avec les prix des objectifs remis par défaut. L’argent collecté reste engagé et les objectifs financés restent dans l’historique.",
+        "button": "Relancer",
+        "confirmTitle": "Relancer le fonds avec les t-shirts ?",
+        "confirmDescription": "Toutes les cagnottes seront archivées et un nouveau tour repartira de zéro avec les t-shirts, aux prix par défaut. L’argent déjà collecté reste engagé.",
+        "confirm": "Oui, relancer",
+        "success": "Le fonds est reparti du premier objectif",
+        "conflict": "Le fonds a changé depuis l’ouverture de cette page : un autre administrateur l’a relancé, ou un tour s’est terminé. La page affiche maintenant le tour en cours.",
+        "failed": "Le fonds n’a pas pu être relancé. Réessayez."
       },
-      "season": "Saison {number}",
+      "season": "Tour {number}",
       "viewHistory": "Voir l'historique",
-      "startNewSeason": "Nouvelle saison",
-      "startSeasonConfirmTitle": "Démarrer une nouvelle saison ?",
-      "startSeasonConfirmDescription": "Cela archivera toutes les cagnottes actuelles, réinitialisera les catégories et commencera une nouvelle saison. Tous les dons sont conservés.",
-      "startSeasonConfirm": "Oui, démarrer",
+      "noPoolDescription": "Aucun don pour l’instant. Le fonds s’ouvre avec la prochaine commande finalisée.",
+      "roundCompleteDescription": "Ce tour est terminé. La prochaine commande finalisée ouvre le suivant avec les t-shirts : rien à lancer.",
       "history": {
         "title": "Historique des dons",
-        "description": "Parcourir les saisons de dons passées et leurs objectifs",
+        "description": "Parcourez les tours du fonds et leurs objectifs",
         "empty": "Aucun historique",
-        "emptyDescription": "Les saisons de dons terminées apparaîtront ici une fois la première saison archivée.",
-        "seasonLabel": "Saison {number}",
+        "emptyDescription": "Chaque objectif apparaît ici dès qu’il est financé.",
+        "seasonLabel": "Tour {number}",
         "seasonSummary": "{goals}/{total} objectifs financés · {raised} TND collectés · {contributors} contributeurs",
         "goal": "Objectif",
         "status": "Statut",
@@ -2371,7 +2396,7 @@
     },
     "reportingBar": {
       "title": "Besoin de votre Bilan Carbone ?",
-      "description": "Rapport PDF formaté pour votre audit ISO 14001 · données impact 2026 incluses.",
+      "description": "Rapport PDF de votre impact 2026, avec la méthode et la source de chaque chiffre.",
       "generateButton": "Générer le rapport 2026",
       "generating": "Génération…",
       "toastSuccess": "Rapport PDF téléchargé avec succès.",
@@ -2407,7 +2432,7 @@
       "noCampaigns": "Lancez votre première campagne de sauvetage.",
       "nextTier": "Prochain palier",
       "nextTierText": "Plus que {remaining} paniers avant le statut Légende.",
-      "nextTierReward": "Vous débloquerez un rapport ESG annuel certifié et la mise en avant prioritaire."
+      "nextTierReward": "Vous débloquerez un rapport ESG annuel et la mise en avant prioritaire."
     },
     "merchantCommunity": {
       "breadcrumb": "Communauté · Too Fresh to Waste",
@@ -2431,14 +2456,15 @@
       "target": "Objectif",
       "mealsFunded": "Repas financés",
       "contributors": "Contributeurs",
-      "collectionProgress": "Progression de la collecte"
+      "collectionProgress": "Progression de la collecte",
+      "goalReached": "Objectif atteint"
     },
     "merchantEsg": {
       "pdfDownloaded": "Rapport PDF téléchargé avec succès.",
       "pdfError": "Erreur lors de la génération du rapport.",
-      "breadcrumb": "Rapport ESG · ISO 14001",
+      "breadcrumb": "Rapport ESG",
       "title": "Bilan Carbone",
-      "subtitle": "Toutes vos données d'impact environnemental et social, calculées selon les coefficients ADEME 2023.",
+      "subtitle": "Toutes vos données d'impact environnemental et social, estimées à partir du poids de nourriture enregistré sur chaque commande.",
       "downloadPdf": "Télécharger le rapport PDF",
       "downloading": "Génération…",
       "esgProgression": "Progression ESG",
@@ -2446,7 +2472,7 @@
       "bags": "paniers",
       "reached": "Atteint",
       "remaining": "Il vous reste {count} paniers pour atteindre le prochain palier{tier}.",
-      "carbonTitle": "Impact Carbone · Scope 3 (ADEME 2023)",
+      "carbonTitle": "Impact Carbone · Scope 3 (estimation)",
       "bagsSaved": "Paniers sauvés",
       "foodWeight": "Poids alimentaire rescapé",
       "co2Avoided": "CO₂ évité",
@@ -2466,7 +2492,7 @@
       "monthlyGoal": "Objectif mensuel",
       "bagsThisMonth": "{current} / {target} paniers ce mois",
       "treesEq": "{count} arbres ≡",
-      "methodology": "Calculs basés sur les coefficients ADEME 2023 (Guide BILAN CARBONE®). Facteur moyen : 3.5 kg CO₂/kg aliment rescapé. Ce rapport est formaté pour un audit ISO 14001. Données certifiées par Too Fresh to Waste.",
+      "methodology": "Estimations. 2,5 kg CO₂e et 190 L d'eau bleue par kg de nourriture (FAO 2013, Food Wastage Footprint), 420 g par repas (WRAP). Poids indiqué par le commerce, sinon estimé selon la catégorie d'aliments et le type d'offre (1 kg pour un panier surprise de catégorie inconnue). Le même facteur CO₂ vaut pour tous les aliments. Ces chiffres ne sont ni audités ni certifiés.",
       "liters": "litres",
       "plastic": "kg plastique",
       "kmNotDriven": "km non parcourus",
@@ -2613,6 +2639,11 @@
         "generic": "Une erreur est survenue. Veuillez réessayer."
       }
     },
+    "orderCancellation": {
+      "trialExpired": "Fin de l'essai gratuit",
+      "subscriptionExpired": "Fin de l'abonnement",
+      "storeSuspended": "Commerce suspendu"
+    },
     "merchantWins": {
       "title": "Mes réussites",
       "subtitle": "Ce que la vente de vos invendus vous rapporte, en chiffres réels.",
@@ -2667,8 +2698,8 @@
       },
       "community": {
         "title": "Du bien pour les autres",
-        "season": "Cette saison, les ventes de nos commerces ont financé",
-        "seasonEmpty": "La saison vient de commencer : les prochaines ventes financent ses premiers articles.",
+        "season": "Sur ce tour, les ventes de nos commerces ont financé",
+        "seasonEmpty": "Ce tour vient de commencer : les prochaines ventes financent ses premiers articles.",
         "businesses": "{count, plural, one {Vos ventes alimentent ce fonds.} other {Votre commerce fait partie des # commerces dont les ventes alimentent ce fonds.}}",
         "order": "Le fonds achète, dans cet ordre : des t-shirts, des pantalons et des chaussures pour les enfants qui n'ont rien à porter, des kits scolaires pour les enfants dont la famille ne peut pas payer l'école, puis des médicaments pour les personnes âgées qui n'en ont pas les moyens.",
         "mine": "Vos ventes jusqu'ici",
@@ -2829,9 +2860,9 @@
       "cta": "Demander un Partenariat",
       "stats": [
         {
-          "value": "5,25 kg",
+          "value": "2,5 kg",
           "label": "de CO₂e évités pour chaque panier sauvé par vos équipes",
-          "source": "1,5 kg par panier x 3,5 kg CO₂e par kg, nos propres chiffres"
+          "source": "1 kg par panier x 2,5 kg CO₂e par kg (FAO 2013), une estimation"
         },
         {
           "value": "8%",
@@ -3048,7 +3079,7 @@
       "headlineEm": "surprises",
       "headlineAfter": "qui fait la différence.",
       "body1": "Le Parcless Bag est une solution anti-gaspi pensée pour les fabricants tunisiens. Vous conditionnez vos invendus, surplus ou produits proches de la date limite dans un sac mystère à prix réduit. Les consommateurs l'achètent via notre application - et tout le monde gagne.",
-      "body2": "Inspiré du succès mondial de Too Good To Go, le Parcless Bag est adapté aux réalités du marché tunisien : logistique locale, habitudes de consommation et impact social fort.",
+      "body2": "Le Parcless Bag est adapté aux réalités du marché tunisien : logistique locale, habitudes de consommation et impact social fort.",
       "tags": [
         "Fabricants alimentaires",
         "Boulangeries industrielles",
@@ -3205,7 +3236,7 @@
     "proFeature1": "Tout dans Standard",
     "proFeature2": "Notifications push aux consommateurs dans un rayon de 3 km",
     "proFeature3": "Rapports ESG et empreinte carbone",
-    "proFeature4": "Rapports de conformité ISO 14001",
+    "proFeature4": "Rapports d'impact carbone (PDF)",
     "proFeature5": "Support prioritaire",
     "proOnly": "Fonctionnalité Pro",
     "proOnlyDescription": "Cette fonctionnalité est disponible exclusivement avec le plan Pro. Passez au Pro pour débloquer les analytiques avancées, les rapports ESG et plus encore.",
@@ -3240,6 +3271,28 @@
       "expired": "Expirée",
       "refunded": "Remboursée"
     },
+    "paymentStatuses": {
+      "pending": "En attente",
+      "held": "Retenu",
+      "paid": "Payé",
+      "failed": "Échoué",
+      "refund_pending": "Remboursement en attente",
+      "refunded": "Remboursé",
+      "partially_refunded": "Partiellement remboursé"
+    },
+    "sheet": {
+      "title": "Détails de la commande",
+      "items": "Articles",
+      "details": "Détails",
+      "orderId": "Identifiant de la commande",
+      "copyOrderId": "Copier l'identifiant de la commande",
+      "paymentProvider": "Fournisseur de paiement",
+      "created": "Créée le",
+      "pickupBefore": "À récupérer avant",
+      "cancellation": "Annulation",
+      "refundRequests": "Demandes de remboursement",
+      "actions": "Actions"
+    },
     "delivery": {
       "title": "Livraison",
       "mode": "Mode",
@@ -3267,7 +3320,8 @@
       "merchant": "Marchand",
       "status": "Statut",
       "amount": "Montant",
-      "payment": "Paiement"
+      "payment": "Paiement",
+      "actions": "Actions"
     },
     "actions": {
       "viewDetails": "Voir détails",
@@ -3441,7 +3495,8 @@
       "security": "Sécurité",
       "offers": "Offres",
       "admin": "Admin",
-      "leaderboard": "Classement"
+      "leaderboard": "Classement",
+      "driverJobs": "Missions livreur"
     },
     "builder": {
       "title": "Envoyer une diffusion",
@@ -4941,9 +4996,9 @@
       "globalLabel": "Gaspillage alimentaire mondial",
       "globalValue": "1/3",
       "globalBody": "de toute la nourriture produite dans le monde est gaspillée chaque année. Soit 1,3 milliard de tonnes.",
-      "co2Value": "5,25 kg CO₂e",
+      "co2Value": "2,5 kg CO₂e",
       "co2Label": "évités par panier sauvé",
-      "waterValue": "2 250 L",
+      "waterValue": "190 L",
       "waterLabel": "d’eau économisés par panier",
       "eyebrow": "Votre impact",
       "titleStart": "Votre pause déjeuner peut",
@@ -5831,9 +5886,9 @@
         {
           "pillar": "E",
           "title": "Réduction carbone directe et documentée",
-          "body": "Chaque panier sauvé via Too Fresh To Waste détourne de la nourriture de la décharge et évite des émissions de méthane. Nous fournissons les données d’évitement de CO₂ par panier - une contribution vérifiée et quantifiable à la réduction de votre Scope 3.",
-          "metric": "5,25 kg CO₂e",
-          "metricLabel": "évités par panier - 1,5 kg x 3,5 kg CO₂e/kg"
+          "body": "Chaque panier sauvé via Too Fresh To Waste détourne de la nourriture de la décharge et évite des émissions de méthane. Nous fournissons une estimation du CO₂ évité par panier, avec sa méthode et ses sources, pour votre reporting Scope 3.",
+          "metric": "2,5 kg CO₂e",
+          "metricLabel": "évités par panier - 1 kg x 2,5 kg CO₂e/kg (FAO)"
         },
         {
           "pillar": "S",
@@ -5845,7 +5900,7 @@
         {
           "pillar": "G",
           "title": "Données d’impact transparentes, prêtes pour l’audit",
-          "body": "Notre plateforme génère des rapports d’impact structurés - paniers sauvés, CO₂ évité, familles touchées - dans des formats compatibles avec les modèles GRI, SASB et CSRD. Donnez à vos auditeurs de vrais chiffres, pas des estimations.",
+          "body": "Notre plateforme génère des rapports d’impact structurés - paniers sauvés, CO₂ évité, familles touchées - dans des formats compatibles avec les modèles GRI, SASB et CSRD. Les paniers et les articles financés sont comptés sur de vraies commandes ; le CO₂ et l’eau sont des estimations à partir de facteurs publiés (FAO 2013), avec la méthode sur chaque rapport.",
           "metric": "GRI · SASB",
           "metricLabel": "compatible reporting"
         }
@@ -7146,17 +7201,16 @@
       "archive": "Archiver",
       "searchPlaceholder": "Rechercher des cycles…",
       "empty": "Aucun cycle de vote",
-      "emptyDescription": "Créez votre premier cycle de vote pour commencer."
+      "emptyDescription": "Créez votre premier cycle de vote pour commencer.",
+      "autoMode": "Mode automatique"
     },
     "form": {
       "editTitle": "Modifier le cycle de vote",
       "createTitle": "Créer un cycle de vote",
-      "lockedNoticeActive": "Ce cycle est {status} : les joueurs visent déjà son objectif, son minimum de sacs et ses prix, qui sont donc fixés, comme la date de début. Le nom, la date de fin, le nombre de bénéficiaires et la remise restent modifiables.",
-      "lockedNoticeClosed": "Ce cycle est {status} : ses dates, ses objectifs, ses bénéficiaires et ses prix sont fixés. Seuls le nom et la remise restent modifiables.",
+      "lockedNoticeActive": "Ce cycle est {status} : les joueurs visent déjà son objectif, son minimum de sacs et ses prix, qui sont donc fixés, comme son semestre. Le nom, le nombre de bénéficiaires, la remise et le mode automatique restent modifiables.",
+      "lockedNoticeClosed": "Ce cycle est {status} : son semestre, ses objectifs, ses bénéficiaires et ses prix sont fixés. Seuls le nom, la remise et le mode automatique restent modifiables.",
       "name": "Nom du cycle",
       "namePlaceholder": "ex. Cycle de vote T3 2026",
-      "startDate": "Date de début",
-      "endDate": "Date de fin",
       "communityGoal": "Objectif communautaire",
       "communityGoalHelp": "Objectif de paniers sauvés",
       "minBags": "Paniers min.",
@@ -7168,7 +7222,15 @@
       "cancel": "Annuler",
       "saving": "Enregistrement…",
       "update": "Mettre à jour",
-      "create": "Créer le cycle"
+      "create": "Créer le cycle",
+      "halfYear": "Saison",
+      "halfYearPlaceholder": "Choisissez un semestre",
+      "halfYearCurrent": "{range} (en cours)",
+      "halfYearHelp": "Une saison va du 1er janvier au 30 juin ou du 1er juillet au 31 décembre, heure de Tunis.",
+      "keepStoredDates": "Garder ses dates : {range}",
+      "storedDatesHelp": "Cette saison a été créée avant le passage aux semestres. Elle garde ses dates tant que vous ne choisissez pas un semestre.",
+      "autoNextSeason": "Lancer la saison suivante automatiquement",
+      "autoNextSeasonHelp": "À la fin de cette saison, le semestre suivant démarre de lui-même avec les mêmes prix, la même remise et les mêmes objectifs. Désactivé : rien ne démarre tant que vous n’en lancez pas une."
     },
     "prizes": {
       "sectionLabel": "Prix ({count})",
@@ -7181,8 +7243,18 @@
       "description": "Description",
       "descriptionPlaceholder": "Courte description du prix",
       "category": "Catégorie",
-      "imageUrl": "URL de l’image",
-      "imageUrlPlaceholder": "https://…",
+      "image": "Photo",
+      "imageAlt": "Photo du lot",
+      "imageUpload": "Ajouter une photo",
+      "imageReplace": "Remplacer",
+      "imageRemove": "Retirer la photo",
+      "imageUploading": "Envoi…",
+      "imageHint": "JPEG, PNG, WebP ou GIF, {maxMb} Mo au maximum. Elle est redimensionnée pour l’application.",
+      "imageHintTypes": "JPEG, PNG, WebP ou GIF. Elle est redimensionnée pour l’application.",
+      "imageNotOurs": "Cette photo est un lien vers un autre site. Vous pouvez la garder, mais pour la changer, ajoutez une photo ici.",
+      "imageTypeError": "Choisissez une photo JPEG, PNG, WebP ou GIF.",
+      "imageSizeError": "Cette photo dépasse {maxMb} Mo. Choisissez-en une plus légère.",
+      "imageUploadError": "La photo n’a pas pu être envoyée. Veuillez réessayer.",
       "addPrize": "Ajouter un prix",
       "categories": {
         "phone": "Téléphone",
@@ -7208,26 +7280,28 @@
       "remainingDays": "{days} j {hours} h restantes",
       "remainingHours": "{hours} h {minutes} min restantes",
       "remainingMinutes": "{minutes} min restantes",
-      "ballot": "Scrutin :",
       "communityGoal": "Objectif communautaire",
       "bagsSaved": "paniers sauvés",
-      "snapshotNotReady": "Instantané non prêt",
-      "snapshotNotReadyDescription": "Le vote est bloqué jusqu’à la fin de l’instantané d’éligibilité.",
+      "snapshotNotReady": "Nombre d’éligibles pas prêt",
+      "snapshotNotReadyDescription": "Le vote est ouvert. Le nombre de joueurs éligibles se met à jour dans l’heure, ou tout de suite si vous relancez.",
       "retrying": "Nouvelle tentative…",
       "retrySnapshot": "Relancer l’instantané",
       "ballotResults": "Résultats du scrutin",
       "participation": "{voters} / {eligible} éligibles ({percent}% de participation)",
       "noVotes": "Aucun vote pour le moment.",
       "leading": "En tête",
-      "resultLine": "{points} pts · {voters, plural, one {# votant} other {# votants}}",
+      "resultLine": "{votes, plural, one {# vote} other {# votes}}",
       "runningTally": "Comptage en cours…",
       "runManualTally": "Lancer le comptage manuel",
       "winnerAnnounced": "Gagnant annoncé",
-      "winnerStats": "{votes} votes pondérés · {voters, plural, one {# votant} other {# votants}}",
+      "winnerStats": "{votes, plural, one {# vote} other {# votes}}",
       "winnerNote": "Les {count} premiers du classement reçoivent ce prix.",
       "discountNote": "Tous les autres joueurs classés reçoivent {percent} % de réduction.",
       "expired": "Cycle expiré",
-      "expiredDescription": "L’objectif communautaire n’a pas été atteint. Archivez ce cycle pour en démarrer un nouveau."
+      "expiredDescription": "L’objectif communautaire n’a pas été atteint : chaque joueur classé reçoit la remise de la saison. Avec le mode automatique, le semestre suivant démarre tout seul.",
+      "season": "Saison : {range}",
+      "votingOpensAtGoal": "Le vote s’ouvre quand l’objectif communautaire est atteint et reste ouvert jusqu’au {date}.",
+      "votingOpenUntil": "Vote ouvert jusqu’au {date}"
     },
     "toast": {
       "created": "Cycle de vote créé",
@@ -7238,6 +7312,13 @@
       "tallyComplete": "Comptage terminé",
       "snapshotRetried": "Reconstruction de l’instantané lancée",
       "error": "Une erreur est survenue. Veuillez réessayer."
+    },
+    "seasonRange": "{start} - {end}",
+    "autoMode": {
+      "label": "Mode automatique",
+      "labelFor": "Mode automatique pour {name}",
+      "hint": "Activé : à la fin de cette saison, la saison semestrielle suivante démarre d’elle-même avec les mêmes prix, la même remise et les mêmes objectifs. Désactivé : rien ne démarre tant que vous n’en lancez pas une. Seule la saison la plus récente qui n’est pas un brouillon décide, et seulement quand aucune saison n’est en cours : activé sur une saison plus ancienne, il ne lance rien.",
+      "saveError": "Le mode automatique n’a pas pu être enregistré, il est donc revenu à son état précédent. Veuillez réessayer."
     }
   },
   "notFoundPage": {
@@ -7261,7 +7342,7 @@
     "bagsSaved": "Paniers sauvés / an",
     "co2": "CO₂e évité / an",
     "water": "Eau économisée / an",
-    "footnote": "* Estimations : environ 1,5 kg de nourriture par panier, soit 5,25 kg de CO₂e et 2 250 L d’eau (méthode ADEME).",
+    "footnote": "* Estimations : 1 kg de nourriture par panier, soit 2,5 kg de CO₂e et 190 L d’eau bleue (FAO 2013).",
     "units": {
       "bags": "{count, plural, one {panier} other {paniers}}",
       "currency": "TND",
@@ -7290,5 +7371,72 @@
     "businessTitle": "S'inscrire comme commerce",
     "businessSubtitle": "Continuer sur le web",
     "tagline": "Sauvez de la nourriture. Économisez. Gagnez des récompenses."
+  },
+  "storePage": {
+    "meta": {
+      "title": "{name} : repas sauvés et qui ses ventes ont aidé",
+      "description": "Chez {name}, la nourriture qui aurait été jetée est devenue environ {count, plural, one {# repas} other {# repas}}. Découvrez qui les ventes du commerce ont aidé : enfants, personnes âgées et planète.",
+      "descriptionNew": "{name} vient de rejoindre Too Fresh To Waste. Chaque panier vendu sauve de la nourriture et alimente le fonds solidaire pour les enfants et les personnes âgées."
+    },
+    "foundingPartner": "Partenaire fondateur 2026",
+    "partnerSince": "Partenaire depuis {month}",
+    "level": "Niveau : {tier}",
+    "rating": "{average} / 5 · {count, plural, one {# avis} other {# avis}}",
+    "noRating": "Pas encore d’avis",
+    "estimate": "estimation",
+    "meals": "{count, plural, one {# repas} other {# repas}}",
+    "mealsBody": "La nourriture de ce commerce qui aurait été jetée, comptée à partir du poids de chaque commande : celui indiqué par le commerce, ou un poids type quand il n’en a pas indiqué.",
+    "customersServed": "{count, plural, one {client servi} other {clients servis}}",
+    "peopleHelped": "{count, plural, one {personne aidée} other {personnes aidées}}",
+    "peopleFormula": "Chaque client compté une seule fois, quel que soit le nombre de ses commandes, plus une personne par article financé par les ventes de ce commerce.",
+    "newStore": "Ce commerce vient de nous rejoindre. Sa première vente lance le compteur.",
+    "helped": {
+      "title": "Qui les ventes de ce commerce ont aidé",
+      "lead": "Une part de chaque vente va au fonds solidaire de Too Fresh To Waste. Elle est prise sur notre part de la vente et n’est jamais ajoutée au prix.",
+      "children": "Les enfants",
+      "childrenBody": "Des vêtements pour les enfants qui n’ont rien à porter, puis des kits scolaires.",
+      "elderly": "Les personnes âgées",
+      "elderlyBody": "Des médicaments pour les personnes âgées qui ne peuvent pas payer leur traitement.",
+      "nothingYet": "Rien pour l’instant.",
+      "fundEmpty": "Pas encore un article entier : chaque vente ici alimente le fonds."
+    },
+    "planet": {
+      "title": "La planète",
+      "food": "Nourriture sauvée",
+      "co2": "CO₂ évité",
+      "water": "Eau économisée",
+      "trees": "Années-arbre de CO₂",
+      "kg": "{value} kg",
+      "litres": "{value} L",
+      "years": "{count, plural, one {{value} an} other {{value} ans}}",
+      "method": "Estimations, à partir du poids indiqué par le commerce sur chaque commande, ou d’un poids type selon la catégorie quand il n’en a pas indiqué. Le même facteur CO₂ vaut pour tous les aliments.",
+      "co2Source": "CO₂ : {co2} kg CO₂e par kg de nourriture.",
+      "waterSource": "Eau : {water} L d’eau bleue par kg de nourriture.",
+      "mealSource": "Un repas correspond à {grams} g de nourriture.",
+      "treeSource": "Un arbre absorbe environ {kg} kg de CO₂ par an : une illustration, pas une compensation.",
+      "fao": "FAO 2013",
+      "wrap": "WRAP",
+      "europeanCommission": "Commission européenne"
+    },
+    "reviews": {
+      "title": "Ce que disent les clients",
+      "note": "Une sélection d’avis de 3 étoiles et plus. La note compte tous les avis.",
+      "none": "Pas encore d’avis à afficher.",
+      "anonymous": "Un client",
+      "stars": "{rating} étoiles sur 5"
+    },
+    "offers": {
+      "title": "Sauvez un panier de ce commerce",
+      "live": "{count, plural, one {# panier en vente maintenant} other {# paniers en vente maintenant}}",
+      "none": "Rien en vente pour le moment. Les nouveaux paniers apparaissent dans l’appli dès que le commerce les ajoute.",
+      "stopped": "Ce commerce ne vend pas sur Too Fresh To Waste en ce moment. Ce que ses ventes ont permis reste ici.",
+      "cta": "Télécharger l’appli"
+    }
+  },
+  "storePageError": {
+    "title": "Cette page n’a pas pu se charger",
+    "body": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+    "retry": "Réessayer",
+    "home": "Retour à l’accueil"
   }
 }

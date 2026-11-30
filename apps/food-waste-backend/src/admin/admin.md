@@ -467,7 +467,7 @@ export class UserManagementController { ... }
 
 ```typescript
 {
-  configKey: string,           // 'platform_config' (unique per version)
+  configKey: string,           // 'platform_config' (shared by every version)
   version: string,             // Semantic version (1.2.3)
   platformSettings: {
     maintenanceMode: boolean,
@@ -494,9 +494,15 @@ export class UserManagementController { ... }
 
 **Indexes:**
 
-- `configKey` + `isActive` (compound, unique)
-- `version` (ascending)
-- `createdAt` (descending)
+- `one_active_config`: `configKey`, unique among active versions
+  (`partialFilterExpression: { isActive: true }`); it replaced `configKey_1`,
+  unique over every version, which refused the second save (migration
+  20261120-01)
+- `isActive`, `version` (ascending)
+
+A save and a rollback switch the active version off and store the new one in one
+transaction, built on the stored settings: a setting the save does not send
+keeps its value, and a failed insert leaves the previous version active.
 
 ---
 

@@ -65,7 +65,7 @@ const ACCOUNT_CLOSURE_REASON = 'user_account_deleted';
 
 /**
  * An establishment in these states was never shown to a consumer: approval is
- * what makes one ACTIVE (`EstablishmentsService.updateStatus`), and the
+ * what makes one ACTIVE (`EstablishmentManagementService`), and the
  * consumer listings ask for ACTIVE.
  */
 const NEVER_APPROVED: readonly EstablishmentStatus[] = [

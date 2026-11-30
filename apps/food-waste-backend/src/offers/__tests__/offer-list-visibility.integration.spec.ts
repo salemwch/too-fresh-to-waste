@@ -168,7 +168,11 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
       establishmentsService,
       // No cache: each request runs the query.
       cacheService: {
-        getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+        getOrSetInNamespace: async (
+          _namespace: string,
+          _key: string,
+          load: () => Promise<unknown>,
+        ) => {
           const value = await load();
           return value;
         },

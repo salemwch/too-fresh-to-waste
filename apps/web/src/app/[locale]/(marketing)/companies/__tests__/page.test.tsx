@@ -76,19 +76,19 @@ describe('/companies figures', () => {
     const observer = installObserver();
     render(page());
 
-    expect(screen.getByText('0.00 kg')).toBeInTheDocument();
+    expect(screen.getByText('0.0 kg')).toBeInTheDocument();
     observer.reportOffScreen();
     act(() => {
       jest.advanceTimersByTime(5000);
     });
     // Off screen, even with the observer reporting: nothing counts.
-    expect(screen.getByText('0.00 kg')).toBeInTheDocument();
+    expect(screen.getByText('0.0 kg')).toBeInTheDocument();
 
     observer.showAll();
     act(() => {
       jest.advanceTimersByTime(5000);
     });
-    expect(screen.getByText('5.25 kg')).toBeInTheDocument();
+    expect(screen.getByText('2.5 kg')).toBeInTheDocument();
     expect(screen.getByText('70%')).toBeInTheDocument();
   });
 
@@ -101,7 +101,7 @@ describe('/companies figures', () => {
     act(() => {
       jest.advanceTimersByTime(5000);
     });
-    expect(screen.getByText('5,25 kg')).toBeInTheDocument();
+    expect(screen.getByText('2,5 kg')).toBeInTheDocument();
   });
 
   it('counts at once, to the figures as written, where there is no IntersectionObserver', () => {
@@ -111,7 +111,7 @@ describe('/companies figures', () => {
       jest.advanceTimersByTime(5000);
     });
 
-    expect(screen.getByText('5.25 kg')).toBeInTheDocument();
+    expect(screen.getByText('2.5 kg')).toBeInTheDocument();
     expect(screen.getByText('8%')).toBeInTheDocument();
     expect(screen.getByText('70%')).toBeInTheDocument();
   });

@@ -5,17 +5,20 @@
  *
  * States:
  *   ACTIVE            → community challenge progress bar
- *   BALLOT_OPEN + can vote    → "Vote Now" CTA + countdown
- *   BALLOT_OPEN + voted       → checkmark + voted prize name
- *   BALLOT_OPEN + not eligible → locked + "Save X more bags"
+ *   BALLOT_OPEN + can vote    → "Vote Now" CTA + "Voting open until 30 June"
+ *   BALLOT_OPEN + voted       → checkmark + voted prize name + the closing day
+ *   BALLOT_OPEN + not eligible → locked + "Save X more bags and you can still
+ *                                vote" (late qualifiers vote) + the closing day
+ *   BALLOT_OPEN past its close, or TALLYING → "Counting votes" (the server
+ *                                refuses votes from the close; the job that
+ *                                moves the status runs later)
  *   COMPLETED (≤7 days)       → Victory Lap: gold glow + confetti
  *   COMPLETED (>7 days)       → Anticipation Hook: teaser card
  *   no cycle / loading        → null
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import {
   Animated,
   Easing,
@@ -25,6 +28,8 @@ import {
   View,
   type DimensionValue,
 } from 'react-native';
+
+import { ballotCloseInstant } from '@foodwaste/shared';
 
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -38,6 +43,8 @@ import {
 
 import { WinnerCelebrationModal } from '@/features/leaderboard/components/WinnerCelebrationModal';
 import { VoteBottomSheet } from './VoteBottomSheet';
+import { useBallotClosed } from '../hooks/useBallotClosed';
+import { votingOpenUntilDay } from '../utils/votingOpenUntil';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -59,16 +66,6 @@ const MS_PER_DAY = 86_400_000;
 const VICTORY_LAP_DAYS = 7;
 
 // ── Helpers ──
-
-function getCountdown(ballotClosesAt: string | null, t: TFunction): string {
-  if (!ballotClosesAt) return '';
-  const diff = new Date(ballotClosesAt).getTime() - Date.now();
-  // NaN (unparseable date) must not render "NaNh NaNm left".
-  if (!Number.isFinite(diff) || diff <= 0) return t('voting.closingSoon');
-  const hours = Math.floor(diff / 3_600_000);
-  const minutes = Math.floor((diff % 3_600_000) / 60_000);
-  return t('voting.timeLeft', { hours, minutes });
-}
 
 function getDaysSinceAnnounced(announcedAt: string | null | undefined): number {
   if (!announcedAt) return Infinity;
@@ -229,13 +226,32 @@ export const VotingCard: React.FC = () => {
   const { user } = useCurrentUser();
   const firstName = user?.firstName ?? '';
 
+  /*
+   * Voting stays open until `ballotClosesAt` (the season's end, fixed
+   * half-years in Tunis time; an older season without it closes at its end),
+   * so the card names the closing day rather than counting hours down.
+   * Memoised: the card re-renders on every poll of the active cycle.
+   */
+  const ballotClosesAt = cycle?.ballotClosesAt;
+  const cycleEndDate = cycle?.cycleEndDate;
+  const language = i18n.language;
+  const openUntil = useMemo(() => {
+    const closesAt = ballotCloseInstant({ ballotClosesAt, cycleEndDate });
+    const day = votingOpenUntilDay(closesAt?.toISOString(), language);
+    return day === null ? null : t('voting.openUntil', { date: day });
+  }, [ballotClosesAt, cycleEndDate, language, t]);
+  const ballotClosed = useBallotClosed(ballotClosesAt, cycleEndDate);
+
   if (isLoading || !cycle) return null;
   if (cycle.status === 'ARCHIVED' || cycle.status === 'EXPIRED') return null;
 
   // ── Phase determination ──
   const isCompleted = cycle.status === 'COMPLETED';
-  const isBallotOpen = cycle.status === 'BALLOT_OPEN';
-  const isTallying = cycle.status === 'TALLYING';
+  // Past its close, an open ballot is counted, not offered: the server already
+  // refuses the vote, and "Save X more bags and you can still vote" is untrue.
+  const isBallotOpen = cycle.status === 'BALLOT_OPEN' && !ballotClosed;
+  const isTallying =
+    cycle.status === 'TALLYING' || (cycle.status === 'BALLOT_OPEN' && ballotClosed);
   const daysSinceAnnounced = isCompleted ? getDaysSinceAnnounced(cycle.winner?.announcedAt) : 0;
   const isVictoryLap = isCompleted && cycle.winner && daysSinceAnnounced <= VICTORY_LAP_DAYS;
   const isAnticipationHook = isCompleted && !isVictoryLap;
@@ -333,7 +349,7 @@ export const VotingCard: React.FC = () => {
             </Text>
           </View>
           <Text variant='body.small' style={[styles.subtleText, { color: TEXT_SECONDARY }]}>
-            {t('voting.keepStreaks')}
+            {t('voting.keepSaving')}
           </Text>
         </GlowCard>
       </View>
@@ -364,9 +380,11 @@ export const VotingCard: React.FC = () => {
           <Text variant='body.medium' style={styles.subText}>
             {votedPrizeName}
           </Text>
-          <Text variant='body.small' style={styles.subtleText}>
-            {getCountdown(cycle.ballotClosesAt, t)}
-          </Text>
+          {openUntil !== null && (
+            <Text variant='body.small' style={styles.subtleText}>
+              {openUntil}
+            </Text>
+          )}
         </GlowCard>
       </View>
     );
@@ -391,9 +409,11 @@ export const VotingCard: React.FC = () => {
               {t('voting.votingLive')}
             </Text>
           </View>
-          <Text variant='body.small' style={styles.subtleText}>
-            {getCountdown(cycle.ballotClosesAt, t)}
-          </Text>
+          {openUntil !== null && (
+            <Text variant='body.small' style={styles.subtleText}>
+              {openUntil}
+            </Text>
+          )}
           <Pressable
             style={({ pressed }) => [styles.voteButton, pressed && styles.voteButtonPressed]}
             onPress={() => setShowVoteSheet(true)}
@@ -412,7 +432,6 @@ export const VotingCard: React.FC = () => {
             visible={showVoteSheet}
             onClose={() => setShowVoteSheet(false)}
             prizes={cycle.prizes}
-            pointsSnapshot={eligibility.pointsSnapshot}
           />
         )}
       </View>
@@ -420,6 +439,8 @@ export const VotingCard: React.FC = () => {
   }
 
   // ── Ballot Open: Not Eligible ──
+  // Eligibility is live: a player who reaches the minimum while voting is open
+  // can still vote once, so the copy says so rather than "you are out".
   if (isBallotOpen) {
     const needed =
       (eligibility?.requiredBags ?? cycle.minimumBags) - (eligibility?.userBagsInCycle ?? 0);
@@ -440,12 +461,16 @@ export const VotingCard: React.FC = () => {
               {t('voting.votingLive')}
             </Text>
           </View>
-          <Text variant='body.medium' style={styles.subText}>
-            {t('voting.saveToParticipate', { count: needed })}
-          </Text>
-          <Text variant='body.small' style={styles.subtleText}>
-            {getCountdown(cycle.ballotClosesAt, t)}
-          </Text>
+          {needed > 0 && (
+            <Text variant='body.medium' style={styles.subText}>
+              {t('voting.saveToStillVote', { count: needed })}
+            </Text>
+          )}
+          {openUntil !== null && (
+            <Text variant='body.small' style={styles.subtleText}>
+              {openUntil}
+            </Text>
+          )}
         </GlowCard>
       </View>
     );

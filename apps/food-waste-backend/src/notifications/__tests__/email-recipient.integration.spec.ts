@@ -21,6 +21,7 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 import { UserRole, UserStatus } from '@foodwaste/shared';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import type { AdminAuditService } from '../../admin/services/admin-audit.service';
 import type {
   ApproveEstablishmentDto,
@@ -54,6 +55,7 @@ import {
   type NotificationTemplate,
 } from '../schemas/notification-template.schema';
 import {
+  EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
 } from '../../common/events/admin-establishment.events';
@@ -166,6 +168,12 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       config,
       {} as RegexSecurityUtil,
       { del: jest.fn().mockResolvedValue(undefined) } as unknown as CacheService,
+      {
+        settleSafely: jest
+          .fn()
+          .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+      } as never,
+      storePageRevalidationStub(),
       notifications,
     );
     users = new UserManagementService(
@@ -820,6 +828,36 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       expect(mailedTo()).toEqual(['amel@lac.tn']);
     });
 
+    it('still tells an owner who turned email off that the paid period ended', async () => {
+      const id = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+      await optOut(id);
+
+      const result = await notifications.sendNotification({
+        type: 'email',
+        trigger: NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
+        target: { userId: id.toString() },
+        payload: { title: 'Subscription ended', body: 'Your paid period has ended.' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mailedTo()).toEqual(['owner@lac.tn']);
+    });
+
+    it('still tells a driver who turned email off that an accepted delivery was cancelled', async () => {
+      const id = await user({ email: 'driver@lac.tn', role: UserRole.DRIVER });
+      await optOut(id);
+
+      const result = await notifications.sendNotification({
+        type: 'email',
+        trigger: NotificationTrigger.DRIVER_ORDER_CANCELLED,
+        target: { userId: id.toString() },
+        payload: { title: 'Delivery cancelled', body: 'Do not go to collect it.' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mailedTo()).toEqual(['driver@lac.tn']);
+    });
+
     it('keeps a marketing email from a user who turned email off', async () => {
       const id = await user({ email: 'amel@lac.tn' });
       await optOut(id);
@@ -972,6 +1010,7 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
           'Boulangerie Lac',
           ownerId.toString(),
           new Date(),
+          true,
         ),
       );
       const job = { id: 11, data: queueAdd.mock.calls.at(-1)?.[1], attemptsMade: 0, opts: {} };
@@ -979,6 +1018,92 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       await processor.handleSend(job as never);
 
       expect(lastMail().subject).toBe("🛑 L'essai gratuit de « Boulangerie Lac » est terminé");
+      expect(lastMail().html).toContain('les commandes en cours sont annulées');
+    });
+
+    it('tells the owner, by email and push in their language, when the paid period ends', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+      queueAdd.mockClear();
+      await trialExpiry.handleSubscriptionExpired(
+        new EstablishmentSubscriptionExpiredEvent(
+          new Types.ObjectId().toString(),
+          'Boulangerie Lac',
+          ownerId.toString(),
+          new Date(),
+          false,
+        ),
+      );
+      const jobs = queueAdd.mock.calls.map(([, data]) => data as { type: string });
+      expect(jobs.map(job => job.type).sort()).toEqual(['email', 'push']);
+
+      for (const [index, data] of jobs.entries()) {
+        await processor.handleSend({ id: 20 + index, data, attemptsMade: 0, opts: {} } as never);
+      }
+
+      expect(lastMail().subject).toBe("🛑 L'abonnement de « Boulangerie Lac » est terminé");
+      expect(lastMail().html).toContain('Renouvelez votre formule');
+      // An admin's stop in force kept the open orders: the owner is not told they were cancelled.
+      expect(lastMail().html).toContain('vos commandes en cours restent ouvertes');
+      expect(lastMail().html).not.toContain('annulées');
+      const [pushPayload] = pushSend.mock.calls.at(-1) as [{ title: string }];
+      expect(pushPayload.title).toBe("🛑 L'abonnement de « Boulangerie Lac » est terminé");
+    });
+
+    // The other half of each: what the stop in force does with the open orders
+    // reaches the owner for either event, whichever way it went.
+    it.each([
+      [
+        'the trial ended under a stop that keeps the orders',
+        async (ownerId: string) => {
+          await trialExpiry.handleTrialExpiredLegacy(
+            new EstablishmentTrialExpiredEvent(
+              new Types.ObjectId().toString(),
+              'Boulangerie Lac',
+              ownerId,
+              new Date(),
+              false,
+            ),
+          );
+        },
+        'vos commandes en cours restent ouvertes',
+        'annulées',
+      ],
+      [
+        'the paid period ended under a stop that cancels them',
+        async (ownerId: string) => {
+          await trialExpiry.handleSubscriptionExpired(
+            new EstablishmentSubscriptionExpiredEvent(
+              new Types.ObjectId().toString(),
+              'Boulangerie Lac',
+              ownerId,
+              new Date(),
+              true,
+            ),
+          );
+        },
+        'les commandes en cours sont annulées',
+        'restent ouvertes',
+      ],
+    ])('says so when %s', async (_l, emitEvent, said, notSaid) => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+      queueAdd.mockClear();
+      await emitEvent(ownerId.toString());
+      const email = queueAdd.mock.calls
+        .map(([, data]) => data as { type: string })
+        .find(data => data.type === 'email');
+
+      await processor.handleSend({ id: 30, data: email, attemptsMade: 0, opts: {} } as never);
+
+      expect(lastMail().html).toContain(said);
+      expect(lastMail().html).not.toContain(notSaid);
     });
 
     it('pushes the critical suspension notice in Arabic too', async () => {

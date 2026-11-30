@@ -51,6 +51,15 @@ describe('navigateFromNotification', () => {
     expect(loyalty?.params).toEqual({ openWriteReview: true });
   });
 
+  it("opens the driver's deliveries when an accepted delivery was cancelled", () => {
+    navigateFromNotification({
+      trigger: 'driver_order_cancelled',
+      orderId: '0123456789abcdef01234567',
+    });
+
+    expect(landing()).toEqual(['DriverStack', 'DriverOrdersList']);
+  });
+
   it('lands on Home for a trigger it has no route for', () => {
     navigateFromNotification({ trigger: 'not_a_trigger' });
 

@@ -99,9 +99,12 @@ const settles = (error: string | undefined): error is SettledFailure =>
  */
 const SETTLED_BY: Readonly<Record<SettledFailure, WinnerNoticeOutcome>> = {
   [NotificationFailure.BLOCKED_BY_PREFERENCES]: WINNER_NOTICE_OUTCOMES.PUSH_DISABLED,
+  [NotificationFailure.BLOCKED_BY_CATEGORY]: WINNER_NOTICE_OUTCOMES.CATEGORY_OFF,
   [NotificationFailure.NO_DEVICE_TOKENS]: WINNER_NOTICE_OUTCOMES.NO_DEVICE,
   [NotificationFailure.INVALID_TARGET]: WINNER_NOTICE_OUTCOMES.UNDELIVERABLE,
   [NotificationFailure.NO_EMAIL_RECIPIENT]: WINNER_NOTICE_OUTCOMES.UNDELIVERABLE,
+  // Unreachable from here (the winner push names SEASON_PRIZE_WON); placed so the record stays total.
+  [NotificationFailure.UNKNOWN_TRIGGER]: WINNER_NOTICE_OUTCOMES.UNDELIVERABLE,
 };
 
 function messageOf(error: unknown): string {

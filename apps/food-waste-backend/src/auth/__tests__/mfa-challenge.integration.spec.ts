@@ -36,11 +36,13 @@ import { Secret, TOTP } from 'otpauth';
 
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { KillSwitch } from '../../app-config/feature-flags';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
@@ -369,6 +371,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
         GoogleNonceService,
         MerchantAccountService,
         EstablishmentsService,
+        { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
         // Real: the TOTP and backup-code checks are under test.
         MfaService,
         MfaChallengeService,

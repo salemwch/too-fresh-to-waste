@@ -8,7 +8,7 @@ type Fund = MerchantWins['fund'];
 type Category = NonNullable<Fund['season']>['activeCategory'];
 
 /**
- * What the community fund bought this season with every shop's sales, the
+ * What the community fund bought this round with every shop's sales, the
  * shop counted among them, then the shop's own part. "Funded", never
  * "donated" (the money is the platform's) and never "delivered": no
  * delivery is recorded yet (`.claude/work/merchant-wins-page.md`).

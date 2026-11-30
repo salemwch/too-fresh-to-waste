@@ -1025,3 +1025,50 @@ driver does not move. Proven by the backend unit suites and the full
 real-replica-set `test:db:local`. Left as it was: the low `fast-xml-parser`
 advisory (GHSA-474x-hrwr-fgx4, via `firebase-admin` > `@google-cloud/storage`),
 under the audit level.
+
+## Next.js 16.4.5 and react-email's Next 15.5.29 (2026-11-23)
+
+**Why.** `pnpm audit` listed seven moderate advisories in `next` 16.4.1, all
+fixed in 16.4.5: GHSA-7qx7-33qx-rqx2 (SVG rejection bypass in image
+optimization), GHSA-f3mh-rxg3-f5g2 (HttpOnly cookie exposed through an internal
+header on Edge routes), GHSA-pc58-hwjq-p385 (cross-client response injection
+when forwarding fetched responses, self-hosted), and four `use cache` / Cache
+Components leaks (GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-rhh4-g77r-r9qj,
+GHSA-vvgp-ww4w-46vf). The web app does not enable `cacheComponents` or
+`use cache`, so those four do not reach it today. Of the other three, two are in
+paths it runs: `next/image` optimization, and `src/middleware.ts`, which still
+runs on the Edge runtime and handles the session cookies. The forwarding one
+concerns self-hosted apps; production is on Vercel. The production build of PR
+#205 stopped once on them. The 15 line (`react-email` preview server, no
+production path) carried three of them, fixed in 15.5.29.
+
+**How.** `next` and `eslint-config-next` move together 16.4.1 -> 16.4.5, the
+lowest patched release (2026-11-03, past the two-week minimum; 16.4.6 of
+2026-11-09 is not), inside the 16.4 minor. The `"react-email>next"` override
+moves 15.5.28 -> 15.5.29. The resolved set changed in the Next family only, plus
+the peer-resolution suffix of the ESLint plugins `eslint-config-next` pulls in
+(they now resolve `eslint` against `jiti` 1.21.7, already in the tree for
+Tailwind, instead of 2.7.0; the plugin versions themselves did not move).
+
+Verified: web type-check, lint (0 errors), tests (6,198), the full real-browser
+suite on the production build, and `check:bundle`. The bundle report now lists
+`src/app/global-error.tsx` as its own route, `/_global-error` (765 KB, next to
+`/_not-found` at 771.4), which 16.4.1 did not report; it was added to the
+baseline alone, every other route within its old value.
+
+After it, `pnpm audit` lists no `next` advisory; left as it was: the low
+`fast-xml-parser` advisory (GHSA-474x-hrwr-fgx4, backend, under the audit
+level).
+
+## Node 24.22.2 everywhere, after a Dockerfile-only bump was merged (2026-11-30)
+
+Dependabot #189 moved only the API image to `node:24.22.2-alpine` (index digest
+`sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8`). It
+was merged without CI on the owner's order (Actions billing), and check 5 of
+`check-manifest-overrides.mjs` then failed `check:lockfile` on master, as it is
+meant to. `.nvmrc`, CI `NODE_VERSION` and CLAUDE.md follow to 24.22.2, so the
+four pins agree again; `engines` stays `24.x`.
+
+Not verified locally: the runner image was not built (Docker Desktop was not
+running), and the backend suites ran on the local 24.22.1, not 24.22.2. Build
+the image once before the next API deploy.

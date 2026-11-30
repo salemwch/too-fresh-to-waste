@@ -13,6 +13,11 @@ export enum DonationPoolStatus {
   FUNDED = 'funded',
   DISTRIBUTED = 'distributed',
   ARCHIVED = 'archived',
+  /**
+   * LEGACY: a round whose last goal was funded, waiting for an admin to start
+   * the next. No longer written: the pool loops (owner, 2026-11-18). A stored
+   * one is shown until the next donation continues it.
+   */
   SEASON_COMPLETE = 'season_complete',
 }
 
@@ -126,15 +131,18 @@ DonationPoolSchema.index({ status: 1, isArchived: 1 });
 
 /**
  * At most one ACTIVE, non-archived pool may exist. This is the domain's central
- * invariant — `getActivePool()` is a `findOne`, so a second ACTIVE pool makes
- * every read arbitrary and silently splits contributions and goal progress.
+ * invariant — a donation credits "the ACTIVE pool" by a `findOneAndUpdate`,
+ * so a second ACTIVE pool makes every credit arbitrary and silently splits
+ * contributions and goal progress.
  *
- * It has to be enforced by the database, not by application code. The service
- * creates the default pool at startup and the backend runs PM2 in cluster mode,
- * so that constructor executes once per worker, concurrently. A read-then-
- * create there produced one pool per worker — four workers, four ACTIVE pools,
- * all within 600 ms. Only a unique index can serialise inserts across
- * processes; a plain upsert matching zero documents still inserts in each.
+ * It has to be enforced by the database, not by application code. The
+ * service once created the default pool at startup, and the backend runs PM2
+ * in cluster mode, so that constructor ran once per worker, concurrently: four
+ * workers, four ACTIVE pools, all within 600 ms. Today the write that finds no
+ * ACTIVE pool opens the next one (`DonationsService.openNextPool`), and two
+ * such writes can still race. Only a unique index can serialise inserts
+ * across processes; a plain upsert matching zero documents still inserts in
+ * each.
  *
  * partialFilterExpression, never `sparse` — MongoDB rejects an index declaring
  * both, and it then silently never builds.

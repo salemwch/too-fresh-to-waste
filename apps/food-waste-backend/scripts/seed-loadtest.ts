@@ -24,6 +24,7 @@ import { UserRole, UserStatus, OfferStatus } from '@foodwaste/shared';
 import type { Model, Types } from 'mongoose';
 
 import { AppModule } from '../src/app.module';
+import { DonationsService } from '../src/donations/donations.service';
 import { DonationPool, DonationPoolStatus } from '../src/donations/schemas/donation-pool.schema';
 import { DriverProfile } from '../src/drivers/schemas/driver-profile.schema';
 import { Establishment } from '../src/establishments/schemas/establishment.schema';
@@ -204,6 +205,7 @@ interface SeedContext {
   offerModel: Model<Offer>;
   orderModel: Model<Order>;
   poolModel: Model<DonationPool>;
+  donationsService: DonationsService;
   driverProfileModel: Model<DriverProfile>;
   usersService: UsersService;
   orderService: OrdersService;
@@ -627,17 +629,21 @@ async function seedConcurrencyFixtures(ctx: SeedContext): Promise<{
 
   // Park the active pool just short of its target so a single completion tips
   // it over. Without this the rotation branch is never reached and scenario 5
-  // silently tests nothing.
-  const pool = await ctx.poolModel.findOne({
-    status: DonationPoolStatus.ACTIVE,
-    isArchived: false,
-  });
-  if (pool) {
-    await ctx.poolModel.updateOne(
-      { _id: pool._id },
-      { $set: { currentAmount: Math.max(0, pool.targetAmount - 0.05) } },
-    );
+  // silently tests nothing. Nothing opens a pool at boot, so on a fresh
+  // database the app's own opener does: the admin's pool save opens the next
+  // pool when none is ACTIVE (`updateActivePool({})` changes nothing else).
+  const activePool = { status: DonationPoolStatus.ACTIVE, isArchived: false };
+  if (!(await ctx.poolModel.exists(activePool))) {
+    await ctx.donationsService.updateActivePool({});
   }
+  const pool = await ctx.poolModel.findOne(activePool);
+  if (!pool) {
+    throw new Error('No ACTIVE donation pool after opening one: scenario 5 would test nothing.');
+  }
+  await ctx.poolModel.updateOne(
+    { _id: pool._id },
+    { $set: { currentAmount: Math.max(0, pool.targetAmount - 0.05) } },
+  );
 
   return {
     buyerEmail: consumerEmail(0),
@@ -686,6 +692,7 @@ async function bootstrap(): Promise<void> {
     offerModel: app.get<Model<Offer>>(getModelToken(Offer.name)),
     orderModel: app.get<Model<Order>>(getModelToken(Order.name)),
     poolModel: app.get<Model<DonationPool>>(getModelToken(DonationPool.name)),
+    donationsService: app.get(DonationsService),
     driverProfileModel: app.get<Model<DriverProfile>>(getModelToken(DriverProfile.name)),
     usersService: app.get(UsersService),
     orderService: app.get(OrdersService),

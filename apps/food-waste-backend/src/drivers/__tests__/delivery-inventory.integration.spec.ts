@@ -1215,7 +1215,6 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       OrderStatus.REFUNDED,
       OrderStatus.CANCELLED,
       OrderStatus.EXPIRED,
-      OrderStatus.RESERVED,
       OrderStatus.DRIVER_ASSIGNED,
     ])('leaves a %s order exactly as it is', async status => {
       const customer = user();
@@ -1232,6 +1231,28 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       expect(await orderModel.findById(o.orderId).lean()).toEqual(before);
       expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 1 });
       expect(konnectOrderService.processRefundRequest).not.toHaveBeenCalled();
+    });
+
+    // Owner, 2026-11-21: a RESERVED order holds stock for an account that can
+    // no longer collect it, so closing the account ends it too.
+    it('cancels a RESERVED order paid online, refunds it once and releases its stock', async () => {
+      const customer = user();
+      const o = await userOrder(customer, OrderStatus.RESERVED, {
+        paymentProvider: 'konnect',
+        paymentStatus: 'paid',
+      });
+
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account blocked'),
+      ).resolves.toBe(1);
+
+      expect(await orderModel.findById(o.orderId).lean()).toMatchObject({
+        status: OrderStatus.CANCELLED,
+        paymentStatus: 'refund_pending',
+        cancellationReason: 'Account blocked',
+      });
+      expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 0 });
+      expect(konnectOrderService.processRefundRequest).toHaveBeenCalledTimes(1);
     });
 
     it('never ends an order out for delivery: the driver and the cash record are untouched', async () => {
@@ -1275,7 +1296,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       expect(await stock(b.offerId)).toMatchObject({ reservedQuantity: 0 });
     });
 
-    it('an order paid after it was listed is not cancelled, refunded or released', async () => {
+    it('an order paid after it was listed is refunded as it is when claimed, not as it was listed', async () => {
       const customer = user();
       const o = await userOrder(customer, OrderStatus.PENDING_PAYMENT, {
         paymentProvider: 'konnect',
@@ -1297,15 +1318,17 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
 
       await expect(
         orders.cancelUserPendingOrders(customer.toString(), 'Account suspended'),
-      ).resolves.toBe(0);
+      ).resolves.toBe(1);
       jest.restoreAllMocks();
 
+      // Listed unpaid, claimed paid: the refund follows the claimed order, so
+      // it is never cancelled-but-unrefunded.
       expect(await orderModel.findById(o.orderId).lean()).toMatchObject({
-        status: OrderStatus.RESERVED,
-        paymentStatus: 'paid',
+        status: OrderStatus.CANCELLED,
+        paymentStatus: 'refund_pending',
       });
-      expect(konnectOrderService.processRefundRequest).not.toHaveBeenCalled();
-      expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 1 });
+      expect(konnectOrderService.processRefundRequest).toHaveBeenCalledTimes(1);
+      expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 0 });
     });
 
     it('the customer cancelling at the same moment: stock released once', async () => {

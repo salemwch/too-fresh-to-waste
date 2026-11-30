@@ -2,6 +2,7 @@ import { PrizeCategory } from '@foodwaste/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
+import { ownStorageUrl, useOwnStorageEnv } from '../../../test/helpers/own-storage';
 import { CastVoteDto } from '../dto/cast-vote.dto';
 import { CreateCycleDto, CreatePrizeOptionDto } from '../dto/create-cycle.dto';
 import { UpdateCycleDto } from '../dto/update-cycle.dto';
@@ -15,7 +16,7 @@ function validPrize(overrides: Partial<Record<string, unknown>> = {}): Record<st
   return {
     name: 'Smartphone',
     description: 'Brand new flagship phone',
-    imageUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+    imageUrl: ownStorageUrl('prizes/sample_1767945302733_b1cac63c.webp'),
     category: PrizeCategory.PHONE,
     value: '1000 DT',
     ...overrides,
@@ -59,6 +60,9 @@ function allMessages(errors: Awaited<ReturnType<typeof validate>>): string[] {
 // ---------------------------------------------------------------------------
 // CreateCycleDto
 // ---------------------------------------------------------------------------
+// Prize images are checked against our own storage, as the environment names it.
+useOwnStorageEnv();
+
 describe('CreateCycleDto', () => {
   async function validateCycle(plain: Record<string, unknown>) {
     const errors = await validate(plainToInstance(CreateCycleDto, plain), { whitelist: true });
@@ -203,26 +207,10 @@ describe('CreateCycleDto', () => {
       expect(messages.some(m => /string|name/i.test(m))).toBe(true);
     });
 
-    it('fails when a prize imageUrl does not match a trusted CDN domain', async () => {
-      const badPrize = validPrize({ imageUrl: 'https://untrusted.example.com/img.jpg' });
-      const errors = await validateCycle(validCyclePlain({ prizes: [validPrize(), badPrize] }));
-      const messages = allMessages(errors);
-      expect(messages.some(m => /CDN|imageUrl/i.test(m))).toBe(true);
-    });
-
-    it('passes when imageUrl uses storage.googleapis.com', async () => {
-      const gcsPrize = validPrize({
-        imageUrl: 'https://storage.googleapis.com/my-bucket/photo.jpg',
-      });
-      const errors = await validateCycle(validCyclePlain({ prizes: [gcsPrize, validPrize()] }));
-      expect(errors).toHaveLength(0);
-    });
-
-    it('passes when imageUrl uses cdn.toofreshtoowaste.com', async () => {
-      const cdnPrize = validPrize({
-        imageUrl: 'https://cdn.toofreshtoowaste.com/prizes/phone.jpg',
-      });
-      const errors = await validateCycle(validCyclePlain({ prizes: [cdnPrize, validPrize()] }));
+    it('passes when imageUrl is a public object of our own storage', async () => {
+      const errors = await validateCycle(
+        validCyclePlain({ prizes: [validPrize({ imageUrl: ownStorageUrl() }), validPrize()] }),
+      );
       expect(errors).toHaveLength(0);
     });
 
@@ -271,11 +259,17 @@ describe('CreatePrizeOptionDto', () => {
     expect(errors.some(e => e.property === 'name')).toBe(true);
   });
 
-  it('fails when imageUrl does not match CDN pattern', async () => {
+  // Whose link it is needs the season as stored (a link it already holds is
+  // accepted as resent): the season write checks it (assertPrizeImageLinks,
+  // prize-image-upload.integration.spec), not the DTO.
+  it('leaves the own-storage rule to the season write: any text link passes here', async () => {
     const errors = await validatePrize(validPrize({ imageUrl: 'https://evil.com/steal.jpg' }));
-    const err = errors.find(e => e.property === 'imageUrl');
-    expect(err).toBeDefined();
-    expect(Object.keys(err!.constraints ?? {})).toContain('matches');
+    expect(errors).toHaveLength(0);
+  });
+
+  it('fails when imageUrl is not a string', async () => {
+    const errors = await validatePrize(validPrize({ imageUrl: 42 }));
+    expect(errors.find(e => e.property === 'imageUrl')?.constraints).toHaveProperty('isString');
   });
 
   it('fails when category is not a valid PrizeCategory enum value', async () => {

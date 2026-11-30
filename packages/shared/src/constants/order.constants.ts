@@ -62,3 +62,18 @@ export const REVIEWABLE_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
   OrderStatus.DELIVERED,
   OrderStatus.COMPLETED,
 ]);
+
+/**
+ * Why the platform cancelled an order, as a code next to the human text in
+ * `cancellationReason`. Written by the store-stop path only (the shop stopped
+ * trading: its trial or paid period ended, or an admin suspended it); every
+ * other cancellation leaves it unset. Reporting and the order views read the
+ * code, never the free text.
+ */
+export const ORDER_CANCELLATION_CODES = Object.freeze([
+  'TRIAL_EXPIRED',
+  'SUBSCRIPTION_EXPIRED',
+  'STORE_SUSPENDED',
+] as const);
+
+export type OrderCancellationCode = (typeof ORDER_CANCELLATION_CODES)[number];

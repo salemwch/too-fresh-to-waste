@@ -107,7 +107,10 @@
 
 **Listener Capabilities:**
 
-- Listens to `admin.establishment.suspended` → Deactivates all offers
+- Historical: this listener was removed; no listener deactivates offers any more
+  (the listener was removed). The store stop (`StoreStopService`, `tradingStop`)
+  withdraws ACTIVE and SOLD_OUT offers and, unless the admin keeps them, cancels
+  the open orders
 - Listens to `admin.establishment.reactivated` → Logs event (merchant must
   reactivate offers manually)
 - Listens to `admin.establishment.approved` → Logs approval
@@ -160,12 +163,9 @@ POST /admin/establishments/{id}/status { status: "SUSPENDED" }
    - Emits admin.establishment.suspended event
   ↓
 2. Event listeners react (parallel):
-   ├─ OffersModule: AdminEstablishmentEventsListener
-   │  └─ Calls OffersService.deactivateEstablishmentOffers()
-   │     → Finds all ACTIVE offers
-   │     → Updates to INACTIVE status
-   │     → Logs each offer deactivation
-   │     → Returns count: 12 offers deactivated
+   ├─ (Historical) the offers listener was removed. StoreStopService (tradingStop)
+   │  withdraws ACTIVE and SOLD_OUT offers and, unless the admin keeps them,
+   │  cancels the open orders
    │
    ├─ (Future) SearchModule: Removes establishment from search index
    │
@@ -175,7 +175,7 @@ POST /admin/establishments/{id}/status { status: "SUSPENDED" }
   ↓
 4. Result:
    ✅ Establishment status: SUSPENDED
-   ✅ Offers: 12 deactivated
+   ✅ Offers: withdrawn by the store stop
    ✅ Search: Index updated (future)
    ✅ Audit trail: Complete
 ```
@@ -505,7 +505,8 @@ describe('Admin User Suspension E2E', () => {
 1. **Event Processing Times**
    - `admin.user.suspended` → session revocation time
    - `admin.user.suspended` → order cancellation time
-   - `admin.establishment.suspended` → offer deactivation time
+   - store stop (StoreStopService) → offer withdrawal and order cancellation
+     time
 
 2. **Success Rates**
    - % of successful session revocations

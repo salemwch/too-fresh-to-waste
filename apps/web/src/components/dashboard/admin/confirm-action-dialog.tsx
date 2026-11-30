@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { TriangleAlert, LoaderCircle } from 'lucide-react';
 import {
@@ -29,6 +29,8 @@ interface ConfirmActionDialogProps {
     placeholder: string;
     required?: boolean;
   };
+  /** Extra fields shown above the reason, such as the options of a suspension. */
+  children?: ReactNode;
 }
 
 export function ConfirmActionDialog({
@@ -42,6 +44,7 @@ export function ConfirmActionDialog({
   isLoading,
   onConfirm,
   reasonConfig,
+  children,
 }: ConfirmActionDialogProps) {
   const t = useTranslations('dashboard.adminShared');
   const reasonRef = useRef<HTMLTextAreaElement>(null);
@@ -64,7 +67,7 @@ export function ConfirmActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-w-md'>
+      <DialogContent className='max-w-md max-h-[90vh] overflow-y-auto'>
         <DialogHeader>
           <div className='flex items-start gap-md'>
             {variant !== 'default' && (
@@ -85,6 +88,8 @@ export function ConfirmActionDialog({
             </div>
           </div>
         </DialogHeader>
+
+        {children}
 
         {reasonConfig && (
           <div className='mt-sm space-y-1.5'>

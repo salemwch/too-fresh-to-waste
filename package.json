@@ -63,7 +63,7 @@
     "check:manifests": "node scripts/check-manifest-overrides.mjs",
     "check:eslint-project-service": "node scripts/check-eslint-project-service.mjs",
     "check:jest-floors": "node scripts/check-jest-floors.mjs",
-    "test:scripts": "node --test scripts/__tests__/affected-tests.test.mjs scripts/__tests__/check-scripts.test.mjs scripts/__tests__/local-db-scripts.test.mjs scripts/__tests__/mask-stream.test.mjs scripts/__tests__/merge-test-shards.test.mjs scripts/__tests__/plan.test.mjs",
+    "test:scripts": "node --test scripts/__tests__/affected-tests.test.mjs scripts/__tests__/check-scripts.test.mjs scripts/__tests__/local-db-scripts.test.mjs scripts/__tests__/mask-stream.test.mjs scripts/__tests__/merge-test-shards.test.mjs scripts/__tests__/mutation-db-specs.test.mjs scripts/__tests__/plan.test.mjs",
     "lint:scripts": "eslint scripts"
   },
   "devDependencies": {
@@ -141,7 +141,7 @@
       "picomatch@^4": "^4.0.4",
       "@nestjs/common>file-type": "^22.0.0",
       "postcss": "^8.5.28",
-      "react-email>next": "15.5.28",
+      "react-email>next": "15.5.29",
       "react-email>glob": "^13.0.7",
       "react-email>esbuild": "^0.28.1",
       "protobufjs": "^8.6.6",

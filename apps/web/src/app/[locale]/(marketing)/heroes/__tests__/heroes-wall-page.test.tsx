@@ -150,7 +150,7 @@ describe.each(LOCALES)('Heroes Wall (%s)', (locale, messages) => {
   });
 
   it('shows CO2 on a card to one decimal, as the admin card does, never rounded up', () => {
-    // 3 bags: bagImpact gives 15.8 kg, which the wall once showed as 16.
+    // 15.8 kg from the API, which the wall once showed as 16.
     const three = hero({ rank: 1, displayName: 'Yassine B.', bagsSaved: 3, carbonAvoidedKg: 15.8 });
     setQueries({ wall: { heroes: [three], total: 1 } });
     const { container } = renderIn(locale, messages);

@@ -1597,54 +1597,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/establishments/{id}/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['EstablishmentsController_updateStatus_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/establishments/{id}/verify': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['EstablishmentsController_verifyEstablishment_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/establishments/{id}/reject': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['EstablishmentsController_rejectEstablishment_api/v1'];
-    trace?: never;
-  };
   '/api/v1/establishments/{id}/documents': {
     parameters: {
       query?: never;
@@ -1656,7 +1608,7 @@ export interface paths {
     put?: never;
     /**
      * 📄 Upload Legal Document
-     * @description Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments.
+     * @description Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments. Stored in the private bucket: the answer and the establishment carry its object path, never a URL; it is read through GET /establishments/{id}/documents/{documentType}/url.
      */
     post: operations['EstablishmentsController_uploadDocument_api/v1'];
     delete?: never;
@@ -2201,7 +2153,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get ADEME Scope 3 carbon impact metrics */
+    /** Get estimated Scope 3 carbon impact metrics (IMPACT_METHODOLOGY) */
     get: operations['SustainabilityController_getCarbonMetrics_api/v1'];
     put?: never;
     post?: never;
@@ -2269,7 +2221,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Download ESG Carbon Balance PDF report (ISO 14001 format) */
+    /** Download the ESG carbon balance PDF report */
     get: operations['SustainabilityController_downloadCarbonBalanceReport_api/v1'];
     put?: never;
     post?: never;
@@ -3734,7 +3686,7 @@ export interface paths {
     };
     /**
      * Get current donation pool statistics
-     * @description Retrieve real-time statistics about the active donation pool including total donations, meal count, and progress towards target. This endpoint is public and does not require authentication.
+     * @description The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.
      */
     get: operations['DonationsController_getCurrentDonationStats_api/v1'];
     put?: never;
@@ -3792,7 +3744,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get active donation pool (admin) */
+    /**
+     * Get the shown donation pool (admin)
+     * @description The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.
+     */
     get: operations['DonationsAdminController_getActivePool_api/v1'];
     put?: never;
     post?: never;
@@ -3812,25 +3767,11 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Reset (archive) the active pool and create a new one (admin) */
+    /**
+     * Restart the pool at the first goal, as a new round (admin)
+     * @description Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.
+     */
     post: operations['DonationsAdminController_resetPool_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/admin/donations/pool/start-season': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Start a new donation season (admin) */
-    post: operations['DonationsAdminController_startNewSeason_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3844,7 +3785,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get donation pool history grouped by season (admin) */
+    /** Get donation pool history grouped by round (admin) */
     get: operations['DonationsAdminController_getDonationHistory_api/v1'];
     put?: never;
     post?: never;
@@ -4129,6 +4070,26 @@ export interface paths {
     head?: never;
     /** Update prize claim status (verify, deliver, reject) */
     patch: operations['VotingAdminController_updatePrizeClaim_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/voting/admin/prize-images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload a prize picture
+     * @description One image (JPEG, PNG, WebP or GIF, at most SUPABASE_MAX_FILE_SIZE_MB and never over 10 MB), stored in our public storage resized to the prize thumbnail as WebP. Answers its public URL, to send as a prize imageUrl.
+     */
+    post: operations['PrizeImageAdminController_uploadPrizeImage_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/v1/community-goal/stats': {
@@ -6056,7 +6017,7 @@ export interface paths {
     };
     /**
      * Export system configuration
-     * @description Export system configuration as JSON
+     * @description The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download
      */
     get: operations['SystemConfigController_exportConfig_api/v1'];
     put?: never;
@@ -7775,6 +7736,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/merchant-wins': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the platform brought the merchant's shops, for a period
+     * @description Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.
+     */
+    get: operations['MerchantWinsController_getWins_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/search/suggestions': {
     parameters: {
       query?: never;
@@ -7955,6 +7936,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/public/merchants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The address of every store page
+     * @description Every store whose public page shows by the page rule (lapsed subscriptions included), for the website's sitemap. Addresses only. Cached five minutes, identical for every caller.
+     */
+    get: operations['PublicMerchantController_list_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/public/merchants/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A store's public impact page
+     * @description Who its sales helped (children, the elderly, the planet), its customers, rating and highlights. 404 for an unknown address or a store with no public page (pending, rejected, closed, deleted, suspended for cause). A store whose subscription lapsed keeps its page, without offers. Cached five minutes, identical for every caller.
+     */
+    get: operations['PublicMerchantController_getProfile_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/waitlist/subscribe': {
     parameters: {
       query?: never;
@@ -8046,7 +8067,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/merchant-wins': {
+  '/api/v1/establishments/{id}/documents/{documentType}/url': {
     parameters: {
       query?: never;
       header?: never;
@@ -8054,10 +8075,30 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * What the platform brought the merchant's shops, for a period
-     * @description Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.
+     * Open a legal document
+     * @description A signed URL to one legal document, valid 300 seconds, for those who see the documents on GET /establishments/{id}: its owner, an administrator, a moderator, and the location manager assigned to it. An additional document (documentType `additional`) is named by its entry's _id in `documentId`; a single-document type ignores `documentId`.
      */
-    get: operations['MerchantWinsController_getWins_api/v1'];
+    get: operations['EstablishmentsController_documentLink_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/prize-images/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Prize picture settings
+     * @description Our storage public URL prefix (null while storage is not configured) and the upload limit in MB, so the admin form names the limit and flags a link that is not ours. The season write holds the exact rule.
+     */
+    get: operations['PrizeImageAdminController_getSettings_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -8720,19 +8761,10 @@ export interface components {
     NotificationTargetDto: {
       /** @description Single user ID to target */
       userId?: string;
-      /** @description Multiple user IDs to target */
+      /** @description Several users: one send each, each through that user's preferences (at most 500) */
       userIds?: string[];
       /** @description Establishment ID to target */
       establishmentId?: string;
-      /** @description User segment to target */
-      segment?: string;
-      /** @description Location-based targeting */
-      location?: {
-        latitude?: number;
-        longitude?: number;
-        /** @description Radius in kilometers */
-        radius?: number;
-      };
     };
     NotificationPayloadDto: {
       /** @description Notification title */
@@ -8789,6 +8821,7 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8806,6 +8839,7 @@ export interface components {
         | 'social_post_decided'
         | 'favorite_back'
         | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
         | 'order_delivered';
@@ -8846,6 +8880,8 @@ export interface components {
       };
       /** @description Notification ID in our system */
       notificationId?: string;
+      /** @description One result per person when the target named several (`userIds`); `success` is then true only when every send succeeded */
+      results?: components['schemas']['SendNotificationResponseDto'][];
     };
     BulkNotificationResponseDto: {
       /** @description Total number of notifications processed */
@@ -8856,6 +8892,85 @@ export interface components {
       failureCount: number;
       /** @description Individual results for each notification */
       results: components['schemas']['SendNotificationResponseDto'][];
+    };
+    SendNotificationOverridesDto: {
+      /**
+       * @description Type of notification to send
+       * @enum {string}
+       */
+      type?: 'push' | 'email' | 'sms' | 'in_app';
+      /**
+       * @description What triggered this notification
+       * @enum {string}
+       */
+      trigger?:
+        | 'new_offer_nearby'
+        | 'order_confirmed'
+        | 'pickup_reminder_2h'
+        | 'pickup_ready'
+        | 'order_completed'
+        | 'order_cancelled'
+        | 'weekly_newsletter'
+        | 'personalized_promotion'
+        | 'security_alert'
+        | 'establishment_approved'
+        | 'establishment_rejected'
+        | 'establishment_trial_expiring_soon'
+        | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
+        | 'establishment_status_changed'
+        | 'user_status_active'
+        | 'user_status_pending'
+        | 'user_status_suspended'
+        | 'user_status_blocked'
+        | 'user_status_suspended_critical'
+        | 'user_status_blocked_critical'
+        | 'admin_broadcast'
+        | 'new_review'
+        | 'prize_claimed'
+        | 'leaderboard_under_attack'
+        | 'leaderboard_dethroned'
+        | 'season_prize_won'
+        | 'season_qualify_reminder'
+        | 'social_post_decided'
+        | 'favorite_back'
+        | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
+        | 'order_driver_assigned'
+        | 'order_picked_up_by_driver'
+        | 'order_delivered';
+      /** @description Target recipients */
+      target?: components['schemas']['NotificationTargetDto'];
+      /** @description Notification content */
+      payload?: components['schemas']['NotificationPayloadDto'];
+      /**
+       * @description Notification priority
+       * @enum {string}
+       */
+      priority?: 'low' | 'medium' | 'high' | 'critical';
+      /** @description Scheduling options */
+      schedule?: components['schemas']['NotificationScheduleDto'];
+      /** @description Template ID to use for this notification */
+      templateId?: string;
+      /** @description Variables for template rendering */
+      templateVariables?: {
+        [key: string]: unknown;
+      };
+      /** @description Additional metadata */
+      metadata?: {
+        [key: string]: unknown;
+      };
+    };
+    TriggerNotificationDto: {
+      /** @description The user the templates are sent to */
+      userId?: string;
+      establishmentId?: string;
+      orderId?: string;
+      offerId?: string;
+      variables?: {
+        [key: string]: unknown;
+      };
+      overrides?: components['schemas']['SendNotificationOverridesDto'];
     };
     NotificationResponseDto: {
       /** @description Notification ID */
@@ -8876,7 +8991,8 @@ export interface components {
         | 'security'
         | 'offers'
         | 'admin'
-        | 'leaderboard';
+        | 'leaderboard'
+        | 'driver_jobs';
       /**
        * @description What triggered this notification
        * @enum {string}
@@ -8895,6 +9011,7 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_subscription_expired'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8912,6 +9029,7 @@ export interface components {
         | 'social_post_decided'
         | 'favorite_back'
         | 'driver_new_order_nearby'
+        | 'driver_order_cancelled'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
         | 'order_delivered';
@@ -9022,22 +9140,22 @@ export interface components {
       };
       /**
        * Format: date-time
-       * @description When preferences were created
+       * @description When preferences were first saved; null while the user has the defaults
        */
-      createdAt: string;
+      createdAt: string | null;
       /**
        * Format: date-time
-       * @description When preferences were last updated
+       * @description When preferences were last saved; null while the user has the defaults
        */
-      updatedAt: string;
+      updatedAt: string | null;
     };
     ChannelPreferencesDto: {
       /** @description Enable push notifications for this channel */
-      push: boolean;
+      push?: boolean;
       /** @description Enable email notifications for this channel */
-      email: boolean;
+      email?: boolean;
       /** @description Enable SMS notifications for this channel */
-      sms: boolean;
+      sms?: boolean;
     };
     QuietHoursDto: {
       /** @description Enable quiet hours */
@@ -9881,7 +9999,7 @@ export interface components {
       bypassMultiplier: boolean;
     };
     DonatePointsDto: {
-      /** @description Number of points to donate */
+      /** @description Whole number of points to donate */
       amount: number;
       /**
        * @description Optional: Make donation anonymous
@@ -9967,6 +10085,31 @@ export interface components {
       /** @description ID of the partner establishment for the discount */
       establishmentId: string;
     };
+    PrizeClaimResponseDto: {
+      id: string;
+      userId: string;
+      /** @enum {string} */
+      prizeType: 'grand_prize' | 'smartphone' | 'discount';
+      prizeName?: string;
+      prizeCategory?: string;
+      /** @description A discount claim: the percent it was claimed at, whatever the season says later. */
+      discountPercent?: number;
+      /** @enum {string} */
+      status: 'pending' | 'verified' | 'delivered' | 'rejected';
+      rank: number;
+      totalPoints: number;
+      cycleNumber: number;
+      establishmentId?: string;
+      establishmentName?: string;
+      voucherCode?: string;
+      adminNotes?: string;
+      /** Format: date-time */
+      verifiedAt?: string;
+      /** Format: date-time */
+      deliveredAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
     PublicHeroDto: {
       /** @description 1-based, by bagsSaved desc then heroSince asc */
       rank: number;
@@ -9981,7 +10124,7 @@ export interface components {
       city: string | null;
       bagsSaved: number;
       /**
-       * @description kg of CO2 avoided, one decimal (bagImpact)
+       * @description kg of CO2e avoided, one decimal: the stored impact of the lines of their fulfilled orders
        * @example 21
        */
       carbonAvoidedKg: number;
@@ -10154,9 +10297,135 @@ export interface components {
       /** @description Per-category item pricing — admin sets price and count per goal category */
       categoryPricing?: components['schemas']['CategoryPricingDto'][];
     };
+    ResetDonationPoolDto: {
+      /**
+       * @description The round (`season`) of the pool the admin saw. Omitted when no pool was shown. The restart answers 409 CONFLICT when the pool shown now is another round.
+       * @example 3
+       */
+      season?: number;
+    };
+    LocalisedTextResponseDto: {
+      fr?: string;
+      ar?: string;
+    };
+    PrizeOptionResponseDto: {
+      _id: string;
+      /** @description The default, and the English copy. */
+      name: string;
+      nameI18n?: components['schemas']['LocalisedTextResponseDto'];
+      description: string;
+      descriptionI18n?: components['schemas']['LocalisedTextResponseDto'];
+      imageUrl?: string;
+      /** @enum {string} */
+      category:
+        | 'PHONE'
+        | 'HOTEL_STAY'
+        | 'SHOPPING_VOUCHER'
+        | 'GYM_MEMBERSHIP'
+        | 'ELECTRIC_SCOOTER'
+        | 'CUSTOM';
+      value: string;
+    };
+    VotingWinnerResponseDto: {
+      prizeId: string;
+      name: string;
+      /** @description One person, one vote: equal to voterCount (kept for installed apps). */
+      totalWeightedVotes: number;
+      /** @description Votes for the prize; 0 when nobody voted. */
+      voterCount: number;
+      /** Format: date-time */
+      announcedAt: string;
+    };
+    VotingCycleResponseDto: {
+      _id: string;
+      name: string;
+      /**
+       * Format: date-time
+       * @description 00:00 Africa/Tunis on 1 January or 1 July (seasons stored before 2026-11-22 may differ).
+       */
+      cycleStartDate: string;
+      /**
+       * Format: date-time
+       * @description 00:00 Africa/Tunis on the next half-year's first day; not part of the season.
+       */
+      cycleEndDate: string;
+      seasonBagTarget: number;
+      seasonBagProgress: number;
+      /** Format: date-time */
+      seasonGoalMetAt?: string;
+      /** Format: date-time */
+      ballotOpensAt?: string;
+      /**
+       * Format: date-time
+       * @description Voting stays open until the season ends: the season end date.
+       */
+      ballotClosesAt?: string;
+      cycleNumber: number;
+      /** @enum {string} */
+      status:
+        'DRAFT' | 'ACTIVE' | 'BALLOT_OPEN' | 'TALLYING' | 'COMPLETED' | 'EXPIRED' | 'ARCHIVED';
+      /** @description Bags in the season a player needs to vote and win. */
+      minimumBags: number;
+      /** @description How many top ranks win the voted prize. */
+      recipientCount: number;
+      /** @description The discount every other ranked player gets. */
+      discountPercent: number;
+      /** @description Auto mode: when the season ends the next half-year starts by itself as a copy of this one. */
+      autoNextSeason: boolean;
+      prizes: components['schemas']['PrizeOptionResponseDto'][];
+      winner?: components['schemas']['VotingWinnerResponseDto'];
+      winnerPrizeId?: string;
+      createdBy?: string;
+      /** @description True only on the live season. */
+      isLive: boolean | null;
+      snapshotReady: boolean;
+      /** Format: date-time */
+      standingsFrozenAt?: string | null;
+      /** Format: date-time */
+      createdAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    VotingEligibilityResponseDto: {
+      canVote: boolean;
+      /** @enum {string} */
+      reason?: 'ALREADY_VOTED' | 'NOT_ENOUGH_BAGS' | 'BALLOT_NOT_OPEN';
+      /** @description Bags saved in the season up to now. */
+      userBagsInCycle: number;
+      requiredBags: number;
+      /** @description The account points. No longer a vote weight: one person, one vote. */
+      pointsSnapshot: number;
+    };
+    VoteResponseDto: {
+      _id: string;
+      cycleId: string;
+      userId: string;
+      prizeId: string;
+      /** Format: date-time */
+      votedAt: string;
+    };
+    ActiveVotingResponseDto: {
+      cycle: components['schemas']['VotingCycleResponseDto'] | (never | null);
+      eligibility: components['schemas']['VotingEligibilityResponseDto'] | (never | null);
+      myVote: components['schemas']['VoteResponseDto'] | (never | null);
+    };
     CastVoteDto: {
       /** @description The ObjectId of the prize to vote for */
       prizeId: string;
+    };
+    PrizeTallyRowResponseDto: {
+      prizeId: string;
+      name: string;
+      /** @description Equal to voterCount: one person, one vote. */
+      totalWeightedVotes: number;
+      voterCount: number;
+    };
+    VotingResultsResponseDto: {
+      /** @description Most votes first; a tie goes to the prize listed first. */
+      results: components['schemas']['PrizeTallyRowResponseDto'][];
+      totalVoters: number;
+      /** @description Players with the season minimum: counted when voting opened, refreshed hourly, and every voter. */
+      totalEligible: number;
     };
     LocalisedTextDto: {
       /** @example Dernier smartphone */
@@ -10171,7 +10440,7 @@ export interface components {
       /** @example Brand new flagship phone */
       description: string;
       descriptionI18n?: components['schemas']['LocalisedTextDto'];
-      /** @example https://res.cloudinary.com/... */
+      /** @example https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp */
       imageUrl?: string;
       /** @enum {string} */
       category:
@@ -10187,7 +10456,15 @@ export interface components {
     CreateCycleDto: {
       /** @example Summer 2026 */
       name: string;
+      /**
+       * Format: date-time
+       * @example 2026-12-31T23:00:00.000Z
+       */
       cycleStartDate: string;
+      /**
+       * Format: date-time
+       * @example 2027-06-30T23:00:00.000Z
+       */
       cycleEndDate: string;
       /** @example 30000 */
       seasonBagTarget: number;
@@ -10204,6 +10481,8 @@ export interface components {
        */
       discountPercent: number;
       prizes: components['schemas']['CreatePrizeOptionDto'][];
+      /** @default true */
+      autoNextSeason: boolean;
     };
     UpdateCycleDto: {
       name?: string;
@@ -10214,6 +10493,34 @@ export interface components {
       recipientCount?: number;
       discountPercent?: number;
       prizes?: components['schemas']['CreatePrizeOptionDto'][];
+      autoNextSeason?: boolean;
+    };
+    VotingStatsResponseDto: {
+      /** @description Most votes first; a tie goes to the prize listed first. */
+      results: components['schemas']['PrizeTallyRowResponseDto'][];
+      totalVoters: number;
+      /** @description Players with the season minimum: counted when voting opened, refreshed hourly, and every voter. */
+      totalEligible: number;
+      participationRate: number;
+    };
+    VotingWinnerRowResponseDto: {
+      userId: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      rank: number;
+      pointsSnapshot: number;
+      hasClaimed: boolean;
+      claimStatus: string | null;
+      voucherCode: string | null;
+      establishmentName: string | null;
+    };
+    PrizeImageUploadResponseDto: {
+      /**
+       * @description The public URL of the stored picture in our storage, to send as a prize `imageUrl`.
+       * @example https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp
+       */
+      url: string;
     };
     UpdatePrizeClaimDto: {
       /** @enum {string} */
@@ -11237,7 +11544,7 @@ export interface components {
        */
       co2ReductionKg: number;
       /**
-       * @description Litres of water footprint avoided across all merchants (ADEME)
+       * @description Litres of blue water avoided across all merchants (FAO 2013 factor, an estimate)
        * @example 623400
        */
       waterLitersSaved: number;
@@ -11758,6 +12065,16 @@ export interface components {
        */
       sendNotification?: boolean;
     };
+    /**
+     * @description What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.
+     * @enum {string}
+     */
+    EstablishmentSuspensionKind: 'administrative' | 'subscription' | 'safety';
+    /**
+     * @description What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish.
+     * @enum {string}
+     */
+    SuspensionOpenOrderChoice: 'cancel' | 'keep';
     UpdateEstablishmentStatusDto: {
       /**
        * @description New establishment status
@@ -11786,6 +12103,96 @@ export interface components {
        * @example 2024-12-31T23:59:59.999Z
        */
       reactivationDate?: string;
+      /** @description What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders. */
+      suspensionKind?: components['schemas']['EstablishmentSuspensionKind'];
+      /** @description What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish. */
+      openOrders?: components['schemas']['SuspensionOpenOrderChoice'];
+    };
+    BusinessHoursResponseDto: {
+      /** @example 08:00 */
+      start: string;
+      /** @example 22:00 */
+      end: string;
+      /** @example Europe/Paris */
+      timezone: string;
+    };
+    PlatformSettingsResponseDto: {
+      maintenanceMode: boolean;
+      allowNewRegistrations: boolean;
+      maxOrdersPerDay: number;
+      /** @example EUR */
+      defaultCurrency: string;
+      /**
+       * @example [
+       *       "en",
+       *       "fr"
+       *     ]
+       */
+      supportedLanguages: string[];
+      businessHours: components['schemas']['BusinessHoursResponseDto'];
+    };
+    QuietHoursResponseDto: {
+      /** @example 22:00 */
+      start: string;
+      /** @example 08:00 */
+      end: string;
+    };
+    NotificationSettingsResponseDto: {
+      emailNotifications: boolean;
+      pushNotifications: boolean;
+      smsNotifications: boolean;
+      emailTemplates: {
+        [key: string]: string;
+      };
+      notificationRetryAttempts: number;
+      quietHours: components['schemas']['QuietHoursResponseDto'];
+    };
+    SecuritySettingsResponseDto: {
+      passwordMinLength: number;
+      passwordRequireNumbers: boolean;
+      passwordRequireSymbols: boolean;
+      sessionTimeoutMinutes: number;
+      maxLoginAttempts: number;
+      lockoutDurationMinutes: number;
+      requireTwoFactor: boolean;
+      /**
+       * @example [
+       *       "jpg",
+       *       "png",
+       *       "pdf"
+       *     ]
+       */
+      allowedFileTypes: string[];
+      /** @description Bytes */
+      maxFileSize: number;
+    };
+    PaymentSettingsResponseDto: {
+      stripeEnabled: boolean;
+      paypalEnabled: boolean;
+      applePay: boolean;
+      googlePay: boolean;
+      minimumOrderAmount: number;
+      processingFeePercentage: number;
+      refundProcessingDays: number;
+      autoRefundEnabled: boolean;
+    };
+    SystemConfigResponseDto: {
+      /** @description Before the first save, the defaults carry an id that nothing stores */
+      id: string;
+      /** @example 1.0.0 */
+      version: string;
+      isActive: boolean;
+      platformSettings: components['schemas']['PlatformSettingsResponseDto'];
+      notificationSettings: components['schemas']['NotificationSettingsResponseDto'];
+      securitySettings: components['schemas']['SecuritySettingsResponseDto'];
+      paymentSettings: components['schemas']['PaymentSettingsResponseDto'];
+      description?: string;
+      /** @description Who saved this version */
+      createdBy: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
     };
     PlatformSettingsDto: {
       /**
@@ -11964,6 +12371,61 @@ export interface components {
        * @description Configuration description
        * @example Updated security settings for enhanced protection
        */
+      description?: string;
+    };
+    StoredPlatformSettingsResponseDto: {
+      maintenanceMode: boolean;
+      allowNewRegistrations: boolean;
+      requireEstablishmentApproval: boolean;
+      maxOffersPerEstablishment: number;
+      defaultOfferExpirationHours: number;
+      minOrderValue: number;
+      maxOrderValue: number;
+      /** @description Percentage */
+      platformCommissionRate: number;
+      autoRefundTimeoutHours: number;
+    };
+    StoredNotificationSettingsResponseDto: {
+      emailEnabled: boolean;
+      smsEnabled: boolean;
+      pushNotificationsEnabled: boolean;
+      adminEmailAlerts: boolean;
+      orderConfirmationEnabled: boolean;
+      orderReminderEnabled: boolean;
+      promotionalEmailsEnabled: boolean;
+    };
+    StoredSecuritySettingsResponseDto: {
+      maxLoginAttempts: number;
+      /** @description Minutes */
+      loginAttemptWindow: number;
+      /** @description Minutes */
+      accountLockoutDuration: number;
+      passwordMinLength: number;
+      passwordRequireSpecialChar: boolean;
+      passwordRequireNumbers: boolean;
+      passwordRequireUppercase: boolean;
+      /** @description Minutes */
+      sessionTimeout: number;
+      twoFactorAuthRequired: boolean;
+    };
+    StoredPaymentSettingsResponseDto: {
+      stripeEnabled: boolean;
+      paypalEnabled: boolean;
+      minimumPayoutAmount: number;
+      /** @enum {string} */
+      payoutFrequency: 'daily' | 'weekly' | 'monthly';
+      automaticPayouts: boolean;
+      refundProcessingDays: number;
+    };
+    SystemConfigExportResponseDto: {
+      /** @example 1.0.0 */
+      version: string;
+      /** Format: date-time */
+      exportedAt: string;
+      platformSettings: components['schemas']['StoredPlatformSettingsResponseDto'];
+      notificationSettings: components['schemas']['StoredNotificationSettingsResponseDto'];
+      securitySettings: components['schemas']['StoredSecuritySettingsResponseDto'];
+      paymentSettings: components['schemas']['StoredPaymentSettingsResponseDto'];
       description?: string;
     };
     ConfigItem: {
@@ -12710,112 +13172,6 @@ export interface components {
       failed: number;
       results: components['schemas']['BulkAddFavoriteResultDto'][];
     };
-    LocationDto: {
-      /**
-       * @description Longitude coordinate
-       * @example 2.3522
-       */
-      longitude: number;
-      /**
-       * @description Latitude coordinate
-       * @example 48.8566
-       */
-      latitude: number;
-      /**
-       * @description Search radius in meters
-       * @example 5000
-       */
-      radius?: number;
-      /**
-       * @description Location accuracy in meters
-       * @example 50
-       */
-      accuracy?: number;
-      /**
-       * @description Location source
-       * @enum {string}
-       */
-      source?: 'gps' | 'ip' | 'manual';
-    };
-    JoinWaitlistDto: {
-      /** @example amine@example.tn */
-      email: string;
-      /**
-       * @description Geozone name to wait for.
-       * @example tunis
-       */
-      zone: string;
-      /**
-       * @default consumer
-       * @enum {string}
-       */
-      audience: 'consumer' | 'merchant';
-    };
-    SubscribeWaitlistDto: Record<string, never>;
-    CreateEnterpriseInquiryDto: Record<string, never>;
-    CreateCareerApplicationDto: {
-      /** @example Amira Ben Salah */
-      name: string;
-      /** @example amira@example.com */
-      email: string;
-      /** @example +216 20 123 456 */
-      phone?: string;
-      /** @enum {string} */
-      position: 'backend' | 'growth' | 'brand' | 'frontend' | 'open';
-      /** @example https://www.linkedin.com/in/amira */
-      profileUrl?: string;
-      letter: string;
-      /** @description Consent to processing the application. Must be true. */
-      consent: boolean;
-      /**
-       * @default en
-       * @enum {string}
-       */
-      locale: 'en' | 'fr' | 'ar';
-      /** @description Leave empty. */
-      website?: string;
-    };
-    CareerApplicationReceivedDto: {
-      /**
-       * @example true
-       * @enum {boolean}
-       */
-      received: true;
-    };
-    AppVersionResponseDto: {
-      /**
-       * @description The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED.
-       * @example 42
-       */
-      minVersionCode: number;
-      /**
-       * @description Where to update when Play in-app updates are not available
-       * @example https://play.google.com/store/apps/details?id=com.toofreshtowaste.app
-       */
-      updateUrl: string;
-      /**
-       * @description Read only by builds from before 2026-11-07, which compare their version name: "1.0.1" while a minimum is set (every such build calls itself 1.0.0), else "0.0.0".
-       * @example 0.0.0
-       */
-      minVersion: string;
-      /**
-       * @description Read only by builds from before 2026-11-07; the same value as minVersion.
-       * @example 0.0.0
-       */
-      latestVersion: string;
-    };
-    FeaturesResponseDto: {
-      /** @description Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly "true". */
-      onlinePayment: boolean;
-      /** @description New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected. */
-      deliveryOrders: boolean;
-      /** @description Every Google sign-in (FEATURE_GOOGLE_SIGN_IN). */
-      googleSignIn: boolean;
-      /** @description New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off. */
-      googleSignup: boolean;
-      /** @description Public sign-up by email and Google (FEATURE_NEW_SIGNUPS). */
-      newSignups: boolean;
-    };
     WinsFundItemDto: {
       /** @enum {string} */
       category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
@@ -12895,6 +13251,264 @@ export interface components {
       } | null;
       milestones: components['schemas']['WinsMilestonesDto'];
       fund: components['schemas']['WinsFundDto'];
+    };
+    LocationDto: {
+      /**
+       * @description Longitude coordinate
+       * @example 2.3522
+       */
+      longitude: number;
+      /**
+       * @description Latitude coordinate
+       * @example 48.8566
+       */
+      latitude: number;
+      /**
+       * @description Search radius in meters
+       * @example 5000
+       */
+      radius?: number;
+      /**
+       * @description Location accuracy in meters
+       * @example 50
+       */
+      accuracy?: number;
+      /**
+       * @description Location source
+       * @enum {string}
+       */
+      source?: 'gps' | 'ip' | 'manual';
+    };
+    JoinWaitlistDto: {
+      /** @example amine@example.tn */
+      email: string;
+      /**
+       * @description Geozone name to wait for.
+       * @example tunis
+       */
+      zone: string;
+      /**
+       * @default consumer
+       * @enum {string}
+       */
+      audience: 'consumer' | 'merchant';
+    };
+    PublicFundItemDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /** @description Whole items the store sales funded. */
+      count: number;
+    };
+    PublicMerchantImpactDto: {
+      /** @description Bags in fulfilled orders, all time. */
+      bagsSaved: number;
+      /** @description Meals (an estimate), from the food weight of each order line: the weight the shop stated, or a typical weight for its category. */
+      mealsRecovered: number;
+      /** @description Food saved, kg, one decimal. */
+      foodKg: number;
+      /** @description CO2 avoided, kg, one decimal. Never the hero figure. */
+      co2Kg: number;
+      /** @description Water footprint avoided, litres. */
+      waterLitres: number;
+      /** @description Years one tree takes to absorb the same CO2. */
+      treeYears: number;
+    };
+    PublicMerchantFundDto: {
+      /** @description Items funded, every category. */
+      totalItems: number;
+      /** @description Clothes and school kits for children, in the order the fund buys them; only categories with an item. */
+      children: components['schemas']['PublicFundItemDto'][];
+      /** @description Medicine for the elderly; only categories with an item. */
+      elderly: components['schemas']['PublicFundItemDto'][];
+    };
+    PublicTestimonialDto: {
+      /** @description First name and initial ("Yassine B."); null when the account holds no usable name. */
+      name: string | null;
+      /** @description 3 to 5. */
+      rating: number;
+      /** @description Highlights the reviewer chose; the apps word them. */
+      tags: string[];
+      /** @description Free text, only on reviews written before 2026-10-24. */
+      comment: string | null;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    PublicMerchantListDto: {
+      /**
+       * @description Addresses (`publicSlug`) of every store whose page shows by the page rule, lapsed ones included, in address order, as of the last cache refresh.
+       * @example [
+       *       "boulangerie-el-menzah-ariana"
+       *     ]
+       */
+      slugs: string[];
+    };
+    PublicMerchantProfileDto: {
+      /** @example boulangerie-el-menzah-ariana */
+      slug: string;
+      name: string;
+      description: string;
+      /** @description Establishment type key. */
+      type: string;
+      city: string | null;
+      /** @description Up to 5 image URLs. */
+      images: string[];
+      /** @description Null with no review. */
+      rating: {
+        /** @description Every approved review, not only the highlights. */
+        average: number;
+        count: number;
+      } | null;
+      /** @description ESG tier key, by bags saved (the apps translate it). */
+      tier: string;
+      /**
+       * @description Month the store became a partner (approval, else sign-up), Tunis time.
+       * @example 2026-10
+       */
+      partnerSince: string;
+      /** @description Approved on or before 2026-12-31. Never revoked. */
+      foundingPartner: boolean;
+      /** @description False when only its subscription stopped it: the page stays, its offers do not show. */
+      trading: boolean;
+      /** @description Offers on sale now; 0 when not trading. */
+      liveOffers: number;
+      /** @description Distinct customers, all time; null below 50, never rounded up. */
+      customersServed: number | null;
+      /** @description Estimated: each customer once plus one person per item funded. Null with customersServed. */
+      peopleHelped: number | null;
+      impact: components['schemas']['PublicMerchantImpactDto'];
+      fund: components['schemas']['PublicMerchantFundDto'];
+      /** @description Up to 3 approved reviews of 3 stars or more. */
+      testimonials: components['schemas']['PublicTestimonialDto'][];
+    };
+    SubscribeWaitlistDto: Record<string, never>;
+    CreateEnterpriseInquiryDto: Record<string, never>;
+    CreateCareerApplicationDto: {
+      /** @example Amira Ben Salah */
+      name: string;
+      /** @example amira@example.com */
+      email: string;
+      /** @example +216 20 123 456 */
+      phone?: string;
+      /** @enum {string} */
+      position: 'backend' | 'growth' | 'brand' | 'frontend' | 'open';
+      /** @example https://www.linkedin.com/in/amira */
+      profileUrl?: string;
+      letter: string;
+      /** @description Consent to processing the application. Must be true. */
+      consent: boolean;
+      /**
+       * @default en
+       * @enum {string}
+       */
+      locale: 'en' | 'fr' | 'ar';
+      /** @description Leave empty. */
+      website?: string;
+    };
+    CareerApplicationReceivedDto: {
+      /**
+       * @example true
+       * @enum {boolean}
+       */
+      received: true;
+    };
+    AppVersionResponseDto: {
+      /**
+       * @description The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED.
+       * @example 42
+       */
+      minVersionCode: number;
+      /**
+       * @description Where to update when Play in-app updates are not available
+       * @example https://play.google.com/store/apps/details?id=com.toofreshtowaste.app
+       */
+      updateUrl: string;
+      /**
+       * @description Read only by builds from before 2026-11-07, which compare their version name: "1.0.1" while a minimum is set (every such build calls itself 1.0.0), else "0.0.0".
+       * @example 0.0.0
+       */
+      minVersion: string;
+      /**
+       * @description Read only by builds from before 2026-11-07; the same value as minVersion.
+       * @example 0.0.0
+       */
+      latestVersion: string;
+    };
+    FeaturesResponseDto: {
+      /** @description Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly "true". */
+      onlinePayment: boolean;
+      /** @description New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected. */
+      deliveryOrders: boolean;
+      /** @description Every Google sign-in (FEATURE_GOOGLE_SIGN_IN). */
+      googleSignIn: boolean;
+      /** @description New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off. */
+      googleSignup: boolean;
+      /** @description Public sign-up by email and Google (FEATURE_NEW_SIGNUPS). */
+      newSignups: boolean;
+    };
+    DocumentLinkResponseDto: {
+      /**
+       * @description A signed URL to the document in the private bucket. Open it at once; it stops working after expiresInSeconds.
+       * @example https://<project>.supabase.co/storage/v1/object/sign/private-uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf?token=...
+       */
+      url: string;
+      /**
+       * @description How long the URL stays valid, in seconds.
+       * @example 300
+       */
+      expiresInSeconds: number;
+    };
+    PrizeImageSettingsResponseDto: {
+      /**
+       * @description The start of every public URL of our storage (a prize picture link that is ours begins with it), or null while storage is not configured. The season write holds the exact rule.
+       * @example https://<project>.supabase.co/storage/v1/object/public/uploads/
+       */
+      storagePrefix: string | null;
+      /**
+       * @description The largest picture the upload accepts, in MB.
+       * @example 10
+       */
+      maxUploadMb: number;
+    };
+    LoyaltyAccountResponseDto: {
+      _id: string;
+      userId: string;
+      totalPoints?: number;
+      availablePoints: number;
+      lifetimePointsEarned: number;
+      totalOrdersCount: number;
+      /** @description Bags across every fulfilled order */
+      totalBagsSaved: number;
+      totalAmountSpent?: number;
+      /** @example bronze */
+      currentTier: string;
+      referralCount?: number;
+      /** Format: date-time */
+      joinedAt?: string;
+      badges: {
+        [key: string]: unknown;
+      }[];
+      pointsHistory: {
+        [key: string]: unknown;
+      }[];
+      heroWall?: components['schemas']['HeroWallConsentDto'];
+      impact: components['schemas']['LoyaltyAccountImpactDto'];
+    };
+    LoyaltyAccountImpactDto: {
+      /**
+       * @description Food rescued, kg, one decimal
+       * @example 3.4
+       */
+      foodKg: number;
+      /**
+       * @description CO2e avoided, kg, one decimal
+       * @example 8.5
+       */
+      co2Kg: number;
+      /**
+       * @description Blue water avoided, litres, whole
+       * @example 646
+       */
+      waterLitres: number;
     };
   };
   responses: never;
@@ -14606,6 +15220,7 @@ export interface operations {
           | 'establishment_rejected'
           | 'establishment_trial_expiring_soon'
           | 'establishment_trial_expired'
+          | 'establishment_subscription_expired'
           | 'establishment_status_changed'
           | 'user_status_active'
           | 'user_status_pending'
@@ -14623,13 +15238,18 @@ export interface operations {
           | 'social_post_decided'
           | 'favorite_back'
           | 'driver_new_order_nearby'
+          | 'driver_order_cancelled'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
           | 'order_delivered';
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TriggerNotificationDto'];
+      };
+    };
     responses: {
       /** @description Triggered notifications sent */
       200: {
@@ -14639,6 +15259,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['BulkNotificationResponseDto'];
         };
+      };
+      /** @description Unknown trigger */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Admin access required */
       403: {
@@ -14668,7 +15295,8 @@ export interface operations {
           | 'security'
           | 'offers'
           | 'admin'
-          | 'leaderboard';
+          | 'leaderboard'
+          | 'driver_jobs';
         /** @description Filter by notification status */
         status?: 'pending' | 'sent' | 'delivered' | 'failed' | 'read';
         /** @description Filter by notification priority */
@@ -14869,7 +15497,8 @@ export interface operations {
           | 'security'
           | 'offers'
           | 'admin'
-          | 'leaderboard';
+          | 'leaderboard'
+          | 'driver_jobs';
       };
       header?: never;
       path?: never;
@@ -15502,63 +16131,6 @@ export interface operations {
     };
   };
   'EstablishmentsController_getStats_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_updateStatus_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_verifyEstablishment_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_rejectEstablishment_api/v1': {
     parameters: {
       query?: never;
       header?: never;
@@ -18605,7 +19177,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['LoyaltyAccountResponseDto'];
+        };
       };
       /** @description Loyalty account not found */
       404: {
@@ -19038,7 +19612,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['PrizeClaimResponseDto'];
+        };
       };
       /** @description Not eligible or challenge not ended */
       400: {
@@ -19085,13 +19661,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Donation statistics retrieved successfully */
+      /** @description The shown pool, or null when there is none */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
+          'application/json': components['schemas']['DonationStatsResponseDto'] | (never | null);
         };
       };
       /** @description Failed to retrieve donation statistics */
@@ -19164,13 +19740,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Active donation pool stats */
+      /** @description The shown pool, or null when there is none */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
+          'application/json': components['schemas']['DonationStatsResponseDto'] | (never | null);
         };
       };
     };
@@ -19206,9 +19782,13 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['ResetDonationPoolDto'];
+      };
+    };
     responses: {
-      /** @description New donation pool created */
+      /** @description The first goal of the new round */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19217,25 +19797,12 @@ export interface operations {
           'application/json': components['schemas']['DonationStatsResponseDto'];
         };
       };
-    };
-  };
-  'DonationsAdminController_startNewSeason_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description New season started */
-      200: {
+      /** @description The pool shown now is not the round named (code CONFLICT) */
+      409: {
         headers: {
           [name: string]: unknown;
         };
-        content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
-        };
+        content?: never;
       };
     };
   };
@@ -19271,7 +19838,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ActiveVotingResponseDto'];
+        };
       };
     };
   };
@@ -19293,7 +19862,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VoteResponseDto'];
+        };
       };
       /** @description Ballot not open / invalid prize */
       400: {
@@ -19302,14 +19873,14 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Not eligible */
+      /** @description Fewer bags in the season than its minimum */
       403: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description Already voted / snapshot not ready */
+      /** @description Already voted */
       409: {
         headers: {
           [name: string]: unknown;
@@ -19334,7 +19905,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingResultsResponseDto'];
+        };
       };
       /** @description Must vote first to see results */
       403: {
@@ -19452,7 +20025,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19496,7 +20071,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19516,7 +20093,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19536,7 +20115,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19556,7 +20137,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingStatsResponseDto'];
+        };
       };
     };
   };
@@ -19576,7 +20159,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingCycleResponseDto'];
+        };
       };
     };
   };
@@ -19616,7 +20201,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['VotingWinnerRowResponseDto'][];
+        };
       };
     };
   };
@@ -19660,6 +20247,47 @@ export interface operations {
     responses: {
       /** @description Prize claim updated */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PrizeImageAdminController_uploadPrizeImage_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          image: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Picture stored */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrizeImageUploadResponseDto'];
+        };
+      };
+      /** @description FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared), FILE_UPLOAD_UNREADABLE (a file in another field, a second file, or a malformed body) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description IMAGE_PROCESSING_FAILED (the image could not be resized), STORAGE_UNAVAILABLE (storage not configured), FILE_UPLOAD_FAILED (storage refused the file) */
+      500: {
         headers: {
           [name: string]: unknown;
         };
@@ -23588,12 +24216,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description System configuration retrieved successfully */
+      /** @description The active configuration, or the defaults before the first save */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'];
+        };
       };
     };
   };
@@ -23615,7 +24245,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'];
+        };
       };
       /** @description Configuration validation failed */
       400: {
@@ -23643,7 +24275,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'][];
+        };
       };
     };
   };
@@ -23664,7 +24298,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigResponseDto'];
+        };
       };
       /** @description Configuration version not found */
       404: {
@@ -23692,7 +24328,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SystemConfigExportResponseDto'];
+        };
       };
     };
   };
@@ -26563,6 +27201,29 @@ export interface operations {
       };
     };
   };
+  'MerchantWinsController_getWins_api/v1': {
+    parameters: {
+      query?: {
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Wins */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MerchantWinsResponseDto'];
+        };
+      };
+    };
+  };
   'SearchController_getSuggestions_api/v1': {
     parameters: {
       query: {
@@ -27066,6 +27727,55 @@ export interface operations {
       };
     };
   };
+  'PublicMerchantController_list_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Addresses */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicMerchantListDto'];
+        };
+      };
+    };
+  };
+  'PublicMerchantController_getProfile_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Profile */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicMerchantProfileDto'];
+        };
+      };
+      /** @description No public page at this address */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'WaitlistController_subscribe_api/v1': {
     parameters: {
       query?: never;
@@ -27186,25 +27896,76 @@ export interface operations {
       };
     };
   };
-  'MerchantWinsController_getWins_api/v1': {
+  'EstablishmentsController_documentLink_api/v1': {
     parameters: {
       query?: {
-        period?: 'today' | '7d' | '30d' | 'month' | 'all';
-        establishmentId?: string;
+        /** @description The additional document entry _id (legalDocuments.additionalDocuments[]._id). Required when documentType is `additional`. */
+        documentId?: string;
       };
+      header?: never;
+      path: {
+        id: string;
+        documentType: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Signed URL */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentLinkResponseDto'];
+        };
+      };
+      /** @description DOCUMENT_TYPE_INVALID, DOCUMENT_ID_REQUIRED (an additional document without documentId), INVALID_ID (id or documentId) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND (unknown, or hidden from the caller), FILE_NOT_FOUND (no such document stored privately) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description FILE_URL_FAILED, STORAGE_UNAVAILABLE */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PrizeImageAdminController_getSettings_api/v1': {
+    parameters: {
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description Wins */
+      /** @description Settings */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['MerchantWinsResponseDto'];
+          'application/json': components['schemas']['PrizeImageSettingsResponseDto'];
         };
       };
     };

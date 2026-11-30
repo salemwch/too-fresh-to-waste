@@ -26,6 +26,7 @@ import { USER_EXCLUDED_FIELDS } from '../../common/utils/query-optimization.util
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
+import { NotificationFailure } from '../../notifications/notifications.constants';
 import { NotificationTrigger } from '../../notifications/types/notification.types';
 import {
   noticeLocale,
@@ -1247,6 +1248,10 @@ export class UserManagementService {
         this.logger.log(
           `Critical push notification sent to user ${user._id} for status change to ${status}`,
         );
+      } else if (result?.error === NotificationFailure.BLOCKED_BY_PREFERENCES) {
+        // The person turned push off (owner, 2026-11-18): a correct outcome, not a fault.
+        // The email notice is sent and logged on its own above.
+        this.logger.log(`Critical push not sent to user ${user._id}: push turned off`);
       } else if (result !== null && result !== undefined) {
         this.logger.error(`Failed to send critical push notification: ${result.error}`);
       } else {

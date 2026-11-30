@@ -3,9 +3,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
 
-import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import { impactFromTotals } from '../../analytics/utils/bag-impact.util';
 import { appError } from '../../common/errors';
 import { CacheService } from '../../common/services/cache.service';
+import { displayNameOf, NOT_A_NAME } from '../../common/utils/public-name.util';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import {
@@ -18,6 +19,7 @@ import {
   LoyaltyAccount,
   LoyaltyAccountDocument,
 } from '../schemas/loyalty-account.schema';
+import { customerImpactTotals, NO_CUSTOMER_IMPACT } from '../utils/customer-impact.util';
 
 /** What `PATCH /loyalty/hero-wall` accepts: both switches, every time. */
 export interface HeroWallConsentInput {
@@ -72,30 +74,6 @@ interface WallFacet {
 const trimmedString = (path: string): Record<string, unknown> => ({
   $trim: { input: { $cond: [{ $eq: [{ $type: path }, 'string'] }, path, ''] } },
 });
-
-/**
- * The first letter of a name, as a whole code point, after NFC so a decomposed
- * "é" is one character rather than "e" plus a lone accent. Leading punctuation,
- * digits or symbols are skipped ("-Ben Salah" -> "B"); no letter, no initial.
- * Arabic letters are single code points; vowel marks are not letters.
- */
-const initialOf = (name: string): string => /\p{L}/u.exec(name.normalize('NFC'))?.[0] ?? '';
-
-/**
- * "Yassine B." - or just "Yassine" when there is no last name. Only the first
- * word of the first-name field is published: someone who typed their whole
- * name there must not have it shown in full, because the wall promises a first
- * name and an initial, never a full name. A compound first name ("Mohamed
- * Amine") shows its first part.
- */
-const displayNameOf = (firstName: string, lastName: string): string => {
-  const given = firstName.normalize('NFC').trim().split(/\s+/)[0] ?? '';
-  const initial = initialOf(lastName);
-  return initial === '' ? given : `${given} ${initial.toLocaleUpperCase()}.`;
-};
-
-/** A first-name field holding an email or a phone number is not a name to publish. */
-const NOT_A_NAME = /[@\d]/;
 
 /**
  * `profileImage > avatar > null`, only with photo consent, and only an https
@@ -304,7 +282,11 @@ export class HeroWallService {
     const rows = facet?.heroes ?? [];
     const total = facet?.total[0]?.count ?? 0;
 
-    const cities = await this.citiesFor(rows.map(row => row.userId));
+    const userIds = rows.map(row => row.userId);
+    const [cities, impacts] = await Promise.all([
+      this.citiesFor(userIds),
+      customerImpactTotals(this.orderModel, userIds),
+    ]);
 
     const heroes = rows.map((row, index): PublicHero => ({
       rank: index + 1,
@@ -312,9 +294,10 @@ export class HeroWallService {
       photoUrl: photoUrlOf(row),
       city: cities.get(String(row.userId)) ?? null,
       bagsSaved: row.bagsSaved,
-      // bagImpact, as /public/impact uses it, so a hero's figure and the
-      // platform figure are computed and rounded the same way.
-      carbonAvoidedKg: bagImpact(row.bagsSaved).co2Kg,
+      // The stored impact of the lines of their own fulfilled orders, rounded
+      // as /public/impact rounds the platform figure (`impactFromTotals`).
+      carbonAvoidedKg: impactFromTotals(impacts.get(String(row.userId)) ?? NO_CUSTOMER_IMPACT)
+        .co2Kg,
       heroSince: row.optedInAt.toISOString().slice(0, 10),
     }));
 

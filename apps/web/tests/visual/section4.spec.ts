@@ -173,7 +173,8 @@ test('each ticket’s notches meet its perforation, and the code reads left to r
     // In Arabic too: a code is typed and read left to right.
     const xs = report.digits.map(d => d.x);
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
-    expect(report.digits.map(d => d.text).join('')).toBe('482715');
+    // The sample is four digits, like a real pickup code (Section4 SAMPLE_CODE).
+    expect(report.digits.map(d => d.text).join('')).toBe('4827');
     await context.close();
   }
 });

@@ -68,6 +68,8 @@ export const CronSchedule = {
   FAVORITE_BACK_COMEBACKS: '30 * * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
+  /** Every 10 minutes from minute 6, at :15 (store stops: trial / paid period ends, unsettled stops). */
+  STORE_STOP_SWEEP: '15 6-59/10 * * * *',
   /** Hourly at :17:40. */
   INVENTORY_HOURLY: '40 17 * * * *',
   /** Hourly at :37:40. */
@@ -78,6 +80,11 @@ export const CronSchedule = {
   LOYALTY_OWED_ORDER_SWEEP: '35 53 * * * *',
   /** Hourly at :27:20. */
   SEASON_QUALIFY_REMINDER: '20 27 * * * *',
+  /**
+   * Daily at 04:23:40 UTC (10 s from SEASON_WINNER_NOTICE_SWEEP's :50 and 15 s
+   * from OFFER_EXPIRY's :25 that minute): unused prize pictures deleted.
+   */
+  PRIZE_IMAGE_SWEEP: '40 23 4 * * *',
 } as const;
 
 export type CronScheduleName = keyof typeof CronSchedule;

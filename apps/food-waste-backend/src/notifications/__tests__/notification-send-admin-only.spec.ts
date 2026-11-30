@@ -131,4 +131,172 @@ describe('Notification send routes are admin-only (HTTP)', () => {
       expect(senders[sender]).toHaveBeenCalledTimes(1);
     });
   });
+
+  // Owner, 2026-11-22: several people are one send each, through each one's
+  // switches; a target the server cannot resolve to people is refused.
+  describe('targets', () => {
+    const id = (): string => new Types.ObjectId().toHexString();
+    const sentTargets = (): unknown[] =>
+      (senders.sendBulkNotification.mock.calls[0]?.[0] as Array<{ target: unknown }>).map(
+        request => request.target,
+      );
+
+    beforeEach(() => {
+      role = UserRole.ADMIN;
+    });
+
+    it('userIds on /send become one send per person, each named alone, once', async () => {
+      const [a, b] = [id(), id()];
+      senders.sendBulkNotification.mockResolvedValue([{ success: true }, { success: true }]);
+
+      const reply = await post('/notifications/send', {
+        ...notice,
+        target: { userId: a, userIds: [a, b], establishmentId: 'e1' },
+      });
+
+      expect(reply.status).toBe(201);
+      expect(senders.sendNotification).not.toHaveBeenCalled();
+      expect(sentTargets()).toEqual([
+        { userId: a, establishmentId: 'e1' },
+        { userId: b, establishmentId: 'e1' },
+      ]);
+      expect(reply.json['data']).toMatchObject({ success: true });
+    });
+
+    it('/send answers not successful, with the first error, when one person was not sent', async () => {
+      senders.sendBulkNotification.mockResolvedValue([
+        { success: true },
+        { success: false, error: 'Blocked by user preferences' },
+      ]);
+
+      const reply = await post('/notifications/send', {
+        ...notice,
+        target: { userIds: [id(), id()] },
+      });
+
+      expect(reply.json['data']).toMatchObject({
+        success: false,
+        error: 'Blocked by user preferences',
+        results: [{ success: true }, { success: false }],
+      });
+    });
+
+    it('userIds in /send/bulk are split per person too', async () => {
+      const [a, b] = [id(), id()];
+
+      await post('/notifications/send/bulk', [notice, { ...notice, target: { userIds: [a, b] } }]);
+
+      expect(sentTargets()).toEqual([{ userId: recipient }, { userId: a }, { userId: b }]);
+    });
+
+    it.each([
+      ['segment', { segment: 'all' }],
+      ['location', { location: { latitude: 36.8, longitude: 10.2, radius: 5 } }],
+      ['a userIds entry that is not an id', { userIds: ['not-an-id'] }],
+      ['more than 500 userIds', { userIds: Array.from({ length: 501 }, id) }],
+    ])('refuses %s with 400, and sends nothing', async (_name, target) => {
+      const reply = await post('/notifications/send', { ...notice, target });
+
+      expect(reply.status).toBe(400);
+      expect(senders.sendNotification).not.toHaveBeenCalled();
+      expect(senders.sendBulkNotification).not.toHaveBeenCalled();
+    });
+
+    it('the same id written in two cases is one person', async () => {
+      const a = id();
+
+      await post('/notifications/send', {
+        ...notice,
+        target: { userId: a, userIds: [a.toUpperCase()] },
+      });
+
+      expect(senders.sendNotification).toHaveBeenCalledTimes(1);
+      expect(senders.sendBulkNotification).not.toHaveBeenCalled();
+    });
+
+    it('more than 500 people answers BULK_TOO_LARGE', async () => {
+      const entry = { ...notice, target: { userIds: Array.from({ length: 300 }, id) } };
+
+      const reply = await post('/notifications/send/bulk', [entry, entry]);
+
+      expect(reply.json['code']).toBe('BULK_TOO_LARGE');
+    });
+
+    // The global pipe does not look inside an array: each bulk item is validated on its own.
+    it.each([
+      ['userIds that is a string', [{ ...notice, target: { userIds: 'abc' } }]],
+      [
+        'an item with no target',
+        [{ type: 'push', trigger: 'order_confirmed', payload: notice['payload'] }],
+      ],
+      ['an item with a null target', [{ ...notice, target: null }]],
+      ['an item with segment', [{ ...notice, target: { segment: 'all' } }]],
+      ['a body that is not an array', notice],
+    ])('a bulk request with %s is refused with 400, and sends nothing', async (_name, body) => {
+      const reply = await post('/notifications/send/bulk', body);
+
+      expect(reply.status).toBe(400);
+      expect(senders.sendBulkNotification).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a null target', { overrides: { target: null } }],
+      ['userIds that is a string', { overrides: { target: { userIds: 'abc' } } }],
+      ['a target with segment', { overrides: { target: { segment: 'all' } } }],
+      ['a userId that is not an id', { userId: 'nobody' }],
+      ['an unknown field', { audience: 'everyone' }],
+    ])('a trigger body with %s is refused with 400, and sends nothing', async (_name, body) => {
+      const reply = await post('/notifications/trigger/order_confirmed', body);
+
+      expect(reply.status).toBe(400);
+      expect(senders.sendTriggeredNotification).not.toHaveBeenCalled();
+    });
+
+    it('exactly 500 people are sent', async () => {
+      const reply = await post('/notifications/send', {
+        ...notice,
+        target: { userIds: Array.from({ length: 500 }, id) },
+      });
+
+      expect(reply.status).toBe(201);
+      expect(sentTargets()).toHaveLength(500);
+    });
+
+    it('a bulk request reaching more than 500 people in all is refused, and sends nothing', async () => {
+      const entry = { ...notice, target: { userIds: Array.from({ length: 300 }, id) } };
+
+      const reply = await post('/notifications/send/bulk', [entry, entry]);
+
+      expect(reply.status).toBe(400);
+      expect(senders.sendBulkNotification).not.toHaveBeenCalled();
+    });
+
+    it('a trigger override without a target is sent as the trigger names it', async () => {
+      const reply = await post('/notifications/trigger/order_confirmed', {
+        userId: recipient,
+        overrides: { priority: 'high' },
+      });
+
+      expect(reply.status).toBe(201);
+      expect(senders.sendTriggeredNotification).toHaveBeenCalledTimes(1);
+    });
+
+    it('a trigger override naming more than 500 people is refused, and sends nothing', async () => {
+      const reply = await post('/notifications/trigger/order_confirmed', {
+        overrides: { target: { userIds: Array.from({ length: 501 }, id) } },
+      });
+
+      expect(reply.status).toBe(400);
+      expect(senders.sendTriggeredNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  it('refuses a trigger outside the list with 400, and sends nothing', async () => {
+    role = UserRole.ADMIN;
+
+    const reply = await post('/notifications/trigger/not_a_trigger', { userId: recipient });
+
+    expect(reply.status).toBe(400);
+    expect(senders.sendTriggeredNotification).not.toHaveBeenCalled();
+  });
 });

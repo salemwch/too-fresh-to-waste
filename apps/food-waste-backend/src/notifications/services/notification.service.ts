@@ -19,15 +19,24 @@ import {
   NOTIFICATION_QUEUE,
   NotificationFailure,
 } from '../notifications.constants';
+import {
+  channelOfTrigger,
+  SEND_PREFERENCE_FIELDS,
+  sendPreferenceBlockOf,
+  TRIGGER_CHANNEL,
+  type SendPreferenceBlock,
+  type PreferenceReadable,
+} from '../preferences/send-preference';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTemplate } from '../schemas/notification-template.schema';
 import { Notification } from '../schemas/notification.schema';
 import {
   NotificationStatus,
   NotificationType,
-  NotificationChannel,
   NotificationTrigger,
 } from '../types/notification.types';
+
+import { recipientRequestsOf } from '../utils/recipient-requests.util';
 
 import { EmailNotificationService } from './email-notification.service';
 import { PushNotificationService } from './push-notification.service';
@@ -62,28 +71,6 @@ interface NotificationStatsAggregateResult {
   byChannel: GroupedNotificationEntry[];
   byTrigger: GroupedNotificationEntry[];
 }
-
-/**
- * Notices about the account itself: its security, a suspension, an approval or
- * rejection, the end of a trial. The user's channel preferences do not apply to
- * these, as for any transactional message; someone who turned email off must
- * still learn that their account was suspended. Marketing and order updates
- * keep following the preferences.
- */
-const ACCOUNT_NOTICE_TRIGGERS: ReadonlySet<NotificationTrigger> = new Set([
-  NotificationTrigger.SECURITY_ALERT,
-  NotificationTrigger.ESTABLISHMENT_APPROVED,
-  NotificationTrigger.ESTABLISHMENT_REJECTED,
-  NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED,
-  NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON,
-  NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
-  NotificationTrigger.USER_STATUS_ACTIVE,
-  NotificationTrigger.USER_STATUS_PENDING,
-  NotificationTrigger.USER_STATUS_SUSPENDED,
-  NotificationTrigger.USER_STATUS_BLOCKED,
-  NotificationTrigger.USER_STATUS_SUSPENDED_CRITICAL,
-  NotificationTrigger.USER_STATUS_BLOCKED_CRITICAL,
-]);
 
 @Injectable()
 export class NotificationService {
@@ -138,6 +125,32 @@ export class NotificationService {
   }
 
   /**
+   * Durable send that says when it failed: queues the notification under
+   * `jobId` and throws when it cannot be queued, for a caller that records in
+   * MongoDB whether a notice went out and must retry one that did not
+   * (`StoreStopService`). {@link queueNotification} keeps swallowing the
+   * failure for every other caller.
+   *
+   * Bull adds nothing for a `jobId` whose job still exists: waiting, running,
+   * backing off, or kept after it finished (`bull/lib/commands/addJob-6.lua`:
+   * the job key exists, so the id is returned and no job is added). A second
+   * enqueue of the same notice is a no-op while the job is kept. Jobs keep
+   * `NOTIFICATION_JOB_OPTIONS` retention (the last 1000 completed, 5000
+   * failed), so a re-enqueue after the job was trimmed from that history
+   * queues it again. Hyphens only in the id: Bull joins a rate-limit group
+   * to an id with `:`.
+   */
+  async enqueueNotification(
+    request: ISendNotificationRequest,
+    options: { jobId: string },
+  ): Promise<void> {
+    await this.notificationQueue.add(NOTIFICATION_JOB, request, {
+      ...NOTIFICATION_JOB_OPTIONS,
+      jobId: options.jobId,
+    });
+  }
+
+  /**
    * Immediate send — dispatches to the provider inline and reports the outcome.
    *
    * Kept for callers that genuinely need the result, and used by
@@ -151,14 +164,33 @@ export class NotificationService {
     if (request.target.userId !== undefined && !isObjectIdHex(request.target.userId)) {
       return { success: false, error: NotificationFailure.INVALID_TARGET };
     }
+    // One person, or an email to a literal staff address: anything else (several
+    // ids not yet split by `recipientRequestsOf`, an establishment alone, an
+    // in-app or push record with only an address) would reach nobody and check
+    // nobody's switches.
+    const staffEmail = request.type === 'email' && typeof request.target.email === 'string';
+    if (request.target.userId === undefined && !staffEmail) {
+      return { success: false, error: NotificationFailure.INVALID_TARGET };
+    }
+    // A trigger with no category (a route or an old queued job naming a value
+    // outside the enum) is never sent under a guessed one.
+    if (channelOfTrigger(request.trigger) === undefined) {
+      this.logger.warn(`Notification refused: unknown trigger ${String(request.trigger)}`);
+      return { success: false, error: NotificationFailure.UNKNOWN_TRIGGER };
+    }
     try {
       // Sanitize input to prevent XSS attacks
       const sanitizedRequest = this.sanitizeNotificationRequest(request);
-      // Check user preferences
-      const canSend = await this.checkUserPreferences(sanitizedRequest);
-      if (!canSend) {
-        this.logger.log(`Notification blocked by user preferences: ${sanitizedRequest.trigger}`);
-        return { success: false, error: NotificationFailure.BLOCKED_BY_PREFERENCES };
+      const blocked = await this.preferenceBlockFor(sanitizedRequest);
+      if (blocked !== null) {
+        this.logger.log(
+          `Notification blocked by user preferences (${blocked}): ${sanitizedRequest.trigger}`,
+        );
+        const error =
+          blocked === 'master_off'
+            ? NotificationFailure.BLOCKED_BY_PREFERENCES
+            : NotificationFailure.BLOCKED_BY_CATEGORY;
+        return { success: false, error };
       }
 
       // Create notification record
@@ -228,17 +260,10 @@ export class NotificationService {
       return [];
     }
 
-    // Get user preferences
-    const preferences = context.userId ? await this.getUserPreferences(context.userId) : null;
-
     const notifications: ISendNotificationRequest[] = [];
 
+    // Each send is checked against the person's switches in sendNotification.
     for (const template of templates) {
-      // Check if user allows this type of notification
-      if (preferences && !this.isNotificationAllowed(template.type, preferences)) {
-        continue;
-      }
-
       // Sanitize template variables before rendering
       const sanitizedVariables = this.sanitizationUtil.sanitizeTemplateVariables(
         context.variables ?? {},
@@ -248,7 +273,6 @@ export class NotificationService {
 
       notifications.push({
         type: template.type,
-        trigger,
         target: { userId: context.userId },
         payload: {
           title: this.sanitizationUtil.sanitizeText(rendered.subject),
@@ -257,10 +281,12 @@ export class NotificationService {
         },
         templateId: template._id.toString(),
         ...overrides,
+        // The templates were chosen for this trigger: an override cannot file or check them under another.
+        trigger,
       });
     }
 
-    return this.sendBulkNotification(notifications);
+    return this.sendBulkNotification(notifications.flatMap(recipientRequestsOf));
   }
 
   /**
@@ -316,7 +342,7 @@ export class NotificationService {
   private async createNotificationRecord(request: ISendNotificationRequest): Promise<Notification> {
     const notification = new this.notificationModel({
       type: request.type,
-      channel: this.getChannelFromTrigger(request.trigger),
+      channel: TRIGGER_CHANNEL[request.trigger],
       trigger: request.trigger,
       userId: request.target.userId ? new Types.ObjectId(request.target.userId) : undefined,
       establishmentId: request.target.establishmentId
@@ -388,68 +414,23 @@ export class NotificationService {
     await this.notificationModel.updateOne({ _id: notificationId }, update);
   }
 
-  private async checkUserPreferences(request: ISendNotificationRequest): Promise<boolean> {
-    if (!request.target.userId || ACCOUNT_NOTICE_TRIGGERS.has(request.trigger)) {
-      return true;
-    }
-
-    const preferences = await this.getUserPreferences(request.target.userId);
-    if (!preferences) {
-      return true;
-    }
-
-    return this.isNotificationAllowed(request.type as NotificationType, preferences);
-  }
-
-  private async getUserPreferences(userId: string): Promise<NotificationPreference | null> {
-    if (!userId) {
+  /**
+   * The one preference check (`sendPreferenceBlockOf`). A send with no user is
+   * one to a literal staff address (the only target without one that
+   * `sendNotification` lets through), which has no switches.
+   */
+  private async preferenceBlockFor(
+    request: ISendNotificationRequest,
+  ): Promise<SendPreferenceBlock | null> {
+    if (!request.target.userId) {
       return null;
     }
-    const preference = await this.preferencesModel.findOne({ userId: new Types.ObjectId(userId) });
-    return preference;
-  }
-
-  private isNotificationAllowed(
-    type: NotificationType,
-    preferences: NotificationPreference,
-  ): boolean {
-    // Check global preferences first
-    switch (type) {
-      case NotificationType.PUSH:
-        return preferences.globalPushEnabled;
-      case NotificationType.EMAIL:
-        return preferences.globalEmailEnabled;
-      case NotificationType.SMS:
-        return preferences.globalSmsEnabled;
-      case NotificationType.IN_APP:
-        return true;
-      default:
-        return true;
-    }
-  }
-
-  private getChannelFromTrigger(trigger: string): NotificationChannel {
-    const triggerChannelMap: Record<string, NotificationChannel> = {
-      [NotificationTrigger.ORDER_CONFIRMED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.PICKUP_REMINDER_2H]: NotificationChannel.PICKUP_REMINDERS,
-      [NotificationTrigger.NEW_OFFER_NEARBY]: NotificationChannel.OFFERS,
-      [NotificationTrigger.FAVORITE_BACK]: NotificationChannel.OFFERS,
-      [NotificationTrigger.PERSONALIZED_PROMOTION]: NotificationChannel.MARKETING,
-      [NotificationTrigger.SECURITY_ALERT]: NotificationChannel.SECURITY,
-      [NotificationTrigger.ESTABLISHMENT_APPROVED]: NotificationChannel.ADMIN,
-      [NotificationTrigger.LEADERBOARD_UNDER_ATTACK]: NotificationChannel.LEADERBOARD,
-      [NotificationTrigger.LEADERBOARD_DETHRONED]: NotificationChannel.LEADERBOARD,
-      [NotificationTrigger.SEASON_PRIZE_WON]: NotificationChannel.LEADERBOARD,
-      [NotificationTrigger.SEASON_QUALIFY_REMINDER]: NotificationChannel.LEADERBOARD,
-      // The answer to something the customer sent, about their order: never muted with marketing.
-      [NotificationTrigger.SOCIAL_POST_DECIDED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.DRIVER_NEW_ORDER_NEARBY]: NotificationChannel.OFFERS,
-      [NotificationTrigger.ORDER_DRIVER_ASSIGNED]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.ORDER_PICKED_UP_BY_DRIVER]: NotificationChannel.ORDER_UPDATES,
-      [NotificationTrigger.ORDER_DELIVERED]: NotificationChannel.ORDER_UPDATES,
-    };
-
-    return triggerChannelMap[trigger] ?? NotificationChannel.ADMIN;
+    const preferences = await this.preferencesModel
+      .findOne({ userId: new Types.ObjectId(request.target.userId) })
+      .select(SEND_PREFERENCE_FIELDS)
+      .lean<PreferenceReadable>()
+      .exec();
+    return sendPreferenceBlockOf(preferences, request.trigger, request.type);
   }
 
   // Public API methods for retrieving notifications

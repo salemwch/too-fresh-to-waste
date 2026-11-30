@@ -31,8 +31,9 @@ const SKELETON_TILES = [0, 1, 2, 3] as const;
  * The admin dashboard's impact card: the food rescued, then what it means in
  * everyday terms (concept A, "Impact ledger", owner pick 2026-11-07).
  *
- * Every figure arrives already derived and rounded by the backend's
- * `bagImpact`, equivalences included, and is shown through `fmt.impact`, the
+ * Every figure arrives already derived and rounded by the backend (the sum
+ * of every fulfilled order line's stored impact, rounded once by
+ * `impactFromTotals`), equivalences included, and is shown through `fmt.impact`, the
  * same rule Analytics uses. Nothing is computed here, so the card cannot drift
  * from Analytics or from the merchant report.
  */

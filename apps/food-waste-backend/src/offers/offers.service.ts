@@ -31,6 +31,7 @@ import { TimezoneUtil } from '../common/utils/timezone.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
+import { storeStopCode, type StoreTradingInput } from '../establishments/utils/store-trading.util';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
   EstablishmentDocument,
@@ -46,7 +47,7 @@ import {
   URGENCY_THRESHOLD_HOURS,
 } from './config/featuring.config';
 import { CreateOfferDto } from './DTO/create-offer.dto';
-import { assertCanPublish } from './utils/publish-gate.util';
+import { assertCanPublish, assertStoreTrading } from './utils/publish-gate.util';
 import { OfferCardDto } from './DTO/offer-list.dto';
 import type { MyOffersFilters } from './DTO/my-offers-query.dto';
 import type { OfferShortcutDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
@@ -428,17 +429,27 @@ const STATUS_REF_FIELDS = `merchantId establishmentId ${ORDERABLE_FIELDS}`;
 export type AdminOfferAction = 'enable' | 'disable' | 'feature' | 'unfeature' | 'delete';
 
 /**
+ * The cache namespace of each discovery list. Its pages are cached with
+ * `CacheService.getOrSetInNamespace` and `invalidateDiscoveryCaches`
+ * invalidates the namespace as a whole (`invalidateNamespace`).
+ */
+const FEATURED_LIST = 'offers:featured:';
+const URGENT_LIST = 'offers:urgent:';
+/** Both lists hold only visible offers, and their cards copy the offer's own fields. */
+const EVERY_DISCOVERY_LIST = [FEATURED_LIST, URGENT_LIST] as const;
+
+/**
  * The cached discovery lists each admin action changes, purged once the
  * write is done: by a single route after its offer, by the bulk action once
  * per call (`purgeDiscoveryListsAfter`). Both lists hold only visible offers
  * (`isActive: true`), so showing or hiding one changes both.
  */
 const DISCOVERY_LISTS_CHANGED_BY: Readonly<Record<AdminOfferAction, readonly string[]>> = {
-  enable: ['offers:featured:', 'offers:urgent:'],
-  disable: ['offers:featured:', 'offers:urgent:'],
-  feature: ['offers:featured:'],
-  unfeature: ['offers:featured:'],
-  delete: ['offers:featured:', 'offers:urgent:'],
+  enable: EVERY_DISCOVERY_LIST,
+  disable: EVERY_DISCOVERY_LIST,
+  feature: [FEATURED_LIST],
+  unfeature: [FEATURED_LIST],
+  delete: EVERY_DISCOVERY_LIST,
 };
 
 /**
@@ -507,26 +518,39 @@ export class OffersService {
   ) {}
 
   /**
-   * Purges cached discovery lists after an offer mutation.
+   * Invalidates cached discovery lists after an offer mutation.
    *
-   * Deliberately not awaited: the offer write has already committed, and a
-   * Redis hiccup must not turn a successful mutation into a 500. But the
-   * rejection is caught and logged here rather than left floating — an
-   * unhandled rejection reaches the global handler in `main.ts`, which
-   * suppresses it, so a Redis outage would silently serve stale offer lists
-   * with nothing in the logs to explain it.
+   * Each list's namespace moves to a new generation
+   * (`CacheService.invalidateNamespace`), so a page a read built from the
+   * database before this write is never served after it, even when that read
+   * stores its page after this ran: it lands under the old generation, which
+   * no read uses any more. A prefix purge alone could not do that; it ran
+   * before the slow read stored anything.
+   *
+   * Awaited by every write that calls it, so the write answers only once the
+   * lists are on their new generation: a read sent after that answer is
+   * never served the page from before it. A Redis failure does not fail the
+   * write: `invalidateNamespace` never rejects for one (it logs it, and the
+   * old pages then live until their TTL). The lists are invalidated together.
+   *
+   * The writes that call it: `update` (any field, and the status it sets),
+   * `updateStatus`, `reactivateOffer`, `reserveQuantity` / `cancelReservation`
+   * when the stock sync moves the status, `remove`, `toggleOfferActive`,
+   * `setManualFeatured` and the admin bulk action (`purgeDiscoveryListsAfter`).
+   * Not every offer write: the expiry cron (`updateExpiredOffers`), a
+   * suspension (`deactivateEstablishmentOffers`) and the order stock writes
+   * that reserve or release bags (the reservation in `OrderService.create`,
+   * `releaseReservation` in `orders/utils/offer-inventory.util.ts`) leave a
+   * cached page as it is until its TTL (open question in
+   * `.claude/work/open-work-2026-11-12.md`). Moving reserved bags to sold
+   * changes neither the status nor the bags left, so no card.
    */
-  private invalidateDiscoveryCaches(...prefixes: string[]): void {
-    Promise.all(
-      prefixes.map(async prefix => {
-        await this.cacheService.delByPrefix(prefix);
+  private async invalidateDiscoveryCaches(...lists: string[]): Promise<void> {
+    await Promise.all(
+      lists.map(async list => {
+        await this.cacheService.invalidateNamespace(list);
       }),
-    ).catch((err: unknown) => {
-      this.logger.warn(
-        `Offer cache invalidation failed for [${prefixes.join(', ')}]: ${String(err)}`,
-        'OffersService',
-      );
-    });
+    );
   }
 
   // ============================================================================
@@ -1347,23 +1371,70 @@ export class OffersService {
   }
 
   /**
-   * One offer with its establishment and creator.
+   * One offer with its establishment and creator, as `viewer` may see it
+   * (`GET /offers/:id`); no `viewer` is a signed-out reader, who sees what
+   * any outsider sees. Internal callers read the offer as stored
+   * (`loadOffer`).
    *
-   * With no `viewer` (internal callers: update, status, reactivate) it is the
-   * offer as stored. With a `viewer` (`GET /offers/:id`) it is what that
-   * caller may see:
-   *
+   * - A store that is not trading (`storeStopCode`, read from the clock like
+   *   order creation: its offers are withdrawn by the scan, which may not have
+   *   run yet) shows its offers only to the people who work on them. Anyone
+   *   else, a signed-out reader included, gets the 404 an unknown id gets.
    * - A DRAFT exists only for those who work on it: its creator, the owner of
    *   its establishment, the location manager assigned there, administrators
-   *   and moderators. Anyone else gets the 404 an unknown id gets, so the
-   *   answer does not say whether the id exists, and is not counted as a view.
-   * - Every other status was public once and stays readable: the app opens
-   *   sold-out, expired, cancelled and suspended offers from favourites,
-   *   notifications and deep links.
+   *   and moderators. Anyone else gets the same 404, so the answer does not
+   *   say whether the id exists, and is not counted as a view.
+   * - Every other status of a trading store was public once and stays
+   *   readable: the app opens sold-out, expired, cancelled and suspended
+   *   offers from favourites, notifications and deep links.
    * - The creator's personal email and phone are shown only to the creator
    *   and to staff. The establishment's business contact stays.
    */
   async findById(id: string, viewer?: OfferViewer): Promise<OfferDocument> {
+    const { offer, store } = await this.loadOfferWithStore(id);
+    // Looked up once, and only when a rule below needs it.
+    let worksOnIt: boolean | undefined;
+    const works = async (): Promise<boolean> => {
+      worksOnIt ??= viewer ? await this.worksOnOffer(offer, viewer) : false;
+      return worksOnIt;
+    };
+
+    if (store !== undefined && storeStopCode(store) !== null && !(await works())) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    if (offer.status === OfferStatus.DRAFT && !(await works())) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+
+    const creatorId = refIdOf(offer.merchantId);
+    if (!viewer || (!isStaff(viewer) && creatorId !== viewer.userId)) {
+      this.withoutCreatorContact(offer);
+    }
+    if (!viewer) {
+      return offer;
+    }
+
+    // Unique-view increment: atomic single op.
+    // Filter $ne ensures the update only matches when this user hasn't viewed before.
+    // If they have, filter misses → zero writes → viewCount unchanged.
+    await this.offerModel.findOneAndUpdate(
+      { _id: id, viewedBy: { $ne: viewer.userId } },
+      { $inc: { viewCount: 1 }, $addToSet: { viewedBy: viewer.userId } },
+    );
+
+    return offer;
+  }
+
+  /** The offer as stored, with its establishment and creator: internal callers (update, status, reactivate). */
+  private async loadOffer(id: string): Promise<OfferDocument> {
+    const { offer } = await this.loadOfferWithStore(id);
+    return offer;
+  }
+
+  /** One round trip: the offer, and its store's trading fields (never part of the answer). */
+  private async loadOfferWithStore(
+    id: string,
+  ): Promise<{ offer: OfferDocument; store: StoreTradingInput | undefined }> {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException(appError('INVALID_ID'));
     }
@@ -1383,40 +1454,37 @@ export class OffersService {
       },
       ...this.buildEstablishmentLookup(true),
       ...this.buildMerchantLookup(true),
+      // The store's trading fields, read in the same round trip and removed
+      // from the answer below (a trial end is not public).
+      {
+        $lookup: {
+          from: 'establishments',
+          localField: 'establishmentId._id',
+          foreignField: '_id',
+          pipeline: [
+            {
+              $project: {
+                status: 1,
+                subscriptionStatus: 1,
+                trialEndsAt: 1,
+                subscriptionExpiresAt: 1,
+                'tradingStop.code': 1,
+              },
+            },
+          ],
+          as: '_store',
+        },
+      },
     ];
 
     const results = await this.offerModel.aggregate(pipeline).exec();
-    const offer = results[0] as OfferDocument | undefined;
+    const found = results[0] as (OfferDocument & { _store?: StoreTradingInput[] }) | undefined;
 
-    if (!offer) {
+    if (!found) {
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
-
-    if (!viewer) {
-      return offer;
-    }
-
-    if (offer.status === OfferStatus.DRAFT) {
-      const mayDraft = await this.worksOnOffer(offer, viewer);
-      if (!mayDraft) {
-        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-      }
-    }
-
-    const creatorId = refIdOf(offer.merchantId);
-    if (!isStaff(viewer) && creatorId !== viewer.userId) {
-      this.withoutCreatorContact(offer);
-    }
-
-    // Unique-view increment: atomic single op.
-    // Filter $ne ensures the update only matches when this user hasn't viewed before.
-    // If they have, filter misses → zero writes → viewCount unchanged.
-    await this.offerModel.findOneAndUpdate(
-      { _id: id, viewedBy: { $ne: viewer.userId } },
-      { $inc: { viewCount: 1 }, $addToSet: { viewedBy: viewer.userId } },
-    );
-
-    return offer;
+    const { _store: store, ...rest } = found;
+    return { offer: rest as OfferDocument, store: store?.[0] };
   }
 
   /**
@@ -1780,12 +1848,18 @@ export class OffersService {
    * (`listingOwnerId`, the establishment's `ownerId`; null when an
    * administrator publishes, which is not the shop listing).
    *
-   * Neither is awaited: a cache miss or a streak write must not fail a change
-   * that already committed, but each rejection is logged rather than left to
-   * the global unhandledRejection handler, which discards it silently.
+   * The lists are awaited, so the change answers once they moved to a new
+   * generation (`invalidateDiscoveryCaches`); a Redis failure never rejects
+   * there. The streak write is not awaited: it must not fail a change that
+   * already committed, so its rejection is logged rather than left to the
+   * global unhandledRejection handler, which discards it silently.
    */
-  private afterStatusChange(from: unknown, to: unknown, listingOwnerId: string | null): void {
-    this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
+  private async afterStatusChange(
+    from: unknown,
+    to: unknown,
+    listingOwnerId: string | null,
+  ): Promise<void> {
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     if (publishes(from, to) && listingOwnerId !== null) {
       this.streakService.recordListing(listingOwnerId).catch((err: unknown) => {
         this.logger.warn(`Streak record failed for merchant ${listingOwnerId}: ${String(err)}`);
@@ -2047,7 +2121,7 @@ export class OffersService {
     userRole: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    const offer = await this.findById(id);
+    const offer = await this.loadOffer(id);
     const actor: OfferViewer = {
       userId,
       role: userRole,
@@ -2069,14 +2143,7 @@ export class OffersService {
      * action has to check, not just the obvious one.
      */
     const publishingShop =
-      updateOfferDto.status === OfferStatus.ACTIVE && userRole !== 'admin'
-        ? await this.validateEstablishmentOwnership(
-            this.establishmentIdOf(offer),
-            userId,
-            userRole,
-            assignedEstablishmentId,
-          )
-        : null;
+      updateOfferDto.status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
     if (updateOfferDto.pricing) {
       // ✅ SECURITY: Calculate discount percentage and enforce TND currency
@@ -2148,17 +2215,21 @@ export class OffersService {
       });
     }
     if (updateOfferDto.status !== undefined) {
-      this.afterStatusChange(
+      await this.afterStatusChange(
         offer.status,
         updateOfferDto.status,
         this.listingOwnerOf(publishingShop),
       );
+    } else if (transitions.length === 0) {
+      // Any other edit (title, description, price, photos) changes the cards
+      // the lists copy; without this they kept the old copy until the TTL.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     }
     // Empty when the update set the status: it does not follow the total then.
-    this.afterStockSync(id, transitions, 'a quantity change');
+    await this.afterStockSync(id, transitions, 'a quantity change');
 
     // Return populated result via aggregation (reuses findById pipeline)
-    return this.findById(id);
+    return this.loadOffer(id);
   }
 
   /**
@@ -2228,11 +2299,15 @@ export class OffersService {
    * featured and urgent lists hold only ACTIVE offers, so both are purged,
    * and each move is logged with its `cause`. Nothing when it moved none.
    */
-  private afterStockSync(id: string, transitions: SoldOutTransition[], cause: string): void {
+  private async afterStockSync(
+    id: string,
+    transitions: SoldOutTransition[],
+    cause: string,
+  ): Promise<void> {
     if (transitions.length === 0) {
       return;
     }
-    this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     for (const { to, available } of transitions) {
       this.logger.log(
         `Offer ${id} moved to ${to} by ${cause} (available=${available})`,
@@ -2265,14 +2340,7 @@ export class OffersService {
 
     const isAdmin = actor.role === UserRole.ADMIN;
     const publishingShop =
-      status === OfferStatus.ACTIVE && !isAdmin
-        ? await this.validateEstablishmentOwnership(
-            this.establishmentIdOf(offer),
-            actor.userId,
-            actor.role,
-            actor.assignedEstablishmentId,
-          )
-        : null;
+      status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
     // Judged on the status the filter below holds, so this is the status moved from.
     const updateData: StatusUpdateData = {
@@ -2310,7 +2378,7 @@ export class OffersService {
       });
     }
 
-    this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
+    await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
 
     return updatedOffer;
   }
@@ -2374,7 +2442,7 @@ export class OffersService {
       throw new BadRequestException(appError('OFFER_QUANTITY_UNAVAILABLE'));
     }
     const { offer: updatedOffer, transitions } = written;
-    this.afterStockSync(id, transitions, 'a reservation');
+    await this.afterStockSync(id, transitions, 'a reservation');
 
     return {
       offer: updatedOffer.toObject({ virtuals: true }) as OfferDocument,
@@ -2455,7 +2523,7 @@ export class OffersService {
         ? new BadRequestException(appError('STOCK_RESERVATION_INVALID'))
         : new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
-    this.afterStockSync(id, written.transitions, 'a cancelled reservation');
+    await this.afterStockSync(id, written.transitions, 'a cancelled reservation');
 
     return written.offer;
   }
@@ -2479,7 +2547,7 @@ export class OffersService {
     };
     await this.softDeleteOne(id, actor, deletionReason);
     // Purge from any cached lists — deleted offer must not reappear
-    this.purgeDiscoveryListsAfter('delete');
+    await this.purgeDiscoveryListsAfter('delete');
   }
 
   /**
@@ -2578,10 +2646,10 @@ export class OffersService {
   }
 
   /** Purges the cached discovery lists `action` changes (`DISCOVERY_LISTS_CHANGED_BY`). */
-  purgeDiscoveryListsAfter(action: AdminOfferAction): void {
+  async purgeDiscoveryListsAfter(action: AdminOfferAction): Promise<void> {
     const lists = DISCOVERY_LISTS_CHANGED_BY[action];
     if (lists.length > 0) {
-      this.invalidateDiscoveryCaches(...lists);
+      await this.invalidateDiscoveryCaches(...lists);
     }
   }
   /**
@@ -2802,11 +2870,12 @@ export class OffersService {
      * one entry serves all of them. See `CachedOfferPage` for what putting the
      * userId here used to cost.
      *
-     * The `offers:featured:` prefix is preserved because
-     * `invalidateDiscoveryCaches` purges by exactly that prefix.
+     * Cached in the list's namespace, which `invalidateDiscoveryCaches`
+     * invalidates after the offer writes it lists (see `getOrSetInNamespace`).
      */
-    const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `offers:featured:${page}:${safeLimit}`,
+    const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
+      FEATURED_LIST,
+      `${page}:${safeLimit}`,
       async () => {
         const shared = await this.fetchFeaturedOffers(page, safeLimit);
         return shared;
@@ -3185,10 +3254,12 @@ export class OffersService {
      * that is the main path the mobile app takes, the hottest discovery query
      * in the product was running uncached on every request.
      *
-     * Prefix stays `offers:urgent:` for `invalidateDiscoveryCaches`.
+     * Cached in the list's namespace, which `invalidateDiscoveryCaches`
+     * invalidates after the offer writes it lists, filtered pages included.
      */
-    const cached = await this.cacheService.getOrSet<CachedOfferPage>(
-      `offers:urgent:${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
+    const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
+      URGENT_LIST,
+      `${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
       async () => {
         const shared = await this.fetchExpiringOffers(
           hoursUntilExpiry,
@@ -3501,6 +3572,36 @@ export class OffersService {
   }
 
   /**
+   * The gate of every route that puts an existing offer on sale (`update`
+   * with a status, `updateStatus`, `reactivateOffer`), so the three cannot
+   * drift. A merchant or location manager needs the store to be theirs,
+   * approved and trading (`validateEstablishmentOwnership`). An administrator
+   * bypasses ownership and approval, but not a stopped store
+   * (`assertStoreTrading`): an admin cannot put a suspended or lapsed store's
+   * offer back on sale either.
+   *
+   * @returns the store, for the listing owner's streak; null for an
+   *          administrator, whose publication is not the merchant's
+   */
+  private async publishGate(
+    offer: OfferRefs,
+    actor: OfferViewer,
+  ): Promise<EstablishmentDocument | null> {
+    const establishmentId = this.establishmentIdOf(offer);
+    if (actor.role === UserRole.ADMIN) {
+      assertStoreTrading(await this.establishmentsService.findById(establishmentId));
+      return null;
+    }
+    const establishment = await this.validateEstablishmentOwnership(
+      establishmentId,
+      actor.userId,
+      actor.role,
+      actor.assignedEstablishmentId,
+    );
+    return establishment;
+  }
+
+  /**
    * Validates that the merchant owns the establishment AND that it is approved.
    * Used when the merchant activates an existing offer.
    *
@@ -3553,11 +3654,13 @@ export class OffersService {
       throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
     }
 
-    // Trial-expiry gate: merchant can still log in and manage existing offers,
-    // but cannot create new ones until admin reactivates their subscription.
-    if (establishment.subscriptionStatus === 'suspended') {
-      throw new ForbiddenException(appError('TRIAL_EXPIRED'));
-    }
+    // A stopped store prepares nothing: an admin-suspended store's drafts
+    // could not be published, and backend rule 13 gates every path. After a
+    // trial or paid period ends the merchant still logs in and manages
+    // existing offers, but creates none until the subscription runs again;
+    // read from the clock, as the scan may not have flipped the status yet.
+    // PENDING stays allowed (a merchant waiting on approval prepares listings).
+    assertStoreTrading(establishment);
 
     return establishment;
   }
@@ -3680,7 +3783,7 @@ export class OffersService {
     userRole: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    const offer = await this.findById(offerId);
+    const offer = await this.loadOffer(offerId);
     const actor: OfferViewer = {
       userId,
       role: userRole,
@@ -3688,19 +3791,9 @@ export class OffersService {
     };
     await this.assertMayManage(offer, actor);
 
-    // Establishment approval guard - merchants/LMs cannot reactivate offers
-    // for establishments that have not yet been approved by an admin.
-    // findById() replaces the ObjectId with a populated object via $lookup,
-    // so refIdOf() unwraps it.
-    const publishingShop =
-      userRole !== 'admin'
-        ? await this.validateEstablishmentOwnership(
-            this.establishmentIdOf(offer),
-            userId,
-            userRole,
-            assignedEstablishmentId,
-          )
-        : null;
+    // Establishment guard: merchants and location managers need an approved
+    // store of theirs; everyone, an administrator included, a trading one.
+    const publishingShop = await this.publishGate(offer, actor);
 
     // Status guard: only an offer the status machine marks reactivatable
     // (expired, cancelled, sold out, or active past its window: judged, so
@@ -3788,9 +3881,9 @@ export class OffersService {
       'OffersService',
     );
 
-    this.afterStatusChange(from, OfferStatus.ACTIVE, this.listingOwnerOf(publishingShop));
+    await this.afterStatusChange(from, OfferStatus.ACTIVE, this.listingOwnerOf(publishingShop));
 
-    return this.findById(offerId);
+    return this.loadOffer(offerId);
   }
 
   /**
@@ -3826,8 +3919,8 @@ export class OffersService {
       role: userRole,
       ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
     });
-    this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
-    return this.findById(offerId);
+    await this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
+    return this.loadOffer(offerId);
   }
 
   /**
@@ -3932,7 +4025,7 @@ export class OffersService {
   ): Promise<OfferDocument> {
     const offer = await this.writeManualFeatured(offerId, isFeatured, userId);
     // Invalidate featured cache — featured list changed
-    this.purgeDiscoveryListsAfter(isFeatured ? 'feature' : 'unfeature');
+    await this.purgeDiscoveryListsAfter(isFeatured ? 'feature' : 'unfeature');
     return offer;
   }
 
@@ -4189,13 +4282,14 @@ export class OffersService {
    */
   async deactivateEstablishmentOffers(establishmentId: string, reason: string): Promise<number> {
     try {
-      // Find all active offers for this establishment
-      const activeOffers = await this.offerModel
-        .find({
-          establishmentId: new Types.ObjectId(establishmentId),
-          status: OfferStatus.ACTIVE,
-        })
-        .lean();
+      // ACTIVE and SOLD_OUT: a SOLD_OUT offer left alone goes back to ACTIVE
+      // (`syncSoldOutStatus`) as soon as the store's cancelled orders release
+      // their bags. SUSPENDED is never reopened by a stock move.
+      const live = {
+        establishmentId: new Types.ObjectId(establishmentId),
+        status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+      };
+      const activeOffers = await this.offerModel.find(live).select('_id title').lean();
 
       if (activeOffers.length === 0) {
         this.logger.debug(
@@ -4206,23 +4300,17 @@ export class OffersService {
       }
 
       // Update offers to suspended status
-      const result = await this.offerModel.updateMany(
-        {
-          establishmentId: new Types.ObjectId(establishmentId),
-          status: OfferStatus.ACTIVE,
+      const result = await this.offerModel.updateMany(live, {
+        $set: {
+          status: OfferStatus.SUSPENDED,
+          deactivationReason: reason,
+          deactivatedAt: new Date(),
+          deactivatedBy: 'system',
+          // Remove auto-featuring flags when deactivated
+          isFeaturedAuto: false,
+          isFeaturedManual: false,
         },
-        {
-          $set: {
-            status: OfferStatus.SUSPENDED,
-            deactivationReason: reason,
-            deactivatedAt: new Date(),
-            deactivatedBy: 'system',
-            // Remove auto-featuring flags when deactivated
-            isFeaturedAuto: false,
-            isFeaturedManual: false,
-          },
-        },
-      );
+      });
 
       this.logger.log(
         `Deactivated ${result.modifiedCount} active offers for establishment ${establishmentId}. Reason: ${reason}`,
@@ -4237,8 +4325,8 @@ export class OffersService {
         );
       }
 
-      // TODO: Future enhancement - Emit offer.deactivated events for search index updates
-      // TODO: Future enhancement - Cancel any active reservations for these offers
+      // The cached discovery lists hold visible offers only.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
 
       return result.modifiedCount;
     } catch (error) {

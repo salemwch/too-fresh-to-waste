@@ -1,5 +1,9 @@
-import sitemap from '@/app/sitemap';
+import * as Sentry from '@sentry/nextjs';
+
+import { staticSitemapEntries } from '@/lib/sitemap-entries';
 import robots from '@/app/robots';
+import sitemap, { revalidate as sitemapRevalidate } from '@/app/sitemap';
+import { fetchPublicMerchantSlugs, PUBLIC_STORE_LIST_REVALIDATE_SECONDS } from '@/lib/public-api';
 import { seoConfig } from '@/config/seo.config';
 import { locales } from '@/i18n/config';
 import { cities, citySlugs, getCityBySlug, getCityStaticParams, t } from '@/content/locations';
@@ -10,11 +14,19 @@ import { cityNav } from '@/content/city-nav';
 // exist at all, submitting 21 soft-404s to Google. Sitemap and route now read
 // the same `cities` array, and these tests fail if they are ever decoupled.
 
+jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
+jest.mock('@/lib/public-api', () => ({
+  ...jest.requireActual<object>('@/lib/public-api'),
+  fetchPublicMerchantSlugs: jest.fn(),
+}));
+
+const fetchSlugs = jest.mocked(fetchPublicMerchantSlugs);
+
 const SITEMAP_LOCATION_RE = new RegExp(`^${seoConfig.url}/(\\w{2})/locations/([a-z-]+)$`);
 
 describe('sitemap ↔ route parity for /locations', () => {
   it('every /locations/{city} URL in the sitemap resolves to a real city', () => {
-    const advertised = sitemap()
+    const advertised = staticSitemapEntries()
       .map(entry => entry.url.match(SITEMAP_LOCATION_RE))
       .filter((m): m is RegExpMatchArray => m !== null)
       .map(m => m[2] as string);
@@ -26,7 +38,7 @@ describe('sitemap ↔ route parity for /locations', () => {
   });
 
   it('every city is advertised in all three locales', () => {
-    const urls = new Set(sitemap().map(e => e.url));
+    const urls = new Set(staticSitemapEntries().map(e => e.url));
 
     citySlugs.forEach(slug => {
       locales.forEach(locale => {
@@ -48,20 +60,69 @@ describe('sitemap ↔ route parity for /locations', () => {
   });
 
   it('includes the /locations hub itself, so the cluster is not orphaned', () => {
-    const urls = new Set(sitemap().map(e => e.url));
+    const urls = new Set(staticSitemapEntries().map(e => e.url));
     locales.forEach(locale => {
       expect(urls.has(`${seoConfig.url}/${locale}/locations`)).toBe(true);
     });
   });
 
   it('emits hreflang alternates for every city entry', () => {
-    const entry = sitemap().find(e => e.url === `${seoConfig.url}/fr/locations/tunis`);
+    const entry = staticSitemapEntries().find(e => e.url === `${seoConfig.url}/fr/locations/tunis`);
 
     expect(entry).toBeDefined();
     const languages = entry?.alternates?.languages ?? {};
     expect(languages['x-default']).toBe(`${seoConfig.url}/en/locations/tunis`);
     expect(languages['fr-TN']).toBe(`${seoConfig.url}/fr/locations/tunis`);
     expect(languages['ar-TN']).toBe(`${seoConfig.url}/ar/locations/tunis`);
+  });
+});
+
+describe('store pages (/m/<slug>)', () => {
+  beforeEach(() => {
+    fetchSlugs.mockReset();
+    jest.mocked(Sentry.captureException).mockClear();
+  });
+
+  const storeUrls = (entries: Awaited<ReturnType<typeof sitemap>>) =>
+    entries.filter(e => e.url.includes('/m/'));
+
+  it('lists exactly the stores the API serves, in all three locales, with alternates', async () => {
+    fetchSlugs.mockResolvedValue(['chez-ali-tunis', 'small-shop']);
+    const entries = storeUrls(await sitemap());
+
+    expect(entries.map(e => e.url).sort()).toEqual(
+      ['chez-ali-tunis', 'small-shop']
+        .flatMap(slug => locales.map(locale => `${seoConfig.url}/${locale}/m/${slug}`))
+        .sort(),
+    );
+    const fr = entries.find(e => e.url === `${seoConfig.url}/fr/m/small-shop`);
+    expect(fr?.alternates?.languages).toEqual({
+      'x-default': `${seoConfig.url}/en/m/small-shop`,
+      en: `${seoConfig.url}/en/m/small-shop`,
+      'fr-TN': `${seoConfig.url}/fr/m/small-shop`,
+      'ar-TN': `${seoConfig.url}/ar/m/small-shop`,
+    });
+    // Figures change with every order: no date would be true.
+    entries.forEach(e => expect(e.lastModified).toBeUndefined());
+  });
+
+  it('keeps every other page when the store list cannot be read, and reports it', async () => {
+    fetchSlugs.mockRejectedValue(new Error('Public store list request failed (503)'));
+    const entries = await sitemap();
+
+    expect(storeUrls(entries)).toEqual([]);
+    expect(entries).toHaveLength(staticSitemapEntries().length);
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('no store yet: no store entry, nothing reported', async () => {
+    fetchSlugs.mockResolvedValue([]);
+    expect(storeUrls(await sitemap())).toEqual([]);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('refreshes as often as the store list it reads', () => {
+    expect(sitemapRevalidate).toBe(PUBLIC_STORE_LIST_REVALIDATE_SECONDS);
   });
 });
 

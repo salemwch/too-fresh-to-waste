@@ -3,12 +3,14 @@ import { DonationPoolSchema, DonationPoolStatus } from '../schemas/donation-pool
 /**
  * Regression cover for the duplicate-ACTIVE-pool race.
  *
- * `initializeDefaultPool()` runs in the service constructor, and the backend
- * runs PM2 in cluster mode — so it executes once per worker, simultaneously.
- * The read-then-create it used to do produced one ACTIVE pool per worker: four
- * workers, four pools, all created inside 600 ms on a real boot. That breaks
- * the invariant every donation read depends on, because `getActivePool()` is a
- * `findOne` and silently returns an arbitrary one of them.
+ * `initializeDefaultPool()` once ran in the service constructor, and the
+ * backend runs PM2 in cluster mode — so it executed once per worker,
+ * simultaneously. Its read-then-create produced one ACTIVE pool per worker:
+ * four workers, four pools, all created inside 600 ms on a real boot. Today
+ * the write that finds no ACTIVE pool opens the next one, and two such writes
+ * still race. A second ACTIVE pool breaks the invariant every donation
+ * depends on: the credit matches "the ACTIVE pool" and lands on an arbitrary
+ * one.
  *
  * The guard has to live in the database. Application code cannot serialise
  * inserts across processes, and a plain upsert matching zero documents still
@@ -57,7 +59,7 @@ describe('donation pool startup race', () => {
   });
 
   it('keeps a non-unique lookup index for the common active query', () => {
-    // getActivePool filters on { status, isArchived }. The unique index is on
+    // Every read and credit of the ACTIVE pool filters on { status, isArchived }. The unique index is on
     // `status` alone, so the compound one still earns its place.
     const lookup = indexes.find(([fields]) => {
       const keys = fields as Record<string, unknown>;

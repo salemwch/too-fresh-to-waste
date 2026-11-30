@@ -119,13 +119,33 @@ Controller `notifications/consents`
   is logged and swallowed so the caller's own action is not failed.
 - **Retries** (`NotificationProcessor`): a failed send throws so Bull retries;
   the failures in `PERMANENT_NOTIFICATION_FAILURES` (preferences, no email, no
-  device, push not configured, invalid target) complete the job instead. The job
-  id is the provider idempotency key, so a retry after an accepted send is
-  dropped by the provider.
-- **Preferences** (`checkUserPreferences`): follow the user's switches, except
-  the account notices in `ACCOUNT_NOTICE_TRIGGERS` (security alert,
-  establishment approval, rejection, status change and trial notices, user
-  status changes), which are always sent.
+  device, push not configured, invalid target, unknown trigger) complete the job
+  instead. The job id is the provider idempotency key, so a retry after an
+  accepted send is dropped by the provider.
+- **Preferences** (`preferences/send-preference.ts`, `sendPreferenceBlockOf`):
+  one check for the legacy path, the admin routes and the engine. The type's
+  master switch, then the switch of the trigger's category (`TRIGGER_CHANNEL`,
+  one entry per trigger), with `CHANNEL_DEFAULTS` for any value never set. The
+  account notices in `ACCOUNT_NOTICE_TRIGGERS` (security alert, establishment
+  notices, user status changes, a cancelled delivery job) obey only the master
+  push switch; their email and SMS always go. A trigger outside the enum is
+  refused (`UNKNOWN_TRIGGER`; the admin route answers 400). A master switch off
+  fails `BLOCKED_BY_PREFERENCES`, a category off `BLOCKED_BY_CATEGORY` (the
+  season winner settles them as `push_disabled` and `category_off`).
+- **What a person sees is what the check reads**: GET and PATCH
+  `notifications/preferences` answer every settable category through
+  `settableChannelsOf` (the stored booleans over `CHANNEL_DEFAULTS`). `security`
+  is not a switch: it files account notices only, GET does not list it, PATCH
+  refuses it. A PATCH entry may carry one, two or three of push / email / sms;
+  each is written by its own path, so the others are kept (400 for an unknown
+  category or switch, or a value that is not a boolean).
+- **Targets**: a send reaches one `userId`, or a literal staff `email`; anything
+  else is refused (`INVALID_TARGET`). The admin routes split `userIds` into one
+  send per person, each through that person's switches, at most 500 sends per
+  request once split (`MAX_SEND_RECIPIENTS`, else 400 `BULK_TOO_LARGE`);
+  `segment` and `location` are not accepted (400). Every bulk item and the
+  trigger body are validated like `/send`. Segment sends are the admin broadcast
+  page's.
 - **Malformed target**: a `userId` that is not an ObjectId is refused before any
   read (`INVALID_TARGET`), so a queued job does not retry it.
 - **Payload**: sanitised before any channel service sees it.
@@ -168,10 +188,10 @@ device, the 10 most recent tokens, one account per token);
 `listeners/admin-user-events.listener.spec.ts`;
 `utils/__tests__/push-device-result.util.spec.ts`. The engine's real-MongoDB
 specs: `consent-routes`, `device-state`, `consent-account-lifecycle`,
-`ensure-preferences`, `engine-admin-routes`, `promotional-cap`,
-`send-state-machine`, `favorite-back-react`, and for plan 1C
-`favorite-back-outcomes`, `outcome-emitters`, `send-open-route`,
-`notification-stats` and, under
+`ensure-preferences`, `send-preference-gate` (one table drives the legacy path
+and the engine), `engine-admin-routes`, `promotional-cap`, `send-state-machine`,
+`favorite-back-react`, and for plan 1C `favorite-back-outcomes`,
+`outcome-emitters`, `send-open-route`, `notification-stats` and, under
 `engine/messages/favorite-back/episodes/__tests__/`, the episodes, the waves and
 the one-minute task (`*.integration.spec.ts`);
 `notification-engine-registration.spec.ts`, and the unit specs under

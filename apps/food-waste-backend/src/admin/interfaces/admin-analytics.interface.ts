@@ -89,9 +89,9 @@ export interface CategoryStats {
 export interface WasteReductionMetrics {
   /** Total food weight rescued across ALL merchants, in kg */
   totalKgSaved: number;
-  /** Meals equivalent (ADEME: 1 kg ≈ 1.67 meals) */
+  /** Meals equivalent (WRAP: 420 g a meal, `IMPACT_METHODOLOGY`) */
   totalMealsSaved: number;
-  /** CO₂ avoided, in kg (ADEME Scope 3) */
+  /** CO₂e avoided, in kg (`IMPACT_METHODOLOGY`, an estimate) */
   co2ReductionKg: number;
   /** Water footprint avoided, in litres */
   waterLitersSaved: number;

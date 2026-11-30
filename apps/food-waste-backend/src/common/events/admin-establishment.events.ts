@@ -1,5 +1,7 @@
 import type { EstablishmentStatus } from '@foodwaste/shared';
 
+import { SYSTEM_ACTOR_EMAIL } from '../constants/system-actor.constant';
+
 /**
  * Base class for all admin establishment-related events
  * Provides common properties for audit trails and tracing
@@ -159,7 +161,7 @@ export class EstablishmentTrialExpiringSoonEvent extends BaseAdminEstablishmentE
     public readonly daysRemaining: number,
     correlationId?: string,
   ) {
-    super(establishmentId, 'system', 'system@foodwaste', 'Trial expiring soon', correlationId);
+    super(establishmentId, 'system', SYSTEM_ACTOR_EMAIL, 'Trial expiring soon', correlationId);
   }
 }
 
@@ -173,9 +175,30 @@ export class EstablishmentTrialExpiredEvent extends BaseAdminEstablishmentEvent 
     public readonly establishmentName: string,
     public readonly ownerId: string,
     public readonly trialEndedAt: Date,
+    /** What the stop in force does with the open orders: false when an admin's stop keeps them. */
+    public readonly openOrdersCancelled: boolean,
     correlationId?: string,
   ) {
-    super(establishmentId, 'system', 'system@foodwaste', 'Trial expired', correlationId);
+    super(establishmentId, 'system', SYSTEM_ACTOR_EMAIL, 'Trial expired', correlationId);
+  }
+}
+
+/**
+ * Emitted by the trial-expiry scan when a paid period ended and the store was
+ * stopped (after its stop was settled).
+ * Triggers: notification to owner (TrialExpiryListener)
+ */
+export class EstablishmentSubscriptionExpiredEvent extends BaseAdminEstablishmentEvent {
+  constructor(
+    establishmentId: string,
+    public readonly establishmentName: string,
+    public readonly ownerId: string,
+    public readonly expiredAt: Date,
+    /** What the stop in force does with the open orders: false when an admin's stop keeps them. */
+    public readonly openOrdersCancelled: boolean,
+    correlationId?: string,
+  ) {
+    super(establishmentId, 'system', SYSTEM_ACTOR_EMAIL, 'Subscription expired', correlationId);
   }
 }
 

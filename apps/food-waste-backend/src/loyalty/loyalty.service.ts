@@ -51,6 +51,15 @@ import {
   type OrderEffect,
 } from './utils/order-points-row.util';
 import { PRODUCT_NAME } from '../common/constants/product.constant';
+import { customerImpact } from './utils/customer-impact.util';
+
+/** A customer's rescued food on `GET /loyalty/account`: kg of food, kg of CO2e, litres. */
+export interface LoyaltyAccountImpact {
+  foodKg: number;
+  co2Kg: number;
+  waterLitres: number;
+}
+
 /** The wait before an order's first retry, written with its points. */
 const firstRetryDelayMs = (): number => ORDER_COMPLETION_RETRY_DELAYS_MS[0] ?? 0;
 
@@ -197,6 +206,26 @@ export class LoyaltyService {
     }
 
     return account;
+  }
+
+  /**
+   * `GET /loyalty/account`: the account (`getLoyaltyAccountWithBagCount`)
+   * with what the customer's own rescued food meant, from the stored impact of
+   * their fulfilled orders' lines (`customerImpact`), never bags x an average
+   * bag. Serialised as the account document would be, plus `impact`.
+   */
+  async getLoyaltyAccountWithImpact(
+    userId: string,
+  ): Promise<Record<string, unknown> & { impact: LoyaltyAccountImpact }> {
+    const [account, impact] = await Promise.all([
+      this.getLoyaltyAccountWithBagCount(userId),
+      customerImpact(this.orderModel, new Types.ObjectId(userId)),
+    ]);
+    const json = account.toJSON() as unknown as Record<string, unknown>;
+    return {
+      ...json,
+      impact: { foodKg: impact.foodKg, co2Kg: impact.co2Kg, waterLitres: impact.waterLitres },
+    };
   }
 
   /**
@@ -623,8 +652,8 @@ export class LoyaltyService {
   }
 
   /**
-   * Donate points to the community food relief pool
-   * Converts points to TND and adds to donation pool
+   * Donate points to the community food relief pool: converts them to TND
+   * and adds that to the active goal, with TFTW booking the pledge it funds.
    */
   async donatePoints(userId: string, donateDto: DonatePointsDto): Promise<DonatePointsResponseDto> {
     try {
@@ -636,8 +665,8 @@ export class LoyaltyService {
         );
       }
 
-      // Convert points to TND
-      const donationAmount = donateDto.amount * this.POINTS_TO_TND_RATE;
+      // Convert points to TND, to the millime the pool and the ledger keep
+      const donationAmount = parseFloat((donateDto.amount * this.POINTS_TO_TND_RATE).toFixed(3));
       const estimatedMeals = Math.floor(donationAmount / DONATION_CONSTANTS.MEAL_COST_ESTIMATE_TND);
 
       // Create donation transaction in points history. A message is the
@@ -654,33 +683,31 @@ export class LoyaltyService {
         createdAt: new Date(),
       };
 
-      // Atomic deduction: filter ensures availablePoints >= amount at write time,
-      // preventing double-spend via concurrent requests.
-      const updatedAccount = await this.loyaltyModel.findOneAndUpdate(
-        {
-          userId: new Types.ObjectId(userId),
-          availablePoints: { $gte: donateDto.amount },
+      // The points, the pool and TFTW's pledge move in one transaction
+      // (DonationsService). The deduction's filter checks availablePoints >=
+      // amount at write time, preventing double-spend via concurrent requests.
+      const updatedAccount = await this.donationsService.donateFromPoints(
+        donationAmount,
+        async session => {
+          const debited = await this.loyaltyModel.findOneAndUpdate(
+            {
+              userId: new Types.ObjectId(userId),
+              availablePoints: { $gte: donateDto.amount },
+            },
+            {
+              $inc: { availablePoints: -donateDto.amount },
+              $push: { pointsHistory: pointTransaction },
+              $set: { lastActivity: new Date() },
+            },
+            { new: true, session },
+          );
+          return debited;
         },
-        {
-          $inc: { availablePoints: -donateDto.amount },
-          $push: { pointsHistory: pointTransaction },
-          $set: { lastActivity: new Date() },
-        },
-        { new: true },
       );
 
       if (!updatedAccount) {
         throw new BadRequestException(appError('LOYALTY_NOT_ENOUGH_POINTS'));
       }
-
-      // Add to donation pool
-      const pool = await this.donationsService.getActivePool();
-      await this.donationsService['donationPoolModel'].findByIdAndUpdate(pool._id, {
-        $inc: {
-          currentAmount: donationAmount,
-          mealCount: estimatedMeals,
-        },
-      });
 
       this.logger.log(
         `User ${userId} donated ${donateDto.amount} points (${donationAmount} TND) to donation pool`,

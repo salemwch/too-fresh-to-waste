@@ -19,7 +19,13 @@
  *   docker compose up -d mongodb mongo-init
  *   pnpm --filter @foodwaste/backend test:db:local <this file>
  */
-import { CycleStatus, PrizeCategory, UserRole, UserStatus } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  halfYearStartingAtOrAfter,
+  PrizeCategory,
+  UserRole,
+  UserStatus,
+} from '@foodwaste/shared';
 import {
   UnauthorizedException,
   type CanActivate,
@@ -33,6 +39,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -173,6 +180,7 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
       controllers: [VotingController, VotingAdminController, LoyaltyController],
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         VotingPrizeService,
         VotingPrizeAdminService,
         PrizeClaimService,
@@ -290,11 +298,12 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
 
   /** The body the admin form sends to create a season. */
   function seasonBody(over: Json = {}): Json {
-    const now = Date.now();
+    // A season is one half-year (Tunis midnights): the next one to start.
+    const halfYear = halfYearStartingAtOrAfter(new Date());
     return {
       name: 'Summer 2026',
-      cycleStartDate: new Date(now + DAY_MS).toISOString(),
-      cycleEndDate: new Date(now + 90 * DAY_MS).toISOString(),
+      cycleStartDate: halfYear.start.toISOString(),
+      cycleEndDate: halfYear.end.toISOString(),
       seasonBagTarget: 30000,
       minimumBags: 25,
       recipientCount: 3,

@@ -7,6 +7,7 @@ import { Establishment, EstablishmentSchema } from '../establishments/schemas/es
 import { DriversModule } from '../drivers/drivers.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OffersModule } from '../offers/offers.module';
+import { OrdersModule } from '../orders/order.module';
 import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import {
@@ -66,6 +67,7 @@ import {
   AnnouncementService,
   GeozoneService,
   CommissionManagementService,
+  StoreStopService,
 } from './services';
 import { EstablishmentReactivationTask } from './tasks/establishment-reactivation.task';
 import { TrialExpiryTask } from './tasks/trial-expiry.task';
@@ -83,6 +85,7 @@ import { TrialExpiryTask } from './tasks/trial-expiry.task';
     DriversModule, // Provides DriversService (earnings roll-up reused by the fleet dashboard)
     PaymentModule, // Provides KonnectOrderService, RefundService, CommissionService
     OffersModule, // Provides OffersService (the single-offer rules the bulk offer actions run)
+    OrdersModule, // Provides OrdersService (a store stop cancels the store's open orders)
 
     MongooseModule.forFeature([
       // Admin-specific schemas
@@ -133,6 +136,7 @@ import { TrialExpiryTask } from './tasks/trial-expiry.task';
     UserManagementService,
     DriverManagementService,
     EstablishmentManagementService,
+    StoreStopService,
     SystemConfigService,
     OfferManagementService,
     OrderManagementService,

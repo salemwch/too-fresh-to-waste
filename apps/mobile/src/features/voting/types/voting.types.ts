@@ -23,6 +23,10 @@ export interface PrizeOption {
 interface VotingWinner {
   prizeId: string;
   name: string;
+  /**
+   * Still sent for installed apps; one person, one vote, so it equals
+   * `voterCount`. Show `voterCount`, never this as a weight.
+   */
   totalWeightedVotes: number;
   voterCount: number;
   announcedAt: string;
@@ -37,6 +41,14 @@ export interface VotingCycleData {
   seasonBagTarget: number;
   seasonBagProgress: number;
   ballotOpensAt: string | null;
+  /**
+   * The instant the server refuses votes from (excluded). Equal to
+   * `cycleEndDate` (00:00 Tunis on the next half-year's first day) for seasons
+   * opened from the half-year seasons on, and for open seasons a migration
+   * moved; an older season can carry an earlier one, or none. Read it through
+   * `ballotCloseInstant` (falls back to `cycleEndDate`), name its day with
+   * `votingOpenUntilDay`, never as an hours countdown.
+   */
   ballotClosesAt: string | null;
   prizes: PrizeOption[];
   winner: VotingWinner | null;
@@ -50,16 +62,32 @@ export interface VotingCycleData {
   discountPercent?: number;
 }
 
+/** Why `canVote` is false. Eligibility is live: bags counted up to now. */
+export type VotingIneligibleReason = 'ALREADY_VOTED' | 'NOT_ENOUGH_BAGS' | 'BALLOT_NOT_OPEN';
+
 export interface VotingEligibilityData {
   canVote: boolean;
-  reason?: string;
+  /**
+   * A reason a newer server adds is still a string: the card branches on
+   * `canVote` and the bag counts only, so an unknown reason shows the locked
+   * state. (`SNAPSHOT_NOT_READY` is no longer sent.)
+   */
+  reason?: VotingIneligibleReason | (string & {});
   userBagsInCycle: number;
   requiredBags: number;
+  /**
+   * The account's `availablePoints` now: spendable points, not a season score
+   * and not a rank. One person, one vote: it does not weight the vote.
+   */
   pointsSnapshot: number;
 }
 
 export interface MyVoteData {
   prizeId: string;
+  /**
+   * 0 on every vote cast from the half-year seasons on (one person, one vote);
+   * an older vote may still carry the points it was weighted by.
+   */
   pointsSnapshot: number;
   votedAt: string;
 }
@@ -73,6 +101,7 @@ export interface ActiveVotingResponse {
 interface VotingResultItem {
   prizeId: string;
   name: string;
+  /** Equals `voterCount` (one person, one vote); show `voterCount`. */
   totalWeightedVotes: number;
   voterCount: number;
 }

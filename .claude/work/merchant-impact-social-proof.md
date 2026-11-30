@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -632,25 +632,25 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
 
 ### P0 - Phase 1: the keystone
 
-- [ ] `UserDonation` gains `merchantId` + `establishmentId`;
+- [x] `UserDonation` gains `merchantId` + `establishmentId`;
       `CreateDonationInput` and all callers updated - a new order writes both
-- [ ] **Backfill migration for historical donations - mandatory, ships with the
+- [x] **Backfill migration for historical donations - mandatory, ships with the
       ledger or the ledger does not ship.** Acceptance: an established merchant
       with pre-existing orders opens the dashboard on launch day and sees their
       real historical figure, not zero. Dry-run count first, idempotent, and
       re-runnable. This is a release gate, not a follow-up task
-- [ ] `Establishment.publicSlug` + unique partial index + backfill - every
+- [x] `Establishment.publicSlug` + unique partial index + backfill - every
       approved establishment resolves at a unique slug
-- [ ] `GET /sustainability/fund-ledger` - returns TND and per-category item
+- [x] `GET /sustainability/fund-ledger` - returns TND and per-category item
       counts for the caller only, verified against a hand-computed fixture
 - [ ] Fund ledger card in the merchant dashboard, 3 locales, empty + loading +
       error states - a merchant with zero orders sees a real empty state, not 0s
 - [ ] `MerchantImpactSnapshot` collection + idempotent mint endpoint - minting
       twice for the same month returns the same slug
-- [ ] `customersServed` aggregation (distinct `customerId`, same status filter
+- [x] `customersServed` aggregation (distinct `customerId`, same status filter
       as every other impact metric) - verified against a fixture with repeat
       customers, so a buyer with 5 orders counts once
-- [ ] `Establishment.foundingPartnerAt` + migration setting it for every
+- [x] `Establishment.foundingPartnerAt` + migration setting it for every
       establishment approved and active on or before 2026-12-31. Acceptance: the
       migration is idempotent, and a second run never writes the field twice or
       moves an existing value
@@ -658,14 +658,14 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
       share card design, founding-partner window sticker, and a queryable cohort
       (`foundingPartnerAt != null`) for future campaigns. Copy is "Founding
       Partner 2026" in en / fr / ar
-- [ ] Public profile endpoint honouring all four visibility states, returning
+- [x] Public profile endpoint honouring all four visibility states, returning
       customers served (>= 50 floor), people helped, partner since, founding
       partner, and testimonials
-- [ ] Testimonials selection: `status: APPROVED` only, 3 max, 3-star and above,
+- [x] Testimonials selection: `status: APPROVED` only, 3 max, 3-star and above,
       first name + initial - a `PENDING` or `HIDDEN` review must be provably
       unreachable from the public payload
-- [ ] `(marketing)/m/[slug]` profile page, ISR, sitemap entry, 3 locales + RTL,
-      with the people-helped formula printed beside the number
+- [x] `(marketing)/m/[slug]` profile page, ISR, sitemap entry, 3 locales + RTL,
+      with the people-helped formula printed beside the number (PR B)
 - [ ] `(marketing)/impact/[slug]` share landing with offers + app CTA
 - [ ] Square + story + OG card renderers, 3 locales, Arabic renders with the
       vendored font - visual check in all three, not only English
@@ -764,6 +764,199 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   through to the next eligible one in priority order. At 50+ the exact distinct
   completed-order customer count is shown. Never rounded, never inflated. The
   precise value is always visible in the merchant dashboard regardless of floor.
+- **2026-11-23 (owner)** - Start P0 now. The public page and every card say who
+  the store's sales helped, in the fund's own words and order: **children**
+  (t-shirts, trousers and shoes for children with nothing to wear, then school
+  kits) and **the elderly** (medicine for those who cannot afford treatment),
+  plus **the planet** (food saved, CO2) as supporting figures. Hero priority
+  unchanged (meals > customers served > funded items > bags > environmental).
+  Wording stays "your sales funded". The 2026-09-05 spec predates the endless
+  donation rounds (PR #195), order-time impact (`items.impact`, PR #176) and the
+  merchant wins tab (PR #187): verify every symbol it names before building on
+  it, and reuse those rather than adding a second calculation.
+- **2026-11-23** - Split into PRs, one per session, in this order (the profile
+  is the keystone every card links to; Founding Partner must exist before the
+  2026-12-31 cutoff):
+  1. **PR A - data:** donation attribution (`merchantId`, `establishmentId`,
+     optional event field + order fallback, backfill migration), `publicSlug` (+
+     index, backfill), `foundingPartnerAt` (+ migration), customers served,
+     public profile endpoint (four visibility states, throttling, testimonials).
+  2. **PR B - public page:** `(marketing)/m/[slug]`, `lib/public-api.ts`,
+     sitemap segment, en/fr/ar + RTL, empty/loading/error states.
+  3. **PR C - sharing:** immutable snapshots + mint endpoint, square / story /
+     OG cards, share sheet, first-sale prompt, merchant dashboard entry.
+  4. **PR D - print:** window sticker and shelf card PDF, Founding Partner
+     variant. P1 (milestones, monthly recap) and P2 (rankings, awards) stay
+     later.
+
+- **2026-11-23 (PR A, verified at HEAD 38aad1a2)** - Already built on 2026-09-05
+  (`a1563c04`): `UserDonation.merchantId` / `establishmentId` /
+  `goalCategoryAtContribution`, the optional
+  `OrderCompletedEvent.establishmentId` with the order fallback,
+  `FundLedgerService` and `GET /sustainability/fund-ledger`. The backfill
+  existed only as a hand-run script
+  (`scripts/migrations/backfill-donation-merchant-attribution.ts`), never proven
+  run in production: PR A registers it as a release-step migration and removes
+  the script. Customers served exists as `MerchantSalesService.customersAndBags`
+  (period `all`, earnings orders): reused, not rewritten. `MerchantAward` does
+  not exist (Phase 3): no awards field in PR A.
+- **2026-11-23 (owner)** - Visibility: 200 with offers while the store trades
+  (`storeStopCode` null); 200 without offers when only its trial or paid period
+  lapsed, or an admin suspension of kind `subscription`; 404 for PENDING,
+  REJECTED, INACTIVE, deleted and suspensions of kind `administrative` /
+  `safety`. Replaces the 2026-09-05 table, which named a `BLOCKED` status that
+  does not exist.
+- **2026-11-23 (owner)** - Impact figures move to `items.impact` in PR A:
+  `SustainabilityService` (ESG page, My wins, PDF, public profile) reads the
+  order-time line impact through the one expression analytics already uses,
+  instead of bags x `BAG_IMPACT.avgKgPerBag`. Same orders as before; merchant
+  figures change to the recorded weights.
+- **2026-11-23 (owner)** - Below the 50-customer floor, `peopleHelped` is null
+  too: with funded items public, it would give the customer count away by
+  subtraction.
+- **2026-11-23 (owner)** - Founding Partner: a migration sets
+  `foundingPartnerAt = verifiedAt ?? createdAt` on every store approved on or
+  before the cutoff and not PENDING, REJECTED or deleted; approval sets it too
+  while the Tunis date is on or before 2026-12-31. Never written twice.
+- **2026-11-23** - Testimonials: reviews written since 2026-10-24 carry no
+  comment (rating + `tags`), so "prefer a non-empty comment" becomes a tie
+  break, not a filter; `isVerified` is `isVerifiedPurchase` on the schema. Names
+  use the hero wall's first name + initial rule, moved to one shared util.
+
+- **2026-11-23 (owner)** - One impact methodology, sourced, in `packages/shared`
+  (`impact-methodology.ts`), read by the backend and the website alike. Replaces
+  the unsourced "ADEME" figures (3.5 kg CO2e/kg, 1,500 L/kg total water, 1.67
+  meals/kg, 1.5 kg/bag) that the website hand-copied as 5.25 kg CO2e and 2,250 L
+  per bag. Chosen: **2.5 kg CO2e per kg** (FAO 2013 Food Wastage Footprint, 3.3
+  Gt CO2e / 1.3 Gt, excluding land use change), **1 kg per bag** without a
+  stated weight (Too Good To Go weighed 150 bags at 1.5 kg and publishes 1 kg as
+  the conservative figure), **190 L of blue water per kg** for every item (FAO
+  2013, 250 km3 / 1.3 Gt), **420 g per meal** (WRAP 2020 meal-equivalent
+  guidance, 2.38 meals per kg). Rejected: Blonk 2024 2.65 (commissioned by a
+  competitor), ADEME ~1.5 (our own division, no published factor), dropping
+  water. Known food categories keep their own CO2 factor. Stored order lines are
+  restated by migration (`methodVersion` 2); the merchant ESG copy loses its
+  "ADEME 2023", "ISO 14001" and "certified" claims.
+- **2026-11-23 (PR A, as built)** - The file is
+  `packages/shared/src/constants/impact-methodology.constants.ts`
+  (`IMPACT_METHODOLOGY`, `IMPACT_PER_BAG`), named like its neighbours. Stored
+  lines are restated by a release step (`order-line-impact-v2`), not a
+  migration: the version serving during the deploy still writes method 1 lines,
+  and a step restates them on the next deploy; remove it once nothing writes
+  method 1. Tree and car equivalents were unsourced too (21 kg, 120 g/km): now
+  the European Commission's 22 kg CO2 a tree-year and the EEA's 2023 new-car
+  106.4 g/km, both labelled illustrations. The pricing line "ISO 14001
+  compliance reports" goes with the other report claims. Mobile carries no copy
+  of the figures. Still on the average bag (1 kg now): the admin dashboard, the
+  hero wall and `GET /public/impact`, which read bag counts while the merchant
+  pages read the recorded line weights; same factors, different basis
+  (follow-up, open question below).
+- **2026-11-23 (PR A, review fixes)** - Correction to the entry above: mobile
+  did carry a copy (`ImpactStatsRow`: 2.5 kg CO2e and 810 L a bag); it now reads
+  `IMPACT_PER_BAG` (ships with the next AAB). Platform analytics added 3.3 kg
+  CO2 a kg of "disposal emissions" on top of the factor (5.8 a kg in all):
+  removed, the FAO factor is the food's whole footprint; the unused
+  `AnalyticsUtil.calculateSustainabilityMetrics` (2.5 kg, 1,000 L, 500 g a meal)
+  is deleted. The method lines (PDF and the merchant ESG page) now say what the
+  calculation does: the shop's weight, else an estimate by category and offer
+  type (1 kg only for a surprise bag of unknown category); meat, fish, dairy,
+  vegetables and fruit have their own CO2 factor. "Give your auditors real
+  numbers, not estimates" (/esg pillar G) rewritten: bags and items are counted,
+  CO2 and water are estimates. `APPROVED_STORE_FILTER` is an allow-list (ACTIVE,
+  SUSPENDED, INACTIVE): a document with no status was never approved. The
+  `public-store-identity` release step (renamed from `public-store-addresses`)
+  also gives the Founding Partner date from `verifiedAt` before the cutoff, so a
+  store approved by the old version during the deploy gets it; it never uses the
+  sign-up date (that fallback is the migration's, once). Migration 20261123-01
+  stays a migration with no dry run: the owner counts the donations it would
+  touch with a read-only query before deploying (in the PR).
+
+- **2026-11-23 (owner, PR B)** - Store page design: concept A "Ledger" of three
+  (teal hero with the meals figure in gold, then children / the elderly / the
+  planet as cards on cream, reviews, offers block). Rejected: B "Storefront"
+  (photo-led: most stores have no photo, and its overlapping name card is a new
+  pattern) and C "Letter" (slowest to scan, most copy to proofread).
+- **2026-11-23 (owner, PR B)** - Sitemap: a new `GET /public/merchants` lists
+  the address of every store whose page is not hidden (the same
+  `publicPageState` the page uses), and the web sitemap reads it. Rejected:
+  leaving stores out of the sitemap. It returns slugs only, no last-updated
+  date: the page's figures change with every order, so the store record's
+  `updatedAt` would state a false `lastmod`.
+- **2026-11-23 (owner, PR B)** - A hidden or unknown store answers a real 404,
+  so the page has no `loading.tsx`: a loading boundary starts the response
+  stream with 200 and turns `notFound()` into a soft 404 (Next 16
+  `loading#status-codes`). The page is ISR-cached and the API caches it for 5
+  minutes, so there is normally no wait to show. Rejected: a skeleton with a
+  soft 404, and a middleware lookup on every request.
+- **2026-11-23 (PR B)** - The web page refreshes every 5 minutes, not the hour
+  this spec first said: the API caches the page for 5 minutes too
+  (`PUBLIC_STORE_CACHE_SECONDS`, shared). ISR is stale-while-revalidate, so a
+  store hidden for cause still shows to the first visitor after the window, and
+  that visit starts the rebuild that turns it into a 404 (on-demand revalidation
+  on a status change is an open question). The sitemap refreshes hourly and can
+  list a store hidden since for that long. When the list cannot be read the
+  sitemap ships without stores (reported to Sentry) rather than failing the
+  build or the refresh.
+- **2026-11-23 (PR B)** - Reviews on the page: highlights as chips in the
+  viewer's language, and the comment only when a customer wrote it (a review
+  from before structured reviews). The sentence the dashboard composes from
+  stars and highlights is not shown: a machine sentence under a customer's name
+  would read as their quote.
+- **2026-11-23 (PR B)** - The page shows the store's initial, not its photo:
+  store photos are on Cloudinary, which is in neither the web CSP `img-src` nor
+  `next/image` remote patterns. Adding both is a security-header change for its
+  own PR (open question below).
+- **2026-11-23 (PR B)** - The error page copy is its own namespace
+  (`storePageError`), so the browser receives four strings rather than the whole
+  `storePage` namespace the server renders from.
+
+- **2026-11-23 (correction of the PR B photo decision)** - Store photos are not
+  on Cloudinary. The backend uploads establishment and offer images to Supabase
+  storage (`SupabaseStorageService.uploadFiles` in the establishments and offers
+  controllers), and `*.supabase.co` is already in the web CSP `img-src`
+  (`content-security-policy.js`) and `next/image` remote patterns
+  (`image-remote-patterns.js`). The initial avatar stays for now; showing the
+  photo needs no security-header change. Cloudinary is used only for prize image
+  links an admin pastes (`CDN_IMAGE_PATTERN`, mobile `imageTransform`).
+
+- **2026-11-23 (hotfix after PR B, reverses the ISR part of the two PR B
+  decisions above)** - The store page renders on each request; the store's data
+  is what is cached (the fetch keeps the API answer 5 minutes,
+  stale-while-revalidate). In production every store page answered 500: the root
+  `not-found.tsx` is rendered in every page's tree and reads the locale cookie,
+  which a cached (ISR) page refuses at runtime. Rejected:
+  `dynamic = 'force-static'` (it empties the headers, and the French and Arabic
+  404 came out in English), and removing the cookie read from the root 404
+  (every page in `[locale]` renders per request today for the same reason;
+  making the site static again is its own piece of work, open question below).
+  Guarded by `tests/visual/store-page.spec.ts` (404 in each locale's language)
+  and `route.test.tsx` (no page cache exported).
+
+- **2026-11-23 (perf PR, reverses the hotfix above)** - The site is served from
+  the cache again. Cause, measured: the root `not-found.tsx` read the locale
+  cookie since 2026-11-03 (`ff493bf3`), and Next renders that boundary in every
+  page's tree, so the build prerendered 9 pages, all of them forced. With only
+  the cookie read removed, the same build prerendered 210. The root 404 is now
+  one static page in all three languages (its URL carries no locale);
+  `negotiateLocale` is retired with its tests. The store page is ISR again
+  (`revalidate = 300`; `generateStaticParams` returns [] so a deploy never
+  depends on the API). `scripts/check-static-routes.mjs` runs after `next build`
+  (on Vercel too) and fails when a page renders per request outside its
+  `PER_REQUEST` list (admin, the catch-all 404, referral codes). It cannot see
+  inside the store page (the build renders none), so the real-browser suite now
+  opens a real store from a stub API (`tests/visual/stub-api.ts`): 200 in each
+  locale, then `x-nextjs-cache: HIT`. Measured on `next start`: cached pages
+  10-50 ms, a store's first visit 2.2 s then 14 ms, 404s in each language.
+  Rejected: `global-not-found` (an experimental flag, and `/wp-login.php`
+  matches `[locale]`, so it also needs `dynamicParams = false` on the locale
+  layout, which every dynamic child would have to undo), a language pick in the
+  browser on the root 404 (a flash of the wrong language), and prerendering
+  every store at build (one failed store request would fail the deploy). Cost:
+  the root 404's three short blocks ride in every page's RSC payload, so its
+  styles are one `<style>` block, not inline three times. Review correction
+  before merge: the first draft also prerendered the `[locale]/opengraph-image`
+  card, but no page uses it (every `og:image` is a static `/images/*` file), so
+  that change was dropped.
 
 ## Open questions
 
@@ -777,6 +970,51 @@ are recorded in Decisions.
 - Who is the named editorial owner of Featured Partner, and at what cadence?
 
 **Non-blocking:**
+
+- Store photos on the public page: they are in Supabase storage, already allowed
+  by the web CSP `img-src` and `next/image` remote patterns (see the 2026-11-23
+  correction in Decisions), so it is a page change only. Which photo (the first
+  establishment image?), and is a store without one still shown with its
+  initial?
+- A store hidden for cause stays on the cached page up to 5 minutes, then is
+  served once more while the cache refreshes (stale-while-revalidate). On-demand
+  revalidation (the API calling a secret-protected web route on a status change)
+  would take it down at once: worth a PR?
+- The CO2 factors for meat, fish, dairy, fruit and vegetables
+  (`FOOD_IMPACT_COEFFICIENTS`, PR A) have no stated source, unlike the default
+  2.5 kg CO2e/kg (FAO 2013). The page no longer links FAO for them; source them
+  or fold them into `IMPACT_METHODOLOGY`? Answered 2026-11-24: folded, one
+  factor for every food, method 3 (`.claude/work/supabase-images-and-co2.md`).
+- Cached routes with open params store one 404 per junk address (observed on
+  `next start`: `/en/m/zzzz-junk-1`, `/en/blog/nope-1`, `/en/locations/nowhere`,
+  and dotted paths such as `/x.php`, which reach `[locale]` with a junk locale).
+  Each is an ISR write on Vercel. Blog and city slugs are a fixed list, so
+  `dynamicParams = false` there is the standard fix; for stores, refuse a slug
+  that fails `isPublicSlug` before caching. Its own PR, after checking the 404
+  language under `dynamicParams = false`.
+- `[locale]/opengraph-image.tsx` draws a card no page uses (layouts and
+  `buildPageMetadata` set static `/images/*` files): use it or remove it.
+- `(auth)/(card)/layout.tsx` prints the year from the server, and those pages
+  never revalidate, so after 1 January it shows last year until the next deploy.
+- Store pages have a sitemap entry but no internal link yet: PR C's share links
+  and the merchant "My wins" tab are the natural first ones. A store list page
+  (`/m`) would be another.
+
+- Admin dashboard, hero wall and `GET /public/impact` count average bags (1 kg)
+  while the merchant pages and the store page count recorded line weights: move
+  them to `items.impact` too, so platform totals equal the sum of the merchants?
+- `SUSTAINABILITY_FACTORS` (packaging 0.15 kg/kg, energy 4.2 kWh/kg) on the
+  merchant ESG page have no source either.
+- /esg pillar G still says "audit-ready" and "GRI · SASB reporting compatible":
+  no format check backs it. Keep, reword, or prove it?
+- A PENDING store an admin moves straight to SUSPENDED is counted as approved
+  (gets an address and, before the cutoff, Founding Partner). Intended?
+- A store whose owner account is closed keeps its public page while the store
+  itself is not deleted. Hide it on owner closure?
+- A page cached just before a status change can be written back by a request
+  that read the store before the change (cache race, at most the 5 minute TTL).
+- A store REJECTED then reactivated by a status change gets an address at that
+  change, like any approval. Intended?
 
 - Print budget and fulfilment path for physical stickers in Tunisia.
 - Whether the profile URL gets a short domain for the on-card text.

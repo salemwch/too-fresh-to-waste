@@ -5,6 +5,9 @@ import type {
   EstablishmentStatus,
   EstablishmentType,
   EstablishmentLocationSource,
+  EstablishmentSuspensionKind,
+  OrderCancellationCode,
+  SuspensionOpenOrderChoice,
 } from '@foodwaste/shared';
 
 // ─── Enums (string literals mirroring backend) ───────────────────────────────
@@ -153,8 +156,9 @@ interface CategoryStats {
 }
 
 /**
- * The platform impact figures, every one from the backend's `bagImpact` (bags,
- * kg, meals, CO₂, water, and their everyday equivalents). Generated, not
+ * The platform impact figures, every one from the backend's sum of the stored
+ * order line impacts, rounded once by `impactFromTotals` (bags, kg, meals,
+ * CO₂, water, and their everyday equivalents). Generated, not
  * mirrored: a figure the backend adds or renames reaches the cards' types.
  */
 export type WasteReductionMetrics = ApiSchemas['WasteReductionMetricsResponseDto'];
@@ -264,6 +268,10 @@ export interface UpdateUserStatusPayload {
   adminNotes?: string;
   sendNotification?: boolean;
   reactivationDate?: string;
+  /** Only with `status: suspended`. The backend defaults it to `administrative`. */
+  suspensionKind?: EstablishmentSuspensionKind;
+  /** Only with `status: suspended`. The backend defaults it to `cancel`; `safety` + `keep` is a 400. */
+  openOrders?: SuspensionOpenOrderChoice;
 }
 
 export interface BulkUserActionPayload {
@@ -721,6 +729,8 @@ export interface AdminOrderItem {
   pricing: { total: number; currency: string };
   createdAt: string;
   cancellationReason?: string;
+  /** Set when the platform cancelled the order because the store stopped trading. */
+  cancellationCode?: OrderCancellationCode;
   refundReason?: string;
   customer: { name: string; email: string };
   merchant: { name: string; email: string };
@@ -751,6 +761,8 @@ export interface AdminOrderDetail {
   completedAt?: string;
   cancelledAt?: string;
   cancellationReason?: string;
+  /** Set when the platform cancelled the order because the store stopped trading. */
+  cancellationCode?: OrderCancellationCode;
   refundReason?: string;
   customer: { _id: string; name: string; email: string; phone?: string };
   merchant: { _id: string; name: string; email: string; phone?: string };

@@ -46,12 +46,14 @@ import type { NextFunction, Request, Response } from 'express';
 import { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { KillSwitch } from '../../app-config/feature-flags';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { CorrelationIdMiddleware } from '../../common/middleware/correlation-id.middleware';
 import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
@@ -445,6 +447,7 @@ describe('Two-step change: owner email and other sessions signed out (replica se
         GoogleNonceService,
         MerchantAccountService,
         EstablishmentsService,
+        { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
         MfaService,
         MfaChallengeService,
         EmailService,
@@ -776,9 +779,10 @@ describe('Two-step change: owner email and other sessions signed out (replica se
 
       expect(reply.status).toBe(200);
       expect(reply.body['otherSessions']).toBe('unchanged');
-      for (const hidden of [expired, belowVersion]) {
-        expect(await storedReasons(hidden)).toEqual([MFA_CHANGED_REVOKE_REASON]);
-      }
+      expect(await storedReasons(belowVersion)).toEqual([MFA_CHANGED_REVOKE_REASON]);
+      // The `expiresAt` TTL index reaps a backdated row whenever MongoDB's TTL
+      // monitor runs (every 60 s), so it is revoked or already gone; never live.
+      expect([[], [MFA_CHANGED_REVOKE_REASON]]).toContainEqual(await storedReasons(expired));
       expectArabicNotice(await theOneEmailTo(account), AR.enabled, {
         signedOut: false,
         secrets: [secret, ...backupCodes],

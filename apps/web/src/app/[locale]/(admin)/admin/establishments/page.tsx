@@ -42,6 +42,12 @@ import {
   AdminPendingCardsSkeleton,
 } from '@/components/dashboard/admin/admin-skeletons';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
+import {
+  DEFAULT_SUSPENSION_CHOICE,
+  SuspensionOptions,
+  effectiveOpenOrders,
+  type SuspensionChoice,
+} from '@/components/dashboard/admin/suspension-options';
 import { ExtendTrialDialog } from '@/components/dashboard/admin/extend-trial-dialog';
 import { LocationSourceBadge } from '@/components/dashboard/admin/location-source-badge';
 import {
@@ -96,9 +102,71 @@ function formatLastActivity(iso: string | undefined): { label: string; dot: stri
 
 type ActionType = 'approve' | 'reject' | 'suspend' | 'reactivate';
 
+interface ActionCopy {
+  title: string;
+  description: string;
+  confirm: string;
+  variant: 'default' | 'warning' | 'danger';
+  /** `false` when the action asks for no reason (not `null`: see below). */
+  reason: { label: string; placeholder: string; required: boolean } | false;
+}
+
+/**
+ * The confirmation each action opens, as literal keys under
+ * `dashboard.admin.establishments`. They used to be built from the action name
+ * at runtime and cast, which hid them from the used-keys test: reactivate
+ * shipped with no copy in any locale. Literals are checked key by key.
+ *
+ * The scanner compiles without lib or imports, so the map's type must stay
+ * local: `satisfies Record<...>` (a lib type) would turn every key back into
+ * an unchecked dynamic one. The mapped type below says the same thing. For the
+ * same reason "no reason field" is `false`: without strict null checks the
+ * scanner widens a `null` member to `any`, which hid the reason keys.
+ */
+const ACTION_COPY = {
+  approve: {
+    title: 'confirmApprove.title',
+    description: 'confirmApprove.description',
+    confirm: 'actions.approve',
+    variant: 'default',
+    reason: false,
+  },
+  reject: {
+    title: 'confirmReject.title',
+    description: 'confirmReject.description',
+    confirm: 'actions.reject',
+    variant: 'danger',
+    reason: {
+      label: 'confirmReject.reasonLabel',
+      placeholder: 'confirmReject.reasonPlaceholder',
+      required: true,
+    },
+  },
+  suspend: {
+    title: 'confirmSuspend.title',
+    description: 'confirmSuspend.description',
+    confirm: 'actions.suspend',
+    variant: 'warning',
+    reason: {
+      label: 'confirmSuspend.reasonLabel',
+      placeholder: 'confirmSuspend.reasonPlaceholder',
+      required: false,
+    },
+  },
+  reactivate: {
+    title: 'confirmReactivate.title',
+    description: 'confirmReactivate.description',
+    confirm: 'actions.reactivate',
+    variant: 'default',
+    reason: false,
+  },
+} as const satisfies { [A in ActionType]: ActionCopy };
+
 export default function AdminEstablishmentsPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.establishments');
+  const tStatus = useTranslations('common.badges.establishment');
+  const tType = useTranslations('dashboard.merchantEstablishment');
 
   const [params, setParams] = useState<EstablishmentSearchParams>({ page: 1, limit: 20 });
   const [searchInput, setSearchInput] = useState('');
@@ -109,6 +177,7 @@ export default function AdminEstablishmentsPage() {
     type: ActionType;
     establishment: AdminEstablishment;
   } | null>(null);
+  const [suspension, setSuspension] = useState<SuspensionChoice>(DEFAULT_SUSPENSION_CHOICE);
   const [extendTrialOpen, setExtendTrialOpen] = useState(false);
   const [markPaidConfirmOpen, setMarkPaidConfirmOpen] = useState(false);
 
@@ -153,6 +222,8 @@ export default function AdminEstablishmentsPage() {
   }
 
   function openAction(est: AdminEstablishment, type: ActionType) {
+    // Every suspension starts from the defaults, never from the last one chosen.
+    setSuspension(DEFAULT_SUSPENSION_CHOICE);
     setActionDialog({ open: true, type, establishment: est });
   }
 
@@ -178,7 +249,19 @@ export default function AdminEstablishmentsPage() {
         reactivate: EstablishmentStatus.ACTIVE,
       };
       statusMutation.mutate(
-        { id: establishment.id, payload: { status: statusMap[type]!, reason: reason ?? '' } },
+        {
+          id: establishment.id,
+          payload: {
+            status: statusMap[type]!,
+            reason: reason ?? '',
+            ...(type === 'suspend'
+              ? {
+                  suspensionKind: suspension.kind,
+                  openOrders: effectiveOpenOrders(suspension),
+                }
+              : {}),
+          },
+        },
         { onSuccess: () => setActionDialog(null) },
       );
     }
@@ -322,6 +405,11 @@ export default function AdminEstablishmentsPage() {
   ];
 
   const isPending = approveMutation.isPending || statusMutation.isPending;
+  // Annotated with local types so the used-keys scanner, which resolves no
+  // imports (useState included), still sees every literal key it can hold.
+  const actionCopy: (typeof ACTION_COPY)[ActionType] | null = actionDialog
+    ? ACTION_COPY[actionDialog.type]
+    : null;
 
   return (
     <div className='space-y-xl'>
@@ -447,11 +535,13 @@ export default function AdminEstablishmentsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value='all'>{t('allStatuses')}</SelectItem>
-                <SelectItem value={EstablishmentStatus.ACTIVE}>Active</SelectItem>
-                <SelectItem value={EstablishmentStatus.PENDING}>Pending</SelectItem>
-                <SelectItem value={EstablishmentStatus.SUSPENDED}>Suspended</SelectItem>
-                <SelectItem value={EstablishmentStatus.REJECTED}>Rejected</SelectItem>
-                <SelectItem value={EstablishmentStatus.INACTIVE}>Inactive</SelectItem>
+                <SelectItem value={EstablishmentStatus.ACTIVE}>{tStatus('active')}</SelectItem>
+                <SelectItem value={EstablishmentStatus.PENDING}>{tStatus('pending')}</SelectItem>
+                <SelectItem value={EstablishmentStatus.SUSPENDED}>
+                  {tStatus('suspended')}
+                </SelectItem>
+                <SelectItem value={EstablishmentStatus.REJECTED}>{tStatus('rejected')}</SelectItem>
+                <SelectItem value={EstablishmentStatus.INACTIVE}>{tStatus('inactive')}</SelectItem>
               </SelectContent>
             </Select>
             <Select onValueChange={handleTypeFilter} defaultValue='all'>
@@ -460,14 +550,20 @@ export default function AdminEstablishmentsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value='all'>{t('allTypes')}</SelectItem>
-                <SelectItem value={EstablishmentType.RESTAURANT}>Restaurant</SelectItem>
-                <SelectItem value={EstablishmentType.BAKERY}>Bakery</SelectItem>
-                <SelectItem value={EstablishmentType.CAFE}>Café</SelectItem>
-                <SelectItem value={EstablishmentType.GROCERY_STORE}>Grocery Store</SelectItem>
-                <SelectItem value={EstablishmentType.FAST_FOOD}>Fast Food</SelectItem>
-                <SelectItem value={EstablishmentType.SUPERMARKET}>Supermarket</SelectItem>
-                <SelectItem value={EstablishmentType.HOTEL}>Hotel</SelectItem>
-                <SelectItem value={EstablishmentType.OTHER}>Other</SelectItem>
+                <SelectItem value={EstablishmentType.RESTAURANT}>
+                  {tType('typeRestaurant')}
+                </SelectItem>
+                <SelectItem value={EstablishmentType.BAKERY}>{tType('typeBakery')}</SelectItem>
+                <SelectItem value={EstablishmentType.CAFE}>{tType('typeCafe')}</SelectItem>
+                <SelectItem value={EstablishmentType.GROCERY_STORE}>
+                  {tType('typeGroceryStore')}
+                </SelectItem>
+                <SelectItem value={EstablishmentType.FAST_FOOD}>{tType('typeFastFood')}</SelectItem>
+                <SelectItem value={EstablishmentType.SUPERMARKET}>
+                  {tType('typeSupermarket')}
+                </SelectItem>
+                <SelectItem value={EstablishmentType.HOTEL}>{tType('typeHotel')}</SelectItem>
+                <SelectItem value={EstablishmentType.OTHER}>{tType('typeOther')}</SelectItem>
               </SelectContent>
             </Select>
           </>
@@ -885,48 +981,30 @@ export default function AdminEstablishmentsPage() {
       )}
 
       {/* Confirm Dialog */}
-      {actionDialog && (
+      {actionDialog && actionCopy && (
         <ConfirmActionDialog
           open={actionDialog.open}
           onOpenChange={open => !open && setActionDialog(null)}
-          title={t(
-            `confirm${actionDialog.type.charAt(0).toUpperCase() + actionDialog.type.slice(1)}.title` as Parameters<
-              typeof t
-            >[0],
-          )}
-          description={t(
-            `confirm${actionDialog.type.charAt(0).toUpperCase() + actionDialog.type.slice(1)}.description` as Parameters<
-              typeof t
-            >[0],
-          )}
-          confirmLabel={t(`actions.${actionDialog.type}` as Parameters<typeof t>[0])}
-          variant={
-            actionDialog.type === 'reject' || actionDialog.type === 'suspend'
-              ? actionDialog.type === 'reject'
-                ? 'danger'
-                : 'warning'
-              : 'default'
-          }
+          title={t(actionCopy.title)}
+          description={t(actionCopy.description)}
+          confirmLabel={t(actionCopy.confirm)}
+          variant={actionCopy.variant}
           isLoading={isPending}
           onConfirm={handleConfirmAction}
-          {...(actionDialog.type !== 'approve' && actionDialog.type !== 'reactivate'
+          {...(actionCopy.reason
             ? {
                 reasonConfig: {
-                  label: t(
-                    `confirm${actionDialog.type.charAt(0).toUpperCase() + actionDialog.type.slice(1)}.reasonLabel` as Parameters<
-                      typeof t
-                    >[0],
-                  ),
-                  placeholder: t(
-                    `confirm${actionDialog.type.charAt(0).toUpperCase() + actionDialog.type.slice(1)}.reasonPlaceholder` as Parameters<
-                      typeof t
-                    >[0],
-                  ),
-                  required: actionDialog.type === 'reject',
+                  label: t(actionCopy.reason.label),
+                  placeholder: t(actionCopy.reason.placeholder),
+                  required: actionCopy.reason.required,
                 },
               }
             : {})}
-        />
+        >
+          {actionDialog.type === 'suspend' && (
+            <SuspensionOptions value={suspension} onChange={setSuspension} disabled={isPending} />
+          )}
+        </ConfirmActionDialog>
       )}
     </div>
   );

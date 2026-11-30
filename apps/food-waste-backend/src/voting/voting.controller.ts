@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiExtraModels } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { UserRole } from '@foodwaste/shared';
 
@@ -9,12 +9,20 @@ import { GetUser } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 
 import { CastVoteDto } from './dto/cast-vote.dto';
+import {
+  ActiveVotingResponseDto,
+  VoteResponseDto,
+  VotingCycleResponseDto,
+  VotingEligibilityResponseDto,
+  VotingResultsResponseDto,
+} from './dto/voting-response.dto';
 import { VotingPrizeService } from './services/voting-prize.service';
 import { VotingService } from './voting.service';
 import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 @ApiTags('Voting')
 @ApiBearerAuth()
+@ApiExtraModels(VotingCycleResponseDto, VotingEligibilityResponseDto, VoteResponseDto)
 @UseGuards(JwtAuthGuard)
 @Controller('voting')
 export class VotingController {
@@ -26,7 +34,11 @@ export class VotingController {
   @Get('active')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get active voting cycle with eligibility and vote status' })
-  @ApiResponse({ status: 200, description: 'Active cycle data (or null if no active cycle)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Active cycle data (or null if no active cycle)',
+    type: ActiveVotingResponseDto,
+  })
   async getActiveCycle(@GetUser('id') userId: string) {
     const data = await this.votingService.getActiveCycle(userId);
     return { status: 'success', message: 'Active voting cycle retrieved', data };
@@ -37,10 +49,10 @@ export class VotingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Cast a vote for a prize' })
-  @ApiResponse({ status: 201, description: 'Vote cast successfully' })
+  @ApiResponse({ status: 201, description: 'Vote cast successfully', type: VoteResponseDto })
   @ApiResponse({ status: 400, description: 'Ballot not open / invalid prize' })
-  @ApiResponse({ status: 403, description: 'Not eligible' })
-  @ApiResponse({ status: 409, description: 'Already voted / snapshot not ready' })
+  @ApiResponse({ status: 403, description: 'Fewer bags in the season than its minimum' })
+  @ApiResponse({ status: 409, description: 'Already voted' })
   async castVote(@GetUser('id') userId: string, @Body() dto: CastVoteDto) {
     const vote = await this.votingService.castVote(userId, dto);
     return { status: 'success', message: 'Vote cast successfully', data: vote };
@@ -51,7 +63,7 @@ export class VotingController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Get voting results (vote-first-to-see during BALLOT_OPEN)' })
-  @ApiResponse({ status: 200, description: 'Voting results' })
+  @ApiResponse({ status: 200, description: 'Voting results', type: VotingResultsResponseDto })
   @ApiResponse({ status: 403, description: 'Must vote first to see results' })
   async getResults(
     @GetUser('id') userId: string,

@@ -78,7 +78,7 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
   let base: string;
   let caller: Caller;
   const uploadFiles = jest.fn().mockResolvedValue([{ downloadURL: 'https://img.test/new.jpg' }]);
-  const delByPrefix = jest.fn().mockResolvedValue(undefined);
+  const invalidateNamespace = jest.fn().mockResolvedValue(undefined);
   const recordListing = jest.fn().mockResolvedValue(undefined);
   const logger = { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() };
 
@@ -116,7 +116,7 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     Object.assign(service, {
       offerModel,
       establishmentsService,
-      cacheService: { delByPrefix },
+      cacheService: { invalidateNamespace },
       streakService: { recordListing },
       logger,
     });
@@ -146,6 +146,8 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       address: {
         street: '1 Rue de Marseille',
         city: 'Tunis',
@@ -166,7 +168,7 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     jest.clearAllMocks();
     // Re-armed: `jest.restoreAllMocks()` below also drops a jest.fn() implementation.
     uploadFiles.mockResolvedValue([{ downloadURL: 'https://img.test/new.jpg' }]);
-    delByPrefix.mockResolvedValue(undefined);
+    invalidateNamespace.mockResolvedValue(undefined);
     recordListing.mockResolvedValue(undefined);
     await offerModel.collection.deleteMany({});
   });
@@ -868,9 +870,11 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
   });
 
   /**
-   * The cached discovery lists are purged by prefix (`CacheService.delByPrefix`,
-   * a SCAN of `<prefix>*`), so the prefix is the whole contract: an empty one
-   * would empty every Redis key, rate limits and queues included.
+   * The cached discovery lists are invalidated by namespace
+   * (`CacheService.invalidateNamespace`: a new generation, then a SCAN purge
+   * of `<namespace>*`), so the namespace is the whole contract. An empty one
+   * is refused: its purge would empty every Redis key, rate limits and queues
+   * included.
    */
   describe('what follows a change once it is written', () => {
     const BOTH_LISTS = [['offers:featured:'], ['offers:urgent:']];
@@ -883,14 +887,43 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     it('a status change purges the featured and the urgent lists, and nothing else', async () => {
       const id = await put(OfferStatus.ACTIVE);
       expect(await send(OWNER, id, '/status', { status: OfferStatus.DRAFT })).toEqual(OK);
-      expect(delByPrefix.mock.calls).toEqual(BOTH_LISTS);
+      expect(invalidateNamespace.mock.calls).toEqual(BOTH_LISTS);
     });
 
     it('a quantity change that sells the offer out purges both lists', async () => {
       const id = await put(OfferStatus.ACTIVE, SOLD_TWO_OF_FIVE);
       expect(await send(OWNER, id, '', { totalQuantity: 2 })).toEqual(OK);
       expect((await stored(id))['status']).toBe(OfferStatus.SOLD_OUT);
-      expect(delByPrefix.mock.calls).toEqual(BOTH_LISTS);
+      expect(invalidateNamespace.mock.calls).toEqual(BOTH_LISTS);
+    });
+
+    // The cards copy the offer's title, description and prices: an edit that
+    // purged nothing showed the old copy until the TTL (up to two minutes).
+    it.each<[string, Json]>([
+      ['the title', { title: 'Evening pastry bag' }],
+      ['the description', { description: 'Croissants and pains au chocolat from today.' }],
+      ['the price', { pricing: { originalPrice: 20, discountedPrice: 6 } }],
+      ['a total that leaves the offer on sale', { totalQuantity: 4 }],
+    ])('an edit of %s purges both lists, once', async (_what, body) => {
+      const id = await put(OfferStatus.ACTIVE, SOLD_TWO_OF_FIVE);
+      expect(await send(OWNER, id, '', body)).toEqual(OK);
+      expect((await stored(id))['status']).toBe(OfferStatus.ACTIVE);
+      expect(invalidateNamespace.mock.calls).toEqual(BOTH_LISTS);
+    });
+
+    it('an edit that also sets the status purges both lists once, not twice', async () => {
+      const id = await put(OfferStatus.ACTIVE);
+      expect(await send(OWNER, id, '', { title: 'Renamed', status: OfferStatus.DRAFT })).toEqual(
+        OK,
+      );
+      expect(invalidateNamespace.mock.calls).toEqual(BOTH_LISTS);
+    });
+
+    it('a refused edit purges nothing', async () => {
+      const id = await put(OfferStatus.ACTIVE, SOLD_TWO_OF_FIVE);
+      // Below the two bags already sold.
+      expect(await send(OWNER, id, '', { totalQuantity: 1 })).not.toEqual(OK);
+      expect(invalidateNamespace).not.toHaveBeenCalled();
     });
 
     it('the transaction a quantity change runs in ends its session', async () => {

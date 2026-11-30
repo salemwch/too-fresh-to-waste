@@ -908,11 +908,11 @@ Authorization: Bearer <merchant_token>
     "totalReviews": 145,
     "averageRating": 4.3,
     "ratingDistribution": {
-      "rating_1": 2,
-      "rating_2": 5,
-      "rating_3": 18,
-      "rating_4": 45,
-      "rating_5": 75
+      "1": 2,
+      "2": 5,
+      "3": 18,
+      "4": 45,
+      "5": 75
     },
     "reviewTrends": [
       {

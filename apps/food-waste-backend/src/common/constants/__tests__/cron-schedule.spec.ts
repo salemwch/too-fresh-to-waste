@@ -58,6 +58,7 @@ const EXPECTED_PER_DAY: Record<keyof typeof CronSchedule, number> = {
   VOTING_COMMUNITY_GOAL: 288,
   VOTING_SNAPSHOT_RETRY: 288,
   NOTIFICATION_ENGINE_SWEEP: 288,
+  STORE_STOP_SWEEP: 144,
   FAVORITE_BACK_COMEBACKS: 1440,
   ORDER_EXPIRY: 144,
   INVENTORY_HOURLY: 24,
@@ -65,6 +66,7 @@ const EXPECTED_PER_DAY: Record<keyof typeof CronSchedule, number> = {
   PRIVATE_UPLOAD_SWEEP: 24,
   LOYALTY_OWED_ORDER_SWEEP: 24,
   SEASON_QUALIFY_REMINDER: 24,
+  PRIZE_IMAGE_SWEEP: 1,
 };
 
 /** Each item with the one after it. */

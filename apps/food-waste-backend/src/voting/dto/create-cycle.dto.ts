@@ -17,15 +17,13 @@ import {
   ValidateNested,
   Min,
   Max,
-  Matches,
   ArrayMinSize,
   ArrayMaxSize,
   IsOptional,
   IsInt,
   MaxLength,
+  IsBoolean,
 } from 'class-validator';
-
-import { CDN_IMAGE_PATTERN } from '../voting.constants';
 
 /**
  * Caps a translated prize string. Matches nothing stricter than the default
@@ -79,10 +77,19 @@ export class CreatePrizeOptionDto {
   @Type(() => LocalisedTextDto)
   descriptionI18n?: LocalisedTextDto;
 
-  @ApiProperty({ example: 'https://res.cloudinary.com/...', required: false })
+  /**
+   * A public object of our own storage, as `POST /voting/admin/prize-images`
+   * answers it. A new or changed link to another host is refused by the
+   * season write (`assertPrizeImageLinks`), which knows the links the season
+   * already holds: one resent unchanged on an edit is accepted.
+   */
+  @ApiProperty({
+    example:
+      'https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp',
+    required: false,
+  })
   @ValidateIf((_o, value) => value !== undefined && value !== null && value !== '')
   @IsString()
-  @Matches(CDN_IMAGE_PATTERN, { message: 'imageUrl must match a trusted CDN domain' })
   imageUrl?: string;
 
   @ApiProperty({ enum: PrizeCategory })
@@ -99,11 +106,13 @@ export class CreateCycleDto {
   @IsString()
   name!: string;
 
-  @ApiProperty()
+  /** 00:00 Africa/Tunis on 1 January or 1 July: a season is one fixed half-year. */
+  @ApiProperty({ type: String, format: 'date-time', example: '2026-12-31T23:00:00.000Z' })
   @IsDateString()
   cycleStartDate!: string;
 
-  @ApiProperty()
+  /** 00:00 Africa/Tunis on the next half-year's first day, not part of the season. */
+  @ApiProperty({ type: String, format: 'date-time', example: '2027-06-30T23:00:00.000Z' })
   @IsDateString()
   cycleEndDate!: string;
 
@@ -162,4 +171,13 @@ export class CreateCycleDto {
   @ArrayMaxSize(10)
   @Type(() => CreatePrizeOptionDto)
   prizes!: CreatePrizeOptionDto[];
+
+  /**
+   * Auto mode: when the season ends, the next half-year starts by itself as a
+   * copy of this one. Left out, on.
+   */
+  @ApiProperty({ type: Boolean, required: false, default: true })
+  @IsOptional()
+  @IsBoolean()
+  autoNextSeason?: boolean | undefined;
 }

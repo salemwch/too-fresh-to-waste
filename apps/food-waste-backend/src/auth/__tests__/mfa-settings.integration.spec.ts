@@ -46,11 +46,13 @@ import {
   mfaReaderMarker,
 } from '../../../test/helpers/mfa-reader-marker';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { KillSwitch } from '../../app-config/feature-flags';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { CacheService } from '../../common/services/cache.service';
+import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
@@ -422,6 +424,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
         GoogleNonceService,
         MerchantAccountService,
         EstablishmentsService,
+        { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
         // Real: the settings, the code checks and the limit are under test.
         MfaService,
         MfaChallengeService,

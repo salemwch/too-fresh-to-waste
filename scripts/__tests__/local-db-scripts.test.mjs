@@ -334,18 +334,29 @@ exec "${realNode}" "$@"`,
 
 describe('mutate-changed.sh', () => {
   const SCRIPT = posix(join(SCRIPTS, 'mutate-changed.sh'));
+  /*
+   * A db run stops early, exit 0, when no integration spec relates to the files
+   * or was changed by the branch. A made-up file let these tests pass only on a
+   * branch that changed a backend spec, and fail on master: a real file with a
+   * spec of its own keeps them off the branch's state. Migrations are never
+   * removed, so this one stays.
+   */
+  const DB_RELATED_FILE = 'src/database/migrations/20261122-03-open-votes-close-at-season-end.ts';
 
   it('masks every form of the credentials in what Stryker prints (STRYKER_SUITE=db)', async () => {
     const dir = shims({ npx: `${LEAKS}; exit 1` });
 
-    const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
-      ...FIXTURE,
-      STRYKER_SUITE: 'db',
-      MUTATE_WHOLE_FILE: '1',
-      LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
-      REDIS_HOST: '127.0.0.1',
-      REDIS_PORT: await fakeRedis(REDIS_OK),
-    });
+    const { status, output } = bash(
+      `${withPath(dir, ['npx'])}bash "${SCRIPT}" ${DB_RELATED_FILE}`,
+      {
+        ...FIXTURE,
+        STRYKER_SUITE: 'db',
+        MUTATE_WHOLE_FILE: '1',
+        LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: await fakeRedis(REDIS_OK),
+      },
+    );
 
     assert.equal(status, 1, output);
     assert.match(output, /Stryker failed/);
@@ -357,11 +368,14 @@ describe('mutate-changed.sh', () => {
   it('stops with exit 2 before Stryker when a credential is missing (STRYKER_SUITE=db)', () => {
     const dir = shims({ npx: 'echo "stryker ran"' });
 
-    const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
-      STRYKER_SUITE: 'db',
-      MUTATE_WHOLE_FILE: '1',
-      LOCAL_DB_ENV_FILE: envFile('', PASSWORD),
-    });
+    const { status, output } = bash(
+      `${withPath(dir, ['npx'])}bash "${SCRIPT}" ${DB_RELATED_FILE}`,
+      {
+        STRYKER_SUITE: 'db',
+        MUTATE_WHOLE_FILE: '1',
+        LOCAL_DB_ENV_FILE: envFile('', PASSWORD),
+      },
+    );
 
     assert.equal(status, 2, output);
     assert.ok(!output.includes('stryker ran'), output);

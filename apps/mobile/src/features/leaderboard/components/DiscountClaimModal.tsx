@@ -39,7 +39,7 @@ import { colorTokens, withAlpha } from '@/design-system/tokens/colors';
 import { Freshness } from '@/lib/react-query/freshness';
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
-import { shortDate } from '@/utils/shortDate';
+import { seasonDayRange } from '@/features/voting/utils/seasonDay';
 
 import {
   resolveSeasonDiscountPercent,
@@ -188,16 +188,20 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
     // The screen passes rank 0 until the claim status answers.
     if (!grandPrizeMiss || rank <= 0) return null;
     const short = grandPrizeMiss.minimumBags - grandPrizeMiss.bagsSaved;
-    const start = shortDate(grandPrizeMiss.seasonStartsAt, i18n.language);
-    const end = shortDate(grandPrizeMiss.seasonEndsAt, i18n.language);
-    if (short <= 0 || start === null || end === null) {
+    // Tunis days: `seasonEndsAt` is the next half-year's first midnight, excluded.
+    const days = seasonDayRange(
+      grandPrizeMiss.seasonStartsAt,
+      grandPrizeMiss.seasonEndsAt,
+      i18n.language,
+    );
+    if (short <= 0 || days === null) {
       return null;
     }
     return {
       ...grandPrizeMiss,
       short,
-      start,
-      end,
+      start: days.start,
+      end: days.end,
       filled:
         `${bagMeterFill(grandPrizeMiss.bagsSaved, grandPrizeMiss.minimumBags) * 100}%` as const,
     };

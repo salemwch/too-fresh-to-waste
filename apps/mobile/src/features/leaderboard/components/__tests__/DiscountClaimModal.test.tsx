@@ -240,9 +240,16 @@ describe('the discount percent', () => {
 
 describe('why the discount and not the grand prize (grandPrizeMiss)', () => {
   const A = ar.leaderboard;
-  const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
-  const START = '2026-09-01T00:00:00.000Z';
-  const END = '2026-09-30T00:00:00.000Z';
+  // The first half of 2027: 00:00 Tunis on 1 January to 00:00 Tunis on 1 July,
+  // the end excluded, so its days are 1 January to 30 June on the Tunis
+  // calendar, whatever zone the phone is set to.
+  const START = '2026-12-31T23:00:00.000Z';
+  const END = '2027-06-30T23:00:00.000Z';
+  /** Arabic digits as this ICU writes them (Latin in Node, Arabic-Indic on some phones). */
+  const arDigits = (n: number): string => n.toLocaleString('ar');
+  // Written out, not formatted.
+  const FIRST_DAY = `${arDigits(1)} يناير`;
+  const LAST_DAY = `${arDigits(30)} يونيو`;
   // Arabic, with every count in the "few" form (3 to 10): a wrong plural pick,
   // or a count bound to the wrong number, prints another sentence.
   const MISS: GrandPrizeMiss = {
@@ -266,8 +273,8 @@ describe('why the discount and not the grand prize (grandPrizeMiss)', () => {
         fill(A.grandPrizeMissBody_few, {
           rank: 8,
           count: 10,
-          start: new Date(START).toLocaleDateString('ar', day),
-          end: new Date(END).toLocaleDateString('ar', day),
+          start: FIRST_DAY,
+          end: LAST_DAY,
           saved: 7,
         }),
       ),
@@ -275,6 +282,36 @@ describe('why the discount and not the grand prize (grandPrizeMiss)', () => {
     expect(getByText(fill(A.grandPrizeMissProgress_few, { saved: 7, count: 10 }))).toBeTruthy();
     expect(getByText(fill(A.grandPrizeMissShort_few, { count: 3 }))).toBeTruthy();
     expect(getByText(fill(A.grandPrizeMissNext_few, { count: 10 }))).toBeTruthy();
+  });
+
+  // On a Tunis phone the end itself reads 1 July: the last day is 30 June.
+  describe('on a phone set to Africa/Tunis', () => {
+    const before = process.env['TZ'];
+    beforeAll(() => {
+      process.env['TZ'] = 'Africa/Tunis';
+    });
+    afterAll(() => {
+      process.env['TZ'] = before;
+    });
+
+    it('still names the season 1 January to 30 June', async () => {
+      respondWith([]);
+
+      const { findByTestId, getByText } = renderModal({ grandPrizeMiss: MISS });
+
+      expect(await findByTestId('discount-bags-short')).toBeTruthy();
+      expect(
+        getByText(
+          fill(A.grandPrizeMissBody_few, {
+            rank: 8,
+            count: 10,
+            start: FIRST_DAY,
+            end: LAST_DAY,
+            saved: 7,
+          }),
+        ),
+      ).toBeTruthy();
+    });
   });
 
   it('fills the meter by the share of the minimum saved', () => {

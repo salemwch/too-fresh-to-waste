@@ -80,6 +80,8 @@ export const EN = {
   TEAM_NOT_MEMBER: 'This person is not a team member.',
   TEAM_CANNOT_REMOVE_SELF: 'You cannot remove yourself from the team.',
   ESTABLISHMENT_NOT_PENDING: 'Only establishments waiting for review can be approved or rejected.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'An establishment cannot go back to waiting for review. Suspend or close it instead.',
   REASON_REQUIRED: 'Give a reason for this action.',
   ORDER_ALREADY_REFUNDED: 'This order was already refunded.',
   TICKET_NOT_FOUND: 'We could not find this support ticket.',
@@ -160,6 +162,7 @@ export const EN = {
   FILE_UPLOAD_FAILED: 'Could not upload the file. Please try again.',
   IMAGE_PROCESSING_FAILED: 'Could not process this image. Try another one.',
   FILE_REQUIRED: 'Choose a file to upload.',
+  FILE_UPLOAD_UNREADABLE: 'We could not read this upload. Choose one file and try again.',
   STORAGE_UNAVAILABLE: 'File storage is temporarily unavailable. Please try again later.',
   PRO_PLAN_REQUIRED: 'This feature needs a Pro subscription.',
   APP_UPDATE_REQUIRED: 'Please update the app to continue.',
@@ -195,6 +198,8 @@ export const EN = {
   DOCUMENT_REQUIRED: 'Choose a document to upload.',
   DOCUMENTS_NOT_FOUND: 'No documents have been uploaded for this establishment.',
   DOCUMENT_PDF_ONLY: 'Legal documents must be PDF files.',
+  DOCUMENT_CHANGED_MEANWHILE:
+    'This document was changed at the same moment from another session. Refresh the page and try again.',
   LOCATION_ALREADY_REGISTERED:
     'This business location is already registered. If it is yours, contact support.',
   LOCATION_OUTSIDE_TUNISIA: 'Place the pin on your business in Tunisia, then try again.',
@@ -365,7 +370,6 @@ export const EN = {
   NOT_ELIGIBLE: 'You are not eligible to vote in this round.',
   ALREADY_VOTED: 'You have already voted in this round.',
   INVALID_PRIZE: 'This prize is not part of the vote.',
-  SNAPSHOT_NOT_READY: 'Voting is being prepared. Please try again in a few minutes.',
   NO_ACTIVE_CYCLE: 'There is no community vote right now.',
   FIELD_LOCKED_AFTER_ACTIVATION: 'This can no longer be changed: the season has started.',
   VOTE_FIRST_TO_SEE_RESULTS: 'Vote first to see the results.',
@@ -384,11 +388,16 @@ export const EN = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'You have already claimed your prize for this vote.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'This season’s discount can no longer be changed: players have already claimed it.',
-  VOTING_SEASON_STARTS_IN_PAST: 'A season cannot start in the past. Pick today or a later date.',
+  VOTING_SEASON_STARTS_IN_PAST:
+    'This half-year is already over. Pick the current half-year or a later one.',
+  VOTING_SEASON_NOT_HALF_YEAR:
+    'A season is one half-year: 1 January to 30 June, or 1 July to 31 December. Pick one of them.',
   VOTING_SEASON_ENDS_BEFORE_START:
     'A season must end after it starts. Pick an end date after the start date.',
   VOTING_SEASON_OVERLAPS:
     'These dates overlap another season. Start this season once the season before it has ended.',
+  VOTING_PRIZE_IMAGE_GONE:
+    'This prize picture is no longer in our storage. Upload the picture again, then save.',
   VALIDATION_FAILED: 'Some details are not valid. Check them and try again.',
   VALIDATION_REQUIRED: 'This field is required.',
   VALIDATION_EMAIL: 'Enter a valid email address.',
@@ -443,6 +452,9 @@ export const EN = {
   ESTABLISHMENT_REJECTED:
     'Your establishment was not approved, so offers cannot be published. Contact support to find out why.',
   ESTABLISHMENT_INACTIVE: 'Your establishment is inactive. Reactivate it before publishing offers.',
+  STORE_NOT_TRADING: 'This shop is not taking orders right now.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'A safety suspension always cancels the open orders. Choose to cancel them, or pick another kind of suspension.',
   PHONE_VERIFICATION_REQUIRED: 'Add your phone number to place an order.',
   INSUFFICIENT_STOCK: 'Some items in your order are no longer available.',
   IDEMPOTENCY_KEY_INVALID: 'We could not place your order. Please try again.',

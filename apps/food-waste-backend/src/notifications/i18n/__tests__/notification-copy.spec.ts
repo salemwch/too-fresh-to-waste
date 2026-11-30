@@ -22,6 +22,9 @@ import {
   seasonWinnerCopy,
   noticeWrapperCopy,
   trialExpiredCopy,
+  storeStoppedDriverOrderCancelledCopy,
+  storeStoppedOrderCancelledCopy,
+  subscriptionExpiredCopy,
   trialExpiringSoonCopy,
   userStatusCopy,
   userStatusCriticalCopy,
@@ -98,7 +101,7 @@ describe('notice copy: English is unchanged', () => {
       trialExpiringSoonCopy('en', { name: NAME, daysRemaining: 1, trialEndsAt: LATE_EVENING })
         .title,
     ).toBe('⏰ Your free trial ends in 1 day');
-    expect(trialExpiredCopy('en', { name: NAME }).title).toBe(
+    expect(trialExpiredCopy('en', { name: NAME, openOrdersCancelled: true }).title).toBe(
       `🛑 Your free trial for "${NAME}" has ended`,
     );
   });
@@ -164,7 +167,21 @@ describe('notice copy in French and Arabic', () => {
         establishmentStatusCopy(locale, { name: NAME, status, reason: undefined }),
       ),
       trialExpiringSoonCopy(locale, { name: NAME, daysRemaining: 2, trialEndsAt: LATE_EVENING }),
-      trialExpiredCopy(locale, { name: NAME }),
+      ...[true, false].flatMap(openOrdersCancelled => [
+        trialExpiredCopy(locale, { name: NAME, openOrdersCancelled }),
+        subscriptionExpiredCopy(locale, { name: NAME, openOrdersCancelled }),
+      ]),
+      storeStoppedDriverOrderCancelledCopy(locale, { storeName: NAME, orderNumber: 'ORD-1' }),
+      storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-1',
+        refunded: true,
+      }),
+      storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-1',
+        refunded: false,
+      }),
       ...(['active', 'suspended', 'blocked', 'pending'] as const).map(status =>
         userStatusCopy(locale, { status, reason: undefined }),
       ),
@@ -461,5 +478,122 @@ describe('season qualify reminder push', () => {
     expect(seasonQualifyReminderCopy('fr', { rank: 4, bagsToQualify: 7 }).body).toBe(
       'Vous êtes n° 4. Sacs à sauver encore avant la fin de la saison pour vous qualifier : 7.',
     );
+  });
+});
+
+describe('order cancelled because the store stopped trading', () => {
+  it('English names the shop and the order, and says what happens to the money', () => {
+    expect(
+      storeStoppedOrderCancelledCopy('en', {
+        storeName: NAME,
+        orderNumber: 'ORD-12345678',
+        refunded: false,
+      }),
+    ).toEqual({
+      title: 'Your order was cancelled',
+      body: `"${NAME}" is no longer taking orders, so your order ORD-12345678 was cancelled. You have nothing to pay.`,
+    });
+    expect(
+      storeStoppedOrderCancelledCopy('en', {
+        storeName: NAME,
+        orderNumber: 'ORD-12345678',
+        refunded: true,
+      }).body,
+    ).toMatch(/Your payment will be refunded\.$/);
+  });
+
+  it.each(['fr', 'ar'] as const)(
+    '%s carries the shop, the order number and a different line per refund',
+    locale => {
+      const paid = storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-9',
+        refunded: true,
+      });
+      const cash = storeStoppedOrderCancelledCopy(locale, {
+        storeName: NAME,
+        orderNumber: 'ORD-9',
+        refunded: false,
+      });
+      for (const copy of [paid, cash]) {
+        expect(copy.body).toContain(NAME);
+        expect(copy.body).toContain('ORD-9');
+      }
+      expect(paid.body).not.toBe(cash.body);
+    },
+  );
+});
+
+describe('paid period ended (to the owner)', () => {
+  it('English names the shop and says what stopped and how to trade again', () => {
+    expect(subscriptionExpiredCopy('en', { name: NAME, openOrdersCancelled: true })).toEqual({
+      title: `🛑 Your subscription for "${NAME}" has ended`,
+      body: 'Your paid period has ended. Your offers are no longer on sale and your shop takes no new orders; your open orders are cancelled and their customers told. You can still log in and view your dashboard. Renew your plan from your dashboard to start selling again.',
+    });
+  });
+
+  it.each(LOCALES)('%s names the shop and never calls anything free', locale => {
+    for (const openOrdersCancelled of [true, false]) {
+      const copy = subscriptionExpiredCopy(locale, { name: NAME, openOrdersCancelled });
+
+      expect(copy.title).toContain(NAME);
+      expect(`${copy.title} ${copy.body}`).not.toMatch(/free|gratuit|مجان/i);
+      // Not the trial notice under another title.
+      expect(copy.body).not.toBe(
+        trialExpiredCopy(locale, { name: NAME, openOrdersCancelled }).body,
+      );
+    }
+  });
+});
+
+describe('what the owner is told about the open orders when the trial or paid period ends', () => {
+  const CANCELLED: Record<(typeof LOCALES)[number], string> = {
+    en: 'open orders are cancelled and their customers told',
+    fr: 'commandes en cours sont annulées et leurs clients prévenus',
+    ar: 'وتُلغى الطلبات المفتوحة ويُبلَّغ أصحابها',
+  };
+  const KEPT: Record<(typeof LOCALES)[number], string> = {
+    en: 'your open orders stay open and you can still finish them',
+    fr: 'vos commandes en cours restent ouvertes et vous pouvez encore les honorer',
+    ar: 'وتبقى طلباتك المفتوحة قائمة ويمكنك إتمامها',
+  };
+
+  describe.each([
+    ['trial', trialExpiredCopy],
+    ['paid period', subscriptionExpiredCopy],
+  ])('%s', (_label, copyOf) => {
+    it.each(LOCALES)(
+      '%s says the orders were cancelled only when the stop cancels them',
+      locale => {
+        const cancelled = copyOf(locale, { name: NAME, openOrdersCancelled: true }).body;
+        const kept = copyOf(locale, { name: NAME, openOrdersCancelled: false }).body;
+
+        expect(cancelled).toContain(CANCELLED[locale]);
+        expect(cancelled).not.toContain(KEPT[locale]);
+        expect(kept).toContain(KEPT[locale]);
+        expect(kept).not.toContain(CANCELLED[locale]);
+      },
+    );
+  });
+});
+
+describe('order cancelled because the store stopped trading (to the driver)', () => {
+  it('English names the order and the shop, and says not to collect it', () => {
+    expect(
+      storeStoppedDriverOrderCancelledCopy('en', { storeName: NAME, orderNumber: 'ORD-12345678' }),
+    ).toEqual({
+      title: 'Delivery cancelled',
+      body: `Order ORD-12345678 was cancelled: "${NAME}" stopped trading. Do not go to collect it.`,
+    });
+  });
+
+  it.each(['fr', 'ar'] as const)('%s carries the order number and the shop', locale => {
+    const copy = storeStoppedDriverOrderCancelledCopy(locale, {
+      storeName: NAME,
+      orderNumber: 'ORD-9',
+    });
+
+    expect(copy.body).toContain('ORD-9');
+    expect(copy.body).toContain(NAME);
   });
 });

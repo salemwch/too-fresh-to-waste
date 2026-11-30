@@ -90,8 +90,12 @@ describe('an offer weight per bag (real MongoDB, HTTP)', () => {
       connection,
       establishmentsService,
       cacheService: {
-        delByPrefix: jest.fn().mockResolvedValue(undefined),
-        getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+        invalidateNamespace: jest.fn().mockResolvedValue(undefined),
+        getOrSetInNamespace: async (
+          _namespace: string,
+          _key: string,
+          load: () => Promise<unknown>,
+        ) => {
           const value = await load();
           return value;
         },
@@ -133,6 +137,8 @@ describe('an offer weight per bag (real MongoDB, HTTP)', () => {
       isActive: true,
       isDeleted: false,
       subscriptionStatus: 'paid',
+      // A paid store with no period end is stopped (storeStopCode), as the scan stops it.
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       address: {
         street: '1 Rue de Marseille',
         city: 'Tunis',

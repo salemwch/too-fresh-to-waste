@@ -7,7 +7,11 @@
  * @see https://docs.nestjs.com/techniques/configuration#schema-validation
  */
 
-import { MOBILE_APP_SCHEME, SUPPORT_EMAIL } from '@foodwaste/shared';
+import {
+  MOBILE_APP_SCHEME,
+  STORE_PAGE_REVALIDATE_SECRET_MIN_LENGTH,
+  SUPPORT_EMAIL,
+} from '@foodwaste/shared';
 import Joi from 'joi';
 
 import { PROCESS_ROLE_VALUES, ProcessRole } from './process-role';
@@ -187,7 +191,24 @@ export const envValidationSchema = Joi.object({
     'any.required': 'BACKEND_URL is required for email verification links',
   }),
   FRONTEND_URL: Joi.string().required(),
-  WEB_FRONTEND_URL: Joi.string().allow('').optional(),
+  // The website: links in e-mails, and the store page takedown, which sends
+  // the bearer below to it, so production never names it over plain http.
+  WEB_FRONTEND_URL: Joi.when('NODE_ENV', {
+    is: 'production',
+    then: Joi.string().trim().uri({ scheme: 'https' }).allow('').optional().messages({
+      'string.uriCustomScheme': 'WEB_FRONTEND_URL must be an https URL in production',
+    }),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+  // Bearer for the website's /api/revalidate/store (the same value on Vercel):
+  // a hidden store's public page leaves at once. Unset, no call is made and the
+  // page expires within five minutes (StorePageRevalidationService). Counted
+  // trimmed, as that service and the website count it.
+  STORE_PAGE_REVALIDATE_SECRET: Joi.string()
+    .trim()
+    .empty('')
+    .min(STORE_PAGE_REVALIDATE_SECRET_MIN_LENGTH)
+    .optional(),
 
   // ── Application Branding ────────────────────────────────────────────
   SUPPORT_EMAIL: Joi.string().email().default(SUPPORT_EMAIL),
@@ -353,6 +374,10 @@ export const envValidationSchema = Joi.object({
   SUPABASE_PRIVATE_BUCKET: Joi.string()
     .pattern(/^[a-z0-9][a-z0-9-]{1,62}$/)
     .default('private-uploads'),
+  // The largest file the storage service keeps, in MB, and the number every
+  // FILE_TOO_LARGE message and the prize form name. Not a positive number
+  // stops the boot: 0 refused every upload, and NaN let every size through.
+  SUPABASE_MAX_FILE_SIZE_MB: Joi.number().positive().empty('').default(10),
 
   // ── SMS master switch ────────────────────────────────────────────────
   // The one flag that decides whether Twilio exists at all. When false the

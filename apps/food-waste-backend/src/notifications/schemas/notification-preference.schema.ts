@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 import {
   CONSENT_CLIENT_SOURCES,
@@ -11,7 +11,8 @@ import {
   type PushConsentSource,
   type PushConsentStatus,
 } from '../consent/favorite-back-consent';
-import { NotificationChannel } from '../types/notification.types';
+import { CHANNEL_DEFAULTS, STORED_MASTER_DEFAULTS } from '../preferences/send-preference';
+import type { NotificationChannel } from '../types/notification.types';
 import {
   DEVICE_OS_PERMISSIONS,
   type DeviceOsPermission,
@@ -100,19 +101,18 @@ export class NotificationPreference {
 
   @Prop({
     type: Map,
-    of: {
-      push: { type: Boolean, default: true },
-      email: { type: Boolean, default: true },
-      sms: { type: Boolean, default: false },
-    },
-    default: () => ({
-      [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
-      [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
-      [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
-      [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
-      [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
-    }),
+    // No per-switch defaults: a value never set is read as its category's
+    // default (`channelSwitchesOf`), never invented here as on. No `_id`: a
+    // whole entry written (a replaced non-object) stores only its switches.
+    of: new MongooseSchema(
+      {
+        push: { type: Boolean },
+        email: { type: Boolean },
+        sms: { type: Boolean },
+      },
+      { _id: false },
+    ),
+    default: () => structuredClone(CHANNEL_DEFAULTS),
   })
   channels!: Map<
     NotificationChannel,
@@ -123,13 +123,13 @@ export class NotificationPreference {
     }
   >;
 
-  @Prop({ default: false })
+  @Prop({ default: STORED_MASTER_DEFAULTS.push })
   globalPushEnabled!: boolean;
 
-  @Prop({ default: true })
+  @Prop({ default: STORED_MASTER_DEFAULTS.email })
   globalEmailEnabled!: boolean;
 
-  @Prop({ default: false })
+  @Prop({ default: STORED_MASTER_DEFAULTS.sms })
   globalSmsEnabled!: boolean;
 
   /**

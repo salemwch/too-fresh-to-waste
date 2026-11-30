@@ -352,15 +352,17 @@ export const dashboardService = {
 
   /**
    * GET /donations/stats
-   * Public donation pool statistics (no auth required).
+   * Public donation pool statistics (no auth required). The active pool, or
+   * the completed season waiting for approval; null when neither exists.
    */
   getDonationStats() {
-    return apiClient.get<BackendEnvelope<DonationStats>>(`${DONATIONS_BASE}/stats`);
+    return apiClient.get<BackendEnvelope<DonationStats | null>>(`${DONATIONS_BASE}/stats`);
   },
 
   // ── Admin donation pool ───────────────────────────────────────────────
+  /** The same pool as getDonationStats, for the admin page; null when none exists. */
   getAdminDonationPool() {
-    return apiClient.get<BackendEnvelope<DonationStats>>('/admin/donations/pool');
+    return apiClient.get<BackendEnvelope<DonationStats | null>>('/admin/donations/pool');
   },
 
   updateAdminDonationPool(payload: {
@@ -373,12 +375,12 @@ export const dashboardService = {
     return apiClient.patch<BackendEnvelope<DonationStats>>('/admin/donations/pool', payload);
   },
 
-  resetAdminDonationPool() {
-    return apiClient.post<BackendEnvelope<DonationStats>>('/admin/donations/pool/reset');
-  },
-
-  startAdminDonationSeason() {
-    return apiClient.post<BackendEnvelope<DonationStats>>('/admin/donations/pool/start-season');
+  /** `season` is the round the admin saw (none when no pool was shown); another round now is a 409. */
+  resetAdminDonationPool(season: number | undefined) {
+    return apiClient.post<BackendEnvelope<DonationStats>>(
+      '/admin/donations/pool/reset',
+      season === undefined ? {} : { season },
+    );
   },
 
   getAdminDonationHistory() {

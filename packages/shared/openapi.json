@@ -2202,6 +2202,7 @@
                 "establishment_rejected",
                 "establishment_trial_expiring_soon",
                 "establishment_trial_expired",
+                "establishment_subscription_expired",
                 "establishment_status_changed",
                 "user_status_active",
                 "user_status_pending",
@@ -2219,6 +2220,7 @@
                 "social_post_decided",
                 "favorite_back",
                 "driver_new_order_nearby",
+                "driver_order_cancelled",
                 "order_driver_assigned",
                 "order_picked_up_by_driver",
                 "order_delivered"
@@ -2227,6 +2229,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriggerNotificationDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Triggered notifications sent",
@@ -2237,6 +2249,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Unknown trigger"
           },
           "403": {
             "description": "Admin access required"
@@ -2312,7 +2327,8 @@
                 "security",
                 "offers",
                 "admin",
-                "leaderboard"
+                "leaderboard",
+                "driver_jobs"
               ]
             }
           },
@@ -2643,7 +2659,8 @@
                 "security",
                 "offers",
                 "admin",
-                "leaderboard"
+                "leaderboard",
+                "driver_jobs"
               ]
             }
           }
@@ -3269,8 +3286,8 @@
                       "type": "bakery",
                       "status": "pending",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg",
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/interior_1625097600000_def456.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg",
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/interior_1625097600000_def456.jpg"
                       ],
                       "address": {
                         "street": "123 Main Street",
@@ -3460,8 +3477,8 @@
                       "id": "507f1f77bcf86cd799439011",
                       "name": "Updated Bakery Name",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg",
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/new_interior_1625097700000_def456.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg",
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg"
                       ]
                     },
                     "timestamp": "2026-10-25T10:00:00.000Z"
@@ -3524,72 +3541,9 @@
         "tags": ["🏪 Establishments Management"]
       }
     },
-    "/api/v1/establishments/{id}/status": {
-      "patch": {
-        "operationId": "EstablishmentsController_updateStatus_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["🏪 Establishments Management"]
-      }
-    },
-    "/api/v1/establishments/{id}/verify": {
-      "patch": {
-        "operationId": "EstablishmentsController_verifyEstablishment_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["🏪 Establishments Management"]
-      }
-    },
-    "/api/v1/establishments/{id}/reject": {
-      "patch": {
-        "operationId": "EstablishmentsController_rejectEstablishment_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["🏪 Establishments Management"]
-      }
-    },
     "/api/v1/establishments/{id}/documents": {
       "post": {
-        "description": "Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments.",
+        "description": "Upload a legal document (business license, food safety certificate, etc.) for an establishment. Merchants can only upload to their own establishments. Stored in the private bucket: the answer and the establishment carry its object path, never a URL; it is read through GET /establishments/{id}/documents/{documentType}/url.",
         "operationId": "EstablishmentsController_uploadDocument_api/v1",
         "parameters": [
           {
@@ -3614,8 +3568,8 @@
                       "success": true,
                       "document": {
                         "type": "business_license",
-                        "url": "https://storage.googleapis.com/.../business_license_123.pdf",
-                        "fileName": "business_license.pdf",
+                        "path": "establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf",
+                        "fileName": "establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf",
                         "fileSize": 245760,
                         "mimeType": "application/pdf",
                         "uploadedAt": "2025-10-26T10:30:00.000Z",
@@ -3760,7 +3714,7 @@
                       "title": "Fresh Bakery Surprise Bag",
                       "description": "Delicious pastries and bread from today's batch",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg"
                       ],
                       "pricing": {
                         "originalPrice": 15,
@@ -4649,8 +4603,8 @@
                       "id": "507f1f77bcf86cd799439011",
                       "title": "Updated Bakery Surprise Bag",
                       "images": [
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg",
-                        "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097700000_def456.jpg"
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg",
+                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097700000_def456.jpg"
                       ]
                     },
                     "timestamp": "2026-10-25T10:00:00.000Z"
@@ -4979,7 +4933,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get ADEME Scope 3 carbon impact metrics",
+        "summary": "Get estimated Scope 3 carbon impact metrics (IMPACT_METHODOLOGY)",
         "tags": ["Sustainability"]
       }
     },
@@ -5101,7 +5055,7 @@
             "bearer": []
           }
         ],
-        "summary": "Download ESG Carbon Balance PDF report (ISO 14001 format)",
+        "summary": "Download the ESG carbon balance PDF report",
         "tags": ["Sustainability"]
       }
     },
@@ -7916,7 +7870,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Loyalty account retrieved successfully"
+            "description": "Loyalty account retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyAccountResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Loyalty account not found"
@@ -8371,7 +8332,14 @@
         },
         "responses": {
           "201": {
-            "description": "Discount prize claimed"
+            "description": "Discount prize claimed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeClaimResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Not eligible or challenge not ended"
@@ -8412,16 +8380,25 @@
     },
     "/api/v1/donations/stats": {
       "get": {
-        "description": "Retrieve real-time statistics about the active donation pool including total donations, meal count, and progress towards target. This endpoint is public and does not require authentication.",
+        "description": "The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.",
         "operationId": "DonationsController_getCurrentDonationStats_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Donation statistics retrieved successfully",
+            "description": "The shown pool, or null when there is none",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DonationStatsResponseDto"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DonationStatsResponseDto"
+                    },
+                    {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [null]
+                    }
+                  ]
                 }
               }
             }
@@ -8482,15 +8459,25 @@
     },
     "/api/v1/admin/donations/pool": {
       "get": {
+        "description": "The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.",
         "operationId": "DonationsAdminController_getActivePool_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Active donation pool stats",
+            "description": "The shown pool, or null when there is none",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DonationStatsResponseDto"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DonationStatsResponseDto"
+                    },
+                    {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [null]
+                    }
+                  ]
                 }
               }
             }
@@ -8501,7 +8488,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get active donation pool (admin)",
+        "summary": "Get the shown donation pool (admin)",
         "tags": ["Admin - Donations"]
       },
       "patch": {
@@ -8540,11 +8527,22 @@
     },
     "/api/v1/admin/donations/pool/reset": {
       "post": {
+        "description": "Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.",
         "operationId": "DonationsAdminController_resetPool_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetDonationPoolDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "New donation pool created",
+            "description": "The first goal of the new round",
             "content": {
               "application/json": {
                 "schema": {
@@ -8552,6 +8550,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The pool shown now is not the round named (code CONFLICT)"
           }
         },
         "security": [
@@ -8559,32 +8560,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reset (archive) the active pool and create a new one (admin)",
-        "tags": ["Admin - Donations"]
-      }
-    },
-    "/api/v1/admin/donations/pool/start-season": {
-      "post": {
-        "operationId": "DonationsAdminController_startNewSeason_api/v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "New season started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DonationStatsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Start a new donation season (admin)",
+        "summary": "Restart the pool at the first goal, as a new round (admin)",
         "tags": ["Admin - Donations"]
       }
     },
@@ -8602,7 +8578,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get donation pool history grouped by season (admin)",
+        "summary": "Get donation pool history grouped by round (admin)",
         "tags": ["Admin - Donations"]
       }
     },
@@ -8612,7 +8588,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Active cycle data (or null if no active cycle)"
+            "description": "Active cycle data (or null if no active cycle)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveVotingResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8640,16 +8623,23 @@
         },
         "responses": {
           "201": {
-            "description": "Vote cast successfully"
+            "description": "Vote cast successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Ballot not open / invalid prize"
           },
           "403": {
-            "description": "Not eligible"
+            "description": "Fewer bags in the season than its minimum"
           },
           "409": {
-            "description": "Already voted / snapshot not ready"
+            "description": "Already voted"
           }
         },
         "security": [
@@ -8676,7 +8666,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Voting results"
+            "description": "Voting results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingResultsResponseDto"
+                }
+              }
+            }
           },
           "403": {
             "description": "Must vote first to see results"
@@ -8801,7 +8798,14 @@
         },
         "responses": {
           "201": {
-            "description": "Voting cycle created"
+            "description": "Voting cycle created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8838,7 +8842,14 @@
         },
         "responses": {
           "200": {
-            "description": "Voting cycle updated"
+            "description": "Voting cycle updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8890,7 +8901,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Voting cycle activated"
+            "description": "Voting cycle activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8917,7 +8935,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Voting cycle archived"
+            "description": "Voting cycle archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8944,7 +8969,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Cycle statistics"
+            "description": "Cycle statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingStatsResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8971,7 +9003,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Tally completed"
+            "description": "Tally completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VotingCycleResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9025,7 +9064,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Winners list with claim status"
+            "description": "Winners list with claim status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VotingWinnerRowResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9122,6 +9171,55 @@
           }
         ],
         "summary": "Update prize claim status (verify, deliver, reject)",
+        "tags": ["Voting Admin"]
+      }
+    },
+    "/api/v1/voting/admin/prize-images": {
+      "post": {
+        "description": "One image (JPEG, PNG, WebP or GIF, at most SUPABASE_MAX_FILE_SIZE_MB and never over 10 MB), stored in our public storage resized to the prize thumbnail as WebP. Answers its public URL, to send as a prize imageUrl.",
+        "operationId": "PrizeImageAdminController_uploadPrizeImage_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["image"],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Picture stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeImageUploadResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "FILE_REQUIRED (no image part), FILE_EMPTY (an empty file), FILE_TOO_LARGE (over the size limit), FILE_TYPE_NOT_ALLOWED (not a JPEG, PNG, WebP or GIF), FILE_TYPE_UNKNOWN (content not recognised as an image), FILE_TYPE_MISMATCH (content of another type than declared), FILE_UPLOAD_UNREADABLE (a file in another field, a second file, or a malformed body)"
+          },
+          "500": {
+            "description": "IMAGE_PROCESSING_FAILED (the image could not be resized), STORAGE_UNAVAILABLE (storage not configured), FILE_UPLOAD_FAILED (storage refused the file)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a prize picture",
         "tags": ["Voting Admin"]
       }
     },
@@ -14941,7 +15039,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "System configuration retrieved successfully"
+            "description": "The active configuration, or the defaults before the first save",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14968,7 +15073,14 @@
         },
         "responses": {
           "200": {
-            "description": "System configuration updated successfully"
+            "description": "System configuration updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Configuration validation failed"
@@ -15000,7 +15112,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration history retrieved successfully"
+            "description": "Configuration history retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SystemConfigResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -15029,7 +15151,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration rolled back successfully"
+            "description": "Configuration rolled back successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Configuration version not found"
@@ -15046,7 +15175,7 @@
     },
     "/api/v1/admin/config/export": {
       "get": {
-        "description": "Export system configuration as JSON",
+        "description": "The version in its stored form (schema field names), as JSON inside the normal envelope, not a file download",
         "operationId": "SystemConfigController_exportConfig_api/v1",
         "parameters": [
           {
@@ -15061,7 +15190,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Configuration exported successfully"
+            "description": "Configuration exported successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigExportResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -19306,6 +19442,51 @@
         "tags": ["Favorites"]
       }
     },
+    "/api/v1/merchant-wins": {
+      "get": {
+        "description": "Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.",
+        "operationId": "MerchantWinsController_getWins_api/v1",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "month",
+              "type": "string",
+              "enum": ["today", "7d", "30d", "month", "all"]
+            }
+          },
+          {
+            "name": "establishmentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantWinsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "What the platform brought the merchant's shops, for a period",
+        "tags": ["merchant-wins"]
+      }
+    },
     "/api/v1/search/suggestions": {
       "get": {
         "description": "Returns text, popular, and (when authenticated) personalised suggestions. Cached in Redis for 5 minutes.",
@@ -19935,6 +20116,61 @@
         "tags": ["Public"]
       }
     },
+    "/api/v1/public/merchants": {
+      "get": {
+        "description": "Every store whose public page shows by the page rule (lapsed subscriptions included), for the website's sitemap. Addresses only. Cached five minutes, identical for every caller.",
+        "operationId": "PublicMerchantController_list_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMerchantListDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The address of every store page",
+        "tags": ["Public"]
+      }
+    },
+    "/api/v1/public/merchants/{slug}": {
+      "get": {
+        "description": "Who its sales helped (children, the elderly, the planet), its customers, rating and highlights. 404 for an unknown address or a store with no public page (pending, rejected, closed, deleted, suspended for cause). A store whose subscription lapsed keeps its page, without offers. Cached five minutes, identical for every caller.",
+        "operationId": "PublicMerchantController_getProfile_api/v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "boulangerie-el-menzah-ariana",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMerchantProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No public page at this address"
+          }
+        },
+        "summary": "A store's public impact page",
+        "tags": ["Public"]
+      }
+    },
     "/api/v1/waitlist/subscribe": {
       "post": {
         "operationId": "WaitlistController_subscribe_api/v1",
@@ -20068,25 +20304,32 @@
         "tags": ["Config"]
       }
     },
-    "/api/v1/merchant-wins": {
+    "/api/v1/establishments/{id}/documents/{documentType}/url": {
       "get": {
-        "description": "Money received, the shop value of the food saved, customers, milestones and the community fund. Same orders as the earnings card; a location manager is pinned to the assigned shop.",
-        "operationId": "MerchantWinsController_getWins_api/v1",
+        "description": "A signed URL to one legal document, valid 300 seconds, for those who see the documents on GET /establishments/{id}: its owner, an administrator, a moderator, and the location manager assigned to it. An additional document (documentType `additional`) is named by its entry's _id in `documentId`; a single-document type ignores `documentId`.",
+        "operationId": "EstablishmentsController_documentLink_api/v1",
         "parameters": [
           {
-            "name": "period",
-            "required": false,
-            "in": "query",
+            "name": "id",
+            "required": true,
+            "in": "path",
             "schema": {
-              "default": "month",
-              "type": "string",
-              "enum": ["today", "7d", "30d", "month", "all"]
+              "type": "string"
             }
           },
           {
-            "name": "establishmentId",
+            "name": "documentType",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
             "required": false,
             "in": "query",
+            "description": "The additional document entry _id (legalDocuments.additionalDocuments[]._id). Required when documentType is `additional`.",
             "schema": {
               "type": "string"
             }
@@ -20094,11 +20337,44 @@
         ],
         "responses": {
           "200": {
-            "description": "Wins",
+            "description": "Signed URL",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MerchantWinsResponseDto"
+                  "$ref": "#/components/schemas/DocumentLinkResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DOCUMENT_TYPE_INVALID, DOCUMENT_ID_REQUIRED (an additional document without documentId), INVALID_ID (id or documentId)"
+          },
+          "403": {
+            "description": "ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND (unknown, or hidden from the caller), FILE_NOT_FOUND (no such document stored privately)"
+          },
+          "500": {
+            "description": "FILE_URL_FAILED, STORAGE_UNAVAILABLE"
+          }
+        },
+        "summary": "Open a legal document",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/voting/admin/prize-images/settings": {
+      "get": {
+        "description": "Our storage public URL prefix (null while storage is not configured) and the upload limit in MB, so the admin form names the limit and flags a link that is not ours. The season write holds the exact rule.",
+        "operationId": "PrizeImageAdminController_getSettings_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeImageSettingsResponseDto"
                 }
               }
             }
@@ -20106,11 +20382,11 @@
         },
         "security": [
           {
-            "JWT-auth": []
+            "bearer": []
           }
         ],
-        "summary": "What the platform brought the merchant's shops, for a period",
-        "tags": ["merchant-wins"]
+        "summary": "Prize picture settings",
+        "tags": ["Voting Admin"]
       }
     }
   },
@@ -21310,7 +21586,7 @@
             "description": "Single user ID to target"
           },
           "userIds": {
-            "description": "Multiple user IDs to target",
+            "description": "Several users: one send each, each through that user's preferences (at most 500)",
             "type": "array",
             "items": {
               "type": "string"
@@ -21319,26 +21595,6 @@
           "establishmentId": {
             "type": "string",
             "description": "Establishment ID to target"
-          },
-          "segment": {
-            "type": "string",
-            "description": "User segment to target"
-          },
-          "location": {
-            "type": "object",
-            "description": "Location-based targeting",
-            "properties": {
-              "latitude": {
-                "type": "number"
-              },
-              "longitude": {
-                "type": "number"
-              },
-              "radius": {
-                "type": "number",
-                "description": "Radius in kilometers"
-              }
-            }
           }
         }
       },
@@ -21428,6 +21684,7 @@
               "establishment_rejected",
               "establishment_trial_expiring_soon",
               "establishment_trial_expired",
+              "establishment_subscription_expired",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -21445,6 +21702,7 @@
               "social_post_decided",
               "favorite_back",
               "driver_new_order_nearby",
+              "driver_order_cancelled",
               "order_driver_assigned",
               "order_picked_up_by_driver",
               "order_delivered"
@@ -21524,6 +21782,13 @@
           "notificationId": {
             "type": "string",
             "description": "Notification ID in our system"
+          },
+          "results": {
+            "description": "One result per person when the target named several (`userIds`); `success` is then true only when every send succeeded",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SendNotificationResponseDto"
+            }
           }
         },
         "required": ["success"]
@@ -21553,6 +21818,125 @@
         },
         "required": ["totalProcessed", "successCount", "failureCount", "results"]
       },
+      "SendNotificationOverridesDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["push", "email", "sms", "in_app"],
+            "description": "Type of notification to send"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "new_offer_nearby",
+              "order_confirmed",
+              "pickup_reminder_2h",
+              "pickup_ready",
+              "order_completed",
+              "order_cancelled",
+              "weekly_newsletter",
+              "personalized_promotion",
+              "security_alert",
+              "establishment_approved",
+              "establishment_rejected",
+              "establishment_trial_expiring_soon",
+              "establishment_trial_expired",
+              "establishment_subscription_expired",
+              "establishment_status_changed",
+              "user_status_active",
+              "user_status_pending",
+              "user_status_suspended",
+              "user_status_blocked",
+              "user_status_suspended_critical",
+              "user_status_blocked_critical",
+              "admin_broadcast",
+              "new_review",
+              "prize_claimed",
+              "leaderboard_under_attack",
+              "leaderboard_dethroned",
+              "season_prize_won",
+              "season_qualify_reminder",
+              "social_post_decided",
+              "favorite_back",
+              "driver_new_order_nearby",
+              "driver_order_cancelled",
+              "order_driver_assigned",
+              "order_picked_up_by_driver",
+              "order_delivered"
+            ],
+            "description": "What triggered this notification"
+          },
+          "target": {
+            "description": "Target recipients",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationTargetDto"
+              }
+            ]
+          },
+          "payload": {
+            "description": "Notification content",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationPayloadDto"
+              }
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "critical"],
+            "description": "Notification priority"
+          },
+          "schedule": {
+            "description": "Scheduling options",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationScheduleDto"
+              }
+            ]
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Template ID to use for this notification"
+          },
+          "templateVariables": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Variables for template rendering"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Additional metadata"
+          }
+        }
+      },
+      "TriggerNotificationDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "The user the templates are sent to"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/SendNotificationOverridesDto"
+          }
+        }
+      },
       "NotificationResponseDto": {
         "type": "object",
         "properties": {
@@ -21574,7 +21958,8 @@
               "security",
               "offers",
               "admin",
-              "leaderboard"
+              "leaderboard",
+              "driver_jobs"
             ],
             "description": "Notification channel"
           },
@@ -21594,6 +21979,7 @@
               "establishment_rejected",
               "establishment_trial_expiring_soon",
               "establishment_trial_expired",
+              "establishment_subscription_expired",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -21611,6 +21997,7 @@
               "social_post_decided",
               "favorite_back",
               "driver_new_order_nearby",
+              "driver_order_cancelled",
               "order_driver_assigned",
               "order_picked_up_by_driver",
               "order_delivered"
@@ -21800,12 +22187,14 @@
           "createdAt": {
             "format": "date-time",
             "type": "string",
-            "description": "When preferences were created"
+            "nullable": true,
+            "description": "When preferences were first saved; null while the user has the defaults"
           },
           "updatedAt": {
             "format": "date-time",
             "type": "string",
-            "description": "When preferences were last updated"
+            "nullable": true,
+            "description": "When preferences were last saved; null while the user has the defaults"
           }
         },
         "required": [
@@ -21834,8 +22223,7 @@
             "type": "boolean",
             "description": "Enable SMS notifications for this channel"
           }
-        },
-        "required": ["push", "email", "sms"]
+        }
       },
       "QuietHoursDto": {
         "type": "object",
@@ -23665,8 +24053,8 @@
         "type": "object",
         "properties": {
           "amount": {
-            "type": "number",
-            "description": "Number of points to donate",
+            "type": "integer",
+            "description": "Whole number of points to donate",
             "minimum": 1
           },
           "isAnonymous": {
@@ -23884,6 +24272,78 @@
         },
         "required": ["establishmentId"]
       },
+      "PrizeClaimResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "prizeType": {
+            "type": "string",
+            "enum": ["grand_prize", "smartphone", "discount"]
+          },
+          "prizeName": {
+            "type": "string"
+          },
+          "prizeCategory": {
+            "type": "string"
+          },
+          "discountPercent": {
+            "type": "number",
+            "description": "A discount claim: the percent it was claimed at, whatever the season says later."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "verified", "delivered", "rejected"]
+          },
+          "rank": {
+            "type": "number"
+          },
+          "totalPoints": {
+            "type": "number"
+          },
+          "cycleNumber": {
+            "type": "number"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "establishmentName": {
+            "type": "string"
+          },
+          "voucherCode": {
+            "type": "string"
+          },
+          "adminNotes": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "prizeType",
+          "status",
+          "rank",
+          "totalPoints",
+          "cycleNumber",
+          "createdAt"
+        ]
+      },
       "PublicHeroDto": {
         "type": "object",
         "properties": {
@@ -23912,7 +24372,7 @@
           "carbonAvoidedKg": {
             "type": "number",
             "example": 21,
-            "description": "kg of CO2 avoided, one decimal (bagImpact)"
+            "description": "kg of CO2e avoided, one decimal: the stored impact of the lines of their fulfilled orders"
           },
           "heroSince": {
             "type": "string",
@@ -24218,6 +24678,303 @@
           }
         }
       },
+      "ResetDonationPoolDto": {
+        "type": "object",
+        "properties": {
+          "season": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 3,
+            "description": "The round (`season`) of the pool the admin saw. Omitted when no pool was shown. The restart answers 409 CONFLICT when the pool shown now is another round."
+          }
+        }
+      },
+      "LocalisedTextResponseDto": {
+        "type": "object",
+        "properties": {
+          "fr": {
+            "type": "string"
+          },
+          "ar": {
+            "type": "string"
+          }
+        }
+      },
+      "PrizeOptionResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The default, and the English copy."
+          },
+          "nameI18n": {
+            "$ref": "#/components/schemas/LocalisedTextResponseDto"
+          },
+          "description": {
+            "type": "string"
+          },
+          "descriptionI18n": {
+            "$ref": "#/components/schemas/LocalisedTextResponseDto"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "PHONE",
+              "HOTEL_STAY",
+              "SHOPPING_VOUCHER",
+              "GYM_MEMBERSHIP",
+              "ELECTRIC_SCOOTER",
+              "CUSTOM"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": ["_id", "name", "description", "category", "value"]
+      },
+      "VotingWinnerResponseDto": {
+        "type": "object",
+        "properties": {
+          "prizeId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totalWeightedVotes": {
+            "type": "number",
+            "description": "One person, one vote: equal to voterCount (kept for installed apps)."
+          },
+          "voterCount": {
+            "type": "number",
+            "description": "Votes for the prize; 0 when nobody voted."
+          },
+          "announcedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["prizeId", "name", "totalWeightedVotes", "voterCount", "announcedAt"]
+      },
+      "VotingCycleResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cycleStartDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "00:00 Africa/Tunis on 1 January or 1 July (seasons stored before 2026-11-22 may differ)."
+          },
+          "cycleEndDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "00:00 Africa/Tunis on the next half-year's first day; not part of the season."
+          },
+          "seasonBagTarget": {
+            "type": "number"
+          },
+          "seasonBagProgress": {
+            "type": "number"
+          },
+          "seasonGoalMetAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ballotOpensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ballotClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Voting stays open until the season ends: the season end date."
+          },
+          "cycleNumber": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "BALLOT_OPEN",
+              "TALLYING",
+              "COMPLETED",
+              "EXPIRED",
+              "ARCHIVED"
+            ]
+          },
+          "minimumBags": {
+            "type": "number",
+            "description": "Bags in the season a player needs to vote and win."
+          },
+          "recipientCount": {
+            "type": "number",
+            "description": "How many top ranks win the voted prize."
+          },
+          "discountPercent": {
+            "type": "number",
+            "description": "The discount every other ranked player gets."
+          },
+          "autoNextSeason": {
+            "type": "boolean",
+            "description": "Auto mode: when the season ends the next half-year starts by itself as a copy of this one."
+          },
+          "prizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrizeOptionResponseDto"
+            }
+          },
+          "winner": {
+            "$ref": "#/components/schemas/VotingWinnerResponseDto"
+          },
+          "winnerPrizeId": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "isLive": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "True only on the live season."
+          },
+          "snapshotReady": {
+            "type": "boolean"
+          },
+          "standingsFrozenAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "name",
+          "cycleStartDate",
+          "cycleEndDate",
+          "seasonBagTarget",
+          "seasonBagProgress",
+          "cycleNumber",
+          "status",
+          "minimumBags",
+          "recipientCount",
+          "discountPercent",
+          "autoNextSeason",
+          "prizes",
+          "isLive",
+          "snapshotReady"
+        ]
+      },
+      "VotingEligibilityResponseDto": {
+        "type": "object",
+        "properties": {
+          "canVote": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["ALREADY_VOTED", "NOT_ENOUGH_BAGS", "BALLOT_NOT_OPEN"]
+          },
+          "userBagsInCycle": {
+            "type": "number",
+            "description": "Bags saved in the season up to now."
+          },
+          "requiredBags": {
+            "type": "number"
+          },
+          "pointsSnapshot": {
+            "type": "number",
+            "description": "The account points. No longer a vote weight: one person, one vote."
+          }
+        },
+        "required": ["canVote", "userBagsInCycle", "requiredBags", "pointsSnapshot"]
+      },
+      "VoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "cycleId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "prizeId": {
+            "type": "string"
+          },
+          "votedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["_id", "cycleId", "userId", "prizeId", "votedAt"]
+      },
+      "ActiveVotingResponseDto": {
+        "type": "object",
+        "properties": {
+          "cycle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VotingCycleResponseDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VotingEligibilityResponseDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "myVote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoteResponseDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          }
+        },
+        "required": ["cycle", "eligibility", "myVote"]
+      },
       "CastVoteDto": {
         "type": "object",
         "properties": {
@@ -24227,6 +24984,45 @@
           }
         },
         "required": ["prizeId"]
+      },
+      "PrizeTallyRowResponseDto": {
+        "type": "object",
+        "properties": {
+          "prizeId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totalWeightedVotes": {
+            "type": "number",
+            "description": "Equal to voterCount: one person, one vote."
+          },
+          "voterCount": {
+            "type": "number"
+          }
+        },
+        "required": ["prizeId", "name", "totalWeightedVotes", "voterCount"]
+      },
+      "VotingResultsResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "description": "Most votes first; a tie goes to the prize listed first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrizeTallyRowResponseDto"
+            }
+          },
+          "totalVoters": {
+            "type": "number"
+          },
+          "totalEligible": {
+            "type": "number",
+            "description": "Players with the season minimum: counted when voting opened, refreshed hourly, and every voter."
+          }
+        },
+        "required": ["results", "totalVoters", "totalEligible"]
       },
       "LocalisedTextDto": {
         "type": "object",
@@ -24260,7 +25056,7 @@
           },
           "imageUrl": {
             "type": "string",
-            "example": "https://res.cloudinary.com/..."
+            "example": "https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp"
           },
           "category": {
             "type": "string",
@@ -24288,10 +25084,14 @@
             "example": "Summer 2026"
           },
           "cycleStartDate": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-31T23:00:00.000Z"
           },
           "cycleEndDate": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time",
+            "example": "2027-06-30T23:00:00.000Z"
           },
           "seasonBagTarget": {
             "type": "number",
@@ -24322,6 +25122,10 @@
             "items": {
               "$ref": "#/components/schemas/CreatePrizeOptionDto"
             }
+          },
+          "autoNextSeason": {
+            "type": "boolean",
+            "default": true
           }
         },
         "required": [
@@ -24368,8 +25172,95 @@
             "items": {
               "$ref": "#/components/schemas/CreatePrizeOptionDto"
             }
+          },
+          "autoNextSeason": {
+            "type": "boolean"
           }
         }
+      },
+      "VotingStatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "description": "Most votes first; a tie goes to the prize listed first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrizeTallyRowResponseDto"
+            }
+          },
+          "totalVoters": {
+            "type": "number"
+          },
+          "totalEligible": {
+            "type": "number",
+            "description": "Players with the season minimum: counted when voting opened, refreshed hourly, and every voter."
+          },
+          "participationRate": {
+            "type": "number"
+          }
+        },
+        "required": ["results", "totalVoters", "totalEligible", "participationRate"]
+      },
+      "VotingWinnerRowResponseDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "number"
+          },
+          "pointsSnapshot": {
+            "type": "number"
+          },
+          "hasClaimed": {
+            "type": "boolean"
+          },
+          "claimStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "voucherCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "establishmentName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "rank",
+          "pointsSnapshot",
+          "hasClaimed",
+          "claimStatus",
+          "voucherCode",
+          "establishmentName"
+        ]
+      },
+      "PrizeImageUploadResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The public URL of the stored picture in our storage, to send as a prize `imageUrl`.",
+            "example": "https://<project>.supabase.co/storage/v1/object/public/uploads/prizes/phone_1767945302733_b1cac63c.webp"
+          }
+        },
+        "required": ["url"]
       },
       "UpdatePrizeClaimDto": {
         "type": "object",
@@ -26040,7 +26931,7 @@
           },
           "waterLitersSaved": {
             "type": "number",
-            "description": "Litres of water footprint avoided across all merchants (ADEME)",
+            "description": "Litres of blue water avoided across all merchants (FAO 2013 factor, an estimate)",
             "example": 623400,
             "minimum": 0
           },
@@ -26856,6 +27747,16 @@
           }
         }
       },
+      "EstablishmentSuspensionKind": {
+        "type": "string",
+        "enum": ["administrative", "subscription", "safety"],
+        "description": "What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders."
+      },
+      "SuspensionOpenOrderChoice": {
+        "type": "string",
+        "enum": ["cancel", "keep"],
+        "description": "What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish."
+      },
       "UpdateEstablishmentStatusDto": {
         "type": "object",
         "properties": {
@@ -26887,9 +27788,269 @@
             "type": "string",
             "description": "Automatic reactivation date (for temporary suspensions)",
             "example": "2024-12-31T23:59:59.999Z"
+          },
+          "suspensionKind": {
+            "description": "What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentSuspensionKind"
+              }
+            ]
+          },
+          "openOrders": {
+            "description": "What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SuspensionOpenOrderChoice"
+              }
+            ]
           }
         },
         "required": ["status", "reason"]
+      },
+      "BusinessHoursResponseDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "08:00"
+          },
+          "end": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Europe/Paris"
+          }
+        },
+        "required": ["start", "end", "timezone"]
+      },
+      "PlatformSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maintenanceMode": {
+            "type": "boolean"
+          },
+          "allowNewRegistrations": {
+            "type": "boolean"
+          },
+          "maxOrdersPerDay": {
+            "type": "number"
+          },
+          "defaultCurrency": {
+            "type": "string",
+            "example": "EUR"
+          },
+          "supportedLanguages": {
+            "example": ["en", "fr"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/BusinessHoursResponseDto"
+          }
+        },
+        "required": [
+          "maintenanceMode",
+          "allowNewRegistrations",
+          "maxOrdersPerDay",
+          "defaultCurrency",
+          "supportedLanguages",
+          "businessHours"
+        ]
+      },
+      "QuietHoursResponseDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "end": {
+            "type": "string",
+            "example": "08:00"
+          }
+        },
+        "required": ["start", "end"]
+      },
+      "NotificationSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "emailNotifications": {
+            "type": "boolean"
+          },
+          "pushNotifications": {
+            "type": "boolean"
+          },
+          "smsNotifications": {
+            "type": "boolean"
+          },
+          "emailTemplates": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "notificationRetryAttempts": {
+            "type": "number"
+          },
+          "quietHours": {
+            "$ref": "#/components/schemas/QuietHoursResponseDto"
+          }
+        },
+        "required": [
+          "emailNotifications",
+          "pushNotifications",
+          "smsNotifications",
+          "emailTemplates",
+          "notificationRetryAttempts",
+          "quietHours"
+        ]
+      },
+      "SecuritySettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "passwordMinLength": {
+            "type": "number"
+          },
+          "passwordRequireNumbers": {
+            "type": "boolean"
+          },
+          "passwordRequireSymbols": {
+            "type": "boolean"
+          },
+          "sessionTimeoutMinutes": {
+            "type": "number"
+          },
+          "maxLoginAttempts": {
+            "type": "number"
+          },
+          "lockoutDurationMinutes": {
+            "type": "number"
+          },
+          "requireTwoFactor": {
+            "type": "boolean"
+          },
+          "allowedFileTypes": {
+            "example": ["jpg", "png", "pdf"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxFileSize": {
+            "type": "number",
+            "description": "Bytes"
+          }
+        },
+        "required": [
+          "passwordMinLength",
+          "passwordRequireNumbers",
+          "passwordRequireSymbols",
+          "sessionTimeoutMinutes",
+          "maxLoginAttempts",
+          "lockoutDurationMinutes",
+          "requireTwoFactor",
+          "allowedFileTypes",
+          "maxFileSize"
+        ]
+      },
+      "PaymentSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "stripeEnabled": {
+            "type": "boolean"
+          },
+          "paypalEnabled": {
+            "type": "boolean"
+          },
+          "applePay": {
+            "type": "boolean"
+          },
+          "googlePay": {
+            "type": "boolean"
+          },
+          "minimumOrderAmount": {
+            "type": "number"
+          },
+          "processingFeePercentage": {
+            "type": "number"
+          },
+          "refundProcessingDays": {
+            "type": "number"
+          },
+          "autoRefundEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stripeEnabled",
+          "paypalEnabled",
+          "applePay",
+          "googlePay",
+          "minimumOrderAmount",
+          "processingFeePercentage",
+          "refundProcessingDays",
+          "autoRefundEnabled"
+        ]
+      },
+      "SystemConfigResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Before the first save, the defaults carry an id that nothing stores"
+          },
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "platformSettings": {
+            "$ref": "#/components/schemas/PlatformSettingsResponseDto"
+          },
+          "notificationSettings": {
+            "$ref": "#/components/schemas/NotificationSettingsResponseDto"
+          },
+          "securitySettings": {
+            "$ref": "#/components/schemas/SecuritySettingsResponseDto"
+          },
+          "paymentSettings": {
+            "$ref": "#/components/schemas/PaymentSettingsResponseDto"
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "Who saved this version"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "isActive",
+          "platformSettings",
+          "notificationSettings",
+          "securitySettings",
+          "paymentSettings",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "PlatformSettingsDto": {
         "type": "object",
@@ -27131,6 +28292,199 @@
             "example": "Updated security settings for enhanced protection"
           }
         }
+      },
+      "StoredPlatformSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maintenanceMode": {
+            "type": "boolean"
+          },
+          "allowNewRegistrations": {
+            "type": "boolean"
+          },
+          "requireEstablishmentApproval": {
+            "type": "boolean"
+          },
+          "maxOffersPerEstablishment": {
+            "type": "number"
+          },
+          "defaultOfferExpirationHours": {
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "maxOrderValue": {
+            "type": "number"
+          },
+          "platformCommissionRate": {
+            "type": "number",
+            "description": "Percentage"
+          },
+          "autoRefundTimeoutHours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "maintenanceMode",
+          "allowNewRegistrations",
+          "requireEstablishmentApproval",
+          "maxOffersPerEstablishment",
+          "defaultOfferExpirationHours",
+          "minOrderValue",
+          "maxOrderValue",
+          "platformCommissionRate",
+          "autoRefundTimeoutHours"
+        ]
+      },
+      "StoredNotificationSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "smsEnabled": {
+            "type": "boolean"
+          },
+          "pushNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "adminEmailAlerts": {
+            "type": "boolean"
+          },
+          "orderConfirmationEnabled": {
+            "type": "boolean"
+          },
+          "orderReminderEnabled": {
+            "type": "boolean"
+          },
+          "promotionalEmailsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emailEnabled",
+          "smsEnabled",
+          "pushNotificationsEnabled",
+          "adminEmailAlerts",
+          "orderConfirmationEnabled",
+          "orderReminderEnabled",
+          "promotionalEmailsEnabled"
+        ]
+      },
+      "StoredSecuritySettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "maxLoginAttempts": {
+            "type": "number"
+          },
+          "loginAttemptWindow": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "accountLockoutDuration": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "passwordMinLength": {
+            "type": "number"
+          },
+          "passwordRequireSpecialChar": {
+            "type": "boolean"
+          },
+          "passwordRequireNumbers": {
+            "type": "boolean"
+          },
+          "passwordRequireUppercase": {
+            "type": "boolean"
+          },
+          "sessionTimeout": {
+            "type": "number",
+            "description": "Minutes"
+          },
+          "twoFactorAuthRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maxLoginAttempts",
+          "loginAttemptWindow",
+          "accountLockoutDuration",
+          "passwordMinLength",
+          "passwordRequireSpecialChar",
+          "passwordRequireNumbers",
+          "passwordRequireUppercase",
+          "sessionTimeout",
+          "twoFactorAuthRequired"
+        ]
+      },
+      "StoredPaymentSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "stripeEnabled": {
+            "type": "boolean"
+          },
+          "paypalEnabled": {
+            "type": "boolean"
+          },
+          "minimumPayoutAmount": {
+            "type": "number"
+          },
+          "payoutFrequency": {
+            "type": "string",
+            "enum": ["daily", "weekly", "monthly"]
+          },
+          "automaticPayouts": {
+            "type": "boolean"
+          },
+          "refundProcessingDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stripeEnabled",
+          "paypalEnabled",
+          "minimumPayoutAmount",
+          "payoutFrequency",
+          "automaticPayouts",
+          "refundProcessingDays"
+        ]
+      },
+      "SystemConfigExportResponseDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platformSettings": {
+            "$ref": "#/components/schemas/StoredPlatformSettingsResponseDto"
+          },
+          "notificationSettings": {
+            "$ref": "#/components/schemas/StoredNotificationSettingsResponseDto"
+          },
+          "securitySettings": {
+            "$ref": "#/components/schemas/StoredSecuritySettingsResponseDto"
+          },
+          "paymentSettings": {
+            "$ref": "#/components/schemas/StoredPaymentSettingsResponseDto"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "exportedAt",
+          "platformSettings",
+          "notificationSettings",
+          "securitySettings",
+          "paymentSettings"
+        ]
       },
       "ConfigItem": {
         "type": "object",
@@ -29144,187 +30498,6 @@
         },
         "required": ["totalProcessed", "successful", "failed", "results"]
       },
-      "LocationDto": {
-        "type": "object",
-        "properties": {
-          "longitude": {
-            "type": "number",
-            "example": 2.3522,
-            "description": "Longitude coordinate"
-          },
-          "latitude": {
-            "type": "number",
-            "example": 48.8566,
-            "description": "Latitude coordinate"
-          },
-          "radius": {
-            "type": "number",
-            "example": 5000,
-            "description": "Search radius in meters",
-            "minimum": 100,
-            "maximum": 50000
-          },
-          "accuracy": {
-            "type": "number",
-            "example": 50,
-            "description": "Location accuracy in meters"
-          },
-          "source": {
-            "type": "string",
-            "enum": ["gps", "ip", "manual"],
-            "description": "Location source"
-          }
-        },
-        "required": ["longitude", "latitude"]
-      },
-      "JoinWaitlistDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "example": "amine@example.tn",
-            "maxLength": 254
-          },
-          "zone": {
-            "type": "string",
-            "example": "tunis",
-            "description": "Geozone name to wait for.",
-            "maxLength": 100
-          },
-          "audience": {
-            "type": "string",
-            "enum": ["consumer", "merchant"],
-            "default": "consumer"
-          }
-        },
-        "required": ["email", "zone"]
-      },
-      "SubscribeWaitlistDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "CreateEnterpriseInquiryDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "CreateCareerApplicationDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Amira Ben Salah",
-            "minLength": 2,
-            "maxLength": 120
-          },
-          "email": {
-            "type": "string",
-            "example": "amira@example.com",
-            "maxLength": 254
-          },
-          "phone": {
-            "type": "string",
-            "example": "+216 20 123 456",
-            "maxLength": 30
-          },
-          "position": {
-            "type": "string",
-            "enum": ["backend", "growth", "brand", "frontend", "open"]
-          },
-          "profileUrl": {
-            "type": "string",
-            "example": "https://www.linkedin.com/in/amira",
-            "maxLength": 300
-          },
-          "letter": {
-            "type": "string",
-            "minLength": 50,
-            "maxLength": 4000
-          },
-          "consent": {
-            "type": "boolean",
-            "description": "Consent to processing the application. Must be true."
-          },
-          "locale": {
-            "type": "string",
-            "enum": ["en", "fr", "ar"],
-            "default": "en"
-          },
-          "website": {
-            "type": "string",
-            "description": "Leave empty."
-          }
-        },
-        "required": ["name", "email", "position", "letter", "consent"]
-      },
-      "CareerApplicationReceivedDto": {
-        "type": "object",
-        "properties": {
-          "received": {
-            "type": "boolean",
-            "example": true,
-            "enum": [true]
-          }
-        },
-        "required": ["received"]
-      },
-      "AppVersionResponseDto": {
-        "type": "object",
-        "properties": {
-          "minVersionCode": {
-            "type": "number",
-            "example": 42,
-            "description": "The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED."
-          },
-          "updateUrl": {
-            "type": "string",
-            "example": "https://play.google.com/store/apps/details?id=com.toofreshtowaste.app",
-            "description": "Where to update when Play in-app updates are not available"
-          },
-          "minVersion": {
-            "type": "string",
-            "example": "0.0.0",
-            "description": "Read only by builds from before 2026-11-07, which compare their version name: \"1.0.1\" while a minimum is set (every such build calls itself 1.0.0), else \"0.0.0\"."
-          },
-          "latestVersion": {
-            "type": "string",
-            "example": "0.0.0",
-            "description": "Read only by builds from before 2026-11-07; the same value as minVersion."
-          }
-        },
-        "required": ["minVersionCode", "updateUrl", "minVersion", "latestVersion"]
-      },
-      "FeaturesResponseDto": {
-        "type": "object",
-        "properties": {
-          "onlinePayment": {
-            "type": "boolean",
-            "description": "Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly \"true\"."
-          },
-          "deliveryOrders": {
-            "type": "boolean",
-            "description": "New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected."
-          },
-          "googleSignIn": {
-            "type": "boolean",
-            "description": "Every Google sign-in (FEATURE_GOOGLE_SIGN_IN)."
-          },
-          "googleSignup": {
-            "type": "boolean",
-            "description": "New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off."
-          },
-          "newSignups": {
-            "type": "boolean",
-            "description": "Public sign-up by email and Google (FEATURE_NEW_SIGNUPS)."
-          }
-        },
-        "required": [
-          "onlinePayment",
-          "deliveryOrders",
-          "googleSignIn",
-          "googleSignup",
-          "newSignups"
-        ]
-      },
       "WinsFundItemDto": {
         "type": "object",
         "properties": {
@@ -29536,6 +30709,535 @@
           "milestones",
           "fund"
         ]
+      },
+      "LocationDto": {
+        "type": "object",
+        "properties": {
+          "longitude": {
+            "type": "number",
+            "example": 2.3522,
+            "description": "Longitude coordinate"
+          },
+          "latitude": {
+            "type": "number",
+            "example": 48.8566,
+            "description": "Latitude coordinate"
+          },
+          "radius": {
+            "type": "number",
+            "example": 5000,
+            "description": "Search radius in meters",
+            "minimum": 100,
+            "maximum": 50000
+          },
+          "accuracy": {
+            "type": "number",
+            "example": 50,
+            "description": "Location accuracy in meters"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["gps", "ip", "manual"],
+            "description": "Location source"
+          }
+        },
+        "required": ["longitude", "latitude"]
+      },
+      "JoinWaitlistDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "amine@example.tn",
+            "maxLength": 254
+          },
+          "zone": {
+            "type": "string",
+            "example": "tunis",
+            "description": "Geozone name to wait for.",
+            "maxLength": 100
+          },
+          "audience": {
+            "type": "string",
+            "enum": ["consumer", "merchant"],
+            "default": "consumer"
+          }
+        },
+        "required": ["email", "zone"]
+      },
+      "PublicFundItemDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"]
+          },
+          "count": {
+            "type": "number",
+            "description": "Whole items the store sales funded."
+          }
+        },
+        "required": ["category", "count"]
+      },
+      "PublicMerchantImpactDto": {
+        "type": "object",
+        "properties": {
+          "bagsSaved": {
+            "type": "number",
+            "description": "Bags in fulfilled orders, all time."
+          },
+          "mealsRecovered": {
+            "type": "number",
+            "description": "Meals (an estimate), from the food weight of each order line: the weight the shop stated, or a typical weight for its category."
+          },
+          "foodKg": {
+            "type": "number",
+            "description": "Food saved, kg, one decimal."
+          },
+          "co2Kg": {
+            "type": "number",
+            "description": "CO2 avoided, kg, one decimal. Never the hero figure."
+          },
+          "waterLitres": {
+            "type": "number",
+            "description": "Water footprint avoided, litres."
+          },
+          "treeYears": {
+            "type": "number",
+            "description": "Years one tree takes to absorb the same CO2."
+          }
+        },
+        "required": ["bagsSaved", "mealsRecovered", "foodKg", "co2Kg", "waterLitres", "treeYears"]
+      },
+      "PublicMerchantFundDto": {
+        "type": "object",
+        "properties": {
+          "totalItems": {
+            "type": "number",
+            "description": "Items funded, every category."
+          },
+          "children": {
+            "description": "Clothes and school kits for children, in the order the fund buys them; only categories with an item.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFundItemDto"
+            }
+          },
+          "elderly": {
+            "description": "Medicine for the elderly; only categories with an item.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFundItemDto"
+            }
+          }
+        },
+        "required": ["totalItems", "children", "elderly"]
+      },
+      "PublicTestimonialDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "First name and initial (\"Yassine B.\"); null when the account holds no usable name."
+          },
+          "rating": {
+            "type": "number",
+            "description": "3 to 5."
+          },
+          "tags": {
+            "description": "Highlights the reviewer chose; the apps word them.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true,
+            "description": "Free text, only on reviews written before 2026-10-24."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["name", "rating", "tags", "comment", "createdAt"]
+      },
+      "PublicMerchantListDto": {
+        "type": "object",
+        "properties": {
+          "slugs": {
+            "example": ["boulangerie-el-menzah-ariana"],
+            "description": "Addresses (`publicSlug`) of every store whose page shows by the page rule, lapsed ones included, in address order, as of the last cache refresh.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["slugs"]
+      },
+      "PublicMerchantProfileDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "boulangerie-el-menzah-ariana"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Establishment type key."
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "images": {
+            "description": "Up to 5 image URLs.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "average": {
+                "type": "number",
+                "description": "Every approved review, not only the highlights."
+              },
+              "count": {
+                "type": "number"
+              }
+            },
+            "required": ["average", "count"],
+            "description": "Null with no review."
+          },
+          "tier": {
+            "type": "string",
+            "description": "ESG tier key, by bags saved (the apps translate it)."
+          },
+          "partnerSince": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "Month the store became a partner (approval, else sign-up), Tunis time."
+          },
+          "foundingPartner": {
+            "type": "boolean",
+            "description": "Approved on or before 2026-12-31. Never revoked."
+          },
+          "trading": {
+            "type": "boolean",
+            "description": "False when only its subscription stopped it: the page stays, its offers do not show."
+          },
+          "liveOffers": {
+            "type": "number",
+            "description": "Offers on sale now; 0 when not trading."
+          },
+          "customersServed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Distinct customers, all time; null below 50, never rounded up."
+          },
+          "peopleHelped": {
+            "type": "number",
+            "nullable": true,
+            "description": "Estimated: each customer once plus one person per item funded. Null with customersServed."
+          },
+          "impact": {
+            "$ref": "#/components/schemas/PublicMerchantImpactDto"
+          },
+          "fund": {
+            "$ref": "#/components/schemas/PublicMerchantFundDto"
+          },
+          "testimonials": {
+            "description": "Up to 3 approved reviews of 3 stars or more.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicTestimonialDto"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "description",
+          "type",
+          "city",
+          "images",
+          "rating",
+          "tier",
+          "partnerSince",
+          "foundingPartner",
+          "trading",
+          "liveOffers",
+          "customersServed",
+          "peopleHelped",
+          "impact",
+          "fund",
+          "testimonials"
+        ]
+      },
+      "SubscribeWaitlistDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateEnterpriseInquiryDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateCareerApplicationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Amira Ben Salah",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "email": {
+            "type": "string",
+            "example": "amira@example.com",
+            "maxLength": 254
+          },
+          "phone": {
+            "type": "string",
+            "example": "+216 20 123 456",
+            "maxLength": 30
+          },
+          "position": {
+            "type": "string",
+            "enum": ["backend", "growth", "brand", "frontend", "open"]
+          },
+          "profileUrl": {
+            "type": "string",
+            "example": "https://www.linkedin.com/in/amira",
+            "maxLength": 300
+          },
+          "letter": {
+            "type": "string",
+            "minLength": 50,
+            "maxLength": 4000
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Consent to processing the application. Must be true."
+          },
+          "locale": {
+            "type": "string",
+            "enum": ["en", "fr", "ar"],
+            "default": "en"
+          },
+          "website": {
+            "type": "string",
+            "description": "Leave empty."
+          }
+        },
+        "required": ["name", "email", "position", "letter", "consent"]
+      },
+      "CareerApplicationReceivedDto": {
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": "boolean",
+            "example": true,
+            "enum": [true]
+          }
+        },
+        "required": ["received"]
+      },
+      "AppVersionResponseDto": {
+        "type": "object",
+        "properties": {
+          "minVersionCode": {
+            "type": "number",
+            "example": 42,
+            "description": "The lowest Android versionCode still served (MIN_ANDROID_VERSION_CODE); 0 = no minimum. Below it, the routes that carry AppVersionGuard (sign-in, refresh, placing an order, the handover steps) answer 426 APP_UPDATE_REQUIRED."
+          },
+          "updateUrl": {
+            "type": "string",
+            "example": "https://play.google.com/store/apps/details?id=com.toofreshtowaste.app",
+            "description": "Where to update when Play in-app updates are not available"
+          },
+          "minVersion": {
+            "type": "string",
+            "example": "0.0.0",
+            "description": "Read only by builds from before 2026-11-07, which compare their version name: \"1.0.1\" while a minimum is set (every such build calls itself 1.0.0), else \"0.0.0\"."
+          },
+          "latestVersion": {
+            "type": "string",
+            "example": "0.0.0",
+            "description": "Read only by builds from before 2026-11-07; the same value as minVersion."
+          }
+        },
+        "required": ["minVersionCode", "updateUrl", "minVersion", "latestVersion"]
+      },
+      "FeaturesResponseDto": {
+        "type": "object",
+        "properties": {
+          "onlinePayment": {
+            "type": "boolean",
+            "description": "Online payment (FEATURE_ONLINE_PAYMENT). Off unless exactly \"true\"."
+          },
+          "deliveryOrders": {
+            "type": "boolean",
+            "description": "New delivery orders (FEATURE_DELIVERY_ORDERS). Existing delivery orders are not affected."
+          },
+          "googleSignIn": {
+            "type": "boolean",
+            "description": "Every Google sign-in (FEATURE_GOOGLE_SIGN_IN)."
+          },
+          "googleSignup": {
+            "type": "boolean",
+            "description": "New accounts through Google: false when FEATURE_GOOGLE_SIGNUP or FEATURE_NEW_SIGNUPS is off."
+          },
+          "newSignups": {
+            "type": "boolean",
+            "description": "Public sign-up by email and Google (FEATURE_NEW_SIGNUPS)."
+          }
+        },
+        "required": [
+          "onlinePayment",
+          "deliveryOrders",
+          "googleSignIn",
+          "googleSignup",
+          "newSignups"
+        ]
+      },
+      "DocumentLinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A signed URL to the document in the private bucket. Open it at once; it stops working after expiresInSeconds.",
+            "example": "https://<project>.supabase.co/storage/v1/object/sign/private-uploads/establishments/507f1f77bcf86cd799439011/documents/business_license_1625097600000_abc123.pdf?token=..."
+          },
+          "expiresInSeconds": {
+            "type": "number",
+            "description": "How long the URL stays valid, in seconds.",
+            "example": 300
+          }
+        },
+        "required": ["url", "expiresInSeconds"]
+      },
+      "PrizeImageSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "storagePrefix": {
+            "type": "string",
+            "nullable": true,
+            "description": "The start of every public URL of our storage (a prize picture link that is ours begins with it), or null while storage is not configured. The season write holds the exact rule.",
+            "example": "https://<project>.supabase.co/storage/v1/object/public/uploads/"
+          },
+          "maxUploadMb": {
+            "type": "number",
+            "description": "The largest picture the upload accepts, in MB.",
+            "example": 10
+          }
+        },
+        "required": ["storagePrefix", "maxUploadMb"]
+      },
+      "LoyaltyAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "totalPoints": {
+            "type": "number"
+          },
+          "availablePoints": {
+            "type": "number"
+          },
+          "lifetimePointsEarned": {
+            "type": "number"
+          },
+          "totalOrdersCount": {
+            "type": "number"
+          },
+          "totalBagsSaved": {
+            "type": "number",
+            "description": "Bags across every fulfilled order"
+          },
+          "totalAmountSpent": {
+            "type": "number"
+          },
+          "currentTier": {
+            "type": "string",
+            "example": "bronze"
+          },
+          "referralCount": {
+            "type": "number"
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "pointsHistory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "heroWall": {
+            "$ref": "#/components/schemas/HeroWallConsentDto"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/LoyaltyAccountImpactDto"
+          }
+        },
+        "required": [
+          "_id",
+          "userId",
+          "availablePoints",
+          "lifetimePointsEarned",
+          "totalOrdersCount",
+          "totalBagsSaved",
+          "currentTier",
+          "badges",
+          "pointsHistory",
+          "impact"
+        ]
+      },
+      "LoyaltyAccountImpactDto": {
+        "type": "object",
+        "properties": {
+          "foodKg": {
+            "type": "number",
+            "example": 3.4,
+            "description": "Food rescued, kg, one decimal"
+          },
+          "co2Kg": {
+            "type": "number",
+            "example": 8.5,
+            "description": "CO2e avoided, kg, one decimal"
+          },
+          "waterLitres": {
+            "type": "number",
+            "example": 646,
+            "description": "Blue water avoided, litres, whole"
+          }
+        },
+        "required": ["foodKg", "co2Kg", "waterLitres"]
       }
     }
   }

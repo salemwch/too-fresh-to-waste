@@ -1,4 +1,5 @@
 {
+  "/_global-error": 765,
   "/_not-found": 771.4,
   "/[locale]": 1191.9,
   "/[locale]/[...rest]": 1191,
@@ -55,6 +56,7 @@
   "/[locale]/locations": 1191,
   "/[locale]/locations/[city]": 1191,
   "/[locale]/login": 1110.4,
+  "/[locale]/m/[slug]": 1197.5,
   "/[locale]/marketplace-surprise-bag": 1201.1,
   "/[locale]/merchant-signup": 1145.1,
   "/[locale]/merchant/analytics": 1632.4,

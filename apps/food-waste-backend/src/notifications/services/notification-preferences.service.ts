@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { DateTime } from 'luxon';
 import { Model, Types, FilterQuery } from 'mongoose';
@@ -7,7 +7,15 @@ import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { isRecord } from '../../common/utils/is-record.util';
 import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
+import { appError } from '../../common/errors/app-error';
 import { offersPushOf } from '../consent/favorite-back-consent';
+import { channelEntryOf, type SwitchedType } from '../preferences/channel-switch';
+import {
+  CHANNEL_DEFAULTS,
+  isSettableChannel,
+  NEW_ROW_MASTER_SWITCHES,
+  type SettableChannel,
+} from '../preferences/send-preference';
 import { UpdateNotificationPreferencesDto } from '../dto/notification-preference.dto';
 import {
   announceTurnedOff,
@@ -46,6 +54,31 @@ interface PushSwitches {
 }
 const PUSH_SWITCHES = { globalPushEnabled: 1, channels: 1 } as const;
 const OFFERS_CHANNEL = `channels.${NotificationChannel.OFFERS}`;
+const OFFERS_PUSH = `${OFFERS_CHANNEL}.push`;
+
+/**
+ * The `$set` of the given switches of one category, each by its own path: a
+ * switch not named (undefined or null) is kept. A stored entry that is not an
+ * object (`null`: the version before this one stored whatever a PATCH sent,
+ * migration 20261122-02 removes them) cannot hold a path, so it is replaced
+ * whole: the category's defaults under the switches given. A value that is
+ * not a boolean is passed on to Mongoose, which casts it as any Boolean path
+ * (or refuses the whole write when it cannot); the callers send booleans.
+ */
+function channelSwitchesSet(
+  storedChannels: unknown,
+  channel: SettableChannel,
+  switches: Partial<Record<SwitchedType, boolean>>,
+): Record<string, unknown> {
+  const given = Object.entries(switches).filter(([, on]) => on !== undefined && on !== null);
+  const stored = channelEntryOf(storedChannels, channel);
+  if (stored !== undefined && !isRecord(stored)) {
+    return {
+      [`channels.${channel}`]: { ...CHANNEL_DEFAULTS[channel], ...Object.fromEntries(given) },
+    };
+  }
+  return Object.fromEntries(given.map(([type, on]) => [`channels.${channel}.${type}`, on]));
+}
 
 /**
  * Whether one write turned the person's pushes off (plan 1C outcomes, owner
@@ -62,29 +95,21 @@ function turnedPushOff(
     return false;
   }
   const masterOff = before.globalPushEnabled === true && set['globalPushEnabled'] === false;
-  const offers = set[OFFERS_CHANNEL];
-  const offersOff =
-    isRecord(offers) && offers['push'] === false && offersPushOf(before.channels) !== false;
+  // By its own path, or within a whole entry (one that replaced a non-object).
+  const offersEntry = set[OFFERS_CHANNEL];
+  const offersPush =
+    OFFERS_PUSH in set ? set[OFFERS_PUSH] : isRecord(offersEntry) ? offersEntry['push'] : undefined;
+  const offersOff = offersPush === false && offersPushOf(before.channels) !== false;
   return masterOff || offersOff;
 }
 
-const isNotificationChannel = (key: string): key is NotificationChannel =>
-  (Object.values(NotificationChannel) as string[]).includes(key);
-
-/** The fields a new preference document starts with: today's defaults, unchanged. */
+/** The fields a new preference document starts with: the defaults the send check reads (`send-preference.ts`). */
 function defaultPreferenceFields() {
   return {
-    channels: {
-      [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
-      [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
-      [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
-      [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
-      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
-      [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
-    },
-    globalPushEnabled: true,
-    globalEmailEnabled: true,
-    globalSmsEnabled: false,
+    channels: structuredClone(CHANNEL_DEFAULTS),
+    globalPushEnabled: NEW_ROW_MASTER_SWITCHES.push,
+    globalEmailEnabled: NEW_ROW_MASTER_SWITCHES.email,
+    globalSmsEnabled: NEW_ROW_MASTER_SWITCHES.sms,
     deviceTokens: [],
     quietHours: { enabled: false, startTime: '22:00', endTime: '08:00', timezone: 'UTC' },
     locationPreferences: { radius: 5, enableNearbyOffers: true, savedLocations: [] },
@@ -136,16 +161,31 @@ export class NotificationPreferencesService {
     }
   }
 
-  async getPreferences(userId: string) {
-    const preferences = await this.ensurePreferences(userId);
-
-    return preferences;
+  /**
+   * The stored preferences, or today's defaults when the user never saved any.
+   * A read never writes (owner, 2026-11-14): the defaults come back as an
+   * unsaved document, so `createdAt` / `updatedAt` are absent, and the row
+   * is created by the first change (`ensurePreferences`). `isInQuietHours`
+   * reads through here too; the send check reads the same defaults
+   * (`sendPreferenceBlockOf`).
+   */
+  async getPreferences(userId: string): Promise<NotificationPreferenceDocument> {
+    const userObjectId = new Types.ObjectId(userId);
+    const stored = await this.preferencesModel.findOne({ userId: userObjectId }).exec();
+    if (stored !== null) {
+      return stored;
+    }
+    const defaults = new this.preferencesModel({
+      userId: userObjectId,
+      ...defaultPreferenceFields(),
+    });
+    return defaults;
   }
 
   /**
-   * One atomic write of every field the update carries, channels merged into
-   * the map (an untouched channel is kept; keys are lower-cased and only the
-   * known channels are written). The write reads the switches as it found
+   * One atomic write of every field the update carries. Each category switch
+   * sent is written by its own path, so a switch not sent (or a category not
+   * sent) is kept; the DTO admits only settable categories. The write reads the switches as it found
    * them, so turning pushes off (the master switch or the offers channel) is
    * announced once, after the write, by the update that made the change.
    * A write that fails changes nothing and announces nothing.
@@ -156,10 +196,10 @@ export class NotificationPreferencesService {
   ): Promise<NotificationPreferenceDocument> {
     const preferences = await this.ensurePreferences(userId);
     const set: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(updateDto.channels ?? {})) {
-      const channel = key.toLowerCase();
-      if (isNotificationChannel(channel)) {
-        set[`channels.${channel}`] = value;
+    for (const [channel, switches] of Object.entries(updateDto.channels ?? {})) {
+      // isChannelSwitchesMap refused anything else before this point.
+      if (isSettableChannel(channel)) {
+        Object.assign(set, channelSwitchesSet(preferences.channels, channel, switches));
       }
     }
     const fields = [
@@ -186,24 +226,20 @@ export class NotificationPreferencesService {
   /** Turns the channel's given kinds off (`true` means off), one atomic write. */
   async disableChannel(
     userId: string,
-    channel: NotificationChannel,
+    channel: SettableChannel,
     types: { push?: boolean; email?: boolean; sms?: boolean },
   ): Promise<NotificationPreferenceDocument> {
     const preferences = await this.ensurePreferences(userId);
-
-    const currentChannelPrefs = preferences.channels.get(channel) ?? {
-      push: true,
-      email: true,
-      sms: false,
-    };
-
-    const updated = await this.writeSwitches(userId, {
-      [`channels.${channel}`]: {
-        push: types.push !== undefined ? !types.push : currentChannelPrefs.push,
-        email: types.email !== undefined ? !types.email : currentChannelPrefs.email,
-        sms: types.sms !== undefined ? !types.sms : currentChannelPrefs.sms,
-      },
-    });
+    // `true` turns that kind off, `false` on; a kind not given is kept.
+    const switches = Object.fromEntries(
+      Object.entries(types)
+        .filter(([, turnOff]) => typeof turnOff === 'boolean')
+        .map(([type, turnOff]) => [type, !turnOff]),
+    );
+    const updated = await this.writeSwitches(
+      userId,
+      channelSwitchesSet(preferences.channels, channel, switches),
+    );
     return updated;
   }
 
@@ -225,6 +261,11 @@ export class NotificationPreferencesService {
       )
       .lean<PushSwitches>()
       .exec();
+    // The row went between the caller's read and this write (the account was
+    // erased): nothing was written, and there is nothing left to answer.
+    if (before === null) {
+      throw new NotFoundException(appError('USER_NOT_FOUND'));
+    }
     if (turnedPushOff(before, set)) {
       await announceTurnedOff(this.eventBus, this.logger, PUSH_DISABLED_EVENT, {
         userId,
@@ -365,26 +406,18 @@ export class NotificationPreferencesService {
     }
   }
 
+  /** Sets the channel's given kinds to the values given, one atomic write; a kind not given is kept. */
   async enableChannel(
     userId: string,
-    channel: NotificationChannel,
+    channel: SettableChannel,
     types: { push?: boolean; email?: boolean; sms?: boolean },
-  ) {
+  ): Promise<NotificationPreferenceDocument> {
     const preferences = await this.ensurePreferences(userId);
-
-    const currentChannelPrefs = preferences.channels.get(channel) ?? {
-      push: true,
-      email: true,
-      sms: false,
-    };
-
-    preferences.channels.set(channel, {
-      push: types.push ?? currentChannelPrefs.push,
-      email: types.email ?? currentChannelPrefs.email,
-      sms: types.sms ?? currentChannelPrefs.sms,
-    });
-
-    return preferences.save();
+    const updated = await this.writeSwitches(
+      userId,
+      channelSwitchesSet(preferences.channels, channel, types),
+    );
+    return updated;
   }
 
   async setQuietHours(
@@ -449,41 +482,6 @@ export class NotificationPreferencesService {
       preferences.locationPreferences.savedLocations.filter(loc => loc.name !== locationName);
 
     return preferences.save();
-  }
-
-  async canSendNotification(
-    userId: string,
-    channel: NotificationChannel,
-    type: 'push' | 'email' | 'sms',
-  ): Promise<boolean> {
-    const preferences = await this.getPreferences(userId);
-
-    // Check global settings first
-    switch (type) {
-      case 'push':
-        if (!preferences.globalPushEnabled) {
-          return false;
-        }
-        break;
-      case 'email':
-        if (!preferences.globalEmailEnabled) {
-          return false;
-        }
-        break;
-      case 'sms':
-        if (!preferences.globalSmsEnabled) {
-          return false;
-        }
-        break;
-    }
-
-    // Check channel-specific settings
-    const channelPrefs = preferences.channels.get(channel);
-    if (!channelPrefs) {
-      return true;
-    } // Default to true if no specific preference
-
-    return channelPrefs[type] || false;
   }
 
   async isInQuietHours(userId: string): Promise<boolean> {

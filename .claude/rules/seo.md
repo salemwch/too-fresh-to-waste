@@ -28,7 +28,7 @@ What is winnable, and worth owning completely:
 | Cluster                               | Example queries                                                         | Where it lives                   |
 | ------------------------------------- | ----------------------------------------------------------------------- | -------------------------------- |
 | **Local commercial** (highest intent) | `anti gaspi Tunis`, `panier surprise Tunisie`, `أكل رخيص تونس`          | `/locations/*`                   |
-| **Brand + comparison**                | `Too Good To Go Tunisie`, `application anti gaspillage Tunisie`         | `/`, `/consumer`                 |
+| **Brand + category**                  | `application panier surprise`, `application anti gaspillage Tunisie`    | `/`, `/consumer`                 |
 | **Merchant acquisition**              | `vendre invendus restaurant`, `que faire des invendus`                  | `/business-signup`, `/companies` |
 | **Informational long-tail**           | `combien de nourriture gaspillée en Tunisie`, `how much food is wasted` | `/food-waste-facts`, `/blog/*`   |
 | **ESG / corporate**                   | `réduction gaspillage alimentaire entreprise`, `RSE Tunisie`            | `/esg`, `/companies`             |
@@ -37,6 +37,10 @@ The strategy is **topical authority through the local angle**: rank for the
 Tunisia × food-waste intersection first, let that build domain authority, then
 push outward into the broader informational cluster. Head terms are an outcome
 of authority, never an input.
+
+The site never names a competitor, not even as a comparison keyword (owner,
+2026-11-30). `competitor-names.test.ts` reads the messages, the posts, the
+source and `public/`, and fails on one.
 
 ---
 

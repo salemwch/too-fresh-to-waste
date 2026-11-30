@@ -13,6 +13,8 @@ export enum NotificationChannel {
   OFFERS = 'offers',
   ADMIN = 'admin',
   LEADERBOARD = 'leaderboard',
+  /** A driver's new delivery jobs: its own switch, so an answer about offers cannot silence them. */
+  DRIVER_JOBS = 'driver_jobs',
 }
 
 export enum NotificationStatus {
@@ -44,6 +46,8 @@ export enum NotificationTrigger {
   ESTABLISHMENT_REJECTED = 'establishment_rejected',
   ESTABLISHMENT_TRIAL_EXPIRING_SOON = 'establishment_trial_expiring_soon',
   ESTABLISHMENT_TRIAL_EXPIRED = 'establishment_trial_expired',
+  /** A paid period ended and the store stopped trading (TrialExpiryListener). */
+  ESTABLISHMENT_SUBSCRIPTION_EXPIRED = 'establishment_subscription_expired',
   ESTABLISHMENT_STATUS_CHANGED = 'establishment_status_changed',
   USER_STATUS_ACTIVE = 'user_status_active',
   USER_STATUS_PENDING = 'user_status_pending',
@@ -67,6 +71,8 @@ export enum NotificationTrigger {
 
   // Delivery — driver-facing
   DRIVER_NEW_ORDER_NEARBY = 'driver_new_order_nearby',
+  /** An order the driver had accepted was cancelled because its store stopped trading (StoreStopService). */
+  DRIVER_ORDER_CANCELLED = 'driver_order_cancelled',
 
   // Delivery — customer-facing
   ORDER_DRIVER_ASSIGNED = 'order_driver_assigned',
@@ -92,16 +98,9 @@ export interface NotificationTarget {
    * by `userId`, so the address always comes from the account.
    */
   email?: string | undefined;
+  /** Several users: `recipientRequestsOf` turns them into one send each before any send. */
   userIds?: string[] | undefined;
   establishmentId?: string | undefined;
-  segment?: string | undefined;
-  location?:
-    | {
-        latitude: number;
-        longitude: number;
-        radius: number; // in km
-      }
-    | undefined;
 }
 
 export interface NotificationSchedule {

@@ -49,7 +49,7 @@ const buildMocks = () => {
   };
 
   const donationsService = {
-    getActivePool: jest.fn(),
+    donateFromPoints: jest.fn(),
   };
 
   const leaderboardCache = {

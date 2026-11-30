@@ -74,6 +74,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   TEAM_CANNOT_REMOVE_SELF: 'Vous ne pouvez pas vous retirer de l’équipe.',
   ESTABLISHMENT_NOT_PENDING:
     'Seuls les établissements en attente peuvent être approuvés ou refusés.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'Un établissement ne peut pas revenir en attente de validation. Suspendez-le ou fermez-le plutôt.',
   REASON_REQUIRED: 'Indiquez la raison de cette action.',
   ORDER_ALREADY_REFUNDED: 'Cette commande a déjà été remboursée.',
   TICKET_NOT_FOUND: 'Nous n’avons pas trouvé ce ticket.',
@@ -161,6 +163,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   FILE_UPLOAD_FAILED: 'Impossible d’envoyer le fichier. Veuillez réessayer.',
   IMAGE_PROCESSING_FAILED: 'Impossible de traiter cette image. Essayez-en une autre.',
   FILE_REQUIRED: 'Choisissez un fichier à envoyer.',
+  FILE_UPLOAD_UNREADABLE:
+    'Nous n’avons pas pu lire cet envoi. Choisissez un seul fichier et réessayez.',
   STORAGE_UNAVAILABLE:
     'Le stockage de fichiers est temporairement indisponible. Réessayez plus tard.',
   PRO_PLAN_REQUIRED: 'Cette fonctionnalité nécessite un abonnement Pro.',
@@ -199,6 +203,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DOCUMENT_REQUIRED: 'Choisissez un document à envoyer.',
   DOCUMENTS_NOT_FOUND: 'Aucun document n’a été envoyé pour cet établissement.',
   DOCUMENT_PDF_ONLY: 'Les documents légaux doivent être au format PDF.',
+  DOCUMENT_CHANGED_MEANWHILE:
+    'Ce document a été modifié au même moment depuis une autre session. Actualisez la page et réessayez.',
   LOCATION_ALREADY_REGISTERED:
     'Cette adresse commerciale est déjà enregistrée. Si c’est la vôtre, contactez le support.',
   LOCATION_OUTSIDE_TUNISIA: 'Placez le repère sur votre commerce, en Tunisie, puis réessayez.',
@@ -378,7 +384,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   NOT_ELIGIBLE: 'Vous n’êtes pas éligible au vote de cette édition.',
   ALREADY_VOTED: 'Vous avez déjà voté pour cette édition.',
   INVALID_PRIZE: 'Ce prix ne fait pas partie du vote.',
-  SNAPSHOT_NOT_READY: 'Le vote est en préparation. Réessayez dans quelques minutes.',
   NO_ACTIVE_CYCLE: 'Il n’y a pas de vote communautaire en ce moment.',
   FIELD_LOCKED_AFTER_ACTIVATION: 'Ce champ ne peut plus être modifié : la saison a commencé.',
   VOTE_FIRST_TO_SEE_RESULTS: 'Votez d’abord pour voir les résultats.',
@@ -399,11 +404,15 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'La réduction de cette saison ne peut plus être modifiée : des joueurs l’ont déjà réclamée.',
   VOTING_SEASON_STARTS_IN_PAST:
-    'Une saison ne peut pas commencer dans le passé. Choisissez aujourd’hui ou une date ultérieure.',
+    'Ce semestre est déjà terminé. Choisissez le semestre en cours ou un semestre suivant.',
+  VOTING_SEASON_NOT_HALF_YEAR:
+    'Une saison dure un semestre : du 1er janvier au 30 juin, ou du 1er juillet au 31 décembre. Choisissez l’un des deux.',
   VOTING_SEASON_ENDS_BEFORE_START:
     'Une saison doit se terminer après son début. Choisissez une date de fin postérieure à la date de début.',
   VOTING_SEASON_OVERLAPS:
     'Ces dates chevauchent une autre saison. Faites commencer cette saison une fois la précédente terminée.',
+  VOTING_PRIZE_IMAGE_GONE:
+    'Cette image de prix n’est plus dans notre stockage. Envoyez l’image à nouveau, puis enregistrez.',
   VALIDATION_FAILED: 'Certaines informations ne sont pas valides. Vérifiez-les et réessayez.',
   VALIDATION_REQUIRED: 'Ce champ est obligatoire.',
   VALIDATION_EMAIL: 'Saisissez une adresse e-mail valide.',
@@ -458,6 +467,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Tous les paniers de cette offre sont réservés ou vendus. Augmentez la quantité pour la remettre en vente.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Votre établissement est en attente d’approbation. Vous pourrez publier des offres une fois qu’il aura été approuvé.',
+  STORE_NOT_TRADING: 'Ce commerce ne prend pas de commandes pour le moment.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'Une suspension pour raison de sécurité annule toujours les commandes en cours. Choisissez de les annuler, ou un autre type de suspension.',
   ESTABLISHMENT_SUSPENDED:
     'Votre établissement est suspendu : les offres ne peuvent pas être publiées. Contactez le support.',
   ESTABLISHMENT_REJECTED:

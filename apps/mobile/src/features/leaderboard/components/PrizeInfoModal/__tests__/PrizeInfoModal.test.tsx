@@ -95,16 +95,22 @@ describe('PrizeInfoModal - the discount rank', () => {
 });
 
 describe('PrizeInfoModal - who can win the grand prize', () => {
+  // The first half of 2027: 00:00 Tunis on 1 January to 00:00 Tunis on 1 July,
+  // the end excluded.
   const rule = {
     minimumBags: 18,
-    startsAt: '2026-10-01T00:00:00.000Z',
-    endsAt: '2026-12-31T00:00:00.000Z',
+    startsAt: '2026-12-31T23:00:00.000Z',
+    endsAt: '2027-06-30T23:00:00.000Z',
   };
-  const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
-  const dates = (lang: string) => ({
-    start: new Date(rule.startsAt).toLocaleDateString(lang, DATE_FORMAT),
-    end: new Date(rule.endsAt).toLocaleDateString(lang, DATE_FORMAT),
-  });
+  /** Arabic digits as this ICU writes them (Latin in Node, Arabic-Indic on some phones). */
+  const arDigits = (n: number): string => n.toLocaleString('ar');
+  // Written out, not formatted: the season's first and last day in Tunis.
+  const DATES: Record<string, { start: string; end: string }> = {
+    en: { start: '1 Jan', end: '30 Jun' },
+    fr: { start: '1 janv.', end: '30 juin' },
+    ar: { start: `${arDigits(1)} يناير`, end: `${arDigits(30)} يونيو` },
+  };
+  const dates = (lang: string) => DATES[lang] ?? { start: '', end: '' };
   const renderRule = (seasonRule: typeof rule | undefined, prizeRanks = 3) =>
     render(
       <PrizeInfoModal
@@ -136,6 +142,32 @@ describe('PrizeInfoModal - who can win the grand prize', () => {
       expect(screen.getByText(L.passesRule)).toBeTruthy();
     },
   );
+
+  /*
+   * The phone's zone must not move the days: in Tunis the end itself reads
+   * "1 Jul" and in UTC the start reads "31 Dec". Node rereads TZ when it is set.
+   */
+  describe.each(['Africa/Tunis', 'UTC'])('on a phone set to %s', zone => {
+    const before = process.env['TZ'];
+    beforeAll(() => {
+      process.env['TZ'] = zone;
+    });
+    afterAll(() => {
+      process.env['TZ'] = before;
+    });
+
+    it('names the season 1 Jan to 30 Jun, its first and last Tunis days', async () => {
+      await i18n.changeLanguage('en');
+
+      const screen = renderRule(rule);
+
+      const form = new Intl.PluralRules('en').select(18);
+      const template = (en.leaderboard as Record<string, string>)[`qualifyRule_${form}`] ?? '';
+      expect(
+        screen.getByText(fill(fill(template, { count: 18 }), { start: '1 Jan', end: '30 Jun' })),
+      ).toBeTruthy();
+    });
+  });
 
   it('says the top N qualified players win, and the one player when one rank wins', () => {
     expect(

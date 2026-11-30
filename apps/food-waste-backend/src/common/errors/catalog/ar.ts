@@ -68,6 +68,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   TEAM_NOT_MEMBER: 'هذا الشخص ليس عضوًا في الفريق.',
   TEAM_CANNOT_REMOVE_SELF: 'لا يمكنك إزالة نفسك من الفريق.',
   ESTABLISHMENT_NOT_PENDING: 'لا يمكن قبول أو رفض إلا المحلات قيد المراجعة.',
+  ESTABLISHMENT_CANNOT_RETURN_TO_PENDING:
+    'لا يمكن إعادة المحل إلى قيد المراجعة. علّقه أو أغلقه بدلًا من ذلك.',
   REASON_REQUIRED: 'اذكر سبب هذا الإجراء.',
   ORDER_ALREADY_REFUNDED: 'تم استرداد هذا الطلب بالفعل.',
   TICKET_NOT_FOUND: 'لم نعثر على تذكرة الدعم هذه.',
@@ -145,6 +147,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   FILE_UPLOAD_FAILED: 'تعذّر رفع الملف. حاول مرة أخرى.',
   IMAGE_PROCESSING_FAILED: 'تعذّرت معالجة هذه الصورة. جرّب صورة أخرى.',
   FILE_REQUIRED: 'اختر ملفًا لرفعه.',
+  FILE_UPLOAD_UNREADABLE: 'تعذّرت قراءة الملف المرسل. اختر ملفًا واحدًا وحاول مرة أخرى.',
   STORAGE_UNAVAILABLE: 'تخزين الملفات غير متاح مؤقتًا. حاول لاحقًا.',
   PRO_PLAN_REQUIRED: 'هذه الميزة تتطلب اشتراك Pro.',
   APP_UPDATE_REQUIRED: 'يرجى تحديث التطبيق للمتابعة.',
@@ -177,6 +180,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DOCUMENT_REQUIRED: 'اختر مستندًا لرفعه.',
   DOCUMENTS_NOT_FOUND: 'لم تُرفع أي مستندات لهذا المحل.',
   DOCUMENT_PDF_ONLY: 'يجب أن تكون المستندات القانونية بصيغة PDF.',
+  DOCUMENT_CHANGED_MEANWHILE:
+    'تم تعديل هذا المستند في اللحظة نفسها من جلسة أخرى. حدّث الصفحة وحاول مجددًا.',
   LOCATION_ALREADY_REGISTERED: 'موقع هذا النشاط مسجّل بالفعل. إذا كان لك، تواصل مع الدعم.',
   LOCATION_OUTSIDE_TUNISIA: 'ضع العلامة على نشاطك التجاري داخل تونس، ثم حاول مرة أخرى.',
   ESTABLISHMENT_LIMIT_REACHED: 'لديك محل بالفعل. أنشئ مؤسسة لإضافة مواقع أخرى.',
@@ -335,7 +340,6 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   NOT_ELIGIBLE: 'لست مؤهلًا للتصويت في هذه الجولة.',
   ALREADY_VOTED: 'لقد صوّتت في هذه الجولة بالفعل.',
   INVALID_PRIZE: 'هذه الجائزة ليست ضمن التصويت.',
-  SNAPSHOT_NOT_READY: 'يجري تحضير التصويت. حاول مجددًا بعد بضع دقائق.',
   NO_ACTIVE_CYCLE: 'لا يوجد تصويت مجتمعي حاليًا.',
   FIELD_LOCKED_AFTER_ACTIVATION: 'لا يمكن تغيير هذا بعد الآن: بدأ الموسم.',
   VOTE_FIRST_TO_SEE_RESULTS: 'صوّت أولًا لرؤية النتائج.',
@@ -354,12 +358,14 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'لقد طالبت بجائزتك لهذا التصويت بالفعل.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'لم يعد من الممكن تغيير خصم هذا الموسم: طالب به لاعبون بالفعل.',
-  VOTING_SEASON_STARTS_IN_PAST:
-    'لا يمكن أن يبدأ الموسم في الماضي. اختر تاريخ اليوم أو تاريخًا لاحقًا.',
+  VOTING_SEASON_STARTS_IN_PAST: 'انتهى نصف السنة هذا. اختر نصف السنة الحالي أو نصفًا لاحقًا.',
+  VOTING_SEASON_NOT_HALF_YEAR:
+    'الموسم نصف سنة: من 1 جانفي إلى 30 جوان، أو من 1 جويلية إلى 31 ديسمبر. اختر أحدهما.',
   VOTING_SEASON_ENDS_BEFORE_START:
     'يجب أن ينتهي الموسم بعد بدايته. اختر تاريخ انتهاء بعد تاريخ البداية.',
   VOTING_SEASON_OVERLAPS:
     'تتداخل هذه التواريخ مع موسم آخر. اجعل هذا الموسم يبدأ بعد انتهاء الموسم الذي قبله.',
+  VOTING_PRIZE_IMAGE_GONE: 'صورة هذه الجائزة لم تعد في تخزيننا. ارفع الصورة من جديد ثم احفظ.',
   VALIDATION_FAILED: 'بعض البيانات غير صالحة. تحقق منها وحاول مجددًا.',
   VALIDATION_REQUIRED: 'هذا الحقل مطلوب.',
   VALIDATION_EMAIL: 'أدخل بريدًا إلكترونيًا صالحًا.',
@@ -407,6 +413,9 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
     'حجز الزبائن أو اشتروا بالفعل {committed} سلة من هذا العرض. لا يمكن أن تكون الكمية أقل من ذلك.',
   OFFER_NO_BAGS_LEFT: 'كل سلال هذا العرض محجوزة أو مباعة. ارفع الكمية لإعادته إلى البيع.',
   ESTABLISHMENT_PENDING_APPROVAL: 'محلك قيد المراجعة. يمكنك نشر العروض بعد قبوله من فريقنا.',
+  STORE_NOT_TRADING: 'هذا المحل لا يستقبل طلبات حاليًا.',
+  SAFETY_SUSPENSION_CANCELS_ORDERS:
+    'الإيقاف لسبب يتعلّق بالسلامة يُلغي دائمًا الطلبات المفتوحة. اختر إلغاءها، أو نوعًا آخر من الإيقاف.',
   ESTABLISHMENT_SUSPENDED: 'محلك موقوف، لذا لا يمكن نشر العروض. تواصل مع الدعم.',
   ESTABLISHMENT_REJECTED: 'لم يتم قبول محلك، لذا لا يمكن نشر العروض. تواصل مع الدعم لمعرفة السبب.',
   ESTABLISHMENT_INACTIVE: 'محلك غير نشط. أعد تفعيله قبل نشر العروض.',

@@ -183,6 +183,24 @@ describe('AppModule dependency graph (real MongoDB and Redis)', () => {
     expect(moduleRef?.get(PrizeClaimService)).toBeInstanceOf(PrizeClaimService);
   });
 
+  it('serves the prize picture upload from VotingModule, its size cut built with the storage service', async () => {
+    const { PrizeImageAdminController } =
+      await import('../../src/voting/prize-image-admin.controller');
+    const { PrizeImageUploadInterceptor } =
+      await import('../../src/voting/prize-image-upload.interceptor');
+    const { SupabaseStorageService } =
+      await import('../../src/common/services/supabase-storage.service');
+    const { VotingModule } = await import('../../src/voting/voting.module');
+
+    const controller = moduleRef?.select(VotingModule).get(PrizeImageAdminController);
+    expect(controller).toBeInstanceOf(PrizeImageAdminController);
+    const interceptor = moduleRef
+      ?.select(VotingModule)
+      .get(PrizeImageUploadInterceptor, { strict: true });
+    expect(interceptor).toBeInstanceOf(PrizeImageUploadInterceptor);
+    expect(Reflect.get(interceptor as object, 'storage')).toBeInstanceOf(SupabaseStorageService);
+  });
+
   it('resolves OfferManagementService (AdminModule) with the one OffersService OffersModule exports', async () => {
     const { OfferManagementService } =
       await import('../../src/admin/services/offer-management.service');

@@ -56,7 +56,7 @@ implicit branch. This repo is full of fixed sets:
 | `authProvider`       | `local` \| `google` \| `facebook` \| `apple`                                      |
 | `UserStatus`         | `ACTIVE` \| `PENDING` \| `SUSPENDED` \| `BLOCKED` \| `DELETED` \| `ANONYMIZED`    |
 | Role                 | `consumer` \| `merchant` \| `admin` \| `moderator`                                |
-| `DonationPoolStatus` | `ACTIVE` \| `FUNDED` \| `SEASON_COMPLETE` \| `ARCHIVED` \| `PAUSED`               |
+| `DonationPoolStatus` | `ACTIVE` \| `FUNDED` \| `SEASON_COMPLETE` \| `ARCHIVED` \| `DISTRIBUTED`          |
 | Locale               | `en` \| `fr` \| `ar` (RTL)                                                        |
 
 A change that handles `CONFIRMED` and `READY_FOR_PICKUP` has left the entire

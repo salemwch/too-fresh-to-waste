@@ -7,6 +7,7 @@ import { CacheService } from '../common/services/cache.service';
 import { GOAL_SEQUENCE } from '../donations/constants/goal-sequence.constant';
 import { DonationsService } from '../donations/donations.service';
 import { DEFAULT_CATEGORY_PRICES } from '../donations/interfaces/donation.interface';
+import { DonationPoolStatus } from '../donations/schemas/donation-pool.schema';
 import { UserDonation, type UserDonationDocument } from '../donations/schemas/user-donation.schema';
 import { Establishment } from '../establishments/schemas/establishment.schema';
 import { MerchantSalesService } from '../merchant-sales/merchant-sales.service';
@@ -166,9 +167,12 @@ export class MerchantWinsService {
   }
 
   /**
-   * Null when no pool is active or the fund cannot be read: the page says
-   * so, the rest stands. Reads with `findCurrentStats`, never
-   * `getCurrentStats`, which creates a pool when none is active.
+   * Null when no pool is ACTIVE (none at all, or only a legacy round stored
+   * as SEASON_COMPLETE, which the next donation continues: there is no goal
+   * being funded to name) or the fund
+   * cannot be read: the page says so, the rest stands. Reads with
+   * `findCurrentStats`, never `getCurrentStats`, which creates a pool when
+   * none is active.
    */
   private async season(): Promise<WinsFundSeasonDto | null> {
     try {
@@ -179,7 +183,7 @@ export class MerchantWinsService {
             this.donations.findCurrentStats(),
             this.userDonationModel.distinct('merchantId', { isDeleted: { $ne: true } }).exec(),
           ]);
-          if (!stats) {
+          if (stats?.status !== DonationPoolStatus.ACTIVE) {
             return null;
           }
           const value: WinsFundSeasonDto = {

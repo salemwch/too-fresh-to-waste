@@ -48,6 +48,23 @@ const strangerShop = new Types.ObjectId();
 /** Bags per shop, each from fulfilled orders this month. */
 const BAGS = { shopA: 3, shopB: 5, strangerShop: 7 } as const;
 
+/**
+ * Shop A's line impact: 1.2 kg a bag, 10 kg CO2 and 1000 L a kg, so its 3 bags
+ * are 3.6 kg, 36 kg CO2. Shop B's lines have none: 0.4 kg a bag
+ * (`LINE_WITHOUT_IMPACT`), 2 kg for its 5 bags.
+ */
+const SHOP_A_IMPACT = {
+  methodVersion: 1,
+  kgPerUnit: 1.2,
+  weightSource: 'weight_field',
+  offerType: 'surprise_bag',
+  category: 'Bakery',
+  multiplier: 1,
+  carbonPerKg: 10,
+  waterPerKg: 1000,
+  basis: 'order_time',
+};
+
 interface TestUser {
   userId: string;
   role: UserRole;
@@ -130,23 +147,35 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
     ) as unknown as Model<MerchantGoalDocument>;
     await goalModel.createIndexes();
 
-    const order = (merchantId: Types.ObjectId, establishmentId: Types.ObjectId, qty: number) => ({
+    const order = (
+      merchantId: Types.ObjectId,
+      establishmentId: Types.ObjectId,
+      qty: number,
+      impact?: typeof SHOP_A_IMPACT,
+    ) => ({
       merchantId,
       establishmentId,
       customerId: new Types.ObjectId(),
       status: OrderStatus.COMPLETED,
       deliveryMode: 'pickup',
       isDeleted: false,
-      items: [{ offerId: new Types.ObjectId(), quantity: qty, originalPrice: 10 }],
+      items: [
+        {
+          offerId: new Types.ObjectId(),
+          quantity: qty,
+          originalPrice: 10,
+          ...(impact ? { impact } : {}),
+        },
+      ],
       pricing: { subtotal: 10, discountAmount: 0, taxAmount: 0, deliveryFee: 0, total: 10 },
       createdAt: new Date(),
     });
     await orderModel.collection.insertMany([
-      order(ownerId, shopA, BAGS.shopA),
+      order(ownerId, shopA, BAGS.shopA, SHOP_A_IMPACT),
       order(ownerId, shopB, BAGS.shopB),
       order(strangerId, strangerShop, BAGS.strangerShop),
       // Not fulfilled: never counted, whoever reads.
-      { ...order(ownerId, shopA, 100), status: OrderStatus.CANCELLED },
+      { ...order(ownerId, shopA, 100, SHOP_A_IMPACT), status: OrderStatus.CANCELLED },
     ]);
 
     const moduleRef = await Test.createTestingModule({
@@ -194,6 +223,18 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
       expect(await bags(MANAGER)).toEqual(all(BAGS.shopA));
     });
 
+    it("weighs the assigned shop's order lines, not the owner's other shop", async () => {
+      const { status, data } = await request(MANAGER, 'carbon-metrics');
+
+      expect(status).toBe(200);
+      expect(data).toMatchObject({
+        bagsSaved: BAGS.shopA,
+        foodWeightKg: 3.6,
+        carbonKgAvoided: 36,
+        waterLitersAvoided: 3600,
+      });
+    });
+
     it('stays on the assigned shop whatever establishmentId the query names', async () => {
       expect(await bags(MANAGER, `?establishmentId=${shopB.toString()}`)).toEqual(all(BAGS.shopA));
       expect(await bags(MANAGER, `?establishmentId=${strangerShop.toString()}`)).toEqual(
@@ -236,9 +277,59 @@ describe('Sustainability routes - location manager and merchant scope (HTTP, rea
     });
   });
 
+  // A GET never creates a record (owner, 2026-11-14): the goal row is written
+  // by the first PATCH, and until then the read answers the default target.
+  describe('a merchant who never set a goal', () => {
+    const fresh = (): TestUser => ({
+      userId: new Types.ObjectId().toString(),
+      role: UserRole.MERCHANT,
+    });
+    const goalRows = async (user: TestUser): Promise<number> => {
+      const count = await goalModel.countDocuments({ merchantId: new Types.ObjectId(user.userId) });
+      return count;
+    };
+
+    it('reads the default target of 300 and writes no goal row', async () => {
+      const merchant = fresh();
+
+      const first = await request(merchant, 'monthly-goal');
+      const second = await request(merchant, 'monthly-goal');
+
+      expect(first.status).toBe(200);
+      expect(first.data).toMatchObject({ targetBagsPerMonth: 300, currentMonthBags: 0 });
+      expect(second.data['targetBagsPerMonth']).toBe(300);
+      expect(await goalRows(merchant)).toBe(0);
+    });
+
+    it('the carbon-balance PDF reads the default target and writes no goal row', async () => {
+      const merchant = fresh();
+      generateCarbonBalanceReport.mockClear();
+
+      const { status } = await request(merchant, 'reports/carbon-balance');
+
+      expect(status).toBe(200);
+      expect(pdfInput()['goal']).toMatchObject({ targetBagsPerMonth: 300 });
+      expect(await goalRows(merchant)).toBe(0);
+    });
+
+    it('the first PATCH creates the row, and the read then answers it', async () => {
+      const merchant = fresh();
+
+      await request(merchant, 'monthly-goal', {
+        method: 'PATCH',
+        body: JSON.stringify({ targetBagsPerMonth: 120 }),
+      });
+
+      expect(await goalRows(merchant)).toBe(1);
+      expect((await request(merchant, 'monthly-goal')).data['targetBagsPerMonth']).toBe(120);
+    });
+  });
+
   describe('merchant', () => {
     it('reads every shop they own', async () => {
       expect(await bags(OWNER)).toEqual(all(BAGS.shopA + BAGS.shopB));
+      // 3.6 kg from shop A's lines + 5 x 0.4 kg from shop B's.
+      expect((await request(OWNER, 'carbon-metrics')).data['foodWeightKg']).toBe(5.6);
     });
 
     it('narrows to one of their shops when it is named', async () => {

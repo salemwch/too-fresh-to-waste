@@ -214,7 +214,7 @@
         "body": "5% of what we earn helps families, children and older people."
       },
       "planet": {
-        "chip": "5.25 KG CO₂e · 2,250 L WATER",
+        "chip": "2.5 KG CO₂e · 190 L WATER",
         "title": "You become a hero for the planet",
         "body": "Up to a tenth of greenhouse gas comes from food waste. Never from yours."
       }
@@ -1605,7 +1605,32 @@
           "title": "Suspend Establishment",
           "description": "This establishment will be hidden from customers.",
           "reasonLabel": "Reason",
-          "reasonPlaceholder": "Describe the reason for suspension…"
+          "reasonPlaceholder": "Describe the reason for suspension…",
+          "kindLabel": "Why is it suspended?",
+          "kindTitle": {
+            "administrative": "Administrative",
+            "subscription": "Subscription",
+            "safety": "Food safety"
+          },
+          "kindHint": {
+            "administrative": "Missing documents, a complaint or an account issue.",
+            "subscription": "The store's plan is not paid.",
+            "safety": "The food may not be safe to hand over."
+          },
+          "openOrdersLabel": "Orders already placed",
+          "openOrdersTitle": {
+            "cancel": "Cancel them",
+            "keep": "Keep them"
+          },
+          "openOrdersHint": {
+            "cancel": "Customers are told, and paid orders are refunded.",
+            "keep": "The store can still finish them."
+          },
+          "safetyCancels": "A food safety suspension always cancels the orders already placed."
+        },
+        "confirmReactivate": {
+          "title": "Reactivate Establishment",
+          "description": "The store trades again: customers can see it and its offers can be published."
         },
         "detail": {
           "title": "Establishment Details",
@@ -1924,7 +1949,7 @@
         "funded": "Funded",
         "distributed": "Distributed",
         "archived": "Archived",
-        "season_complete": "Season Complete"
+        "season_complete": "Round complete"
       },
       "settings": {
         "title": "Pool Settings",
@@ -1955,26 +1980,26 @@
         "saveSuccess": "Pool settings updated successfully"
       },
       "reset": {
-        "title": "Reset Pool",
-        "description": "Archive the current pool and start a fresh campaign. All existing donation records are preserved.",
-        "button": "Reset Pool",
-        "confirmTitle": "Reset Donation Pool?",
-        "confirmDescription": "The current pool will be archived and a new one will be created with default settings. Donation history is not deleted.",
-        "confirm": "Yes, Reset Pool",
-        "success": "Donation pool reset successfully"
+        "title": "Restart at the first goal",
+        "description": "Archives every pool and starts a new round at the first goal, T-shirts, with the goal prices back to their defaults. The money raised stays pledged, and funded goals stay in the history.",
+        "button": "Restart",
+        "confirmTitle": "Restart the fund at T-shirts?",
+        "confirmDescription": "Every pool is archived and a new round starts at T-shirts, from zero, with the default goal prices. The money raised so far stays pledged.",
+        "confirm": "Yes, restart",
+        "success": "The fund restarted at the first goal",
+        "conflict": "The fund changed since this page loaded: another admin restarted it, or a round finished. The page now shows the current round.",
+        "failed": "The fund could not be restarted. Try again."
       },
-      "season": "Season {number}",
+      "season": "Round {number}",
       "viewHistory": "View History",
-      "startNewSeason": "Start New Season",
-      "startSeasonConfirmTitle": "Start New Season?",
-      "startSeasonConfirmDescription": "This will archive all current pools, reset category snapshots, and begin a new season. All donation records are preserved.",
-      "startSeasonConfirm": "Yes, Start Season",
+      "noPoolDescription": "No donation yet. The fund opens with the next completed order.",
+      "roundCompleteDescription": "This round is complete. The next completed order opens the next one at T-shirts: there is nothing to start.",
       "history": {
         "title": "Donation History",
-        "description": "Browse past donation seasons and their goals",
+        "description": "Browse the fund's rounds and their goals",
         "empty": "No history yet",
-        "emptyDescription": "Completed donation seasons will appear here once the first season is archived.",
-        "seasonLabel": "Season {number}",
+        "emptyDescription": "Each goal appears here once it is funded.",
+        "seasonLabel": "Round {number}",
         "seasonSummary": "{goals}/{total} goals funded · {raised} TND raised · {contributors} contributors",
         "goal": "Goal",
         "status": "Status",
@@ -2371,7 +2396,7 @@
     },
     "reportingBar": {
       "title": "Need your Carbon Report?",
-      "description": "PDF report formatted for your ISO 14001 audit · 2026 impact data included.",
+      "description": "PDF report of your 2026 impact, with the method and source behind each figure.",
       "generateButton": "Generate 2026 Report",
       "generating": "Generating…",
       "toastSuccess": "PDF report downloaded successfully.",
@@ -2407,7 +2432,7 @@
       "noCampaigns": "Launch your first rescue campaign.",
       "nextTier": "Next milestone",
       "nextTierText": "{remaining} more bags to reach Legendary status.",
-      "nextTierReward": "You will unlock a certified annual ESG report and priority listing."
+      "nextTierReward": "You will unlock an annual ESG report and priority listing."
     },
     "merchantCommunity": {
       "breadcrumb": "Community · Too Fresh to Waste",
@@ -2431,14 +2456,15 @@
       "target": "Target",
       "mealsFunded": "Meals funded",
       "contributors": "Contributors",
-      "collectionProgress": "Collection progress"
+      "collectionProgress": "Collection progress",
+      "goalReached": "Goal reached"
     },
     "merchantEsg": {
       "pdfDownloaded": "PDF report downloaded successfully.",
       "pdfError": "Error generating the report.",
-      "breadcrumb": "ESG Report · ISO 14001",
+      "breadcrumb": "ESG Report",
       "title": "Carbon Balance",
-      "subtitle": "All your environmental and social impact data, calculated using ADEME 2023 coefficients.",
+      "subtitle": "All your environmental and social impact, estimated from the food weight recorded on each order.",
       "downloadPdf": "Download PDF report",
       "downloading": "Generating…",
       "esgProgression": "ESG Progression",
@@ -2446,7 +2472,7 @@
       "bags": "bags",
       "reached": "Reached",
       "remaining": "You have {count} bags left to reach the next tier{tier}.",
-      "carbonTitle": "Carbon Impact · Scope 3 (ADEME 2023)",
+      "carbonTitle": "Carbon Impact · Scope 3 (estimate)",
       "bagsSaved": "Bags saved",
       "foodWeight": "Rescued food weight",
       "co2Avoided": "CO₂ avoided",
@@ -2466,7 +2492,7 @@
       "monthlyGoal": "Monthly goal",
       "bagsThisMonth": "{current} / {target} bags this month",
       "treesEq": "{count} trees ≡",
-      "methodology": "Calculations based on ADEME 2023 coefficients (BILAN CARBONE® Guide). Average factor: 3.5 kg CO₂/kg rescued food. This report is formatted for an ISO 14001 audit. Data certified by Too Fresh to Waste.",
+      "methodology": "Estimates. 2.5 kg CO₂e and 190 L of blue water per kg of food (FAO 2013, Food Wastage Footprint), 420 g per meal (WRAP). Weight as the shop states it, otherwise estimated by food category and offer type (1 kg for a surprise bag of unknown category). The same CO₂ factor counts for every food. These figures are not audited or certified.",
       "liters": "liters",
       "plastic": "kg plastic",
       "kmNotDriven": "km not driven",
@@ -2613,6 +2639,11 @@
         "generic": "Something went wrong. Please try again."
       }
     },
+    "orderCancellation": {
+      "trialExpired": "Free trial ended",
+      "subscriptionExpired": "Subscription ended",
+      "storeSuspended": "Store suspended"
+    },
     "merchantWins": {
       "title": "My wins",
       "subtitle": "What selling your surplus brings you, in real numbers.",
@@ -2667,8 +2698,8 @@
       },
       "community": {
         "title": "Good for others",
-        "season": "This season, our shops' sales funded",
-        "seasonEmpty": "This season has just started: the next sales fund its first items.",
+        "season": "This round, our shops' sales funded",
+        "seasonEmpty": "This round has just started: the next sales fund its first items.",
         "businesses": "{count, plural, one {Your sales feed this fund.} other {Your business is one of the # businesses whose sales feed this fund.}}",
         "order": "The fund buys, in this order: t-shirts, trousers and shoes for children who have nothing to wear, school kits for children whose families cannot pay for school, then medicine for elderly people who cannot afford it.",
         "mine": "Your sales so far",
@@ -2829,9 +2860,9 @@
       "cta": "Request a Partnership",
       "stats": [
         {
-          "value": "5.25 kg",
+          "value": "2.5 kg",
           "label": "of CO₂e avoided for every bag your team rescues",
-          "source": "1.5 kg per bag x 3.5 kg CO₂e per kg, our own figures"
+          "source": "1 kg per bag x 2.5 kg CO₂e per kg (FAO 2013), an estimate"
         },
         {
           "value": "8%",
@@ -3048,7 +3079,7 @@
       "headlineEm": "surprises",
       "headlineAfter": "that makes a difference.",
       "body1": "The Parcless Bag is an anti-waste solution designed for Tunisian manufacturers. You package your unsold items, surplus or products near their expiry date in a discounted mystery bag. Consumers buy it through our app - and everyone wins.",
-      "body2": "Inspired by the global success of Too Good To Go, the Parcless Bag is adapted to Tunisian market realities: local logistics, consumption habits and strong social impact.",
+      "body2": "The Parcless Bag is adapted to Tunisian market realities: local logistics, consumption habits and strong social impact.",
       "tags": ["Food manufacturers", "Industrial bakeries", "Dairy producers", "Canneries"],
       "badge": "New in Tunisia",
       "statLabel": "Wasted per person per year in Tunisia",
@@ -3200,7 +3231,7 @@
     "proFeature1": "Everything in Standard",
     "proFeature2": "Push notifications to consumers within 3 km",
     "proFeature3": "ESG & carbon footprint reports",
-    "proFeature4": "ISO 14001 compliance reports",
+    "proFeature4": "Carbon impact reports (PDF)",
     "proFeature5": "Priority support",
     "proOnly": "Pro Feature",
     "proOnlyDescription": "This feature is available exclusively with the Pro plan. Upgrade to unlock advanced analytics, ESG reports, and more.",
@@ -3235,6 +3266,28 @@
       "expired": "Expired",
       "refunded": "Refunded"
     },
+    "paymentStatuses": {
+      "pending": "Pending",
+      "held": "Held",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refund_pending": "Refund pending",
+      "refunded": "Refunded",
+      "partially_refunded": "Partially refunded"
+    },
+    "sheet": {
+      "title": "Order Details",
+      "items": "Items",
+      "details": "Details",
+      "orderId": "Order ID",
+      "copyOrderId": "Copy order ID",
+      "paymentProvider": "Payment Provider",
+      "created": "Created",
+      "pickupBefore": "Pickup Before",
+      "cancellation": "Cancellation",
+      "refundRequests": "Refund Requests",
+      "actions": "Actions"
+    },
     "delivery": {
       "title": "Delivery",
       "mode": "Mode",
@@ -3262,7 +3315,8 @@
       "merchant": "Merchant",
       "status": "Status",
       "amount": "Amount",
-      "payment": "Payment"
+      "payment": "Payment",
+      "actions": "Actions"
     },
     "actions": {
       "viewDetails": "View Details",
@@ -3436,7 +3490,8 @@
       "security": "Security",
       "offers": "Offers",
       "admin": "Admin",
-      "leaderboard": "Leaderboard"
+      "leaderboard": "Leaderboard",
+      "driverJobs": "Driver Jobs"
     },
     "builder": {
       "title": "Send Broadcast",
@@ -4936,9 +4991,9 @@
       "globalLabel": "Global food waste",
       "globalValue": "1/3",
       "globalBody": "of all food produced globally is wasted every year. That is 1.3 billion tonnes.",
-      "co2Value": "5.25 kg CO₂e",
+      "co2Value": "2.5 kg CO₂e",
       "co2Label": "avoided per bag rescued",
-      "waterValue": "2,250 L",
+      "waterValue": "190 L",
       "waterLabel": "of water saved per bag",
       "eyebrow": "Your Impact",
       "titleStart": "Your lunch break can",
@@ -5826,9 +5881,9 @@
         {
           "pillar": "E",
           "title": "Direct carbon reduction, documented",
-          "body": "Every bag rescued through Too Fresh To Waste diverts food from landfill, preventing methane emissions. We provide per-bag CO₂ avoidance data - a verified, quantifiable contribution to your Scope 3 emissions reduction.",
-          "metric": "5.25 kg CO₂e",
-          "metricLabel": "avoided per bag - 1.5 kg x 3.5 kg CO₂e/kg"
+          "body": "Every bag rescued through Too Fresh To Waste diverts food from landfill, preventing methane emissions. We provide a per-bag CO₂ estimate with its method and sources, for your Scope 3 reporting.",
+          "metric": "2.5 kg CO₂e",
+          "metricLabel": "avoided per bag - 1 kg x 2.5 kg CO₂e/kg (FAO)"
         },
         {
           "pillar": "S",
@@ -5840,7 +5895,7 @@
         {
           "pillar": "G",
           "title": "Transparent, audit-ready impact data",
-          "body": "Our platform generates structured impact reports - bags saved, CO₂ avoided, families reached - in formats compatible with GRI, SASB, and CSRD reporting templates. Give your auditors real numbers, not estimates.",
+          "body": "Our platform generates structured impact reports - bags saved, CO₂ avoided, families reached - in formats compatible with GRI, SASB, and CSRD reporting templates. Bags and items funded are counted from real orders; CO₂ and water are estimates from published factors (FAO 2013), with the method on every report.",
           "metric": "GRI · SASB",
           "metricLabel": "reporting compatible"
         }
@@ -7137,17 +7192,16 @@
       "archive": "Archive",
       "searchPlaceholder": "Search cycles…",
       "empty": "No voting cycles yet",
-      "emptyDescription": "Create your first voting cycle to get started."
+      "emptyDescription": "Create your first voting cycle to get started.",
+      "autoMode": "Auto mode"
     },
     "form": {
       "editTitle": "Edit voting cycle",
       "createTitle": "Create voting cycle",
-      "lockedNoticeActive": "This cycle is {status}: players are already working toward its goal, minimum bags and prizes, so those and the start date are fixed. You can still change the name, end date, recipients and discount.",
-      "lockedNoticeClosed": "This cycle is {status}, so its dates, goals, recipients and prizes are fixed. Only the name and discount can still change.",
+      "lockedNoticeActive": "This cycle is {status}: players are already working toward its goal, minimum bags and prizes, so those and its half-year are fixed. You can still change the name, recipients, discount and auto mode.",
+      "lockedNoticeClosed": "This cycle is {status}, so its half-year, goals, recipients and prizes are fixed. Only the name, discount and auto mode can still change.",
       "name": "Cycle name",
       "namePlaceholder": "e.g. Q3 2026 voting cycle",
-      "startDate": "Start date",
-      "endDate": "End date",
       "communityGoal": "Community goal",
       "communityGoalHelp": "Bags saved target",
       "minBags": "Min. bags",
@@ -7159,7 +7213,15 @@
       "cancel": "Cancel",
       "saving": "Saving…",
       "update": "Update cycle",
-      "create": "Create cycle"
+      "create": "Create cycle",
+      "halfYear": "Season",
+      "halfYearPlaceholder": "Choose a half-year",
+      "halfYearCurrent": "{range} (current)",
+      "halfYearHelp": "A season runs from 1 January to 30 June or from 1 July to 31 December, Tunis time.",
+      "keepStoredDates": "Keep its dates: {range}",
+      "storedDatesHelp": "This season was created before seasons became half-years. It keeps its dates unless you pick a half-year.",
+      "autoNextSeason": "Start the next season automatically",
+      "autoNextSeasonHelp": "When this season ends, the next half-year starts by itself with the same prizes, discount and targets. Off: nothing starts until you start one."
     },
     "prizes": {
       "sectionLabel": "Prizes ({count})",
@@ -7172,8 +7234,18 @@
       "description": "Description",
       "descriptionPlaceholder": "Short description of the prize",
       "category": "Category",
-      "imageUrl": "Image URL",
-      "imageUrlPlaceholder": "https://…",
+      "image": "Picture",
+      "imageAlt": "Prize picture",
+      "imageUpload": "Upload a picture",
+      "imageReplace": "Replace",
+      "imageRemove": "Remove picture",
+      "imageUploading": "Uploading…",
+      "imageHint": "JPEG, PNG, WebP or GIF, up to {maxMb} MB. It is resized for the app.",
+      "imageHintTypes": "JPEG, PNG, WebP or GIF. It is resized for the app.",
+      "imageNotOurs": "This picture is a link to another site. You can keep it, but to change it, upload a picture here.",
+      "imageTypeError": "Choose a JPEG, PNG, WebP or GIF picture.",
+      "imageSizeError": "This picture is larger than {maxMb} MB. Choose a smaller one.",
+      "imageUploadError": "The picture could not be uploaded. Please try again.",
       "addPrize": "Add prize",
       "categories": {
         "phone": "Phone",
@@ -7199,26 +7271,28 @@
       "remainingDays": "{days}d {hours}h remaining",
       "remainingHours": "{hours}h {minutes}m remaining",
       "remainingMinutes": "{minutes}m remaining",
-      "ballot": "Ballot:",
       "communityGoal": "Community goal",
       "bagsSaved": "bags saved",
-      "snapshotNotReady": "Snapshot not ready",
-      "snapshotNotReadyDescription": "Voting is blocked until the eligibility snapshot completes.",
+      "snapshotNotReady": "Eligible count not ready",
+      "snapshotNotReadyDescription": "Voting is open. The count of eligible players updates within the hour, or now if you retry.",
       "retrying": "Retrying…",
       "retrySnapshot": "Retry snapshot",
       "ballotResults": "Ballot results",
       "participation": "{voters} / {eligible} eligible ({percent}% participation)",
       "noVotes": "No votes cast yet.",
       "leading": "Leading",
-      "resultLine": "{points} pts · {voters, plural, one {# voter} other {# voters}}",
+      "resultLine": "{votes, plural, one {# vote} other {# votes}}",
       "runningTally": "Running tally…",
       "runManualTally": "Run manual tally",
       "winnerAnnounced": "Winner announced",
-      "winnerStats": "{votes} weighted votes · {voters, plural, one {# voter} other {# voters}}",
+      "winnerStats": "{votes, plural, one {# vote} other {# votes}}",
       "winnerNote": "Top {count} leaderboard users receive this prize.",
       "discountNote": "Every other ranked player receives a {percent}% discount.",
       "expired": "Cycle expired",
-      "expiredDescription": "The community goal was not met. Archive this cycle to start a new one."
+      "expiredDescription": "The community goal was not met: every ranked player gets the season discount. With auto mode on, the next half-year starts by itself.",
+      "season": "Season: {range}",
+      "votingOpensAtGoal": "Voting opens when the community goal is reached and stays open until {date}.",
+      "votingOpenUntil": "Voting open until {date}"
     },
     "toast": {
       "created": "Voting cycle created",
@@ -7229,6 +7303,13 @@
       "tallyComplete": "Tally complete",
       "snapshotRetried": "Snapshot rebuild started",
       "error": "Something went wrong. Please try again."
+    },
+    "seasonRange": "{start} - {end}",
+    "autoMode": {
+      "label": "Auto mode",
+      "labelFor": "Auto mode for {name}",
+      "hint": "On: when this season ends, the next half-year season starts by itself with the same prizes, discount and targets. Off: nothing starts until you start one. Only the most recent season that is not a draft decides, and only while no season is running: turned on for an older season, it starts nothing.",
+      "saveError": "Auto mode could not be saved, so it is back as it was. Please try again."
     }
   },
   "notFoundPage": {
@@ -7252,7 +7333,7 @@
     "bagsSaved": "Bags saved / year",
     "co2": "CO₂e avoided / year",
     "water": "Water saved / year",
-    "footnote": "* Estimates: about 1.5 kg of food per bag, so 5.25 kg CO₂e and 2,250 L of water (ADEME method).",
+    "footnote": "* Estimates: 1 kg of food per bag, so 2.5 kg CO₂e and 190 L of blue water (FAO 2013).",
     "units": {
       "bags": "{count, plural, one {bag} other {bags}}",
       "currency": "TND",
@@ -7281,5 +7362,72 @@
     "businessTitle": "Sign up as Business",
     "businessSubtitle": "Continue on web",
     "tagline": "Save food. Save money. Earn rewards."
+  },
+  "storePage": {
+    "meta": {
+      "title": "{name}: meals saved and who its sales helped",
+      "description": "At {name}, food that would have been thrown away became about {count, plural, one {# meal} other {# meals}}. See who the shop’s sales helped: children, the elderly and the planet.",
+      "descriptionNew": "{name} has just joined Too Fresh To Waste. Every bag it sells saves food from the bin and adds to the community fund for children and the elderly."
+    },
+    "foundingPartner": "Founding Partner 2026",
+    "partnerSince": "Partner since {month}",
+    "level": "Level: {tier}",
+    "rating": "{average} / 5 · {count, plural, one {# review} other {# reviews}}",
+    "noRating": "No review yet",
+    "estimate": "estimate",
+    "meals": "{count, plural, one {# meal} other {# meals}}",
+    "mealsBody": "Food from this shop that would have been thrown away, counted from each order’s weight: the weight the shop stated, or a typical weight when it gave none.",
+    "customersServed": "{count, plural, one {customer served} other {customers served}}",
+    "peopleHelped": "{count, plural, one {person helped} other {people helped}}",
+    "peopleFormula": "Each customer counted once, however many times they ordered, plus one person for each item this shop’s sales funded.",
+    "newStore": "This shop has just joined. Its first sale starts the count.",
+    "helped": {
+      "title": "Who this shop’s sales helped",
+      "lead": "Part of every sale goes to the Too Fresh To Waste community fund. It comes from our share of the sale and is never added to the price.",
+      "children": "Children",
+      "childrenBody": "Clothes for children who have nothing to wear, then school kits.",
+      "elderly": "The elderly",
+      "elderlyBody": "Medicine for elderly people who cannot afford treatment.",
+      "nothingYet": "Nothing yet.",
+      "fundEmpty": "Not a whole item yet: every sale here adds to the fund."
+    },
+    "planet": {
+      "title": "The planet",
+      "food": "Food saved",
+      "co2": "CO₂ avoided",
+      "water": "Water saved",
+      "trees": "Tree-years of CO₂",
+      "kg": "{value} kg",
+      "litres": "{value} L",
+      "years": "{count, plural, one {{value} year} other {{value} years}}",
+      "method": "Estimates, from the weight the shop stated on each order, or a typical weight for its category when it gave none. The same CO₂ factor counts for every food.",
+      "co2Source": "CO₂: {co2} kg CO₂e per kg of food.",
+      "waterSource": "Water: {water} L of blue water per kg of food.",
+      "mealSource": "A meal is {grams} g of food.",
+      "treeSource": "A tree absorbs about {kg} kg of CO₂ a year: an illustration, not an offset.",
+      "fao": "FAO 2013",
+      "wrap": "WRAP",
+      "europeanCommission": "European Commission"
+    },
+    "reviews": {
+      "title": "What customers say",
+      "note": "A selection of reviews of 3 stars and more. The rating counts every review.",
+      "none": "No review to show yet.",
+      "anonymous": "A customer",
+      "stars": "{rating} out of 5 stars"
+    },
+    "offers": {
+      "title": "Rescue a bag from this shop",
+      "live": "{count, plural, one {# bag on sale now} other {# bags on sale now}}",
+      "none": "Nothing on sale right now. New bags show in the app as soon as the shop adds them.",
+      "stopped": "This shop is not selling on Too Fresh To Waste at the moment. What its sales did stays here.",
+      "cta": "Get the app"
+    }
+  },
+  "storePageError": {
+    "title": "This page could not load",
+    "body": "Something went wrong on our side. Please try again in a moment.",
+    "retry": "Try again",
+    "home": "Back to the home page"
   }
 }

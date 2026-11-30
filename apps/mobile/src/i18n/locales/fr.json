@@ -1605,6 +1605,7 @@
     "fundsAllocated": "Les fonds sont alloués à l’objectif de la catégorie active",
     "active": "En cours",
     "currentCampaign": "Campagne en cours",
+    "goalReached": "Objectif atteint",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} l’unité",
     "categories": {
       "TSHIRTS": "T-shirts",
@@ -1613,7 +1614,9 @@
       "CHILDREN_STUDIES": "Études des enfants",
       "MEDICINE": "Médicaments"
     },
-    "loadFailed": "Impossible de charger la progression des dons."
+    "loadFailed": "Impossible de charger la progression des dons.",
+    "noPoolTitle": "Pas encore de dons",
+    "noPoolBody": "Le fonds s’ouvre avec la prochaine commande finalisée."
   },
   "location": {
     "useCurrentLocation": "Utiliser la position actuelle",
@@ -1811,6 +1814,8 @@
     "allTime": "Depuis le début",
     "deliveries": "Livraisons",
     "pastDeliveries": "Livraisons passées",
+    "jobAlertsTitle": "Nouvelles courses près de moi",
+    "jobAlertsDescription": "Une notification quand une livraison vous attend près de vous.",
     "pickupFailedTitle": "Échec du retrait",
     "pickupFailedBody": "Impossible de confirmer le retrait. Vérifiez votre connexion et réessayez.",
     "deliveryFailedBody": "Impossible de marquer la commande comme livrée. Veuillez réessayer.",
@@ -2166,13 +2171,13 @@
     "viewVoucher": "Voir votre bon",
     "claimPrize": "Réclamer votre prix",
     "nextVoteSoon": "Le prochain vote du championnat communautaire arrive bientôt",
-    "keepStreaks": "Gardez vos séries de connexion et sauvez des paniers pour augmenter votre pouvoir de vote !",
+    "keepSaving": "Continuez à sauver des paniers cette saison pour être prêt au prochain vote !",
     "yourChoice": "Votre choix",
     "youVoted": "Vous avez voté !",
     "votingLive": "Le vote est ouvert !",
-    "saveToParticipate_one": "Sauvez encore {{count}} panier pour participer",
-    "saveToParticipate_many": "Sauvez encore {{count}} paniers pour participer",
-    "saveToParticipate_other": "Sauvez encore {{count}} paniers pour participer",
+    "saveToStillVote_one": "Sauvez encore {{count}} panier et vous pourrez encore voter.",
+    "saveToStillVote_many": "Sauvez encore {{count}} paniers et vous pourrez encore voter.",
+    "saveToStillVote_other": "Sauvez encore {{count}} paniers et vous pourrez encore voter.",
     "countingVotes": "Dépouillement des votes…",
     "youVotedFor": "Vous avez voté pour {{prize}}",
     "resultsSoon": "Les résultats seront bientôt annoncés",
@@ -2180,25 +2185,16 @@
     "saveToUnlock_one": "Sauvez encore {{count}} panier pour débloquer le vote",
     "saveToUnlock_many": "Sauvez encore {{count}} paniers pour débloquer le vote",
     "saveToUnlock_other": "Sauvez encore {{count}} paniers pour débloquer le vote",
-    "closingSoon": "Fermeture imminente…",
-    "timeLeft": "Encore {{hours}} h {{minutes}} min",
+    "openUntil": "Vote ouvert jusqu’au {{date}}",
     "chooseCommunityPrize": "Choisissez le prix de la communauté",
-    "voteWeight_one": "Votre vote compte pour {{formatted}} pt",
-    "voteWeight_many": "Votre vote compte pour {{formatted}} pts",
-    "voteWeight_other": "Votre vote compte pour {{formatted}} pts",
-    "notReadyTitle": "Pas encore prêt",
-    "notReadyBody": "Le vote est en préparation. Veuillez réessayer dans quelques minutes.",
+    "onePersonOneVote": "Une personne, une voix : vous votez une seule fois, pour un seul prix.",
     "voteFailedTitle": "Échec du vote",
     "voteFailedBody": "Une erreur est survenue. Veuillez réessayer.",
     "a11yCasting": "Envoi de votre vote...",
-    "a11yCastFinal_one": "Valider mon vote final ({{count}} pt)",
-    "a11yCastFinal_many": "Valider mon vote final ({{count}} pts)",
-    "a11yCastFinal_other": "Valider mon vote final ({{count}} pts)",
+    "a11yCastMyVote": "Valider mon vote. Il ne pourra plus être modifié.",
     "tabLabel": "Vote ouvert !\nVotez",
     "casting": "Envoi…",
-    "castFinalVote_one": "Valider mon vote final ({{formatted}} pt)",
-    "castFinalVote_many": "Valider mon vote final ({{formatted}} pts)",
-    "castFinalVote_other": "Valider mon vote final ({{formatted}} pts)"
+    "castMyVote": "Valider mon vote"
   },
   "reviews": {
     "rateYourExperience": "Comment s’est passée votre expérience ?",
@@ -2245,7 +2241,6 @@
       "establishmentInactive": "Cet établissement n’est pas actif et ne peut donc pas être évalué.",
       "ownEstablishment": "Vous ne pouvez pas évaluer votre propre établissement.",
       "orderNotFound": "Nous n’avons pas trouvé cette commande.",
-      "offerNotFound": "Cette offre n’est plus disponible.",
       "establishmentNotFound": "Nous n’avons pas trouvé cet établissement.",
       "tooManyAttempts": "Trop de tentatives. Patientez un instant puis réessayez."
     }

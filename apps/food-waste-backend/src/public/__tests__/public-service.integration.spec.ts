@@ -14,7 +14,8 @@ import { EstablishmentStatus, OrderStatus, UserRole, UserStatus } from '@foodwas
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { GeozoneSchema, GeozoneStatus } from '../../admin/schemas/geozone.schema';
-import { bagImpact } from '../../analytics/utils/bag-impact.util';
+import { impactFromTotals } from '../../analytics/utils/bag-impact.util';
+import { LINE_WITHOUT_IMPACT } from '../../analytics/utils/order-line-impact.pipeline';
 import { PublicService } from '../public.service';
 import {
   DEFAULT_SEASON_BAG_TARGET,
@@ -49,6 +50,14 @@ const makeCache = () => {
 };
 
 const oid = () => new Types.ObjectId();
+
+/** A line's stored impact: a stated 3 kg per bag, no multiplier. */
+const STATED_3KG_LINE = {
+  ...LINE_WITHOUT_IMPACT,
+  kgPerUnit: 3,
+  multiplier: 1,
+  weightSource: 'offer_weight',
+};
 
 /**
  * The real `WaitlistService` pulls in the email module, which has no business
@@ -174,19 +183,24 @@ describe('PublicService — against a real MongoDB', () => {
       { _id: oid(), role: UserRole.CONSUMER, status: UserStatus.ANONYMIZED },
     ]);
 
-    const order = (establishmentId: Types.ObjectId, status: OrderStatus, quantity: number) => ({
+    const order = (
+      establishmentId: Types.ObjectId,
+      status: OrderStatus,
+      quantity: number,
+      impact?: Record<string, unknown>,
+    ) => ({
       _id: oid(),
       establishmentId,
       status,
-      items: [{ offerId: oid(), quantity }],
+      items: [{ offerId: oid(), quantity, ...(impact ? { impact } : {}) }],
     });
 
     await orders.insertMany([
       // Sousse: 5 + 3 bags actually collected.
       order(sousseEst, OrderStatus.PICKED_UP, 5),
       order(sousseEst, OrderStatus.COMPLETED, 3),
-      // Monastir: 2 delivered.
-      order(monastirEst, OrderStatus.DELIVERED, 2),
+      // Monastir: 2 delivered, each of a stated 3 kg (stored on the line).
+      order(monastirEst, OrderStatus.DELIVERED, 2, STATED_3KG_LINE),
       // Its establishment does not exist. On live data this class of row was 56%
       // of the public bag total, left behind when merchant records were cleaned
       // up, so it must count towards nothing at all.
@@ -298,15 +312,23 @@ describe('PublicService — against a real MongoDB', () => {
       expect((await service.getImpact()).people).toBe(3);
     });
 
-    it('derives CO₂ and meals from the shared ADEME coefficients', async () => {
+    it('derives CO₂ and meals from each order line stored impact, not from the bag count', async () => {
       const impact = await service.getImpact();
-      // 21 bags: 31.5 kg of food, 110.25 kg of CO2. One decimal, as the admin
-      // card shows it; the whole-number rounding here read 110.
-      expect(impact.carbonAvoidedKg).toBe(110.3);
-      expect(impact.mealsRescued).toBe(53);
+      // 19 bags on lines with no stored impact (0.4 kg each, 7.6 kg) and 2 of a
+      // stated 3 kg (6 kg): 13.6 kg of food, 34 kg of CO2e, 32 meals (420 g
+      // each). Bags x an average 1 kg bag would read 52.5 kg and 50 meals.
+      const legacyKg = 19 * LINE_WITHOUT_IMPACT.kgPerUnit * LINE_WITHOUT_IMPACT.multiplier;
+      const expected = impactFromTotals({
+        foodKg: legacyKg + 6,
+        co2Kg: legacyKg * LINE_WITHOUT_IMPACT.carbonPerKg + 6 * 2.5,
+        waterLitres: 0,
+      });
+      expect(impact.carbonAvoidedKg).toBe(34);
+      expect(impact.mealsRescued).toBe(32);
       expect(impact).toMatchObject({
-        carbonAvoidedKg: bagImpact(21).co2Kg,
-        mealsRescued: bagImpact(21).meals,
+        bagsRescued: 21,
+        carbonAvoidedKg: expected.co2Kg,
+        mealsRescued: expected.meals,
       });
     });
 

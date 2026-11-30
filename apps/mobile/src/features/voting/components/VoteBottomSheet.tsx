@@ -7,7 +7,9 @@
  *  - Scrollable prize selection list (radio-style, one choice at a time)
  *  - Prize card: image + name + description + value + selection indicator
  *  - Cast vote button: disabled until selection made, shows "Casting…" while pending
- *  - Error handling: Alert.alert for SNAPSHOT_NOT_READY and generic errors
+ *  - One person, one vote: the sheet says so and shows no points (points rank
+ *    the season's players; they do not weight a vote)
+ *  - Error handling: one Alert with the backend's own (translated) message
  *  - On success: closes the sheet (mutation invalidates query → VotingCard refreshes)
  */
 
@@ -23,12 +25,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import FastImage from 'react-native-fast-image';
 
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import { useVoteMutation } from '../hooks/useVoting';
+import { PrizeThumbnail } from './PrizeThumbnail';
 import type { PrizeOption } from '../types/voting.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -45,6 +47,8 @@ const TEXT_PRIMARY = colorTokens.base.neutral[800];
 const TEXT_SECONDARY = colorTokens.base.neutral[600];
 const BORDER = colorTokens.base.neutral[300];
 const BORDER_SELECTED_WIDTH = 2;
+/** The prize picture's side, in dp. */
+const PRIZE_IMAGE_SIZE = 56;
 const DISABLED_BG = colorTokens.base.neutral[200];
 const SHADOW = colorTokens.base.neutral[1000];
 
@@ -56,19 +60,13 @@ export interface VoteBottomSheetProps {
   visible: boolean;
   onClose: () => void;
   prizes: PrizeOption[];
-  pointsSnapshot: number;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
-  visible,
-  onClose,
-  prizes,
-  pointsSnapshot,
-}) => {
+export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({ visible, onClose, prizes }) => {
   const { t, i18n } = useTranslation();
   const [selectedPrizeId, setSelectedPrizeId] = useState<string | null>(null);
   const voteMutation = useVoteMutation();
@@ -82,13 +80,12 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
         onClose();
       },
       onError: (error: Error) => {
-        const errorWithCode = error as Error & { code?: string };
-        if (errorWithCode.code === 'SNAPSHOT_NOT_READY') {
-          Alert.alert(t('voting.notReadyTitle'), t('voting.notReadyBody'));
-        } else {
-          // The backend's message is already user-facing; the fallback is ours.
-          Alert.alert(t('voting.voteFailedTitle'), error.message || t('voting.voteFailedBody'));
-        }
+        // Every refusal (already voted, not enough bags, voting closed) comes
+        // with the backend's message in the request's language; the fallback
+        // is ours. SNAPSHOT_NOT_READY had its own alert: eligibility is live
+        // now, so the server no longer sends it, and an older server's copy of
+        // it is the same sentence through this path.
+        Alert.alert(t('voting.voteFailedTitle'), error.message || t('voting.voteFailedBody'));
       },
     });
   };
@@ -130,10 +127,7 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
                 {t('voting.chooseCommunityPrize')}
               </Text>
               <Text variant='body.small' style={{ color: TEXT_SECONDARY }}>
-                {t('voting.voteWeight', {
-                  count: pointsSnapshot,
-                  formatted: pointsSnapshot.toLocaleString(i18n.language),
-                })}
+                {t('voting.onePersonOneVote')}
               </Text>
             </View>
 
@@ -178,22 +172,7 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
                   accessibilityLabel={`${prizeName} — ${prize.value}`}
                   accessibilityHint={t('voting.a11ySelectPrizeHint')}
                 >
-                  {prize.imageUrl ? (
-                    <FastImage
-                      source={{
-                        uri: prize.imageUrl,
-                        priority: FastImage.priority.normal,
-                        cache: FastImage.cacheControl.immutable,
-                      }}
-                      style={styles.prizeImage}
-                      resizeMode={FastImage.resizeMode.cover}
-                      accessibilityIgnoresInvertColors
-                    />
-                  ) : (
-                    <View style={[styles.prizeImage, styles.prizeImagePlaceholder]}>
-                      <Icon name='trophy-outline' family='Ionicons' size={24} color={BORDER} />
-                    </View>
-                  )}
+                  <PrizeThumbnail uri={prize.imageUrl} size={PRIZE_IMAGE_SIZE} />
 
                   <View style={styles.prizeInfo}>
                     <Text variant='cardTitle' style={styles.prizeNameText} numberOfLines={1}>
@@ -230,19 +209,12 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
             activeOpacity={0.8}
             accessibilityRole='button'
             accessibilityLabel={
-              voteMutation.isPending
-                ? t('voting.a11yCasting')
-                : t('voting.a11yCastFinal', { count: pointsSnapshot })
+              voteMutation.isPending ? t('voting.a11yCasting') : t('voting.a11yCastMyVote')
             }
             accessibilityHint={t('voting.a11ySubmitVoteHint')}
           >
             <Text variant='button' style={styles.castButtonText}>
-              {voteMutation.isPending
-                ? t('voting.casting')
-                : t('voting.castFinalVote', {
-                    count: pointsSnapshot,
-                    formatted: pointsSnapshot.toLocaleString(i18n.language),
-                  })}
+              {voteMutation.isPending ? t('voting.casting') : t('voting.castMyVote')}
             </Text>
           </TouchableOpacity>
         </TouchableOpacity>
@@ -318,16 +290,6 @@ const styles = StyleSheet.create({
     borderColor: TEAL,
     borderWidth: BORDER_SELECTED_WIDTH,
     backgroundColor: colorTokens.base.primary[50],
-  },
-  prizeImage: {
-    width: 56,
-    height: 56,
-    borderRadius: 8,
-    backgroundColor: BORDER,
-  },
-  prizeImagePlaceholder: {
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
   },
   prizeNameText: {
     color: TEXT_PRIMARY,

@@ -4,6 +4,10 @@ import {
   EstablishmentStatus,
   ESTABLISHMENT_LOCATION_SOURCES,
   type EstablishmentLocationSource,
+  ESTABLISHMENT_SUSPENSION_KINDS,
+  ORDER_CANCELLATION_CODES,
+  type EstablishmentSuspensionKind,
+  type OrderCancellationCode,
 } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
@@ -12,6 +16,7 @@ import { Document, Types, Query } from 'mongoose';
 
 import { applySoftDeleteFilter } from '../../common/utils/soft-delete-aggregate.util';
 import { CoordinatesDto } from '../DTO/cordinates.dto';
+import { PUBLIC_SLUG_INDEX } from '../utils/public-slug.util';
 
 export type EstablishmentDocument = Establishment & Document;
 
@@ -84,11 +89,28 @@ export interface LegalDocuments {
   // Additional documents
   additionalDocuments?:
     | Array<{
+        /** Set by Mongoose on every entry it saves; absent on an entry written by hand. */
+        _id?: Types.ObjectId;
         type: string;
         url: string;
         metadata: DocumentMetadata;
       }>
     | undefined;
+}
+
+/** A store's stop: see `Establishment.tradingStop`. */
+export interface TradingStop {
+  code: OrderCancellationCode;
+  /** When the store stopped: the trial or period end, or the suspension. */
+  at: Date;
+  /** Admin suspensions only. */
+  kind?: EstablishmentSuspensionKind | undefined;
+  cancelOpenOrders: boolean;
+  /** The admin's reason; the stored text of each cancelled order's reason. */
+  reason?: string | undefined;
+  settledAt?: Date | undefined;
+  /** The last settle that left orders it could not cancel; the sweep takes the least recently tried first. */
+  lastTriedAt?: Date | undefined;
 }
 
 @Schema({ timestamps: true })
@@ -284,10 +306,14 @@ export class Establishment {
         notes: String,
       },
 
-      // Additional documents array
+      // Additional documents array. `type` is spelled `{ type: String }`: a
+      // bare `type: String` made Mongoose read the whole entry as `[String]`,
+      // so no additional document could be saved and an establishment holding
+      // one could not be saved at all. Each entry has its own `_id`, the id
+      // `GET /establishments/:id/documents/additional/url?documentId=` opens.
       additionalDocuments: [
         {
-          type: String,
+          type: { type: String },
           url: String,
           metadata: {
             fileName: String,
@@ -417,6 +443,27 @@ export class Establishment {
   @Prop({ type: Number })
   pendingAmountMillimes?: number;
 
+  /**
+   * The moment this store stopped trading and what is left to do about it
+   * (`StoreStopService`): withdraw its offers, cancel its open orders unless
+   * an admin chose to keep them, tell each customer, then `settledAt`. Kept
+   * on the store so a crash part way is finished by the next sweep. Absent
+   * while the store trades; a later stop replaces it.
+   */
+  @Prop({
+    type: {
+      _id: false,
+      code: { type: String, enum: ORDER_CANCELLATION_CODES, required: true },
+      at: { type: Date, required: true },
+      kind: { type: String, enum: ESTABLISHMENT_SUSPENSION_KINDS },
+      cancelOpenOrders: { type: Boolean, required: true },
+      reason: { type: String },
+      settledAt: { type: Date },
+      lastTriedAt: { type: Date },
+    },
+  })
+  tradingStop?: TradingStop;
+
   @Prop({ default: false })
   acceptsReservations!: boolean;
 
@@ -425,6 +472,25 @@ export class Establishment {
 
   @Prop()
   verifiedAt?: Date;
+
+  /**
+   * The address of the store's public impact page (`/m/<publicSlug>`), from
+   * its name and city (`public-slug.util.ts`). Claimed once, when the store is
+   * first approved, and never changed after: a merchant prints it on a
+   * sticker and links it from Instagram, so a rename must not break it.
+   * Absent until then (the `public-store-identity` release step catches up
+   * any approved store without one).
+   */
+  @Prop({ type: String })
+  publicSlug?: string;
+
+  /**
+   * Founding Partner since this date: approved on or before 2026-12-31
+   * (`founding-partner.util.ts`). Written once, at approval or by migration
+   * 20261123-02, never derived and never revoked. Absent for every other store.
+   */
+  @Prop({ type: Date })
+  foundingPartnerAt?: Date;
 
   @Prop()
   lastActiveAt?: Date;
@@ -578,6 +644,9 @@ EstablishmentSchema.index({
  * - Query pattern: find({ isVerified: true, verifiedAt: { $gte: startDate } })
  */
 EstablishmentSchema.index({ isVerified: 1, verifiedAt: 1 }, { sparse: true });
+
+// One store per public address (`public-slug.util.ts`).
+EstablishmentSchema.index(PUBLIC_SLUG_INDEX.key, PUBLIC_SLUG_INDEX.options);
 
 /**
  * Pending Verification Queue Index

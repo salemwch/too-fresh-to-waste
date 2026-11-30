@@ -1,9 +1,8 @@
 /**
  * The photo helper must predict what the website shows, not what the app can
  * display. The cases on the web side are the ones `isOptimisablePhoto` in
- * apps/web/src/app/[locale]/(marketing)/heroes/_components/hero-wall.ts
- * accepts and rejects; the candidate cases are `photoUrlOf` in the backend's
- * hero-wall.service.ts.
+ * apps/web/src/lib/photo.ts accepts and rejects; the candidate cases are
+ * `photoUrlOf` in the backend's hero-wall.service.ts.
  */
 
 import { canShowHeroWallPhoto, isWallDisplayablePhoto } from '../heroWallPhoto';

@@ -281,10 +281,10 @@
       "space-y:40": 1,
       "gap:24": 1,
       "mt:2": 2,
-      "gap:8": 4,
-      "me:6": 6,
+      "gap:8": 3,
+      "me:6": 5,
       "gap:16": 1,
-      "p:32": 1,
+      "p:32": 2,
       "mb:8": 1,
       "mt:8": 2,
       "mt:4": 1,
@@ -293,15 +293,15 @@
       "py:6": 1,
       "gap:4": 1,
       "space-y:16": 1,
-      "px:16": 11,
+      "px:16": 10,
       "py:8": 8,
       "ms:6": 1,
       "px:6": 1
     },
     "B": {
       "size:24": 1,
-      "size:14": 7,
-      "size:16": 2
+      "size:14": 6,
+      "size:16": 1
     },
     "C": {
       "h:28": 4,
@@ -806,6 +806,7 @@
       "space-y:8": 1,
       "space-y:10": 1,
       "gap:6": 8,
+      "space-y:2": 1,
       "mb:4": 1,
       "mt:4": 1,
       "me:6": 4,
@@ -1956,11 +1957,6 @@
       "top:8": 1
     }
   },
-  "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroPhoto.tsx": {
-    "D": {
-      "inset:0": 1
-    }
-  },
   "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroesHero.tsx": {
     "A": {
       "gap:8": 1,
@@ -2196,6 +2192,114 @@
       "size:32": 1
     }
   },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreHelped.tsx": {
+    "A": {
+      "p:24": 1,
+      "space-y:4": 3,
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 1,
+      "py:80": 1,
+      "mt:8": 2,
+      "mt:32": 1,
+      "gap:16": 1,
+      "mt:4": 2,
+      "mb:16": 2,
+      "mt:16": 2,
+      "gap-x:16": 1,
+      "gap-y:8": 1,
+      "mt:24": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreHero.tsx": {
+    "A": {
+      "px:16": 2,
+      "py:4": 1,
+      "pb:64": 1,
+      "pt:112": 1,
+      "px:24": 1,
+      "px:32": 1,
+      "pb:80": 1,
+      "pt:128": 1,
+      "gap:16": 1,
+      "mt:4": 2,
+      "mt:24": 1,
+      "gap:8": 1,
+      "mt:40": 2,
+      "mt:8": 1,
+      "mt:32": 1,
+      "gap:24": 1,
+      "ms:8": 1,
+      "px:8": 1
+    },
+    "B": {
+      "size:64": 1
+    },
+    "C": {
+      "min-w:0": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreOffers.tsx": {
+    "A": {
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 1,
+      "gap:24": 1,
+      "mt:8": 1,
+      "px:40": 1,
+      "py:16": 1
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/_components/StoreReviews.tsx": {
+    "A": {
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 1,
+      "py:80": 1,
+      "mt:8": 1,
+      "mt:32": 2,
+      "gap:16": 1,
+      "p:24": 1,
+      "gap:8": 1,
+      "gap:2": 1,
+      "mt:16": 3,
+      "gap:4": 1,
+      "px:8": 1,
+      "py:2": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/m/[slug]/error.tsx": {
+    "A": {
+      "gap:24": 1,
+      "px:16": 1,
+      "pb:64": 1,
+      "pt:112": 1,
+      "pt:128": 1,
+      "space-y:4": 1,
+      "gap:8": 2,
+      "px:24": 2
+    },
+    "B": {
+      "size:56": 1,
+      "size:28": 1,
+      "size:16": 1
+    },
+    "C": {
+      "min-h:44": 2
+    }
+  },
   "apps/web/src/app/[locale]/(marketing)/marketplace-surprise-bag/page.tsx": {
     "A": {
       "px:40": 9,
@@ -2385,6 +2489,7 @@
       "mx:0": 1,
       "mt:40": 2,
       "gap:16": 2,
+      "gap:24": 1,
       "gap-x:8": 1,
       "gap-y:2": 1,
       "ms:4": 1,
@@ -3738,19 +3843,42 @@
       "py:2": 1
     }
   },
+  "apps/web/src/components/dashboard/admin/suspension-options.tsx": {
+    "A": {
+      "gap:8": 1,
+      "p:8": 1,
+      "mt:8": 1,
+      "space-y:16": 1,
+      "space-y:8": 2,
+      "mb:4": 2,
+      "mt:2": 2
+    },
+    "C": {
+      "min-h:44": 1
+    }
+  },
+  "apps/web/src/components/dashboard/admin/voting/AutoNextSeasonSwitch.tsx": {
+    "A": {
+      "gap:24": 1,
+      "mt:2": 1
+    }
+  },
   "apps/web/src/components/dashboard/admin/voting/CycleFormDialog.tsx": {
     "A": {
       "px:16": 1,
       "py:8": 1,
       "space-y:24": 1,
-      "space-y:6": 7,
+      "space-y:6": 6,
+      "px:8": 1,
       "gap:24": 2,
+      "p:16": 1,
+      "mt:2": 1,
       "gap:8": 1,
       "pt:8": 1,
       "px:24": 2
     },
     "C": {
-      "h:32": 8
+      "h:32": 7
     }
   },
   "apps/web/src/components/dashboard/admin/voting/CycleTable.tsx": {
@@ -3773,7 +3901,7 @@
       "p:24": 1,
       "p:0": 1,
       "gap:16": 2,
-      "space-y:4": 6,
+      "space-y:4": 5,
       "px:16": 1,
       "py:8": 1,
       "mt:16": 1,
@@ -3786,7 +3914,20 @@
     },
     "C": {
       "w:24": 1,
-      "h:28": 7
+      "h:28": 6
+    }
+  },
+  "apps/web/src/components/dashboard/admin/voting/PrizeImageField.tsx": {
+    "A": {
+      "space-y:4": 1,
+      "gap:16": 1,
+      "gap:8": 1,
+      "gap:4": 1
+    },
+    "B": {
+      "size:64": 1,
+      "size:16": 1,
+      "size:14": 4
     }
   },
   "apps/web/src/components/dashboard/admin/voting/VotingDashboard.tsx": {
@@ -3795,6 +3936,9 @@
       "pb:16": 4,
       "gap:8": 1,
       "gap:24": 1,
+      "mt:8": 2,
+      "mt:24": 1,
+      "pt:16": 1,
       "space-y:16": 2,
       "pt:32": 2,
       "pb:32": 2,
@@ -4274,14 +4418,14 @@
       "px:8": 7,
       "py:2": 7,
       "p:14": 1,
-      "gap:8": 12,
+      "gap:8": 13,
       "mt:8": 1,
       "gap:6": 14,
-      "mt:6": 1,
+      "mt:6": 2,
       "mt:10": 2,
       "pt:10": 1,
-      "px:24": 5,
-      "py:16": 2,
+      "px:24": 6,
+      "py:16": 3,
       "px:4": 1,
       "p:16": 4,
       "mb:8": 6,
@@ -4320,7 +4464,7 @@
       "square:20": 1,
       "square:32": 2,
       "square:14": 12,
-      "square:16": 10,
+      "square:16": 11,
       "square:36": 1,
       "square:24": 1,
       "square:6": 2
@@ -4342,8 +4486,8 @@
       "h:28": 2,
       "h:14": 12,
       "w:14": 12,
-      "h:16": 10,
-      "w:16": 10,
+      "h:16": 11,
+      "w:16": 11,
       "h:36": 5,
       "w:36": 2,
       "h:44": 1,
@@ -5748,6 +5892,11 @@
       "w:80": 1,
       "h:40": 1,
       "w:40": 1
+    }
+  },
+  "apps/web/src/components/photo/PhotoOrInitial.tsx": {
+    "D": {
+      "inset:0": 1
     }
   },
   "apps/web/src/components/sections/AppLaunchModal.tsx": {

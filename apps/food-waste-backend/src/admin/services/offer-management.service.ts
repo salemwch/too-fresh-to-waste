@@ -605,7 +605,7 @@ export class OfferManagementService {
     }
 
     if (written > 0) {
-      this.offersService.purgeDiscoveryListsAfter(dto.action);
+      await this.offersService.purgeDiscoveryListsAfter(dto.action);
     }
 
     await this.auditService.createAuditLog({

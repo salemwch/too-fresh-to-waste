@@ -2,23 +2,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import { defaultLocale, isValidLocale } from '@/i18n/config';
 import { safeCallbackPath } from '@/lib/login-callback';
+import { SERVER_API_BASE_URL } from '@/lib/server-api-base-url';
 
 /** Must match SILENT_REFRESH_MARK_COOKIE in src/middleware.ts. */
 const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
-
-// Resolve the direct backend URL for server-to-server calls.
-// BACKEND_INTERNAL_URL takes priority (useful when NEXT_PUBLIC_API_URL is a
-// Vercel proxy relative path like /api/v1 that is meaningless server-side).
-// Falls back to NEXT_PUBLIC_API_URL when it is an absolute URL, then to the
-// local dev default.
-const rawApiUrl =
-  process.env['BACKEND_INTERNAL_URL'] ??
-  process.env['NEXT_PUBLIC_API_URL'] ??
-  'http://localhost:3000/api/v1';
-
-const BACKEND_API_URL = rawApiUrl.startsWith('http')
-  ? rawApiUrl
-  : `${process.env['NEXT_PUBLIC_WS_URL'] ?? 'http://localhost:3000'}/api/v1`;
 
 /**
  * GET /api/auth/silent-refresh?redirect=<encoded-path>
@@ -55,7 +42,7 @@ export async function GET(request: NextRequest) {
   const cookieHeader = request.headers.get('cookie') ?? '';
 
   try {
-    const refreshRes = await fetch(`${BACKEND_API_URL}/auth/refresh`, {
+    const refreshRes = await fetch(`${SERVER_API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

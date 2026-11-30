@@ -1,20 +1,21 @@
 /**
- * VoteBottomSheet - what it tells the voter their vote is worth.
+ * VoteBottomSheet - one person, one vote.
  *
- * The weight appears twice, in the header and on the cast button, and both go
- * through a plural (Arabic has six forms) and are formatted in the reader's
- * language. In English "1,234 pts" reads the same either way, so the cases run
- * in French and Arabic.
- *
- * Number formatting runs in French: Node's ICU formats 'ar' with Latin digits
- * and a comma, the same as 'en', so Arabic cannot tell `toLocaleString()` from
- * `toLocaleString('ar')`. French groups with a narrow no-break space.
+ * Points rank a season's players; since 2026-11-18 they no longer weight a
+ * vote (owner decision, `big-prize-half-year-seasons.md`). The sheet used to
+ * say "Your vote carries 1,234 pts" in its header and on its cast button; a
+ * voter reading that would believe the opposite of how the tally counts. So
+ * the cases check, in every language, that the sheet says one person one vote
+ * and shows no points anywhere, and that a refusal reaches the voter in one
+ * alert with the server's own message.
  */
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { Alert } from 'react-native';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 
 import { VoteBottomSheet } from '../VoteBottomSheet';
@@ -31,9 +32,9 @@ jest.mock('@/design-system/components/atoms', () => {
   };
 });
 
-// The mutation is not under test: nothing here casts a vote.
+const mockMutate = jest.fn();
 jest.mock('../../hooks/useVoting', () => ({
-  useVoteMutation: () => ({ mutate: jest.fn(), isPending: false }),
+  useVoteMutation: () => ({ mutate: mockMutate, isPending: false }),
 }));
 
 const PRIZES: PrizeOption[] = [
@@ -48,82 +49,109 @@ const PRIZES: PrizeOption[] = [
 ];
 
 const RAW_KEY = /^voting\.[A-Za-z_.]+$/u;
+/** Any vote weight: "pts", "pt", "points", "نقطة", "نقاط", "نقطتان". */
+const POINTS = /\bpts?\b|points?|نقط|نقاط/iu;
 
-const renderSheet = (pointsSnapshot: number) =>
-  render(
-    <VoteBottomSheet visible onClose={jest.fn()} prizes={PRIZES} pointsSnapshot={pointsSnapshot} />,
-  );
-
-const fill = (template: string, formatted: string) => template.replace('{{formatted}}', formatted);
+const renderSheet = () => render(<VoteBottomSheet visible onClose={jest.fn()} prizes={PRIZES} />);
 
 afterEach(async () => {
+  mockMutate.mockReset();
   await i18n.changeLanguage('en');
 });
 
-describe('in fr, a weight in the thousands', () => {
-  const formatted = (1234).toLocaleString('fr');
+describe.each([
+  ['en', en.voting],
+  ['fr', fr.voting],
+  ['ar', ar.voting],
+])('in %s', (language, copy) => {
+  it('says one person, one vote, and shows no vote weight', async () => {
+    await i18n.changeLanguage(language);
 
-  // Preconditions: French grouping differs from English and from this runtime's
-  // default, so the cases can tell the two calls apart.
-  it('is a case where the formatting is observable', () => {
-    expect(formatted).not.toBe((1234).toLocaleString('en'));
-    expect(formatted).not.toBe((1234).toLocaleString());
-  });
+    const { getByText, queryByText, unmount } = renderSheet();
 
-  it('is grouped the French way on the cast button', async () => {
-    await i18n.changeLanguage('fr');
-
-    const { getByText, queryByText } = renderSheet(1234);
-
-    expect(getByText(fill(fr.voting.castFinalVote_other, formatted))).toBeTruthy();
+    expect(getByText(copy.onePersonOneVote)).toBeTruthy();
+    expect(getByText(copy.castMyVote)).toBeTruthy();
+    expect(screen.getByLabelText(copy.a11yCastMyVote)).toBeTruthy();
+    expect(queryByText(POINTS)).toBeNull();
+    expect(screen.queryByLabelText(POINTS)).toBeNull();
     expect(queryByText(RAW_KEY)).toBeNull();
-  });
-
-  it('is grouped the French way in the header', async () => {
-    await i18n.changeLanguage('fr');
-
-    const { getByText } = renderSheet(1234);
-
-    expect(getByText(fill(fr.voting.voteWeight_other, formatted))).toBeTruthy();
+    unmount();
   });
 });
 
-describe('in ar, the cast button', () => {
-  // "few" (3-10) is the form that differs from the rest, so the pair proves
-  // the count reaches the plural rather than that some form renders.
-  it.each([
-    [5, ar.voting.castFinalVote_few],
-    [11, ar.voting.castFinalVote_many],
-  ])('reads %i points in the right plural form', async (points, template) => {
-    await i18n.changeLanguage('ar');
+describe('casting', () => {
+  it('sends the chosen prize', () => {
+    renderSheet();
 
-    const { getByText, queryByText } = renderSheet(points);
+    fireEvent.press(screen.getByText('Electric Scooter'));
+    fireEvent.press(screen.getByText(en.voting.castMyVote));
 
-    expect(getByText(fill(template, points.toLocaleString('ar')))).toBeTruthy();
-    expect(queryByText(RAW_KEY)).toBeNull();
+    expect(mockMutate).toHaveBeenCalledWith('p1', expect.any(Object));
   });
 
-  it('announces two points in the dual', async () => {
-    await i18n.changeLanguage('ar');
+  // Every refusal (already voted, not enough bags, voting closed) carries the
+  // server's message in the request's language; there is no special alert left.
+  it.each([
+    ['ALREADY_VOTED', 'You have already voted in this season.'],
+    ['SNAPSHOT_NOT_READY', 'Voting is being prepared. Please try again in a few minutes.'],
+  ])('shows the server message for %s in one alert', (code, message) => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockMutate.mockImplementation(
+      (_prizeId: string, options: { onError: (error: Error) => void }) => {
+        options.onError(Object.assign(new Error(message), { code }));
+      },
+    );
+    renderSheet();
 
-    renderSheet(2);
+    fireEvent.press(screen.getByText('Electric Scooter'));
+    fireEvent.press(screen.getByText(en.voting.castMyVote));
 
-    expect(screen.getByLabelText(ar.voting.a11yCastFinal_two)).toBeTruthy();
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith(en.voting.voteFailedTitle, message);
+    alert.mockRestore();
+  });
+
+  it('falls back to our own copy when the server sent no message', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockMutate.mockImplementation(
+      (_prizeId: string, options: { onError: (error: Error) => void }) => {
+        options.onError(new Error(''));
+      },
+    );
+    renderSheet();
+
+    fireEvent.press(screen.getByText('Electric Scooter'));
+    fireEvent.press(screen.getByText(en.voting.castMyVote));
+
+    expect(alert).toHaveBeenCalledWith(en.voting.voteFailedTitle, en.voting.voteFailedBody);
+    alert.mockRestore();
   });
 });
 
-describe('in ar, the header', () => {
-  // The dual and the singular are whole phrases with no number in them, so a
-  // missing count cannot produce either.
-  it.each([
-    [1, ar.voting.voteWeight_one],
-    [2, ar.voting.voteWeight_two],
-    [7, ar.voting.voteWeight_few],
-  ])('says a weight of %i in its own form', async (points, template) => {
-    await i18n.changeLanguage('ar');
+describe('prize pictures', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
-    const { getByText } = renderSheet(points);
+  it('shows a prize picture from our storage as stored', () => {
+    const stored =
+      'https://tftwtest.supabase.co/storage/v1/object/public/uploads/prizes/scooter_1767945302733_b1cac63c.webp';
 
-    expect(getByText(fill(template, points.toLocaleString('ar')))).toBeTruthy();
+    render(
+      <VoteBottomSheet
+        visible
+        onClose={jest.fn()}
+        prizes={[{ ...(PRIZES[0] as PrizeOption), imageUrl: stored }]}
+      />,
+    );
+
+    const image = screen.getByTestId('prize-thumbnail-image');
+    expect((image.props as { source: { uri: string } }).source.uri).toBe(stored);
+  });
+
+  it('shows the trophy for a prize with no picture', () => {
+    renderSheet();
+
+    expect(screen.getByTestId('prize-thumbnail-placeholder')).toBeTruthy();
   });
 });

@@ -14,6 +14,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
+import { prizeImageCleanupStub } from '../../../test/helpers/prize-image-cleanup-stub';
 import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
 import { PrizeClaim } from '../../loyalty/schemas/prize-claim.schema';
 import { Counter } from '../schemas/counter.schema';
@@ -21,7 +22,7 @@ import { Vote } from '../schemas/vote.schema';
 import { VotingAuditLog } from '../schemas/voting-audit-log.schema';
 import { DEFAULT_SEASON_BAG_TARGET, VotingCycle } from '../schemas/voting-cycle.schema';
 import { VotingEligibility } from '../schemas/voting-eligibility.schema';
-import { BALLOT_DURATION_MS, VOTING_AUDIT_ACTIONS, VOTING_ERROR_CODES } from '../voting.constants';
+import { VOTING_AUDIT_ACTIONS, VOTING_ERROR_CODES } from '../voting.constants';
 import { type SeasonClose, SeasonStandingsService } from '../services/season-standings.service';
 import { SeasonWinnerNotifier } from '../services/season-winner-notifier.service';
 import { VotingService } from '../voting.service';
@@ -54,6 +55,7 @@ const createMockModel = () => ({
   findById: jest.fn(),
   findByIdAndUpdate: jest.fn(),
   findOne: jest.fn(),
+  exists: jest.fn(),
   findOneAndUpdate: jest.fn(),
   updateOne: jest.fn(),
   deleteOne: jest.fn(),
@@ -80,6 +82,8 @@ describe('VotingService (extended)', () => {
    * season-standings.integration.spec.ts.
    */
   const seasonStandingsMock = {
+    /** The caller's bags in the season up to a date (proven in season-standings.integration.spec.ts). */
+    bagsOf: jest.fn(),
     closeSeason: jest.fn(async (close: SeasonClose) => {
       const closed: unknown = await cycleModel.findOneAndUpdate(
         { _id: new Types.ObjectId(close.cycleId), status: close.from, ...close.still },
@@ -99,10 +103,13 @@ describe('VotingService (extended)', () => {
     loyaltyModel = createMockModel();
     prizeClaimModel = createMockModel();
     winnerNotifierMock = { enqueue: jest.fn().mockResolvedValue(true) };
+    seasonStandingsMock.bagsOf.mockReset().mockResolvedValue(0);
+    seasonStandingsMock.closeSeason.mockClear();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VotingService,
+        prizeImageCleanupStub(),
         { provide: getModelToken(VotingCycle.name), useValue: cycleModel },
         { provide: getModelToken(Vote.name), useValue: voteModel },
         { provide: getModelToken(VotingEligibility.name), useValue: eligibilityModel },
@@ -235,7 +242,7 @@ describe('VotingService (extended)', () => {
         status: CycleStatus.BALLOT_OPEN,
         snapshotReady: false,
         ballotOpensAt: new Date(now),
-        ballotClosesAt: new Date(now + BALLOT_DURATION_MS),
+        ballotClosesAt: new Date('2027-06-30T23:00:00.000Z'),
       };
       cycleModel.findOneAndUpdate.mockResolvedValue(updatedCycle);
       auditLogModel.create.mockResolvedValue({});
@@ -245,30 +252,7 @@ describe('VotingService (extended)', () => {
       expect(result).toBe(updatedCycle);
     });
 
-    it('should call findOneAndUpdate with ACTIVE status filter and set snapshotReady=false', async () => {
-      const updatedCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.BALLOT_OPEN,
-        snapshotReady: false,
-      };
-      cycleModel.findOneAndUpdate.mockResolvedValue(updatedCycle);
-      auditLogModel.create.mockResolvedValue({});
-
-      await service.openBallot(mockCycleId.toString());
-
-      expect(cycleModel.findOneAndUpdate).toHaveBeenCalledWith(
-        { _id: new Types.ObjectId(mockCycleId.toString()), status: CycleStatus.ACTIVE },
-        expect.objectContaining({
-          $set: expect.objectContaining({
-            status: CycleStatus.BALLOT_OPEN,
-            snapshotReady: false,
-          }),
-        }),
-        { new: true },
-      );
-    });
-
-    it('should set ballotClosesAt = ballotOpensAt + BALLOT_DURATION_MS (48 hours)', async () => {
+    it('should open the vote until the season end date, read in the same write', async () => {
       const before = new Date();
       const updatedCycle = { _id: mockCycleId, status: CycleStatus.BALLOT_OPEN };
       cycleModel.findOneAndUpdate.mockResolvedValue(updatedCycle);
@@ -276,26 +260,28 @@ describe('VotingService (extended)', () => {
 
       await service.openBallot(mockCycleId.toString());
 
-      const callArgs = cycleModel.findOneAndUpdate.mock.calls[0] as [
+      const [filter, pipeline, options] = cycleModel.findOneAndUpdate.mock.calls[0] as [
         unknown,
-        { $set: Record<string, unknown> },
+        Array<{ $set: Record<string, unknown> }>,
         unknown,
       ];
-      const setPayload = callArgs[1].$set;
-
-      const ballotOpensAt = setPayload['ballotOpensAt'] as Date;
-      const ballotClosesAt = setPayload['ballotClosesAt'] as Date;
-
-      expect(ballotOpensAt).toBeInstanceOf(Date);
-      expect(ballotClosesAt).toBeInstanceOf(Date);
-
-      const diff = (ballotClosesAt as Date).getTime() - (ballotOpensAt as Date).getTime();
-      // Allow ±1 second tolerance for test execution time
-      expect(diff).toBeGreaterThanOrEqual(BALLOT_DURATION_MS - 1000);
-      expect(diff).toBeLessThanOrEqual(BALLOT_DURATION_MS + 1000);
-
-      // Sanity: ballotOpensAt is close to now
-      expect(ballotOpensAt.getTime()).toBeGreaterThanOrEqual(before.getTime() - 100);
+      expect(filter).toEqual({
+        _id: new Types.ObjectId(mockCycleId.toString()),
+        status: CycleStatus.ACTIVE,
+      });
+      expect(options).toEqual({ new: true });
+      const set = pipeline[0]?.$set ?? {};
+      expect(set).toEqual(
+        expect.objectContaining({
+          status: CycleStatus.BALLOT_OPEN,
+          snapshotReady: false,
+          // No more 48 h ballot: it closes when the season ends.
+          ballotClosesAt: '$cycleEndDate',
+        }),
+      );
+      expect((set['ballotOpensAt'] as Date).getTime()).toBeGreaterThanOrEqual(
+        before.getTime() - 100,
+      );
     });
 
     it('should return null if cycle is not ACTIVE (findOneAndUpdate returns null)', async () => {
@@ -374,8 +360,8 @@ describe('VotingService (extended)', () => {
       cycleModel.findById.mockResolvedValue(tallyingCycle);
 
       voteModel.aggregate.mockResolvedValue([
-        { _id: mockPrizeId1, totalWeightedVotes: 800, voterCount: 8 },
-        { _id: mockPrizeId2, totalWeightedVotes: 200, voterCount: 2 },
+        { _id: mockPrizeId1, votes: 8 },
+        { _id: mockPrizeId2, votes: 2 },
       ]);
       auditLogModel.create.mockResolvedValue({});
 
@@ -409,13 +395,13 @@ describe('VotingService (extended)', () => {
       expect(result?.status).toBe(CycleStatus.COMPLETED);
     });
 
-    it('should handle zero votes (no winner set, still COMPLETED)', async () => {
+    it('should elect the first listed prize when nobody voted, and still COMPLETE', async () => {
       const tallyingCycle = buildTallyingCycle();
-      const completedNoWinner = buildCompletedCycle(); // no winner
+      const completed = buildCompletedCycle();
 
       cycleModel.findOneAndUpdate
         .mockResolvedValueOnce(tallyingCycle)
-        .mockResolvedValueOnce(completedNoWinner);
+        .mockResolvedValueOnce(completed);
       cycleModel.findById.mockResolvedValue(tallyingCycle);
       voteModel.aggregate.mockResolvedValue([]); // no votes
       auditLogModel.create.mockResolvedValue({});
@@ -423,14 +409,46 @@ describe('VotingService (extended)', () => {
       const result = await service.closeBallotAndTally(mockCycleId.toString());
 
       expect(result?.status).toBe(CycleStatus.COMPLETED);
+      // The target was met, so the winners get a prize either way: the first one.
+      const secondCall = cycleModel.findOneAndUpdate.mock.calls[1] as [
+        unknown,
+        { $set: Record<string, unknown> },
+        unknown,
+      ];
+      expect(secondCall[1].$set['winner']).toMatchObject({
+        prizeId: mockPrizeId1,
+        name: 'Phone',
+        voterCount: 0,
+        totalWeightedVotes: 0,
+      });
+      expect(secondCall[1].$set['winnerPrizeId']).toEqual(mockPrizeId1);
+      expect(seasonStandingsMock.closeSeason).toHaveBeenCalledWith(
+        expect.objectContaining({ prizeElected: true }),
+      );
+    });
 
-      // The TALLYING→COMPLETED $set must NOT include a winner field
+    it('should elect no prize, and still COMPLETE, when the season lists none', async () => {
+      const noPrizes = { ...buildTallyingCycle(), prizes: [] };
+      const completed = buildCompletedCycle();
+
+      cycleModel.findOneAndUpdate.mockResolvedValueOnce(noPrizes).mockResolvedValueOnce(completed);
+      cycleModel.findById.mockResolvedValue(noPrizes);
+      voteModel.aggregate.mockResolvedValue([]);
+      auditLogModel.create.mockResolvedValue({});
+
+      const result = await service.closeBallotAndTally(mockCycleId.toString());
+
+      expect(result?.status).toBe(CycleStatus.COMPLETED);
       const secondCall = cycleModel.findOneAndUpdate.mock.calls[1] as [
         unknown,
         { $set: Record<string, unknown> },
         unknown,
       ];
       expect(secondCall[1].$set).not.toHaveProperty('winner');
+      expect(secondCall[1].$set).not.toHaveProperty('winnerPrizeId');
+      expect(seasonStandingsMock.closeSeason).toHaveBeenCalledWith(
+        expect.objectContaining({ prizeElected: false }),
+      );
     });
 
     it('should write audit log for CLOSE_BALLOT action', async () => {
@@ -469,9 +487,7 @@ describe('VotingService (extended)', () => {
         .mockResolvedValueOnce(tallyingCycle)
         .mockResolvedValueOnce(completedCycleWithWinner);
       cycleModel.findById.mockResolvedValue(tallyingCycle);
-      voteModel.aggregate.mockResolvedValue([
-        { _id: winnerPrizeId, totalWeightedVotes: 500, voterCount: 3 },
-      ]);
+      voteModel.aggregate.mockResolvedValue([{ _id: winnerPrizeId, votes: 3 }]);
       auditLogModel.create.mockResolvedValue({});
 
       const result = await service.closeBallotAndTally(mockCycleId.toString());
@@ -537,7 +553,8 @@ describe('VotingService (extended)', () => {
                   { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
                 ],
               },
-              { $lte: ['$cycleEndDate', '$$NOW'] },
+              // The app's clock (a JS Date), the one the cron read the end date with.
+              { $lte: ['$cycleEndDate', expect.any(Date)] },
             ],
           },
         },
@@ -824,8 +841,19 @@ describe('VotingService (extended)', () => {
       _id: mockCycleId,
       status: CycleStatus.BALLOT_OPEN,
       cycleStartDate: new Date('2026-01-01'),
+      cycleEndDate: new Date('2099-01-01'),
       ballotOpensAt: new Date('2026-06-01'),
       minimumBags: 50,
+    };
+
+    const countedWindow = () => {
+      const pipeline = (loyaltyModel.aggregate.mock.calls[0] as unknown[][])[0] as Array<
+        Record<string, unknown>
+      >;
+      const match = pipeline.find(
+        stage => '$match' in stage && JSON.stringify(stage).includes('pointsHistory.createdAt'),
+      ) as { $match: Record<string, unknown> };
+      return match.$match['pointsHistory.createdAt'] as { $gte: Date; $lt: Date };
     };
 
     it('should create snapshots for eligible users using $setOnInsert and return count', async () => {
@@ -861,24 +889,23 @@ describe('VotingService (extended)', () => {
       expect(bulkOps[0]!.updateOne.update).not.toHaveProperty('$set');
     });
 
-    it('should set snapshotReady = true after completion', async () => {
+    it('should mark the list ready and stamp its refresh time after completion', async () => {
       const eligibleUsers = [{ _id: new Types.ObjectId(), bagsSavedInCycle: 60 }];
 
       cycleModel.findById.mockResolvedValue(cycle);
       loyaltyModel.aggregate.mockResolvedValue(eligibleUsers);
-      loyaltyModel.find.mockResolvedValue([]);
       eligibilityModel.bulkWrite.mockResolvedValue({});
       cycleModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
 
       await service.createEligibilitySnapshots(mockCycleId.toString());
 
       expect(cycleModel.updateOne).toHaveBeenCalledWith(
-        { _id: mockCycleId },
-        { $set: { snapshotReady: true } },
+        { _id: mockCycleId, status: CycleStatus.BALLOT_OPEN },
+        { $set: { snapshotReady: true, eligibilityRefreshedAt: expect.any(Date) } },
       );
     });
 
-    it('should handle zero eligible users and still set snapshotReady = true', async () => {
+    it('should handle zero eligible users and still mark the list ready and refreshed', async () => {
       cycleModel.findById.mockResolvedValue(cycle);
       loyaltyModel.aggregate.mockResolvedValue([]); // no eligible users
       cycleModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
@@ -887,29 +914,55 @@ describe('VotingService (extended)', () => {
 
       expect(count).toBe(0);
       expect(eligibilityModel.bulkWrite).not.toHaveBeenCalled();
-      // Must still set snapshotReady = true even with zero users
       expect(cycleModel.updateOne).toHaveBeenCalledWith(
-        { _id: mockCycleId },
-        { $set: { snapshotReady: true } },
+        { _id: mockCycleId, status: CycleStatus.BALLOT_OPEN },
+        { $set: { snapshotReady: true, eligibilityRefreshedAt: expect.any(Date) } },
       );
     });
 
-    it('should use $ifNull bagCount with fallback to 1 in the aggregation pipeline', async () => {
+    it('should count a row without bagCount as one bag, per user, against the season minimum', async () => {
       cycleModel.findById.mockResolvedValue(cycle);
       loyaltyModel.aggregate.mockResolvedValue([]);
       cycleModel.updateOne.mockResolvedValue({});
 
       await service.createEligibilitySnapshots(mockCycleId.toString());
 
-      // The loyalty aggregate pipeline must include $ifNull bagCount → 1
-      const pipeline = loyaltyModel.aggregate.mock.calls[0]![0] as Array<Record<string, unknown>>;
-      const addFieldsStage = pipeline.find(s => '$addFields' in s) as
-        { $addFields: { bags: { $ifNull: [string, number] } } } | undefined;
-
-      expect(addFieldsStage).toBeDefined();
-      expect(addFieldsStage!.$addFields.bags).toMatchObject({
+      const pipeline = (loyaltyModel.aggregate.mock.calls[0] as unknown[][])[0] as Array<
+        Record<string, unknown>
+      >;
+      const group = pipeline.find(stage => '$group' in stage) as {
+        $group: { _id: string; bagsSavedInCycle: { $sum: { $ifNull: [string, number] } } };
+      };
+      expect(group.$group._id).toBe('$userId');
+      expect(group.$group.bagsSavedInCycle.$sum).toEqual({
         $ifNull: ['$pointsHistory.bagCount', 1],
       });
+      expect(pipeline).toContainEqual({ $match: { bagsSavedInCycle: { $gte: 50 } } });
+    });
+
+    it('should count bags from the season start up to now, not up to when voting opened', async () => {
+      cycleModel.findById.mockResolvedValue(cycle);
+      loyaltyModel.aggregate.mockResolvedValue([]);
+      cycleModel.updateOne.mockResolvedValue({});
+      const before = Date.now();
+
+      await service.createEligibilitySnapshots(mockCycleId.toString());
+
+      const window = countedWindow();
+      expect(window.$gte).toEqual(cycle.cycleStartDate);
+      expect(window.$lt.getTime()).toBeGreaterThanOrEqual(before);
+      expect(window.$lt.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('should stop counting at the season end once it is over', async () => {
+      const ended = { ...cycle, cycleEndDate: new Date('2026-07-01') };
+      cycleModel.findById.mockResolvedValue(ended);
+      loyaltyModel.aggregate.mockResolvedValue([]);
+      cycleModel.updateOne.mockResolvedValue({});
+
+      await service.createEligibilitySnapshots(mockCycleId.toString());
+
+      expect(countedWindow().$lt).toEqual(ended.cycleEndDate);
     });
 
     it('should throw NotFoundException when cycle does not exist', async () => {
@@ -1063,14 +1116,19 @@ describe('VotingService (extended)', () => {
       };
       cycleModel.findById.mockResolvedValue(cycle);
       voteModel.aggregate.mockResolvedValue([
-        { _id: mockPrizeId1, totalWeightedVotes: 600, voterCount: 6 },
-        { _id: mockPrizeId2, totalWeightedVotes: 400, voterCount: 4 },
+        { _id: mockPrizeId1, votes: 6 },
+        { _id: mockPrizeId2, votes: 4 },
       ]);
       eligibilityModel.countDocuments.mockResolvedValue(20);
 
       const result = await service.getCycleStats(mockCycleId.toString());
 
       expect(result.results).toHaveLength(2);
+      // One person, one vote: each prize's weighted count is its voter count.
+      expect(result.results.map(r => [r.voterCount, r.totalWeightedVotes])).toEqual([
+        [6, 6],
+        [4, 4],
+      ]);
       expect(result.totalVoters).toBe(10); // 6 + 4
       expect(result.totalEligible).toBe(20);
       // participationRate = 10 / 20 = 0.5
@@ -1120,21 +1178,19 @@ describe('VotingService (extended)', () => {
       _id: mockCycleId,
       status: CycleStatus.BALLOT_OPEN,
       isLive: true,
-      snapshotReady: true,
+      minimumBags: 50,
       ballotOpensAt: new Date(now.getTime() - 3_600_000),
       ballotClosesAt: new Date(now.getTime() + 3_600_000),
       prizes: [{ _id: mockPrizeId1, name: 'Phone' }],
     };
 
-    it('should catch MongoDB 11000 error from voteModel.create and throw ConflictException(ALREADY_VOTED)', async () => {
+    beforeEach(() => {
       cycleModel.findOne.mockResolvedValue(openCycle);
-      eligibilityModel.findOne.mockResolvedValue({
-        cycleId: mockCycleId,
-        userId: mockUserId,
-        pointsSnapshot: 200,
-      });
-      voteModel.findOne.mockResolvedValue(null); // no existing vote at query time
+      seasonStandingsMock.bagsOf.mockResolvedValue(60);
+      voteModel.exists.mockResolvedValue(null); // no existing vote at query time
+    });
 
+    it('should catch MongoDB 11000 error from voteModel.create and throw ConflictException(ALREADY_VOTED)', async () => {
       // Simulate race condition: MongoDB unique index violation
       const mongoError = Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
       voteModel.create.mockRejectedValue(mongoError);
@@ -1149,14 +1205,6 @@ describe('VotingService (extended)', () => {
     });
 
     it('should re-throw non-11000 errors from voteModel.create', async () => {
-      cycleModel.findOne.mockResolvedValue(openCycle);
-      eligibilityModel.findOne.mockResolvedValue({
-        cycleId: mockCycleId,
-        userId: mockUserId,
-        pointsSnapshot: 200,
-      });
-      voteModel.findOne.mockResolvedValue(null);
-
       const dbError = Object.assign(new Error('Network timeout'), { code: 99999 });
       voteModel.create.mockRejectedValue(dbError);
 
@@ -1169,45 +1217,41 @@ describe('VotingService (extended)', () => {
   // ── getActiveCycle — ACTIVE status path ────────────────────────────────────
 
   describe('getActiveCycle — ACTIVE status path', () => {
-    it('should query live bag count from loyalty aggregation when cycle is ACTIVE', async () => {
-      const activeCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.ACTIVE,
-        isLive: true,
-        minimumBags: 50,
-        cycleStartDate: new Date('2026-01-01'),
-        prizes: [],
-      };
+    const activeCycle = () => ({
+      _id: mockCycleId,
+      status: CycleStatus.ACTIVE,
+      isLive: true,
+      minimumBags: 50,
+      cycleStartDate: new Date('2026-01-01'),
+      cycleEndDate: new Date('2099-01-01'),
+      prizes: [],
+    });
+    const leanAccount = (value: unknown) => ({ lean: jest.fn().mockResolvedValue(value) });
 
-      cycleModel.findOne.mockResolvedValue(activeCycle);
-
-      // Loyalty aggregate for bag count
-      loyaltyModel.aggregate.mockResolvedValue([{ _id: null, totalBags: 35 }]);
-      // loyaltyModel.findOne for points snapshot
-      loyaltyModel.findOne.mockResolvedValue({ availablePoints: 500 });
+    beforeEach(() => {
+      cycleModel.findOne.mockResolvedValue(activeCycle());
       voteModel.findOne.mockResolvedValue(null);
+    });
+
+    it('should read the live bag count from the season standings when cycle is ACTIVE', async () => {
+      seasonStandingsMock.bagsOf.mockResolvedValue(35);
+      loyaltyModel.findOne.mockReturnValue(leanAccount({ availablePoints: 500 }));
 
       const result = await service.getActiveCycle(mockUserId.toString());
 
-      expect(loyaltyModel.aggregate).toHaveBeenCalled();
+      expect(seasonStandingsMock.bagsOf).toHaveBeenCalledWith(
+        mockUserId.toString(),
+        expect.objectContaining({ _id: mockCycleId }),
+        expect.any(Date),
+      );
       expect(result.eligibility?.userBagsInCycle).toBe(35);
+      expect(result.eligibility?.requiredBags).toBe(50);
       expect(result.eligibility?.reason).toBe('BALLOT_NOT_OPEN');
     });
 
     it('should return pointsSnapshot from loyalty account availablePoints when ACTIVE', async () => {
-      const activeCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.ACTIVE,
-        isLive: true,
-        minimumBags: 50,
-        cycleStartDate: new Date('2026-01-01'),
-        prizes: [],
-      };
-
-      cycleModel.findOne.mockResolvedValue(activeCycle);
-      loyaltyModel.aggregate.mockResolvedValue([{ _id: null, totalBags: 10 }]);
-      loyaltyModel.findOne.mockResolvedValue({ availablePoints: 750 });
-      voteModel.findOne.mockResolvedValue(null);
+      seasonStandingsMock.bagsOf.mockResolvedValue(10);
+      loyaltyModel.findOne.mockReturnValue(leanAccount({ availablePoints: 750 }));
 
       const result = await service.getActiveCycle(mockUserId.toString());
 
@@ -1219,19 +1263,8 @@ describe('VotingService (extended)', () => {
     });
 
     it('should return userBagsInCycle=0 and pointsSnapshot=0 when no loyalty data exists', async () => {
-      const activeCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.ACTIVE,
-        isLive: true,
-        minimumBags: 50,
-        cycleStartDate: new Date('2026-01-01'),
-        prizes: [],
-      };
-
-      cycleModel.findOne.mockResolvedValue(activeCycle);
-      loyaltyModel.aggregate.mockResolvedValue([]); // no bag results
-      loyaltyModel.findOne.mockResolvedValue(null); // no loyalty account
-      voteModel.findOne.mockResolvedValue(null);
+      seasonStandingsMock.bagsOf.mockResolvedValue(0);
+      loyaltyModel.findOne.mockReturnValue(leanAccount(null)); // no loyalty account
 
       const result = await service.getActiveCycle(mockUserId.toString());
 
@@ -1240,19 +1273,8 @@ describe('VotingService (extended)', () => {
     });
 
     it('should always set canVote=false and reason=BALLOT_NOT_OPEN when cycle is ACTIVE', async () => {
-      const activeCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.ACTIVE,
-        isLive: true,
-        minimumBags: 50,
-        cycleStartDate: new Date('2026-01-01'),
-        prizes: [],
-      };
-
-      cycleModel.findOne.mockResolvedValue(activeCycle);
-      loyaltyModel.aggregate.mockResolvedValue([{ _id: null, totalBags: 999 }]);
-      loyaltyModel.findOne.mockResolvedValue({ availablePoints: 9999 });
-      voteModel.findOne.mockResolvedValue(null);
+      seasonStandingsMock.bagsOf.mockResolvedValue(999);
+      loyaltyModel.findOne.mockReturnValue(leanAccount({ availablePoints: 9999 }));
 
       const result = await service.getActiveCycle(mockUserId.toString());
 
@@ -1262,13 +1284,13 @@ describe('VotingService (extended)', () => {
     });
   });
 
-  // ── Tally deterministic ordering ────────────────────────────────────────────
+  // ── Tally ordering ──────────────────────────────────────────────────────────
 
-  describe('Tally deterministic ordering', () => {
+  describe('Tally ordering', () => {
     /**
-     * The sort in runTally is: { totalWeightedVotes: -1, voterCount: -1, _id: 1 }
-     * The mock returns pre-sorted data just as MongoDB would — we verify the
-     * $sort stage in the aggregation pipeline rather than re-sorting in JS.
+     * One person, one vote: the database only counts votes per prize. The
+     * order (most votes first, a tie in the order the prizes are listed) is
+     * decided in the service, so these tests feed it unsorted counts.
      */
 
     const buildTallyContext = () => {
@@ -1283,109 +1305,80 @@ describe('VotingService (extended)', () => {
       };
       cycleModel.findById.mockResolvedValue(tallyingCycle);
       auditLogModel.create.mockResolvedValue({});
+      cycleModel.findOneAndUpdate.mockResolvedValue({
+        _id: mockCycleId,
+        status: CycleStatus.COMPLETED,
+      });
       return tallyingCycle;
     };
 
-    it('should pick prize with highest totalWeightedVotes as winner', async () => {
-      buildTallyContext();
-
-      // Aggregation returns pre-sorted results (highest votes first)
-      voteModel.aggregate.mockResolvedValue([
-        { _id: mockPrizeId2, totalWeightedVotes: 1000, voterCount: 10 }, // winner
-        { _id: mockPrizeId1, totalWeightedVotes: 500, voterCount: 5 },
-        { _id: mockPrizeId3, totalWeightedVotes: 200, voterCount: 2 },
-      ]);
-
-      const completedCycle = {
-        _id: mockCycleId,
-        status: CycleStatus.COMPLETED,
-        winner: { prizeId: mockPrizeId2, name: 'Scooter', totalWeightedVotes: 1000 },
+    const electedWinner = () => {
+      const updateCall = cycleModel.findOneAndUpdate.mock.calls[0] as [
+        unknown,
+        { $set: Record<string, unknown> },
+        unknown,
+      ];
+      return updateCall[1].$set['winner'] as {
+        prizeId: Types.ObjectId;
+        name: string;
+        voterCount: number;
+        totalWeightedVotes: number;
       };
-      cycleModel.findOneAndUpdate.mockResolvedValue(completedCycle);
+    };
+
+    it('should pick the prize with the most votes as winner', async () => {
+      buildTallyContext();
+      voteModel.aggregate.mockResolvedValue([
+        { _id: mockPrizeId1, votes: 5 },
+        { _id: mockPrizeId3, votes: 2 },
+        { _id: mockPrizeId2, votes: 10 }, // winner
+      ]);
 
       const result = await service.manualTally(mockCycleId.toString(), mockAdminId.toString());
 
-      // Verify the $set payload passed to findOneAndUpdate sets the correct winner
-      const updateCall = cycleModel.findOneAndUpdate.mock.calls[0] as [
-        unknown,
-        { $set: Record<string, unknown> },
-        unknown,
-      ];
-      const setPayload = updateCall[1].$set;
-      const winner = setPayload['winner'] as { prizeId: Types.ObjectId; name: string };
+      const winner = electedWinner();
       expect(winner.prizeId.toString()).toBe(mockPrizeId2.toString());
       expect(winner.name).toBe('Scooter');
+      expect(winner.voterCount).toBe(10);
+      expect(winner.totalWeightedVotes).toBe(10);
       expect(result.status).toBe(CycleStatus.COMPLETED);
     });
 
-    it('should use voterCount as tiebreaker when totalWeightedVotes are equal', async () => {
+    it('should give a tie to the prize listed first', async () => {
       buildTallyContext();
-
-      // Aggregation pre-sorted: same votes, mockPrizeId2 has more voters
+      // Counted in the opposite order from the listing: the listing still decides.
       voteModel.aggregate.mockResolvedValue([
-        { _id: mockPrizeId2, totalWeightedVotes: 500, voterCount: 8 }, // wins on voterCount
-        { _id: mockPrizeId1, totalWeightedVotes: 500, voterCount: 5 },
+        { _id: mockPrizeId2, votes: 7 },
+        { _id: mockPrizeId1, votes: 7 },
+        { _id: mockPrizeId3, votes: 1 },
       ]);
-
-      const completedCycle = { _id: mockCycleId, status: CycleStatus.COMPLETED };
-      cycleModel.findOneAndUpdate.mockResolvedValue(completedCycle);
 
       await service.manualTally(mockCycleId.toString(), mockAdminId.toString());
 
-      const updateCall = cycleModel.findOneAndUpdate.mock.calls[0] as [
-        unknown,
-        { $set: Record<string, unknown> },
-        unknown,
-      ];
-      const winner = updateCall[1].$set['winner'] as { prizeId: Types.ObjectId };
-      expect(winner.prizeId.toString()).toBe(mockPrizeId2.toString());
+      expect(electedWinner().prizeId.toString()).toBe(mockPrizeId1.toString());
     });
 
-    it('should use prizeId (_id) as final tiebreaker (ascending) for identical votes and voterCount', async () => {
-      buildTallyContext();
-
-      // Aggregation pre-sorted: identical votes + voterCount, lower ObjectId wins (ascending)
-      // We simulate MongoDB's ascending _id sort by putting the smaller id first
-      const smallerId = mockPrizeId1 < mockPrizeId2 ? mockPrizeId1 : mockPrizeId2;
-      const largerId = mockPrizeId1 < mockPrizeId2 ? mockPrizeId2 : mockPrizeId1;
-
-      voteModel.aggregate.mockResolvedValue([
-        { _id: smallerId, totalWeightedVotes: 500, voterCount: 5 }, // wins on _id asc
-        { _id: largerId, totalWeightedVotes: 500, voterCount: 5 },
-      ]);
-
-      const completedCycle = { _id: mockCycleId, status: CycleStatus.COMPLETED };
-      cycleModel.findOneAndUpdate.mockResolvedValue(completedCycle);
-
-      await service.manualTally(mockCycleId.toString(), mockAdminId.toString());
-
-      const updateCall = cycleModel.findOneAndUpdate.mock.calls[0] as [
-        unknown,
-        { $set: Record<string, unknown> },
-        unknown,
-      ];
-      const winner = updateCall[1].$set['winner'] as { prizeId: Types.ObjectId };
-      expect(winner.prizeId.toString()).toBe(smallerId.toString());
-    });
-
-    it('should verify the aggregation pipeline includes correct sort stage', async () => {
+    it('should elect the first listed prize when no prize has a vote', async () => {
       buildTallyContext();
       voteModel.aggregate.mockResolvedValue([]);
-      const completedCycle = { _id: mockCycleId, status: CycleStatus.COMPLETED };
-      cycleModel.findOneAndUpdate.mockResolvedValue(completedCycle);
 
       await service.manualTally(mockCycleId.toString(), mockAdminId.toString());
 
-      const pipeline = voteModel.aggregate.mock.calls[0]![0] as Array<Record<string, unknown>>;
-      const sortStage = pipeline.find(s => '$sort' in s) as
-        { $sort: Record<string, number> } | undefined;
+      const winner = electedWinner();
+      expect(winner.prizeId.toString()).toBe(mockPrizeId1.toString());
+      expect(winner.voterCount).toBe(0);
+    });
 
-      expect(sortStage).toBeDefined();
-      expect(sortStage!.$sort).toMatchObject({
-        totalWeightedVotes: -1,
-        voterCount: -1,
-        _id: 1,
-      });
+    it('should ask the database for a vote count per prize of this season only', async () => {
+      buildTallyContext();
+      voteModel.aggregate.mockResolvedValue([]);
+
+      await service.manualTally(mockCycleId.toString(), mockAdminId.toString());
+
+      expect(voteModel.aggregate).toHaveBeenCalledWith([
+        { $match: { cycleId: mockCycleId } },
+        { $group: { _id: '$prizeId', votes: { $sum: 1 } } },
+      ]);
     });
   });
 });

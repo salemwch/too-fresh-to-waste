@@ -201,6 +201,13 @@ export class SendNotificationResponseDto {
 
   @ApiPropertyOptional({ description: 'Notification ID in our system' })
   notificationId?: string;
+
+  @ApiPropertyOptional({
+    type: () => [SendNotificationResponseDto],
+    description:
+      'One result per person when the target named several (`userIds`); `success` is then true only when every send succeeded',
+  })
+  results?: SendNotificationResponseDto[];
 }
 
 export class BulkNotificationResponseDto {
@@ -291,9 +298,17 @@ export class NotificationPreferencesResponseDto {
     }>;
   };
 
-  @ApiProperty({ description: 'When preferences were created' })
-  createdAt!: Date;
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When preferences were first saved; null while the user has the defaults',
+  })
+  createdAt!: Date | null;
 
-  @ApiProperty({ description: 'When preferences were last updated' })
-  updatedAt!: Date;
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When preferences were last saved; null while the user has the defaults',
+  })
+  updatedAt!: Date | null;
 }

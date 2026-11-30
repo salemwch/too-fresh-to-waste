@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { IMPACT_PER_BAG } from '@foodwaste/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { getLocaleConfig, isValidLocale } from '@/i18n/config';
 import { rangeFill } from '@/lib/range-fill';
@@ -63,12 +64,12 @@ function SliderRow({ label, value, min, max, step, unit, rtl, onChange }: Slider
   );
 }
 
-// Per bag, the backend's BAG_IMPACT (analytics/constants/sustainability.constants.ts):
-// 1.5 kg of food x 3.5 kg CO2e/kg and x 1,500 L/kg, the factors the dashboard's
-// impact cards use. Its analytics page weighs each item by category instead, so the
-// footnote does not promise the two agree.
-const CO2_KG_PER_BAG = 5.25;
-const WATER_L_PER_BAG = 2250;
+// A projection, not real orders: bags the merchant has not sold yet, so the per-bag
+// estimate (`IMPACT_PER_BAG`, from `IMPACT_METHODOLOGY` in packages/shared) and a
+// footnote that says "Estimates" in every locale. Every figure about real orders
+// (dashboards, store pages, the heroes wall, the app) reads each order line's stored impact.
+const CO2_KG_PER_BAG = IMPACT_PER_BAG.co2Kg;
+const WATER_L_PER_BAG = IMPACT_PER_BAG.waterLitres;
 
 export default function RevenueCalculator() {
   const t = useTranslations('revenueCalculator');

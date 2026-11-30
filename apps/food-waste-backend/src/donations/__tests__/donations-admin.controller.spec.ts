@@ -21,14 +21,14 @@ const mockPoolStats = {
 describe('DonationsAdminController', () => {
   let controller: DonationsAdminController;
   let donationsService: {
-    getCurrentStats: jest.Mock;
+    findCurrentStats: jest.Mock;
     updateActivePool: jest.Mock;
     resetPool: jest.Mock;
   };
 
   beforeEach(async () => {
     donationsService = {
-      getCurrentStats: jest.fn().mockResolvedValue(mockPoolStats),
+      findCurrentStats: jest.fn().mockResolvedValue(mockPoolStats),
       updateActivePool: jest.fn().mockResolvedValue(mockPoolStats),
       resetPool: jest.fn().mockResolvedValue(mockPoolStats),
     };
@@ -73,15 +73,15 @@ describe('DonationsAdminController', () => {
   });
 
   describe('resetPool', () => {
-    it('should return fresh pool stats', async () => {
-      const result = await controller.resetPool(VALID_ADMIN_ID);
-      expect(donationsService.resetPool).toHaveBeenCalledTimes(1);
+    it('should return fresh pool stats, restarting the round the admin saw', async () => {
+      const result = await controller.resetPool({ season: 3 }, VALID_ADMIN_ID);
+      expect(donationsService.resetPool).toHaveBeenCalledWith(3);
       expect(result.data).toEqual(mockPoolStats);
     });
 
     it('should log the admin userId (not undefined)', async () => {
       const logSpy = jest.spyOn(controller['logger'], 'log');
-      await controller.resetPool(VALID_ADMIN_ID);
+      await controller.resetPool({}, VALID_ADMIN_ID);
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(VALID_ADMIN_ID));
     });
   });

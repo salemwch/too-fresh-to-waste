@@ -89,9 +89,11 @@ export const CronLockName = {
   // Durable deadlines: catch up what a lost delayed job missed
   DELIVERY_TIMEOUT_SWEEP: 'drivers.delivery-timeout-sweep',
   PICKUP_REMINDER_SWEEP: 'orders.pickup-reminder-sweep',
+  STORE_STOP_SWEEP: 'admin.store-stop-sweep',
   ESTABLISHMENT_REACTIVATION: 'admin.establishment-reactivation',
   SUPPORT_EMAIL_SWEEP: 'order-issues.support-email-sweep',
   PRIVATE_UPLOAD_SWEEP: 'order-issues.private-upload-sweep',
+  PRIZE_IMAGE_SWEEP: 'voting.prize-image-sweep',
   REVIEW_OWNER_NOTICE_SWEEP: 'reviews.owner-notice-sweep',
   SEASON_WINNER_NOTICE_SWEEP: 'voting.winner-notice-sweep',
   SEASON_LIVE_WINNERS: 'voting.live-winners',

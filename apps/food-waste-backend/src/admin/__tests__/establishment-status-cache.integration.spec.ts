@@ -3,7 +3,7 @@
  * `GET /establishments/:id` at once, over real HTTP against a real MongoDB.
  *
  * That read is served from a cache entry kept for 30 minutes
- * (`estab:owner:<id>`). `EstablishmentsService.updateStatus` deleted it, but
+ * (`estab:owner:<id>`). The former `PATCH /establishments/:id/status` deleted it, but
  * the admin module's own writes did not: after an approval the shop still
  * answered 404 to customers, a suspended shop still showed as active, and a
  * verified one as unverified, until the entry expired. The same held for the
@@ -24,6 +24,7 @@ import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -37,6 +38,7 @@ import {
   EstablishmentStatus,
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import { publicMerchantCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrderSchema } from '../../orders/schemas/order.schema';
 import { User, UserSchema } from '../../users/schemas/user.schema';
@@ -115,7 +117,11 @@ describe('Admin changes to an establishment show on its detail read at once (rea
     });
 
     const establishments = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
-    Object.assign(establishments, { establishmentModel, cacheService });
+    Object.assign(establishments, {
+      establishmentModel,
+      cacheService,
+      storePages: storePageRevalidationStub(),
+    });
 
     // Built from its prototype, as the other specs here build services, so the
     // same harness runs whatever the constructor takes; the cache is the one
@@ -134,6 +140,15 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       notificationService: { sendNotification: jest.fn().mockResolvedValue({ success: true }) },
       cacheService,
       logger: new Logger('EstablishmentManagementServiceSpec'),
+      storePages: storePageRevalidationStub(),
+      // The stop itself is store-stop.integration.spec.ts; here only the cache.
+      storeStop: {
+        settleSafely: jest
+          .fn()
+          .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+        settle: jest.fn().mockResolvedValue(null),
+        settlePending: jest.fn().mockResolvedValue(0),
+      },
     });
 
     const moduleRef = await Test.createTestingModule({
@@ -233,6 +248,40 @@ describe('Admin changes to an establishment show on its detail read at once (rea
     expect(after.data['status']).toBe(EstablishmentStatus.ACTIVE);
   });
 
+  describe('the sign-up check of a Google place', () => {
+    const PLACE = 'ChIJ-lac-bakery';
+    const available = async (): Promise<unknown> => {
+      const res = await fetch(`${base}/establishments/check-place/${PLACE}`);
+      const json = (await res.json()) as Json;
+      return (json['data'] as Json)['available'];
+    };
+
+    it('an approval claims the place at once', async () => {
+      const id = await shop(EstablishmentStatus.PENDING, { googlePlaceId: PLACE });
+      expect(await available()).toBe(true);
+
+      await admin.approveEstablishment(
+        id,
+        { approved: true },
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      expect(await available()).toBe(false);
+    });
+
+    it('a suspension frees the place at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, { googlePlaceId: PLACE, isVerified: true });
+      expect(await available()).toBe(false);
+
+      await setStatus(id, EstablishmentStatus.SUSPENDED);
+
+      expect(await available()).toBe(true);
+    });
+  });
+
   it('a rejection shows to the owner at once', async () => {
     const id = await shop(EstablishmentStatus.PENDING);
     expect((await read(id, OWNER)).data['status']).toBe(EstablishmentStatus.PENDING);
@@ -319,6 +368,14 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         },
         cacheService,
         logger: new Logger('TrialExpiryTaskSpec'),
+        // The stop itself is store-stop.integration.spec.ts; here only the cache.
+        storeStop: {
+          settleSafely: jest
+            .fn()
+            .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+          settle: jest.fn().mockResolvedValue(null),
+          settlePending: jest.fn().mockResolvedValue(0),
+        },
       });
       await task.handleTrialExpiryScan();
 
@@ -345,6 +402,14 @@ describe('Admin changes to an establishment show on its detail read at once (rea
         },
         cacheService,
         logger: new Logger('TrialExpiryTaskSpec'),
+        // The stop itself is store-stop.integration.spec.ts; here only the cache.
+        storeStop: {
+          settleSafely: jest
+            .fn()
+            .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
+          settle: jest.fn().mockResolvedValue(null),
+          settlePending: jest.fn().mockResolvedValue(0),
+        },
       });
       await task.handleTrialExpiryScan();
 
@@ -392,6 +457,7 @@ describe('Admin changes to an establishment show on its detail read at once (rea
           cacheService,
           eventEmitter: { emit: jest.fn() },
           logger: new Logger('EstablishmentsServiceSpec'),
+          storePages: storePageRevalidationStub(),
         });
         return service;
       };
@@ -492,6 +558,41 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       expect(new Date(String(schedule?.['scheduledFor'])).getTime()).toBe(
         reactivationDate.getTime(),
       );
+    });
+  });
+
+  describe('the public store page (GET /public/merchants/:slug)', () => {
+    const SLUG = 'boulangerie-lac-tunis';
+    const PAGE = publicMerchantCacheKey(SLUG);
+
+    it('a suspension for cause takes the cached page down at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, { publicSlug: SLUG, isVerified: true });
+      cache.set(PAGE, JSON.stringify({ slug: SLUG, trading: true }));
+
+      await setStatus(id, EstablishmentStatus.SUSPENDED);
+
+      expect(cache.has(PAGE)).toBe(false);
+    });
+
+    it('deleting the store takes the cached page down at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, { publicSlug: SLUG, isVerified: true });
+      cache.set(PAGE, JSON.stringify({ slug: SLUG, trading: true }));
+      const establishments = Object.create(
+        EstablishmentsService.prototype,
+      ) as EstablishmentsService;
+      Object.assign(establishments, {
+        establishmentModel,
+        cacheService,
+        eventEmitter: { emit: jest.fn() },
+        logger: new Logger('EstablishmentsServiceSpec'),
+        storePages: storePageRevalidationStub(),
+      });
+
+      await establishments.remove(id, owner.toHexString(), UserRole.MERCHANT);
+      // The invalidation runs after the committed delete, not awaited by it.
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(cache.has(PAGE)).toBe(false);
     });
   });
 });

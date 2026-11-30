@@ -13,6 +13,7 @@ import fr from '@/messages/fr.json';
 
 import { CycleFormDialog, type CycleFormSubmission } from '../CycleFormDialog';
 import { VotingDashboard } from '../VotingDashboard';
+import { WithPrizeImageSettings, prizeImageQueryClient } from '../__testing__/prize-image-settings';
 
 import type { CreateCyclePayload, UpdateCyclePayload, VotingCycleRow } from '@/types/voting';
 
@@ -68,24 +69,29 @@ const cycle = (over: Partial<VotingCycleRow> = {}): VotingCycleRow => ({
  */
 function renderForm(editingCycle: VotingCycleRow | null, locale: Locale = 'en') {
   const onSubmit = jest.fn<void, [CycleFormSubmission]>();
+  const client = prizeImageQueryClient();
   const dialog = (open: boolean, row: VotingCycleRow | null) => (
-    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
-      <CycleFormDialog
-        open={open}
-        onOpenChange={jest.fn()}
-        editingCycle={row}
-        onSubmit={onSubmit}
-        isSubmitting={false}
-      />
-    </NextIntlClientProvider>
+    <WithPrizeImageSettings client={client}>
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
+        <CycleFormDialog
+          open={open}
+          onOpenChange={jest.fn()}
+          editingCycle={row}
+          onSubmit={onSubmit}
+          isSubmitting={false}
+        />
+      </NextIntlClientProvider>
+    </WithPrizeImageSettings>
   );
   const { rerender } = render(dialog(false, null));
   rerender(dialog(true, editingCycle));
   if (!editingCycle) {
-    // A new season needs its dates before the form can build a payload.
-    const [start, end] = Array.from(document.querySelectorAll('input[type="date"]'));
-    fireEvent.change(start as HTMLInputElement, { target: { value: '2026-11-01' } });
-    fireEvent.change(end as HTMLInputElement, { target: { value: '2027-01-31' } });
+    // A new season needs its half-year before the form can build a payload:
+    // the first one offered (option 0 is the placeholder).
+    const halfYear = screen.getByRole('combobox', {
+      name: `${MESSAGES[locale].adminVoting.form.halfYear} *`,
+    }) as HTMLSelectElement;
+    fireEvent.change(halfYear, { target: { value: halfYear.options[1]!.value } });
   }
   const input = screen.getByLabelText(
     new RegExp(MESSAGES[locale].adminVoting.form.discountPercent.replace(/[()]/g, '\\$&')),

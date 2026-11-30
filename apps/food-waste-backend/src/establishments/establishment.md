@@ -293,9 +293,6 @@ endpoints require `RolesGuard`.
 | GET    | `/establishments/:id`                        | Public               | Get establishment details           |
 | GET    | `/establishments/:id/stats`                  | OWNER, ADMIN, its LM | Get establishment statistics        |
 | PATCH  | `/establishments/:id`                        | OWNER, ADMIN, its LM | Update establishment                |
-| PATCH  | `/establishments/:id/status`                 | ADMIN                | Update approval status              |
-| PATCH  | `/establishments/:id/verify`                 | ADMIN                | Approve establishment               |
-| PATCH  | `/establishments/:id/reject`                 | ADMIN                | Reject establishment                |
 | POST   | `/establishments/:id/documents`              | MERCHANT, ADMIN      | Upload legal document               |
 | PATCH  | `/establishments/:id/documents/:type/verify` | ADMIN                | Verify document                     |
 | DELETE | `/establishments/:id/documents/:type`        | OWNER, ADMIN         | Delete document                     |
@@ -677,95 +674,23 @@ the legal identity is the owner's) **Content-Type:** `multipart/form-data`
 
 ---
 
-### 9. Update Status (Admin)
+### 9. Status Changes (Admin)
 
-**Endpoint:** `PATCH /establishments/:id/status` **Roles:** ADMIN
+An admin changes a store's status only through the admin module:
+`PATCH /admin/establishments/:establishmentId/status`
+(`EstablishmentManagementService.updateEstablishmentStatus`, see `src/admin/`),
+which validates its DTO, writes an audit entry, refuses a move back to PENDING
+and stops a store it suspends, deactivates or rejects. Approval and rejection of
+a new store are `POST /admin/establishments/:establishmentId/approve`.
 
-#### Request Body
-
-```json
-{
-  "status": "active",
-  "rejectionReason": "License expired" // Only for status: 'rejected'
-}
-```
-
-#### Response (200 OK)
-
-```json
-{
-  "message": "Establishment status updated successfully",
-  "data": {
-    "_id": "507f1f77bcf86cd799439011",
-    "status": "active",
-    "isVerified": true,
-    "verifiedAt": "2025-10-27T14:30:00.000Z"
-  }
-}
-```
-
-#### Status Transitions
-
-- **pending → active**: Sets `isVerified: true`, `verifiedAt: Date`
-- **pending → rejected**: Requires `rejectionReason`
-- **active → suspended**: Temporary suspension (can reactivate)
-- **suspended → active**: Reactivation
-- **\* → inactive**: Owner-initiated pause
+The former `PATCH /establishments/:id/status`, `:id/verify` and `:id/reject`
+were removed on 2026-11-22: no client called them, and they wrote the status
+with no DTO and no audit. They now answer 404
+(`__tests__/legacy-status-routes.integration.spec.ts`).
 
 ---
 
-### 10. Quick Verify (Admin)
-
-**Endpoint:** `PATCH /establishments/:id/verify` **Roles:** ADMIN
-
-Shortcut for `PATCH /establishments/:id/status` with `status: 'active'`
-
-#### Response (200 OK)
-
-```json
-{
-  "message": "Establishment verified successfully",
-  "data": {
-    "_id": "507f1f77bcf86cd799439011",
-    "status": "active",
-    "isVerified": true,
-    "verifiedAt": "2025-10-27T14:30:00.000Z"
-  }
-}
-```
-
----
-
-### 11. Quick Reject (Admin)
-
-**Endpoint:** `PATCH /establishments/:id/reject` **Roles:** ADMIN
-
-Shortcut for `PATCH /establishments/:id/status` with `status: 'rejected'`
-
-#### Request Body
-
-```json
-{
-  "reason": "Business license verification failed"
-}
-```
-
-#### Response (200 OK)
-
-```json
-{
-  "message": "Establishment rejected successfully",
-  "data": {
-    "_id": "507f1f77bcf86cd799439011",
-    "status": "rejected",
-    "rejectionReason": "Business license verification failed"
-  }
-}
-```
-
----
-
-### 12. Upload Legal Document
+### 10. Upload Legal Document
 
 **Endpoint:** `POST /establishments/:id/documents` **Roles:** MERCHANT (owner),
 ADMIN **Content-Type:** `multipart/form-data`
@@ -828,7 +753,7 @@ enum DocumentType {
 
 ---
 
-### 13. Verify Document (Admin)
+### 11. Verify Document (Admin)
 
 **Endpoint:** `PATCH /establishments/:id/documents/:documentType/verify`
 **Roles:** ADMIN
@@ -866,7 +791,7 @@ Updates document metadata:
 
 ---
 
-### 14. Delete Document
+### 12. Delete Document
 
 **Endpoint:** `DELETE /establishments/:id/documents/:documentType` **Roles:**
 OWNER (of establishment), ADMIN
@@ -889,7 +814,7 @@ OWNER (of establishment), ADMIN
 
 ---
 
-### 15. Delete Establishment (Soft Delete)
+### 13. Delete Establishment (Soft Delete)
 
 **Endpoint:** `DELETE /establishments/:id` **Roles:** OWNER (of establishment),
 ADMIN
@@ -1024,17 +949,6 @@ Updates establishment with ownership verification.
 
 ---
 
-##### `updateStatus(id, status, rejectionReason?): Promise<EstablishmentDocument>`
-
-Admin-only status management.
-
-**Status-specific logic:**
-
-- `active`: Sets `isVerified: true`, `verifiedAt: Date`
-- `rejected`: Requires `rejectionReason`
-
----
-
 ##### `getNearby(lng, lat, maxDistance, page, limit): Promise<FindAllResult>`
 
 Geospatial proximity search.
@@ -1078,7 +992,7 @@ Soft delete implementation.
 
 ---
 
-##### `uploadDocument(establishmentId, documentType, documentUrl, metadata, userId, userRole): Promise<EstablishmentDocument>`
+##### `uploadDocument(establishmentId, documentType, documentPath, metadata, userId, userRole): Promise<LegalDocumentWrite>`
 
 Enterprise-grade document management.
 
@@ -1448,7 +1362,6 @@ class-validator DTOs produce detailed validation errors:
 - `findAll()` - Pagination, filtering, geospatial queries
 - `findById()` - Success, invalid ID, not found
 - `update()` - Owner update, admin update, forbidden
-- `updateStatus()` - Status transitions, verification
 - `remove()` - Soft delete, ownership check
 - `uploadDocument()` - Success, forbidden, invalid type
 - `verifyDocument()` - Admin verification

@@ -9,15 +9,11 @@
  * built here from the controller itself, with no database, as the running app
  * builds it (`main.ts`: URI versioning under `api/v`, default version 1).
  */
-import { readFileSync } from 'node:fs';
-
-import { VersioningType } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { Test } from '@nestjs/testing';
-
-import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
+import {
+  buildOpenApiDocument,
+  committedOpenApiDocument,
+} from '../../../test/helpers/openapi-document';
 import { OffersController } from '../offers.controller';
-import { OffersService } from '../offers.service';
 
 interface Parameter {
   name: string;
@@ -27,11 +23,6 @@ interface Parameter {
 }
 type Paths = Record<string, Record<string, { parameters?: Parameter[] }>>;
 
-// Resolved through the workspace package, as `test/helpers/api-contract.ts` does:
-// a path counted up from `__dirname` points elsewhere from a copy of the
-// sources (StrykerJS runs them from `.stryker-tmp`).
-const OPENAPI = require.resolve('@foodwaste/shared/openapi.json');
-
 /** A route's parameters, by place and name, independent of declaration order. */
 function byName(parameters: Parameter[] = []): Record<string, Parameter> {
   return Object.fromEntries(parameters.map(p => [`${p.in}:${p.name}`, p]));
@@ -39,20 +30,10 @@ function byName(parameters: Parameter[] = []): Record<string, Parameter> {
 
 describe('openapi.json documents the parameters the offers routes take', () => {
   let built: Paths;
-  const committed = (JSON.parse(readFileSync(OPENAPI, 'utf8')) as { paths: Paths }).paths;
+  const committed = committedOpenApiDocument().paths as unknown as Paths;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [OffersController],
-      providers: [
-        { provide: OffersService, useValue: {} },
-        { provide: SupabaseStorageService, useValue: {} },
-      ],
-    }).compile();
-    const app = moduleRef.createNestApplication({ logger: false });
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1', prefix: 'api/v' });
-    built = SwaggerModule.createDocument(app, new DocumentBuilder().build()).paths as Paths;
-    await app.close();
+    built = (await buildOpenApiDocument([OffersController])).paths as unknown as Paths;
   });
 
   it('builds the offers routes', () => {

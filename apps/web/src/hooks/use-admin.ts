@@ -1,5 +1,6 @@
 'use client';
 
+import { apiErrorCode } from '@foodwaste/shared';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '@/services/admin.service';
 import { dashboardService } from '@/services/dashboard.service';
@@ -781,7 +782,7 @@ const DONATION_POOL_KEY = ['admin', 'donation-pool'] as const;
 export function useAdminDonationPool() {
   return useQuery({
     queryKey: DONATION_POOL_KEY,
-    queryFn: async (): Promise<DonationStats> => {
+    queryFn: async (): Promise<DonationStats | null> => {
       const res = await dashboardService.getAdminDonationPool();
       return res.data.data;
     },
@@ -805,23 +806,28 @@ export function useUpdateDonationPool() {
   });
 }
 
+/** The restart's 409: the round the admin saw is no longer the one shown. */
+export function isDonationRestartConflict(error: unknown): boolean {
+  return apiErrorCode(error) === 'CONFLICT';
+}
+
+/** Restarts the round the admin saw: `mutate(pool?.season)`. */
 export function useResetDonationPool() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => dashboardService.resetAdminDonationPool().then(r => r.data.data),
+    mutationFn: (season: number | undefined) =>
+      dashboardService.resetAdminDonationPool(season).then(r => r.data.data),
     onSuccess: data => {
       qc.setQueryData<DonationStats>(DONATION_POOL_KEY, data);
-    },
-  });
-}
-
-export function useStartDonationSeason() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => dashboardService.startAdminDonationSeason().then(r => r.data.data),
-    onSuccess: data => {
-      qc.setQueryData<DonationStats>(DONATION_POOL_KEY, data);
+      // The restart archived every pool: the history changed with it.
       void qc.invalidateQueries({ queryKey: DONATION_HISTORY_KEY });
+    },
+    onError: error => {
+      // 409: the round moved on (another admin restarted, or a donation finished it). Show the round there is now.
+      if (isDonationRestartConflict(error)) {
+        void qc.invalidateQueries({ queryKey: DONATION_POOL_KEY });
+        void qc.invalidateQueries({ queryKey: DONATION_HISTORY_KEY });
+      }
     },
   });
 }

@@ -32,6 +32,16 @@ describe('buildContentSecurityPolicy', () => {
     );
   });
 
+  // Pictures live in our Supabase storage; nothing in the app loads from
+  // Google or Firebase storage any more, and next/image serves through our origin.
+  it('allows no Google or Firebase storage host for images', () => {
+    const images = directive(buildContentSecurityPolicy(PROD), 'img-src');
+
+    expect(images).toContain('https://*.supabase.co');
+    expect(images).not.toContain('https://storage.googleapis.com');
+    expect(images).not.toContain('https://firebasestorage.googleapis.com');
+  });
+
   it('never adds a localhost wildcard in production, even for a local production build', () => {
     // `pnpm build && pnpm start` against a local API: its exact origin only.
     const policy = buildContentSecurityPolicy({

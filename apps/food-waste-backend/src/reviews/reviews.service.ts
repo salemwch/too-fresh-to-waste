@@ -289,15 +289,20 @@ export class ReviewsService {
           throw new BadRequestException(appError('REVIEW_OFFER_NOT_IN_ORDER'));
         }
 
-        // 6. Validate offer if provided
-        if (createReviewDto.offerId) {
-          const offer = await this.offerModel.findById(createReviewDto.offerId).session(session);
-
-          if (!offer) {
-            throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-          }
-
-          if (offer.establishmentId.toString() !== createReviewDto.establishmentId) {
+        // 6. The order line above is the proof the order bought this offer, so
+        // it can be reviewed whatever became of the offer (owner, 2026-11-14):
+        // a merchant's delete hides it (`isDeleted`), and the archive purges
+        // it 30 days after that delete. While the document exists, deleted or
+        // not, it must be this shop's: an order line naming another shop's
+        // offer is corrupt data, not a purchase here.
+        if (offerObjectId) {
+          const offer = await this.offerModel
+            .findById(offerObjectId)
+            .setOptions({ includeDeleted: true })
+            .select('establishmentId')
+            .session(session)
+            .lean();
+          if (offer && offer.establishmentId.toString() !== createReviewDto.establishmentId) {
             throw new BadRequestException(appError('REVIEW_OFFER_MISMATCH'));
           }
         }
@@ -803,9 +808,7 @@ export class ReviewsService {
       // Format results
       const overview = analyticsResult.overview[0] ?? EMPTY_REVIEW_ANALYTICS_OVERVIEW;
       // Keyed by whole star, '1'..'5', like the public summary, the admin
-      // analytics and the shared `ReviewSummary.ratingBreakdown`. This route
-      // sent `rating_<n>` until 2026-10-25; the merchant page reads both
-      // until the next release (reviews-page.tsx).
+      // analytics and the shared `ReviewSummary.ratingBreakdown`.
       const ratingDistribution = analyticsResult.ratingDistribution.reduce(
         (acc: Record<string, number>, item) => {
           acc[String(item._id)] = item.count;
