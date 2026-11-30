@@ -38,6 +38,7 @@ interface SentEmail {
   subject: string;
   html: string;
   text: string;
+  replyTo?: string;
 }
 
 describe('POST /enterprise/inquiry (real MongoDB, HTTP)', () => {
@@ -142,6 +143,14 @@ describe('POST /enterprise/inquiry (real MongoDB, HTTP)', () => {
       expect(mail.html).toMatch(/<\/tr>\s*<\/table>/);
     },
   );
+
+  it('emails the team with the company contact as Reply-To, so Reply answers them', async () => {
+    const res = await post(LEAD);
+
+    expect(res.status).toBe(200);
+    const mail = await sentEmail();
+    expect(mail.replyTo).toBe(LEAD.email);
+  });
 
   it('stores a phone sent as null as an empty string, and emails no phone line', async () => {
     // IsOptional lets null through; creating from the raw body stored null.

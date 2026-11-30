@@ -156,6 +156,9 @@ export class CareersService implements BeforeApplicationShutdown {
       subject: `New application - ${role} - ${dto.name}`,
       html,
       text,
+      // From stays our domain (DMARC); Reply in the team's mail client answers
+      // the applicant. @IsEmail() has already refused any line break.
+      replyTo: dto.email,
     });
     return sent;
   }

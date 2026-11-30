@@ -37,6 +37,8 @@ days after it was received; it also serves the newest-first listing.
   already stored, and a send failure is logged with the application id. A
   shutdown waits for notifications still sending (`beforeApplicationShutdown`),
   within main.ts's shutdown bound.
+- The team email comes from our own address and carries the applicant's email as
+  Reply-To, so Reply in the mail client answers the applicant, not us.
 
 ## Configuration
 

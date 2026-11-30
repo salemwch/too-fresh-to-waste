@@ -94,6 +94,9 @@ export class EnterpriseService {
       subject: `New enterprise inquiry - ${dto.companyName}`,
       html,
       text,
+      // From stays our domain (DMARC); Reply in the team's mail client answers
+      // the company contact. @IsEmail() has already refused any line break.
+      replyTo: dto.email,
     });
   }
 }
