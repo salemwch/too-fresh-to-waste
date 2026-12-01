@@ -1088,3 +1088,10 @@ with `docker buildx imagetools inspect node:24.22.3-alpine`) and CLAUDE.md say
 24.22.3; `engines` stays `24.x` (Vercel takes the major from it and cannot pin a
 patch). `check:lockfile` check 5 passes: "Node 24.22.3 in .nvmrc and all 4
 pins".
+
+Verified the same day: the backend image built from this commit's tree
+(`docker build`, exit 0), and inside it `node --version` prints v24.22.3,
+`argon2` loads, and `@mongodb-js/zstd` compresses a buffer and decompresses it
+back to the same bytes. Two earlier builds failed for local reasons, not the
+bump: a 30-minute timeout, then a build context streamed through `tar` that
+ignored `.dockerignore`. Build from a directory, not a stdin tar.
