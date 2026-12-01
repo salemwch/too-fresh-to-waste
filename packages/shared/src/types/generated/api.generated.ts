@@ -2389,6 +2389,26 @@ export interface paths {
     patch: operations['BagListingsController_activate_api/v1'];
     trace?: never;
   };
+  '/api/v1/bag-listings/{id}/image': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set a Surprise Bag's photo
+     * @description One JPEG, PNG or WebP image, stored and resized as an offer image is. Each day of the bag on sale shows it.
+     */
+    put: operations['BagListingsController_setImage_api/v1'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/orders': {
     parameters: {
       query?: never;
@@ -18012,6 +18032,56 @@ export interface operations {
       };
       /** @description DAILY_BAG_CHANGED */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_setImage_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          image: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description IMAGES_REQUIRED, FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };

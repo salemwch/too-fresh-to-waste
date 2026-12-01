@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { CommonModule } from '../common/common.module';
 import { EstablishmentsModule } from '../establishments/establishments.module';
 import { OffersModule } from '../offers/offers.module';
 import { BagListingsController } from './bag-listings.controller';
@@ -17,6 +18,7 @@ import { ShopPauseService } from './shop-pause.service';
  */
 @Module({
   imports: [
+    CommonModule,
     EstablishmentsModule,
     OffersModule,
     MongooseModule.forFeature([{ name: BagListing.name, schema: BagListingSchema }]),

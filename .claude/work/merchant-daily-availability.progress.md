@@ -200,7 +200,7 @@ T3 committed `34c95a98`.
 | `db:migrate` then `verify:indexes:strict` on a throwaway local database (dropped after) | migrate exit 0; 85 schemas, 373 indexes, 0 missing, 0 mismatched, 0 extra                   |
 | mobile `check:release-bundle`                                                           | PASS, 5.54 MB, 2551 modules                                                                 |
 
-### T4b bag listings: tested (commit below)
+### T4b bag listings: tested, committed `6c151414`
 
 - Refactor first (`8a7ec069`): `validatedOfferPricing`, `pickupMinutes` /
   `minutesOfDay`, `HH_MM` shared; the pricing rule's first tests.
@@ -224,3 +224,19 @@ T3 committed `34c95a98`.
 | `db:migrate` + `verify:indexes:strict`, throwaway local DB (dropped)                                           | 91 schemas, 375 indexes, no drift                                                        |
 | `build:deps`; web and mobile `type-check`; `api-property-types`                                                | exit 0; 3/3                                                                              |
 | backend `check:ts`, eslint, prettier                                                                           | clean                                                                                    |
+
+### T4b photo: tested (commit below)
+
+- `PUT /bag-listings/:id/image` (multipart `image`, one file): refused before
+  anything is uploaded (`assertMayEdit`: switch, bag, caller); stored through
+  `SupabaseStorageService.uploadFiles` as an offer image (`offers` folder,
+  `IMAGE_PRESETS.offer`, its type and size checks); `setImage` writes the URL
+  and raises the revision. `AvailabilityModule` imports `CommonModule`.
+
+| Command                                               | Result                                                           |
+| ----------------------------------------------------- | ---------------------------------------------------------------- |
+| `test:db:local` bag-listings spec with 10 photo tests | 87/87                                                            |
+| mutation: the before-upload check removed             | 3 photo tests failed (upload ran for a refused caller); restored |
+| OpenAPI regenerated (local API)                       | additions only (+56 / +70)                                       |
+| backend `tsc`, eslint, prettier                       | clean                                                            |
+| web / mobile `type-check` after this regeneration     | not run here (additions only); runs at the T8 gate               |

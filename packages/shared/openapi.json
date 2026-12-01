@@ -5441,6 +5441,62 @@
         "tags": ["🏪 Establishments Management"]
       }
     },
+    "/api/v1/bag-listings/{id}/image": {
+      "put": {
+        "description": "One JPEG, PNG or WebP image, stored and resized as an offer image is. Each day of the bag on sale shows it.",
+        "operationId": "BagListingsController_setImage_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["image"],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "IMAGES_REQUIRED, FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          }
+        },
+        "summary": "Set a Surprise Bag's photo",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
     "/api/v1/orders": {
       "post": {
         "description": "Consumer endpoint to create an order for a surplus food offer",

@@ -1,5 +1,6 @@
 import { UserRole } from '@foodwaste/shared';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,16 +8,23 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Put,
   Request,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { appError } from '../common/errors';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { SupabaseStorageService } from '../common/services/supabase-storage.service';
 import { BagListingsService } from './bag-listings.service';
 import { BagListingDto, CreateBagListingDto, UpdateBagListingDto } from './dto/bag-listing.dto';
 
@@ -29,7 +37,10 @@ const FORBIDDEN =
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
 export class BagListingsController {
-  constructor(private readonly listings: BagListingsService) {}
+  constructor(
+    private readonly listings: BagListingsService,
+    private readonly storage: SupabaseStorageService,
+  ) {}
 
   @Get('establishments/:id/bag-listings')
   @ApiOperation({
@@ -118,5 +129,51 @@ export class BagListingsController {
   async activate(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const data = await this.listings.activate(id, req.user);
     return { message: 'Surprise Bag switched on', data };
+  }
+
+  @Put('bag-listings/:id/image')
+  @UseInterceptors(FileInterceptor('image'))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['image'],
+      properties: { image: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOperation({
+    summary: "Set a Surprise Bag's photo",
+    description:
+      'One JPEG, PNG or WebP image, stored and resized as an offer image is. Each day of the bag on sale shows it.',
+  })
+  @ApiResponse({ status: 200, description: 'The bag', type: BagListingDto })
+  @ApiResponse({
+    status: 400,
+    description: 'IMAGES_REQUIRED, FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE',
+  })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  @ApiResponse({ status: 404, description: 'DAILY_BAG_NOT_FOUND' })
+  async setImage(
+    @ObjectIdParam('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    if (!file) {
+      throw new BadRequestException(appError('IMAGES_REQUIRED'));
+    }
+    // Refuse before uploading: a refused caller stores nothing.
+    await this.listings.assertMayEdit(id, req.user);
+    const [uploaded] = await this.storage.uploadFiles([file], {
+      folder: 'offers',
+      makePublic: true,
+      metadata: { uploadedBy: req.user.userId, category: 'bag-listing-image' },
+      imageProcessing: IMAGE_PRESETS.offer,
+    });
+    // One result per file stored; none would mean nothing was stored.
+    if (!uploaded) {
+      throw new BadRequestException(appError('IMAGES_REQUIRED'));
+    }
+    const data = await this.listings.setImage(id, uploaded.downloadURL, req.user);
+    return { message: 'Surprise Bag photo saved', data };
   }
 }

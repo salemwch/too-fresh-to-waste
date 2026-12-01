@@ -23,7 +23,9 @@ import { FeatureFlag } from '../../app-config/feature-flags';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { IMAGE_PRESETS } from '../../common/constants/image-presets.constant';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
 import { EstablishmentsService } from '../../establishments/establishments.service';
 import {
   Establishment,
@@ -83,6 +85,8 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
   let base: string;
   let caller: Caller;
   let flags: Record<string, string> = {};
+  const PHOTO_URL = 'https://img.test/bags/panier.webp';
+  const uploadFiles = jest.fn();
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -159,7 +163,10 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
 
     const moduleRef = await Test.createTestingModule({
       controllers: [BagListingsController],
-      providers: [{ provide: BagListingsService, useValue: listings }],
+      providers: [
+        { provide: BagListingsService, useValue: listings },
+        { provide: SupabaseStorageService, useValue: { uploadFiles } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(signedIn)
@@ -201,6 +208,7 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
   beforeEach(async () => {
     flags = { [FeatureFlag.DAILY_AVAILABILITY]: 'true' };
     jest.restoreAllMocks();
+    uploadFiles.mockReset().mockResolvedValue([{ downloadURL: PHOTO_URL }]);
     await listingModel.collection.deleteMany({});
     await establishmentModel.collection.deleteMany({});
     await establishmentModel.collection.insertMany([
@@ -824,6 +832,104 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
   });
 
   // ─── The feature switch ───────────────────────────────────────────────────
+
+  // ─── The bag's photo ──────────────────────────────────────────────────────
+
+  describe("the bag's photo", () => {
+    /** `PUT /bag-listings/:id/image`, multipart, with one small image unless `withFile` is false. */
+    async function upload(who: Caller, id: Types.ObjectId, withFile = true): Promise<Reply> {
+      caller = who;
+      const form = new FormData();
+      if (withFile) {
+        form.append(
+          'image',
+          new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }),
+          'bag.jpg',
+        );
+      }
+      const path = `/bag-listings/${id.toHexString()}/image`;
+      const res = await fetch(`${base}${path}`, { method: 'PUT', body: form });
+      if (res.ok) {
+        await assertFetchContract('PUT', path, res);
+      }
+      const json = (await res.json().catch(() => ({}))) as Json;
+      return { status: res.status, code: json['code'], data: json['data'] };
+    }
+
+    it('the owner or the manager sets it: stored as an offer image is, and answered with the bag', async () => {
+      const id = await created();
+
+      for (const who of [OWNER, MANAGER]) {
+        const r = await upload(who, id);
+        expect(r.status).toBe(200);
+        expect((r.data as Json)['image']).toBe(PHOTO_URL);
+      }
+      expect(uploadFiles).toHaveBeenCalledTimes(2);
+      const [files, options] = uploadFiles.mock.calls[0] as [unknown[], Json];
+      expect(files).toHaveLength(1);
+      expect(options).toEqual(
+        expect.objectContaining({
+          folder: 'offers',
+          makePublic: true,
+          imageProcessing: IMAGE_PRESETS.offer,
+        }),
+      );
+      expect((await stored(id))['image']).toBe(PHOTO_URL);
+    });
+
+    it('the unfinished default bag takes a photo too, and stays unfinished', async () => {
+      const id = await defaultBag();
+
+      const r = await upload(OWNER, id);
+
+      expect((r.data as Json)['status']).toBe('setup_needed');
+      expect((r.data as Json)['image']).toBe(PHOTO_URL);
+    });
+
+    it('no file is refused before anything is uploaded', async () => {
+      const id = await created();
+
+      expect(refusal(await upload(OWNER, id, false))).toEqual({
+        status: 400,
+        code: 'IMAGES_REQUIRED',
+      });
+      expect(uploadFiles).not.toHaveBeenCalled();
+    });
+
+    it.each(STRANGERS)(
+      '%s is refused before anything is uploaded',
+      async (_label, who, expected) => {
+        const id = await created();
+
+        expect(refusal(await upload(who, id))).toEqual(expected);
+        expect(uploadFiles).not.toHaveBeenCalled();
+        expect((await stored(id))['image']).toBeUndefined();
+      },
+    );
+
+    it('an unknown bag, or the feature off, is refused before anything is uploaded', async () => {
+      expect(refusal(await upload(OWNER, new Types.ObjectId()))).toEqual({
+        status: 404,
+        code: 'DAILY_BAG_NOT_FOUND',
+      });
+      const id = await created();
+      flags = { [FeatureFlag.DAILY_AVAILABILITY]: 'false' };
+      expect(refusal(await upload(OWNER, id))).toEqual({
+        status: 403,
+        code: 'DAILY_BAGS_UNAVAILABLE',
+      });
+      expect(uploadFiles).not.toHaveBeenCalled();
+    });
+
+    it('a failed upload leaves the bag as it was', async () => {
+      const id = await created();
+      const before = await stored(id);
+      uploadFiles.mockRejectedValueOnce(new Error('storage down'));
+
+      expect((await upload(OWNER, id)).status).toBe(500);
+      expect(await stored(id)).toEqual(before);
+    });
+  });
 
   describe('while FEATURE_DAILY_AVAILABILITY is off', () => {
     it.each(['false', ''])('every route refuses (flag "%s") and nothing changes', async value => {

@@ -68,6 +68,7 @@ type ListingChanges = Partial<
     | 'saleTime'
     | 'weekly'
     | 'autoPublish'
+    | 'image'
   >
 >;
 
@@ -249,6 +250,44 @@ export class BagListingsService {
       throw new BadRequestException(appError('DAILY_BAG_SETUP_NEEDED'));
     }
     const written = await this.writeJudged(listing, { status: 'active' });
+    return toBagListingView(written);
+  }
+
+  /**
+   * Whether `actor` may change this bag, checked before a photo is uploaded
+   * so a refused caller stores nothing.
+   *
+   * @throws ForbiddenException DAILY_BAGS_UNAVAILABLE, FORBIDDEN, ESTABLISHMENT_NOT_YOURS
+   * @throws NotFoundException DAILY_BAG_NOT_FOUND
+   */
+  async assertMayEdit(id: string, actor: EstablishmentViewer): Promise<void> {
+    this.assertEnabled();
+    const listing = await this.load(id);
+    await this.establishmentsService.assertShopStaffOf(String(listing.establishmentId), actor);
+  }
+
+  /**
+   * The bag's photo, already uploaded (`image` is the storage URL, never
+   * client input). Not a compare-and-set: the photo decides nothing about
+   * whether the bag can be active, so an edit meanwhile need not refuse it;
+   * the revision still rises, so that edit is refused instead of judging an
+   * older bag.
+   *
+   * @throws NotFoundException DAILY_BAG_NOT_FOUND
+   */
+  async setImage(id: string, image: string, actor: EstablishmentViewer): Promise<BagListingDto> {
+    await this.assertMayEdit(id, actor);
+    const written = await this.bagListingModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id) },
+        { $set: { image }, $inc: { revision: 1 } },
+        { new: true },
+      )
+      .lean<StoredBagListing>()
+      .exec();
+    if (!written) {
+      throw new NotFoundException(appError('DAILY_BAG_NOT_FOUND'));
+    }
     return toBagListingView(written);
   }
 
