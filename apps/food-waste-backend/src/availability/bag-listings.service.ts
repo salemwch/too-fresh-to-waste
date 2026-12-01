@@ -31,11 +31,12 @@ import {
 import {
   missingSetup,
   saleBeforePickupEnds,
+  setupRefusal,
   type BagListingStatus,
 } from './utils/bag-listing-setup.util';
 
 /** A listing as stored, read lean. */
-interface StoredBagListing {
+export interface StoredBagListing {
   _id: Types.ObjectId;
   establishmentId: Types.ObjectId;
   name?: string;
@@ -97,6 +98,21 @@ export class BagListingsService {
    * Reads only.
    */
   async list(establishmentId: string, actor: EstablishmentViewer): Promise<BagListingDto[]> {
+    const rows = await this.listForStaff(establishmentId, actor);
+    return rows.map(toBagListingView);
+  }
+
+  /**
+   * The shop's listings as stored, in `list`'s order, for its staff while
+   * the feature is on: what every route over a shop's bags reads first.
+   *
+   * @throws ForbiddenException DAILY_BAGS_UNAVAILABLE, FORBIDDEN, ESTABLISHMENT_NOT_YOURS
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   */
+  async listForStaff(
+    establishmentId: string,
+    actor: EstablishmentViewer,
+  ): Promise<StoredBagListing[]> {
     this.assertEnabled();
     await this.establishmentsService.assertShopStaffOf(establishmentId, actor);
     const rows = await this.bagListingModel
@@ -104,8 +120,21 @@ export class BagListingsService {
       .sort({ createdAt: 1, _id: 1 })
       .lean<StoredBagListing[]>()
       .exec();
-    const ordered = [...rows.filter(row => row.isDefault), ...rows.filter(row => !row.isDefault)];
-    return ordered.map(toBagListingView);
+    return [...rows.filter(row => row.isDefault), ...rows.filter(row => !row.isDefault)];
+  }
+
+  /**
+   * One listing as stored, for its shop's staff while the feature is on:
+   * what every route over one bag reads first.
+   *
+   * @throws ForbiddenException DAILY_BAGS_UNAVAILABLE, FORBIDDEN, ESTABLISHMENT_NOT_YOURS
+   * @throws NotFoundException DAILY_BAG_NOT_FOUND
+   */
+  async loadForStaff(id: string, actor: EstablishmentViewer): Promise<StoredBagListing> {
+    this.assertEnabled();
+    const listing = await this.load(id);
+    await this.establishmentsService.assertShopStaffOf(String(listing.establishmentId), actor);
+    return listing;
   }
 
   /**
@@ -161,9 +190,7 @@ export class BagListingsService {
     dto: UpdateBagListingDto,
     actor: EstablishmentViewer,
   ): Promise<BagListingDto> {
-    this.assertEnabled();
-    const listing = await this.load(id);
-    await this.establishmentsService.assertShopStaffOf(String(listing.establishmentId), actor);
+    const listing = await this.loadForStaff(id, actor);
 
     const changes: ListingChanges = {
       ...(dto.name !== undefined && { name: dto.name }),
@@ -217,9 +244,7 @@ export class BagListingsService {
    * @throws ConflictException DAILY_BAG_CHANGED
    */
   async deactivate(id: string, actor: EstablishmentViewer): Promise<BagListingDto> {
-    this.assertEnabled();
-    const listing = await this.load(id);
-    await this.establishmentsService.assertShopStaffOf(String(listing.establishmentId), actor);
+    const listing = await this.loadForStaff(id, actor);
     if (listing.status === 'inactive') {
       throw new BadRequestException(appError('DAILY_BAG_STATE_UNCHANGED'));
     }
@@ -236,18 +261,13 @@ export class BagListingsService {
    * @throws ConflictException DAILY_BAG_CHANGED
    */
   async activate(id: string, actor: EstablishmentViewer): Promise<BagListingDto> {
-    this.assertEnabled();
-    const listing = await this.load(id);
-    await this.establishmentsService.assertShopStaffOf(String(listing.establishmentId), actor);
+    const listing = await this.loadForStaff(id, actor);
     if (listing.status === 'active') {
       throw new BadRequestException(appError('DAILY_BAG_STATE_UNCHANGED'));
     }
-    const missing = missingSetup(listing);
-    if (missing.length === 1 && missing[0] === 'valuePromise') {
-      throw new BadRequestException(appError('DAILY_BAG_VALUE_PROMISE'));
-    }
-    if (missing.length > 0) {
-      throw new BadRequestException(appError('DAILY_BAG_SETUP_NEEDED'));
+    const refusal = setupRefusal(listing);
+    if (refusal) {
+      throw new BadRequestException(appError(refusal));
     }
     const written = await this.writeJudged(listing, { status: 'active' });
     return toBagListingView(written);
@@ -261,9 +281,7 @@ export class BagListingsService {
    * @throws NotFoundException DAILY_BAG_NOT_FOUND
    */
   async assertMayEdit(id: string, actor: EstablishmentViewer): Promise<void> {
-    this.assertEnabled();
-    const listing = await this.load(id);
-    await this.establishmentsService.assertShopStaffOf(String(listing.establishmentId), actor);
+    await this.loadForStaff(id, actor);
   }
 
   /**

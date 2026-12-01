@@ -2409,6 +2409,100 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/establishments/{id}/bag-listings/today': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The shop's Surprise Bags today
+     * @description Each bag with where it stands today (derived on each read; reading changes nothing), in the order of the bag list.
+     */
+    get: operations['DailyBagsController_today_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change today's number of bags
+     * @description Before the bags go on sale; beats the week’s number, also on a day the week leaves off.
+     */
+    patch: operations['DailyBagsController_setQuantity_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Pause the bag for today (nothing goes on sale from it today) */
+    patch: operations['DailyBagsController_pause_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today/resume': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Take back today's pause */
+    patch: operations['DailyBagsController_resume_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Put today's bags on sale now
+     * @description Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned.
+     */
+    post: operations['DailyBagsController_publish_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/orders': {
     parameters: {
       query?: never;
@@ -10077,6 +10171,60 @@ export interface components {
       weekly?: components['schemas']['BagWeekDto'];
       /** @default false */
       autoPublish: boolean;
+    };
+    DailyBagFailureDto: {
+      /**
+       * @description The refusal’s error code
+       * @example SHOP_PAUSED
+       */
+      code: string;
+      /** Format: date-time */
+      at: string;
+    };
+    DailyBagOfferDto: {
+      id: string;
+      /** @enum {string} */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      totalQuantity: number;
+      reservedQuantity: number;
+      soldQuantity: number;
+    };
+    DailyBagDto: {
+      listingId: string;
+      name?: string;
+      image?: string;
+      /**
+       * @description The Tunis day
+       * @example 2026-12-02
+       */
+      date: string;
+      /**
+       * @description Derived on each read: published wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week).
+       * @enum {string}
+       */
+      state:
+        | 'planned'
+        | 'adjusted'
+        | 'not_scheduled'
+        | 'paused'
+        | 'failed'
+        | 'published'
+        | 'ended'
+        | 'switched_off'
+        | 'setup_needed';
+      /** @description Today’s quantity if set, otherwise the week’s; absent while the bag has no week */
+      quantity?: number;
+      autoPublish: boolean;
+      /** @example 18:30 */
+      saleTime?: string;
+      pickupWindow?: components['schemas']['BagPickupWindowDto'];
+      failure?: components['schemas']['DailyBagFailureDto'];
+      /** @description Once on sale; absent if that offer was deleted */
+      offer?: components['schemas']['DailyBagOfferDto'];
+    };
+    DailyBagQuantityDto: {
+      /** @example 5 */
+      quantity: number;
     };
     CreateOrderDto: Record<string, never>;
     CheckPaymentDto: {
@@ -18074,6 +18222,239 @@ export interface operations {
         content?: never;
       };
       /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_today_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'][];
+        };
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_setQuantity_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DailyBagQuantityDto'];
+      };
+    };
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_pause_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_resume_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_publish_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED */
       403: {
         headers: {
           [name: string]: unknown;

@@ -81,3 +81,20 @@ export function saleBeforePickupEnds(
 ): boolean {
   return minutesOfDay(saleTime) < pickupMinutes(pickupWindow.start, pickupWindow.end).end;
 }
+
+/**
+ * What the shop is told about a listing that cannot be active yet: to give
+ * the value promise when that is all it lacks (given for another price),
+ * otherwise to finish its setup. Null when nothing is missing.
+ */
+export function setupRefusal(
+  listing: BagListingSetup,
+): 'DAILY_BAG_VALUE_PROMISE' | 'DAILY_BAG_SETUP_NEEDED' | null {
+  const missing = missingSetup(listing);
+  if (missing.length === 0) {
+    return null;
+  }
+  return missing.length === 1 && missing[0] === 'valuePromise'
+    ? 'DAILY_BAG_VALUE_PROMISE'
+    : 'DAILY_BAG_SETUP_NEEDED';
+}

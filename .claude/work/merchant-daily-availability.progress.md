@@ -225,7 +225,7 @@ T3 committed `34c95a98`.
 | `build:deps`; web and mobile `type-check`; `api-property-types`                                                | exit 0; 3/3                                                                              |
 | backend `check:ts`, eslint, prettier                                                                           | clean                                                                                    |
 
-### T4b photo: tested (commit below)
+### T4b photo: tested, committed `4dac8d98`
 
 - `PUT /bag-listings/:id/image` (multipart `image`, one file): refused before
   anything is uploaded (`assertMayEdit`: switch, bag, caller); stored through
@@ -240,3 +240,37 @@ T3 committed `34c95a98`.
 | OpenAPI regenerated (local API)                       | additions only (+56 / +70)                                       |
 | backend `tsc`, eslint, prettier                       | clean                                                            |
 | web / mobile `type-check` after this regeneration     | not run here (additions only); runs at the T8 gate               |
+
+### T4c-1 day records and publication: tested (commit below)
+
+- `DailyAvailability` (`daily_availability`, unique listing + day; today's
+  quantity, `skipped`, `offerId`, last `failure`; no status copy). Pure
+  `day-plan.util` (`shopMoment`, `pickupEndsAt`, `dayPlan`, `dayRefusal`).
+  `DailyBagsService` + `DailyBagsController`:
+  `GET /establishments/:id/bag-listings/today`, `PATCH /bag-listings/:id/today`
+  (quantity), `/today/pause`, `/today/resume`, `POST /today/publish` (Yes,
+  Publish and Retry are one route). `OffersService.publishFromListing` and
+  `create` share one builder (`newOffer`). `BagListingsService.listForStaff` /
+  `loadForStaff` hold the feature switch and staff check for both services;
+  `setupRefusal` shared with `activate`. Codes `DAILY_BAG_SWITCHED_OFF`,
+  `_PAUSED_TODAY`, `_WINDOW_OVER`, `_ALREADY_PUBLISHED` (en/fr/ar).
+- Acceptance covered here: 3, 4, 7, 8, 9, 14, 16. Still open in PR 1: 13 (a
+  quantity change after publication, T4c-2), 10 (technical failure retried 3
+  times: with the sweep, T6), 1, 2, 5, 6, 15, 18 (T6), 11, 12, 17 (re-run at
+  T8).
+
+| Command                                                                                                                                                                              | Result                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| unit `day-plan.util.spec.ts`, first run                                                                                                                                              | red: module missing (written before the util)                                                         |
+| same, after                                                                                                                                                                          | 65/65                                                                                                 |
+| `test:db:local` `daily-bags.integration.spec.ts`, first run                                                                                                                          | 56/57: a fixture stored `name: null`, which the service never writes; fixture fixed                   |
+| same, after (with the interleaving test below)                                                                                                                                       | 58/58                                                                                                 |
+| mutations (9): re-judge in the transaction, failure recorded, failure cleared, today's quantity, ended boundary, promise check, after-publication hook, publish gate, decision guard | all red (1, 5, 1, 2, 3, 2, 3, 3, 1 failed); files restored byte for byte                              |
+| first decision-guard mutation (`offerId: null` dropped from pause/quantity writes)                                                                                                   | survived; added "a pause judged before the bags went on sale is not written over them" (interleaving) |
+| first gate and promise mutations                                                                                                                                                     | broke compilation, not behaviour; replaced by the two above                                           |
+| `test:db:local` offer-timezone, offer-weight, location-manager-offer-scope, offer-write-authorization, store-stop, availability (3)                                                  | 8 suites, 431/431                                                                                     |
+| `jest --findRelatedTests` (9 files)                                                                                                                                                  | 1 failed: `upload-image-presets` pins 8 upload routes, the T4b photo route is the 9th; count updated  |
+| `upload-image-presets.spec.ts` after                                                                                                                                                 | 20/20                                                                                                 |
+| OpenAPI: local API, merged, `spec:generate`                                                                                                                                          | additions only (+321 / +381)                                                                          |
+| `db:migrate` + `verify:indexes:strict`, throwaway local DB (dropped)                                                                                                                 | no drift                                                                                              |
+| `api-property-types`; backend `check:ts`, eslint, prettier; web and mobile `type-check`                                                                                              | 3/3; clean; exit 0, exit 0                                                                            |

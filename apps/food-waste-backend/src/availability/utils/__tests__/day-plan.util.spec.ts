@@ -1,0 +1,246 @@
+import { Types } from 'mongoose';
+
+import {
+  DAY_ACTIONS,
+  DAY_STATES,
+  dayPlan,
+  dayRefusal,
+  pickupEndsAt,
+  shopMoment,
+  type DayAction,
+  type DayPlanListing,
+  type DayRecord,
+  type DayState,
+  type ShopMoment,
+} from '../day-plan.util';
+import { WEEKDAYS } from '../bag-listing-setup.util';
+
+const WEEK = Object.fromEntries(WEEKDAYS.map(day => [day, { enabled: true, quantity: 8 }]));
+
+/** Active and complete: pickup 19:00-21:00, eight bags every day. */
+const LISTING: DayPlanListing = {
+  status: 'active',
+  name: 'Panier du soir',
+  description: 'Viennoiseries et pains invendus de la journee.',
+  pricing: { originalPrice: 20 },
+  valuePromise: { originalPrice: 20 },
+  pickupWindow: { start: '19:00', end: '21:00' },
+  saleTime: '18:30',
+  weekly: WEEK,
+};
+
+/** Wednesday 2 December 2026, at `hhmm` in Tunis. */
+const at = (hhmm: string): ShopMoment => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return { date: '2026-12-02', weekday: 'wednesday', minute: (h ?? 0) * 60 + (m ?? 0) };
+};
+
+const OFFER = new Types.ObjectId();
+
+describe('shopMoment', () => {
+  it.each<[string, ShopMoment]>([
+    // Tunis is UTC+1 all year.
+    ['2026-12-02T17:00:00.000Z', { date: '2026-12-02', weekday: 'wednesday', minute: 18 * 60 }],
+    ['2026-12-02T23:30:00.000Z', { date: '2026-12-03', weekday: 'thursday', minute: 30 }],
+    ['2026-12-02T22:59:00.000Z', { date: '2026-12-02', weekday: 'wednesday', minute: 1439 }],
+    ['2026-12-06T23:00:00.000Z', { date: '2026-12-07', weekday: 'monday', minute: 0 }],
+    ['2026-12-06T12:00:00.000Z', { date: '2026-12-06', weekday: 'sunday', minute: 13 * 60 }],
+  ])('%s is %o in Tunis', (iso, moment) => {
+    expect(shopMoment(new Date(iso))).toEqual(moment);
+  });
+
+  it('refuses an invalid date rather than guess a day', () => {
+    expect(() => shopMoment(new Date(NaN))).toThrow(RangeError);
+  });
+});
+
+describe('pickupEndsAt', () => {
+  it.each<[{ start: string; end: string }, string]>([
+    [{ start: '19:00', end: '21:00' }, '2026-12-02T20:00:00.000Z'],
+    [{ start: '00:00', end: '00:30' }, '2026-12-01T23:30:00.000Z'],
+    // An end of 00:00 is that night's midnight, the next day's start.
+    [{ start: '22:00', end: '00:00' }, '2026-12-02T23:00:00.000Z'],
+    [{ start: '00:00', end: '00:00' }, '2026-12-02T23:00:00.000Z'],
+  ])('pickup %o on 2026-12-02 ends at %s', (window, iso) => {
+    expect(pickupEndsAt('2026-12-02', window).toISOString()).toBe(iso);
+  });
+});
+
+describe('dayPlan', () => {
+  it('a day nobody acted on follows the week', () => {
+    expect(dayPlan(LISTING, null, at('18:00'))).toEqual({ state: 'planned', quantity: 8 });
+  });
+
+  it('a day the week leaves off is not scheduled, with that day’s quantity', () => {
+    const listing = { ...LISTING, weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } };
+
+    expect(dayPlan(listing, null, at('18:00'))).toEqual({ state: 'not_scheduled', quantity: 5 });
+  });
+
+  it('a quantity for today beats the week, even on a day the week leaves off', () => {
+    const off = { ...LISTING, weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } };
+
+    expect(dayPlan(LISTING, { quantity: 3 }, at('18:00'))).toEqual({
+      state: 'adjusted',
+      quantity: 3,
+    });
+    expect(dayPlan(off, { quantity: 3 }, at('18:00'))).toEqual({ state: 'adjusted', quantity: 3 });
+  });
+
+  it('a record with nothing decided is still the week’s plan', () => {
+    expect(dayPlan(LISTING, { skipped: false, quantity: null }, at('18:00')).state).toBe('planned');
+  });
+
+  // Each row: the record, the listing change, and the state that wins.
+  it.each<[string, DayRecord | null, Partial<DayPlanListing>, string, DayState]>([
+    [
+      'published beats everything',
+      { offerId: OFFER, skipped: true },
+      { status: 'inactive' },
+      '22:00',
+      'published',
+    ],
+    ['the pickup end beats the listing', null, { status: 'inactive' }, '21:00', 'ended'],
+    ['the pickup end beats a pause', { skipped: true }, {}, '21:00', 'ended'],
+    ['one minute before the end is still open', null, {}, '20:59', 'planned'],
+    [
+      'a midnight end is open at 23:59',
+      null,
+      { pickupWindow: { start: '22:00', end: '00:00' } },
+      '23:59',
+      'planned',
+    ],
+    ['a switched-off bag', { skipped: true }, { status: 'inactive' }, '18:00', 'switched_off'],
+    [
+      'a bag waiting for its setup',
+      null,
+      { status: 'setup_needed', pricing: null },
+      '18:00',
+      'setup_needed',
+    ],
+    [
+      'an active bag whose promise is for another price',
+      null,
+      { valuePromise: { originalPrice: 15 } },
+      '18:00',
+      'setup_needed',
+    ],
+    [
+      'a setup bag with no window has no end',
+      null,
+      { status: 'setup_needed', pickupWindow: null },
+      '23:59',
+      'setup_needed',
+    ],
+    [
+      'a pause beats a failure and a quantity',
+      { skipped: true, quantity: 3, failure: { code: 'SHOP_PAUSED' } },
+      {},
+      '18:00',
+      'paused',
+    ],
+    [
+      'a failure beats a quantity',
+      { quantity: 3, failure: { code: 'SHOP_PAUSED' } },
+      {},
+      '18:00',
+      'failed',
+    ],
+  ])('%s', (_label, day, change, time, state) => {
+    expect(dayPlan({ ...LISTING, ...change }, day, at(time)).state).toBe(state);
+  });
+
+  it('a setup bag with no week has no quantity', () => {
+    expect(
+      dayPlan({ ...LISTING, status: 'setup_needed', weekly: null }, null, at('18:00')),
+    ).toEqual({ state: 'setup_needed', quantity: null });
+  });
+
+  it('names every state it can derive', () => {
+    expect([...DAY_STATES].sort()).toEqual(
+      [
+        'adjusted',
+        'ended',
+        'failed',
+        'not_scheduled',
+        'paused',
+        'planned',
+        'published',
+        'setup_needed',
+        'switched_off',
+      ].sort(),
+    );
+  });
+});
+
+describe('dayRefusal', () => {
+  /** What each action is told in each state; null means it goes ahead. */
+  const TABLE: Record<DayState, Record<DayAction, string | null>> = {
+    planned: { publish: null, quantity: null, pause: null, resume: 'DAILY_BAG_STATE_UNCHANGED' },
+    adjusted: { publish: null, quantity: null, pause: null, resume: 'DAILY_BAG_STATE_UNCHANGED' },
+    not_scheduled: {
+      publish: null,
+      quantity: null,
+      pause: null,
+      resume: 'DAILY_BAG_STATE_UNCHANGED',
+    },
+    failed: { publish: null, quantity: null, pause: null, resume: 'DAILY_BAG_STATE_UNCHANGED' },
+    paused: {
+      publish: 'DAILY_BAG_PAUSED_TODAY',
+      quantity: null,
+      pause: 'DAILY_BAG_STATE_UNCHANGED',
+      resume: null,
+    },
+    published: {
+      publish: 'DAILY_BAG_ALREADY_PUBLISHED',
+      quantity: 'DAILY_BAG_ALREADY_PUBLISHED',
+      pause: 'DAILY_BAG_ALREADY_PUBLISHED',
+      resume: 'DAILY_BAG_ALREADY_PUBLISHED',
+    },
+    ended: {
+      publish: 'DAILY_BAG_WINDOW_OVER',
+      quantity: 'DAILY_BAG_WINDOW_OVER',
+      pause: 'DAILY_BAG_WINDOW_OVER',
+      resume: 'DAILY_BAG_WINDOW_OVER',
+    },
+    switched_off: {
+      publish: 'DAILY_BAG_SWITCHED_OFF',
+      quantity: 'DAILY_BAG_SWITCHED_OFF',
+      pause: 'DAILY_BAG_SWITCHED_OFF',
+      resume: 'DAILY_BAG_SWITCHED_OFF',
+    },
+    setup_needed: {
+      publish: 'DAILY_BAG_SETUP_NEEDED',
+      quantity: 'DAILY_BAG_SETUP_NEEDED',
+      pause: 'DAILY_BAG_SETUP_NEEDED',
+      resume: 'DAILY_BAG_SETUP_NEEDED',
+    },
+  };
+
+  const cases = DAY_STATES.flatMap(state =>
+    DAY_ACTIONS.map(action => [state, action, TABLE[state][action]] as const),
+  );
+
+  it.each(cases)('%s, %s: %s', (state, action, code) => {
+    const listing = { ...LISTING, ...(state === 'setup_needed' && { name: '' }) };
+
+    expect(dayRefusal(action, { state, quantity: 8 }, listing)).toBe(code);
+  });
+
+  it('a bag missing only its promise is told to give it', () => {
+    const listing = { ...LISTING, valuePromise: { originalPrice: 15 } };
+
+    for (const action of DAY_ACTIONS) {
+      expect(dayRefusal(action, { state: 'setup_needed', quantity: 8 }, listing)).toBe(
+        'DAILY_BAG_VALUE_PROMISE',
+      );
+    }
+  });
+
+  it('a bag stored waiting for setup with nothing missing is told to finish it', () => {
+    // Stored `setup_needed` with every part filled: only a write outside the service makes one.
+    expect(dayRefusal('publish', { state: 'setup_needed', quantity: 8 }, LISTING)).toBe(
+      'DAILY_BAG_SETUP_NEEDED',
+    );
+  });
+});

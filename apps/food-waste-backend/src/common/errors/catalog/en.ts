@@ -452,6 +452,11 @@ export const EN = {
   DAILY_BAG_SALE_TIME: 'The bags must go on sale before the pickup ends.',
   DAILY_BAG_STATE_UNCHANGED: 'This Surprise Bag is already in that state.',
   DAILY_BAG_CHANGED: 'This Surprise Bag was just changed. Reload it and try again.',
+  DAILY_BAG_SWITCHED_OFF: 'This Surprise Bag is switched off. Switch it on to put it on sale.',
+  DAILY_BAG_PAUSED_TODAY: 'This Surprise Bag is paused for today. Resume it to put it on sale.',
+  DAILY_BAG_WINDOW_OVER: 'Today’s pickup for this Surprise Bag has ended.',
+  DAILY_BAG_ALREADY_PUBLISHED:
+    'Today’s bags are already on sale. Pause or resume the offer itself.',
   OFFER_FROM_DAILY_BAG:
     'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
   OFFER_END_IN_PAST: 'The end date must be in the future.',

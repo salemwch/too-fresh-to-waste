@@ -1,0 +1,438 @@
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model, Types, type UpdateQuery } from 'mongoose';
+
+import { appError, type AppErrorBody, type ErrorCode } from '../common/errors';
+import { isErrorCode } from '../common/errors/app-error';
+import type { EstablishmentViewer } from '../establishments/utils/establishment-visibility.util';
+import {
+  OffersService,
+  type ListingDayOffer,
+  type ListingPublication,
+  type OfferViewer,
+} from '../offers/offers.service';
+import { Offer, type OfferDocument, type OfferStatus } from '../offers/schemas/offer.schema';
+import { BagListingsService, type StoredBagListing } from './bag-listings.service';
+import type { DailyBagDto } from './dto/daily-bag.dto';
+import { BagListing, type BagListingDocument } from './schemas/bag-listing.schema';
+import {
+  DailyAvailability,
+  type DailyAvailabilityDocument,
+} from './schemas/daily-availability.schema';
+import {
+  dayPlan,
+  dayRefusal,
+  pickupEndsAt,
+  shopMoment,
+  type DayAction,
+  type DayPlan,
+  type ShopMoment,
+} from './utils/day-plan.util';
+
+/** A day's record as stored, read lean. */
+interface StoredDay {
+  _id: Types.ObjectId;
+  listingId: Types.ObjectId;
+  date: string;
+  quantity?: number;
+  skipped?: boolean;
+  offerId?: Types.ObjectId;
+  failure?: { code: string; at: Date };
+}
+
+/** The published offer's fields today's view shows. */
+interface DayOffer {
+  _id: Types.ObjectId;
+  status: OfferStatus;
+  totalQuantity: number;
+  reservedQuantity?: number;
+  soldQuantity?: number;
+}
+
+const DAY_OFFER_FIELDS = 'status totalQuantity reservedQuantity soldQuantity';
+
+/**
+ * Thrown inside the publication's transaction for a refusal of the
+ * publication itself (the publish gate, the offer's own checks), so the
+ * caller records it on the day once the transaction has rolled back.
+ */
+class PublicationRefused extends Error {
+  constructor(
+    readonly refusal: HttpException,
+    readonly code: ErrorCode,
+  ) {
+    super(code);
+  }
+}
+
+/**
+ * Today's Surprise Bags (`.claude/work/merchant-daily-availability.md`, One
+ * bag, one day): what the shop sees and decides for each of its bags today,
+ * and the one way a day goes on sale. Only the shop's staff acts, while
+ * `FEATURE_DAILY_AVAILABILITY` is on (`BagListingsService.loadForStaff`).
+ *
+ * The day's record holds only what the shop decided (today's quantity, a
+ * pause, the offer, the last refusal). Where the day stands is derived on
+ * every read (`dayPlan`), and reading writes nothing. Every write before the
+ * bags go on sale is conditional on no offer, so nothing changes a day once
+ * it is on sale.
+ */
+@Injectable()
+export class DailyBagsService {
+  constructor(
+    @InjectModel(DailyAvailability.name)
+    private readonly dayModel: Model<DailyAvailabilityDocument>,
+    @InjectModel(BagListing.name)
+    private readonly bagListingModel: Model<BagListingDocument>,
+    @InjectModel(Offer.name)
+    private readonly offerModel: Model<OfferDocument>,
+    private readonly listings: BagListingsService,
+    private readonly offersService: OffersService,
+  ) {}
+
+  /** Each of the shop's bags today, in `BagListingsService.list`'s order. Reads only. */
+  async today(establishmentId: string, actor: EstablishmentViewer): Promise<DailyBagDto[]> {
+    const listings = await this.listings.listForStaff(establishmentId, actor);
+    const now = shopMoment(new Date());
+    const days = await this.dayModel
+      .find({ establishmentId: new Types.ObjectId(establishmentId), date: now.date })
+      .lean<StoredDay[]>()
+      .exec();
+    const offerIds = days.flatMap(day => (day.offerId ? [day.offerId] : []));
+    const offers =
+      offerIds.length === 0
+        ? []
+        : await this.offerModel
+            .find({ _id: { $in: offerIds } })
+            .select(DAY_OFFER_FIELDS)
+            .lean<DayOffer[]>()
+            .exec();
+    const dayOf = new Map(days.map(day => [String(day.listingId), day]));
+    const offerOf = new Map(offers.map(offer => [String(offer._id), offer]));
+    return listings.map(listing => {
+      const day = dayOf.get(String(listing._id)) ?? null;
+      const offer = day?.offerId ? offerOf.get(String(day.offerId)) : undefined;
+      return toDailyBagView(listing, day, now, offer);
+    });
+  }
+
+  /**
+   * Today's number of bags, before they go on sale; beats the week's, also
+   * on a day the week leaves off.
+   *
+   * @throws BadRequestException as `dayRefusal` for `quantity`
+   */
+  async setQuantity(
+    id: string,
+    quantity: number,
+    actor: EstablishmentViewer,
+  ): Promise<DailyBagDto> {
+    const view = await this.decide(id, actor, 'quantity', {}, { $set: { quantity } });
+    return view;
+  }
+
+  /**
+   * Pauses the bag for today: nothing goes on sale from it today.
+   *
+   * @throws BadRequestException as `dayRefusal` for `pause`
+   */
+  async pause(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
+    const view = await this.decide(
+      id,
+      actor,
+      'pause',
+      { skipped: { $ne: true } },
+      { $set: { skipped: true } },
+    );
+    return view;
+  }
+
+  /**
+   * Takes back today's pause: the day follows today's quantity or the week again.
+   *
+   * @throws BadRequestException as `dayRefusal` for `resume`
+   */
+  async resume(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
+    const view = await this.decide(
+      id,
+      actor,
+      'resume',
+      { skipped: true },
+      { $set: { skipped: false } },
+    );
+    return view;
+  }
+
+  /**
+   * Puts today's bags on sale at once, any time before the pickup ends: the
+   * shop's Yes, its Publish, and its Retry after a refusal. Today's quantity
+   * if set, otherwise the week's (also on a day the week leaves off).
+   *
+   * One offer per bag per day: the day is judged again inside the
+   * transaction that saves the offer and marks the day, so of two
+   * publications at once one writes and the other (its write conflicting,
+   * then retried) finds the day on sale. A day already on sale answers as it
+   * is. A refusal of the publication itself (the shop not allowed to sell,
+   * the offer's own checks) is recorded on the day before it is thrown, so
+   * the day reads `failed` with its code until a publication succeeds.
+   *
+   * @throws BadRequestException as `dayRefusal` for `publish`
+   * @throws ForbiddenException the publish gate's codes
+   */
+  async publish(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
+    const listing = await this.listings.loadForStaff(id, actor);
+    const now = shopMoment(new Date());
+    const day = await this.findDay(listing._id, now.date);
+    if (!day?.offerId) {
+      assertMay('publish', listing, day, now);
+      await this.ensureDay(listing, now.date);
+      const publication = await this.publishInTransaction(listing._id, now, {
+        userId: actor.userId,
+        role: actor.role,
+        ...(actor.assignedEstablishmentId && {
+          assignedEstablishmentId: actor.assignedEstablishmentId,
+        }),
+      });
+      if (publication) {
+        await this.offersService.afterListingPublished(publication);
+      }
+    }
+    return this.view(listing, now);
+  }
+
+  /**
+   * The publication's transaction. Null when the day was found on sale
+   * already (another publication committed first).
+   *
+   * @throws PublicationRefused rewrapped: the refusal, after it is recorded
+   */
+  private async publishInTransaction(
+    listingId: Types.ObjectId,
+    now: ShopMoment,
+    actor: OfferViewer,
+  ): Promise<ListingPublication | null> {
+    try {
+      const publication = await this.inTransaction(async session => {
+        const listing = await this.bagListingModel
+          .findById(listingId)
+          .session(session)
+          .lean<StoredBagListing>()
+          .exec();
+        if (!listing) {
+          throw new NotFoundException(appError('DAILY_BAG_NOT_FOUND'));
+        }
+        const day = await this.findDay(listingId, now.date, session);
+        if (day?.offerId) {
+          return null;
+        }
+        const plan = assertMay('publish', listing, day, now);
+        const offer = listingDayOffer(listing, now.date, plan);
+        let published: ListingPublication;
+        try {
+          published = await this.offersService.publishFromListing(offer, actor, session);
+        } catch (error) {
+          throw refusalOf(error) ?? error;
+        }
+        await this.dayModel
+          .updateOne(
+            { listingId, date: now.date, offerId: null },
+            { $set: { offerId: published.offerId }, $unset: { failure: '' } },
+            { session },
+          )
+          .exec();
+        return published;
+      });
+      return publication;
+    } catch (error) {
+      if (!(error instanceof PublicationRefused)) {
+        throw error;
+      }
+      await this.dayModel
+        .updateOne(
+          { listingId, date: now.date, offerId: null },
+          { $set: { failure: { code: error.code, at: new Date() } } },
+        )
+        .exec();
+      throw error.refusal;
+    }
+  }
+
+  /**
+   * One of the shop's decisions before the bags go on sale: judged on the
+   * day as read, then written only to a day still off sale and still in the
+   * state judged (`judged`). When that write finds the day changed, the day
+   * is judged again and the caller told why; if it would now be allowed,
+   * DAILY_BAG_CHANGED.
+   */
+  private async decide(
+    id: string,
+    actor: EstablishmentViewer,
+    action: DayAction,
+    judged: Record<string, unknown>,
+    update: UpdateQuery<DailyAvailabilityDocument>,
+  ): Promise<DailyBagDto> {
+    const listing = await this.listings.loadForStaff(id, actor);
+    const now = shopMoment(new Date());
+    assertMay(action, listing, await this.findDay(listing._id, now.date), now);
+    await this.ensureDay(listing, now.date);
+    const written = await this.dayModel
+      .updateOne({ listingId: listing._id, date: now.date, offerId: null, ...judged }, update)
+      .exec();
+    if (written.matchedCount === 0) {
+      assertMay(action, listing, await this.findDay(listing._id, now.date), now);
+      throw new ConflictException(appError('DAILY_BAG_CHANGED'));
+    }
+    return this.view(listing, now);
+  }
+
+  /** Today's view of one bag, read after a decision. */
+  private async view(listing: StoredBagListing, now: ShopMoment): Promise<DailyBagDto> {
+    const day = await this.findDay(listing._id, now.date);
+    const offer = day?.offerId
+      ? await this.offerModel.findById(day.offerId).select(DAY_OFFER_FIELDS).lean<DayOffer>().exec()
+      : null;
+    return toDailyBagView(listing, day, now, offer ?? undefined);
+  }
+
+  private async findDay(
+    listingId: Types.ObjectId,
+    date: string,
+    session?: ClientSession,
+  ): Promise<StoredDay | null> {
+    const day = await this.dayModel
+      .findOne({ listingId, date })
+      .session(session ?? null)
+      .lean<StoredDay>()
+      .exec();
+    return day;
+  }
+
+  /**
+   * The day's record, created empty the first time the shop acts on the
+   * day. Two first actions at once create one (the unique index, and the
+   * server retries the upsert that loses).
+   */
+  private async ensureDay(listing: StoredBagListing, date: string): Promise<void> {
+    await this.dayModel
+      .updateOne(
+        { listingId: listing._id, date },
+        { $setOnInsert: { establishmentId: listing.establishmentId } },
+        { upsert: true },
+      )
+      .exec();
+  }
+
+  private async inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.dayModel.db.startSession();
+    try {
+      // Driver 6 resolves withTransaction with the callback's value.
+      const result = await session.withTransaction(async () => {
+        const value = await work(session);
+        return value;
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+/**
+ * Today's plan for the day, when `action` may be done to it.
+ *
+ * @throws BadRequestException as `dayRefusal`
+ */
+function assertMay(
+  action: DayAction,
+  listing: StoredBagListing,
+  day: StoredDay | null,
+  now: ShopMoment,
+): DayPlan {
+  const plan = dayPlan(listing, day, now);
+  const refusal = dayRefusal(action, plan, listing);
+  if (refusal) {
+    throw new BadRequestException(appError(refusal));
+  }
+  return plan;
+}
+
+/**
+ * The offer a publishable day puts on sale. A publishable day's listing is
+ * complete (`dayRefusal` refused any other), so the parts read here are all
+ * there; the check below only satisfies the types.
+ *
+ * @throws BadRequestException DAILY_BAG_SETUP_NEEDED (unreachable after `dayRefusal`)
+ */
+function listingDayOffer(listing: StoredBagListing, date: string, plan: DayPlan): ListingDayOffer {
+  const { name, description, pricing, pickupWindow } = listing;
+  if (!name || !description || !pricing || !pickupWindow || plan.quantity === null) {
+    throw new BadRequestException(appError('DAILY_BAG_SETUP_NEEDED'));
+  }
+  return {
+    listingId: listing._id,
+    availabilityDate: date,
+    establishmentId: listing.establishmentId,
+    title: name,
+    description,
+    categories: listing.categories ?? [],
+    images: listing.image ? [listing.image] : [],
+    pricing: { originalPrice: pricing.originalPrice, discountedPrice: pricing.discountedPrice },
+    totalQuantity: plan.quantity,
+    pickupTimeSlots: [{ startTime: pickupWindow.start, endTime: pickupWindow.end }],
+    availableUntil: pickupEndsAt(date, pickupWindow),
+  };
+}
+
+/**
+ * A refusal of the publication (a 4xx thrown with a code), to record on the
+ * day; null for anything else, which is not the shop's to fix.
+ */
+function refusalOf(error: unknown): PublicationRefused | null {
+  if (!(error instanceof HttpException) || error.getStatus() >= 500) {
+    return null;
+  }
+  const body = error.getResponse() as Partial<AppErrorBody> | string;
+  const code = typeof body === 'object' ? body.code : undefined;
+  return isErrorCode(code) ? new PublicationRefused(error, code) : null;
+}
+
+/** One bag today, as the routes answer it. */
+function toDailyBagView(
+  listing: StoredBagListing,
+  day: StoredDay | null,
+  now: ShopMoment,
+  offer: DayOffer | undefined,
+): DailyBagDto {
+  const plan = dayPlan(listing, day, now);
+  return {
+    listingId: String(listing._id),
+    ...(listing.name !== undefined && { name: listing.name }),
+    ...(listing.image !== undefined && { image: listing.image }),
+    date: now.date,
+    state: plan.state,
+    ...(plan.quantity !== null && { quantity: plan.quantity }),
+    autoPublish: listing.autoPublish === true,
+    ...(listing.saleTime !== undefined && { saleTime: listing.saleTime }),
+    ...(listing.pickupWindow && {
+      pickupWindow: { start: listing.pickupWindow.start, end: listing.pickupWindow.end },
+    }),
+    ...(day?.failure && {
+      failure: { code: day.failure.code, at: new Date(day.failure.at).toISOString() },
+    }),
+    ...(offer && {
+      offer: {
+        id: String(offer._id),
+        status: offer.status,
+        totalQuantity: offer.totalQuantity,
+        reservedQuantity: offer.reservedQuantity ?? 0,
+        soldQuantity: offer.soldQuantity ?? 0,
+      },
+    }),
+  };
+}

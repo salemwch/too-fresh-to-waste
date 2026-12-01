@@ -636,6 +636,54 @@ Also decided:
 - **No image route yet:** the listing stores `image`, nothing sets it; the
   upload (multipart, as `/offers/:id/images`) is the next T4 step.
 
+### 2026-12-01 (assistant, PR 1 T4c day records and publication)
+
+- **Routes act on today only** (the Tunis day of the request):
+  `GET /establishments/:id/bag-listings/today`; `PATCH /bag-listings/:id/today`
+  (quantity), `/today/pause`, `/today/resume`; `POST /today/publish`. No date
+  parameter, so no "not today" code.
+- **Retry is Publish on a failed day**, one route: the same judgment, the same
+  write. A publication on a day already on sale answers the day as it is (200,
+  the same offer), so a double tap reads as success, not as an error.
+- **A day not scheduled can be published**, with the week's number for that day,
+  and a quantity set on it makes it `adjusted`: the shop's answer for today
+  beats its week (spec, One bag, one day).
+- **Derived states:** published, ended, switched_off, setup_needed, paused,
+  failed, adjusted, planned, not_scheduled, first that applies wins (`dayPlan`).
+  `setup_needed` also covers an active listing whose promise does not match
+  (only a write outside the service stores one): it never publishes (acceptance
+  14).
+- **Once on sale, the day takes no pause, resume or quantity of its own**
+  (`DAILY_BAG_ALREADY_PUBLISHED`): the offer's own pause and resume
+  (`/offers/:id/pause`) are the one way to pause an offer. The quantity after
+  publication is T4c-2 (the offer total, never below the booked bags).
+- **What a failure is:** a 4xx with a code from the publication itself (the
+  publish gate, the offer's own checks), recorded on the day after the
+  transaction rolls back; the day's own refusals (paused, ended, switched off,
+  setup) are not failures and write nothing. A failure is cleared by the
+  publication that succeeds.
+- **One offer per bag per day:** the day is read again inside the transaction
+  that saves the offer and marks the day; a publication committed meanwhile
+  makes the later write conflict, and its retry finds the day on sale. Proven by
+  three publications at once (one offer, three 200s, one streak record).
+- **Decisions before publication** are written only to a day with no offer and
+  in the state judged; a publication landing between the check and the write
+  makes the decision re-judged and refused (interleaving test).
+- **The offer:** built by `newOffer`, now shared with `create` (window end after
+  start, pricing rule, slots); `availableFrom` is the publication,
+  `availableUntil` the pickup end that day (00:00 is midnight); one pickup slot,
+  the listing's window; `isPickupToday`; the listing's photo or none; owner as
+  `merchantId`; `publishedAt` and the streak as any publication. No
+  `cancellationDeadline`: only `create` writes it and nothing reads it (searched
+  in backend, web, mobile, shared).
+- **Known, not fixed (same on every publish path today):** a shop pause
+  committed after the publication read the shop does not see the new offer, so
+  the offer stays ACTIVE in a paused shop; order creation still refuses it
+  (`STORE_NOT_TRADING`). Closing it needs a write on the establishment inside
+  each publication.
+- **The failure carries its code, not a sentence:** the dashboard (PR 3) shows
+  it in the merchant's language from the code.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).

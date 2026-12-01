@@ -5497,6 +5497,218 @@
         "tags": ["🏪 Establishments Management"]
       }
     },
+    "/api/v1/establishments/{id}/bag-listings/today": {
+      "get": {
+        "description": "Each bag with where it stands today (derived on each read; reading changes nothing), in the order of the bag list.",
+        "operationId": "DailyBagsController_today_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DailyBagDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "The shop's Surprise Bags today",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today": {
+      "patch": {
+        "description": "Before the bags go on sale; beats the week’s number, also on a day the week leaves off.",
+        "operationId": "DailyBagsController_setQuantity_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyBagQuantityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, VALIDATION_FAILED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Change today's number of bags",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today/pause": {
+      "patch": {
+        "operationId": "DailyBagsController_pause_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Pause the bag for today (nothing goes on sale from it today)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today/resume": {
+      "patch": {
+        "operationId": "DailyBagsController_resume_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Take back today's pause",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today/publish": {
+      "post": {
+        "description": "Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned.",
+        "operationId": "DailyBagsController_publish_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          }
+        },
+        "summary": "Put today's bags on sale now",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
     "/api/v1/orders": {
       "post": {
         "description": "Consumer endpoint to create an order for a surplus food offer",
@@ -24360,6 +24572,115 @@
             "default": false
           }
         }
+      },
+      "DailyBagFailureDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The refusal’s error code",
+            "example": "SHOP_PAUSED"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["code", "at"]
+      },
+      "DailyBagOfferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
+          },
+          "totalQuantity": {
+            "type": "number"
+          },
+          "reservedQuantity": {
+            "type": "number"
+          },
+          "soldQuantity": {
+            "type": "number"
+          }
+        },
+        "required": ["id", "status", "totalQuantity", "reservedQuantity", "soldQuantity"]
+      },
+      "DailyBagDto": {
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-12-02",
+            "description": "The Tunis day"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "adjusted",
+              "not_scheduled",
+              "paused",
+              "failed",
+              "published",
+              "ended",
+              "switched_off",
+              "setup_needed"
+            ],
+            "description": "Derived on each read: published wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week)."
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Today’s quantity if set, otherwise the week’s; absent while the bag has no week"
+          },
+          "autoPublish": {
+            "type": "boolean"
+          },
+          "saleTime": {
+            "type": "string",
+            "example": "18:30"
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "failure": {
+            "$ref": "#/components/schemas/DailyBagFailureDto"
+          },
+          "offer": {
+            "description": "Once on sale; absent if that offer was deleted",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DailyBagOfferDto"
+              }
+            ]
+          }
+        },
+        "required": ["listingId", "date", "state", "autoPublish"]
+      },
+      "DailyBagQuantityDto": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 5
+          }
+        },
+        "required": ["quantity"]
       },
       "CreateOrderDto": {
         "type": "object",

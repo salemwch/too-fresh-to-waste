@@ -1,0 +1,167 @@
+import { DateTime } from 'luxon';
+
+import type { ErrorCode } from '../../common/errors';
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
+import { pickupMinutes } from '../../offers/utils/pickup-time.util';
+import {
+  WEEKDAYS,
+  missingSetup,
+  setupRefusal,
+  type BagListingSetup,
+  type BagListingStatus,
+  type Weekday,
+} from './bag-listing-setup.util';
+
+/**
+ * Where one Surprise Bag stands today (`.claude/work/merchant-daily-availability.md`,
+ * One bag, one day). Derived on every read from the listing, the day's record
+ * and the clock; never stored.
+ */
+export const DAY_STATES = [
+  'planned',
+  'adjusted',
+  'not_scheduled',
+  'paused',
+  'failed',
+  'published',
+  'ended',
+  'switched_off',
+  'setup_needed',
+] as const;
+
+export type DayState = (typeof DAY_STATES)[number];
+
+/** What the shop can do to today's bags. */
+export const DAY_ACTIONS = ['publish', 'quantity', 'pause', 'resume'] as const;
+
+export type DayAction = (typeof DAY_ACTIONS)[number];
+
+/** A moment as a shop's day counts it: the Tunis calendar day, its weekday, and the minute of that day. */
+export interface ShopMoment {
+  date: string;
+  weekday: Weekday;
+  minute: number;
+}
+
+/** The listing fields a day's plan reads. */
+export interface DayPlanListing extends BagListingSetup {
+  status: BagListingStatus;
+  pickupWindow?: { start: string; end: string } | null;
+  weekly?: Partial<Record<Weekday, { enabled: boolean; quantity: number } | null>> | null;
+}
+
+/** The day's record fields a plan reads; null when the shop has not acted on the day. */
+export interface DayRecord {
+  quantity?: number | null;
+  skipped?: boolean | null;
+  offerId?: unknown;
+  failure?: { code: string } | null;
+}
+
+export interface DayPlan {
+  state: DayState;
+  /** Today's quantity if set, otherwise the week's for this weekday; null with no week yet. */
+  quantity: number | null;
+}
+
+/** @throws RangeError for an invalid date: no day is guessed */
+export function shopMoment(at: Date): ShopMoment {
+  const local = DateTime.fromJSDate(at, { zone: BUSINESS_TIMEZONE });
+  const weekday = WEEKDAYS[local.weekday - 1];
+  if (!local.isValid || weekday === undefined) {
+    throw new RangeError(`Not a date: ${String(at)}`);
+  }
+  return { date: local.toFormat('yyyy-MM-dd'), weekday, minute: local.hour * 60 + local.minute };
+}
+
+/**
+ * When the pickup of `date` (a Tunis day) ends: the offer's `availableUntil`.
+ * An end of 00:00 is that night's midnight (`pickupMinutes`).
+ */
+export function pickupEndsAt(date: string, pickupWindow: { start: string; end: string }): Date {
+  const end = pickupMinutes(pickupWindow.start, pickupWindow.end).end;
+  const day = DateTime.fromISO(date, { zone: BUSINESS_TIMEZONE });
+  const ends =
+    end >= 24 * 60
+      ? day.plus({ days: 1 })
+      : day.set({ hour: Math.floor(end / 60), minute: end % 60 });
+  return ends.toJSDate();
+}
+
+/**
+ * Today's plan for a bag. The first that applies wins: on sale (the offer
+ * now speaks for the day); pickup over; switched off; setup missing (the
+ * value promise included); paused for the day; refused; today's quantity;
+ * the week's.
+ */
+export function dayPlan(listing: DayPlanListing, day: DayRecord | null, now: ShopMoment): DayPlan {
+  const weekDay = listing.weekly?.[now.weekday] ?? null;
+  const quantity = day?.quantity ?? weekDay?.quantity ?? null;
+  return { state: dayState(listing, day, weekDay?.enabled === true, now), quantity };
+}
+
+function dayState(
+  listing: DayPlanListing,
+  day: DayRecord | null,
+  scheduled: boolean,
+  now: ShopMoment,
+): DayState {
+  if (day?.offerId) {
+    return 'published';
+  }
+  const window = listing.pickupWindow;
+  if (window && now.minute >= pickupMinutes(window.start, window.end).end) {
+    return 'ended';
+  }
+  if (listing.status === 'inactive') {
+    return 'switched_off';
+  }
+  if (listing.status !== 'active' || missingSetup(listing).length > 0) {
+    return 'setup_needed';
+  }
+  if (day?.skipped) {
+    return 'paused';
+  }
+  if (day?.failure) {
+    return 'failed';
+  }
+  if (day?.quantity !== undefined && day.quantity !== null) {
+    return 'adjusted';
+  }
+  return scheduled ? 'planned' : 'not_scheduled';
+}
+
+/** What every action is told once the day is closed to it. */
+const CLOSED: Partial<Record<DayState, ErrorCode>> = {
+  published: 'DAILY_BAG_ALREADY_PUBLISHED',
+  ended: 'DAILY_BAG_WINDOW_OVER',
+  switched_off: 'DAILY_BAG_SWITCHED_OFF',
+};
+
+/**
+ * Why `action` cannot be done to today's bags, as the code the shop is told;
+ * null when it can. Before the bags go on sale the shop may publish them,
+ * change today's quantity and pause the day; a paused day takes a quantity
+ * and a resume, nothing else. A day not scheduled can still be published:
+ * the shop's answer for today beats its week.
+ */
+export function dayRefusal(
+  action: DayAction,
+  plan: DayPlan,
+  listing: BagListingSetup,
+): ErrorCode | null {
+  if (plan.state === 'setup_needed') {
+    return setupRefusal(listing) ?? 'DAILY_BAG_SETUP_NEEDED';
+  }
+  const closed = CLOSED[plan.state];
+  if (closed) {
+    return closed;
+  }
+  if (action === 'resume') {
+    return plan.state === 'paused' ? null : 'DAILY_BAG_STATE_UNCHANGED';
+  }
+  if (plan.state !== 'paused' || action === 'quantity') {
+    return null;
+  }
+  return action === 'pause' ? 'DAILY_BAG_STATE_UNCHANGED' : 'DAILY_BAG_PAUSED_TODAY';
+}

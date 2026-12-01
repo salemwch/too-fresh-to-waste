@@ -474,6 +474,12 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DAILY_BAG_SALE_TIME: 'Les paniers doivent être mis en vente avant la fin du retrait.',
   DAILY_BAG_STATE_UNCHANGED: 'Ce panier surprise est déjà dans cet état.',
   DAILY_BAG_CHANGED: 'Ce panier surprise vient d’être modifié. Rechargez-le et réessayez.',
+  DAILY_BAG_SWITCHED_OFF: 'Ce panier surprise est désactivé. Activez-le pour le mettre en vente.',
+  DAILY_BAG_PAUSED_TODAY:
+    'Ce panier surprise est en pause pour aujourd’hui. Reprenez-le pour le mettre en vente.',
+  DAILY_BAG_WINDOW_OVER: 'Le retrait d’aujourd’hui pour ce panier surprise est terminé.',
+  DAILY_BAG_ALREADY_PUBLISHED:
+    'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
   OFFER_FROM_DAILY_BAG:
     'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',

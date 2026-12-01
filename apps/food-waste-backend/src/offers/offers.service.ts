@@ -95,7 +95,7 @@ import {
   withComebackStamp,
   type OrderableOffer,
 } from './utils/orderable.util';
-import { validatedOfferPricing } from './utils/offer-pricing.util';
+import { validatedOfferPricing, type OfferPricing } from './utils/offer-pricing.util';
 import { pickupMinutes } from './utils/pickup-time.util';
 import {
   Offer,
@@ -302,6 +302,42 @@ interface OfferPickupTimeSlot {
   endTime: string;
   maxOrders?: number | undefined; // Optional — business decides. No limit if unset.
   currentOrders?: number | undefined;
+}
+
+/** What every new offer is checked on (`newOffer`), whoever makes it. */
+interface NewOfferFields {
+  pricing: Partial<OfferPricing>;
+  pickupTimeSlots: OfferPickupTimeSlot[];
+  totalQuantity: number;
+  availableFrom: Date;
+  availableUntil: Date;
+}
+
+/**
+ * One day of a Surprise Bag listing, as it goes on sale
+ * (`publishFromListing`): the listing's bag, today's quantity, its pickup on
+ * that day.
+ */
+export interface ListingDayOffer {
+  listingId: Types.ObjectId;
+  /** The Tunis day, `YYYY-MM-DD`. */
+  availabilityDate: string;
+  establishmentId: Types.ObjectId;
+  title: string;
+  description: string;
+  categories: string[];
+  images: string[];
+  pricing: Partial<OfferPricing>;
+  totalQuantity: number;
+  pickupTimeSlots: Array<{ startTime: string; endTime: string }>;
+  /** The pickup's end that day. */
+  availableUntil: Date;
+}
+
+/** What `publishFromListing` put on sale, and whose listing streak it counts for. */
+export interface ListingPublication {
+  offerId: Types.ObjectId;
+  listingOwnerId: string | null;
 }
 
 interface StatusUpdateData extends PublicationFields {
@@ -832,38 +868,102 @@ export class OffersService {
     if (availableFrom < new Date(now.getTime() - 2 * 60 * 1000)) {
       throw new BadRequestException(appError('OFFER_START_IN_PAST'));
     }
-    if (availableUntil <= availableFrom) {
-      throw new BadRequestException(appError('OFFER_END_BEFORE_START'));
-    }
 
-    // ✅ SECURITY: Calculate discount percentage and enforce TND currency
-    const validatedPricing = validatedOfferPricing(createOfferDto.pricing);
-    this.validatePickupTimeSlots(createOfferDto.pickupTimeSlots);
-    this.validatePickupSlotsAgainstQuantity(
-      createOfferDto.pickupTimeSlots,
-      createOfferDto.totalQuantity,
+    const offer = this.newOffer(
+      {
+        ...createOfferDto,
+        availableFrom,
+        availableUntil,
+        // Explicit override — must come AFTER the spread so the merchant's
+        // choice is never overwritten by the DTO's class-field default (false).
+        isPickupToday: createOfferDto.isPickupToday === true,
+        isPickupTomorrow: createOfferDto.isPickupTomorrow === true,
+        cancellationDeadline: createOfferDto.cancellationDeadline
+          ? TimezoneUtil.toUTC(createOfferDto.cancellationDeadline, timezone)
+          : new Date(availableFrom.getTime() - 2 * 60 * 60 * 1000), // 2 hours before
+      },
+      establishment,
     );
-
-    const offer = new this.offerModel({
-      ...createOfferDto,
-      pricing: validatedPricing,
-      establishmentId: new Types.ObjectId(createOfferDto.establishmentId),
-      // The establishment's owner, also when their location manager creates
-      // it: the owner's pricing history and the offer page read `merchantId`.
-      merchantId: establishment.ownerId,
-      availableFrom,
-      availableUntil,
-      // Explicit override — must come AFTER the spread so the merchant's
-      // choice is never overwritten by the DTO's class-field default (false).
-      isPickupToday: createOfferDto.isPickupToday === true,
-      isPickupTomorrow: createOfferDto.isPickupTomorrow === true,
-      cancellationDeadline: createOfferDto.cancellationDeadline
-        ? TimezoneUtil.toUTC(createOfferDto.cancellationDeadline, timezone)
-        : new Date(availableFrom.getTime() - 2 * 60 * 60 * 1000), // 2 hours before
-    });
 
     const savedOffer = await offer.save();
     return savedOffer;
+  }
+
+  /**
+   * Puts one day of a Surprise Bag listing on sale
+   * (`.claude/work/merchant-daily-availability.md`, Publication): a new
+   * offer built and checked as `create` builds one (`newOffer`), allowed by
+   * the same gate as any publication (`publishGate`: the shop's staff, an
+   * approved shop that trades and is not paused), saved ACTIVE with its
+   * listing and day. On sale at once and until the pickup ends: the bags are
+   * packed when the shop says yes.
+   *
+   * Written in the caller's transaction, which marks the day published in
+   * the same commit; the caller runs `afterListingPublished` once it commits.
+   * A second offer for the same listing and day is refused by
+   * `offers_listing_day`.
+   *
+   * @throws ForbiddenException the publish gate's codes; FORBIDDEN for an
+   *         administrator, as a listing's day is the shop's own sale
+   * @throws BadRequestException OFFER_END_BEFORE_START, the pricing and slot codes
+   */
+  async publishFromListing(
+    day: ListingDayOffer,
+    actor: OfferViewer,
+    session: ClientSession,
+  ): Promise<ListingPublication> {
+    const shop = await this.publishGate({ establishmentId: day.establishmentId }, actor);
+    if (shop === null) {
+      throw new ForbiddenException(appError('FORBIDDEN'));
+    }
+    const offer = this.newOffer(
+      {
+        ...day,
+        type: OfferType.SURPRISE_BAG,
+        status: OfferStatus.ACTIVE,
+        ...this.statusWriteFields(OfferStatus.DRAFT, OfferStatus.ACTIVE),
+        availableFrom: new Date(),
+        isPickupToday: true,
+      },
+      shop,
+    );
+    await offer.save({ session });
+    return { offerId: offer._id as Types.ObjectId, listingOwnerId: this.listingOwnerOf(shop) };
+  }
+
+  /** What follows a listing's day going on sale, once its transaction committed (`afterStatusChange`). */
+  async afterListingPublished(publication: ListingPublication): Promise<void> {
+    await this.afterStatusChange(OfferStatus.DRAFT, OfferStatus.ACTIVE, publication.listingOwnerId);
+  }
+
+  /**
+   * A new offer of `establishment`, not saved, after the checks every new
+   * offer passes whoever makes it (`create` by hand, `publishFromListing`
+   * from a listing): a window that ends after it starts, the pricing rule,
+   * pickup slots in order and within the quantity.
+   *
+   * @throws BadRequestException OFFER_END_BEFORE_START, the pricing and slot codes
+   */
+  private newOffer<T extends NewOfferFields>(
+    fields: T,
+    establishment: EstablishmentDocument,
+  ): OfferDocument {
+    if (fields.availableUntil <= fields.availableFrom) {
+      throw new BadRequestException(appError('OFFER_END_BEFORE_START'));
+    }
+    // ✅ SECURITY: Calculate discount percentage and enforce TND currency
+    const pricing = validatedOfferPricing(fields.pricing);
+    this.validatePickupTimeSlots(fields.pickupTimeSlots);
+    this.validatePickupSlotsAgainstQuantity(fields.pickupTimeSlots, fields.totalQuantity);
+
+    return new this.offerModel({
+      ...fields,
+      pricing,
+      establishmentId: establishment._id,
+      // The establishment's owner, also when their location manager creates
+      // it: the owner's pricing history and the offer page read `merchantId`.
+      merchantId: establishment.ownerId,
+    });
   }
 
   /**
