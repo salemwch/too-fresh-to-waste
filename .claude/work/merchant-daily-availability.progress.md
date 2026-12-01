@@ -1,0 +1,162 @@
+---
+status: in-progress
+spec: .claude/work/merchant-daily-availability.md
+plan: .claude/work/merchant-daily-availability.plan.md
+updated: 2026-12-01
+---
+
+# Merchant daily availability: progress
+
+Resume here in a fresh session. Every line says **verified** (read in code or
+docs), **implemented** (code written), **tested** (a command ran and its result
+was read) or **pending**. Nothing is reported done on generated code alone.
+
+## Authorization (owner, 2026-12-01, pasted instructions)
+
+- Local code, specs, tests: authorized. No push, no remote PR, no deploy, no
+  production data, no destructive git, no global Node or system software change
+  without asking.
+- PR order: PR 0 Node; PR 1 backend (daily availability, offer lifecycle,
+  inventory, activation); PR 2 Firebase registration + browser notifications
+  (the firebase-admin major upgrade isolated first); PR 3 merchant dashboard.
+- One primary agent implements; subagents only for read-only investigation and
+  reviews; an independent review of each PR before it is called ready.
+- Commits as salemwch, no co-author trailer (owner rule, memory).
+
+## Environment (verified 2026-12-01)
+
+| Item           | State                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------- |
+| Docker Desktop | running; `foodwaste-mongodb` and `foodwaste-redis` healthy, so `test:db:local` can run |
+| Local Node     | 24.22.1 (left as is: owner did not approve a global change)                            |
+| pnpm           | 10.17.0 (`packageManager`)                                                             |
+
+## PR 0: Node runtime alignment (branch `chore/node-24.22.3`)
+
+| Requirement                             | State       | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pick the version from the official list | verified    | nodejs.org/dist/index.json: 24.23.0 (2026-11-30, not security, npm 11.21.3); **24.22.3** (2026-11-10, security, npm 11.19.1, same V8 13.6 and ABI 137 as 24.22.2). Chosen: 24.22.3 (security, same toolchain); 24.23.0 is one day old and changes npm.                                                                                                                                                                                                                  |
+| Image exists                            | verified    | `docker buildx imagetools inspect node:24.22.3-alpine`: index digest `sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5`                                                                                                                                                                                                                                                                                                                          |
+| Pins moved                              | implemented | `.nvmrc`, `.github/workflows/ci.yml:40`, `apps/food-waste-backend/Dockerfile:37,73,143`, `CLAUDE.md:21`. `engines` stays `24.x` (root and 3 apps). Render runs the Dockerfile (`render.yaml` `runtime: docker`); Vercel takes the major from `engines` (no patch pin possible there).                                                                                                                                                                                   |
+| Pin agreement check                     | tested      | `pnpm check:lockfile`: "Node 24.22.3 in .nvmrc and all 4 pins"                                                                                                                                                                                                                                                                                                                                                                                                          |
+| API image builds on 24.22.3             | tested      | Build 3, from a directory holding `git archive 260b97ca` (so `.dockerignore` applies): `docker build exit=0`. In the image: `node --version` v24.22.3, `require('argon2')` loads, `@mongodb-js/zstd` compress then decompress returns the same bytes. Builds 1 and 2 failed for local reasons: a 30-min timeout, then a stdin `tar` context that skips `.dockerignore` (it pulled the web app in, hence the `@hookform/resolvers` lockfile key). Not a lockfile defect. |
+| dependency-history entry                | implemented | `docs/decisions/dependency-history.md`, "Node 24.22.3, the security release after 24.22.2", plus the build result (`54e69528`)                                                                                                                                                                                                                                                                                                                                          |
+| Commit                                  | implemented | `260b97ca` + `54e69528` on `chore/node-24.22.3` (author salemwch, no trailer, hooks ran)                                                                                                                                                                                                                                                                                                                                                                                |
+| Independent review                      | tested      | read-only reviewer: no missed enforced pin. Stale prose mentions, not enforced, left as they are (pre-existing): `apps/mobile/md-file/CLAUDE.md:12` (24.11.1), `apps/web/tests/visual/README.md:249`, `apps/food-waste-backend/src/health/health.md:455`                                                                                                                                                                                                                |
+
+**PR 0: ready** (local branch only).
+
+## Firebase facts (verified 2026-12-01, from the published packages)
+
+- Web SDK `firebase@13.4.0` ships `@firebase/messaging@0.13.3`: `register`,
+  `onRegistered`, `onUnregistered`, `unregister` are `@public`; `getToken` and
+  `deleteToken` are `@deprecated` (since 0.13.0, 2026-05-28).
+- Sending to an Installation ID (`fid`) needs firebase-admin **14.1.0+**
+  (release notes v14.1.0: "Enable `fid` and deprecate `token` for Send API").
+  Installed: 13.10.0 (`^13.10.0`, not an exact pin). Latest: 14.5.1
+  (2026-11-12).
+- v14.0.0 breaking changes: Instance ID removed, legacy namespace removed,
+  legacy messaging types dropped, error handling reworked, Node 18/20 dropped.
+  Our backend uses only the modular imports (`firebase-admin/app`,
+  `firebase-admin/messaging`). In v14 `FirebaseMessagingError.code` is still
+  `messaging/<code>` (own property); new code `installation-id-not-registered`
+  for dead FIDs. `token` sending stays supported (deprecated), so Android keeps
+  its FCM tokens.
+
+## Requirements tracker
+
+Filled per stage; see the sections above for PR 0.
+
+| #   | Requirement (owner 2026-12-01)                                                                                             | State                                                                                                                                                                                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2  | Shop availability vs offer availability, every transition enforced by the backend                                          | offer level tested (T1, `68e5b2cc`); shop level T2 in progress                                                                                                                                                                                                                     |
+| R3  | Reservations and stock: atomic, no oversell, confirm reserved stock after sold out, pause/stop never touch existing orders | verified: conditional `$inc` in a transaction (`order.service.ts:496-527`), last-bag race already tested (`order-idempotency.integration.spec.ts:378`); gaps: no status guard on the reservation write, `confirmSale` refuses SOLD_OUT (`offers.service.ts:2454`). PR 1 T3 pending |
+| R4  | Every shop activation path initializes the default bag once                                                                | verified: six activation writes (spec Decisions); PR 1 T5 pending                                                                                                                                                                                                                  |
+| R5  | Item taxonomy on canonical category IDs                                                                                    | verified input: canonical IDs = the 12 mobile search values (`apps/mobile/src/features/search/constants/filterOptions.ts:67-80`), filtered exactly by `offers.service.ts:994-995`                                                                                                  |
+| R6  | Browser notifications: unique tag per order, click opens the authorized order, valid icons, permission UX, cleanup         | pending                                                                                                                                                                                                                                                                            |
+| R7  | Firebase: FID for web, tokens for Android, one notification service                                                        | facts verified (above); implementation pending                                                                                                                                                                                                                                     |
+| R8  | Merchant dashboard                                                                                                         | pending                                                                                                                                                                                                                                                                            |
+| R9  | Node                                                                                                                       | PR 0 ready (image built and checked)                                                                                                                                                                                                                                               |
+| R10 | Durable docs                                                                                                               | pending                                                                                                                                                                                                                                                                            |
+
+## PR 1 state (branch `feat/merchant-availability-backend`, from master)
+
+### T1 offer pause: tested, committed `68e5b2cc`
+
+- `OfferStatus.PAUSED`; `Offer.pause {scope offer|shop, at, by}` is the **last**
+  pause, written on every entry into PAUSED and never cleared
+  (`withComebackStamp` wraps updates in `$set`); readers check
+  `status === PAUSED`. The plan's "present iff PAUSED" is superseded by this.
+- `PATCH /offers/:id/pause`, `/resume`: merchant owner or the shop's location
+  manager (`@Roles` + `assertShopStaff`); admin, moderator, consumer 403
+  `FORBIDDEN`; another shop 403 `OFFER_NOT_YOURS`.
+- Pause: ACTIVE or SOLD_OUT in window, guarded write on the judged status.
+  Resume: PAUSED in window, shop allowed a live offer (`assertCanPublish`),
+  pipeline update to ACTIVE or SOLD_OUT by committed bags; no `publishedAt`, no
+  streak, `isActive` kept.
+- No status change can set PAUSED, for anyone (an edit sending `paused` back on
+  a paused offer is a no-op). PAUSED -> ACTIVE/SOLD_OUT only through resume
+  (`OFFER_PAUSED`).
+- Expiry job: paused past window -> EXPIRED, or SOLD_OUT when every bag was
+  committed.
+- Mobile `NOT_ORDERABLE` has PAUSED. Web merchant UI (`offer-card.tsx:79`
+  `isInactive`) does not know `paused` yet: PR 3. Nothing creates a paused offer
+  until a UI sends the route.
+
+Tests (all executed, results read):
+
+| Command                                                                              | Result                           |
+| ------------------------------------------------------------------------------------ | -------------------------------- |
+| `test:db:local src/offers/__tests__/offer-pause.integration.spec.ts` before the code | 34 failed, 10 passed (red)       |
+| same, after                                                                          | 44/44                            |
+| pause + `orders/__tests__/offer-comeback-stamp.integration.spec.ts`                  | 56/56                            |
+| `jest src/offers/utils/__tests__ src/common/errors/__tests__`                        | 469/469                          |
+| `test:db:local` lifecycle + write-authorization + offer-counts-integrity             | 346/346                          |
+| `jest api-property-types` / `offers-openapi-params`                                  | 3/3, 2/2 (after `pnpm generate`) |
+| mobile `jest offerStock`                                                             | 21/21                            |
+| backend `check:ts`, mobile + web `type-check`                                        | exit 0                           |
+| pre-commit (eslint, prettier, related jest)                                          | passed on `68e5b2cc`             |
+
+### T2 shop pause: tested (commit below)
+
+- `Establishment.ordersPause {at, by}`; `PATCH /establishments/:id/orders/pause`
+  and `/resume` in the new `AvailabilityModule` (`src/availability/`), owner or
+  the shop's location manager only (`assertShopStaff`, now shared in
+  `establishments/utils/shop-staff.util.ts`, + `assertCanManage(..., 'point')`).
+- One transaction each: the flag (compare-and-set) and the shop's offers
+  (`OffersService.pauseShopOffers` / `resumeShopOffers`); caches purged after
+  the commit (discovery lists, the shop's detail read).
+- Pause: ACTIVE/SOLD_OUT in window -> PAUSED scope `shop`; offers paused by
+  themselves, drafts, ended, suspended, past window, other shops untouched.
+- Resume: refused unless paused (`SHOP_NOT_PAUSED`) and allowed to trade
+  (`assertApprovedAndTrading`, read in the transaction); scope-`shop` offers in
+  window -> ACTIVE / SOLD_OUT by stock; scope-`offer` stay; past window left to
+  the expiry job.
+- While paused: every publish path refuses `SHOP_PAUSED` (`assertCanPublish` ->
+  `assertShopNotPaused`; admin branch of `publishGate`; offer resume); order
+  creation refuses `STORE_NOT_TRADING` in its transaction (`order.service.ts`,
+  after the stop check). A store stop leaves PAUSED offers PAUSED (spec
+  Decisions, "while implementing PR 1 T1 and T2").
+- OpenAPI: two routes, `ShopPauseStateDto`, `ShopOrdersPauseDto` (+117 json,
+  +141 generated types, only these). `GET /establishments/:id` documents no
+  body, so the web's hand-written establishment type needs `ordersPause` in PR 3
+  (registration chain with no automated proof).
+
+Tests (all executed, results read):
+
+| Command                                                                                                                                                                                                                                  | Result                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `test:db:local src/availability/__tests__/shop-pause.integration.spec.ts`, stub service                                                                                                                                                  | 31 failed, 7 passed (red; the 7 are role refusals, the draft edit and the store-stop case, which already held) |
+| same, implemented                                                                                                                                                                                                                        | 38/38                                                                                                          |
+| mutation: order refusal removed; `'pause.scope': 'shop'` filter removed                                                                                                                                                                  | 3 failed (both caught), restored                                                                               |
+| `jest --findRelatedTests` (14 changed files)                                                                                                                                                                                             | 149 suites, 2704 passed, 7 skipped (existing skips)                                                            |
+| `test:db:local` store-stop, documents x2, write-oracle, offer pause/lifecycle/write-authorization, online-payment-guard, order-created-event, order-idempotency, comeback-stamp, offer-counts-integrity, order-handover-code, shop-pause | 14 suites, 881/881                                                                                             |
+| `jest` api-property-types, offers-openapi-params, offers utils, errors                                                                                                                                                                   | 11 suites, 474/474                                                                                             |
+| backend `check:ts`; web and mobile `type-check`                                                                                                                                                                                          | exit 0                                                                                                         |
+| eslint + prettier on changed files                                                                                                                                                                                                       | clean                                                                                                          |
+
+### T3 reservations: next
+
+`status: ACTIVE, isActive: true` on the reservation write and `isActive: true`
+on `findActiveOffersForOrder` (C15); `confirmSale` on every status that holds a
+reservation; concurrency tests.

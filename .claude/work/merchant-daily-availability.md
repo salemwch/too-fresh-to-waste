@@ -1,0 +1,618 @@
+---
+status: in-progress
+scope: cross-app
+gate:
+  PR 0 check:lockfile + API image build; PR 1 pnpm --filter @foodwaste/backend
+  check:all + test:db:local + verify:indexes:strict + mutate:changed; PR 2 the
+  same + Android regression specs; PR 3 pnpm --filter @foodwaste/web type-check
+  + test + check:design + check:bundle
+progress: .claude/work/merchant-daily-availability.progress.md
+---
+
+# Merchant daily availability (scheduled Surprise Bags)
+
+> Owner requirements of 2026-11-30, the owner's plan review the same day, and
+> the owner's redesign of 2026-12-01 (alerts instead of email; Surprise Bags
+> leave the create form; see Decisions). Dynamic pricing is deferred
+> (`dynamic-pricing.md`); the specific-items picker has its own plan
+> (`offer-item-types.md`). Implementation is NOT authorized: the owner
+> authorizes PR 1 separately. Every statement about existing code cites the file
+> and line read on 2026-11-30 or 2026-12-01.
+
+## Intent
+
+A shop sets up each Surprise Bag once: contents value, price, quantity per
+weekday, the time it goes on sale. Every planned day, 20 minutes before that
+time, the shop's phone or computer gets an alert asking to publish; one tap on
+Yes puts the bags on sale at once, with that setup. A shop with steady leftovers
+can switch a bag to automatic: it then goes on sale by itself at its time, after
+an informative alert 15 minutes before. Everything can be changed before and
+after. The goal is the least possible work for the owner and the staff. No POS,
+no stock detection, no email.
+
+## Constraints
+
+- **Owner (2026-11-30):** web dashboard only (merchants have no mobile app);
+  weekly schedule per bag; never publish an unconfirmed quantity; no 20:00
+  constant; no maximum number of bags; edit, deactivate, reactivate; a new
+  merchant starts with one default Surprise Bag; contents vary daily.
+- **Owner review (2026-11-30):** two PRs for this feature; no POS, stock
+  detection, dynamic pricing, merchant mobile app or unrelated refactoring;
+  authentication, authorization, pricing validation, order behaviour and manual
+  offers kept as they are; nothing deployed before implementation, tests, review
+  and index validation are complete.
+- **Owner (2026-12-01):** no email; manual offers and "reactivate" stay as they
+  are; Surprise Bag leaves the create-offer form; the least work for the staff.
+- **Existing rules kept** (read 2026-11-30):
+
+  | Rule                                                                          | Where                                                                                                                                |
+  | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+  | `create()` saves a DRAFT on purpose: an unapproved shop may prepare, not sell | `offer.schema.ts:79`, `offers.service.ts:791-848`; decision in `merchant-commission-wallet.md` (2026-09-20)                          |
+  | Going on sale passes `publishGate` (owner, approved, trading)                 | `offers.service.ts:3586-3602`, `assertCanPublish` `:3629`                                                                            |
+  | Discount 40-90 %, one pricing check                                           | `offer.schema.ts:87`; `calculateAndValidatePricing`                                                                                  |
+  | Pickup slots: sum(maxOrders) <= total                                         | `validatePickupSlotsAgainstQuantity` (`offers.service.ts:822-825`)                                                                   |
+  | A new total never goes below the booked bags                                  | `bagsGuard` (`offers.service.ts:475-481`)                                                                                            |
+  | A GET never creates a record                                                  | owner rule 2026-11-14, enforced by tests                                                                                             |
+  | Cron slots and lock names                                                     | `cron-schedule.constant.ts`, `CronLockService.runExclusive`                                                                          |
+  | Order keeps the price it was booked at                                        | `order.service.ts:2616-2627`                                                                                                         |
+  | A release step converts nothing while its feature is off                      | `.claude/rules/backend-architecture.md` (Release steps)                                                                              |
+  | Web CSP is one file, tested                                                   | `apps/web/content-security-policy.js:61` (connect-src), `:68` (worker-src); `src/__tests__/security/content-security-policy.test.ts` |
+
+## Conflicts with the existing code (each resolved below)
+
+| #   | Conflict                                                                                                                                                                                                                                                                                                                                                                    | Resolution                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | `Offer.isRecurring` / `recurringDays` exist but nothing generates from them (backend DTO, schema, `packages/shared` schemas and types; no web or mobile code sends them)                                                                                                                                                                                                    | Not used by this feature. Removal is a separate cleanup (proposed simplification S5).                                                                                                                                                                                                                                                                                                                                         |
+| C2  | An offer is one sale with fixed dates, orders and stats; a bag setup is a template that repeats                                                                                                                                                                                                                                                                             | New `bag_listings` collection; each day's sale is an ordinary offer created from it. Rejected: reusing Offer as the template.                                                                                                                                                                                                                                                                                                 |
+| C3  | Offers have no unique index; nothing stops two workers publishing the same day twice                                                                                                                                                                                                                                                                                        | New `daily_availability` collection, unique `(listingId, date)`; offer carries `listingId` + `availabilityDate` with a partial unique index.                                                                                                                                                                                                                                                                                  |
+| C4  | `create()` and `publishGate` take a request user; the sweep has none                                                                                                                                                                                                                                                                                                        | Split `create()` into "check the actor" and "build and save"; the sweep acts as the shop's owner through the same gate.                                                                                                                                                                                                                                                                                                       |
+| C5  | Default bag vs "a GET never creates a record"                                                                                                                                                                                                                                                                                                                               | Created by both writes that make a shop ACTIVE: `approveEstablishment` (`establishment-management.service.ts:627`) and `updateEstablishmentStatus` to ACTIVE (`:724-795`, no approval event), plus a release step that converges any shop missed.                                                                                                                                                                             |
+| C6  | Default bag vs required price (40-90 %)                                                                                                                                                                                                                                                                                                                                     | The default bag starts as `setup_needed` and never publishes until completed.                                                                                                                                                                                                                                                                                                                                                 |
+| C7  | "Original value where applicable" vs required `originalPrice`                                                                                                                                                                                                                                                                                                               | Required for every Surprise Bag; owner, 2026-11-30.                                                                                                                                                                                                                                                                                                                                                                           |
+| C8  | No bag category exists                                                                                                                                                                                                                                                                                                                                                      | New shared enum `BagCategory`, stored on the listing only (S4).                                                                                                                                                                                                                                                                                                                                                               |
+| C9  | Establishments have no time zone                                                                                                                                                                                                                                                                                                                                            | Tunis time (`TimezoneUtil`, `Africa/Tunis`).                                                                                                                                                                                                                                                                                                                                                                                  |
+| C10 | The login redirect keeps only the path (`apps/web/src/middleware.ts:325`)                                                                                                                                                                                                                                                                                                   | An alert opens a path (`/merchant/dashboard`), never a query string.                                                                                                                                                                                                                                                                                                                                                          |
+| C11 | No shared weekday or time picker on web                                                                                                                                                                                                                                                                                                                                     | One shared schedule component for the bag form.                                                                                                                                                                                                                                                                                                                                                                               |
+| C12 | "Repeat yesterday" and "Your usual offers" would copy listing-made offers (`offer-shortcuts.util.ts`)                                                                                                                                                                                                                                                                       | Exclude offers that carry a `listingId`.                                                                                                                                                                                                                                                                                                                                                                                      |
+| C13 | No existing status is a safe pause                                                                                                                                                                                                                                                                                                                                          | New offer status `PAUSED`, reachable only through this feature.                                                                                                                                                                                                                                                                                                                                                               |
+| C14 | **The web dashboard cannot receive notifications today**: no service worker, no push subscription, no Firebase web SDK (searched `apps/web/src`, `apps/web/public`; only `site.webmanifest` exists, `display: standalone`)                                                                                                                                                  | Reuse the backend's Firebase push (`push-notification.service.ts:175`, `sendEachForMulticast` `:336`) and the existing device-token route (`POST /notifications/device-token`, `notifications.controller.ts:346`; tokens in `notification-preference.schema.ts:157-158`). The web app gets the Firebase messaging SDK, a service worker and an "Allow alerts" button; CSP `connect-src` adds the Firebase registration hosts. |
+| C15 | The order's stock reservation write has no status filter (`order.service.ts:499-516`); the status is read before it (`:2512-2518`) in the same transaction (`:452`)                                                                                                                                                                                                         | PR 1 adds `status: ACTIVE` to that write as a second guard, with a test.                                                                                                                                                                                                                                                                                                                                                      |
+| C17 | The push sender fixes the web block: one `tag` for every message (alerts for two bags replace each other), `requireInteraction: false`, no vibration, icon and badge paths that do not exist in `apps/web/public` (`push-notification.service.ts:303-316`); `PushDispatchOptions` has no web fields; `fcmOptions.link` must be an absolute https URL (firebase-admin types) | PR 1 adds web options (tag per bag and day, requireInteraction, vibrate, absolute link through `websiteLink`) and fixes the icon path.                                                                                                                                                                                                                                                                                        |
+| C18 | A listing-made offer reactivated with `PATCH /offers/:id/reactivate` would keep its old day (`offers.service.ts:3796`)                                                                                                                                                                                                                                                      | Refused for listing-made offers (`OFFER_FROM_DAILY_BAG`); manual offers unchanged.                                                                                                                                                                                                                                                                                                                                            |
+| C16 | Surprise Bag is the default type of the one-off create form (`surprise-bag-panel.tsx:45`, `:165`), opened from the dashboard home and the Offers page                                                                                                                                                                                                                       | PR 2 removes it from `BAG_TYPE_OPTIONS`; Specific items becomes the default. It ships in the same release as the new Surprise Bags section, never before.                                                                                                                                                                                                                                                                     |
+
+## Design
+
+> Read with Decisions "2026-12-01 (assistant, reconciliation of that brief with
+> the code)": where this section disagrees with it (PAUSED for any offer, the
+> shop pause, day records without a status copy, canonical categories instead of
+> `BagCategory`, the PR split), the reconciliation wins. The engineering plan is
+> `merchant-daily-availability.plan.md` (v2).
+
+### Bag setup (`bag_listings`)
+
+`establishmentId`, `name`, `category` (`BagCategory`), `description`
+(customer-facing, 20-1000 like offers), `pricing` {`originalPrice`,
+`discountedPrice`} (required, 40-90 %), `valuePromise`, `image`, `pickupWindow`
+{`start`, `end`, `HH:mm`, same day}, `saleTime` (`HH:mm`, the time the bags go
+on sale, before `pickupWindow.end`), `weekly` (7 days: `enabled`, `quantity`
+1-1000), `autoPublish` (default false), `status`
+(`setup_needed | active | inactive`), `isDefault`. One default per shop (partial
+unique index). No count limit.
+
+### Original value: the merchant's promise
+
+Every bag sold holds food worth at least the original value at normal prices,
+whatever is inside that day. The form states it and the merchant accepts it;
+`valuePromise` {`originalPrice`, `acceptedAt`, `acceptedBy`}. A listing whose
+promise does not match its current value cannot be active or publish.
+
+### One bag, one day (`daily_availability`, unique `listingId + date`)
+
+Two modes, chosen per bag:
+
+|                                                | Asks every day (default)                                                  | Automatic (merchant switched it on)                                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `saleTime - 20 min`                            | **Alert:** "Publish your 8 Surprise Bags?" (sound, vibration)             | nothing                                                                                                               |
+| `saleTime - 15 min`                            | nothing                                                                   | **Notice:** "Your 8 Surprise Bags go on sale automatically at 20:00. Change or pause before then." (sound, vibration) |
+| Merchant taps Yes, or Publish on the dashboard | **On sale at once** (the bags are packed), any time before the pickup end | on sale at once                                                                                                       |
+| `saleTime` with no answer                      | **nothing goes on sale**                                                  | on sale with the scheduled quantity                                                                                   |
+| Pause today                                    | nothing goes on sale                                                      | nothing goes on sale                                                                                                  |
+
+```
+(no record)   planned from the schedule; reading it stores nothing
+  change quantity -> adjusted (today's quantity; beats the schedule)
+  pause today     -> paused   (resume -> planned / adjusted)
+  Yes / Publish   -> published (offer ACTIVE, at once)
+  automatic bag at saleTime, not paused -> published
+  publication refused or failed          -> failed (reason) -> Retry -> published
+published: change quantity -> offer total changes (never below booked bags)
+           pause  -> offer PAUSED; resume -> offer ACTIVE (SOLD_OUT if every bag is booked)
+pickup end passed -> no further change; the offer ends like any offer
+```
+
+The merchant's answer for today always beats the schedule. A deactivated bag
+publishes nothing. Forbidden: publishing a non-automatic bag without a Yes; a
+second offer for the same bag and day; any change after the pickup end;
+publishing a `setup_needed` or `inactive` bag or one whose promise does not
+match.
+
+### Publication, failure and Retry
+
+- **One `OffersService` method** for Yes, Publish, Retry and the automatic
+  sweep: builds the offer from the listing (same checks as `create()`), runs
+  `publishGate` as the shop owner, saves it ACTIVE with `listingId` and
+  `availabilityDate`, and marks the day `published`, in one transaction.
+- Two workers, a double tap or a Retry after success make one offer (claim on
+  the day record, unique indexes).
+- A refusal (shop not approved, stopped, unpaid; pricing; window over) moves the
+  day to `failed` with its own error code, shown in the merchant's language; no
+  automatic retry. A technical failure is retried at most 3 times, then
+  `failed`.
+
+### Alerts (replaces the email of the earlier plan)
+
+- **Delivery:** Firebase Cloud Messaging to the dashboard in the browser (C14).
+  The merchant taps "Allow alerts" once on each phone or computer; the browser's
+  token is saved through the existing device-token route.
+- **Who receives it:** the shop's owner and its location managers (`users` with
+  `assignedEstablishmentId` and role `location_manager`), each in their own
+  language. When a manager taps Publish, the manager is the actor (`publishGate`
+  accepts a manager of that shop); the sweep acts as the owner.
+- **Sound and vibration:** the system's normal notification sound; a strong
+  vibration pattern on Android; `requireInteraction` keeps it on screen on
+  computers. **Not possible from a website:** a sound louder than the phone's
+  volume, or a sound on a phone in silent mode. **iPhone:** only after the
+  dashboard is added to the Home Screen (iOS 16.4 or later).
+- **Tapping the alert** opens `/merchant/dashboard`, where today's card shows
+  one large "Publish 8 bags" button: two taps in all. A Publish button inside
+  the notification itself is a later step.
+- **Once per bag per day:** the sweep claims `promptSentAt` / `noticeSentAt` on
+  the day record before sending. A transient failure is retried at most 3 times
+  while the alert is still useful; a permanent one (no device allowed, alerts
+  turned off) is not retried. The dashboard shows the same question either way.
+- **Triggers:** `DAILY_BAG_PUBLISH_PROMPT`, `DAILY_BAG_AUTO_NOTICE`, translated
+  en / fr / ar, in the owner's language.
+- **Sweep:** every minute (alerts are 20 and 15 minutes before a time chosen to
+  the minute), its own cron slot and lock name; the same sweep publishes the
+  automatic bags.
+
+### Pause (verified 2026-12-01)
+
+No existing status pauses safely: CANCELLED takes the bag from customers who
+booked and is refused while bags are booked (`offers.service.ts:395-405`,
+`:1623-1629`); DRAFT hides it from them (`:1405-1407`); SOLD_OUT is reopened by
+the stock sync when a booking ends (`offer-stock-status.util.ts:60-67`);
+`isActive: false` is not read by order creation (`order.service.ts:2512-2518`).
+
+**So `PAUSED` is a new offer status**, set only through this feature. What
+already holds, and what PR 1 must change (corrected 2026-12-01 after the claims
+check; the earlier wording read the changes as existing behaviour):
+
+- Holds: no new booking (order creation, admin reservation and `isOrderableNow`
+  read only ACTIVE; C15 adds the guard to the reservation write).
+- Holds: booked orders are collected, cancelled and expire as before, with no
+  cancellation or refund written (`order.service.ts:1634-1645`,
+  `orders/utils/offer-inventory.util.ts:36-68`).
+- Holds: never reopened by itself (the stock sync moves only ACTIVE and
+  SOLD_OUT).
+- **Change:** `updateExpiredOffers` (`offers.service.ts:3996-3997`) and
+  `ENDS_WITH_ITS_WINDOW` (`offer-status-machine.util.ts:132-137`) list only
+  ACTIVE / SOLD_OUT (/ SUSPENDED); PAUSED is added so it ends with its window.
+- **Change:** `deactivateEstablishmentOffers` filters ACTIVE and SOLD_OUT
+  (`offers.service.ts:4290`); PAUSED is added so a stopped store suspends it.
+- **Change:** `publishes()` (`offers.service.ts:487-489`) counts any move to
+  ACTIVE from another status; it excludes PAUSED so resume is not a publication.
+- **Change:** every other status row allows every status to admins
+  (`EVERY_STATUS`, `offer-status-machine.util.ts:45`); PAUSED is removed from
+  those rows and refused on the PATCH routes for every actor, admins included.
+- **Change:** `confirmSale` (admin reservation, `offers.service.ts:2467`)
+  accepts PAUSED, so a reservation held before the pause completes.
+- Status machine row in `OFFER_STATUS_RULES`
+  (`offer-status-machine.util.ts:57`).
+- Shown on the web offer card, tabs and admin labels in PR 2. Mobile: the server
+  refuses an order on a paused offer; adding PAUSED to `NOT_ORDERABLE` ships
+  with the next AAB.
+
+### Feature switch
+
+`FEATURE_DAILY_AVAILABILITY` (`app-config/feature-flags.ts`), off by default,
+gates the routes, the sweep, the alerts and the default-bag release step.
+
+### Web (PR 2)
+
+- **Dashboard home, "Today's bags":** each bag planned today; one large "Publish
+  N bags" button on a bag waiting for its Yes; quantity buttons (minus / plus)
+  instead of typing; Pause today, Resume, Retry with the reason. Empty, loading
+  and error states.
+- **"Allow alerts"** card until the browser has allowed them, with the iPhone
+  Home Screen hint.
+- **Surprise Bags section** (Offers page, above the list): list, create, edit,
+  deactivate, reactivate; the default bag shows "Finish your Surprise Bag". The
+  form has the value promise, the weekly schedule and the automatic switch (off
+  by default, with the line "Only turn this on if you have leftovers every
+  day").
+- **Create-offer form:** Surprise Bag removed (C16); "Repeat yesterday" and
+  reactivation unchanged.
+- **PAUSED** labels and actions on offer cards, tabs and admin pages.
+- **The one-off form's success message** says "saved as draft", not "published";
+  its behaviour does not change.
+
+## Runtime and deployment
+
+- **Node 24.22.3** (released 2026-11-10, security release, same npm, V8 and
+  module ABI as 24.22.2; `node:24.22.3-alpine` exists) in its own chore PR
+  before PR 1: `.nvmrc`, CI `NODE_VERSION` (`.github/workflows/ci.yml:40`),
+  Dockerfile `:37`, `:73`, `:143` (pinned by digest), `CLAUDE.md`. Check 5 of
+  `scripts/check-manifest-overrides.mjs` keeps the Dockerfile and `.nvmrc`
+  equal. This laptop runs 24.22.1.
+- **New web dependency:** the Firebase JS SDK (messaging only), exact version,
+  lockfile in the same commit, `check:bundle` for its size.
+- **Deployment:** PR 1 is merged only after its tests, the adversarial review
+  and `verify:indexes:strict`; `db:migrate:status` read-only against production
+  before the deploy; the owner deploys by hand with the flag off.
+
+## Tasks & Acceptance
+
+One PR per session. Tests first, against real MongoDB (HTTP + replica set).
+
+- [ ] **PR 0, chore.** Node 24.22.3 everywhere. Accept: `check:lockfile` green;
+      the API image builds; backend unit suite green on 24.22.3.
+- [ ] **Spike S (never merged).** A real web push on the owner's Android phone
+      and a computer: vibration, stays on screen, tap opens the dashboard;
+      records the service-worker approach and the CSP hosts. Needs P3, P4 of the
+      plan.
+- [ ] **PR 1, backend.** Listings and day records; routes (listings CRUD, today,
+      publish, change quantity, pause, resume, retry); publication method; the
+      one-minute sweep (alerts + automatic publication); `PAUSED`; C15 guard;
+      default bag at approval + release step; two triggers en / fr / ar; feature
+      flag; shortcuts exclusion; OpenAPI regenerated. Accept, each a named test:
+  1. an automatic bag gets its notice at `saleTime - 15` and goes on sale at
+     `saleTime` with the scheduled quantity, once;
+  2. a non-automatic bag gets its alert at `saleTime - 20`; with no answer,
+     nothing goes on sale;
+  3. Yes at 19:40 puts the bags on sale at once;
+  4. a quantity changed before publication is the one published;
+  5. a pause before publication publishes nothing, automatic or not, and sends
+     no notice;
+  6. a deactivated bag publishes nothing and gets no alert;
+  7. a pickup window already ended: no alert, no publication, Publish and Retry
+     refused;
+  8. a shop not allowed to sell: day `failed` with the reason, no offer;
+  9. a double tap, two workers or Retry after success: one offer;
+  10. a technical failure is retried at most 3 times, then `failed`;
+  11. pause after publication: new orders refused; booked orders collected,
+      cancelled and expire as before; no refund or cancellation written; a
+      booking that ends does not reopen it; resume restores sale without a new
+      publication;
+  12. a paused offer expires with its window and is suspended with a stopped
+      store;
+  13. a change after publication never goes below the booked bags;
+  14. a listing without a matching value promise cannot be active or publish;
+  15. each alert is sent at most once per bag per day; a permanent failure is
+      not retried;
+  16. a GET writes nothing;
+  17. manual offers, "Repeat yesterday", reactivation and the PATCH status route
+      behave as before;
+  18. with the flag off, routes refuse and the sweep and release step change
+      nothing.
+- [ ] **PR 2, web.** Today's bags, Allow alerts, service worker, Surprise Bags
+      section and form, Surprise Bag removed from the create form, PAUSED
+      labels, the draft message, en / fr / ar, CSP update. Accept:
+      `check:design`, `registration-chains`, `used-keys`, CSP test,
+      `check:bundle` green; an alert received on an Android phone and on a
+      computer by hand (both modes); the create form still saves a draft.
+
+## Decisions
+
+### 2026-11-30 (owner, requirements doc)
+
+- **Web dashboard is the only merchant interface;** the email is a reminder and
+  an entry point.
+- **Confirmation by default; automatic publication only when the merchant
+  switches it on.** This revises the earlier same-day decision "bags go online
+  on the owner's count" (in the former combined file): an automatic bag is the
+  merchant's standing confirmation of its schedule quantity. Silence never
+  publishes anything.
+- **No maximum number of bags.** Replaces the earlier recommendation of 3.
+- **No 20:00 constant:** publish time per bag, reminder time per shop.
+- **New merchants start with one default Surprise Bag.**
+- **No POS, no stock detection in this work.**
+- **Dynamic pricing is out of this work** (`dynamic-pricing.md`).
+
+### 2026-11-30 (assistant, from the code read; owner to confirm)
+
+- New collections rather than reusing Offer (C2, C3). Rejected: schedule on the
+  establishment (one bag per shop only).
+- The day record is written only by a merchant action or the publish sweep (C5
+  rule).
+- `create()` keeps saving a DRAFT; the dashboard's one-off panel is unchanged.
+
+### 2026-11-30 (owner, answers to the three blocking questions)
+
+- **Original value is required for every Surprise Bag** (C7). Rejected: optional
+  (the 40-90 % rule could not be checked).
+- **Automatic publication is switched per bag.** Rejected: one switch per shop.
+- **The default bag is created when the shop is approved**, plus a release step
+  for shops approved before. Rejected: at sign-up, before approval.
+
+### 2026-11-30 (owner, review of the plan)
+
+- Architecture approved in principle: `bag_listings` / `daily_availability`,
+  per-bag automatic publication, weekly schedules, listings separate from
+  one-off offers. Two PRs. PR 1 is authorized separately.
+- Pause must stop new bookings, keep booked orders, never cancel or refund, and
+  resume safely; CANCELLED is not a pause unless proven safe; a proper
+  non-purchasable state if needed.
+- A failed publication shows its reason, has a Retry, and never duplicates or
+  retries endlessly.
+- The merchant's daily override or pause always beats the schedule.
+- `originalPrice` stays required with the 40-90 % rule, stated as the merchant's
+  promise about each bag's contents.
+- Reminders: never for an ended pickup window; at most once; not silently lost
+  after a transient failure.
+- PR 2 corrects the one-off panel's "published" message without changing its
+  behaviour.
+- Node 24.22.3 preferred if compatible, the same locally, in CI and in Docker.
+  Nothing deployed before implementation, tests, review and index validation.
+
+### 2026-12-01 (assistant, from the code read for that review)
+
+- **Pause is a new status `PAUSED`**, reachable only through this feature.
+  Rejected: CANCELLED and DRAFT (strand booked customers), SOLD_OUT (reopened by
+  the stock sync, comeback notices, false "Sold out", sell-out analytics),
+  `isActive: false` (order creation does not read it). See Pause.
+- **Resume is not a publication** (no new `publishedAt`, no streak count).
+- **Reminder retries transient failures only, at most 3, with one idempotency
+  key.** This departs from the pickup reminder's never-retry rule
+  (`durable-deadlines.md`, Decision 2), whose reason (permanent and transient
+  failures reported alike) no longer holds since `NotificationFailure`. The
+  pickup reminder is left unchanged.
+- **Feature flag, off by default,** so PR 1 can ship without exposure.
+- **Node 24.22.3 in its own chore PR**, not inside a feature PR.
+
+### 2026-12-01 (owner, redesign)
+
+- **No email.** Replaced by an alert on the shop's device 20 minutes before the
+  sale time (sound, vibration), for bags that ask every day. This reverses the
+  2026-11-30 decisions "the email is a reminder and an entry point" and
+  "reminder time per shop"; the reminder rules of the plan review (never for an
+  ended window, at most once, not silently lost) apply to the alerts.
+- **Yes puts the bags on sale at once,** because they are already packed.
+  Rejected: waiting for the sale time.
+- **The automatic mode stays** (off by default, per bag), and gets an
+  informative alert 15 minutes before the sale time so the staff can change or
+  pause first.
+- **Surprise Bag leaves the create-offer form;** it is set up once and
+  scheduled. Manual offers and "reactivate" stay as they are.
+- **A specific-items offer holds one item**, chosen from a list that depends on
+  the shop type (`offer-item-types.md`).
+
+### 2026-12-01 (assistant, consequences of the redesign)
+
+- **Alerts through Firebase web push,** reusing the backend's Firebase sending
+  and the device-token route (C14). Rejected: a merchant mobile app (out of
+  scope; the owner's earlier decision), an in-page sound only (works only while
+  the tab is open), SMS (no contract).
+- **One-minute sweep** for alerts and automatic publication; the reminders
+  collection and the per-shop reminder time of the earlier plan are dropped.
+- **No "confirmed, waiting for the sale time" state:** Yes publishes at once.
+
+### 2026-12-01 (assistant, independent claims check of this plan)
+
+An agent that had not written the plan checked every claim against the code.
+Findings and what changed: the Pause list described PR 1's changes as existing
+behaviour (rewritten, see Pause); admins could set PAUSED through PATCH (refused
+for every actor); a second way to activate a shop (C5); the push sender's fixed
+web block (C17); reactivating a listing-made offer (C18); the admin
+reservation's `confirmSale` refused paused offers (accepted); which actor and
+language a manager gets (Alerts). Implementation plan:
+`merchant-daily-availability.plan.md`.
+
+### 2026-12-01 (owner, implementation brief)
+
+Implementation authorized (local only: no push, no deploy, no production data).
+New or changed requirements, in the owner's terms:
+
+- **Shop availability and offer availability are separate.** Pausing an offer
+  stops new reservations for it; resuming only while eligible and not expired;
+  pausing never freezes expiry; expired and sold-out offers take no reservation;
+  stopping the shop stops new reservations across its offers; resuming the shop
+  restores only individually eligible, active offers; individually paused offers
+  stay paused; admin suspension stays separate from a merchant's pause; admins
+  never set the merchant-paused state. The backend enforces every transition and
+  purchase restriction.
+- **Reservations:** pausing or stopping never deletes, cancels or modifies an
+  existing reservation; a sold-out offer must not block confirming stock already
+  reserved; no oversell under concurrency; tests for simultaneous reservations,
+  cancellation, expiry and confirmation.
+- **Every activation path** initializes the default bag, exactly once.
+- **Item taxonomy:** canonical category IDs only (no parallel system); shop-type
+  suggestions; **multiple items where appropriate**; custom item text; stable
+  IDs separate from labels; pricing rules unchanged. This reverses the same
+  day's "one item per offer".
+- **Browser notifications** for incoming orders: a unique tag per order, a click
+  opens that order after an authorization check, valid icons, a permission
+  prompt at the right moment, denial and registration failures handled, cleanup
+  on unregister; the order list never depends on them.
+- **Firebase:** modern web registration (Installation IDs) with Android tokens
+  kept; a major firebase-admin upgrade isolated and tested first, with Android
+  regression tests; exact pins.
+- **Shared shop account:** no new staff, invitation or role system.
+- **Node:** verify the 24.x patch against the official releases.
+- **PRs:** PR 0 Node; PR 1 backend; PR 2 Firebase + browser notifications; PR 3
+  merchant dashboard.
+
+### 2026-12-01 (assistant, reconciliation of that brief with the code)
+
+Verified in code (reports kept in the progress file):
+
+- **Offer pause is a status, `PAUSED`, for any offer**, not only daily bags
+  (reverses "reachable only through this feature"). Owner or location manager
+  through `PATCH /offers/:id/pause` and `/resume`; refused to admins on every
+  route, and as a target of `PATCH /offers/:id/status` and `PATCH /offers/:id`.
+  The offer records why: `pause: { scope: 'offer' | 'shop', at, by }`, present
+  exactly while the status is PAUSED. Resume: from PAUSED only, window open,
+  shop trading and not paused; becomes ACTIVE, or SOLD_OUT when no bag is left
+  (derived from stock); not a publication (no `publishedAt`, no streak).
+  Rejected: the existing `isActive` hide (refused while bags are booked,
+  `offers.service.ts:1818`; shared with admin moderation; not read by order
+  creation, `order.service.ts:2512-2518`), SUSPENDED (admin meaning; a merchant
+  cannot lift it, `:1610`), CANCELLED (strands bookings).
+- **Shop pause is new.** Today a store stops only by admin action or an ended
+  trial or subscription (`tradingStop`, `store-trading.util.ts:53`); merchants
+  have no stop route or screen, and `acceptsReservations` is an unrelated
+  profile flag (default false, never read by orders). Persisted:
+  `Establishment.ordersPause: { at, by }`. Pausing moves the shop's ACTIVE and
+  SOLD_OUT offers to PAUSED with scope `shop`, because every customer read path
+  filters on offer status (discovery `offers.service.ts:983-993`, proximity,
+  public store page, the notification engine's `isOrderableNow`). Resuming
+  restores only scope-`shop` offers still in their window, by stock;
+  scope-`offer` ones stay paused; ones past their window expire. Order creation
+  refuses a paused shop (`SHOP_PAUSED`) beside the offer status, and publishing
+  is refused while the shop is paused. Resume is refused while the platform has
+  stopped the store. Rejected: deriving shop pause in each read path (ten sites,
+  easy to miss one).
+- **Derived, not stored:** whether an offer can take an order (offer status +
+  shop state), available bags
+  (`totalQuantity - reservedQuantity - soldQuantity`), expiry before the job
+  runs (`judgedStatus`).
+- **Reservations:** order creation reserves with one conditional `$inc` per
+  offer inside a transaction (`order.service.ts:496-527`), already proven for
+  six buyers on the last bag (`order-idempotency.integration.spec.ts:378`). PR 1
+  adds `status: ACTIVE, isActive: true` to that write and `isActive: true` to
+  the read (a hidden offer is not sold, as `isOrderableNow` already says).
+  `confirmSale` (`offers.service.ts:2454`) required ACTIVE and `isActive` since
+  the first commit with no stated reason, so stock reserved before the offer
+  sold out could never be confirmed; it now accepts every status in which a
+  reservation is held (ACTIVE, SOLD_OUT, PAUSED, SUSPENDED, EXPIRED), guarded by
+  `reservedQuantity >= quantity`. No stock write after order creation filters on
+  offer status (`offer-inventory.util.ts`), so cancellation, expiry, payment
+  failure, pickup and delivery keep working on PAUSED offers.
+- **Activation paths (every write that makes a shop ACTIVE):**
+  `approveEstablishment` (`establishment-management.service.ts:627`),
+  `updateEstablishmentStatus` (`:724`), the scheduled reactivation
+  (`reactivateOne` `:1846`), `extendTrial` (`:2115`) and `markAsPaid` (`:2222`)
+  when they reactivate, and an admin `PATCH /establishments/:id` with a status
+  (`establishments.service.ts:578-631`). Creation is always PENDING. Each calls
+  one idempotent `ensureDefaultBagListing`; a partial unique index allows one
+  default per shop; a release step covers shops activated before; a source-scan
+  test fails on a new writer of `EstablishmentStatus.ACTIVE` that is not listed.
+- **Categories:** the canonical IDs are the customer app's twelve search values
+  (`apps/mobile/src/features/search/constants/filterOptions.ts:67-80`), matched
+  exactly by the offer list (`offers.service.ts:994-995`). They move to
+  `packages/shared` and the mobile list derives from them. The invented
+  `BagCategory` enum of the earlier plan is dropped: a bag listing carries
+  canonical `categories`.
+- **Day records hold no status copy:** quantity override, `skipped`, `offerId`,
+  `failure` and the alert claims; the day's state is derived from them and from
+  the published offer's own status.
+- **Merchant order alerts:** today `notifyMerchantNewOrder`
+  (`order.service.ts:869-968`) pushes only to the owner, in English, under the
+  customer trigger ORDER_CONFIRMED, at PENDING_PAYMENT for online orders, with
+  no link; merchants have no device registration at all. PR 2 adds a merchant
+  trigger, owner + location managers in their own language, sent when the order
+  can be prepared (online orders: when paid), tag `order:<id>`, link to
+  `/{locale}/merchant/orders/<id>`; the web gets that route (none exists: the
+  detail is a drawer, `orders-page.tsx:635`) and `GET /orders/:id` keeps its
+  check (`order.service.ts:1016-1033`).
+- **Firebase:** `firebase@13.4.0` (`@firebase/messaging@0.13.3`) has `register`
+  / `onRegistered` / `onUnregistered` / `unregister` public and `getToken`
+  deprecated; sending to an Installation ID needs firebase-admin 14.1.0+;
+  installed 13.10.0 (declared `^13.10.0`). PR 2 first moves the backend to
+  `firebase-admin@14.5.1` exactly (modular imports only already; `code` stays
+  `messaging/<code>`), then stores web Installation IDs apart from FCM tokens
+  and sends each with its own target type. Mobile unchanged.
+
+### 2026-12-01 (assistant, while implementing PR 1 T1 and T2)
+
+Three corrections to the reconciliation above, each with its reason; the
+reconciliation's text is left as it was.
+
+- **The offer's `pause` record is the last pause, not present exactly while
+  PAUSED.** Offer status writes go through `withComebackStamp`, which wraps an
+  update in `$set`, so an `$unset` of `pause` there would break the write.
+  Readers check `status === PAUSED` before reading `pause` (T1, `68e5b2cc`).
+- **A store stop leaves PAUSED offers PAUSED** (reverses "PAUSED is added to
+  `deactivateEstablishmentOffers`"). A paused offer already takes no order and
+  is not listed, so the stop loses nothing by leaving it; moving it to SUSPENDED
+  would take the shop's own decision away, since no path restores a SUSPENDED
+  offer when the store trades again and a merchant cannot lift one. Left PAUSED,
+  the shop resumes it once the platform lets it trade (resume is refused until
+  then). Proven in `shop-pause.integration.spec.ts`.
+- **Order creation answers a paused shop with the existing `STORE_NOT_TRADING`**
+  ("This shop is not taking orders right now"), not `SHOP_PAUSED`: the customer
+  needs no other reason, and `SHOP_PAUSED`'s copy speaks to the shop ("Resume
+  taking orders to put an offer on sale"). The shop gets `SHOP_PAUSED` from
+  every publish path (`assertCanPublish`, administrators included, and offer
+  resume).
+
+Also decided:
+
+- The shop pause lives in a new `AvailabilityModule` (`src/availability/`),
+  which imports the offers and establishments modules: the offers module already
+  depends on establishments, so the reverse import would be circular. The daily
+  bags (T4) join it.
+- A shop may pause in any platform state (pending, stopped): it is the shop's
+  own flag and blocks nothing the platform has not already blocked. Resume is
+  refused until the platform lets it trade (`assertApprovedAndTrading`, read
+  inside the resume transaction so a stop written meanwhile conflicts).
+- Pausing a paused shop answers 400 `SHOP_ALREADY_PAUSED` and resuming a shop
+  not paused 400 `SHOP_NOT_PAUSED`, as `OFFER_STATE_UNCHANGED` /
+  `OFFER_NOT_PAUSED` do for one offer. The flag write is a compare-and-set
+  inside the transaction, so of two pauses at once exactly one pauses.
+- `ordersPause` is not a public field (`PUBLIC_FIELDS`): customers see no pause
+  record, only offers no longer on sale. How a paused shop's page reads to
+  customers stays the open product question below.
+
+## Open questions
+
+**Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
+
+**Answered (owner, implementation brief 2026-12-01, section 7):** web token API.
+The web registers Installation IDs (`register()` / `onRegistered()`), Android
+keeps its FCM tokens, and the firebase-admin major upgrade lands first in its
+own tested change (PR 2a). The version floor is 14.1.0 (its release notes:
+"Enable `fid` and deprecate `token` for Send API"), not 14.2.0 as this question
+said; PR 2a pins 14.5.1.
+
+**Non-blocking:**
+
+0. **A paused shop's page, as customers see it (product, for PR 3):** today its
+   offers simply leave every list and the shop card says nothing. A line such as
+   "Not taking orders right now" needs the public card to carry a yes/no (never
+   who paused or when).
+1. **Proposed simplifications (2026-12-01), not yet approved:** S1 publish and
+   mark the day in one transaction with no separate `publishing` state; S4
+   category on the listing only (applied above); S5 retire `isRecurring` in a
+   later cleanup (applied above).
+2. A "Publish" button inside the notification itself (one tap instead of two):
+   later step.
+3. A sound louder than the phone's volume needs a native merchant app with an
+   alarm-type channel: a later decision.
+4. Overnight pickup windows: not in v1.
+5. **Noticed, not in scope (code read, not reproduced):** an offer an
+   administrator hides (`isActive: false`, `offers.service.ts:3945-3951`) keeps
+   its ACTIVE status, and order creation does not read `isActive`
+   (`order.service.ts:2512-2518`).
+6. Mobile: add PAUSED to `NOT_ORDERABLE`
+   (`apps/mobile/src/features/orders/utils/offerStock.ts:24-28`) in the next
+   mobile release.
+7. The admin offer labels have no `suspended` key either: a one-line follow-up.
+8. **Noticed, not in scope:** `confirmSale` also refuses a SOLD_OUT offer
+   (`offers.service.ts:2467`), so an admin reservation on a sold-out offer
+   cannot be confirmed; `firebase-admin` is declared `^13.10.0` (backend
+   `package.json:131`), not an exact pin.
+
+## Sources
+
+- Code: every `path:line` above, read on 2026-11-30 and 2026-12-01.
+- Owner's requirements doc, plan review (2026-11-30) and redesign (2026-12-01).
+- Node releases: https://nodejs.org/dist/index.json (read 2026-12-01).
+- Firebase Cloud Messaging for the web:
+  https://firebase.google.com/docs/cloud-messaging/js/client (to read before PR
+  2).
+- Web notifications and iOS Home Screen web apps:
+  https://developer.mozilla.org/en-US/docs/Web/API/Notification and
+  https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/ (to
+  read before PR 2).
