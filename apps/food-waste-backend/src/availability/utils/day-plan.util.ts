@@ -1,3 +1,4 @@
+import { OfferStatus } from '@foodwaste/shared';
 import { DateTime } from 'luxon';
 
 import type { ErrorCode } from '../../common/errors';
@@ -24,6 +25,7 @@ export const DAY_STATES = [
   'paused',
   'failed',
   'published',
+  'cancelled',
   'ended',
   'switched_off',
   'setup_needed',
@@ -56,6 +58,11 @@ export interface DayRecord {
   skipped?: boolean | null;
   offerId?: unknown;
   failure?: { code: string } | null;
+}
+
+/** The day's offer fields a plan reads; null when the day has none, or it is gone. */
+export interface DayOfferRefs {
+  status?: unknown;
 }
 
 export interface DayPlan {
@@ -91,28 +98,34 @@ export function pickupEndsAt(date: string, pickupWindow: { start: string; end: s
 }
 
 /**
- * Today's plan for a bag. The first that applies wins: on sale (the offer
- * now speaks for the day); pickup over; switched off; setup missing (the
- * value promise included); paused for the day; refused; today's quantity;
- * the week's.
+ * Today's plan for a bag. The first that applies wins: on sale, or
+ * cancelled (the offer now speaks for the day, `offer` its status as read);
+ * pickup over; switched off; setup missing (the value promise included);
+ * paused for the day; refused; today's quantity; the week's.
  */
-export function dayPlan(listing: DayPlanListing, day: DayRecord | null, now: ShopMoment): DayPlan {
+export function dayPlan(
+  listing: DayPlanListing,
+  day: DayRecord | null,
+  now: ShopMoment,
+  offer: DayOfferRefs | null = null,
+): DayPlan {
   const weekDay = listing.weekly?.[now.weekday] ?? null;
   const quantity = day?.quantity ?? weekDay?.quantity ?? null;
   const window = listing.pickupWindow;
   const pickupOver = window ? now.minute >= pickupMinutes(window.start, window.end).end : false;
-  const state = dayState(listing, day, weekDay?.enabled === true, pickupOver);
+  const state = dayState(listing, day, offer, weekDay?.enabled === true, pickupOver);
   return { state, quantity, pickupOver };
 }
 
 function dayState(
   listing: DayPlanListing,
   day: DayRecord | null,
+  offer: DayOfferRefs | null,
   scheduled: boolean,
   pickupOver: boolean,
 ): DayState {
   if (day?.offerId) {
-    return 'published';
+    return offer?.status === OfferStatus.CANCELLED ? 'cancelled' : 'published';
   }
   if (pickupOver) {
     return 'ended';
@@ -142,7 +155,9 @@ function dayState(
  * pause the day; a paused day takes a quantity and a resume, nothing else.
  * A day not scheduled can still be published: the shop's answer for today
  * beats its week. On sale, only today's quantity changes here (the offer's
- * total); the offer pauses and resumes on its own routes.
+ * total); the offer pauses and resumes on its own routes. Cancelled, the
+ * shop may put the same offer back on sale and change its number; it has
+ * nothing on sale to pause or resume.
  */
 export function dayRefusal(
   action: DayAction,
@@ -154,6 +169,9 @@ export function dayRefusal(
   }
   if (plan.state === 'published') {
     return action === 'quantity' ? null : 'DAILY_BAG_ALREADY_PUBLISHED';
+  }
+  if (plan.state === 'cancelled') {
+    return action === 'pause' || action === 'resume' ? 'DAILY_BAG_CANCELLED' : null;
   }
   if (plan.state === 'setup_needed') {
     return setupRefusal(listing) ?? 'DAILY_BAG_SETUP_NEEDED';

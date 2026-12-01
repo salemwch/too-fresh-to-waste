@@ -59,7 +59,7 @@ export class DailyBagDto {
     type: String,
     enum: DAY_STATES,
     description:
-      'Derived on each read: published wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week).',
+      'Derived on each read: published or cancelled (the shop cancelled the day’s offer; publishing again reopens that same offer) wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week).',
   })
   state!: DayState;
 

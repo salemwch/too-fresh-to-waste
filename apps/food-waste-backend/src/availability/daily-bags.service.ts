@@ -17,7 +17,7 @@ import {
   type ListingPublication,
   type OfferViewer,
 } from '../offers/offers.service';
-import { Offer, type OfferDocument, type OfferStatus } from '../offers/schemas/offer.schema';
+import { Offer, OfferStatus, type OfferDocument } from '../offers/schemas/offer.schema';
 import { BagListingsService, type StoredBagListing } from './bag-listings.service';
 import type { DailyBagDto } from './dto/daily-bag.dto';
 import { BagListing, type BagListingDocument } from './schemas/bag-listing.schema';
@@ -57,6 +57,9 @@ interface DayOffer {
 
 const DAY_OFFER_FIELDS = 'status totalQuantity reservedQuantity soldQuantity';
 
+/** The statuses in which a day's offer is on sale. */
+const ON_SALE: ReadonlySet<unknown> = new Set([OfferStatus.ACTIVE, OfferStatus.SOLD_OUT]);
+
 /**
  * Thrown inside the publication's transaction for a refusal of the
  * publication itself (the publish gate, the offer's own checks), so the
@@ -79,9 +82,10 @@ class PublicationRefused extends Error {
  *
  * The day's record holds only what the shop decided (today's quantity, a
  * pause, the offer, the last refusal). Where the day stands is derived on
- * every read (`dayPlan`), and reading writes nothing. Every write before the
- * bags go on sale is conditional on no offer, so nothing changes a day once
- * it is on sale.
+ * every read (`dayPlan`, with the offer's status once it has one), and
+ * reading writes nothing. Every write before the bags go on sale is
+ * conditional on no offer, so nothing changes a day once it is on sale.
+ * A day keeps its one offer: cancelled, that same offer goes back on sale.
  */
 @Injectable()
 export class DailyBagsService {
@@ -137,9 +141,9 @@ export class DailyBagsService {
     quantity: number,
     actor: EstablishmentViewer,
   ): Promise<DailyBagDto> {
-    const { listing, now, day } = await this.loadToday(id, actor);
+    const { listing, now, day, offer } = await this.loadToday(id, actor);
     if (day?.offerId) {
-      assertMay('quantity', listing, day, now);
+      assertMay('quantity', listing, day, now, offer);
       await this.offersService.setListingOfferTotal(
         String(day.offerId),
         quantity,
@@ -148,7 +152,17 @@ export class DailyBagsService {
       const onSale = await this.view(listing, now);
       return onSale;
     }
-    const view = await this.decide(listing, now, day, 'quantity', {}, { $set: { quantity } });
+    const view = await this.decide(
+      listing,
+      now,
+      day,
+      offer,
+      'quantity',
+      {},
+      {
+        $set: { quantity },
+      },
+    );
     return view;
   }
 
@@ -158,11 +172,12 @@ export class DailyBagsService {
    * @throws BadRequestException as `dayRefusal` for `pause`
    */
   async pause(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
-    const { listing, now, day } = await this.loadToday(id, actor);
+    const { listing, now, day, offer } = await this.loadToday(id, actor);
     const view = await this.decide(
       listing,
       now,
       day,
+      offer,
       'pause',
       { skipped: { $ne: true } },
       { $set: { skipped: true } },
@@ -176,11 +191,12 @@ export class DailyBagsService {
    * @throws BadRequestException as `dayRefusal` for `resume`
    */
   async resume(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
-    const { listing, now, day } = await this.loadToday(id, actor);
+    const { listing, now, day, offer } = await this.loadToday(id, actor);
     const view = await this.decide(
       listing,
       now,
       day,
+      offer,
       'resume',
       { skipped: true },
       { $set: { skipped: false } },
@@ -201,21 +217,51 @@ export class DailyBagsService {
    * the offer's own checks) is recorded on the day before it is thrown, so
    * the day reads `failed` with its code until a publication succeeds.
    *
-   * @throws BadRequestException as `dayRefusal` for `publish`
-   * @throws ForbiddenException the publish gate's codes
+   * A day whose offer the shop cancelled goes back on sale as that same
+   * offer (`reopen`), never a second one, while the offer's own window is
+   * open; an offer that ended (expired) answers as it is.
+   *
+   * @throws BadRequestException as `dayRefusal` for `publish`; reopening,
+   *         OFFER_WINDOW_PASSED, OFFER_NO_BAGS_LEFT
+   * @throws ForbiddenException the publish gate's codes; reopening, OFFER_SUSPENDED
    */
   async publish(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
-    const { listing, now, day } = await this.loadToday(id, actor);
+    const { listing, now, day, offer } = await this.loadToday(id, actor);
     if (!day?.offerId) {
-      assertMay('publish', listing, day, now);
+      assertMay('publish', listing, day, now, offer);
       await this.ensureDay(listing, now.date);
       const publication = await this.publishInTransaction(listing._id, now, offerViewerOf(actor));
       if (publication) {
         await this.offersService.afterListingPublished(publication);
       }
+    } else if (offer?.status === OfferStatus.CANCELLED) {
+      assertMay('publish', listing, day, now, offer);
+      await this.reopen(day.offerId, offerViewerOf(actor));
     }
     const view = await this.view(listing, now);
     return view;
+  }
+
+  /**
+   * Puts the day's cancelled offer back on sale: the same offer, through the
+   * offer's own status change (`OffersService.updateStatus`), which judges
+   * its window, the bags left and the shop, claims the shop and records the
+   * reopening. Of two reopenings at once one writes; the other, told the
+   * offer changed, finds it on sale and answers the day as it is, as a
+   * second publication does. Any other change it lost to is the shop's to
+   * know, and is thrown.
+   */
+  private async reopen(offerId: Types.ObjectId, actor: OfferViewer): Promise<void> {
+    try {
+      await this.offersService.updateStatus(String(offerId), OfferStatus.ACTIVE, actor);
+    } catch (error) {
+      if (
+        codeOf(error) !== 'OFFER_CHANGED' ||
+        !ON_SALE.has((await this.offerOf(offerId))?.status)
+      ) {
+        throw error;
+      }
+    }
   }
 
   /**
@@ -243,7 +289,8 @@ export class DailyBagsService {
         if (day?.offerId) {
           return null;
         }
-        const plan = assertMay('publish', listing, day, now);
+        // No offer yet: the check above returned for a day that has one.
+        const plan = assertMay('publish', listing, day, now, null);
         const offer = listingDayOffer(listing, now.date, plan);
         let published: ListingPublication;
         try {
@@ -277,16 +324,22 @@ export class DailyBagsService {
 
   /**
    * The bag `id` for its shop's staff (`BagListingsService.loadForStaff`),
-   * the shop's moment now, and the day's record as read.
+   * the shop's moment now, and the day's record and offer as read.
    */
   private async loadToday(
     id: string,
     actor: EstablishmentViewer,
-  ): Promise<{ listing: StoredBagListing; now: ShopMoment; day: StoredDay | null }> {
+  ): Promise<{
+    listing: StoredBagListing;
+    now: ShopMoment;
+    day: StoredDay | null;
+    offer: DayOffer | null;
+  }> {
     const listing = await this.listings.loadForStaff(id, actor);
     const now = shopMoment(new Date());
     const day = await this.findDay(listing._id, now.date);
-    return { listing, now, day };
+    const offer = day?.offerId ? await this.offerOf(day.offerId) : null;
+    return { listing, now, day, offer };
   }
 
   /**
@@ -300,17 +353,20 @@ export class DailyBagsService {
     listing: StoredBagListing,
     now: ShopMoment,
     day: StoredDay | null,
+    offer: DayOffer | null,
     action: DayAction,
     judged: Record<string, unknown>,
     update: UpdateQuery<DailyAvailabilityDocument>,
   ): Promise<DailyBagDto> {
-    assertMay(action, listing, day, now);
+    assertMay(action, listing, day, now, offer);
     await this.ensureDay(listing, now.date);
     const written = await this.dayModel
       .updateOne({ listingId: listing._id, date: now.date, offerId: null, ...judged }, update)
       .exec();
     if (written.matchedCount === 0) {
-      assertMay(action, listing, await this.findDay(listing._id, now.date), now);
+      const changed = await this.findDay(listing._id, now.date);
+      const itsOffer = changed?.offerId ? await this.offerOf(changed.offerId) : null;
+      assertMay(action, listing, changed, now, itsOffer);
       throw new ConflictException(appError('DAILY_BAG_CHANGED'));
     }
     const view = await this.view(listing, now);
@@ -320,10 +376,18 @@ export class DailyBagsService {
   /** Today's view of one bag, read after a decision. */
   private async view(listing: StoredBagListing, now: ShopMoment): Promise<DailyBagDto> {
     const day = await this.findDay(listing._id, now.date);
-    const offer = day?.offerId
-      ? await this.offerModel.findById(day.offerId).select(DAY_OFFER_FIELDS).lean<DayOffer>().exec()
-      : null;
+    const offer = day?.offerId ? await this.offerOf(day.offerId) : null;
     return toDailyBagView(listing, day, now, offer ?? undefined);
+  }
+
+  /** A day's offer as today's view shows it; null when it is gone. */
+  private async offerOf(offerId: Types.ObjectId): Promise<DayOffer | null> {
+    const offer = await this.offerModel
+      .findById(offerId)
+      .select(DAY_OFFER_FIELDS)
+      .lean<DayOffer>()
+      .exec();
+    return offer;
   }
 
   private async findDay(
@@ -390,8 +454,9 @@ function assertMay(
   listing: StoredBagListing,
   day: StoredDay | null,
   now: ShopMoment,
+  offer: DayOffer | null,
 ): DayPlan {
-  const plan = dayPlan(listing, day, now);
+  const plan = dayPlan(listing, day, now, offer);
   const refusal = dayRefusal(action, plan, listing);
   if (refusal) {
     throw new BadRequestException(appError(refusal));
@@ -434,9 +499,17 @@ function refusalOf(error: unknown): PublicationRefused | null {
   if (!(error instanceof HttpException) || error.getStatus() >= 500) {
     return null;
   }
-  const body = error.getResponse() as Partial<AppErrorBody> | string;
-  const code = typeof body === 'object' ? body.code : undefined;
+  const code = codeOf(error);
   return isErrorCode(code) ? new PublicationRefused(error, code) : null;
+}
+
+/** The code an `HttpException` answers with; undefined for anything else. */
+function codeOf(error: unknown): unknown {
+  if (!(error instanceof HttpException)) {
+    return undefined;
+  }
+  const body = error.getResponse() as Partial<AppErrorBody> | string;
+  return typeof body === 'object' ? body.code : undefined;
 }
 
 /** One bag today, as the routes answer it. */
@@ -446,7 +519,7 @@ function toDailyBagView(
   now: ShopMoment,
   offer: DayOffer | undefined,
 ): DailyBagDto {
-  const plan = dayPlan(listing, day, now);
+  const plan = dayPlan(listing, day, now, offer ?? null);
   // On sale, today's number is the offer's.
   const quantity = offer ? offer.totalQuantity : plan.quantity;
   return {

@@ -455,6 +455,9 @@ export const EN = {
   DAILY_BAG_SWITCHED_OFF: 'This Surprise Bag is switched off. Switch it on to put it on sale.',
   DAILY_BAG_PAUSED_TODAY: 'This Surprise Bag is paused for today. Resume it to put it on sale.',
   DAILY_BAG_WINDOW_OVER: 'Today’s pickup for this Surprise Bag has ended.',
+  DAILY_BAG_CANCELLED: 'Today’s bags were cancelled. Put them back on sale first.',
+  DAILY_BAG_CANCEL_INSTEAD:
+    'Today’s Surprise Bags cannot be deleted before their pickup ends. Cancel them instead: you can put them back on sale until then.',
   DAILY_BAG_ALREADY_PUBLISHED:
     'Today’s bags are already on sale. Pause or resume the offer itself.',
   OFFER_FROM_DAILY_BAG:

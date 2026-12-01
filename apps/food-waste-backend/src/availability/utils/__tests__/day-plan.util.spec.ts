@@ -1,3 +1,4 @@
+import { OfferStatus } from '@foodwaste/shared';
 import { Types } from 'mongoose';
 
 import {
@@ -163,6 +164,45 @@ describe('dayPlan', () => {
     expect(dayPlan({ ...LISTING, ...change }, day, at(time)).state).toBe(state);
   });
 
+  // The offer speaks for a day on sale: cancelled reads cancelled; any other status, published.
+  const STATE_BY_OFFER_STATUS: Record<OfferStatus, DayState> = {
+    [OfferStatus.CANCELLED]: 'cancelled',
+    [OfferStatus.ACTIVE]: 'published',
+    [OfferStatus.SOLD_OUT]: 'published',
+    [OfferStatus.PAUSED]: 'published',
+    [OfferStatus.SUSPENDED]: 'published',
+    [OfferStatus.EXPIRED]: 'published',
+    [OfferStatus.DRAFT]: 'published',
+  };
+
+  it.each(Object.values(OfferStatus))('a day whose offer is %s', status => {
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('18:00'), { status }).state).toBe(
+      STATE_BY_OFFER_STATUS[status],
+    );
+  });
+
+  it('a day whose offer is gone, or was not read, still reads published', () => {
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('18:00'), null).state).toBe('published');
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('18:00')).state).toBe('published');
+  });
+
+  it('cancelled beats everything published beats: the switch, a pause, the pickup end', () => {
+    const plan = dayPlan(
+      { ...LISTING, status: 'inactive' },
+      { offerId: OFFER, skipped: true, failure: { code: 'SHOP_PAUSED' } },
+      at('22:00'),
+      { status: OfferStatus.CANCELLED },
+    );
+
+    expect(plan).toEqual({ state: 'cancelled', quantity: 8, pickupOver: true });
+  });
+
+  it('an offer status is read only for a day that has an offer', () => {
+    expect(dayPlan(LISTING, null, at('18:00'), { status: OfferStatus.CANCELLED }).state).toBe(
+      'planned',
+    );
+  });
+
   it('a setup bag with no week has no quantity', () => {
     expect(
       dayPlan({ ...LISTING, status: 'setup_needed', weekly: null }, null, at('18:00')),
@@ -173,6 +213,7 @@ describe('dayPlan', () => {
     expect([...DAY_STATES].sort()).toEqual(
       [
         'adjusted',
+        'cancelled',
         'ended',
         'failed',
         'not_scheduled',
@@ -211,6 +252,14 @@ describe('dayRefusal', () => {
       pause: 'DAILY_BAG_ALREADY_PUBLISHED',
       resume: 'DAILY_BAG_ALREADY_PUBLISHED',
     },
+    // Cancelled: putting it on sale reopens the same offer, and the number is
+    // still the offer's total; it has nothing on sale to pause or resume.
+    cancelled: {
+      publish: null,
+      quantity: null,
+      pause: 'DAILY_BAG_CANCELLED',
+      resume: 'DAILY_BAG_CANCELLED',
+    },
     ended: {
       publish: 'DAILY_BAG_WINDOW_OVER',
       quantity: 'DAILY_BAG_WINDOW_OVER',
@@ -243,13 +292,16 @@ describe('dayRefusal', () => {
     );
   });
 
-  it('once the pickup has ended nothing changes, even on sale', () => {
-    for (const action of DAY_ACTIONS) {
-      expect(
-        dayRefusal(action, { state: 'published', quantity: 8, pickupOver: true }, LISTING),
-      ).toBe('DAILY_BAG_WINDOW_OVER');
-    }
-  });
+  it.each<[DayState]>([['published'], ['cancelled']])(
+    'once the pickup has ended nothing changes, even %s',
+    state => {
+      for (const action of DAY_ACTIONS) {
+        expect(dayRefusal(action, { state, quantity: 8, pickupOver: true }, LISTING)).toBe(
+          'DAILY_BAG_WINDOW_OVER',
+        );
+      }
+    },
+  );
 
   it('a bag on sale reads its pickup as over from the clock, as an unsold one does', () => {
     const plan = dayPlan(LISTING, { offerId: OFFER }, at('21:00'));

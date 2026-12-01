@@ -2494,7 +2494,7 @@ export interface paths {
     put?: never;
     /**
      * Put today's bags on sale now
-     * @description Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned.
+     * @description Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned. A cancelled day goes back on sale as the same offer while that offer’s window is open; an offer that ended answers as it is.
      */
     post: operations['DailyBagsController_publish_api/v1'];
     delete?: never;
@@ -10199,7 +10199,7 @@ export interface components {
        */
       date: string;
       /**
-       * @description Derived on each read: published wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week).
+       * @description Derived on each read: published or cancelled (the shop cancelled the day’s offer; publishing again reopens that same offer) wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week).
        * @enum {string}
        */
       state:
@@ -10209,6 +10209,7 @@ export interface components {
         | 'paused'
         | 'failed'
         | 'published'
+        | 'cancelled'
         | 'ended'
         | 'switched_off'
         | 'setup_needed';
@@ -18347,7 +18348,7 @@ export interface operations {
           'application/json': components['schemas']['DailyBagDto'];
         };
       };
-      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED */
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED */
       400: {
         headers: {
           [name: string]: unknown;
@@ -18397,7 +18398,7 @@ export interface operations {
           'application/json': components['schemas']['DailyBagDto'];
         };
       };
-      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED */
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED */
       400: {
         headers: {
           [name: string]: unknown;
@@ -18447,14 +18448,14 @@ export interface operations {
           'application/json': components['schemas']['DailyBagDto'];
         };
       };
-      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes */
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes; cancelled: OFFER_WINDOW_PASSED, OFFER_NO_BAGS_LEFT */
       400: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED */
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED; cancelled: OFFER_SUSPENDED */
       403: {
         headers: {
           [name: string]: unknown;

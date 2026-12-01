@@ -511,6 +511,22 @@ export class EstablishmentsService {
   }
 
   /**
+   * Claims the shop for a write that puts one of its Surprise Bag days on
+   * sale, inside that write's transaction (`session`): raises `saleRevision`
+   * on a shop that is not paused. The shop's pause (`ShopPauseService.pause`)
+   * writes the same document in its own transaction, so of the two one
+   * conflicts and retries, and judges the other: the pause then pauses the
+   * offer the publication made, or the publication finds the shop paused.
+   * False when the shop is paused (or gone).
+   */
+  async claimForSale(id: Types.ObjectId, session: ClientSession): Promise<boolean> {
+    const written = await this.establishmentModel
+      .updateOne({ _id: id, ordersPause: null }, { $inc: { saleRevision: 1 } }, { session })
+      .exec();
+    return written.matchedCount === 1;
+  }
+
+  /**
    * The ids of every establishment `ownerId` owns, for scoping a list to the
    * owner's shops (`GET /offers/my-offers`). One indexed read of `_id` only;
    * soft-deleted establishments are left out by the schema's query hook.

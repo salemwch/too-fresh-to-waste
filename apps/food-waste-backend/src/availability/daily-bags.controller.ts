@@ -77,7 +77,7 @@ export class DailyBagsController {
   @ApiResponse({ status: 200, description: 'The bag today', type: DailyBagDto })
   @ApiResponse({
     status: 400,
-    description: `${CLOSED_DAY}, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED`,
+    description: `${CLOSED_DAY}, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED`,
   })
   @ApiResponse({ status: 403, description: FORBIDDEN })
   @ApiResponse({ status: 404, description: 'DAILY_BAG_NOT_FOUND' })
@@ -92,7 +92,7 @@ export class DailyBagsController {
   @ApiResponse({ status: 200, description: 'The bag today', type: DailyBagDto })
   @ApiResponse({
     status: 400,
-    description: `${CLOSED_DAY}, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_STATE_UNCHANGED`,
+    description: `${CLOSED_DAY}, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED`,
   })
   @ApiResponse({ status: 403, description: FORBIDDEN })
   @ApiResponse({ status: 404, description: 'DAILY_BAG_NOT_FOUND' })
@@ -107,16 +107,16 @@ export class DailyBagsController {
   @ApiOperation({
     summary: "Put today's bags on sale now",
     description:
-      'Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned.',
+      'Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned. A cancelled day goes back on sale as the same offer while that offer’s window is open; an offer that ended answers as it is.',
   })
   @ApiResponse({ status: 200, description: 'The bag today', type: DailyBagDto })
   @ApiResponse({
     status: 400,
-    description: `${CLOSED_DAY}, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes`,
+    description: `${CLOSED_DAY}, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes; cancelled: OFFER_WINDOW_PASSED, OFFER_NO_BAGS_LEFT`,
   })
   @ApiResponse({
     status: 403,
-    description: `${FORBIDDEN}, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED`,
+    description: `${FORBIDDEN}, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED; cancelled: OFFER_SUSPENDED`,
   })
   @ApiResponse({ status: 404, description: 'DAILY_BAG_NOT_FOUND' })
   async publish(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {

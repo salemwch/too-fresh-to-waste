@@ -478,6 +478,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DAILY_BAG_PAUSED_TODAY:
     'Ce panier surprise est en pause pour aujourd’hui. Reprenez-le pour le mettre en vente.',
   DAILY_BAG_WINDOW_OVER: 'Le retrait d’aujourd’hui pour ce panier surprise est terminé.',
+  DAILY_BAG_CANCELLED: 'Les paniers d’aujourd’hui ont été annulés. Remettez-les d’abord en vente.',
+  DAILY_BAG_CANCEL_INSTEAD:
+    'Les paniers surprise du jour ne peuvent pas être supprimés avant la fin du retrait. Annulez-les plutôt : vous pourrez les remettre en vente jusque-là.',
   DAILY_BAG_ALREADY_PUBLISHED:
     'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
   OFFER_FROM_DAILY_BAG:

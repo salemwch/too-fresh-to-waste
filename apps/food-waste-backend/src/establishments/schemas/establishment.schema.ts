@@ -489,6 +489,17 @@ export class Establishment {
   })
   ordersPause?: OrdersPause;
 
+  /**
+   * Raised by every write that puts one of the shop's Surprise Bag days on
+   * sale (`EstablishmentsService.claimForSale`), in that write's transaction.
+   * The shop's pause writes this document too, so a pause and a publication
+   * at the same moment conflict in MongoDB and one of them retries, judging
+   * the other: the bags never stay on sale in a paused shop. A count of
+   * writes, not of offers; never shown.
+   */
+  @Prop({ type: Number, default: 0, select: false })
+  saleRevision!: number;
+
   @Prop({ default: false })
   acceptsReservations!: boolean;
 

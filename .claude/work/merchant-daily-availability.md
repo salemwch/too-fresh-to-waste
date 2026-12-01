@@ -128,8 +128,26 @@ Two modes, chosen per bag:
   publication refused or failed          -> failed (reason) -> Retry -> published
 published: change quantity -> offer total changes (never below booked bags)
            pause  -> offer PAUSED; resume -> offer ACTIVE (SOLD_OUT if every bag is booked)
+           shop cancels the offer -> cancelled (no booking may be held)
+cancelled: Publish -> the same offer back on sale (reopened), while its window is open
+           change quantity -> the cancelled offer's total (it stays cancelled)
+           pause / resume  -> refused (DAILY_BAG_CANCELLED)
 pickup end passed -> no further change; the offer ends like any offer
 ```
+
+### Uniqueness (final rule, 2026-12-02)
+
+| Collection             | Rule                                                                                                   | Enforced by                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| `bag_listings`         | Many bags per shop; at most one default bag per shop                                                   | `bag_listings_one_default_per_shop`    |
+| `daily_availability`   | One record per bag per day (`listingId + date`)                                                        | `daily_availability_listing_day`       |
+| `offers`               | One offer per bag per day (`listingId + availabilityDate`), deleted or not; hand-made offers unlimited | `offers_listing_day` (partial unique)  |
+| `listing_offer_events` | One `published` record per offer; `cancelled` / `reopened` append                                      | `listing_offer_events_one_publication` |
+
+Cancel and reopen move the **same** offer between CANCELLED and ACTIVE: they
+never create an offer or a day. Every record names its offer, so a count of
+offers is a count of `offers`, never of records; the records are the audit trail
+(who, in which role, from which status, when).
 
 The merchant's answer for today always beats the schedule. A deactivated bag
 publishes nothing. Forbidden: publishing a non-automatic bag without a Yes; a
@@ -713,6 +731,58 @@ Also decided:
   (`DAILY_BAG_WINDOW_OVER`): `DayPlan.pickupOver` is read from the clock for a
   day on sale too, and checked before every other refusal.
 
+### 2026-12-02 (assistant, engineer note of 2026-12-01: cancel and reopen)
+
+- **No schema rewrite.** The separation the note asks for already exists: a
+  reusable bag (`bag_listings`, many per shop), its day (`daily_availability`,
+  one per bag per day) and the day's offer (`offers.listingId` +
+  `availabilityDate`). Each bag has its own day and offer, so two bags never
+  share or overwrite one another (tested: two bags published at once, changed
+  and cancelled apart). Two additions only: the `listing_offer_events`
+  collection and `Establishment.saleRevision`.
+- **Cancelled is a day state, derived from the offer** (`dayPlan(…, offer)`),
+  not stored on the day, so the two can never disagree. Cancel stays the offer's
+  own status change; no new route.
+- **Reopen is the same offer, through `OffersService.updateStatus`**, so it
+  keeps every rule a publication of that offer already has: its own window
+  (`OFFER_WINDOW_PASSED`, even when the bag's window was moved later), bags left
+  (`OFFER_NO_BAGS_LEFT`), the publish gate (`SHOP_PAUSED` and the subscription
+  codes), an administrator's suspension (`OFFER_SUSPENDED`), the caches and the
+  owner's streak. An expired offer is answered as it is (not reopened).
+  Rejected: a second offer for the day (breaks the one-offer rule and the
+  counts), and a new reopen write next to `updateStatus` (a second set of the
+  same rules to keep in step).
+- **Two reopenings at once:** the loser is told `OFFER_CHANGED`, re-reads the
+  offer and, finding it on sale, answers the day as it is (as a second
+  publication does). Any other change it lost to is thrown.
+- **The shop may no longer delete today's offer before its pickup ends**
+  (`DAILY_BAG_CANCEL_INSTEAD`): the day keeps that offer (one per bag per day,
+  deleted or not), so deleting it would block the bag for the rest of the day.
+  Cancel does the same for customers and can be undone. After the pickup ends,
+  and for an administrator, deletion works as before. Hand-made offers are
+  untouched.
+- **Audit records (`listing_offer_events`)**: `published`, `cancelled`,
+  `reopened`, each with the offer, bag, shop, day, who, their role, the status
+  it left and when; written in the same transaction as the change, so neither
+  exists without the other (tested by failing the record, and by a write
+  conflict that makes MongoDB run the transaction again: one record). A cancel
+  is recorded only while the offer's window is open; a deletion after it ends
+  takes nothing off sale. Offers made by hand record nothing. Rejected: an array
+  on the offer (unbounded, and the backend rule moves audit data to its own
+  collection), and counting records as offers.
+- **Shop pause race closed for daily bags**: publication and reopening claim the
+  shop in their transaction (`claimForSale`: `$inc saleRevision` where
+  `ordersPause` is null). A pause in the same moment write-conflicts with the
+  claim, MongoDB runs one of them again, and the second sees the first:
+  publication refused with `SHOP_PAUSED` (day `failed`), reopening refused and
+  the offer stays cancelled, or, if the publication commits first, the pause
+  pauses the new offer. Tested deterministically by running the pause between
+  the gate and the write. Hand-made offers keep the race (open question 10).
+- **Bookings and stock are unchanged**: a cancel is refused while any bag is
+  booked (`OFFER_HAS_RESERVATIONS`), a reopened offer keeps its counts, and six
+  bookings at once on three bags left sell exactly three (the rest
+  `OFFER_NOT_ACTIVE`, as the last bag sells it out).
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -751,11 +821,26 @@ said; PR 2a pins 14.5.1.
    (`offers.service.ts:2467`), so an admin reservation on a sold-out offer
    cannot be confirmed; `firebase-admin` is declared `^13.10.0` (backend
    `package.json:131`), not an exact pin.
-9. **A day whose offer the shop cancelled still reads `published`**, and its
-   number still changes the cancelled offer's total (it stays cancelled; tested,
-   T4c-2), as `PATCH /offers/:id` allows. Product question for PR 3: should the
-   dashboard show such a day as cancelled and refuse the number (and should a
-   second publication that day be allowed)?
+9. **Answered (engineer note 2026-12-01, implemented 2026-12-02):** a day whose
+   offer the shop cancelled reads `cancelled`, and Publish puts that same offer
+   back on sale while its window is open (no second offer). Its number still
+   changes the cancelled offer's total. See the 2026-12-02 decision.
+10. **Noticed, not in scope (code read, not reproduced):** offers made by hand
+    still go on sale without claiming the shop (`create`, `updateStatus` /
+    `update` on an offer no listing made, `reactivateOffer`, `resumeOffer`), so
+    a shop pause landing between their publish gate and their write leaves that
+    offer on sale. Order creation still refuses a paused shop
+    (`order.service.ts`, inside its transaction), so nothing is sold; the
+    offer's status is what is wrong. The fix is the same claim
+    (`EstablishmentsService.claimForSale`) in each of those writes.
+11. **An administrator who deletes today's offer** leaves the day reading
+    `published` with no offer (the deleted offer is hidden from every read), and
+    Publish answers it as it is. Product question: should that day read `ended`,
+    or offer a fresh publication?
+12. **An offer an administrator cancelled** can be put back on sale by the shop,
+    as for any offer (`updateStatus` does not tell who cancelled). The record
+    keeps who did it (`role: admin`). Product question: should an
+    administrator's cancel be final for the day?
 
 ## Sources
 
