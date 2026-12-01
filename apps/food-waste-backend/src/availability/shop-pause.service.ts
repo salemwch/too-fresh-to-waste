@@ -10,7 +10,6 @@ import {
   type OrdersPause,
 } from '../establishments/schemas/establishment.schema';
 import type { EstablishmentViewer } from '../establishments/utils/establishment-visibility.util';
-import { assertShopStaff } from '../establishments/utils/shop-staff.util';
 import { OffersService } from '../offers/offers.service';
 import { assertApprovedAndTrading, type PublishGateInput } from '../offers/utils/publish-gate.util';
 
@@ -55,7 +54,7 @@ export class ShopPauseService {
    * @throws BadRequestException SHOP_ALREADY_PAUSED
    */
   async pause(id: string, actor: EstablishmentViewer): Promise<ShopPauseState> {
-    await this.assertShopStaffOf(id, actor);
+    await this.establishmentsService.assertShopStaffOf(id, actor);
     const _id = new Types.ObjectId(id);
     const ordersPause: OrdersPause = { at: new Date(), by: new Types.ObjectId(actor.userId) };
 
@@ -92,7 +91,7 @@ export class ShopPauseService {
    * @throws BadRequestException SHOP_NOT_PAUSED
    */
   async resume(id: string, actor: EstablishmentViewer): Promise<ShopPauseState> {
-    await this.assertShopStaffOf(id, actor);
+    await this.establishmentsService.assertShopStaffOf(id, actor);
     const _id = new Types.ObjectId(id);
 
     const offersChanged = await this.inTransaction(async session => {
@@ -119,12 +118,6 @@ export class ShopPauseService {
 
     await this.forgetReads(id);
     return { _id, paused: false, offersChanged };
-  }
-
-  /** The owner or the location manager of this shop (`assertShopStaff`, then `assertCanManage`). */
-  private async assertShopStaffOf(id: string, actor: EstablishmentViewer): Promise<void> {
-    assertShopStaff(actor);
-    await this.establishmentsService.assertCanManage(id, actor, 'point');
   }
 
   private async inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {

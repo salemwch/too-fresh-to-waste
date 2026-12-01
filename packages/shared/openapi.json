@@ -5221,6 +5221,226 @@
         "tags": ["🏪 Establishments Management"]
       }
     },
+    "/api/v1/establishments/{id}/bag-listings": {
+      "get": {
+        "description": "Its default bag first, then the others oldest first. Each says what setup it still needs.",
+        "operationId": "BagListingsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BagListingDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "The shop's Surprise Bags",
+        "tags": ["🏪 Establishments Management"]
+      },
+      "post": {
+        "description": "A complete bag, active at once. The merchant promises every bag holds food worth at least its original price.",
+        "operationId": "BagListingsController_create_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBagListingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, the offer pricing codes, VALIDATION_FAILED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Set up a Surprise Bag",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}": {
+      "patch": {
+        "description": "Each part sent replaces the stored one. A new original price needs the value promise in the same request. A bag that becomes complete becomes active, unless switched off.",
+        "operationId": "BagListingsController_update_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBagListingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, OFFER_PRICES_REQUIRED, the offer pricing codes, VALIDATION_FAILED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Change a Surprise Bag",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/deactivate": {
+      "patch": {
+        "operationId": "BagListingsController_deactivate_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_STATE_UNCHANGED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Switch a Surprise Bag off (nothing more goes on sale from it)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/activate": {
+      "patch": {
+        "operationId": "BagListingsController_activate_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_STATE_UNCHANGED, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Switch a Surprise Bag on (only once its setup is complete)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
     "/api/v1/orders": {
       "post": {
         "description": "Consumer endpoint to create an order for a surplus food offer",
@@ -23755,6 +23975,335 @@
           }
         },
         "required": ["_id", "paused", "offersChanged"]
+      },
+      "BagListingPricingDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "example": 20,
+            "description": "The bag contents at normal prices"
+          },
+          "discountedPrice": {
+            "type": "number",
+            "example": 8,
+            "description": "40 to 90 % below the original price"
+          },
+          "discountPercentage": {
+            "type": "number",
+            "example": 60
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["TND", "EUR", "USD"]
+          }
+        },
+        "required": ["originalPrice", "discountedPrice", "discountPercentage", "currency"]
+      },
+      "BagValuePromiseDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "description": "The original price the promise was given for"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["originalPrice", "acceptedAt"]
+      },
+      "BagPickupWindowDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "19:00",
+            "description": "HH:mm, Tunisia time"
+          },
+          "end": {
+            "type": "string",
+            "example": "21:00",
+            "description": "HH:mm, Tunisia time, the same day; 00:00 is midnight"
+          }
+        },
+        "required": ["start", "end"]
+      },
+      "BagDayDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Bags that day"
+          }
+        },
+        "required": ["enabled", "quantity"]
+      },
+      "BagWeekDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "tuesday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "wednesday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "thursday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "friday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "saturday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "sunday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          }
+        },
+        "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+      },
+      "BagListingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagListingPricingDto"
+          },
+          "valuePromise": {
+            "$ref": "#/components/schemas/BagValuePromiseDto"
+          },
+          "image": {
+            "type": "string"
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "saleTime": {
+            "type": "string"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BagWeekDto"
+          },
+          "autoPublish": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["setup_needed", "active", "inactive"]
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "description": "What setup still needs before the bag can be active; empty when complete",
+            "items": {
+              "type": "string",
+              "enum": [
+                "name",
+                "description",
+                "pricing",
+                "valuePromise",
+                "pickupWindow",
+                "saleTime",
+                "weekly"
+              ]
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "establishmentId",
+          "categories",
+          "autoPublish",
+          "status",
+          "isDefault",
+          "missing",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "BagPriceDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "example": 20,
+            "description": "The bag contents at normal prices"
+          },
+          "discountedPrice": {
+            "type": "number",
+            "example": 8,
+            "description": "40 to 90 % below the original price"
+          }
+        },
+        "required": ["originalPrice", "discountedPrice"]
+      },
+      "CreateBagListingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "example": "Panier du soir"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagPriceDto"
+          },
+          "acceptValuePromise": {
+            "type": "boolean",
+            "description": "The merchant promises every bag holds food worth at least the original price. Required with any new original price."
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "saleTime": {
+            "type": "string",
+            "example": "18:30",
+            "description": "HH:mm, before the pickup ends"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BagWeekDto"
+          },
+          "autoPublish": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": ["name", "description", "pricing", "pickupWindow", "saleTime", "weekly"]
+      },
+      "UpdateBagListingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "example": "Panier du soir"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagPriceDto"
+          },
+          "acceptValuePromise": {
+            "type": "boolean",
+            "description": "The merchant promises every bag holds food worth at least the original price. Required with any new original price."
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "saleTime": {
+            "type": "string",
+            "example": "18:30",
+            "description": "HH:mm, before the pickup ends"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BagWeekDto"
+          },
+          "autoPublish": {
+            "type": "boolean",
+            "default": false
+          }
+        }
       },
       "CreateOrderDto": {
         "type": "object",

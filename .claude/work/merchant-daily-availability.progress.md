@@ -179,7 +179,7 @@ Tests (all executed, results read):
 
 T3 committed `34c95a98`.
 
-### T4a foundations: tested (commit below)
+### T4a foundations: tested, committed `99e94232`
 
 - Offer `listingId` (ref `BagListing`) + `availabilityDate` (`YYYY-MM-DD`);
   unique partial index `offers_listing_day`.
@@ -199,3 +199,28 @@ T3 committed `34c95a98`.
 | backend `check:ts`, eslint, prettier on changed files                                   | clean                                                                                       |
 | `db:migrate` then `verify:indexes:strict` on a throwaway local database (dropped after) | migrate exit 0; 85 schemas, 373 indexes, 0 missing, 0 mismatched, 0 extra                   |
 | mobile `check:release-bundle`                                                           | PASS, 5.54 MB, 2551 modules                                                                 |
+
+### T4b bag listings: tested (commit below)
+
+- Refactor first (`8a7ec069`): `validatedOfferPricing`, `pickupMinutes` /
+  `minutesOfDay`, `HH_MM` shared; the pricing rule's first tests.
+- `BagListing` schema (`bag_listings`, revision, one default per shop),
+  `missingSetup` / `saleBeforePickupEnds` (pure), `BagListingsService`,
+  `BagListingsController`, DTOs; error codes `DAILY_BAGS_UNAVAILABLE`,
+  `DAILY_BAG_NOT_FOUND`, `_SETUP_NEEDED`, `_VALUE_PROMISE`, `_SALE_TIME`,
+  `_STATE_UNCHANGED`, `_CHANGED` (en/fr/ar).
+- `EstablishmentsService.assertShopStaffOf` replaces the shop pause's private
+  copy.
+
+| Command                                                                                                        | Result                                                                                   |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `test:db:local` `bag-listings.integration.spec.ts`, first run                                                  | 31 failed: `create` answered `id: "undefined"` (the schema transform drops `_id`); fixed |
+| same, after                                                                                                    | 77/77                                                                                    |
+| mutation: compare-and-set filter, promise rule, sale-time check, feature switch, inactive kept, activate guard | each turned the spec red (3, 2, 1, 2, 1, 1 failed); file restored byte for byte          |
+| unit: setup util, pricing, pickup-time                                                                         | 31/31 (with `minutesOfDay`)                                                              |
+| `test:db:local` shop-pause, offer-update-lifecycle, offer-write-authorization                                  | 217/217                                                                                  |
+| `jest --findRelatedTests` (11 files)                                                                           | 147 suites, 2670 passed, 7 skipped                                                       |
+| OpenAPI: local API (DB `localhost`), merged, `spec:generate`                                                   | additions only (+549 / +475)                                                             |
+| `db:migrate` + `verify:indexes:strict`, throwaway local DB (dropped)                                           | 91 schemas, 375 indexes, no drift                                                        |
+| `build:deps`; web and mobile `type-check`; `api-property-types`                                                | exit 0; 3/3                                                                              |
+| backend `check:ts`, eslint, prettier                                                                           | clean                                                                                    |

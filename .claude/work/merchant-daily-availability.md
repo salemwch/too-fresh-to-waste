@@ -605,6 +605,37 @@ Also decided:
 - **`FEATURE_DAILY_AVAILABILITY` is declared now and gates nothing yet.** The
   routes, sweep and release step that read it arrive in T4b to T6.
 
+### 2026-12-01 (assistant, PR 1 T4b bag listings)
+
+- **Listings live in `src/availability/`** (`AvailabilityModule`), as the T2
+  decision said; the plan's `src/daily-availability/` is not used.
+- **Routes:** `GET` and `POST /establishments/:id/bag-listings`;
+  `PATCH /bag-listings/:id`, `/deactivate`, `/activate`. No delete: the spec's
+  dashboard lists, creates, edits, switches off and on. Owner or the shop's
+  location manager only (`EstablishmentsService.assertShopStaffOf`, now shared
+  with the shop pause); administrators have no listing route in PR 1.
+- **A created listing is complete and active at once.** Only the default bag
+  (T5) is ever stored incomplete. Every write derives the status: `inactive`
+  stays until switched on; otherwise `active` exactly when `missingSetup` is
+  empty.
+- **The promise goes with the price.** A request whose original price differs
+  from the promised one must send `acceptValuePromise: true`, whatever the
+  status (the default bag included); a promise with no price anywhere is
+  `OFFER_PRICES_REQUIRED`. A new discounted price keeps the promise.
+- **Every write names the revision it judged** (`revision`, compare-and-set, 409
+  `DAILY_BAG_CHANGED`). Without it, an edit judged on the old price could
+  overwrite a newly promised price and leave an active bag promising another
+  value (shown by the interleaving test).
+- **The feature switch is checked in the service**, before the shop check, so
+  any caller obeys it: 403 `DAILY_BAGS_UNAVAILABLE`.
+- **Same rules as offers:** the 40-90 % pricing (`validatedOfferPricing`) and
+  the pickup arithmetic, 00:00 as midnight (`pickupMinutes`), moved out of
+  `OffersService` in `8a7ec069`. The sale time must be before the pickup end.
+- **The answer uses `id`**, the codebase's response convention (the shop pause
+  answer's `_id` is the odd one out).
+- **No image route yet:** the listing stores `image`, nothing sets it; the
+  upload (multipart, as `/offers/:id/images`) is the next T4 step.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).

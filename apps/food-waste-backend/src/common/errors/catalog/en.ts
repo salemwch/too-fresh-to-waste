@@ -445,6 +445,13 @@ export const EN = {
   SHOP_PAUSED: 'Your shop is paused. Resume taking orders to put an offer on sale.',
   SHOP_ALREADY_PAUSED: 'Your shop is already paused.',
   SHOP_NOT_PAUSED: 'Your shop is not paused.',
+  DAILY_BAGS_UNAVAILABLE: 'Scheduled Surprise Bags are not available yet.',
+  DAILY_BAG_NOT_FOUND: 'This Surprise Bag was not found.',
+  DAILY_BAG_SETUP_NEEDED: 'Finish setting up this Surprise Bag first.',
+  DAILY_BAG_VALUE_PROMISE: 'Confirm that every bag holds food worth at least its original price.',
+  DAILY_BAG_SALE_TIME: 'The bags must go on sale before the pickup ends.',
+  DAILY_BAG_STATE_UNCHANGED: 'This Surprise Bag is already in that state.',
+  DAILY_BAG_CHANGED: 'This Surprise Bag was just changed. Reload it and try again.',
   OFFER_FROM_DAILY_BAG:
     'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
   OFFER_END_IN_PAST: 'The end date must be in the future.',

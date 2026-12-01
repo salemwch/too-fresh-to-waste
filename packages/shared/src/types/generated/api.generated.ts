@@ -2311,6 +2311,84 @@ export interface paths {
     patch: operations['ShopPauseController_resume_api/v1'];
     trace?: never;
   };
+  '/api/v1/establishments/{id}/bag-listings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The shop's Surprise Bags
+     * @description Its default bag first, then the others oldest first. Each says what setup it still needs.
+     */
+    get: operations['BagListingsController_list_api/v1'];
+    put?: never;
+    /**
+     * Set up a Surprise Bag
+     * @description A complete bag, active at once. The merchant promises every bag holds food worth at least its original price.
+     */
+    post: operations['BagListingsController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change a Surprise Bag
+     * @description Each part sent replaces the stored one. A new original price needs the value promise in the same request. A bag that becomes complete becomes active, unless switched off.
+     */
+    patch: operations['BagListingsController_update_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/deactivate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Switch a Surprise Bag off (nothing more goes on sale from it) */
+    patch: operations['BagListingsController_deactivate_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Switch a Surprise Bag on (only once its setup is complete) */
+    patch: operations['BagListingsController_activate_api/v1'];
+    trace?: never;
+  };
   '/api/v1/orders': {
     parameters: {
       query?: never;
@@ -9819,6 +9897,166 @@ export interface components {
       ordersPause?: components['schemas']['ShopOrdersPauseDto'];
       /** @description Offers this change took off sale (pause) or put back on sale (resume) */
       offersChanged: number;
+    };
+    BagListingPricingDto: {
+      /**
+       * @description The bag contents at normal prices
+       * @example 20
+       */
+      originalPrice: number;
+      /**
+       * @description 40 to 90 % below the original price
+       * @example 8
+       */
+      discountedPrice: number;
+      /** @example 60 */
+      discountPercentage: number;
+      /** @enum {string} */
+      currency: 'TND' | 'EUR' | 'USD';
+    };
+    BagValuePromiseDto: {
+      /** @description The original price the promise was given for */
+      originalPrice: number;
+      /** Format: date-time */
+      acceptedAt: string;
+    };
+    BagPickupWindowDto: {
+      /**
+       * @description HH:mm, Tunisia time
+       * @example 19:00
+       */
+      start: string;
+      /**
+       * @description HH:mm, Tunisia time, the same day; 00:00 is midnight
+       * @example 21:00
+       */
+      end: string;
+    };
+    BagDayDto: {
+      enabled: boolean;
+      /** @description Bags that day */
+      quantity: number;
+    };
+    BagWeekDto: {
+      monday: components['schemas']['BagDayDto'];
+      tuesday: components['schemas']['BagDayDto'];
+      wednesday: components['schemas']['BagDayDto'];
+      thursday: components['schemas']['BagDayDto'];
+      friday: components['schemas']['BagDayDto'];
+      saturday: components['schemas']['BagDayDto'];
+      sunday: components['schemas']['BagDayDto'];
+    };
+    BagListingDto: {
+      id: string;
+      establishmentId: string;
+      name?: string;
+      description?: string;
+      categories: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing?: components['schemas']['BagListingPricingDto'];
+      valuePromise?: components['schemas']['BagValuePromiseDto'];
+      image?: string;
+      pickupWindow?: components['schemas']['BagPickupWindowDto'];
+      saleTime?: string;
+      weekly?: components['schemas']['BagWeekDto'];
+      autoPublish: boolean;
+      /** @enum {string} */
+      status: 'setup_needed' | 'active' | 'inactive';
+      isDefault: boolean;
+      /** @description What setup still needs before the bag can be active; empty when complete */
+      missing: (
+        'name' | 'description' | 'pricing' | 'valuePromise' | 'pickupWindow' | 'saleTime' | 'weekly'
+      )[];
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    BagPriceDto: {
+      /**
+       * @description The bag contents at normal prices
+       * @example 20
+       */
+      originalPrice: number;
+      /**
+       * @description 40 to 90 % below the original price
+       * @example 8
+       */
+      discountedPrice: number;
+    };
+    CreateBagListingDto: {
+      /** @example Panier du soir */
+      name: string;
+      description: string;
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing: components['schemas']['BagPriceDto'];
+      /** @description The merchant promises every bag holds food worth at least the original price. Required with any new original price. */
+      acceptValuePromise?: boolean;
+      pickupWindow: components['schemas']['BagPickupWindowDto'];
+      /**
+       * @description HH:mm, before the pickup ends
+       * @example 18:30
+       */
+      saleTime: string;
+      weekly: components['schemas']['BagWeekDto'];
+      /** @default false */
+      autoPublish: boolean;
+    };
+    UpdateBagListingDto: {
+      /** @example Panier du soir */
+      name?: string;
+      description?: string;
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing?: components['schemas']['BagPriceDto'];
+      /** @description The merchant promises every bag holds food worth at least the original price. Required with any new original price. */
+      acceptValuePromise?: boolean;
+      pickupWindow?: components['schemas']['BagPickupWindowDto'];
+      /**
+       * @description HH:mm, before the pickup ends
+       * @example 18:30
+       */
+      saleTime?: string;
+      weekly?: components['schemas']['BagWeekDto'];
+      /** @default false */
+      autoPublish: boolean;
     };
     CreateOrderDto: Record<string, never>;
     CheckPaymentDto: {
@@ -17537,6 +17775,243 @@ export interface operations {
       };
       /** @description ESTABLISHMENT_NOT_FOUND */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_list_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bags */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'][];
+        };
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateBagListingDto'];
+      };
+    };
+    responses: {
+      /** @description The bag */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, the offer pricing codes, VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateBagListingDto'];
+      };
+    };
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, OFFER_PRICES_REQUIRED, the offer pricing codes, VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_deactivate_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_STATE_UNCHANGED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_activate_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_STATE_UNCHANGED, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
         headers: {
           [name: string]: unknown;
         };

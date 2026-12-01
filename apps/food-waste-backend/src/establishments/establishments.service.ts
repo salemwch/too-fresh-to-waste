@@ -48,6 +48,7 @@ import {
   isEstablishmentStaff,
   type EstablishmentViewer,
 } from './utils/establishment-visibility.util';
+import { assertShopStaff } from './utils/shop-staff.util';
 import {
   Establishment,
   EstablishmentDocument,
@@ -869,6 +870,20 @@ export class EstablishmentsService {
    * `assertMayManage` for a route that must check before doing anything
    * else, such as uploading the caller's files or reading private figures.
    */
+  /**
+   * The shop's own staff, its owner or its location manager, deciding for it
+   * (pausing, its Surprise Bags): `assertShopStaff`, then `assertCanManage`
+   * for the day-to-day work. Never an administrator.
+   *
+   * @throws ForbiddenException FORBIDDEN (another role), ESTABLISHMENT_NOT_YOURS
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   * @throws BadRequestException INVALID_ID
+   */
+  async assertShopStaffOf(id: string, actor: EstablishmentViewer): Promise<void> {
+    assertShopStaff(actor);
+    await this.assertCanManage(id, actor, 'point');
+  }
+
   async assertCanManage(
     id: string,
     viewer: EstablishmentViewer,

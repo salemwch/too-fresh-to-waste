@@ -466,6 +466,14 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Votre commerce est en pause. Reprenez les commandes pour mettre une offre en vente.',
   SHOP_ALREADY_PAUSED: 'Votre commerce est déjà en pause.',
   SHOP_NOT_PAUSED: 'Votre commerce n’est pas en pause.',
+  DAILY_BAGS_UNAVAILABLE: 'Les paniers surprise programmés ne sont pas encore disponibles.',
+  DAILY_BAG_NOT_FOUND: 'Ce panier surprise est introuvable.',
+  DAILY_BAG_SETUP_NEEDED: 'Terminez d’abord la configuration de ce panier surprise.',
+  DAILY_BAG_VALUE_PROMISE:
+    'Confirmez que chaque panier contient des produits valant au moins son prix d’origine.',
+  DAILY_BAG_SALE_TIME: 'Les paniers doivent être mis en vente avant la fin du retrait.',
+  DAILY_BAG_STATE_UNCHANGED: 'Ce panier surprise est déjà dans cet état.',
+  DAILY_BAG_CHANGED: 'Ce panier surprise vient d’être modifié. Rechargez-le et réessayez.',
   OFFER_FROM_DAILY_BAG:
     'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',

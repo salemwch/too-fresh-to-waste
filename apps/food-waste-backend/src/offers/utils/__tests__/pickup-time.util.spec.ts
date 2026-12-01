@@ -1,4 +1,4 @@
-import { pickupMinutes } from '../pickup-time.util';
+import { minutesOfDay, pickupMinutes } from '../pickup-time.util';
 
 describe('pickupMinutes', () => {
   it.each([
@@ -12,5 +12,16 @@ describe('pickupMinutes', () => {
 
   it('a 00:00 start is the start of the day, so 00:00 to 00:00 is the whole day', () => {
     expect(pickupMinutes('00:00', '00:00')).toEqual({ start: 0, end: 1440 });
+  });
+});
+
+describe('minutesOfDay', () => {
+  it.each([
+    ['00:00', 0],
+    ['00:01', 1],
+    ['18:30', 1110],
+    ['23:59', 1439],
+  ])('%s is %d', (time, minutes) => {
+    expect(minutesOfDay(time)).toBe(minutes);
   });
 });
