@@ -1164,5 +1164,46 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
         });
       }
     });
+
+    describe('an offer a daily Surprise Bag made', () => {
+      /** Made by its bag for one day: a new window would keep that day's record. */
+      const fromBag = (): Json => ({
+        listingId: new Types.ObjectId(),
+        availabilityDate: '2026-11-30',
+      });
+
+      it.each(Object.values(OfferStatus).filter(from => REACTIVATES[from].status === 200))(
+        'is never reactivated from %s, by its owner or an administrator',
+        async from => {
+          const id = await put(from, { ...START[from], soldQuantity: 2, ...fromBag() });
+          const before = await stored(id);
+
+          for (const who of [OWNER, ADMIN]) {
+            expect({ who: label(who), ...(await reactivate(who, id)) }).toEqual({
+              who: label(who),
+              status: 400,
+              code: 'OFFER_FROM_DAILY_BAG',
+            });
+          }
+          expect(await stored(id)).toEqual(before);
+        },
+      );
+
+      it('another merchant is told it is not theirs, not where it came from', async () => {
+        const id = await put(OfferStatus.EXPIRED, { ...START[OfferStatus.EXPIRED], ...fromBag() });
+        const stranger = as(UserRole.MERCHANT, new Types.ObjectId());
+
+        expect(await reactivate(stranger, id)).toEqual({ status: 403, code: 'OFFER_NOT_YOURS' });
+      });
+
+      it('an offer with no bag (null) is reactivated as before', async () => {
+        const id = await put(OfferStatus.EXPIRED, {
+          ...START[OfferStatus.EXPIRED],
+          listingId: null,
+        });
+
+        expect(await reactivate(OWNER, id)).toEqual(OK);
+      });
+    });
   });
 });

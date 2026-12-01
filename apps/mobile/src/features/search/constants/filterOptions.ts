@@ -4,6 +4,8 @@
  * Predefined filter options for the search experience
  */
 
+import { OFFER_CATEGORY_IDS, type OfferCategoryId } from '@foodwaste/shared';
+
 import { OfferType } from '@/features/offers/types/offer.types';
 
 /**
@@ -64,20 +66,30 @@ interface CategoryOption {
   icon?: string;
 }
 
-export const CATEGORY_OPTIONS: readonly CategoryOption[] = [
-  { value: 'pizza', labelKey: 'search.foodCategories.pizza', icon: '🍕' },
-  { value: 'bakery', labelKey: 'search.foodCategories.bakery', icon: '🥐' },
-  { value: 'pasta', labelKey: 'search.foodCategories.pasta', icon: '🍝' },
-  { value: 'dessert', labelKey: 'search.foodCategories.dessert', icon: '🍰' },
-  { value: 'breakfast', labelKey: 'search.foodCategories.breakfast', icon: '🥞' },
-  { value: 'lunch', labelKey: 'search.foodCategories.lunch', icon: '🍱' },
-  { value: 'dinner', labelKey: 'search.foodCategories.dinner', icon: '🍛' },
-  { value: 'sandwich', labelKey: 'search.foodCategories.sandwich', icon: '🥪' },
-  { value: 'salad', labelKey: 'search.foodCategories.salad', icon: '🥗' },
-  { value: 'soup', labelKey: 'search.foodCategories.soup', icon: '🍲' },
-  { value: 'sushi', labelKey: 'search.foodCategories.sushi', icon: '🍣' },
-  { value: 'burger', labelKey: 'search.foodCategories.burger', icon: '🍔' },
-];
+/**
+ * Each category's chip. The ids are the shared `OFFER_CATEGORY_IDS`, the ones
+ * the backend accepts on an offer: a category added there fails type-check
+ * here until it has a chip.
+ */
+const CATEGORY_CHIPS: Readonly<Record<OfferCategoryId, Omit<CategoryOption, 'value'>>> = {
+  pizza: { labelKey: 'search.foodCategories.pizza', icon: '🍕' },
+  bakery: { labelKey: 'search.foodCategories.bakery', icon: '🥐' },
+  pasta: { labelKey: 'search.foodCategories.pasta', icon: '🍝' },
+  dessert: { labelKey: 'search.foodCategories.dessert', icon: '🍰' },
+  breakfast: { labelKey: 'search.foodCategories.breakfast', icon: '🥞' },
+  lunch: { labelKey: 'search.foodCategories.lunch', icon: '🍱' },
+  dinner: { labelKey: 'search.foodCategories.dinner', icon: '🍛' },
+  sandwich: { labelKey: 'search.foodCategories.sandwich', icon: '🥪' },
+  salad: { labelKey: 'search.foodCategories.salad', icon: '🥗' },
+  soup: { labelKey: 'search.foodCategories.soup', icon: '🍲' },
+  sushi: { labelKey: 'search.foodCategories.sushi', icon: '🍣' },
+  burger: { labelKey: 'search.foodCategories.burger', icon: '🍔' },
+};
+
+export const CATEGORY_OPTIONS: readonly CategoryOption[] = OFFER_CATEGORY_IDS.map(value => ({
+  value,
+  ...CATEGORY_CHIPS[value],
+}));
 
 // ============================================================================
 // Offer Types with Icons

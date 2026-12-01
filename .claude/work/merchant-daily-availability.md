@@ -585,6 +585,26 @@ Also decided:
   again (shown by the pause-vs-order race in `shop-pause.integration.spec.ts`).
   The guard could never decide an outcome, so no test could hold it.
 
+### 2026-12-01 (assistant, PR 1 T4a foundations)
+
+- **The listing model is named `BagListing`** (`Offer.listingId` refs it before
+  T4b creates it; nothing populates it).
+- **"Made by hand" is `listingId: null`**, matching a missing field and a stored
+  null alike, in both shortcut queries (`MADE_BY_HAND`). The unique index
+  `offers_listing_day` is partial on `listingId: {$type: 'objectId'}`, so a
+  stored null is not indexed and never collides.
+- **The reactivation refusal comes after the ownership check**: a stranger gets
+  `OFFER_NOT_YOURS` and learns nothing about the offer. It applies to
+  administrators too, since a new window would keep the old day either way. The
+  write itself needs no guard: only creation writes `listingId`.
+- **`OFFER_CATEGORY_IDS` is the twelve ids the mobile search chips already
+  used**, moved unchanged to `packages/shared`. The mobile chips are a
+  `Record<OfferCategoryId, ...>` mapped over it, so an id added in one place
+  fails type-check in the other. The label keys stay literal strings, as the key
+  checks read them.
+- **`FEATURE_DAILY_AVAILABILITY` is declared now and gates nothing yet.** The
+  routes, sweep and release step that read it arrive in T4b to T6.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).

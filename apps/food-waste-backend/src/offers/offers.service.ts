@@ -72,6 +72,7 @@ import {
   type OfferStatusRule,
 } from './utils/offer-status-machine.util';
 import {
+  MADE_BY_HAND,
   SHORTCUT_FIELDS,
   USUAL_STATUSES,
   YESTERDAY_OFFERS_MAX,
@@ -2103,6 +2104,7 @@ export class OffersService {
           availableUntil: { $gte: usualRecencyCutoff(now) },
           'comeback.seq': { $gte: 1 },
           ...NO_RESERVATIONS,
+          ...MADE_BY_HAND,
         })
         .select(SHORTCUT_FIELDS)
         .slice('images', 1)
@@ -2114,6 +2116,7 @@ export class OffersService {
           status: { $in: YESTERDAY_STATUSES },
           availableFrom: { $lt: day.end },
           availableUntil: { $gt: day.start },
+          ...MADE_BY_HAND,
         })
         .select(SHORTCUT_FIELDS)
         .slice('images', 1)
@@ -4008,6 +4011,11 @@ export class OffersService {
       ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
     };
     await this.assertMayManage(offer, actor);
+    // A new window would keep the day its listing made it for; the listing
+    // puts the next day on sale. Nothing writes `listingId` after creation.
+    if (offer.listingId) {
+      throw new BadRequestException(appError('OFFER_FROM_DAILY_BAG'));
+    }
 
     // Establishment guard: merchants and location managers need an approved
     // store of theirs; everyone, an administrator included, a trading one.

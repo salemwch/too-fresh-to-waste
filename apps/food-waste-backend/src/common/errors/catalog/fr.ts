@@ -466,6 +466,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Votre commerce est en pause. Reprenez les commandes pour mettre une offre en vente.',
   SHOP_ALREADY_PAUSED: 'Votre commerce est déjà en pause.',
   SHOP_NOT_PAUSED: 'Votre commerce n’est pas en pause.',
+  OFFER_FROM_DAILY_BAG:
+    'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',
   OFFER_CHANGED: 'Cette offre a changé pendant votre modification. Actualisez et réessayez.',
   OFFER_QUANTITY_BELOW_COMMITTED:

@@ -177,6 +177,13 @@ export function previousTunisDay(now: Date): { start: Date; end: Date } {
   return { start: todayStart.minus({ days: 1 }).toJSDate(), end: todayStart.toJSDate() };
 }
 
+/**
+ * Both lists take only offers the merchant made by hand: one a Surprise Bag
+ * listing made is put on sale again by its listing, never copied. A stored
+ * null is "by hand" too.
+ */
+export const MADE_BY_HAND = Object.freeze({ listingId: null });
+
 /** The fields a shortcut card is built from, and nothing else. */
 export const SHORTCUT_FIELDS =
   '_id title type images pricing totalQuantity reservedQuantity availableFrom availableUntil pickupTimeSlots status comeback.seq establishmentId';

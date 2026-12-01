@@ -176,3 +176,26 @@ Tests (all executed, results read):
 | 18 DB suites placing orders or confirming sales                                                                                                                                   | first 40 failed in 3 suites: fixtures inserted offers without `isActive`; fixtures fixed (the schema default), then 45/45 in those 3; the other 15 suites passed (918 tests) |
 | `jest --findRelatedTests` (4 source files)                                                                                                                                        | 56 suites, 1200 passed, 7 skipped                                                                                                                                            |
 | backend `check:ts`, eslint, prettier                                                                                                                                              | clean                                                                                                                                                                        |
+
+T3 committed `34c95a98`.
+
+### T4a foundations: tested (commit below)
+
+- Offer `listingId` (ref `BagListing`) + `availabilityDate` (`YYYY-MM-DD`);
+  unique partial index `offers_listing_day`.
+- Both shortcut queries exclude listing-made offers (`MADE_BY_HAND`, C12).
+- `reactivateOffer` refuses a listing-made offer, `OFFER_FROM_DAILY_BAG` (400,
+  en/fr/ar), after the ownership check (C18).
+- `FeatureFlag.DAILY_AVAILABILITY` (`FEATURE_DAILY_AVAILABILITY`), not read yet.
+- Shared `OFFER_CATEGORY_IDS` / `OfferCategoryId`; mobile `CATEGORY_OPTIONS`
+  derived from it.
+
+| Command                                                                                 | Result                                                                                      |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `test:db:local` shortcuts + lifecycle specs, new tests, before the fix                  | 4 failed (both lists; reactivation from SOLD_OUT, EXPIRED, CANCELLED), 3 guard tests passed |
+| same, whole two specs, after                                                            | 143/143                                                                                     |
+| mutation: filter removed from the usual query, then from the yesterday query            | the bag test failed each time; file restored                                                |
+| `pnpm build:deps`; mobile `type-check`; mobile related jest                             | exit 0; 4 suites, 31 passed                                                                 |
+| backend `check:ts`, eslint, prettier on changed files                                   | clean                                                                                       |
+| `db:migrate` then `verify:indexes:strict` on a throwaway local database (dropped after) | migrate exit 0; 85 schemas, 373 indexes, 0 missing, 0 mismatched, 0 extra                   |
+| mobile `check:release-bundle`                                                           | PASS, 5.54 MB, 2551 modules                                                                 |

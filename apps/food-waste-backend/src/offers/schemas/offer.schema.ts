@@ -304,6 +304,19 @@ export class Offer {
   @Prop({ type: OfferPauseSchema })
   pause?: OfferPause;
 
+  /**
+   * The Surprise Bag listing that put this offer on sale, for the one day in
+   * `availabilityDate`. Absent on an offer the merchant made by hand. Such an
+   * offer is never reactivated or offered as a shortcut: its listing makes the
+   * next day's offer. Written only when the offer is created.
+   */
+  @Prop({ type: Types.ObjectId, ref: 'BagListing' })
+  listingId?: Types.ObjectId;
+
+  /** The Tunisia day (`YYYY-MM-DD`) its listing made it for; set with `listingId`. */
+  @Prop({ type: String })
+  availabilityDate?: string;
+
   // Soft Delete Fields
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -524,6 +537,20 @@ OfferSchema.index({ availableUntil: 1, status: 1 }, { name: 'idx_offers_availabl
 OfferSchema.index(
   { 'comeback.at': 1 },
   { name: 'offers_comeback_at', partialFilterExpression: { 'comeback.at': { $exists: true } } },
+);
+
+/**
+ * One offer per Surprise Bag listing and day: two workers or a double tap
+ * publishing the same day both try to insert, and the second gets E11000.
+ * Only offers a listing made are indexed (`$type`, so a stored null is not).
+ */
+OfferSchema.index(
+  { listingId: 1, availabilityDate: 1 },
+  {
+    name: 'offers_listing_day',
+    unique: true,
+    partialFilterExpression: { listingId: { $type: 'objectId' } },
+  },
 );
 
 /** Price-range filtering. */

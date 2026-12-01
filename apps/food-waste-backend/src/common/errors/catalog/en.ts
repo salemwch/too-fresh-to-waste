@@ -445,6 +445,8 @@ export const EN = {
   SHOP_PAUSED: 'Your shop is paused. Resume taking orders to put an offer on sale.',
   SHOP_ALREADY_PAUSED: 'Your shop is already paused.',
   SHOP_NOT_PAUSED: 'Your shop is not paused.',
+  OFFER_FROM_DAILY_BAG:
+    'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
   OFFER_END_IN_PAST: 'The end date must be in the future.',
   OFFER_CHANGED: 'This offer changed while you were editing it. Refresh and try again.',
   OFFER_QUANTITY_BELOW_COMMITTED:

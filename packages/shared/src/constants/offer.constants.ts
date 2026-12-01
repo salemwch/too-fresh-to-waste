@@ -20,3 +20,27 @@ export const BULK_OFFER_REFUSAL_CODES = Object.freeze([
 ] as const);
 
 export type BulkOfferRefusalCode = (typeof BULK_OFFER_REFUSAL_CODES)[number];
+
+/**
+ * The food categories customers filter offers by (the app's search chips),
+ * as stored in an offer's `categories` and matched exactly by the offer list
+ * (`categories: { $in }`). One list: the backend accepts only these, and the
+ * apps build their chips from it. An id never changes; its label is
+ * translated where it is shown.
+ */
+export const OFFER_CATEGORY_IDS = Object.freeze([
+  'pizza',
+  'bakery',
+  'pasta',
+  'dessert',
+  'breakfast',
+  'lunch',
+  'dinner',
+  'sandwich',
+  'salad',
+  'soup',
+  'sushi',
+  'burger',
+] as const);
+
+export type OfferCategoryId = (typeof OFFER_CATEGORY_IDS)[number];
