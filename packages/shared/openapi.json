@@ -4157,7 +4157,7 @@
             "description": "Filter by offer status",
             "schema": {
               "type": "string",
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
             }
           },
           {
@@ -4527,6 +4527,90 @@
           }
         },
         "summary": "Disable an offer (hide from public)",
+        "tags": ["Offers Management"]
+      }
+    },
+    "/api/v1/offers/{id}/pause": {
+      "patch": {
+        "description": "The owner or the location manager of the shop takes an offer on sale off sale for now. Existing reservations are kept and their orders continue; the window keeps running. Administrators suspend instead.",
+        "operationId": "OffersController_pauseOffer_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer is paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OFFER_PAUSE_NOT_ALLOWED (not on sale), OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED (already paused)"
+          },
+          "403": {
+            "description": "Not this shop, not shop staff, or OFFER_SUSPENDED"
+          },
+          "404": {
+            "description": "Offer not found"
+          },
+          "409": {
+            "description": "OFFER_CHANGED: the offer changed meanwhile"
+          }
+        },
+        "summary": "Pause an offer (no new reservations for now)",
+        "tags": ["Offers Management"]
+      }
+    },
+    "/api/v1/offers/{id}/resume": {
+      "patch": {
+        "description": "Puts a paused offer back on sale: active with a bag left, sold out without. Not a new publication. Refused once its window has passed or while the shop cannot trade.",
+        "operationId": "OffersController_resumeOffer_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer is back on sale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED"
+          },
+          "403": {
+            "description": "Not this shop, not shop staff, or the shop cannot have an offer on sale now"
+          },
+          "404": {
+            "description": "Offer not found"
+          },
+          "409": {
+            "description": "OFFER_CHANGED: the offer changed meanwhile"
+          }
+        },
+        "summary": "Resume a paused offer",
         "tags": ["Offers Management"]
       }
     },
@@ -15302,7 +15386,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
             }
           },
           {
@@ -15686,7 +15770,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
             }
           },
           {
@@ -23309,7 +23393,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
           },
           "isFavorite": {
             "type": "boolean",
@@ -23412,7 +23496,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
           },
           "comebackCount": {
             "type": "number",
@@ -31238,6 +31322,46 @@
           }
         },
         "required": ["foodKg", "co2Kg", "waterLitres"]
+      },
+      "OfferPauseDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["offer", "shop"],
+            "description": "`offer`: that offer was paused; `shop`: the whole shop was paused"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who paused it (user id)"
+          }
+        },
+        "required": ["scope", "at"]
+      },
+      "OfferPauseStateDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"],
+            "description": "`paused` after a pause; `active` or `sold_out` (by the bags left) after a resume"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Shown to customers; a pause does not change it"
+          },
+          "pause": {
+            "$ref": "#/components/schemas/OfferPauseDto"
+          }
+        },
+        "required": ["_id", "status", "isActive"]
       }
     }
   }

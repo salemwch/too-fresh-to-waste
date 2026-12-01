@@ -59,6 +59,31 @@ export class OfferComeback {
 
 export const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
 
+/** Why an offer was paused: the merchant paused that offer, or paused the whole shop. */
+export const OFFER_PAUSE_SCOPES = ['offer', 'shop'] as const;
+export type OfferPauseScope = (typeof OFFER_PAUSE_SCOPES)[number];
+
+/**
+ * The offer's last pause (`OfferStatus.PAUSED`): written by every move into
+ * PAUSED and never cleared, so it says why the offer is paused only while its
+ * status is PAUSED. Every reader checks the status first. Resuming the shop
+ * puts back only the offers its own pause took off sale (`scope: 'shop'`).
+ */
+@Schema({ _id: false })
+export class OfferPause {
+  @Prop({ type: String, required: true, enum: OFFER_PAUSE_SCOPES })
+  scope!: OfferPauseScope;
+
+  @Prop({ type: Date, required: true })
+  at!: Date;
+
+  /** Who paused it: the owner or the location manager. */
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  by?: Types.ObjectId;
+}
+
+export const OfferPauseSchema = SchemaFactory.createForClass(OfferPause);
+
 @Schema({ timestamps: true })
 export class Offer {
   @Prop({ required: true, trim: true, minlength: 5, maxlength: 100 })
@@ -274,6 +299,10 @@ export class Offer {
   /** Absent until the offer's first comeback. */
   @Prop({ type: OfferComebackSchema })
   comeback?: OfferComeback;
+
+  /** Absent until the offer is first paused; see `OfferPause`. */
+  @Prop({ type: OfferPauseSchema })
+  pause?: OfferPause;
 
   // Soft Delete Fields
   @Prop({ default: false })

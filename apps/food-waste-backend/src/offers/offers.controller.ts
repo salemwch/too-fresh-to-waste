@@ -33,6 +33,7 @@ import { QueryOptimizer } from '../common/utils/query-optimization.util';
 import { CreateOfferDto } from './DTO/create-offer.dto';
 import { MyOffersQueryDto } from './DTO/my-offers-query.dto';
 import { ExpiringOffersPageDto, OfferCardDto } from './DTO/offer-list.dto';
+import { OfferPauseStateDto } from './DTO/offer-pause.dto';
 import { MyOffersShortcutsQueryDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto } from './DTO/search-offers.dto';
@@ -752,6 +753,49 @@ export class OffersController {
       message: 'Offer disabled successfully',
       data: offer,
     };
+  }
+
+  @Patch(':id/pause')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: 'Pause an offer (no new reservations for now)',
+    description:
+      'The owner or the location manager of the shop takes an offer on sale off sale for now. Existing reservations are kept and their orders continue; the window keeps running. Administrators suspend instead.',
+  })
+  @ApiResponse({ status: 200, description: 'The offer is paused', type: OfferPauseStateDto })
+  @ApiResponse({
+    status: 400,
+    description:
+      'OFFER_PAUSE_NOT_ALLOWED (not on sale), OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED (already paused)',
+  })
+  @ApiResponse({ status: 403, description: 'Not this shop, not shop staff, or OFFER_SUSPENDED' })
+  @ApiResponse({ status: 404, description: 'Offer not found' })
+  @ApiResponse({ status: 409, description: 'OFFER_CHANGED: the offer changed meanwhile' })
+  async pauseOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
+    const data = await this.offersService.pauseOffer(id, req.user);
+    return { message: 'Offer paused', data };
+  }
+
+  @Patch(':id/resume')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: 'Resume a paused offer',
+    description:
+      'Puts a paused offer back on sale: active with a bag left, sold out without. Not a new publication. Refused once its window has passed or while the shop cannot trade.',
+  })
+  @ApiResponse({ status: 200, description: 'The offer is back on sale', type: OfferPauseStateDto })
+  @ApiResponse({ status: 400, description: 'OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not this shop, not shop staff, or the shop cannot have an offer on sale now',
+  })
+  @ApiResponse({ status: 404, description: 'Offer not found' })
+  @ApiResponse({ status: 409, description: 'OFFER_CHANGED: the offer changed meanwhile' })
+  async resumeOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
+    const data = await this.offersService.resumeOffer(id, req.user);
+    return { message: 'Offer resumed', data };
   }
 
   @Get('pricing-suggestions')

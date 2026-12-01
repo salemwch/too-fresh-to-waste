@@ -66,6 +66,7 @@ const OK: Reply = { status: 200, code: undefined };
 const WINDOW_PASSED: Reply = { status: 400, code: 'OFFER_WINDOW_PASSED' };
 const CANCELLED: Reply = { status: 400, code: 'OFFER_CANCELLED' };
 const SUSPENDED: Reply = { status: 403, code: 'OFFER_SUSPENDED' };
+const PAUSED: Reply = { status: 400, code: 'OFFER_PAUSED' };
 const HAS_RESERVATIONS: Reply = { status: 400, code: 'OFFER_HAS_RESERVATIONS' };
 const END_IN_PAST: Reply = { status: 400, code: 'OFFER_END_IN_PAST' };
 const CHANGED: Reply = { status: 409, code: 'OFFER_CHANGED' };
@@ -339,6 +340,14 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
       toDraft: SUSPENDED,
       toActive: SUSPENDED,
     },
+    // Back on sale only by resuming (`PATCH /offers/:id/resume`), for everyone.
+    [OfferStatus.PAUSED]: {
+      edit: OK,
+      moveWindow: OK,
+      reopenWithNewDates: PAUSED,
+      toDraft: OK,
+      toActive: PAUSED,
+    },
   };
 
   /** An administrator lifts a suspension, but reopens an ended offer only by reactivating it. */
@@ -364,6 +373,7 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     },
     [OfferStatus.CANCELLED]: {},
     [OfferStatus.SUSPENDED]: {},
+    [OfferStatus.PAUSED]: {},
   };
 
   it('the tables cover every offer status', () => {
@@ -1128,6 +1138,8 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
       [OfferStatus.EXPIRED]: OK,
       [OfferStatus.CANCELLED]: OK,
       [OfferStatus.SUSPENDED]: { status: 400, code: 'OFFER_CANNOT_REACTIVATE' },
+      // Still in its window: resumed, not reactivated.
+      [OfferStatus.PAUSED]: { status: 400, code: 'OFFER_CANNOT_REACTIVATE' },
     };
 
     it('the table covers every offer status', () => {

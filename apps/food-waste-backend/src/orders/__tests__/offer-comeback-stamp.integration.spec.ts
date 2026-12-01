@@ -122,6 +122,21 @@ describe('the comeback stamp', () => {
     expect((await read(id))['comeback']).toBeUndefined();
   });
 
+  it('a released bag leaves a paused offer paused: no reopening, no stamp', async () => {
+    const id = await soldOut({
+      status: OfferStatus.PAUSED,
+      pause: { scope: 'offer', at: new Date(Date.now() - 10 * MIN) },
+    });
+    await release(id);
+
+    const offer = await read(id);
+    expect({ status: offer['status'], reserved: offer['reservedQuantity'] }).toEqual({
+      status: OfferStatus.PAUSED,
+      reserved: 0,
+    });
+    expect(offer['comeback']).toBeUndefined();
+  });
+
   it('an aborted transaction leaves neither the status nor a stamp', async () => {
     const id = await soldOut();
     await release(id, true);

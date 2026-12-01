@@ -88,7 +88,14 @@ import {
   withComebackStamp,
   type OrderableOffer,
 } from './utils/orderable.util';
-import { Offer, OfferDocument, OfferStatus, OfferType, Currency } from './schemas/offer.schema';
+import {
+  Offer,
+  OfferDocument,
+  OfferStatus,
+  OfferType,
+  Currency,
+  type OfferPause,
+} from './schemas/offer.schema';
 
 import { appError } from '../common/errors';
 // OFFER_LIST_FIELDS no longer needed — aggregation pipelines select fields via $project
@@ -367,6 +374,28 @@ export interface OfferViewer {
 function isStaff(viewer: OfferViewer): boolean {
   return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
 }
+
+/**
+ * Pausing and resuming are the shop's own decision: its owner's or its
+ * location manager's. An administrator suspends instead, a different status
+ * with a different meaning. The routes admit only these roles; this keeps
+ * the rule for any other caller of the service.
+ */
+function assertShopStaff(actor: OfferViewer): void {
+  if (actor.role !== UserRole.MERCHANT && actor.role !== UserRole.LOCATION_MANAGER) {
+    throw new ForbiddenException(appError('FORBIDDEN'));
+  }
+}
+
+/** What `pauseOffer` and `resumeOffer` answer: the sale state after the change. */
+export interface OfferPauseState {
+  _id: Types.ObjectId;
+  status: OfferStatus;
+  isActive: boolean;
+  pause?: OfferPause;
+}
+
+const PAUSE_STATE_FIELDS = '_id status isActive pause';
 
 /**
  * The statuses a merchant or location manager may put an offer in. The rest
@@ -1595,6 +1624,10 @@ export class OffersService {
    * - A merchant or manager does not cancel or unpublish an offer customers
    *   reserved (STATUSES_THAT_STRAND_RESERVATIONS), the rule `update()` and
    *   `remove()` apply. An administrator may, as in `update()`.
+   * - Nobody pauses through a status change, an administrator included: a
+   *   pause is the shop's own decision and says why (`pauseOffer`). PAUSED
+   *   sent back to a paused offer with an edit is no change, and is judged
+   *   like any other unchanged status.
    */
   private assertMayChangeStatus(
     offer: OfferStatusRefs,
@@ -1604,7 +1637,11 @@ export class OffersService {
     totalQuantity: unknown = offer.totalQuantity,
   ): void {
     const isAdmin = actor.role === UserRole.ADMIN;
-    if (!isAdmin && !MERCHANT_SETTABLE_STATUSES.has(String(target))) {
+    const keepsItsPause = target === OfferStatus.PAUSED && offer.status === OfferStatus.PAUSED;
+    if (target === OfferStatus.PAUSED && !keepsItsPause) {
+      throw new ForbiddenException(appError('OFFER_STATUS_NOT_ALLOWED'));
+    }
+    if (!isAdmin && !keepsItsPause && !MERCHANT_SETTABLE_STATUSES.has(String(target))) {
       throw new ForbiddenException(appError('OFFER_STATUS_NOT_ALLOWED'));
     }
     if (!isAdmin && offer.status === OfferStatus.SUSPENDED) {
@@ -1914,17 +1951,7 @@ export class OffersService {
    * that would be refused.
    */
   async assertCanUpdateOffer(id: string, actor: OfferViewer, dto: UpdateOfferDto): Promise<void> {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-    const offer = await this.offerModel
-      .findById(id)
-      .select(STATUS_REF_FIELDS)
-      .lean<OfferStatusRefs>()
-      .exec();
-    if (!offer) {
-      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-    }
+    const offer = await this.readStatusRefs(id);
     await this.assertMayManage(offer, actor);
     this.assertMayUpdate(offer, dto, actor);
   }
@@ -2324,17 +2351,7 @@ export class OffersService {
    * publishing also passes the establishment approval and plan gate.
    */
   async updateStatus(id: string, status: OfferStatus, actor: OfferViewer): Promise<OfferDocument> {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-    const offer = await this.offerModel
-      .findById(id)
-      .select(STATUS_REF_FIELDS)
-      .lean<OfferStatusRefs>()
-      .exec();
-    if (!offer) {
-      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-    }
+    const offer = await this.readStatusRefs(id);
     await this.assertMayManage(offer, actor);
     this.assertMayChangeStatus(offer, status, actor);
 
@@ -2381,6 +2398,130 @@ export class OffersService {
     await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
 
     return updatedOffer;
+  }
+
+  /**
+   * Takes an offer off sale for now (`PATCH /offers/:id/pause`): customers
+   * cannot reserve it, while every reservation already made stays and its
+   * orders run their course (no stock write after order creation reads the
+   * offer's status, `offer-inventory.util.ts`). The window keeps running: the
+   * expiry job ends a paused offer (`updateExpiredOffers`).
+   *
+   * The shop's decision only (`assertShopStaff`): an administrator suspends
+   * instead. Only an offer on sale in its window is paused (`assertMayPause`).
+   * The write holds the status and the window it was judged on, so a change
+   * landing meanwhile is judged again (`changedOfferError`).
+   */
+  async pauseOffer(id: string, actor: OfferViewer): Promise<OfferPauseState> {
+    assertShopStaff(actor);
+    const offer = await this.readStatusRefs(id);
+    await this.assertMayManage(offer, actor);
+    this.assertMayPause(offer);
+
+    const now = new Date();
+    const paused = await this.offerModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), status: offer.status, availableUntil: { $gt: now } },
+        {
+          $set: {
+            status: OfferStatus.PAUSED,
+            pause: { scope: 'offer', at: now, by: new Types.ObjectId(actor.userId) },
+          },
+        },
+        { new: true },
+      )
+      .select(PAUSE_STATE_FIELDS)
+      .lean<OfferPauseState>()
+      .exec();
+    if (!paused) {
+      throw await this.changedOfferError(id, current => {
+        this.assertMayPause(current);
+      });
+    }
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    return paused;
+  }
+
+  /**
+   * Puts a paused offer back on sale (`PATCH /offers/:id/resume`), as its
+   * stock says: ACTIVE with a bag left, SOLD_OUT without. Not a publication
+   * (`publishes`): its publication date, the listing streak and its
+   * visibility (`isActive`) stay as they were, and it is not a comeback.
+   *
+   * The shop's decision only (`assertShopStaff`), on an offer still in its
+   * window (`assertMayResume`), in a shop allowed a live offer now
+   * (`assertCanPublish`: approved and trading, read from the clock).
+   */
+  async resumeOffer(id: string, actor: OfferViewer): Promise<OfferPauseState> {
+    assertShopStaff(actor);
+    const offer = await this.readStatusRefs(id);
+    await this.assertMayManage(offer, actor);
+    this.assertMayResume(offer);
+    assertCanPublish(await this.establishmentsService.findById(this.establishmentIdOf(offer)));
+
+    const resumed = await this.offerModel
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          status: OfferStatus.PAUSED,
+          availableUntil: { $gt: new Date() },
+        },
+        [
+          {
+            $set: {
+              status: {
+                $cond: [
+                  { $gt: ['$totalQuantity', COMMITTED_BAGS] },
+                  OfferStatus.ACTIVE,
+                  OfferStatus.SOLD_OUT,
+                ],
+              },
+            },
+          },
+        ],
+        { new: true },
+      )
+      .select(PAUSE_STATE_FIELDS)
+      .lean<OfferPauseState>()
+      .exec();
+    if (!resumed) {
+      throw await this.changedOfferError(id, current => {
+        this.assertMayResume(current);
+      });
+    }
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    return resumed;
+  }
+
+  /**
+   * Whether `pauseOffer` may pause it: an offer on sale (ACTIVE or SOLD_OUT,
+   * judged, so one past its window is over), not under moderation, and not
+   * already paused.
+   */
+  private assertMayPause(offer: OfferStatusRefs): void {
+    if (offer.status === OfferStatus.SUSPENDED) {
+      throw new ForbiddenException(appError('OFFER_SUSPENDED'));
+    }
+    const judged = this.judgedStatusOf(offer);
+    if (judged === OfferStatus.EXPIRED) {
+      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
+    }
+    if (judged === OfferStatus.PAUSED) {
+      throw new BadRequestException(appError('OFFER_STATE_UNCHANGED'));
+    }
+    if (judged !== OfferStatus.ACTIVE && judged !== OfferStatus.SOLD_OUT) {
+      throw new BadRequestException(appError('OFFER_PAUSE_NOT_ALLOWED'));
+    }
+  }
+
+  /** Whether `resumeOffer` may resume it: paused, and its window not over (`judgedStatus`). */
+  private assertMayResume(offer: OfferStatusRefs): void {
+    if (offer.status !== OfferStatus.PAUSED) {
+      throw new BadRequestException(appError('OFFER_NOT_PAUSED'));
+    }
+    if (this.judgedStatusOf(offer) !== OfferStatus.PAUSED) {
+      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
+    }
   }
 
   /**
@@ -3984,17 +4125,26 @@ export class OffersService {
    *   SOLD_OUT, the outcome those readers count. If a reservation then ends
    *   unsold, the stock sync reopens it (ACTIVE) and the next run ends it here.
    *
+   * - PAUSED: a pause never stops the window. With bags left it is EXPIRED;
+   *   with every bag reserved or sold it did sell out, and ends SOLD_OUT,
+   *   the outcome an ACTIVE offer selling its last bag would have had (the
+   *   stock sync never moves a paused offer, so it is judged here).
+   *
    * Each document is matched and written in one step, so a reservation
    * ending meanwhile is judged on the counts as they are.
+   *
+   * @returns how many offers this run ended (expired or sold out)
    */
   async updateExpiredOffers(): Promise<number> {
     const now = new Date();
-    const result = await this.offerModel.updateMany(
+    const bagsLeft = { $expr: { $gt: ['$totalQuantity', COMMITTED_BAGS] } };
+    const expired = await this.offerModel.updateMany(
       {
         availableUntil: { $lt: now },
         $or: [
           { status: OfferStatus.ACTIVE },
-          { status: OfferStatus.SOLD_OUT, $expr: { $gt: ['$totalQuantity', COMMITTED_BAGS] } },
+          { status: OfferStatus.SOLD_OUT, ...bagsLeft },
+          { status: OfferStatus.PAUSED, ...bagsLeft },
         ],
       },
       {
@@ -4002,7 +4152,15 @@ export class OffersService {
         expiredAt: now,
       },
     );
-    return result.modifiedCount;
+    const soldOut = await this.offerModel.updateMany(
+      {
+        availableUntil: { $lt: now },
+        status: OfferStatus.PAUSED,
+        $expr: { $lte: ['$totalQuantity', COMMITTED_BAGS] },
+      },
+      { status: OfferStatus.SOLD_OUT },
+    );
+    return expired.modifiedCount + soldOut.modifiedCount;
   }
 
   // =========================================================================

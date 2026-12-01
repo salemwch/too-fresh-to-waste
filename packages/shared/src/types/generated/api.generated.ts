@@ -1983,6 +1983,46 @@ export interface paths {
     patch: operations['OffersController_disableOffer_api/v1'];
     trace?: never;
   };
+  '/api/v1/offers/{id}/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Pause an offer (no new reservations for now)
+     * @description The owner or the location manager of the shop takes an offer on sale off sale for now. Existing reservations are kept and their orders continue; the window keeps running. Administrators suspend instead.
+     */
+    patch: operations['OffersController_pauseOffer_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/offers/{id}/resume': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Resume a paused offer
+     * @description Puts a paused offer back on sale: active with a bag left, sold out without. Not a new publication. Refused once its window has passed or while the shop cannot trade.
+     */
+    patch: operations['OffersController_resumeOffer_api/v1'];
+    trace?: never;
+  };
   '/api/v1/offers/pricing-suggestions': {
     parameters: {
       query?: never;
@@ -9614,7 +9654,7 @@ export interface components {
        */
       ctaState: 'available' | 'low_stock' | 'sold_out' | 'not_started';
       /** @enum {string} */
-      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
       /** @description Only when signed in */
       isFavorite?: boolean;
       /** @description isFeaturedManual || isFeaturedAuto */
@@ -9656,7 +9696,7 @@ export interface components {
       availableUntil: string;
       pickupTimeSlots: components['schemas']['OfferCardPickupSlotDto'][];
       /** @enum {string} */
-      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
       /** @description Times it came back on sale */
       comebackCount: number;
       establishment: components['schemas']['OfferShortcutEstablishmentDto'];
@@ -13510,6 +13550,28 @@ export interface components {
        */
       waterLitres: number;
     };
+    OfferPauseDto: {
+      /**
+       * @description `offer`: that offer was paused; `shop`: the whole shop was paused
+       * @enum {string}
+       */
+      scope: 'offer' | 'shop';
+      /** Format: date-time */
+      at: string;
+      /** @description Who paused it (user id) */
+      by?: string;
+    };
+    OfferPauseStateDto: {
+      _id: string;
+      /**
+       * @description `paused` after a pause; `active` or `sold_out` (by the bags left) after a resume
+       * @enum {string}
+       */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      /** @description Shown to customers; a pause does not change it */
+      isActive: boolean;
+      pause?: components['schemas']['OfferPauseDto'];
+    };
   };
   responses: never;
   parameters: never;
@@ -16487,7 +16549,7 @@ export interface operations {
         page: number;
         limit: number;
         /** @description Filter by offer status */
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         /** @description Words to find in the title or description, in any order */
         search?: string;
         type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
@@ -16823,6 +16885,106 @@ export interface operations {
       };
       /** @description Offer not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_pauseOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The offer is paused */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfferPauseStateDto'];
+        };
+      };
+      /** @description OFFER_PAUSE_NOT_ALLOWED (not on sale), OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED (already paused) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, not shop staff, or OFFER_SUSPENDED */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description OFFER_CHANGED: the offer changed meanwhile */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_resumeOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The offer is back on sale */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfferPauseStateDto'];
+        };
+      };
+      /** @description OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, not shop staff, or the shop cannot have an offer on sale now */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description OFFER_CHANGED: the offer changed meanwhile */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -24396,7 +24558,7 @@ export interface operations {
   'OfferManagementController_listOffers_api/v1': {
     parameters: {
       query?: {
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
         establishmentId?: string;
         merchantId?: string;
@@ -24610,7 +24772,7 @@ export interface operations {
   'OfferManagementController_exportOffers_api/v1': {
     parameters: {
       query?: {
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
         establishmentId?: string;
         merchantId?: string;

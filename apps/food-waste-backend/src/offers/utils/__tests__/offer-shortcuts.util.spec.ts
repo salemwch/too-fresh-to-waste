@@ -58,6 +58,8 @@ describe('repeatableOf is the reactivation judgement', () => {
     // Judged EXPIRED past its window; only an administrator lifts it, which
     // the route checks beside this judgement.
     [OfferStatus.SUSPENDED]: { past: 'yes', open: 'on_sale' },
+    // Judged EXPIRED past its window; in it, resumed rather than reactivated.
+    [OfferStatus.PAUSED]: { past: 'yes', open: 'on_sale' },
   };
 
   describe.each(ALL_STATUSES)('%s', status => {
@@ -108,6 +110,8 @@ describe('isUsualCandidate', () => {
     [OfferStatus.EXPIRED]: { past: true, open: true },
     [OfferStatus.CANCELLED]: { past: false, open: false },
     [OfferStatus.SUSPENDED]: { past: false, open: false },
+    // The shop's current offer; once the expiry job ends it, it is EXPIRED.
+    [OfferStatus.PAUSED]: { past: false, open: false },
   };
 
   describe.each(ALL_STATUSES)('%s', status => {

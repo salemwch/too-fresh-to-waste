@@ -459,6 +459,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Cette offre est terminée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
   OFFER_CANCELLED:
     'Cette offre a été annulée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
+  OFFER_PAUSED: 'Cette offre est en pause. Reprenez-la pour la remettre en vente.',
+  OFFER_PAUSE_NOT_ALLOWED: 'Seule une offre en vente peut être mise en pause.',
+  OFFER_NOT_PAUSED: 'Cette offre n’est pas en pause.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',
   OFFER_CHANGED: 'Cette offre a changé pendant votre modification. Actualisez et réessayez.',
   OFFER_QUANTITY_BELOW_COMMITTED:

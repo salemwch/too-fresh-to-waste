@@ -21,6 +21,12 @@ import { windowOpenAt } from './orderable.util';
  *   restore undeletes it in the status this table allows: still CANCELLED).
  * - SUSPENDED: moderation; only an administrator lifts it. Past its window
  *   it is over like an expired offer (`judgedStatus`).
+ * - PAUSED: the shop, through its own routes only (`OffersService.pauseOffer`,
+ *   the shop pause), never through a status change, an administrator's
+ *   included. It goes back on sale only by resuming (ACTIVE or SOLD_OUT as
+ *   the stock says); it may still be cancelled or unpublished like an offer
+ *   on sale. Past its window it is over (`judgedStatus`), and the expiry job
+ *   ends it.
  *
  * The platform's own moves (expiry job, stock sync, deletion) do not go
  * through this table; it judges what a person asks for. Who may ask for
@@ -39,7 +45,7 @@ export interface OfferStatusRule {
    * rule that refuses nothing (and for an unknown status, which then gets
    * OFFER_STATUS_NOT_ALLOWED).
    */
-  readonly refusal: 'OFFER_WINDOW_PASSED' | 'OFFER_CANCELLED' | null;
+  readonly refusal: 'OFFER_WINDOW_PASSED' | 'OFFER_CANCELLED' | 'OFFER_PAUSED' | null;
 }
 
 const EVERY_STATUS: ReadonlySet<string> = new Set<string>(Object.values(OfferStatus));
@@ -92,6 +98,21 @@ export const OFFER_STATUS_RULES: Readonly<Record<OfferStatus, OfferStatusRule>> 
     reactivatable: false,
     refusal: null,
   },
+  // Back on sale only by resuming, which judges the shop and the stock; a
+  // status change may end it (cancel, unpublish) or, for an administrator,
+  // suspend or expire it. PAUSED itself is an edit that sends it back unchanged.
+  [OfferStatus.PAUSED]: {
+    next: new Set<string>([
+      OfferStatus.PAUSED,
+      OfferStatus.DRAFT,
+      OfferStatus.CANCELLED,
+      OfferStatus.EXPIRED,
+      OfferStatus.SUSPENDED,
+    ]),
+    windowMayMove: true,
+    reactivatable: false,
+    refusal: 'OFFER_PAUSED',
+  },
 };
 
 /**
@@ -124,19 +145,21 @@ export const TOGGLABLE_STATUSES: ReadonlySet<unknown> = new Set([
 
 /**
  * Statuses that end with their window: an offer in one of them whose window
- * has passed is over. ACTIVE and SOLD_OUT, which the expiry job turns into
- * EXPIRED (or would), and SUSPENDED, which it leaves alone: a suspension does
- * not stop the window, and lifting one past it puts the offer back on sale
- * with the counts of a window that has ended.
+ * has passed is over. ACTIVE, SOLD_OUT and PAUSED, which the expiry job turns
+ * into EXPIRED (or would; a pause never stops the window), and SUSPENDED,
+ * which it leaves alone: a suspension does not stop the window, and lifting
+ * one past it puts the offer back on sale with the counts of a window that
+ * has ended.
  */
 const ENDS_WITH_ITS_WINDOW: ReadonlySet<string> = new Set([
   OfferStatus.ACTIVE,
   OfferStatus.SOLD_OUT,
   OfferStatus.SUSPENDED,
+  OfferStatus.PAUSED,
 ]);
 
 /**
- * The status an offer is judged in. An ACTIVE, SOLD_OUT or SUSPENDED offer
+ * The status an offer is judged in. An ACTIVE, SOLD_OUT, PAUSED or SUSPENDED offer
  * whose window has passed is over, whether or not the expiry job has run yet
  * (it runs every few minutes, leaves a SOLD_OUT offer that sold every bag as
  * it is, and never touches a SUSPENDED one), so it is judged as EXPIRED: it

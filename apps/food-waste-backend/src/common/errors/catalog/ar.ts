@@ -407,6 +407,9 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   OFFER_SUSPENDED: 'أوقف فريقنا هذا العرض، لذا لا يمكن تغيير حالته.',
   OFFER_WINDOW_PASSED: 'انتهت مدة هذا العرض. أعد تفعيله بتواريخ جديدة لبيعه من جديد.',
   OFFER_CANCELLED: 'أُلغي هذا العرض. أعد تفعيله بتواريخ جديدة لبيعه من جديد.',
+  OFFER_PAUSED: 'هذا العرض متوقف مؤقتًا. استأنفه لإعادته إلى البيع.',
+  OFFER_PAUSE_NOT_ALLOWED: 'لا يمكن إيقاف إلا عرض معروض للبيع.',
+  OFFER_NOT_PAUSED: 'هذا العرض غير متوقف مؤقتًا.',
   OFFER_END_IN_PAST: 'يجب أن يكون تاريخ النهاية في المستقبل.',
   OFFER_CHANGED: 'تغيّر هذا العرض أثناء تعديلك. حدّث الصفحة وحاول مجددًا.',
   OFFER_QUANTITY_BELOW_COMMITTED:

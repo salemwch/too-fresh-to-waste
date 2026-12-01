@@ -8,6 +8,11 @@ export enum OfferStatus {
   EXPIRED = 'expired',
   CANCELLED = 'cancelled',
   SUSPENDED = 'suspended',
+  /**
+   * Taken off sale by the shop for now (that offer, or the whole shop): no new
+   * reservation, existing ones kept, the window still runs.
+   */
+  PAUSED = 'paused',
 }
 
 export enum OfferType {
