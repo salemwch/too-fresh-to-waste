@@ -110,6 +110,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   let caller: Caller;
   let flags: Record<string, string> = {};
   let dailyBags: DailyBagsService;
+  let offersService: OffersService;
   const recordListing = jest.fn().mockResolvedValue(undefined);
   const invalidateNamespace = jest.fn().mockResolvedValue(undefined);
 
@@ -204,8 +205,8 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       configService: { get: (key: string, fallback?: unknown) => flags[key] ?? fallback },
     });
 
-    const offers = Object.create(OffersService.prototype) as OffersService;
-    Object.assign(offers, {
+    offersService = Object.create(OffersService.prototype) as OffersService;
+    Object.assign(offersService, {
       offerModel,
       establishmentsService,
       cacheService: { invalidateNamespace },
@@ -219,7 +220,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       bagListingModel: listingModel,
       offerModel,
       listings,
-      offersService: offers,
+      offersService,
     });
 
     const moduleRef = await Test.createTestingModule({
@@ -614,16 +615,12 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       expect(await offers()).toEqual([]);
     });
 
-    it('once on sale, the day takes no quantity, pause or resume of its own: the offer has its own', async () => {
+    it('once on sale, the day takes no pause or resume of its own: the offer has its own', async () => {
       const id = await bag();
       await publish(OWNER, id);
       const before = await snapshot();
 
-      for (const r of [
-        await setQuantity(OWNER, id, { quantity: 3 }),
-        await pause(OWNER, id),
-        await resume(OWNER, id),
-      ]) {
+      for (const r of [await pause(OWNER, id), await resume(OWNER, id)]) {
         expect(refusal(r)).toEqual({ status: 400, code: 'DAILY_BAG_ALREADY_PUBLISHED' });
       }
       expect(await snapshot()).toEqual(before);
@@ -658,6 +655,243 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         status: 400,
         code: 'INVALID_ID',
       });
+    });
+  });
+
+  // ─── Today's number once on sale ──────────────────────────────────────────
+
+  describe("changing today's number once on sale (acceptance 13)", () => {
+    /** Today's bags on sale (eight), `reserved` of them booked and `sold` collected. */
+    async function onSale(reserved = 0, sold = 0): Promise<Types.ObjectId> {
+      const id = await bag();
+      expect(stateOf(await publish(OWNER, id))).toBe('published');
+      await offerModel.collection.updateOne({ listingId: id }, {
+        $set: { reservedQuantity: reserved, soldQuantity: sold },
+      } as never);
+      return id;
+    }
+    const offerNow = async (): Promise<Json | undefined> => (await offers())[0];
+
+    it("the offer's total changes, and the day reads the offer's number", async () => {
+      const id = await onSale();
+      invalidateNamespace.mockClear();
+
+      const r = await setQuantity(MANAGER, id, { quantity: 5 });
+
+      expect(r.status).toBe(200);
+      expect(r.data).toMatchObject({
+        state: 'published',
+        quantity: 5,
+        offer: { status: 'active', totalQuantity: 5 },
+      });
+      expect(await offerNow()).toMatchObject({ totalQuantity: 5, status: OfferStatus.ACTIVE });
+      expect(((await today()).data as Json[])[0]).toMatchObject({ quantity: 5 });
+      // The lists copy the bags left: they move with the new number.
+      expect(invalidateNamespace).toHaveBeenCalled();
+    });
+
+    it('bags customers booked do not block it, unlike an edit of the offer', async () => {
+      const id = await onSale(3);
+
+      const r = await setQuantity(OWNER, id, { quantity: 10 });
+
+      expect(r.data).toMatchObject({
+        quantity: 10,
+        offer: { status: 'active', totalQuantity: 10, reservedQuantity: 3 },
+      });
+    });
+
+    it('never below the bags booked or collected; exactly those sells it out; more puts it back on sale', async () => {
+      const id = await onSale(2, 1);
+      const before = await snapshot();
+
+      expect(refusal(await setQuantity(OWNER, id, { quantity: 2 }))).toEqual({
+        status: 400,
+        code: 'OFFER_QUANTITY_BELOW_COMMITTED',
+      });
+      expect(await snapshot()).toEqual(before);
+
+      expect((await setQuantity(OWNER, id, { quantity: 3 })).data).toMatchObject({
+        offer: { status: 'sold_out', totalQuantity: 3 },
+      });
+      expect((await setQuantity(OWNER, id, { quantity: 4 })).data).toMatchObject({
+        offer: { status: 'active', totalQuantity: 4 },
+      });
+    });
+
+    it('a paused offer takes a new number and stays paused', async () => {
+      const id = await onSale(1);
+      await offerModel.collection.updateOne({ listingId: id }, {
+        $set: { status: OfferStatus.PAUSED, pause: { scope: 'offer', at: new Date(), by: owner } },
+      } as never);
+
+      const r = await setQuantity(OWNER, id, { quantity: 6 });
+
+      expect(r.data).toMatchObject({ offer: { status: 'paused', totalQuantity: 6 } });
+    });
+
+    it('an offer whose own window has passed is not put back on sale nor sold out by a number', async () => {
+      // The offer's end was moved before the bag's pickup end (an edit of the offer).
+      const id = await onSale(0, 8);
+      await offerModel.collection.updateOne({ listingId: id }, {
+        $set: { status: OfferStatus.SOLD_OUT, availableUntil: tunis('18:30') },
+      } as never);
+      clockAt('19:00');
+      const before = await snapshot();
+
+      expect(refusal(await setQuantity(OWNER, id, { quantity: 10 }))).toEqual({
+        status: 400,
+        code: 'OFFER_WINDOW_PASSED',
+      });
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it('after the pickup ends the number no longer changes', async () => {
+      const id = await onSale();
+      clockAt('21:00');
+      const before = await snapshot();
+
+      expect(refusal(await setQuantity(OWNER, id, { quantity: 3 }))).toEqual({
+        status: 400,
+        code: 'DAILY_BAG_WINDOW_OVER',
+      });
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it('a booking landing between the check and the write is judged again', async () => {
+      const id = await onSale();
+      // The new number was judged on no booking; six bags are booked before it is written.
+      const steps = offersService as unknown as {
+        assertMayManage: (...args: never[]) => Promise<void>;
+      };
+      const assertMayManage = steps.assertMayManage.bind(offersService);
+      jest.spyOn(steps, 'assertMayManage').mockImplementationOnce(async (...args) => {
+        await assertMayManage(...args);
+        await offerModel.collection.updateOne({ listingId: id }, {
+          $set: { reservedQuantity: 6 },
+        } as never);
+      });
+
+      expect(refusal(await setQuantity(OWNER, id, { quantity: 5 }))).toEqual({
+        status: 400,
+        code: 'OFFER_QUANTITY_BELOW_COMMITTED',
+      });
+      expect(await offerNow()).toMatchObject({ totalQuantity: 8, reservedQuantity: 6 });
+    });
+
+    it('a status change landing between the check and the write sends the shop back to decide again', async () => {
+      const id = await onSale();
+      // The new number was judged on the offer on sale; the shop pauses it before the write.
+      const steps = offersService as unknown as {
+        assertMayManage: (...args: never[]) => Promise<void>;
+      };
+      const assertMayManage = steps.assertMayManage.bind(offersService);
+      jest.spyOn(steps, 'assertMayManage').mockImplementationOnce(async (...args) => {
+        await assertMayManage(...args);
+        await offerModel.collection.updateOne({ listingId: id }, {
+          $set: {
+            status: OfferStatus.PAUSED,
+            pause: { scope: 'offer', at: new Date(), by: owner },
+          },
+        } as never);
+      });
+
+      expect(refusal(await setQuantity(OWNER, id, { quantity: 5 }))).toEqual({
+        status: 409,
+        code: 'OFFER_CHANGED',
+      });
+      expect(await offerNow()).toMatchObject({ totalQuantity: 8, status: OfferStatus.PAUSED });
+    });
+
+    it('the number it already has changes nothing, however often it is sent', async () => {
+      const id = await onSale(2);
+
+      for (let i = 0; i < 2; i += 1) {
+        const r = await setQuantity(OWNER, id, { quantity: 8 });
+        expect(r.status).toBe(200);
+        expect(r.data).toMatchObject({
+          quantity: 8,
+          offer: { status: 'active', totalQuantity: 8, reservedQuantity: 2 },
+        });
+      }
+    });
+
+    it.each<[string, Json]>([
+      ['zero', { quantity: 0 }],
+      ['over 1000', { quantity: 1001 }],
+      ['a fraction', { quantity: 2.5 }],
+      ['nothing', {}],
+    ])('a number of %s is refused on sale too; nothing changes', async (_label, body) => {
+      const id = await onSale();
+      const before = await snapshot();
+
+      expect(refusal(await setQuantity(OWNER, id, body))).toEqual({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+      });
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it.each(STRANGERS)('%s cannot change it; nothing changes', async (_label, who, expected) => {
+      const id = await onSale();
+      const before = await snapshot();
+
+      expect(refusal(await setQuantity(who, id, { quantity: 3 }))).toEqual(expected);
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it('the offers service itself refuses a merchant who does not run the shop', async () => {
+      // The route refuses them before (`loadForStaff`); this is the service's own check.
+      await onSale();
+      const offerId = String((await offerNow())?.['_id']);
+
+      await expect(
+        offersService.setListingOfferTotal(offerId, 3, OTHER_MERCHANT),
+      ).rejects.toMatchObject({ status: 403, response: { code: 'OFFER_NOT_YOURS' } });
+      expect(await offerNow()).toMatchObject({ totalQuantity: 8 });
+    });
+
+    it.each<[string, OfferStatus]>([
+      ['suspended by an administrator stays suspended', OfferStatus.SUSPENDED],
+      ['cancelled by the shop is not put back on sale', OfferStatus.CANCELLED],
+    ])('an offer %s, whatever the number', async (_label, status) => {
+      const id = await onSale(0, 2);
+      await offerModel.collection.updateOne({ listingId: id }, {
+        $set: { status },
+      } as never);
+
+      for (const quantity of [2, 9]) {
+        const r = await setQuantity(OWNER, id, { quantity });
+        expect(r.status).toBe(200);
+        expect(r.data).toMatchObject({ offer: { status, totalQuantity: quantity } });
+      }
+      expect(await offerNow()).toMatchObject({ status, totalQuantity: 9 });
+    });
+
+    it('an offer that is gone answers OFFER_NOT_FOUND; the day is left as it is', async () => {
+      const id = await onSale();
+      await offerModel.collection.deleteOne({ listingId: id });
+      const before = await snapshot();
+
+      expect(refusal(await setQuantity(OWNER, id, { quantity: 3 }))).toEqual({
+        status: 404,
+        code: 'OFFER_NOT_FOUND',
+      });
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it('only an offer a listing made takes a number this way; any other reads as not found', async () => {
+      const id = await onSale();
+      const offerId = String((await offerNow())?.['_id']);
+      await offerModel.collection.updateOne({ listingId: id }, {
+        $unset: { listingId: '' },
+      } as never);
+
+      await expect(offersService.setListingOfferTotal(offerId, 3, OWNER)).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'OFFER_NOT_FOUND' },
+      });
+      expect(await offerNow()).toMatchObject({ totalQuantity: 8 });
     });
   });
 

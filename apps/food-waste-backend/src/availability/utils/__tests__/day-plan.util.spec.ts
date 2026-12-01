@@ -68,13 +68,21 @@ describe('pickupEndsAt', () => {
 
 describe('dayPlan', () => {
   it('a day nobody acted on follows the week', () => {
-    expect(dayPlan(LISTING, null, at('18:00'))).toEqual({ state: 'planned', quantity: 8 });
+    expect(dayPlan(LISTING, null, at('18:00'))).toEqual({
+      state: 'planned',
+      quantity: 8,
+      pickupOver: false,
+    });
   });
 
   it('a day the week leaves off is not scheduled, with that day’s quantity', () => {
     const listing = { ...LISTING, weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } };
 
-    expect(dayPlan(listing, null, at('18:00'))).toEqual({ state: 'not_scheduled', quantity: 5 });
+    expect(dayPlan(listing, null, at('18:00'))).toEqual({
+      state: 'not_scheduled',
+      quantity: 5,
+      pickupOver: false,
+    });
   });
 
   it('a quantity for today beats the week, even on a day the week leaves off', () => {
@@ -83,8 +91,13 @@ describe('dayPlan', () => {
     expect(dayPlan(LISTING, { quantity: 3 }, at('18:00'))).toEqual({
       state: 'adjusted',
       quantity: 3,
+      pickupOver: false,
     });
-    expect(dayPlan(off, { quantity: 3 }, at('18:00'))).toEqual({ state: 'adjusted', quantity: 3 });
+    expect(dayPlan(off, { quantity: 3 }, at('18:00'))).toEqual({
+      state: 'adjusted',
+      quantity: 3,
+      pickupOver: false,
+    });
   });
 
   it('a record with nothing decided is still the week’s plan', () => {
@@ -153,7 +166,7 @@ describe('dayPlan', () => {
   it('a setup bag with no week has no quantity', () => {
     expect(
       dayPlan({ ...LISTING, status: 'setup_needed', weekly: null }, null, at('18:00')),
-    ).toEqual({ state: 'setup_needed', quantity: null });
+    ).toEqual({ state: 'setup_needed', quantity: null, pickupOver: false });
   });
 
   it('names every state it can derive', () => {
@@ -191,9 +204,10 @@ describe('dayRefusal', () => {
       pause: 'DAILY_BAG_STATE_UNCHANGED',
       resume: null,
     },
+    // On sale: today's quantity changes the offer's total; the offer pauses on its own routes.
     published: {
       publish: 'DAILY_BAG_ALREADY_PUBLISHED',
-      quantity: 'DAILY_BAG_ALREADY_PUBLISHED',
+      quantity: null,
       pause: 'DAILY_BAG_ALREADY_PUBLISHED',
       resume: 'DAILY_BAG_ALREADY_PUBLISHED',
     },
@@ -224,23 +238,40 @@ describe('dayRefusal', () => {
   it.each(cases)('%s, %s: %s', (state, action, code) => {
     const listing = { ...LISTING, ...(state === 'setup_needed' && { name: '' }) };
 
-    expect(dayRefusal(action, { state, quantity: 8 }, listing)).toBe(code);
+    expect(dayRefusal(action, { state, quantity: 8, pickupOver: state === 'ended' }, listing)).toBe(
+      code,
+    );
+  });
+
+  it('once the pickup has ended nothing changes, even on sale', () => {
+    for (const action of DAY_ACTIONS) {
+      expect(
+        dayRefusal(action, { state: 'published', quantity: 8, pickupOver: true }, LISTING),
+      ).toBe('DAILY_BAG_WINDOW_OVER');
+    }
+  });
+
+  it('a bag on sale reads its pickup as over from the clock, as an unsold one does', () => {
+    const plan = dayPlan(LISTING, { offerId: OFFER }, at('21:00'));
+
+    expect(plan).toEqual({ state: 'published', quantity: 8, pickupOver: true });
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('20:59')).pickupOver).toBe(false);
   });
 
   it('a bag missing only its promise is told to give it', () => {
     const listing = { ...LISTING, valuePromise: { originalPrice: 15 } };
 
     for (const action of DAY_ACTIONS) {
-      expect(dayRefusal(action, { state: 'setup_needed', quantity: 8 }, listing)).toBe(
-        'DAILY_BAG_VALUE_PROMISE',
-      );
+      expect(
+        dayRefusal(action, { state: 'setup_needed', quantity: 8, pickupOver: false }, listing),
+      ).toBe('DAILY_BAG_VALUE_PROMISE');
     }
   });
 
   it('a bag stored waiting for setup with nothing missing is told to finish it', () => {
     // Stored `setup_needed` with every part filled: only a write outside the service makes one.
-    expect(dayRefusal('publish', { state: 'setup_needed', quantity: 8 }, LISTING)).toBe(
-      'DAILY_BAG_SETUP_NEEDED',
-    );
+    expect(
+      dayRefusal('publish', { state: 'setup_needed', quantity: 8, pickupOver: false }, LISTING),
+    ).toBe('DAILY_BAG_SETUP_NEEDED');
   });
 });

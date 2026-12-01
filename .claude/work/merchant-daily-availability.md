@@ -684,6 +684,35 @@ Also decided:
 - **The failure carries its code, not a sentence:** the dashboard (PR 3) shows
   it in the merchant's language from the code.
 
+### 2026-12-01 (assistant, PR 1 T4c-2 today's number once on sale)
+
+- **Amends the T4c-1 entry above** ("no quantity of its own" once on sale):
+  `PATCH /bag-listings/:id/today` on a day on sale now changes the offer's total
+  (`OffersService.setListingOfferTotal`), as the design's state machine says
+  (published: change quantity -> offer total changes). Pause and resume on a day
+  on sale stay refused (`DAILY_BAG_ALREADY_PUBLISHED`).
+- **The stock rules `update()` already uses, not new ones:** the status follows
+  the total (`statusMovedByTotal` judged by the status machine, then
+  `syncSoldOutStatus` in the write's transaction), never below reserved + sold
+  (`assertCoversCommitted`, now one function `update()` also calls). The write
+  holds the counts it was judged on (`bagsGuard`) and, when the status follows,
+  the status; a booking landing meanwhile is judged again on the offer as it is
+  (interleaving test: six booked before the write of five, 400, total kept).
+- **Unlike `PATCH /offers/:id`, booked bags do not block it** (`update()`
+  refuses a merchant while reservations exist): each order holds its own bags,
+  and only the number left for others moves. Rejected: sending the shop to the
+  offer edit, which would refuse every change on a bag anyone booked, the usual
+  state of a bag on sale.
+- **Only an offer a listing made** (`listingId` stored) takes a total this way;
+  any other reads as `OFFER_NOT_FOUND`, so the route cannot become a way around
+  `update()` for an ordinary offer.
+- **The day reads the offer's number once on sale**: `quantity` in the view is
+  the offer's `totalQuantity`, never the day's stored number, so the dashboard
+  cannot show two numbers for one bag.
+- **Nothing changes after the pickup ends**, on sale or not
+  (`DAILY_BAG_WINDOW_OVER`): `DayPlan.pickupOver` is read from the clock for a
+  day on sale too, and checked before every other refusal.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -722,6 +751,11 @@ said; PR 2a pins 14.5.1.
    (`offers.service.ts:2467`), so an admin reservation on a sold-out offer
    cannot be confirmed; `firebase-admin` is declared `^13.10.0` (backend
    `package.json:131`), not an exact pin.
+9. **A day whose offer the shop cancelled still reads `published`**, and its
+   number still changes the cancelled offer's total (it stays cancelled; tested,
+   T4c-2), as `PATCH /offers/:id` allows. Product question for PR 3: should the
+   dashboard show such a day as cancelled and refuse the number (and should a
+   second publication that day be allowed)?
 
 ## Sources
 

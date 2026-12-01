@@ -65,7 +65,8 @@ export class DailyBagDto {
 
   @ApiPropertyOptional({
     type: Number,
-    description: 'Today’s quantity if set, otherwise the week’s; absent while the bag has no week',
+    description:
+      'On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week',
   })
   quantity?: number;
 

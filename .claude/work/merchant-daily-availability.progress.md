@@ -241,7 +241,7 @@ T3 committed `34c95a98`.
 | backend `tsc`, eslint, prettier                       | clean                                                            |
 | web / mobile `type-check` after this regeneration     | not run here (additions only); runs at the T8 gate               |
 
-### T4c-1 day records and publication: tested (commit below)
+### T4c-1 day records and publication: tested, committed `4d15802e`
 
 - `DailyAvailability` (`daily_availability`, unique listing + day; today's
   quantity, `skipped`, `offerId`, last `failure`; no status copy). Pure
@@ -274,3 +274,26 @@ T3 committed `34c95a98`.
 | OpenAPI: local API, merged, `spec:generate`                                                                                                                                          | additions only (+321 / +381)                                                                          |
 | `db:migrate` + `verify:indexes:strict`, throwaway local DB (dropped)                                                                                                                 | no drift                                                                                              |
 | `api-property-types`; backend `check:ts`, eslint, prettier; web and mobile `type-check`                                                                                              | 3/3; clean; exit 0, exit 0                                                                            |
+
+### T4c-2 today's number once on sale: tested (commit below)
+
+- `PATCH /bag-listings/:id/today` on a day on sale changes the offer's total
+  (`OffersService.setListingOfferTotal`): the status follows it, never below
+  reserved + sold (`assertCoversCommitted`, shared with `update()`), booked bags
+  do not block it, only an offer a listing made. The day reads the offer's
+  number. `DayPlan.pickupOver` makes every action refused after the pickup end,
+  on sale too. Acceptance 13 covered.
+- Owner, 2026-12-01: every path gets a test (success, each refusal, each actor,
+  each stored status, races), and each refusal asserts nothing changed.
+
+| Command                                                                                                                                                                                          | Result                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test:db:local` daily-bags, first run (tests written before the service change)                                                                                                                  | red: 5 failed of 64                                                                                                                                                                                                                            |
+| same, after; then with the added paths (same number twice, invalid input, strangers, other merchant, suspended, cancelled, offer gone, two races, window moved, non-listing offer)               | 81/81                                                                                                                                                                                                                                          |
+| unit `day-plan.util.spec.ts`                                                                                                                                                                     | 67/67                                                                                                                                                                                                                                          |
+| mutations (11): commit guard, covers-committed, listing filter, status guard, cache refresh, status machine, view number, on-sale refusal, on-sale branch, published quantity, pickup-over order | all red in the end; 3 survived the first run (cache refresh: the spy was never cleared; status machine: no test reached it; status guard: no race test), one did not compile; tests added, all four red on rerun; files restored byte for byte |
+| `test:db:local` offer-update-lifecycle, offer-write-authorization, offer-counts-integrity, availability (3)                                                                                      | 6 suites, 557/557                                                                                                                                                                                                                              |
+| backend `tsc`, eslint, prettier                                                                                                                                                                  | clean                                                                                                                                                                                                                                          |
+| `jest --findRelatedTests` (5 changed files)                                                                                                                                                      | 13 suites, 242/242                                                                                                                                                                                                                             |
+| OpenAPI: local API, merged, `spec:generate`                                                                                                                                                      | descriptions only (5 lines each file)                                                                                                                                                                                                          |
+| `api-property-types`; backend `check:ts`; `build:deps`; web and mobile `type-check`                                                                                                              | 3/3; exit 0; exit 0; exit 0, exit 0                                                                                                                                                                                                            |

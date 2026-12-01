@@ -521,6 +521,20 @@ function committedBags(offer: OfferStatusRefs): number {
 }
 
 /**
+ * Fewer bags than customers already reserved or bought would leave the
+ * offer owing bags it does not have. No one, an administrator included.
+ *
+ * @throws BadRequestException OFFER_QUANTITY_BELOW_COMMITTED
+ */
+function assertCoversCommitted(offer: OfferStatusRefs, total: number): void {
+  if (total < committedBags(offer)) {
+    throw new BadRequestException(
+      appError('OFFER_QUANTITY_BELOW_COMMITTED', { committed: committedBags(offer) }),
+    );
+  }
+}
+
+/**
  * The filter a write carries for the bags it was judged on, so a reservation
  * or another change landing after the check is judged again rather than
  * written over: putting the offer on sale needs a bag left over the
@@ -929,6 +943,87 @@ export class OffersService {
     );
     await offer.save({ session });
     return { offerId: offer._id as Types.ObjectId, listingOwnerId: this.listingOwnerOf(shop) };
+  }
+
+  /**
+   * Today's number of bags of an offer a listing put on sale
+   * (`.claude/work/merchant-daily-availability.md`, One bag, one day): the
+   * total changes and the status follows it as `update` makes it follow a
+   * new total (`statusMovedByTotal`, then `syncSoldOutStatus` in the write's
+   * transaction), never below the bags reserved or sold. Unlike `update`,
+   * bags customers booked do not block it: their orders hold their own
+   * bags, and only the number left for others moves. Only an offer a listing
+   * made (`listingId`); any other reads as not found.
+   *
+   * The write holds the counts it was judged on (`bagsGuard`) and, when the
+   * status follows, the status; a booking landing meanwhile makes it judged
+   * again on the offer as it is (`changedOfferError`).
+   *
+   * @throws NotFoundException OFFER_NOT_FOUND
+   * @throws ForbiddenException OFFER_NOT_YOURS, OFFER_SUSPENDED (a move the status machine refuses)
+   * @throws BadRequestException OFFER_QUANTITY_BELOW_COMMITTED, the status machine's refusals
+   * @throws ConflictException OFFER_CHANGED
+   */
+  async setListingOfferTotal(id: string, total: number, actor: OfferViewer): Promise<void> {
+    const _id = new Types.ObjectId(id);
+    const offer = await this.offerModel
+      .findOne({ _id, listingId: { $type: 'objectId' } })
+      .select(`${STATUS_REF_FIELDS} pickupTimeSlots`)
+      .lean<OfferStatusRefs & { pickupTimeSlots?: OfferPickupTimeSlot[] }>()
+      .exec();
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    await this.assertMayManage(offer, actor);
+    const change: UpdateOfferDto = { totalQuantity: total };
+    this.assertMayRetotal(offer, change, actor);
+    this.validatePickupSlotsAgainstQuantity(offer.pickupTimeSlots ?? [], total);
+
+    const statusFollowsQuantity = this.statusFollowsTotal(offer, change);
+    const transitions = await this.writeOfferUpdate(
+      {
+        _id,
+        ...(statusFollowsQuantity ? { status: offer.status } : {}),
+        ...bagsGuard(undefined, total),
+      },
+      { totalQuantity: total, lastModifiedBy: new Types.ObjectId(actor.userId) },
+      statusFollowsQuantity,
+    );
+    if (transitions === null) {
+      throw await this.changedOfferError(id, current => {
+        this.assertMayRetotal(current, change, actor);
+      });
+    }
+    if (transitions.length === 0) {
+      // The cards copy the bags left; without this they kept the old number until the TTL.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    }
+    await this.afterStockSync(id, transitions, 'a quantity change');
+  }
+
+  /**
+   * What a new total alone may not do: move the status where the status
+   * machine refuses (`statusMovedByTotal`), or go below the bags reserved or
+   * sold (`assertCoversCommitted`).
+   */
+  private assertMayRetotal(
+    offer: OfferStatusRefs,
+    change: UpdateOfferDto,
+    actor: OfferViewer,
+  ): void {
+    const movedByTotal = this.statusMovedByTotal(offer, change);
+    if (movedByTotal !== null) {
+      this.assertMayChangeStatus(
+        offer,
+        movedByTotal,
+        actor,
+        offer.availableUntil,
+        change.totalQuantity,
+      );
+    }
+    if (change.totalQuantity !== undefined) {
+      assertCoversCommitted(offer, change.totalQuantity);
+    }
   }
 
   /** What follows a listing's day going on sale, once its transaction committed (`afterStatusChange`). */
@@ -1851,12 +1946,8 @@ export class OffersService {
     if (Number(offer.reservedQuantity ?? 0) > 0 && actor.role !== UserRole.ADMIN) {
       throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
     }
-    // Fewer bags than customers already reserved or bought would leave the
-    // offer owing bags it does not have. No one, an administrator included.
-    if (dto.totalQuantity !== undefined && dto.totalQuantity < committedBags(offer)) {
-      throw new BadRequestException(
-        appError('OFFER_QUANTITY_BELOW_COMMITTED', { committed: committedBags(offer) }),
-      );
+    if (dto.totalQuantity !== undefined) {
+      assertCoversCommitted(offer, dto.totalQuantity);
     }
     return window;
   }

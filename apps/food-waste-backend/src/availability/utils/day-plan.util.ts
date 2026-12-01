@@ -62,6 +62,8 @@ export interface DayPlan {
   state: DayState;
   /** Today's quantity if set, otherwise the week's for this weekday; null with no week yet. */
   quantity: number | null;
+  /** The pickup has ended today: nothing more changes, on sale or not. */
+  pickupOver: boolean;
 }
 
 /** @throws RangeError for an invalid date: no day is guessed */
@@ -97,20 +99,22 @@ export function pickupEndsAt(date: string, pickupWindow: { start: string; end: s
 export function dayPlan(listing: DayPlanListing, day: DayRecord | null, now: ShopMoment): DayPlan {
   const weekDay = listing.weekly?.[now.weekday] ?? null;
   const quantity = day?.quantity ?? weekDay?.quantity ?? null;
-  return { state: dayState(listing, day, weekDay?.enabled === true, now), quantity };
+  const window = listing.pickupWindow;
+  const pickupOver = window ? now.minute >= pickupMinutes(window.start, window.end).end : false;
+  const state = dayState(listing, day, weekDay?.enabled === true, pickupOver);
+  return { state, quantity, pickupOver };
 }
 
 function dayState(
   listing: DayPlanListing,
   day: DayRecord | null,
   scheduled: boolean,
-  now: ShopMoment,
+  pickupOver: boolean,
 ): DayState {
   if (day?.offerId) {
     return 'published';
   }
-  const window = listing.pickupWindow;
-  if (window && now.minute >= pickupMinutes(window.start, window.end).end) {
+  if (pickupOver) {
     return 'ended';
   }
   if (listing.status === 'inactive') {
@@ -131,31 +135,31 @@ function dayState(
   return scheduled ? 'planned' : 'not_scheduled';
 }
 
-/** What every action is told once the day is closed to it. */
-const CLOSED: Partial<Record<DayState, ErrorCode>> = {
-  published: 'DAILY_BAG_ALREADY_PUBLISHED',
-  ended: 'DAILY_BAG_WINDOW_OVER',
-  switched_off: 'DAILY_BAG_SWITCHED_OFF',
-};
-
 /**
  * Why `action` cannot be done to today's bags, as the code the shop is told;
- * null when it can. Before the bags go on sale the shop may publish them,
- * change today's quantity and pause the day; a paused day takes a quantity
- * and a resume, nothing else. A day not scheduled can still be published:
- * the shop's answer for today beats its week.
+ * null when it can. Nothing changes once the pickup has ended. Before the
+ * bags go on sale the shop may publish them, change today's quantity and
+ * pause the day; a paused day takes a quantity and a resume, nothing else.
+ * A day not scheduled can still be published: the shop's answer for today
+ * beats its week. On sale, only today's quantity changes here (the offer's
+ * total); the offer pauses and resumes on its own routes.
  */
 export function dayRefusal(
   action: DayAction,
   plan: DayPlan,
   listing: BagListingSetup,
 ): ErrorCode | null {
+  if (plan.pickupOver) {
+    return 'DAILY_BAG_WINDOW_OVER';
+  }
+  if (plan.state === 'published') {
+    return action === 'quantity' ? null : 'DAILY_BAG_ALREADY_PUBLISHED';
+  }
   if (plan.state === 'setup_needed') {
     return setupRefusal(listing) ?? 'DAILY_BAG_SETUP_NEEDED';
   }
-  const closed = CLOSED[plan.state];
-  if (closed) {
-    return closed;
+  if (plan.state === 'switched_off') {
+    return 'DAILY_BAG_SWITCHED_OFF';
   }
   if (action === 'resume') {
     return plan.state === 'paused' ? null : 'DAILY_BAG_STATE_UNCHANGED';

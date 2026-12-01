@@ -2444,7 +2444,7 @@ export interface paths {
     head?: never;
     /**
      * Change today's number of bags
-     * @description Before the bags go on sale; beats the week’s number, also on a day the week leaves off.
+     * @description Before the bags go on sale it beats the week’s number, also on a day the week leaves off. Once on sale it is the offer’s total: never below the bags booked or collected, sold out at exactly those, back on sale above them; booked bags do not block it. Nothing changes after the pickup ends.
      */
     patch: operations['DailyBagsController_setQuantity_api/v1'];
     trace?: never;
@@ -10212,7 +10212,7 @@ export interface components {
         | 'ended'
         | 'switched_off'
         | 'setup_needed';
-      /** @description Today’s quantity if set, otherwise the week’s; absent while the bag has no week */
+      /** @description On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week */
       quantity?: number;
       autoPublish: boolean;
       /** @example 18:30 */
@@ -18297,7 +18297,7 @@ export interface operations {
           'application/json': components['schemas']['DailyBagDto'];
         };
       };
-      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, VALIDATION_FAILED */
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, VALIDATION_FAILED; on sale: OFFER_QUANTITY_BELOW_COMMITTED, OFFER_WINDOW_PASSED, OFFER_SLOT_CAPACITY_EXCEEDED */
       400: {
         headers: {
           [name: string]: unknown;
@@ -18311,14 +18311,14 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description DAILY_BAG_NOT_FOUND */
+      /** @description DAILY_BAG_NOT_FOUND, OFFER_NOT_FOUND */
       404: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description DAILY_BAG_CHANGED */
+      /** @description DAILY_BAG_CHANGED, OFFER_CHANGED */
       409: {
         headers: {
           [name: string]: unknown;

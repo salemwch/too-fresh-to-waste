@@ -123,17 +123,32 @@ export class DailyBagsService {
   }
 
   /**
-   * Today's number of bags, before they go on sale; beats the week's, also
-   * on a day the week leaves off.
+   * Today's number of bags. Before they go on sale it beats the week's, also
+   * on a day the week leaves off. Once on sale it is the offer's total,
+   * never below the bags customers booked or collected
+   * (`OffersService.setListingOfferTotal`); until the pickup ends.
    *
-   * @throws BadRequestException as `dayRefusal` for `quantity`
+   * @throws BadRequestException as `dayRefusal` for `quantity`; on sale,
+   *         OFFER_QUANTITY_BELOW_COMMITTED and the offer status machine's refusals
+   * @throws ConflictException DAILY_BAG_CHANGED, OFFER_CHANGED
    */
   async setQuantity(
     id: string,
     quantity: number,
     actor: EstablishmentViewer,
   ): Promise<DailyBagDto> {
-    const view = await this.decide(id, actor, 'quantity', {}, { $set: { quantity } });
+    const { listing, now, day } = await this.loadToday(id, actor);
+    if (day?.offerId) {
+      assertMay('quantity', listing, day, now);
+      await this.offersService.setListingOfferTotal(
+        String(day.offerId),
+        quantity,
+        offerViewerOf(actor),
+      );
+      const onSale = await this.view(listing, now);
+      return onSale;
+    }
+    const view = await this.decide(listing, now, day, 'quantity', {}, { $set: { quantity } });
     return view;
   }
 
@@ -143,9 +158,11 @@ export class DailyBagsService {
    * @throws BadRequestException as `dayRefusal` for `pause`
    */
   async pause(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
+    const { listing, now, day } = await this.loadToday(id, actor);
     const view = await this.decide(
-      id,
-      actor,
+      listing,
+      now,
+      day,
       'pause',
       { skipped: { $ne: true } },
       { $set: { skipped: true } },
@@ -159,9 +176,11 @@ export class DailyBagsService {
    * @throws BadRequestException as `dayRefusal` for `resume`
    */
   async resume(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
+    const { listing, now, day } = await this.loadToday(id, actor);
     const view = await this.decide(
-      id,
-      actor,
+      listing,
+      now,
+      day,
       'resume',
       { skipped: true },
       { $set: { skipped: false } },
@@ -186,24 +205,17 @@ export class DailyBagsService {
    * @throws ForbiddenException the publish gate's codes
    */
   async publish(id: string, actor: EstablishmentViewer): Promise<DailyBagDto> {
-    const listing = await this.listings.loadForStaff(id, actor);
-    const now = shopMoment(new Date());
-    const day = await this.findDay(listing._id, now.date);
+    const { listing, now, day } = await this.loadToday(id, actor);
     if (!day?.offerId) {
       assertMay('publish', listing, day, now);
       await this.ensureDay(listing, now.date);
-      const publication = await this.publishInTransaction(listing._id, now, {
-        userId: actor.userId,
-        role: actor.role,
-        ...(actor.assignedEstablishmentId && {
-          assignedEstablishmentId: actor.assignedEstablishmentId,
-        }),
-      });
+      const publication = await this.publishInTransaction(listing._id, now, offerViewerOf(actor));
       if (publication) {
         await this.offersService.afterListingPublished(publication);
       }
     }
-    return this.view(listing, now);
+    const view = await this.view(listing, now);
+    return view;
   }
 
   /**
@@ -264,22 +276,35 @@ export class DailyBagsService {
   }
 
   /**
-   * One of the shop's decisions before the bags go on sale: judged on the
-   * day as read, then written only to a day still off sale and still in the
-   * state judged (`judged`). When that write finds the day changed, the day
-   * is judged again and the caller told why; if it would now be allowed,
-   * DAILY_BAG_CHANGED.
+   * The bag `id` for its shop's staff (`BagListingsService.loadForStaff`),
+   * the shop's moment now, and the day's record as read.
    */
-  private async decide(
+  private async loadToday(
     id: string,
     actor: EstablishmentViewer,
+  ): Promise<{ listing: StoredBagListing; now: ShopMoment; day: StoredDay | null }> {
+    const listing = await this.listings.loadForStaff(id, actor);
+    const now = shopMoment(new Date());
+    const day = await this.findDay(listing._id, now.date);
+    return { listing, now, day };
+  }
+
+  /**
+   * One of the shop's decisions before the bags go on sale: judged on the
+   * day as read (`day`), then written only to a day still off sale and
+   * still in the state judged (`judged`). When that write finds the day
+   * changed, the day is judged again and the caller told why; if it would
+   * now be allowed, DAILY_BAG_CHANGED.
+   */
+  private async decide(
+    listing: StoredBagListing,
+    now: ShopMoment,
+    day: StoredDay | null,
     action: DayAction,
     judged: Record<string, unknown>,
     update: UpdateQuery<DailyAvailabilityDocument>,
   ): Promise<DailyBagDto> {
-    const listing = await this.listings.loadForStaff(id, actor);
-    const now = shopMoment(new Date());
-    assertMay(action, listing, await this.findDay(listing._id, now.date), now);
+    assertMay(action, listing, day, now);
     await this.ensureDay(listing, now.date);
     const written = await this.dayModel
       .updateOne({ listingId: listing._id, date: now.date, offerId: null, ...judged }, update)
@@ -288,7 +313,8 @@ export class DailyBagsService {
       assertMay(action, listing, await this.findDay(listing._id, now.date), now);
       throw new ConflictException(appError('DAILY_BAG_CHANGED'));
     }
-    return this.view(listing, now);
+    const view = await this.view(listing, now);
+    return view;
   }
 
   /** Today's view of one bag, read after a decision. */
@@ -341,6 +367,17 @@ export class DailyBagsService {
       await session.endSession();
     }
   }
+}
+
+/** The caller as the offers service judges one (`OfferViewer`). */
+function offerViewerOf(actor: EstablishmentViewer): OfferViewer {
+  return {
+    userId: actor.userId,
+    role: actor.role,
+    ...(actor.assignedEstablishmentId && {
+      assignedEstablishmentId: actor.assignedEstablishmentId,
+    }),
+  };
 }
 
 /**
@@ -410,13 +447,15 @@ function toDailyBagView(
   offer: DayOffer | undefined,
 ): DailyBagDto {
   const plan = dayPlan(listing, day, now);
+  // On sale, today's number is the offer's.
+  const quantity = offer ? offer.totalQuantity : plan.quantity;
   return {
     listingId: String(listing._id),
     ...(listing.name !== undefined && { name: listing.name }),
     ...(listing.image !== undefined && { image: listing.image }),
     date: now.date,
     state: plan.state,
-    ...(plan.quantity !== null && { quantity: plan.quantity }),
+    ...(quantity !== null && { quantity }),
     autoPublish: listing.autoPublish === true,
     ...(listing.saleTime !== undefined && { saleTime: listing.saleTime }),
     ...(listing.pickupWindow && {

@@ -53,16 +53,16 @@ export class DailyBagsController {
   @ApiOperation({
     summary: "Change today's number of bags",
     description:
-      'Before the bags go on sale; beats the week’s number, also on a day the week leaves off.',
+      'Before the bags go on sale it beats the week’s number, also on a day the week leaves off. Once on sale it is the offer’s total: never below the bags booked or collected, sold out at exactly those, back on sale above them; booked bags do not block it. Nothing changes after the pickup ends.',
   })
   @ApiResponse({ status: 200, description: 'The bag today', type: DailyBagDto })
   @ApiResponse({
     status: 400,
-    description: `${CLOSED_DAY}, DAILY_BAG_ALREADY_PUBLISHED, VALIDATION_FAILED`,
+    description: `${CLOSED_DAY}, VALIDATION_FAILED; on sale: OFFER_QUANTITY_BELOW_COMMITTED, OFFER_WINDOW_PASSED, OFFER_SLOT_CAPACITY_EXCEEDED`,
   })
   @ApiResponse({ status: 403, description: FORBIDDEN })
-  @ApiResponse({ status: 404, description: 'DAILY_BAG_NOT_FOUND' })
-  @ApiResponse({ status: 409, description: 'DAILY_BAG_CHANGED' })
+  @ApiResponse({ status: 404, description: 'DAILY_BAG_NOT_FOUND, OFFER_NOT_FOUND' })
+  @ApiResponse({ status: 409, description: 'DAILY_BAG_CHANGED, OFFER_CHANGED' })
   async setQuantity(
     @ObjectIdParam('id') id: string,
     @Body() dto: DailyBagQuantityDto,
