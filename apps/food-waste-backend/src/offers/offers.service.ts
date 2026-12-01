@@ -95,6 +95,8 @@ import {
   withComebackStamp,
   type OrderableOffer,
 } from './utils/orderable.util';
+import { validatedOfferPricing } from './utils/offer-pricing.util';
+import { pickupMinutes } from './utils/pickup-time.util';
 import {
   Offer,
   OfferDocument,
@@ -293,13 +295,6 @@ interface MongoSort {
 
 interface AggregateCountResult {
   total: number;
-}
-
-interface OfferPricing {
-  originalPrice: number;
-  discountedPrice: number;
-  discountPercentage: number;
-  currency: Currency;
 }
 
 interface OfferPickupTimeSlot {
@@ -842,7 +837,7 @@ export class OffersService {
     }
 
     // ✅ SECURITY: Calculate discount percentage and enforce TND currency
-    const validatedPricing = this.calculateAndValidatePricing(createOfferDto.pricing);
+    const validatedPricing = validatedOfferPricing(createOfferDto.pricing);
     this.validatePickupTimeSlots(createOfferDto.pickupTimeSlots);
     this.validatePickupSlotsAgainstQuantity(
       createOfferDto.pickupTimeSlots,
@@ -2171,7 +2166,7 @@ export class OffersService {
 
     if (updateOfferDto.pricing) {
       // ✅ SECURITY: Calculate discount percentage and enforce TND currency
-      updateOfferDto.pricing = this.calculateAndValidatePricing(updateOfferDto.pricing);
+      updateOfferDto.pricing = validatedOfferPricing(updateOfferDto.pricing);
     }
     if (updateOfferDto.pickupTimeSlots) {
       this.validatePickupTimeSlots(updateOfferDto.pickupTimeSlots);
@@ -3892,50 +3887,14 @@ export class OffersService {
    * ✅ BUSINESS: Enforces 40-90% discount range for food waste reduction legitimacy
    * ✅ SECURITY: System-enforces TND currency
    */
-  private calculateAndValidatePricing(pricing: Partial<OfferPricing>): OfferPricing {
-    if (!pricing.originalPrice || !pricing.discountedPrice) {
-      throw new BadRequestException(appError('OFFER_PRICES_REQUIRED'));
-    }
-
-    if (pricing.discountedPrice >= pricing.originalPrice) {
-      throw new BadRequestException(appError('OFFER_PRICE_ORDER'));
-    }
-
-    // ✅ Calculate discount percentage (backend-only, not user input)
-    const discountPercentage = Math.round(
-      ((pricing.originalPrice - pricing.discountedPrice) / pricing.originalPrice) * 100,
-    );
-
-    // ✅ BUSINESS: Enforce minimum 40% discount
-    if (discountPercentage < 40 || discountPercentage > 90) {
-      throw new BadRequestException(
-        appError('OFFER_DISCOUNT_OUT_OF_RANGE', { discount: discountPercentage }),
-      );
-    }
-
-    return {
-      originalPrice: pricing.originalPrice,
-      discountedPrice: pricing.discountedPrice,
-      discountPercentage,
-      currency: Currency.TND, // ✅ SECURITY: System-enforced
-    };
-  }
-
   private validatePickupTimeSlots(slots: OfferPickupTimeSlot[]): void {
     if (slots?.length === 0) {
       throw new BadRequestException(appError('OFFER_SLOT_REQUIRED'));
     }
 
     for (const slot of slots) {
-      const [startHour = '0', startMinute = '0'] = slot.startTime.split(':');
-      const [endHour = '0', endMinute = '0'] = slot.endTime.split(':');
-
-      const startMinutes = parseInt(startHour, 10) * 60 + parseInt(startMinute, 10);
-      // Treat 00:00 end time as midnight (end of day = 1440 minutes)
-      const rawEnd = parseInt(endHour, 10) * 60 + parseInt(endMinute, 10);
-      const endMinutes = rawEnd === 0 ? 1440 : rawEnd;
-
-      if (startMinutes >= endMinutes) {
+      const { start, end } = pickupMinutes(slot.startTime, slot.endTime);
+      if (start >= end) {
         throw new BadRequestException(appError('OFFER_SLOT_ORDER'));
       }
 
@@ -4055,7 +4014,7 @@ export class OffersService {
       currentOrders: 0,
     }));
 
-    const pricing = dto.pricing ? this.calculateAndValidatePricing(dto.pricing) : undefined;
+    const pricing = dto.pricing ? validatedOfferPricing(dto.pricing) : undefined;
 
     // Reset the counts and set the new window, only on the offer as it was
     // judged: a customer reserving, or a concurrent reactivation putting it
