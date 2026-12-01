@@ -34,7 +34,7 @@
 # ============================================
 # STAGE 1: Dependencies
 # ============================================
-FROM node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS deps
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
 
 LABEL maintainer="FoodWaste Team <dev@foodwaste.com>"
 LABEL description="Food Waste Backend API"
@@ -70,7 +70,7 @@ RUN pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
 # ============================================
 # STAGE 2: Builder
 # ============================================
-FROM node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS builder
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
 
 WORKDIR /app
 
@@ -140,7 +140,7 @@ RUN apk add --no-cache --virtual .build-deps python3 make g++ \
 # ============================================
 # STAGE 3: Production Runtime
 # ============================================
-FROM node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS runner
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runner
 
 WORKDIR /app
 
