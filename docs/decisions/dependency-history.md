@@ -1072,3 +1072,19 @@ four pins agree again; `engines` stays `24.x`.
 Not verified locally: the runner image was not built (Docker Desktop was not
 running), and the backend suites ran on the local 24.22.1, not 24.22.2. Build
 the image once before the next API deploy.
+
+## Node 24.22.3, the security release after 24.22.2 (2026-12-01)
+
+The official release list (nodejs.org/dist/index.json, read 2026-12-01) has
+24.22.3 (2026-11-10, `security: true`) and 24.23.0 (2026-11-30, not a security
+release, npm 11.19.1 -> 11.21.3). 24.22.3 is the lowest release with the
+security fixes and keeps 24.22.2's npm 11.19.1, V8 13.6.233.17 and module ABI
+137, so native addons (argon2, zstd) need no other change. 24.23.0 was one day
+old and moves npm; it is left for a later bump.
+
+`.nvmrc`, CI `NODE_VERSION`, the three `FROM` lines (index digest
+`sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5`, read
+with `docker buildx imagetools inspect node:24.22.3-alpine`) and CLAUDE.md say
+24.22.3; `engines` stays `24.x` (Vercel takes the major from it and cannot pin a
+patch). `check:lockfile` check 5 passes: "Node 24.22.3 in .nvmrc and all 4
+pins".
