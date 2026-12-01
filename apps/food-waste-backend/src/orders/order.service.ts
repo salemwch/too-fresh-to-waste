@@ -473,6 +473,13 @@ export class OrdersService {
         if (storeStopCode(establishment) !== null) {
           throw new ForbiddenException(appError('STORE_NOT_TRADING'));
         }
+        // Nor one whose staff paused its orders (`ShopPauseService`), whatever
+        // its offers say: the pause and this read share the transaction, so a
+        // pause committed meanwhile makes the reservation below conflict and
+        // the retry reads it.
+        if (establishment.ordersPause) {
+          throw new ForbiddenException(appError('STORE_NOT_TRADING'));
+        }
 
         // Require a phone number for order placement.
         // OTP verification is optional (enabled separately via Twilio).

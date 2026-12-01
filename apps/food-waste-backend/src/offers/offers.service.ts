@@ -31,6 +31,7 @@ import { TimezoneUtil } from '../common/utils/timezone.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
+import { assertShopStaff } from '../establishments/utils/shop-staff.util';
 import { storeStopCode, type StoreTradingInput } from '../establishments/utils/store-trading.util';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
@@ -47,7 +48,11 @@ import {
   URGENCY_THRESHOLD_HOURS,
 } from './config/featuring.config';
 import { CreateOfferDto } from './DTO/create-offer.dto';
-import { assertCanPublish, assertStoreTrading } from './utils/publish-gate.util';
+import {
+  assertCanPublish,
+  assertShopNotPaused,
+  assertStoreTrading,
+} from './utils/publish-gate.util';
 import { OfferCardDto } from './DTO/offer-list.dto';
 import type { MyOffersFilters } from './DTO/my-offers-query.dto';
 import type { OfferShortcutDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
@@ -373,18 +378,6 @@ export interface OfferViewer {
 /** Administrators and moderators see every offer and every contact. */
 function isStaff(viewer: OfferViewer): boolean {
   return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
-}
-
-/**
- * Pausing and resuming are the shop's own decision: its owner's or its
- * location manager's. An administrator suspends instead, a different status
- * with a different meaning. The routes admit only these roles; this keeps
- * the rule for any other caller of the service.
- */
-function assertShopStaff(actor: OfferViewer): void {
-  if (actor.role !== UserRole.MERCHANT && actor.role !== UserRole.LOCATION_MANAGER) {
-    throw new ForbiddenException(appError('FORBIDDEN'));
-  }
 }
 
 /** What `pauseOffer` and `resumeOffer` answer: the sale state after the change. */
@@ -2525,6 +2518,84 @@ export class OffersService {
   }
 
   /**
+   * Takes a shop's offers off sale with the shop (`ShopPauseService.pause`,
+   * inside its transaction): every offer on sale in its window (ACTIVE or
+   * SOLD_OUT) becomes PAUSED with scope `shop`. Reservations and the window
+   * stay as they are, as for one offer (`pauseOffer`). An offer already
+   * paused by itself keeps its own pause, so the shop's resume leaves it
+   * paused; one past its window is left to the expiry job.
+   *
+   * Purges nothing: the caller purges the discovery lists once the
+   * transaction commits (`forgetDiscoveryLists`), or a read in between
+   * would cache the offers as they were.
+   *
+   * @returns how many offers it paused
+   */
+  async pauseShopOffers(
+    establishmentId: Types.ObjectId,
+    by: Types.ObjectId,
+    at: Date,
+    session: ClientSession,
+  ): Promise<number> {
+    const result = await this.offerModel.updateMany(
+      {
+        establishmentId,
+        status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+        availableUntil: { $gt: at },
+      },
+      { $set: { status: OfferStatus.PAUSED, pause: { scope: 'shop', at, by } } },
+      { session },
+    );
+    return result.modifiedCount;
+  }
+
+  /**
+   * Puts back on sale what the shop's pause took off sale
+   * (`ShopPauseService.resume`, inside its transaction): every offer paused
+   * with scope `shop` and still in its window, ACTIVE with a bag left,
+   * SOLD_OUT without, as `resumeOffer` does for one. Not a publication.
+   * Offers paused by themselves stay paused; one past its window stays
+   * PAUSED for the expiry job, which ends it (`updateExpiredOffers`).
+   * Purges nothing (`pauseShopOffers`).
+   *
+   * @returns how many offers it put back on sale
+   */
+  async resumeShopOffers(
+    establishmentId: Types.ObjectId,
+    at: Date,
+    session: ClientSession,
+  ): Promise<number> {
+    const result = await this.offerModel.updateMany(
+      {
+        establishmentId,
+        status: OfferStatus.PAUSED,
+        'pause.scope': 'shop',
+        availableUntil: { $gt: at },
+      },
+      [
+        {
+          $set: {
+            status: {
+              $cond: [
+                { $gt: ['$totalQuantity', COMMITTED_BAGS] },
+                OfferStatus.ACTIVE,
+                OfferStatus.SOLD_OUT,
+              ],
+            },
+          },
+        },
+      ],
+      { session },
+    );
+    return result.modifiedCount;
+  }
+
+  /** Purges every cached discovery list, after a write that changed which offers are on sale. */
+  async forgetDiscoveryLists(): Promise<void> {
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+  }
+
+  /**
    * An administrator's reservation (`PATCH /offers/:id/reserve`): the bags
    * leave the stock as an order's do, so the status follows them by the
    * same rule (`writeWithStockSync`): the last bags sell the offer out.
@@ -3719,7 +3790,8 @@ export class OffersService {
    * approved and trading (`validateEstablishmentOwnership`). An administrator
    * bypasses ownership and approval, but not a stopped store
    * (`assertStoreTrading`): an admin cannot put a suspended or lapsed store's
-   * offer back on sale either.
+   * offer back on sale either, nor one in a shop that paused its orders
+   * (`assertShopNotPaused`).
    *
    * @returns the store, for the listing owner's streak; null for an
    *          administrator, whose publication is not the merchant's
@@ -3730,7 +3802,9 @@ export class OffersService {
   ): Promise<EstablishmentDocument | null> {
     const establishmentId = this.establishmentIdOf(offer);
     if (actor.role === UserRole.ADMIN) {
-      assertStoreTrading(await this.establishmentsService.findById(establishmentId));
+      const store = await this.establishmentsService.findById(establishmentId);
+      assertStoreTrading(store);
+      assertShopNotPaused(store);
       return null;
     }
     const establishment = await this.validateEstablishmentOwnership(

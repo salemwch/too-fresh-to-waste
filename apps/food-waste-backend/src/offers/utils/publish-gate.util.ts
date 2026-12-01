@@ -14,6 +14,8 @@ export interface PublishGateInput {
   trialEndsAt?: Date | null | undefined;
   subscriptionExpiresAt?: Date | null | undefined;
   tradingStop?: StoreTradingInput['tradingStop'];
+  /** The shop's own pause (`Establishment.ordersPause`), if any. */
+  ordersPause?: { at: Date } | null | undefined;
 }
 
 /**
@@ -53,10 +55,29 @@ export const BLOCKED_PUBLISH_CODES: Readonly<
  * Draft and cancelled are deliberately **not** gated - a merchant waiting on
  * approval is meant to be able to prepare listings.
  *
+ * A shop that paused its orders publishes nothing until it resumes
+ * (`assertShopNotPaused`): approval and trading are checked first, so the
+ * platform's reason is the one given when both apply.
+ *
  * @throws ForbiddenException with the code of the blocking condition. A bare
  *         "forbidden" tells a merchant nothing they can act on.
  */
 export function assertCanPublish(establishment: PublishGateInput, now: Date = new Date()): void {
+  assertApprovedAndTrading(establishment, now);
+  assertShopNotPaused(establishment);
+}
+
+/**
+ * Whether the platform lets an establishment trade: approved (ACTIVE) and
+ * trading (`assertStoreTrading`). The part of `assertCanPublish` the shop's
+ * own pause does not change, so resuming that pause asks it alone.
+ *
+ * @throws ForbiddenException with the code of the blocking condition
+ */
+export function assertApprovedAndTrading(
+  establishment: PublishGateInput,
+  now: Date = new Date(),
+): void {
   if (establishment.status !== EstablishmentStatus.ACTIVE) {
     throw new ForbiddenException(
       appError(BLOCKED_PUBLISH_CODES[establishment.status], undefined, {
@@ -66,6 +87,20 @@ export function assertCanPublish(establishment: PublishGateInput, now: Date = ne
   }
 
   assertStoreTrading(establishment, now);
+}
+
+/**
+ * Whether the shop takes orders by its own choice: refused while its owner or
+ * location manager has paused it (`Establishment.ordersPause`). Every path
+ * that puts an offer on sale asks it, an administrator's included: an offer
+ * on sale in a paused shop would be shown and every order refused.
+ *
+ * @throws ForbiddenException SHOP_PAUSED
+ */
+export function assertShopNotPaused(store: Pick<PublishGateInput, 'ordersPause'>): void {
+  if (store.ordersPause) {
+    throw new ForbiddenException(appError('SHOP_PAUSED'));
+  }
 }
 
 /**

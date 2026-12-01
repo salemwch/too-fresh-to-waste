@@ -2271,6 +2271,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/establishments/{id}/orders/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Pause the shop (no new orders for now)
+     * @description The owner or the location manager of the shop stops taking orders. Its offers on sale are paused with it; orders already placed continue. Administrators suspend instead.
+     */
+    patch: operations['ShopPauseController_pause_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/orders/resume': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Resume the shop (take orders again)
+     * @description Puts back on sale the offers the shop pause took off sale and still in their window, as their stock says. Offers paused one by one stay paused. Refused while the shop cannot trade (not approved, suspended, or its trial or subscription ended).
+     */
+    patch: operations['ShopPauseController_resume_api/v1'];
+    trace?: never;
+  };
   '/api/v1/orders': {
     parameters: {
       query?: never;
@@ -9765,6 +9805,21 @@ export interface components {
     };
     UpdateOfferDto: Record<string, never>;
     UpdateMonthlyGoalDto: Record<string, never>;
+    ShopOrdersPauseDto: {
+      /** Format: date-time */
+      at: string;
+      /** @description Who paused it (user id) */
+      by: string;
+    };
+    ShopPauseStateDto: {
+      _id: string;
+      /** @description true after a pause, false after a resume */
+      paused: boolean;
+      /** @description Present while paused */
+      ordersPause?: components['schemas']['ShopOrdersPauseDto'];
+      /** @description Offers this change took off sale (pause) or put back on sale (resume) */
+      offersChanged: number;
+    };
     CreateOrderDto: Record<string, never>;
     CheckPaymentDto: {
       /**
@@ -17396,6 +17451,92 @@ export interface operations {
     responses: {
       /** @description PDF binary stream */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'ShopPauseController_pause_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The shop is paused */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShopPauseStateDto'];
+        };
+      };
+      /** @description SHOP_ALREADY_PAUSED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, or not shop staff */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'ShopPauseController_resume_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The shop takes orders again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShopPauseStateDto'];
+        };
+      };
+      /** @description SHOP_NOT_PAUSED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, not shop staff, or the shop cannot trade now */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };

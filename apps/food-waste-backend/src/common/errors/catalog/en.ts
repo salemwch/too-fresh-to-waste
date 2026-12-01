@@ -442,6 +442,9 @@ export const EN = {
   OFFER_PAUSED: 'This offer is paused. Resume it to put it back on sale.',
   OFFER_PAUSE_NOT_ALLOWED: 'Only an offer on sale can be paused.',
   OFFER_NOT_PAUSED: 'This offer is not paused.',
+  SHOP_PAUSED: 'Your shop is paused. Resume taking orders to put an offer on sale.',
+  SHOP_ALREADY_PAUSED: 'Your shop is already paused.',
+  SHOP_NOT_PAUSED: 'Your shop is not paused.',
   OFFER_END_IN_PAST: 'The end date must be in the future.',
   OFFER_CHANGED: 'This offer changed while you were editing it. Refresh and try again.',
   OFFER_QUANTITY_BELOW_COMMITTED:

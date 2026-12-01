@@ -1142,12 +1142,12 @@ export class EstablishmentsService {
   }
 
   /**
-   * Drops the cached `GET /establishments/:id` read after a legal document
-   * write that is already saved. Best-effort: a cache failure is logged and
-   * neither fails the request nor skips what follows the write (releasing
-   * the replaced object).
+   * Drops the cached `GET /establishments/:id` read after a write that is
+   * already saved (a legal document, the shop's own pause). Best-effort: a
+   * cache failure is logged and neither fails the request nor skips what
+   * follows the write (releasing the replaced object).
    */
-  private async forgetEstablishmentDetail(establishmentId: string): Promise<void> {
+  async forgetEstablishmentDetail(establishmentId: string): Promise<void> {
     try {
       await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
     } catch (error) {

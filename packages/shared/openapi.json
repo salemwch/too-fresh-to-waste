@@ -5143,6 +5143,84 @@
         "tags": ["Sustainability"]
       }
     },
+    "/api/v1/establishments/{id}/orders/pause": {
+      "patch": {
+        "description": "The owner or the location manager of the shop stops taking orders. Its offers on sale are paused with it; orders already placed continue. Administrators suspend instead.",
+        "operationId": "ShopPauseController_pause_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop is paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "SHOP_ALREADY_PAUSED"
+          },
+          "403": {
+            "description": "Not this shop, or not shop staff"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Pause the shop (no new orders for now)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/orders/resume": {
+      "patch": {
+        "description": "Puts back on sale the offers the shop pause took off sale and still in their window, as their stock says. Offers paused one by one stay paused. Refused while the shop cannot trade (not approved, suspended, or its trial or subscription ended).",
+        "operationId": "ShopPauseController_resume_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop takes orders again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "SHOP_NOT_PAUSED"
+          },
+          "403": {
+            "description": "Not this shop, not shop staff, or the shop cannot trade now"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Resume the shop (take orders again)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
     "/api/v1/orders": {
       "post": {
         "description": "Consumer endpoint to create an order for a surplus food offer",
@@ -23638,6 +23716,45 @@
       "UpdateMonthlyGoalDto": {
         "type": "object",
         "properties": {}
+      },
+      "ShopOrdersPauseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who paused it (user id)"
+          }
+        },
+        "required": ["at", "by"]
+      },
+      "ShopPauseStateDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "true after a pause, false after a resume"
+          },
+          "ordersPause": {
+            "description": "Present while paused",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShopOrdersPauseDto"
+              }
+            ]
+          },
+          "offersChanged": {
+            "type": "number",
+            "description": "Offers this change took off sale (pause) or put back on sale (resume)"
+          }
+        },
+        "required": ["_id", "paused", "offersChanged"]
       },
       "CreateOrderDto": {
         "type": "object",

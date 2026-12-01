@@ -113,6 +113,13 @@ export interface TradingStop {
   lastTriedAt?: Date | undefined;
 }
 
+/** A shop's own pause: see `Establishment.ordersPause`. */
+export interface OrdersPause {
+  at: Date;
+  /** The owner or location manager who paused it. */
+  by: Types.ObjectId;
+}
+
 @Schema({ timestamps: true })
 export class Establishment {
   @Prop({ required: true, trim: true, minlength: 2, maxlength: 100 })
@@ -463,6 +470,24 @@ export class Establishment {
     },
   })
   tradingStop?: TradingStop;
+
+  /**
+   * The shop's own pause (`ShopPauseService`): its owner or location manager
+   * stopped taking orders for now. Its offers on sale were paused with it
+   * (`Offer.pause.scope` 'shop'), no offer can be put on sale
+   * (`assertCanPublish`) and order creation refuses the shop; orders already
+   * placed run their course. Not a stop: nothing is cancelled, and only the
+   * shop lifts it (an administrator suspends instead). Absent while the shop
+   * takes orders; private to the shop (not a `PUBLIC_FIELDS` entry).
+   */
+  @Prop({
+    type: {
+      _id: false,
+      at: { type: Date, required: true },
+      by: { type: Types.ObjectId, ref: 'User', required: true },
+    },
+  })
+  ordersPause?: OrdersPause;
 
   @Prop({ default: false })
   acceptsReservations!: boolean;

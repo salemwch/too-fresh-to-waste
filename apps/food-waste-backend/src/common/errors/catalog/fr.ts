@@ -462,6 +462,10 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   OFFER_PAUSED: 'Cette offre est en pause. Reprenez-la pour la remettre en vente.',
   OFFER_PAUSE_NOT_ALLOWED: 'Seule une offre en vente peut être mise en pause.',
   OFFER_NOT_PAUSED: 'Cette offre n’est pas en pause.',
+  SHOP_PAUSED:
+    'Votre commerce est en pause. Reprenez les commandes pour mettre une offre en vente.',
+  SHOP_ALREADY_PAUSED: 'Votre commerce est déjà en pause.',
+  SHOP_NOT_PAUSED: 'Votre commerce n’est pas en pause.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',
   OFFER_CHANGED: 'Cette offre a changé pendant votre modification. Actualisez et réessayez.',
   OFFER_QUANTITY_BELOW_COMMITTED:

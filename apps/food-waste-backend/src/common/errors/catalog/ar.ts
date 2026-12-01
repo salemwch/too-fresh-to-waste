@@ -410,6 +410,9 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   OFFER_PAUSED: 'هذا العرض متوقف مؤقتًا. استأنفه لإعادته إلى البيع.',
   OFFER_PAUSE_NOT_ALLOWED: 'لا يمكن إيقاف إلا عرض معروض للبيع.',
   OFFER_NOT_PAUSED: 'هذا العرض غير متوقف مؤقتًا.',
+  SHOP_PAUSED: 'محلك متوقف مؤقتًا. استأنف استقبال الطلبات لعرض أي عرض للبيع.',
+  SHOP_ALREADY_PAUSED: 'محلك متوقف مؤقتًا بالفعل.',
+  SHOP_NOT_PAUSED: 'محلك غير متوقف مؤقتًا.',
   OFFER_END_IN_PAST: 'يجب أن يكون تاريخ النهاية في المستقبل.',
   OFFER_CHANGED: 'تغيّر هذا العرض أثناء تعديلك. حدّث الصفحة وحاول مجددًا.',
   OFFER_QUANTITY_BELOW_COMMITTED:
