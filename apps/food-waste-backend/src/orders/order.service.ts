@@ -2521,6 +2521,8 @@ export class OrdersService {
         _id: { $in: offerIds },
         establishmentId,
         status: OfferStatus.ACTIVE,
+        // An offer an administrator hid is not sold, as `isOrderableNow` says.
+        isActive: true,
         availableFrom: { $lte: pickupDate },
         availableUntil: { $gte: pickupDate },
       })

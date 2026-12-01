@@ -62,6 +62,7 @@ import { UpdateOfferDto } from './DTO/update-offer.dto';
 import { OfferPresenter } from './presenters/offer.presenter';
 import { resolveEstablishmentTypeFilter } from './utils/establishment-type-filter.util';
 import {
+  HOLDS_RESERVATIONS,
   NO_RESERVATIONS,
   TOGGLABLE_STATUSES,
   judgedStatus,
@@ -2671,13 +2672,15 @@ export class OffersService {
       throw new BadRequestException(appError('QUANTITY_ABOVE_ZERO'));
     }
 
+    // Whatever the offer became since the bags were reserved (sold out by
+    // them, paused, suspended with its orders kept, ended in their grace
+    // period, hidden), they are still held and may be sold.
     const updatedOffer = await this.offerModel
       .findOneAndUpdate(
         {
           _id: new Types.ObjectId(id),
           reservedQuantity: { $gte: quantity },
-          status: OfferStatus.ACTIVE,
-          isActive: true,
+          status: { $in: HOLDS_RESERVATIONS },
         },
         {
           $inc: {

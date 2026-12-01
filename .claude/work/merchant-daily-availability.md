@@ -565,6 +565,26 @@ Also decided:
   record, only offers no longer on sale. How a paused shop's page reads to
   customers stays the open product question below.
 
+### 2026-12-01 (assistant, PR 1 T3 reservations)
+
+- **`confirmSale` accepts every status that can hold a reservation**
+  (`HOLDS_RESERVATIONS`: ACTIVE, SOLD_OUT, PAUSED, SUSPENDED, EXPIRED; typed
+  over every status, so a new one must say) and no longer requires `isActive`;
+  still guarded by `reservedQuantity >= quantity`. Reproduced first: an
+  administrator reserving the last bags sold the offer out, and the confirmation
+  was refused (`STOCK_RESERVATION_INVALID`).
+- **Order creation reads `isActive: true`.** The parity spec's one deliberate
+  difference with `isOrderableNow` is gone; "missing means hidden" is the
+  codebase's existing rule (`offers.service.ts`, `assertMayToggle`), and the
+  schema defaults the field to true. Three order specs' raw-insert fixtures now
+  carry it.
+- **No status guard added to the reservation write itself** (reverses C15's
+  "adds `status: ACTIVE, isActive: true` to that write"). Inside the order
+  transaction the read already filters both, and a change committed after the
+  transaction's snapshot makes the reservation write conflict and the retry read
+  again (shown by the pause-vs-order race in `shop-pause.integration.spec.ts`).
+  The guard could never decide an outcome, so no test could hold it.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).

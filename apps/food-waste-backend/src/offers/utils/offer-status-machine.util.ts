@@ -134,6 +134,29 @@ export function windowStillOpen(availableUntil: unknown): boolean {
 export const NO_RESERVATIONS = { reservedQuantity: { $not: { $gt: 0 } } } as const;
 
 /**
+ * Whether an offer in each status can hold a reservation, whose bags may then
+ * still be sold (`confirmSale`): on sale, sold out, paused, suspended by a
+ * stop that kept its orders, or ended while orders are in their grace period
+ * (`ORDER_GRACE_PERIOD_MS`). A draft was never on sale, and cancelling is
+ * refused while bags are reserved. Typed over every status: a status added
+ * to the enum does not compile until it says.
+ */
+const HOLDS_RESERVATIONS_BY_STATUS: Readonly<Record<OfferStatus, boolean>> = {
+  [OfferStatus.ACTIVE]: true,
+  [OfferStatus.SOLD_OUT]: true,
+  [OfferStatus.PAUSED]: true,
+  [OfferStatus.SUSPENDED]: true,
+  [OfferStatus.EXPIRED]: true,
+  [OfferStatus.DRAFT]: false,
+  [OfferStatus.CANCELLED]: false,
+};
+
+/** The statuses that can hold a reservation (`HOLDS_RESERVATIONS_BY_STATUS`), for a `$in`. */
+export const HOLDS_RESERVATIONS: readonly OfferStatus[] = Object.values(OfferStatus).filter(
+  status => HOLDS_RESERVATIONS_BY_STATUS[status],
+);
+
+/**
  * The statuses an offer may be shown or hidden in, judged (`judgedStatus`):
  * `PATCH /offers/:id/enable` and `/disable` (`OFFER_CANNOT_TOGGLE`
  * otherwise), and the admin bulk `enable` and `disable`.

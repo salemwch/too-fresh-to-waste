@@ -8,9 +8,9 @@ import { OfferStatus } from '@foodwaste/shared';
  * "Comeback definition").
  *
  * "Orderable now" is order creation's own conditions
- * (`OrdersService.findActiveOffersForOrder` and `validateAndBuildOrderItems`)
- * plus `isActive`: order creation does not check it, but an offer the public
- * listings hide cannot be reached to order. A slot is never compared with the
+ * (`OrdersService.findActiveOffersForOrder` and `validateAndBuildOrderItems`),
+ * `isActive` included: an offer an administrator hid is not sold (order
+ * creation checks it too since 2026-12-01). A slot is never compared with the
  * clock, because order creation does not: the app sends
  * `pickupDate = max(now + 2 min, availableFrom)` and the slot separately.
  * `orders/__tests__/orderable-order-parity.integration.spec.ts` keeps the two in step.
