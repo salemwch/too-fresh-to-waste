@@ -137,17 +137,19 @@ pickup end passed -> no further change; the offer ends like any offer
 
 ### Uniqueness (final rule, 2026-12-02)
 
-| Collection             | Rule                                                                                                   | Enforced by                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| `bag_listings`         | Many bags per shop; at most one default bag per shop                                                   | `bag_listings_one_default_per_shop`    |
-| `daily_availability`   | One record per bag per day (`listingId + date`)                                                        | `daily_availability_listing_day`       |
-| `offers`               | One offer per bag per day (`listingId + availabilityDate`), deleted or not; hand-made offers unlimited | `offers_listing_day` (partial unique)  |
-| `listing_offer_events` | One `published` record per offer; `cancelled` / `reopened` append                                      | `listing_offer_events_one_publication` |
+| Collection             | Rule                                                                                                            | Enforced by                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `bag_listings`         | Many bags per shop; at most one default bag per shop                                                            | `bag_listings_one_default_per_shop`                       |
+| `daily_availability`   | One record per bag per day (`listingId + date`)                                                                 | `daily_availability_listing_day`                          |
+| `offers`               | One live offer per bag per day (`listingId + availabilityDate`); deleted ones do not count; hand-made unlimited | `offers_listing_day` (partial unique, `isDeleted: false`) |
+| `listing_offer_events` | One `published` record per offer; `cancelled` / `reopened` / `deleted` append                                   | `listing_offer_events_one_publication`                    |
 
 Cancel and reopen move the **same** offer between CANCELLED and ACTIVE: they
-never create an offer or a day. Every record names its offer, so a count of
-offers is a count of `offers`, never of records; the records are the audit trail
-(who, in which role, from which status, when).
+never create an offer or a day. A deletion (anyone, 2026-12-02) lets go of the
+day in its transaction: the day reads as not on sale, and Publish makes a new
+offer for it. Every record names its offer, so a count of offers is a count of
+`offers`, never of records; the records are the audit trail (who, in which role,
+from which status, when).
 
 The merchant's answer for today always beats the schedule. A deactivated bag
 publishes nothing. Forbidden: publishing a non-automatic bag without a Yes; a
@@ -783,6 +785,53 @@ Also decided:
   bookings at once on three bags left sell exactly three (the rest
   `OFFER_NOT_ACTIVE`, as the last bag sells it out).
 
+### 2026-12-02 (owner, answers to open questions 10, 11 and 12)
+
+- **Admin deletes an offer = remove that publication only.** The day must not
+  read published without a live offer, and the shop may publish a replacement
+  the same day (one live offer per bag per day still holds). No stale day state
+  left behind.
+- **Admin cancels an offer = the shop publishes nothing more that local calendar
+  day**, whatever the bag or offer; only an administrator lifts it.
+- **Offers made by hand get the same pause fix as the daily bags**: a paused
+  shop's offer never reads on sale, and what is shown agrees with what an order
+  accepts. The backend decides, not the apps.
+
+### 2026-12-02 (assistant, design for those answers)
+
+- **A day points only at a live offer.** Deleting a listing's offer (anyone, any
+  time) unsets the day's `offerId` in the deletion's transaction, so the day
+  reads planned or adjusted again and Publish makes a new offer.
+  `offers_listing_day` covers live offers only (`isDeleted: false` in its
+  partial filter); the index exists only on this branch, so it changes in place,
+  with no migration. A deletion is recorded (`deleted`).
+- **The shop's own deletion of today's offer is allowed again**
+  (`DAILY_BAG_CANCEL_INSTEAD` removed): it was refused only because a deleted
+  offer held the day, which is no longer true.
+- **An administrator does not restore a deleted daily-bag offer**
+  (`OFFER_FROM_DAILY_BAG`, the code reactivation already uses): its day may hold
+  a replacement, and the shop publishes the day again instead.
+- **Admin cancel stops publishing for the shop's day:**
+  `Establishment.publishingStop { date, at, by, offerId }`, written in the
+  cancel's transaction. A publication (status to ACTIVE, reactivation, a daily
+  bag published or reopened) is refused while `date` is today in Tunis
+  (`SHOP_PUBLISHING_STOPPED`), at the publish gate and again in the write's
+  transaction (the claim), so a publication racing the cancel retries and is
+  refused. It ends by itself the next day;
+  `DELETE /admin/establishments/:id/publishing-stop` lifts it earlier (audited).
+  Rejected: `tradingStop` (a suspension: cancels orders and takes every offer
+  off sale), and reading the stop from the audit records (a record is history,
+  not a rule, and a publication needs a document to conflict with).
+- **Not a publication, so not stopped:** resuming a pause (the offer's own or
+  the shop's) brings back what was on sale before; a bag freed by a cancelled
+  booking puts a sold-out offer back on sale. A pause still blocks both.
+- **Every write that puts an offer on sale claims the shop** (`claimForSale`),
+  hand-made or not: status to ACTIVE (`updateStatus`, `update`), `resumeOffer`,
+  `reactivateOffer`, a daily bag published or reopened. A stock sync needs no
+  claim: a shop pause moves ACTIVE and SOLD_OUT offers to PAUSED, and a sync
+  writes only a SOLD_OUT or ACTIVE offer, so the two write the same offer and
+  conflict.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -825,22 +874,12 @@ said; PR 2a pins 14.5.1.
    offer the shop cancelled reads `cancelled`, and Publish puts that same offer
    back on sale while its window is open (no second offer). Its number still
    changes the cancelled offer's total. See the 2026-12-02 decision.
-10. **Noticed, not in scope (code read, not reproduced):** offers made by hand
-    still go on sale without claiming the shop (`create`, `updateStatus` /
-    `update` on an offer no listing made, `reactivateOffer`, `resumeOffer`), so
-    a shop pause landing between their publish gate and their write leaves that
-    offer on sale. Order creation still refuses a paused shop
-    (`order.service.ts`, inside its transaction), so nothing is sold; the
-    offer's status is what is wrong. The fix is the same claim
-    (`EstablishmentsService.claimForSale`) in each of those writes.
-11. **An administrator who deletes today's offer** leaves the day reading
-    `published` with no offer (the deleted offer is hidden from every read), and
-    Publish answers it as it is. Product question: should that day read `ended`,
-    or offer a fresh publication?
-12. **An offer an administrator cancelled** can be put back on sale by the shop,
-    as for any offer (`updateStatus` does not tell who cancelled). The record
-    keeps who did it (`role: admin`). Product question: should an
-    administrator's cancel be final for the day?
+10. **Answered (owner 2026-12-02):** offers made by hand claim the shop like
+    daily bags. See the 2026-12-02 decisions.
+11. **Answered (owner 2026-12-02):** a deletion lets go of the day; the shop may
+    publish a replacement.
+12. **Answered (owner 2026-12-02):** an administrator's cancel stops the shop's
+    publications for that day; only an administrator lifts it.
 
 ## Sources
 

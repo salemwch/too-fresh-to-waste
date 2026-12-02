@@ -78,7 +78,9 @@ import {
   EstablishmentStatsDto,
   ExtendTrialDto,
   MarkAsPaidDto,
+  type PublishingStopLiftDto,
 } from '../dto/establishment-management.dto';
+import { publishingDayOf } from '../../offers/utils/publish-gate.util';
 import {
   nextSubscriptionExpiry,
   toSubscriptionCycle,
@@ -2278,5 +2280,59 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     return EstablishmentMapper.toInterface(
       updatedEstablishment as unknown as Parameters<typeof EstablishmentMapper.toInterface>[0],
     );
+  }
+
+  /**
+   * Lifts today's stop of the shop's publications
+   * (`Establishment.publishingStop`, put by an administrator's cancel of one
+   * of its offers): the shop may publish again at once. Only today's stop: one
+   * from an earlier day already ended by itself. Recorded in the audit log;
+   * `lifted` false, nothing changed and nothing recorded, when nothing
+   * stopped the shop today.
+   *
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   */
+  async liftPublishingStop(
+    establishmentId: string,
+    adminId: string,
+    adminEmail: string,
+    ipAddress: string,
+    userAgent: string,
+  ): Promise<PublishingStopLiftDto> {
+    const id = new Types.ObjectId(establishmentId);
+    const before = await this.establishmentModel
+      .findOneAndUpdate(
+        { _id: id, 'publishingStop.date': publishingDayOf(new Date()) },
+        { $unset: { publishingStop: '' } },
+      )
+      .select('publishingStop')
+      .lean<Pick<Establishment, 'publishingStop'>>()
+      .exec();
+    if (before === null) {
+      const exists = await this.establishmentModel.exists({ _id: id }).exec();
+      if (exists === null) {
+        throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+      }
+      return { lifted: false };
+    }
+
+    const stop = before.publishingStop;
+    await this.auditService.logEstablishmentAction({
+      adminId,
+      adminEmail,
+      action: AdminAction.ESTABLISHMENT_PUBLISHING_STOP_LIFTED,
+      establishmentId,
+      previousValue: {
+        date: stop?.date,
+        stoppedAt: stop?.at,
+        stoppedBy: stop?.by.toString(),
+        cancelledOfferId: stop?.offerId.toString(),
+      },
+      newValue: { publishingStop: null },
+      ipAddress,
+      userAgent,
+    });
+    this.logger.log(`Publishing stop of establishment ${establishmentId} lifted by ${adminEmail}`);
+    return { lifted: true };
   }
 }

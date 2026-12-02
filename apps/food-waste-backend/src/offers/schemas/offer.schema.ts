@@ -540,16 +540,18 @@ OfferSchema.index(
 );
 
 /**
- * One offer per Surprise Bag listing and day: two workers or a double tap
- * publishing the same day both try to insert, and the second gets E11000.
- * Only offers a listing made are indexed (`$type`, so a stored null is not).
+ * One live offer per Surprise Bag listing and day: two workers or a double
+ * tap publishing the same day both try to insert, and the second gets
+ * E11000. Only offers a listing made are indexed (`$type`, so a stored null
+ * is not), and only live ones: a deleted offer lets go of its day, which a
+ * new publication may then take (`OffersService.softDeleteOne`).
  */
 OfferSchema.index(
   { listingId: 1, availabilityDate: 1 },
   {
     name: 'offers_listing_day',
     unique: true,
-    partialFilterExpression: { listingId: { $type: 'objectId' } },
+    partialFilterExpression: { listingId: { $type: 'objectId' }, isDeleted: false },
   },
 );
 

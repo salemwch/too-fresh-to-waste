@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { EstablishmentStatus } from '@foodwaste/shared';
 
 import { appError, type ErrorCode } from '../../common/errors';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import {
   storeStopCode,
   type StoreTradingInput,
@@ -16,6 +17,8 @@ export interface PublishGateInput {
   tradingStop?: StoreTradingInput['tradingStop'];
   /** The shop's own pause (`Establishment.ordersPause`), if any. */
   ordersPause?: { at: Date } | null | undefined;
+  /** An administrator's stop of its publications (`Establishment.publishingStop`), if any. */
+  publishingStop?: { date: string } | null | undefined;
 }
 
 /**
@@ -100,6 +103,35 @@ export function assertApprovedAndTrading(
 export function assertShopNotPaused(store: Pick<PublishGateInput, 'ordersPause'>): void {
   if (store.ordersPause) {
     throw new ForbiddenException(appError('SHOP_PAUSED'));
+  }
+}
+
+/**
+ * The shop's calendar day `now` falls on (Tunis): the day a publishing stop
+ * holds for. A stop holds only on its own day, so it ends by itself.
+ */
+export function publishingDayOf(now: Date): string {
+  const day = TimezoneUtil.getCalendarDay(now);
+  if (day === null) {
+    throw new RangeError(`Not a date: ${String(now)}`);
+  }
+  return day;
+}
+
+/**
+ * Whether the shop may publish today: refused after an administrator
+ * cancelled one of its offers today (`Establishment.publishingStop`), for any
+ * offer, a Surprise Bag day included, until the day ends or an administrator
+ * lifts it. An administrator's own publication too: lifting is explicit.
+ * Resuming a pause is not a publication and does not ask it.
+ * @throws ForbiddenException SHOP_PUBLISHING_STOPPED
+ */
+export function assertPublishingNotStopped(
+  store: Pick<PublishGateInput, 'publishingStop'>,
+  now: Date = new Date(),
+): void {
+  if (store.publishingStop?.date === publishingDayOf(now)) {
+    throw new ForbiddenException(appError('SHOP_PUBLISHING_STOPPED'));
   }
 }
 

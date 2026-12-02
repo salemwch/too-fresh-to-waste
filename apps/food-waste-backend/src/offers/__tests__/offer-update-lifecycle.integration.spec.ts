@@ -172,6 +172,14 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     invalidateNamespace.mockResolvedValue(undefined);
     recordListing.mockResolvedValue(undefined);
     await offerModel.collection.deleteMany({});
+    // An administrator's cancel in one test stops the shop's publications for
+    // the day (owner, 2026-12-02): each test starts from a shop that may publish.
+    await connection.model(Establishment.name).collection.updateMany(
+      {},
+      {
+        $unset: { publishingStop: '' },
+      },
+    );
   });
 
   const as = (role: UserRole, userId: Types.ObjectId, assigned?: Types.ObjectId): Caller => ({

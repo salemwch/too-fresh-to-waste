@@ -98,6 +98,17 @@ export interface LegalDocuments {
     | undefined;
 }
 
+/** An administrator's stop of a shop's publications: see `Establishment.publishingStop`. */
+export interface PublishingStop {
+  /** The shop's calendar day it holds for (Tunis, `YYYY-MM-DD`). */
+  date: string;
+  at: Date;
+  /** The administrator who cancelled. */
+  by: Types.ObjectId;
+  /** The offer they cancelled. */
+  offerId: Types.ObjectId;
+}
+
 /** A store's stop: see `Establishment.tradingStop`. */
 export interface TradingStop {
   code: OrderCancellationCode;
@@ -490,12 +501,33 @@ export class Establishment {
   ordersPause?: OrdersPause;
 
   /**
-   * Raised by every write that puts one of the shop's Surprise Bag days on
-   * sale (`EstablishmentsService.claimForSale`), in that write's transaction.
-   * The shop's pause writes this document too, so a pause and a publication
-   * at the same moment conflict in MongoDB and one of them retries, judging
-   * the other: the bags never stay on sale in a paused shop. A count of
-   * writes, not of offers; never shown.
+   * An administrator cancelled one of the shop's offers: the shop publishes
+   * nothing more on `date`, its calendar day (`assertPublishingNotStopped`).
+   * Written in the cancel's transaction; it ends by itself the next day, or
+   * when an administrator lifts it (`DELETE
+   * /admin/establishments/:id/publishing-stop`). Not a stop of trading:
+   * offers already on sale stay, and orders are taken. Private to the shop
+   * and the administrators (not a `PUBLIC_FIELDS` entry).
+   */
+  @Prop({
+    type: {
+      _id: false,
+      date: { type: String, required: true },
+      at: { type: Date, required: true },
+      by: { type: Types.ObjectId, ref: 'User', required: true },
+      offerId: { type: Types.ObjectId, ref: 'Offer', required: true },
+    },
+  })
+  publishingStop?: PublishingStop;
+
+  /**
+   * Raised by every write that puts one of the shop's offers on sale
+   * (`EstablishmentsService.claimForSale`), in that write's transaction.
+   * The shop's pause and an administrator's cancel write this document too,
+   * so either one and a publication at the same moment conflict in MongoDB
+   * and one of them retries, judging the other: an offer never stays on sale
+   * in a paused shop, nor goes on sale after the cancel. A count of writes,
+   * not of offers; never shown.
    */
   @Prop({ type: Number, default: 0, select: false })
   saleRevision!: number;

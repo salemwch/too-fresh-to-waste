@@ -10,7 +10,7 @@ export type ListingOfferEventDocument = ListingOfferEvent & Document;
  * the listing made it), taken off sale before its window ended
  * (`cancelled`), and put back on sale from cancelled (`reopened`).
  */
-export const LISTING_OFFER_EVENT_TYPES = ['published', 'cancelled', 'reopened'] as const;
+export const LISTING_OFFER_EVENT_TYPES = ['published', 'cancelled', 'reopened', 'deleted'] as const;
 
 export type ListingOfferEventType = (typeof LISTING_OFFER_EVENT_TYPES)[number];
 

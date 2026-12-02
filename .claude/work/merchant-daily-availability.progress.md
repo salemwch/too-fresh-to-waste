@@ -323,3 +323,28 @@ T3 committed `34c95a98`.
 | OpenAPI: local API, merged, `spec:generate`                                                                | the new state value and descriptions only (13 lines each file)                                                                                                                                                                                                                             |
 | `db:migrate` + `verify:indexes:strict`, throwaway local DB (dropped)                                       | no drift; `listing_offer_events` has its two indexes                                                                                                                                                                                                                                       |
 | `api-property-types`; backend `check:ts`, eslint, prettier; `build:deps`; web and mobile `type-check`      | 3/3; clean; exit 0; exit 0, exit 0                                                                                                                                                                                                                                                         |
+
+### Owner decisions (2026-12-02): delete, admin cancel, hand-made pause: tested (commit below)
+
+- Admin delete removes that offer only: the day lets go of it in the same
+  transaction (`offers_listing_day` counts live offers), a `deleted` record is
+  written, and Publish makes a replacement. The shop may delete today's offer
+  again (`DAILY_BAG_CANCEL_INSTEAD` removed). A deleted daily-bag offer is not
+  restored by an administrator (`OFFER_FROM_DAILY_BAG`).
+- Admin cancel writes `Establishment.publishingStop` for the Tunis day in the
+  cancel's transaction; every publication is refused (`SHOP_PUBLISHING_STOPPED`)
+  at the gate and again by the claim in its own transaction. Lifted by
+  `DELETE /admin/establishments/:id/publishing-stop` (audited) or by the next
+  day. Resuming a pause is not a publication.
+- Every write that puts an offer on sale claims the shop, hand-made ones too
+  (status to active, form, reactivation, resume).
+
+| Command                                                                                                                | Result                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test:db:local` daily-bags + shop-pause                                                                                | 186/186; 187/187 with the three guard tests added; 3 failed on the first run only on the API contract (route not yet in `openapi.json`), green after the regen                                                                                 |
+| mutations (19): claim, stop write, gates, stop rules, claims per path, release, record, index, restore, lift           | all red in the end; 1 survived the first run (the resume race paused the shop before the gate, so the claim was never reached: moved to just before the write), 1 did not compile (rewritten); both red on rerun; files restored byte for byte |
+| `db:migrate` + `verify:indexes:strict`, throwaway local DB (dropped)                                                   | no drift; `offers_listing_day` partial `{ listingId: objectId, isDeleted: false }`                                                                                                                                                             |
+| `jest --findRelatedTests` (16 changed source files)                                                                    | 155 suites, 3007 passed, 7 skipped (pre-existing)                                                                                                                                                                                              |
+| `test:db:local` availability, offers, admin (9 suites), legacy status routes, reactivation history, offer counts, boot | 30 suites: 27 failed first (two offer suites share a shop across tests, so one test's admin cancel stopped the next: reset added; one Konnect test, pre-existing price mismatch); the two offer suites then 179/179                            |
+| OpenAPI: local API, merged, `spec:generate`                                                                            | the lift route, its DTO, the audit action, two descriptions                                                                                                                                                                                    |
+| backend `check:ts`, eslint, prettier; `api-property-types`; `build:deps`; web and mobile `type-check`                  | exit 0; clean; 3/3; exit 0; exit 0, exit 0                                                                                                                                                                                                     |

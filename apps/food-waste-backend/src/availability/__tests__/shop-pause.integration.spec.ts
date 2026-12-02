@@ -726,6 +726,104 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
 
   // ─── Races ────────────────────────────────────────────────────────────────
 
+  // ─── Offers made by hand (owner, 2026-12-02) ──────────────────────────────
+
+  describe('a pause landing while an offer made by hand goes on sale', () => {
+    /**
+     * The shop pauses after every check has let the next write through and
+     * before the write itself: the write alone must see it.
+     */
+    function pauseJustBeforeTheWrite(): void {
+      const writer = offers as unknown as {
+        writeWithEffects: (...args: never[]) => Promise<unknown>;
+      };
+      const writeWithEffects = writer.writeWithEffects.bind(offers);
+      jest.spyOn(writer, 'writeWithEffects').mockImplementationOnce(async (...args) => {
+        expect(reply(await pauseShop(OWNER))).toEqual(OK);
+        const written = await writeWithEffects(...args);
+        return written;
+      });
+    }
+
+    const REACTIVATION = {
+      availableFrom: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      availableUntil: new Date(Date.now() + 4 * HOUR_MS).toISOString(),
+      pickupTimeSlots: [{ ...SLOT, maxOrders: 5 }],
+    } as never;
+
+    it.each<[string, OfferStatus, (id: string) => Promise<unknown>]>([
+      [
+        'its status set to active',
+        OfferStatus.DRAFT,
+        async id => {
+          const r = await offers.updateStatus(id, OfferStatus.ACTIVE, OWNER);
+          return r;
+        },
+      ],
+      [
+        'its form saved with the status active',
+        OfferStatus.DRAFT,
+        async id => {
+          const r = await offers.update(
+            id,
+            { status: OfferStatus.ACTIVE } as never,
+            MANAGER.userId,
+            MANAGER.role,
+            MANAGER.assignedEstablishmentId,
+          );
+          return r;
+        },
+      ],
+      [
+        'a reactivation',
+        OfferStatus.CANCELLED,
+        async id => {
+          const r = await offers.reactivateOffer(id, REACTIVATION, OWNER.userId, OWNER.role);
+          return r;
+        },
+      ],
+      [
+        'resuming its own pause',
+        OfferStatus.PAUSED,
+        async id => {
+          const r = await offers.resumeOffer(id, OWNER);
+          return r;
+        },
+      ],
+    ])(
+      '%s is refused: never on sale in the paused shop, and an order agrees',
+      async (_label, from, goOnSale) => {
+        const offer =
+          from === OfferStatus.PAUSED
+            ? await pausedByItself()
+            : await put(from, { isActive: false });
+        const before = await stored(offer);
+        pauseJustBeforeTheWrite();
+
+        const outcome = await goOnSale(offer.toHexString()).catch((e: unknown) => refusal(e));
+
+        expect(outcome).toEqual({ status: 403, code: 'SHOP_PAUSED' });
+        expect(await stored(offer)).toEqual(before);
+        expect(
+          await offerModel.countDocuments({
+            establishmentId: shop,
+            status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+          }),
+        ).toBe(0);
+        expect(await placeOrder(offer).catch((e: unknown) => refusal(e))).toEqual({
+          status: 403,
+          code: 'STORE_NOT_TRADING',
+        });
+
+        // Once the shop resumes, the offer is as it was and goes on sale the usual way.
+        expect(reply(await resumeShop(OWNER))).toEqual(OK);
+        expect(await statusOf(offer)).toBe(from);
+        await goOnSale(offer.toHexString());
+        expect(await statusOf(offer)).toBe(OfferStatus.ACTIVE);
+      },
+    );
+  });
+
   describe('a pause and an order at the same moment', () => {
     it.each(Array.from({ length: 5 }, (_, round) => [round + 1]))(
       'round %i: the order is either placed and kept or refused, never a lost reservation',

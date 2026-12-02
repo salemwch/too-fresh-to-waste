@@ -55,6 +55,7 @@ import {
   EstablishmentStatus,
   EstablishmentType,
   DocumentMetadata,
+  type PublishingStop,
 } from './schemas/establishment.schema';
 
 import { UserRole, type BusinessInfo } from '@foodwaste/shared';
@@ -511,19 +512,66 @@ export class EstablishmentsService {
   }
 
   /**
-   * Claims the shop for a write that puts one of its Surprise Bag days on
-   * sale, inside that write's transaction (`session`): raises `saleRevision`
-   * on a shop that is not paused. The shop's pause (`ShopPauseService.pause`)
-   * writes the same document in its own transaction, so of the two one
-   * conflicts and retries, and judges the other: the pause then pauses the
-   * offer the publication made, or the publication finds the shop paused.
-   * False when the shop is paused (or gone).
+   * Claims the shop for a write that puts one of its offers on sale, inside
+   * that write's transaction (`session`): raises `saleRevision` on a shop
+   * that is not paused and, for a `publication`, whose publishing is not
+   * stopped for `day` (`Establishment.publishingStop`). The shop's pause
+   * (`ShopPauseService.pause`) and an administrator's cancel write the same
+   * document in their own transactions, so of the two one conflicts and
+   * retries, and judges the other. False when the shop is paused, stopped
+   * (for a publication) or gone.
    */
-  async claimForSale(id: Types.ObjectId, session: ClientSession): Promise<boolean> {
+  async claimForSale(
+    id: Types.ObjectId,
+    session: ClientSession,
+    publication: boolean,
+    day: string,
+  ): Promise<boolean> {
     const written = await this.establishmentModel
-      .updateOne({ _id: id, ordersPause: null }, { $inc: { saleRevision: 1 } }, { session })
+      .updateOne(
+        {
+          _id: id,
+          ordersPause: null,
+          ...(publication ? { 'publishingStop.date': { $ne: day } } : {}),
+        },
+        { $inc: { saleRevision: 1 } },
+        { session },
+      )
       .exec();
     return written.matchedCount === 1;
+  }
+
+  /**
+   * What decides whether the shop may put an offer on sale now: its pause
+   * and its publishing stop, read in `session` (a claim that failed reads
+   * why). Null when the shop is gone.
+   */
+  async saleStateOf(
+    id: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<Pick<Establishment, 'ordersPause' | 'publishingStop'> | null> {
+    const state = await this.establishmentModel
+      .findById(id)
+      .select('ordersPause publishingStop')
+      .session(session)
+      .lean<Pick<Establishment, 'ordersPause' | 'publishingStop'>>()
+      .exec();
+    return state;
+  }
+
+  /**
+   * Stops the shop's publications for `stop.date`, in the transaction of the
+   * administrator's cancel that decides it (`session`). Replaces any earlier
+   * stop: only the newest decision holds.
+   */
+  async stopPublishing(
+    id: Types.ObjectId,
+    stop: PublishingStop,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.establishmentModel
+      .updateOne({ _id: id }, { $set: { publishingStop: stop } }, { session })
+      .exec();
   }
 
   /**

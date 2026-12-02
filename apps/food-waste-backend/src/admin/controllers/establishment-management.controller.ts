@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
@@ -33,6 +34,7 @@ import {
   EstablishmentStatsDto,
   ExtendTrialDto,
   MarkAsPaidDto,
+  PublishingStopLiftDto,
 } from '../dto/establishment-management.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
@@ -231,6 +233,35 @@ export class EstablishmentManagementController {
     const result = await this.establishmentManagementService.markAsPaid(
       establishmentId,
       markAsPaidDto,
+      admin.userId,
+      admin.email,
+      ipAddress,
+      userAgent,
+    );
+    return result;
+  }
+
+  @Delete(':establishmentId/publishing-stop')
+  @ApiOperation({
+    summary: 'Let the shop publish again today',
+    description:
+      'Lifts the stop an administrator’s cancel of one of the shop’s offers put on its publications for the day: the shop may put offers on sale again at once. Recorded in the audit log. Answers lifted=false, changing nothing, when nothing stopped the shop today.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: PublishingStopLiftDto })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'ESTABLISHMENT_NOT_FOUND',
+  })
+  @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
+  async liftPublishingStop(
+    @ObjectIdParam('establishmentId') establishmentId: string,
+    @Req() req: { user: { userId: string; email: string } },
+    @IpAddress() ipAddress: string,
+    @UserAgent() userAgent: string,
+  ): Promise<PublishingStopLiftDto> {
+    const admin = req.user;
+    const result = await this.establishmentManagementService.liftPublishingStop(
+      establishmentId,
       admin.userId,
       admin.email,
       ipAddress,

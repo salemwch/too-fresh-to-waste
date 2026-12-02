@@ -2494,7 +2494,7 @@ export interface paths {
     put?: never;
     /**
      * Put today's bags on sale now
-     * @description Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one offer per bag per day). A refusal by the shop’s state is recorded on the day (state failed) and returned. A cancelled day goes back on sale as the same offer while that offer’s window is open; an offer that ended answers as it is.
+     * @description Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one live offer per bag per day; a deleted offer lets go of its day, which is then published as a new offer). A refusal by the shop’s state is recorded on the day (state failed) and returned. A cancelled day goes back on sale as the same offer while that offer’s window is open; an offer that ended answers as it is.
      */
     post: operations['DailyBagsController_publish_api/v1'];
     delete?: never;
@@ -6134,6 +6134,26 @@ export interface paths {
      * @description Marks the merchant as paid (bypasses the daily trial-expiry scan). Clears trialEndsAt and reactivates the merchant if they were suspended.
      */
     patch: operations['EstablishmentManagementController_markAsPaid_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/establishments/{establishmentId}/publishing-stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Let the shop publish again today
+     * @description Lifts the stop an administrator’s cancel of one of the shop’s offers put on its publications for the day: the shop may put offers on sale again at once. Recorded in the audit log. Answers lifted=false, changing nothing, when nothing stopped the shop today.
+     */
+    delete: operations['EstablishmentManagementController_liftPublishingStop_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/v1/admin/establishments/{establishmentId}/status': {
@@ -12369,6 +12389,7 @@ export interface components {
         | 'establishment_updated'
         | 'establishment_trial_extended'
         | 'establishment_marked_as_paid'
+        | 'establishment_publishing_stop_lifted'
         | 'order_cancelled'
         | 'order_refunded'
         | 'order_updated'
@@ -12566,6 +12587,13 @@ export interface components {
        * @example true
        */
       sendNotification?: boolean;
+    };
+    PublishingStopLiftDto: {
+      /**
+       * @description True when an administrator’s cancel had stopped the shop’s publications today and the shop may publish again now; false when nothing stopped it today (nothing is changed or recorded).
+       * @example true
+       */
+      lifted: boolean;
     };
     /**
      * @description What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.
@@ -18455,7 +18483,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED; cancelled: OFFER_SUSPENDED */
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED (an administrator cancelled one of the shop’s offers today); cancelled: OFFER_SUSPENDED */
       403: {
         headers: {
           [name: string]: unknown;
@@ -25310,6 +25338,35 @@ export interface operations {
         content?: never;
       };
       /** @description Establishment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentManagementController_liftPublishingStop_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Establishment ID */
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublishingStopLiftDto'];
+        };
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
       404: {
         headers: {
           [name: string]: unknown;

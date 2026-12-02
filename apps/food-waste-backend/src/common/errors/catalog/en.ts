@@ -442,6 +442,8 @@ export const EN = {
   OFFER_PAUSED: 'This offer is paused. Resume it to put it back on sale.',
   OFFER_PAUSE_NOT_ALLOWED: 'Only an offer on sale can be paused.',
   OFFER_NOT_PAUSED: 'This offer is not paused.',
+  SHOP_PUBLISHING_STOPPED:
+    'An administrator cancelled one of your offers today. Nothing more can go on sale until tomorrow.',
   SHOP_PAUSED: 'Your shop is paused. Resume taking orders to put an offer on sale.',
   SHOP_ALREADY_PAUSED: 'Your shop is already paused.',
   SHOP_NOT_PAUSED: 'Your shop is not paused.',
@@ -456,8 +458,6 @@ export const EN = {
   DAILY_BAG_PAUSED_TODAY: 'This Surprise Bag is paused for today. Resume it to put it on sale.',
   DAILY_BAG_WINDOW_OVER: 'Today’s pickup for this Surprise Bag has ended.',
   DAILY_BAG_CANCELLED: 'Today’s bags were cancelled. Put them back on sale first.',
-  DAILY_BAG_CANCEL_INSTEAD:
-    'Today’s Surprise Bags cannot be deleted before their pickup ends. Cancel them instead: you can put them back on sale until then.',
   DAILY_BAG_ALREADY_PUBLISHED:
     'Today’s bags are already on sale. Pause or resume the offer itself.',
   OFFER_FROM_DAILY_BAG:

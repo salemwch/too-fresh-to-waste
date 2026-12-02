@@ -462,6 +462,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   OFFER_PAUSED: 'Cette offre est en pause. Reprenez-la pour la remettre en vente.',
   OFFER_PAUSE_NOT_ALLOWED: 'Seule une offre en vente peut être mise en pause.',
   OFFER_NOT_PAUSED: 'Cette offre n’est pas en pause.',
+  SHOP_PUBLISHING_STOPPED:
+    'Un administrateur a annulé une de vos offres aujourd’hui. Rien d’autre ne peut être mis en vente avant demain.',
   SHOP_PAUSED:
     'Votre commerce est en pause. Reprenez les commandes pour mettre une offre en vente.',
   SHOP_ALREADY_PAUSED: 'Votre commerce est déjà en pause.',
@@ -479,8 +481,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Ce panier surprise est en pause pour aujourd’hui. Reprenez-le pour le mettre en vente.',
   DAILY_BAG_WINDOW_OVER: 'Le retrait d’aujourd’hui pour ce panier surprise est terminé.',
   DAILY_BAG_CANCELLED: 'Les paniers d’aujourd’hui ont été annulés. Remettez-les d’abord en vente.',
-  DAILY_BAG_CANCEL_INSTEAD:
-    'Les paniers surprise du jour ne peuvent pas être supprimés avant la fin du retrait. Annulez-les plutôt : vous pourrez les remettre en vente jusque-là.',
   DAILY_BAG_ALREADY_PUBLISHED:
     'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
   OFFER_FROM_DAILY_BAG:

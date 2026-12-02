@@ -26,6 +26,12 @@ import mongoose, { Connection, Model, Types, mongo } from 'mongoose';
 
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { EstablishmentManagementController } from '../../admin/controllers/establishment-management.controller';
+import { AdminAction } from '../../admin/interfaces/admin-analytics.interface';
+import { AdminAuditLog, AdminAuditLogSchema } from '../../admin/schemas/admin-audit-log.schema';
+import { AdminAuditService } from '../../admin/services/admin-audit.service';
+import { EstablishmentManagementService } from '../../admin/services/establishment-management.service';
+import { OfferManagementService } from '../../admin/services/offer-management.service';
 import { FeatureFlag } from '../../app-config/feature-flags';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -116,6 +122,8 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   let listingModel: Model<BagListingDocument>;
   let dayModel: Model<DailyAvailabilityDocument>;
   let eventModel: Model<ListingOfferEventDocument>;
+  let auditModel: Model<AdminAuditLog>;
+  let offerManagement: OfferManagementService;
   let app: INestApplication;
   let base: string;
   let caller: Caller;
@@ -193,6 +201,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       ListingOfferEvent.name,
       ListingOfferEventSchema,
     ) as unknown as Model<ListingOfferEventDocument>;
+    auditModel = connection.model(AdminAuditLog.name, AdminAuditLogSchema);
 
     // A transaction cannot create a collection: every one it writes exists first.
     for (const m of [
@@ -201,6 +210,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       listingModel,
       dayModel,
       eventModel,
+      auditModel,
     ] as unknown as Model<never>[]) {
       await m.createCollection();
       await m.syncIndexes();
@@ -226,6 +236,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     Object.assign(offersService, {
       offerModel,
       listingEventModel: eventModel,
+      dayModel,
       establishmentsService,
       cacheService: { invalidateNamespace },
       streakService: { recordListing },
@@ -244,9 +255,21 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       offersService,
     });
 
+    const auditService = Object.create(AdminAuditService.prototype) as AdminAuditService;
+    Object.assign(auditService, { auditLogModel: auditModel, logger: noop() });
+    const management = Object.create(
+      EstablishmentManagementService.prototype,
+    ) as EstablishmentManagementService;
+    Object.assign(management, { establishmentModel, auditService, logger: noop() });
+    offerManagement = Object.create(OfferManagementService.prototype) as OfferManagementService;
+    Object.assign(offerManagement, { offerModel, auditService, offersService, logger: noop() });
+
     const moduleRef = await Test.createTestingModule({
-      controllers: [DailyBagsController],
-      providers: [{ provide: DailyBagsService, useValue: dailyBags }],
+      controllers: [DailyBagsController, EstablishmentManagementController],
+      providers: [
+        { provide: DailyBagsService, useValue: dailyBags },
+        { provide: EstablishmentManagementService, useValue: management },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(signedIn)
@@ -293,7 +316,14 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     flags = { [FeatureFlag.DAILY_AVAILABILITY]: 'true' };
     recordListing.mockClear();
     invalidateNamespace.mockClear();
-    for (const m of [offerModel, establishmentModel, listingModel, dayModel, eventModel]) {
+    for (const m of [
+      offerModel,
+      establishmentModel,
+      listingModel,
+      dayModel,
+      eventModel,
+      auditModel,
+    ]) {
       await (m as unknown as Model<never>).collection.deleteMany({});
     }
     await establishmentModel.collection.insertMany([
@@ -335,7 +365,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
 
   async function call(
     who: Caller,
-    method: 'GET' | 'POST' | 'PATCH',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     body?: Json,
   ): Promise<Reply> {
@@ -1200,8 +1230,16 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   // ─── Cancelled, then back on sale ─────────────────────────────────────────
 
   describe('cancelled, then back on sale the same day (engineer note, 2026-12-01)', () => {
+    /** The bag's first offer today, deleted or not. */
     const offerOf = async (listingId: Types.ObjectId): Promise<Json | null> =>
-      (await offerModel.collection.findOne({ listingId })) as Json | null;
+      (await offerModel.collection.findOne({ listingId }, { sort: { _id: 1 } })) as Json | null;
+    /** The bag's live offer today: the one its day may point at. */
+    const liveOfferOf = async (listingId: Types.ObjectId): Promise<Json | null> =>
+      (await offerModel.collection.findOne({ listingId, isDeleted: false })) as Json | null;
+    const offerById = async (offerId: string): Promise<Json | null> =>
+      (await offerModel.collection.findOne({ _id: new Types.ObjectId(offerId) })) as Json | null;
+    const shopNow = async (): Promise<Json | null> =>
+      (await establishmentModel.collection.findOne({ _id: shop })) as Json | null;
     const offerIdOf = async (listingId: Types.ObjectId): Promise<string> =>
       String((await offerOf(listingId))?.['_id']);
     const rowOf = async (listingId: Types.ObjectId): Promise<Json | undefined> =>
@@ -1245,34 +1283,39 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
 
     /**
      * What must hold after every scenario, read back from the database: one
-     * day per bag per day and one offer per bag per day; each day's offer is
-     * that bag's offer for that day, and each such offer has exactly one day;
-     * each record names an offer of its bag, shop and day, and each offer has
-     * one publication record; no count below zero or above the total, and an
-     * offer on sale has a bag left; nothing on sale in a paused shop.
+     * day per bag per day and one live offer per bag per day; each day's
+     * offer is that bag's live offer for that day, each live offer has
+     * exactly one day and a deleted one none; each record names an offer of
+     * its bag, shop and day, and each offer has one publication record; no
+     * count below zero or above the total, and an offer on sale has a bag
+     * left; nothing on sale in a paused shop.
      */
     async function assertConsistent(): Promise<void> {
       const storedDays = await days();
       const listingOffers = (await offers()).filter(offer => offer['listingId']);
+      const live = listingOffers.filter(offer => offer['isDeleted'] !== true);
       const recorded = await events();
       const key = (...parts: unknown[]): string => parts.map(String).join(' ');
 
       expect(new Set(storedDays.map(d => key(d['listingId'], d['date']))).size).toBe(
         storedDays.length,
       );
-      expect(new Set(listingOffers.map(o => key(o['listingId'], o['availabilityDate']))).size).toBe(
-        listingOffers.length,
+      expect(new Set(live.map(o => key(o['listingId'], o['availabilityDate']))).size).toBe(
+        live.length,
       );
-      const offerById = new Map(listingOffers.map(offer => [String(offer['_id']), offer]));
+      const liveById = new Map(live.map(offer => [String(offer['_id']), offer]));
       for (const day of storedDays.filter(d => d['offerId'])) {
-        expect(offerById.get(String(day['offerId']))).toMatchObject({
+        expect(liveById.get(String(day['offerId']))).toMatchObject({
           listingId: day['listingId'],
           availabilityDate: day['date'],
         });
       }
+      const offerById = new Map(listingOffers.map(offer => [String(offer['_id']), offer]));
       for (const offer of listingOffers) {
         const id = String(offer['_id']);
-        expect(storedDays.filter(d => String(d['offerId']) === id)).toHaveLength(1);
+        expect(storedDays.filter(d => String(d['offerId']) === id)).toHaveLength(
+          offer['isDeleted'] === true ? 0 : 1,
+        );
         expect(
           recorded.filter(e => String(e['offerId']) === id && e['type'] === 'published'),
         ).toHaveLength(1);
@@ -1911,23 +1954,125 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         ['the owner, cancelled', OWNER, true],
         ['the location manager, on sale', MANAGER, false],
         ['the location manager, cancelled', MANAGER, true],
+        ['an administrator, on sale', ADMIN, false],
+        ['an administrator, cancelled', ADMIN, true],
       ])(
-        '%s: told to cancel instead while the pickup runs; nothing changes',
+        '%s: only that offer goes; the day lets go of it and Publish puts a new offer on sale',
         async (_label, who, cancelFirst) => {
           const id = await bag();
           await publish(OWNER, id);
           if (cancelFirst) {
             await cancel(OWNER, id);
           }
-          const before = await snapshot();
+          const deleted = await offerIdOf(id);
+          const before = await typesOf();
 
-          await expect(remove(who, await offerIdOf(id))).rejects.toMatchObject({
-            status: 400,
-            response: { code: 'DAILY_BAG_CANCEL_INSTEAD' },
+          await remove(who, deleted);
+
+          expect(await offerById(deleted)).toMatchObject({
+            isDeleted: true,
+            status: OfferStatus.CANCELLED,
           });
-          expect(await snapshot()).toEqual(before);
+          expect((await days())[0]).not.toHaveProperty('offerId');
+          expect(await rowOf(id)).toMatchObject({ state: 'planned', quantity: 8 });
+          expect((await events()).at(-1)).toMatchObject({
+            type: 'deleted',
+            offerId: new Types.ObjectId(deleted),
+            from: cancelFirst ? OfferStatus.CANCELLED : OfferStatus.ACTIVE,
+            by: new Types.ObjectId(who.userId),
+            role: who.role,
+          });
+          // A deletion is not a cancel: the shop is not stopped.
+          expect(await shopNow()).not.toHaveProperty('publishingStop');
+
+          expect(stateOf(await publish(OWNER, id))).toBe('published');
+          const replacement = await liveOfferOf(id);
+          expect(String(replacement?.['_id'])).not.toBe(deleted);
+          expect(replacement).toMatchObject({
+            status: OfferStatus.ACTIVE,
+            totalQuantity: 8,
+            reservedQuantity: 0,
+            soldQuantity: 0,
+          });
+          expect(String((await days())[0]?.['offerId'])).toBe(String(replacement?.['_id']));
+          expect(await typesOf()).toEqual([...before, 'deleted', 'published']);
+          // One live offer per bag per day still holds: a second Publish answers as it is.
+          expect(stateOf(await publish(MANAGER, id))).toBe('published');
+          expect(await offers()).toHaveLength(2);
         },
       );
+
+      it('the database keeps one live offer per bag per day; a deleted one does not count', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        await remove(OWNER, await offerIdOf(id));
+        await publish(OWNER, id);
+        const replacement = (await liveOfferOf(id)) as Json;
+
+        await expect(
+          offerModel.collection.insertOne({ ...replacement, _id: new Types.ObjectId() } as never),
+        ).rejects.toMatchObject({ code: 11000 });
+        expect(await offers()).toHaveLength(2);
+      });
+
+      it('a deletion is written with its day and its record, or not at all', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        const offerId = await offerIdOf(id);
+        jest.spyOn(eventModel, 'create').mockRejectedValueOnce(new Error('write failed'));
+
+        await expect(remove(OWNER, offerId)).rejects.toThrow('write failed');
+
+        expect(await offerById(offerId)).toMatchObject({
+          isDeleted: false,
+          status: OfferStatus.ACTIVE,
+        });
+        expect(String((await days())[0]?.['offerId'])).toBe(offerId);
+        expect(await typesOf()).toEqual(['published']);
+      });
+
+      it('a deletion whose transaction runs again after a write conflict lets go once and is recorded once', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        const offerId = await offerIdOf(id);
+        const create = eventModel.create.bind(eventModel);
+        const spy = jest.spyOn(eventModel, 'create').mockImplementationOnce((async (
+          ...args: never[]
+        ) => {
+          await (create as (...a: never[]) => Promise<unknown>)(...args);
+          throw new mongo.MongoServerError({
+            message: 'WriteConflict',
+            code: 112,
+            errorLabels: ['TransientTransactionError'],
+          });
+        }) as never);
+
+        await remove(OWNER, offerId);
+
+        expect(spy).toHaveBeenCalledTimes(2);
+        expect(await offerById(offerId)).toMatchObject({ isDeleted: true });
+        expect((await days())[0]).not.toHaveProperty('offerId');
+        expect(await typesOf()).toEqual(['published', 'deleted']);
+      });
+
+      it('an administrator does not restore a deleted Surprise Bag offer; nothing changes', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        const offerId = await offerIdOf(id);
+        await remove(ADMIN, offerId);
+        const before = await snapshot();
+
+        await expect(
+          offerManagement.restoreOffer(offerId, {
+            adminId: ADMIN.userId,
+            adminEmail: 'admin@test.tn',
+            ipAddress: '127.0.0.1',
+            userAgent: 'jest',
+          }),
+        ).rejects.toMatchObject({ status: 400, response: { code: 'OFFER_FROM_DAILY_BAG' } });
+        expect(await snapshot()).toEqual(before);
+        expect(await auditModel.countDocuments({})).toBe(0);
+      });
 
       it('an offer made by hand is still deleted at any time; nothing is recorded', async () => {
         const id = await bag();
@@ -1942,7 +2087,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         expect(await events()).toEqual([]);
       });
 
-      it('once the pickup has ended the shop may delete it; that is not a cancel', async () => {
+      it('once the pickup has ended the shop may delete it too; the day lets go of it', async () => {
         const id = await bag();
         await publish(OWNER, id);
         clockAt('21:00');
@@ -1953,37 +2098,354 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
           isDeleted: true,
           status: OfferStatus.CANCELLED,
         });
-        expect(await typesOf()).toEqual(['published']);
+        expect((await days())[0]).not.toHaveProperty('offerId');
+        expect(await typesOf()).toEqual(['published', 'deleted']);
       });
+    });
 
-      it('an administrator deleting an offer the shop already cancelled records no second cancel', async () => {
-        const id = await cancelledDay();
+    // ─── An administrator's cancel (owner, 2026-12-02) ──────────────────────
 
-        await remove(ADMIN, await offerIdOf(id));
+    describe('an administrator’s cancel: the shop publishes nothing more today', () => {
+      const ADMIN = as(UserRole.ADMIN);
+      const NEW_WINDOW = {
+        availableFrom: tunis('18:10').toISOString(),
+        availableUntil: tunis('21:00').toISOString(),
+        pickupTimeSlots: [{ startTime: '19:00', endTime: '21:00', maxOrders: 8 }],
+      };
+      const REACTIVATION = NEW_WINDOW as never;
+      /** A start an hour ago: refused on its own, once the shop may publish. */
+      const STARTED_BEFORE = {
+        ...NEW_WINDOW,
+        availableFrom: tunis('17:00').toISOString(),
+      } as never;
+      const lift = async (who: Caller, id: Types.ObjectId = shop): Promise<Reply> => {
+        const r = await call(
+          who,
+          'DELETE',
+          `/admin/establishments/${id.toHexString()}/publishing-stop`,
+        );
+        return r;
+      };
+      const STOPPED = { status: 403, code: 'SHOP_PUBLISHING_STOPPED' };
+      const codeOf = async (work: Promise<unknown>): Promise<Json> => {
+        const outcome = await work.then(
+          () => ({ status: 200, code: undefined }),
+          (error: { getStatus?: () => number; getResponse?: () => unknown }) => ({
+            status: error.getStatus?.() ?? 500,
+            code: (error.getResponse?.() as Json | undefined)?.['code'],
+          }),
+        );
+        return outcome;
+      };
 
-        expect(await offerOf(id)).toMatchObject({
-          isDeleted: true,
-          status: OfferStatus.CANCELLED,
-        });
-        expect(await typesOf()).toEqual(['published', 'cancelled']);
-      });
+      /** Today's bags of `id` on sale, then cancelled by an administrator; the cancelled offer's id. */
+      async function stoppedBy(id: Types.ObjectId, who: Caller = ADMIN): Promise<string> {
+        expect(stateOf(await publish(OWNER, id))).toBe('published');
+        const offerId = await offerIdOf(id);
+        await offersService.updateStatus(offerId, OfferStatus.CANCELLED, who);
+        return offerId;
+      }
 
-      it('an administrator may delete it at any time; that cancel is recorded as theirs', async () => {
+      /** An offer of the shop made by hand, as a draft. */
+      async function handMadeDraft(): Promise<string> {
+        const _id = new Types.ObjectId();
+        await offerModel.collection.insertOne({
+          _id,
+          title: 'Panier fait main',
+          description: 'Invendus du jour.',
+          merchantId: owner,
+          establishmentId: shop,
+          type: 'surprise_bag',
+          status: OfferStatus.DRAFT,
+          isActive: false,
+          isDeleted: false,
+          pricing: {
+            originalPrice: 20,
+            discountedPrice: 8,
+            discountPercentage: 60,
+            currency: 'TND',
+          },
+          totalQuantity: 5,
+          soldQuantity: 0,
+          reservedQuantity: 0,
+          images: [PHOTO],
+          pickupTimeSlots: [
+            { startTime: '19:00', endTime: '21:00', maxOrders: 5, currentOrders: 0 },
+          ],
+          availableFrom: tunis('18:00'),
+          availableUntil: tunis('21:00'),
+        } as never);
+        return _id.toHexString();
+      }
+
+      it('the cancel is recorded as theirs and stops the shop for its day', async () => {
         const id = await bag();
-        await publish(OWNER, id);
 
-        await remove(ADMIN, await offerIdOf(id));
+        const offerId = await stoppedBy(id);
 
         expect(await offerOf(id)).toMatchObject({
-          isDeleted: true,
           status: OfferStatus.CANCELLED,
+          isDeleted: false,
+        });
+        expect(await rowOf(id)).toMatchObject({ state: 'cancelled' });
+        expect((await shopNow())?.['publishingStop']).toEqual({
+          date: TODAY,
+          at: tunis('18:00'),
+          by: new Types.ObjectId(ADMIN.userId),
+          offerId: new Types.ObjectId(offerId),
         });
         expect((await events())[1]).toMatchObject({
           type: 'cancelled',
-          from: OfferStatus.ACTIVE,
           by: new Types.ObjectId(ADMIN.userId),
           role: UserRole.ADMIN,
         });
+      });
+
+      it('a cancel through the offer form stops the shop as well', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        const offerId = await offerIdOf(id);
+
+        await offersService.update(
+          offerId,
+          { status: OfferStatus.CANCELLED } as UpdateOfferDto,
+          ADMIN.userId,
+          ADMIN.role,
+        );
+
+        expect((await shopNow())?.['publishingStop']).toMatchObject({ date: TODAY });
+      });
+
+      it('the shop’s own cancel stops nothing', async () => {
+        const first = await bag();
+        const second = await bag({ name: 'Panier sucre du soir' });
+
+        await stoppedBy(first, OWNER);
+
+        expect(await shopNow()).not.toHaveProperty('publishingStop');
+        expect(stateOf(await publish(OWNER, first))).toBe('published');
+        expect(stateOf(await publish(MANAGER, second))).toBe('published');
+      });
+
+      it('the same bags are not put back on sale; nothing changes', async () => {
+        const id = await bag();
+        await stoppedBy(id);
+        const before = await snapshot();
+
+        for (const who of [OWNER, MANAGER]) {
+          expect(refusal(await publish(who, id))).toEqual(STOPPED);
+        }
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('another bag is not put on sale: the day records why, and nothing else is written', async () => {
+        const id = await bag();
+        const other = await bag({ name: 'Panier sucre du soir' });
+        await stoppedBy(id);
+        const before = await snapshot();
+
+        expect(refusal(await publish(MANAGER, other))).toEqual(STOPPED);
+
+        expect(await offers()).toEqual(before['offers']);
+        expect(await events()).toEqual(before['events']);
+        const day = (await days()).find(d => String(d['listingId']) === other.toHexString());
+        expect(day).toMatchObject({ failure: { code: 'SHOP_PUBLISHING_STOPPED' } });
+        expect(day).not.toHaveProperty('offerId');
+      });
+
+      it('an offer made by hand is not put on sale by any route, an administrator’s included', async () => {
+        await stoppedBy(await bag());
+        const draft = await handMadeDraft();
+        const cancelled = await handMadeDraft();
+        await offerModel.collection.updateOne({ _id: new Types.ObjectId(cancelled) }, {
+          $set: { status: OfferStatus.CANCELLED },
+        } as never);
+        const before = await snapshot();
+
+        expect(await codeOf(offersService.updateStatus(draft, OfferStatus.ACTIVE, OWNER))).toEqual(
+          STOPPED,
+        );
+        expect(
+          await codeOf(
+            offersService.update(
+              draft,
+              { status: OfferStatus.ACTIVE } as UpdateOfferDto,
+              MANAGER.userId,
+              MANAGER.role,
+              MANAGER.assignedEstablishmentId,
+            ),
+          ),
+        ).toEqual(STOPPED);
+        expect(
+          await codeOf(
+            offersService.reactivateOffer(cancelled, REACTIVATION, OWNER.userId, OWNER.role),
+          ),
+        ).toEqual(STOPPED);
+        expect(await codeOf(offersService.updateStatus(draft, OfferStatus.ACTIVE, ADMIN))).toEqual(
+          STOPPED,
+        );
+        // The shop is told it is stopped before anything about the form.
+        for (const who of [OWNER, ADMIN]) {
+          expect(
+            await codeOf(
+              offersService.reactivateOffer(cancelled, STARTED_BEFORE, who.userId, who.role),
+            ),
+          ).toEqual(STOPPED);
+        }
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('an administrator’s other decisions stop nothing: a suspension, a form that keeps a cancel', async () => {
+        const suspended = await bag();
+        const kept = await bag({ name: 'Panier sucre du soir' });
+        expect(stateOf(await publish(OWNER, suspended))).toBe('published');
+        await offersService.updateStatus(await offerIdOf(suspended), OfferStatus.SUSPENDED, ADMIN);
+        await stoppedBy(kept, OWNER);
+
+        const saved = await codeOf(
+          offersService.update(
+            await offerIdOf(kept),
+            { status: OfferStatus.CANCELLED } as UpdateOfferDto,
+            ADMIN.userId,
+            ADMIN.role,
+          ),
+        );
+
+        expect(saved).toEqual({ status: 200, code: undefined });
+        expect(await offerOf(suspended)).toMatchObject({ status: OfferStatus.SUSPENDED });
+        expect(await shopNow()).not.toHaveProperty('publishingStop');
+      });
+
+      it('what is on sale stays on sale, and resuming a pause is not a publication', async () => {
+        const stopped = await bag();
+        const paused = await bag({ name: 'Panier sucre du soir' });
+        const onSale = await bag({ name: 'Panier sale du soir' });
+        for (const id of [paused, onSale]) {
+          expect(stateOf(await publish(OWNER, id))).toBe('published');
+        }
+        await offersService.pauseOffer(await offerIdOf(paused), OWNER);
+        await stoppedBy(stopped);
+
+        expect(await offerOf(onSale)).toMatchObject({ status: OfferStatus.ACTIVE });
+        await offersService.resumeOffer(await offerIdOf(paused), MANAGER);
+        expect(await offerOf(paused)).toMatchObject({ status: OfferStatus.ACTIVE });
+
+        await shopPause.pause(shop.toHexString(), OWNER);
+        await shopPause.resume(shop.toHexString(), OWNER);
+        for (const id of [paused, onSale]) {
+          expect(await offerOf(id)).toMatchObject({ status: OfferStatus.ACTIVE });
+        }
+        expect(await offerOf(stopped)).toMatchObject({ status: OfferStatus.CANCELLED });
+      });
+
+      it('a publication past its gate when the cancel lands is refused; nothing goes on sale', async () => {
+        const id = await bag();
+        const other = await bag({ name: 'Panier sucre du soir' });
+        expect(stateOf(await publish(OWNER, id))).toBe('published');
+        const target = await offerIdOf(id);
+        const gate = offersService as unknown as {
+          publishGate: (...args: never[]) => Promise<unknown>;
+        };
+        const publishGate = gate.publishGate.bind(offersService);
+        jest.spyOn(gate, 'publishGate').mockImplementationOnce(async (...args) => {
+          const shopRead = await publishGate(...args);
+          await offersService.updateStatus(target, OfferStatus.CANCELLED, ADMIN);
+          return shopRead;
+        });
+
+        expect(refusal(await publish(MANAGER, other))).toEqual(STOPPED);
+
+        expect(await liveOfferOf(other)).toBeNull();
+        expect(await typesOf()).toEqual(['published', 'cancelled']);
+      });
+
+      it('an offer made by hand past its gate when the cancel lands stays a draft', async () => {
+        const id = await bag();
+        expect(stateOf(await publish(OWNER, id))).toBe('published');
+        const target = await offerIdOf(id);
+        const draft = await handMadeDraft();
+        const gate = offersService as unknown as {
+          publishGate: (...args: never[]) => Promise<unknown>;
+        };
+        const publishGate = gate.publishGate.bind(offersService);
+        jest.spyOn(gate, 'publishGate').mockImplementationOnce(async (...args) => {
+          const shopRead = await publishGate(...args);
+          await offersService.updateStatus(target, OfferStatus.CANCELLED, ADMIN);
+          return shopRead;
+        });
+
+        expect(await codeOf(offersService.updateStatus(draft, OfferStatus.ACTIVE, OWNER))).toEqual(
+          STOPPED,
+        );
+        expect(await offerById(draft)).toMatchObject({ status: OfferStatus.DRAFT });
+      });
+
+      it('an administrator lifts it: the shop publishes again at once; the lift is recorded', async () => {
+        const id = await bag();
+        const offerId = await stoppedBy(id);
+
+        const r = await lift(ADMIN);
+
+        expect(r.status).toBe(200);
+        expect(r.data).toEqual({ lifted: true });
+        expect(await shopNow()).not.toHaveProperty('publishingStop');
+        const audit = await auditModel.find({}).lean();
+        expect(audit).toEqual([
+          expect.objectContaining({
+            action: AdminAction.ESTABLISHMENT_PUBLISHING_STOP_LIFTED,
+            adminId: new Types.ObjectId(ADMIN.userId),
+            targetType: 'establishment',
+            targetId: shop.toHexString(),
+            previousValue: expect.objectContaining({ date: TODAY, cancelledOfferId: offerId }),
+          }),
+        ]);
+        expect(stateOf(await publish(OWNER, id))).toBe('published');
+        expect(await offerOf(id)).toMatchObject({ status: OfferStatus.ACTIVE });
+      });
+
+      it('lifting a shop nothing stopped today changes nothing and records nothing', async () => {
+        await bag();
+        const before = await shopNow();
+
+        const r = await lift(ADMIN);
+
+        expect(r.status).toBe(200);
+        expect(r.data).toEqual({ lifted: false });
+        expect(await shopNow()).toEqual(before);
+        expect(await auditModel.countDocuments({})).toBe(0);
+      });
+
+      it.each<[string, Caller, number, string]>([
+        ['the owner', OWNER, 403, 'ADMIN_REQUIRED'],
+        ['the location manager', MANAGER, 403, 'ADMIN_REQUIRED'],
+        ['a moderator', as(UserRole.MODERATOR), 403, 'ADMIN_REQUIRED'],
+      ])('%s cannot lift it; it holds', async (_label, who, status, code) => {
+        await stoppedBy(await bag());
+        const before = await shopNow();
+
+        expect(refusal(await lift(who))).toEqual({ status, code });
+        expect(await shopNow()).toEqual(before);
+        expect(await auditModel.countDocuments({})).toBe(0);
+      });
+
+      it('lifting for a shop that does not exist is 404', async () => {
+        expect(refusal(await lift(ADMIN, new Types.ObjectId()))).toEqual({
+          status: 404,
+          code: 'ESTABLISHMENT_NOT_FOUND',
+        });
+      });
+
+      it('it ends by itself the next day', async () => {
+        const id = await bag();
+        await stoppedBy(id);
+        const other = await bag({ name: 'Panier sucre du soir' });
+
+        clockAt('18:00', '2026-12-03');
+
+        expect(stateOf(await publish(MANAGER, other))).toBe('published');
+        expect(stateOf(await publish(OWNER, id))).toBe('published');
+        // Yesterday's stop has nothing left to lift.
+        expect((await lift(ADMIN)).data).toEqual({ lifted: false });
       });
     });
   });

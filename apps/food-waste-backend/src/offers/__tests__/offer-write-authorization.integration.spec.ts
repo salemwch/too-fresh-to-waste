@@ -249,6 +249,14 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
   beforeEach(async () => {
     uploadFiles.mockClear();
     await seed();
+    // An administrator's cancel in one test stops the shop's publications for
+    // the day (owner, 2026-12-02): each test starts from a shop that may publish.
+    await connection.model(Establishment.name).collection.updateMany(
+      {},
+      {
+        $unset: { publishingStop: '' },
+      },
+    );
   });
 
   const as = (
