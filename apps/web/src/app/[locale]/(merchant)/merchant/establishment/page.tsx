@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, KeyboardEvent } from 'react';
+import React, { useState, useEffect, useRef, useCallback, KeyboardEvent } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import { establishmentService, type LegalDocumentType } from '@/services/establishment.service';
@@ -10,6 +10,7 @@ import { Input, Button } from '@foodwaste/ui';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
+import { responseStatus } from '@/lib/http-failure';
 import {
   Store,
   Phone,
@@ -268,6 +269,7 @@ function DocRow({
 
 export default function MerchantEstablishmentPage() {
   const t = useTranslations('dashboard.merchantEstablishment');
+  const tCommon = useTranslations('common');
   const failureCopy = useFailureCopy();
   const activeEstablishmentId = useAuthStore(s => s.activeEstablishmentId);
 
@@ -280,6 +282,9 @@ export default function MerchantEstablishmentPage() {
   const [loadError, setLoadError] = useState('');
   /** The failed load's error, read into words where the page says it failed. */
   const [loadFailure, setLoadFailure] = useState<unknown>(null);
+  /** Bumped by Retry to load again after a failed load. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryLoad = useCallback(() => setLoadAttempt(n => n + 1), []);
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [name, setName] = useState('');
@@ -355,6 +360,7 @@ export default function MerchantEstablishmentPage() {
     async function load() {
       setIsLoadingPage(true);
       setLoadError('');
+      setLoadFailure(null);
       try {
         const res = await establishmentService.getMyEstablishment();
         if (cancelled) return;
@@ -375,7 +381,9 @@ export default function MerchantEstablishmentPage() {
       } catch (err) {
         if (!cancelled) {
           setLoadFailure(err);
-          setLoadError('error');
+          // Only the API saying there is no such establishment is "not found";
+          // any other failure is a failed load, with its reason and Retry.
+          setLoadError(responseStatus(err) === 404 ? 'notFound' : 'error');
         }
       } finally {
         if (!cancelled) setIsLoadingPage(false);
@@ -386,7 +394,7 @@ export default function MerchantEstablishmentPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeEstablishmentId]);
+  }, [activeEstablishmentId, loadAttempt]);
 
   // ── Save handler ──────────────────────────────────────────────────────────────
   async function doSave() {
@@ -630,10 +638,26 @@ export default function MerchantEstablishmentPage() {
     );
   }
 
+  if (loadError === 'error') {
+    // A failed load is not a missing establishment: its reason, its reference, and Retry.
+    const failure = failureCopy(loadFailure, t('loadFailedBody'));
+    return (
+      <div className='flex h-64 flex-col items-center justify-center gap-sm text-center'>
+        <CircleAlert className='h-8 w-8 text-red-400' />
+        <p className='font-medium text-slate-700'>{t('loadFailed')}</p>
+        <p className='text-sm text-slate-500'>{failure.message}</p>
+        <FailureReference reference={failure.reference} />
+        <Button variant='outline' size='sm' className='mt-sm' onClick={retryLoad}>
+          {tCommon('retry')}
+        </Button>
+      </div>
+    );
+  }
+
   if (loadError || !establishment) {
-    // A failed request says the server's reason; no establishment keeps the page's words.
+    // The API answered: there is no establishment (none on the account, or a 404).
     const failure =
-      loadError === 'error' ? failureCopy(loadFailure, t('notFoundDescription')) : null;
+      loadFailure === null ? null : failureCopy(loadFailure, t('notFoundDescription'));
     return (
       <div className='flex h-64 flex-col items-center justify-center gap-sm text-center'>
         <CircleAlert className='h-8 w-8 text-red-400' />

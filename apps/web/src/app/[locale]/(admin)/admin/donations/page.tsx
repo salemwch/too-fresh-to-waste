@@ -54,6 +54,8 @@ import type {
 
 /** One toast for a refused restart, taken down by the next restart that goes through. */
 const resetError = actionErrorToast('admin-donation-reset-error');
+/** One toast for refused pool settings, taken down by the next save that goes through. */
+const saveError = actionErrorToast('admin-donation-save-error');
 
 const GOAL_CATEGORIES: DonationGoalCategory[] = [
   'TSHIRTS',
@@ -193,8 +195,13 @@ export default function AdminDonationPoolPage() {
       },
       {
         onSuccess: () => {
+          saveError.clear();
           setSaveSuccess(true);
           setTimeout(() => setSaveSuccess(false), 3000);
+        },
+        onError: error => {
+          const { message, reference } = failureCopy(error, t('settings.saveFailed'));
+          saveError.show(message, reference);
         },
       },
     );
@@ -259,7 +266,7 @@ export default function AdminDonationPoolPage() {
             className='h-7 px-2.5 text-xs'
           >
             <RefreshCw className={`me-1.5 size-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('refresh')}
           </Button>
         </div>
       </div>
@@ -307,8 +314,8 @@ export default function AdminDonationPoolPage() {
             />
           </div>
           <div className='mt-sm flex justify-between text-xs text-muted-foreground'>
-            <span>{(pool?.totalDonations ?? 0).toFixed(2)} TND raised</span>
-            <span>{(pool?.targetAmount ?? 0).toFixed(0)} TND goal</span>
+            <span>{t('raisedOf', { amount: fmt.money(pool?.totalDonations ?? 0) })}</span>
+            <span>{t('goalOf', { amount: fmt.money(pool?.targetAmount ?? 0) })}</span>
           </div>
           {pool?.activeGoalCategory && (
             <p className='mt-sm text-xs text-muted-foreground'>

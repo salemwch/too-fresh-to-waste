@@ -1430,7 +1430,10 @@
         "surprise_bag": "We would love to tell you exactly what is inside - but honestly, we do not know yet! What is left at the end of the day is never the same twice, and that is the best part. Whatever lands in your {title}, it was made fresh today and it is far too good to waste. {qty, plural, one {# bag} other {# bags}} waiting for someone curious.",
         "specific_items": "{title} - exactly what you see, made fresh today and every bit as good as it was this morning. The only thing that changed is the price. {qty, plural, one {# portion} other {# portions}} rescued before the day ends. Come and enjoy.",
         "meal_deal": "A proper meal, ready when you are - {title}. Everything you need for a full plate, prepared fresh today and saved from the bin at the last minute. {qty, plural, one {# meal} other {# meals}} available while they last."
-      }
+      },
+      "publishShopSuspended": "Your shop is suspended, so it cannot publish. Save a draft for now.",
+      "publishShopRejected": "Your shop was not approved, so it cannot publish. Contact support to find out why.",
+      "publishShopInactive": "Your shop is inactive. Reactivate it to publish. Save a draft for now."
     },
     "merchantProfile": {
       "title": "My Profile",
@@ -1453,7 +1456,14 @@
       "saving": "Saving...",
       "success": "Profile updated successfully",
       "error": "Failed to update profile",
-      "changePassword": "Change Password"
+      "changePassword": "Change Password",
+      "leaderboard": {
+        "title": "Leaderboard",
+        "showRealName": "Show my real name and photo",
+        "showRealNameHint": "Shown in the merchant rankings",
+        "setFirst": "Open the Leaderboard page to set your first choice.",
+        "saveFailed": "Your choice was not saved. Please try again."
+      }
     },
     "admin": {
       "title": "Admin Dashboard",
@@ -1518,7 +1528,9 @@
           "role": "Role",
           "status": "Status",
           "joined": "Joined",
-          "actions": "Actions"
+          "actions": "Actions",
+          "lastActivity": "Last activity",
+          "noShows": "No-shows"
         },
         "actions": {
           "view": "View Details",
@@ -1533,7 +1545,64 @@
           "phoneVerified": "Phone Verified",
           "lastLogin": "Last Login",
           "memberSince": "Member Since",
-          "noActivity": "No recent activity"
+          "noActivity": "No recent activity",
+          "loadFailed": "Could not load user details",
+          "loadFailedBody": "The request may have failed or the user was not found.",
+          "tabs": {
+            "overview": "Overview",
+            "activity": "Activity",
+            "actions": "Actions"
+          },
+          "identity": "Identity",
+          "account": "Account",
+          "verification": "Verification",
+          "email": "Email",
+          "phone": "Phone",
+          "userId": "User ID",
+          "copyUserId": "Copy full user ID",
+          "neverLoggedIn": "Never logged in",
+          "profileUpdated": "Profile updated",
+          "verified": "Verified",
+          "notVerified": "Not verified",
+          "totalActions": "Total actions",
+          "statusChanges": "Status changes",
+          "logins": "Logins",
+          "activityScore": "Activity score",
+          "riskScore": "Risk score",
+          "activityTrend": "Activity trend",
+          "trend": {
+            "increasing": "Increasing",
+            "decreasing": "Decreasing",
+            "stable": "Stable"
+          },
+          "averagePerDay": "{value} a day on average",
+          "mostActiveDay": "Most active day",
+          "lastActivity": "Last activity",
+          "accountAge": "Account age",
+          "days": "{count, plural, one {# day} other {# days}}",
+          "totalEvents": "Total events tracked",
+          "analysisPeriod": "Analysis period",
+          "recentEvents": "Recent events",
+          "eventType": {
+            "login": "Login",
+            "status_change": "Status change",
+            "profile_update": "Profile update",
+            "security_event": "Security event",
+            "admin_action": "Admin action"
+          },
+          "auditTrail": "Admin audit trail",
+          "byAdmin": "by {email}",
+          "noActivityData": "No activity data available",
+          "actionsNote": "Status changes take effect immediately and notify the user.",
+          "suspendUser": "Suspend user",
+          "suspendUserDesc": "Temporarily restrict access to the platform",
+          "activateUser": "Activate user",
+          "activateUserDesc": "Restore full platform access",
+          "blockUser": "Block user",
+          "blockUserDesc": "Permanently revoke platform access",
+          "dangerZone": "Danger zone",
+          "dangerZoneBody": "Deleting closes the account. It can be restored for 30 days, then its personal data is erased. Orders and payments are kept.",
+          "deleteAccount": "Delete user account"
         },
         "confirmSuspend": {
           "title": "Suspend User",
@@ -1560,7 +1629,11 @@
           "reasonPlaceholder": "Describe why this user is being deleted…"
         },
         "empty": "No users found",
-        "emptyDescription": "Try adjusting your search or filters"
+        "emptyDescription": "Try adjusting your search or filters",
+        "activeLast30Days": "Active (30d)",
+        "never": "Never",
+        "actionFailed": "The change was not saved. Try again.",
+        "deleteFailed": "The account was not deleted. Try again."
       },
       "establishments": {
         "title": "Establishment Management",
@@ -1692,7 +1765,11 @@
           "extendTrialQuick": "+{days, plural, one {# day} other {# days}}",
           "trialExtendedBy": "Trial extended by {days, plural, one {# day} other {# days}}.",
           "trialExtended": "Trial extended.",
-          "extendTrialFailed": "The trial wasn’t extended. Try again."
+          "extendTrialFailed": "The trial wasn’t extended. Try again.",
+          "loadFailed": "Could not load this establishment",
+          "loadFailedBody": "Check your connection and try again.",
+          "notFound": "Establishment not found",
+          "notFoundBody": "It may have been deleted. Refresh the list."
         },
         "empty": "No establishments found",
         "emptyDescription": "Try adjusting your search or filters",
@@ -1879,7 +1956,8 @@
             "description": "This will restore the platform to version {version}. The current config will be archived."
           },
           "noDescription": "No description"
-        }
+        },
+        "exportFailed": "The export didn’t go through. Try again."
       },
       "periods": {
         "day": "Today",
@@ -2002,7 +2080,10 @@
         "autoFeatureSuccess": "Auto-featuring complete: {featured} featured, {unfeatured} unfeatured",
         "updateExpired": "Update Expired",
         "expiredUpdated": "Expired offers updated successfully",
-        "restoreFailed": "The offer could not be restored. Check your connection and try again."
+        "restoreFailed": "The offer could not be restored. Check your connection and try again.",
+        "exportFailed": "The export didn’t go through. Try again.",
+        "autoFeatureFailed": "Auto-featuring didn’t go through. Try again.",
+        "updateExpiredFailed": "Expired offers were not updated. Try again."
       },
       "empty": "No offers found",
       "emptyDescription": "Adjust filters to see more offers",
@@ -2070,7 +2151,8 @@
         "computedTarget": "Target Total",
         "save": "Save Changes",
         "saving": "Saving...",
-        "saveSuccess": "Pool settings updated successfully"
+        "saveSuccess": "Pool settings updated successfully",
+        "saveFailed": "The pool settings were not saved. Try again."
       },
       "reset": {
         "title": "Restart at the first goal",
@@ -2100,7 +2182,10 @@
         "target": "Target",
         "progressCol": "Progress",
         "date": "Started"
-      }
+      },
+      "refresh": "Refresh",
+      "raisedOf": "{amount} raised",
+      "goalOf": "{amount} goal"
     },
     "adminCommunityGoal": {
       "title": "Community Challenge",
@@ -2262,7 +2347,9 @@
       "docPdfOnly": "Only PDF files are accepted",
       "docSizeError": "File must be under 10 MB",
       "documentsPending": "{count} documents pending",
-      "profileComplete": "Profile complete"
+      "profileComplete": "Profile complete",
+      "loadFailed": "We could not load your establishment",
+      "loadFailedBody": "Check your connection and try again."
     },
     "merchantOrders": {
       "title": "Orders",
@@ -2442,7 +2529,16 @@
       "repeatUntilTooSoon": "Closes in less than {minutes} minutes. Choose a later time.",
       "repeatQuantityRequired": "Enter a quantity.",
       "repeatDayChanged": "The day has changed since this list was loaded. Reload it before publishing.",
-      "repeatReload": "Reload"
+      "repeatReload": "Reload",
+      "suspendedTitle": "Your establishment is suspended",
+      "suspendedMessage": "Offers cannot be published while it is suspended. Contact support.",
+      "rejectedTitle": "Your establishment was not approved",
+      "rejectedMessage": "Offers cannot be published. Contact support to find out why.",
+      "inactiveTitle": "Your establishment is inactive",
+      "inactiveMessage": "Reactivate it before publishing offers.",
+      "blockedShopSuspended": "Your establishment is suspended, so offers cannot go back on sale.",
+      "blockedRejected": "Your establishment was not approved, so offers cannot go back on sale.",
+      "blockedInactive": "Your establishment is inactive. Reactivate it to put offers back on sale."
     },
     "impactCards": {
       "rescued": {
@@ -2884,6 +2980,43 @@
       },
       "error": "We could not load your wins right now.",
       "retry": "Try again"
+    },
+    "organization": {
+      "createOrg": {
+        "title": "Create organization",
+        "nameLabel": "Organization name",
+        "namePlaceholder": "e.g. Movenpick Tunisia",
+        "nameHint": "The brand or company name that groups your locations.",
+        "firstLocation": "Your current establishment will be the first location:",
+        "needsEstablishment": "You need at least one establishment before creating an organization. Complete your establishment profile first.",
+        "nameTooShort": "The organization name must be at least 2 characters.",
+        "noEstablishment": "No establishment found. Complete your establishment profile first.",
+        "failed": "The organization was not created. Please try again.",
+        "createdTitle": "Organization created",
+        "createdBody": "Your organization is waiting for admin approval. Once approved, you can add more locations and invite location managers.",
+        "done": "Done"
+      },
+      "addLocation": {
+        "searchTitle": "Find your location",
+        "searchDescription": "Search for the business you want to add as a new location.",
+        "confirmTitle": "Confirm the location type",
+        "confirmDescription": "Review the details and confirm the establishment type before creating.",
+        "searchHint": "Selecting a business fills in its address and type.",
+        "typeLabel": "Establishment type",
+        "selectType": "Select a type…",
+        "back": "Back",
+        "creating": "Creating…",
+        "submit": "Create location",
+        "failed": "The location was not created. Please try again."
+      },
+      "invite": {
+        "title": "Invite a location manager",
+        "emailLabel": "Email",
+        "locationLabel": "Assign to location",
+        "selectLocation": "Select a location",
+        "submit": "Send invitation",
+        "failed": "The invitation was not sent. Please try again."
+      }
     }
   },
   "merchantSignup": {
@@ -2995,7 +3128,8 @@
     "manualPinOutsideTunisia": "Place the pin on your business in Tunisia.",
     "manualTypeError": "Choose the type of your business.",
     "emailUs": "Or email us",
-    "emailUsSubject": "Adding my business to Too Fresh To Waste"
+    "emailUsSubject": "Adding my business to Too Fresh To Waste",
+    "placeDetailsFailed": "We could not load this business. Pick it again, or add it by hand."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "your request",
@@ -3397,7 +3531,20 @@
     "proOnlyDescription": "This feature is available exclusively with the Pro plan. Upgrade to unlock advanced analytics, ESG reports, and more.",
     "upgradeToPro": "Upgrade to Pro",
     "proCheckFailed": "We could not check your plan. Please try again.",
-    "errorGeneric": "Something went wrong. Please try again."
+    "errorGeneric": "Something went wrong. Please try again.",
+    "result": {
+      "verifying": "Checking your payment…",
+      "activatedTitle": "Subscription activated",
+      "activatedBody": "Your subscription is active. You can now create and publish offers.",
+      "notConfirmedTitle": "Payment not confirmed",
+      "notConfirmedBody": "The payment was not confirmed, so your subscription has not changed. You can try again from your dashboard.",
+      "verifyFailedTitle": "We could not check your payment",
+      "verifyFailedBody": "Your payment may still have gone through. Check again in a moment.",
+      "checkAgain": "Check again",
+      "failedTitle": "Payment failed",
+      "failedBody": "Your payment could not be processed. Try again, or use a different payment method.",
+      "goToDashboard": "Go to dashboard"
+    }
   },
   "adminOrders": {
     "title": "Orders & Disputes",
@@ -3487,7 +3634,11 @@
       "refund": "Issue Refund",
       "delete": "Delete Order",
       "processExpired": "Process Expired",
-      "expiredUpdated": "Expired orders processed successfully"
+      "expiredUpdated": "Expired orders processed successfully",
+      "processExpiredFailed": "Expired orders were not processed. Try again.",
+      "cancelFailed": "The order was not cancelled. Try again.",
+      "refundFailed": "The refund was not issued. Try again.",
+      "deleteFailed": "The order was not deleted. Try again."
     },
     "cancelDialog": {
       "title": "Cancel Order",
@@ -3630,7 +3781,8 @@
       "activeEstablishments": "Active",
       "pendingApproval": "Pending Approval",
       "averageRating": "Average Rating"
-    }
+    },
+    "exportFailed": "The export didn’t go through. Try again."
   },
   "adminNotifications": {
     "title": "Notifications Center",
@@ -4327,7 +4479,9 @@
       "failedAttemptsDetail": "Failed Attempts",
       "lockStatus": "Lock Status",
       "locked": "Locked",
-      "notLocked": "Not Locked"
+      "notLocked": "Not Locked",
+      "unlockFailed": "Could not unlock the account. Please try again.",
+      "unlocking": "Unlocking…"
     },
     "yourAccount": "Your account"
   },
@@ -7266,7 +7420,8 @@
       "title": "Could not load reviews",
       "body": "Something went wrong fetching the queue. Try again.",
       "retry": "Try again"
-    }
+    },
+    "moderateFailed": "The review was not moderated. Try again."
   },
   "adminSocialPosts": {
     "title": "Social posts",

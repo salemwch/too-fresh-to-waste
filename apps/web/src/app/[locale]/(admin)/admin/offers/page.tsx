@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useCurrentHour, MS_PER_HOUR } from '@/hooks/useClock';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { toastFailure } from '@/lib/failure-toast';
 import {
   useOfferStats,
   useAdminOffers,
@@ -1070,15 +1071,18 @@ export default function AdminOffersPage() {
   };
 
   const handleExport = () => {
-    void adminService.exportOffers('csv').then(response => {
-      const blob = new Blob([response.data as unknown as BlobPart], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `offers-export-${new Date().toISOString().split('T')[0]}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
+    void adminService.exportOffers('csv').then(
+      response => {
+        const blob = new Blob([response.data as unknown as BlobPart], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `offers-export-${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      (error: unknown) => toastFailure(failureCopy(error, t('actions.exportFailed'))),
+    );
   };
 
   return (
@@ -1109,6 +1113,7 @@ export default function AdminOffersPage() {
                     }),
                   );
                 },
+                onError: error => toastFailure(failureCopy(error, t('actions.autoFeatureFailed'))),
               })
             }
           >
@@ -1123,6 +1128,8 @@ export default function AdminOffersPage() {
             onClick={() =>
               updateExpiredMutation.mutate(undefined, {
                 onSuccess: () => toast.success(t('actions.expiredUpdated')),
+                onError: error =>
+                  toastFailure(failureCopy(error, t('actions.updateExpiredFailed'))),
               })
             }
           >

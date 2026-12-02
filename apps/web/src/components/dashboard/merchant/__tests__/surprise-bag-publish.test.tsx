@@ -310,3 +310,42 @@ describe('in Arabic', () => {
     expect(alert.textContent).not.toMatch(/common\.errorReference/);
   });
 });
+
+describe('a shop that cannot publish says why, by its state', () => {
+  // Each establishment status the API refuses publishing for, and the line
+  // under "Publish now" (`shopPublishBlock`). It used to say "once approved"
+  // for every one of them, a suspended or closed shop included.
+  it.each([
+    ['pending', 'publishNeedsApproval'],
+    ['suspended', 'publishShopSuspended'],
+    ['rejected', 'publishShopRejected'],
+    ['inactive', 'publishShopInactive'],
+  ] as const)(
+    '%s: "Publish now" closed, its own reason, drafts still saved',
+    async (status, key) => {
+      mockShop = { ...APPROVED, status };
+      renderPanel();
+
+      expect(publishNowButton()).toBeDisabled();
+      expect(screen.getByText(bag[key])).toBeInTheDocument();
+      for (const other of [
+        'publishNeedsApproval',
+        'publishShopSuspended',
+        'publishShopRejected',
+        'publishShopInactive',
+        'blockedSuspended',
+      ] as const) {
+        if (other !== key) expect(screen.queryByText(bag[other])).not.toBeInTheDocument();
+      }
+      fireEvent.click(saveDraftButton());
+      expect((await sentPayload()).publish).toBe(false);
+    },
+  );
+
+  it('in Arabic, a suspended shop reads its own reason', () => {
+    mockShop = { ...APPROVED, status: 'suspended' };
+    renderPanel('ar');
+
+    expect(screen.getByText(ar.dashboard.surpriseBag.publishShopSuspended)).toBeInTheDocument();
+  });
+});

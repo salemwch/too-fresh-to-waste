@@ -14,6 +14,7 @@ import {
   CalendarClock,
   CalendarPlus,
   BadgeCheck,
+  CircleAlert,
   LoaderCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -82,6 +83,8 @@ import type {
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
+import { responseStatus } from '@/lib/http-failure';
+import { FailureReference } from '@/components/failure-reference';
 
 /** The colour of a last-activity date, by how long ago it was; its words are `fmt.relative`. */
 function activityTone(iso: string | undefined): { dot: string; text: string } {
@@ -176,6 +179,7 @@ const ACTION_COPY = {
 export default function AdminEstablishmentsPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.establishments');
+  const tCommon = useTranslations('common');
   const failureCopy = useFailureCopy();
   const tStatus = useTranslations('common.badges.establishment');
   const typeLabel = useEstablishmentTypeLabel();
@@ -201,7 +205,18 @@ export default function AdminEstablishmentsPage() {
   const { data: overview } = useEstablishmentOverview();
   const { data: pending, isLoading: loadingPending } = usePendingApprovals();
   const { data: list, isLoading: loadingList } = useEstablishmentSearch(params);
-  const { data: detail, isLoading: loadingDetail } = useEstablishmentDetail(selectedId);
+  const {
+    data: detail,
+    isLoading: loadingDetail,
+    isError: detailFailed,
+    error: detailError,
+    refetch: refetchDetail,
+  } = useEstablishmentDetail(selectedId);
+  // Only the API saying there is no such establishment is "not found"; any other
+  // failure is a failed load, with its reason, reference and Retry.
+  const detailNotFound = detailFailed && responseStatus(detailError) === 404;
+  const detailFailure =
+    detailFailed && !detailNotFound ? failureCopy(detailError, t('detail.loadFailedBody')) : null;
   const { data: estStats, isLoading: loadingStats } = useEstablishmentStats(selectedId);
   const { data: estActivity, isLoading: loadingActivity } = useEstablishmentActivity(selectedId);
   const approveMutation = useApproveEstablishment();
@@ -1020,6 +1035,22 @@ export default function AdminEstablishmentsPage() {
                   )}
                 </TabsContent>
               </Tabs>
+            </div>
+          ) : detailFailed ? (
+            <div className='flex flex-col items-center justify-center gap-md py-5xl text-center'>
+              <SheetTitle className='text-sm font-medium'>
+                {detailNotFound ? t('detail.notFound') : t('detail.loadFailed')}
+              </SheetTitle>
+              <CircleAlert className='size-10 text-muted-foreground/40' />
+              <p className='max-w-xs text-xs text-muted-foreground'>
+                {detailFailure?.message ?? t('detail.notFoundBody')}
+              </p>
+              <FailureReference reference={detailFailure?.reference ?? null} />
+              {!detailNotFound && (
+                <Button variant='outline' size='sm' onClick={() => void refetchDetail()}>
+                  {tCommon('retry')}
+                </Button>
+              )}
             </div>
           ) : null}
         </SheetContent>

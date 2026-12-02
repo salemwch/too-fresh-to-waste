@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import {
   Utensils,
   UtensilsCrossed,
@@ -42,9 +43,7 @@ import { dashboardKeys } from '@/hooks/use-merchant-dashboard';
 import type { PlaceDetails } from '@/types/geolocation';
 import { FailureReference } from '@/components/failure-reference';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
-
-/** Untranslated before this change; the server's own words replace it whenever one came. */
-const ADD_LOCATION_FALLBACK = 'Failed to create location. Please try again.';
+import { useEstablishmentTypeLabel } from '@/components/dashboard/admin/establishment-type-label';
 
 // ─── Helpers (mirrored from merchant-signup page) ────────────────────────────
 
@@ -80,28 +79,28 @@ function guessTypeFromGoogleTypes(googleTypes?: string[]): EstablishmentType {
   return EstablishmentType.OTHER;
 }
 
-const ESTABLISHMENT_TYPE_OPTIONS: {
+/** The types offered, in this order; each label is `dashboard.adminShared.establishmentTypes`. */
+const ESTABLISHMENT_TYPE_OPTIONS: readonly {
   value: EstablishmentType;
-  label: string;
   Icon: React.FC<{ className?: string }>;
 }[] = [
-  { value: EstablishmentType.RESTAURANT, label: 'Restaurant', Icon: Utensils },
-  { value: EstablishmentType.BAKERY, label: 'Bakery', Icon: Wheat },
-  { value: EstablishmentType.PASTRY_SHOP, label: 'Pastry Shop', Icon: Cookie },
-  { value: EstablishmentType.CAFE, label: 'Café', Icon: Coffee },
-  { value: EstablishmentType.FAST_FOOD, label: 'Fast Food', Icon: Zap },
-  { value: EstablishmentType.BUFFET_RESTAURANT, label: 'Buffet', Icon: UtensilsCrossed },
-  { value: EstablishmentType.SUSHI_RESTAURANT, label: 'Sushi', Icon: Fish },
-  { value: EstablishmentType.TAKEAWAY, label: 'Takeaway', Icon: ShoppingBag },
-  { value: EstablishmentType.GROCERY_STORE, label: 'Grocery Store', Icon: ShoppingBasket },
-  { value: EstablishmentType.SUPERMARKET, label: 'Supermarket', Icon: Store },
-  { value: EstablishmentType.FRUIT_VEGETABLES, label: 'Fruit & Vegetables', Icon: Apple },
-  { value: EstablishmentType.BUTCHER_SHOP, label: 'Butcher', Icon: Scissors },
-  { value: EstablishmentType.BEVERAGE_SHOP, label: 'Beverage Shop', Icon: GlassWater },
-  { value: EstablishmentType.PET_STORE, label: 'Pet Store', Icon: PawPrint },
-  { value: EstablishmentType.FLOWER_PLANT, label: 'Flower & Plant', Icon: Flower2 },
-  { value: EstablishmentType.HOTEL, label: 'Hotel', Icon: Building2 },
-  { value: EstablishmentType.OTHER, label: 'Other', Icon: Package },
+  { value: EstablishmentType.RESTAURANT, Icon: Utensils },
+  { value: EstablishmentType.BAKERY, Icon: Wheat },
+  { value: EstablishmentType.PASTRY_SHOP, Icon: Cookie },
+  { value: EstablishmentType.CAFE, Icon: Coffee },
+  { value: EstablishmentType.FAST_FOOD, Icon: Zap },
+  { value: EstablishmentType.BUFFET_RESTAURANT, Icon: UtensilsCrossed },
+  { value: EstablishmentType.SUSHI_RESTAURANT, Icon: Fish },
+  { value: EstablishmentType.TAKEAWAY, Icon: ShoppingBag },
+  { value: EstablishmentType.GROCERY_STORE, Icon: ShoppingBasket },
+  { value: EstablishmentType.SUPERMARKET, Icon: Store },
+  { value: EstablishmentType.FRUIT_VEGETABLES, Icon: Apple },
+  { value: EstablishmentType.BUTCHER_SHOP, Icon: Scissors },
+  { value: EstablishmentType.BEVERAGE_SHOP, Icon: GlassWater },
+  { value: EstablishmentType.PET_STORE, Icon: PawPrint },
+  { value: EstablishmentType.FLOWER_PLANT, Icon: Flower2 },
+  { value: EstablishmentType.HOTEL, Icon: Building2 },
+  { value: EstablishmentType.OTHER, Icon: Package },
 ];
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -116,6 +115,8 @@ interface Props {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function AddLocationDialog({ orgId, trigger }: Props) {
+  const t = useTranslations('dashboard.organization.addLocation');
+  const typeLabel = useEstablishmentTypeLabel();
   const queryClient = useQueryClient();
   const user = useAuthStore(s => s.user);
   const failureCopy = useFailureCopy();
@@ -225,7 +226,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
 
       handleOpenChange(false);
     } catch (err: unknown) {
-      setError(failureCopy(err, ADD_LOCATION_FALLBACK));
+      setError(failureCopy(err, t('failed')));
     } finally {
       setIsSubmitting(false);
     }
@@ -238,6 +239,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
     queryClient,
     handleOpenChange,
     failureCopy,
+    t,
   ]);
 
   const selectedTypeOption = ESTABLISHMENT_TYPE_OPTIONS.find(o => o.value === selectedType);
@@ -265,13 +267,9 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
-            <DialogTitle>
-              {step === 'search' ? 'Find Your Location' : 'Confirm Location Type'}
-            </DialogTitle>
+            <DialogTitle>{step === 'search' ? t('searchTitle') : t('confirmTitle')}</DialogTitle>
             <DialogDescription>
-              {step === 'search'
-                ? 'Search for the business you want to add as a new location.'
-                : 'Review the details and confirm the establishment type before creating.'}
+              {step === 'search' ? t('searchDescription') : t('confirmDescription')}
             </DialogDescription>
           </DialogHeader>
 
@@ -300,9 +298,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
                 onClear={handleBusinessClear}
                 selectedBusiness={selectedBusiness}
               />
-              <p className='text-xs text-muted-foreground'>
-                Selecting a business will auto-fill address and type details.
-              </p>
+              <p className='text-xs text-muted-foreground'>{t('searchHint')}</p>
             </div>
           )}
 
@@ -319,7 +315,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
 
               {/* Type picker */}
               <div className='space-y-sm'>
-                <p className='text-sm font-medium text-foreground'>Establishment Type</p>
+                <p className='text-sm font-medium text-foreground'>{t('typeLabel')}</p>
                 <div className='relative' ref={typeDropdownRef}>
                   <button
                     type='button'
@@ -331,10 +327,10 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
                     {selectedTypeOption ? (
                       <span className='flex items-center gap-2.5 text-foreground'>
                         <selectedTypeOption.Icon className='size-4 shrink-0 text-muted-foreground' />
-                        {selectedTypeOption.label}
+                        {typeLabel(selectedTypeOption.value)}
                       </span>
                     ) : (
-                      <span className='text-muted-foreground'>Select type...</span>
+                      <span className='text-muted-foreground'>{t('selectType')}</span>
                     )}
                     <ChevronDown
                       className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
@@ -345,7 +341,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
 
                   {typeDropdownOpen && (
                     <div className='absolute z-50 mt-1.5 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-background shadow-lg'>
-                      {ESTABLISHMENT_TYPE_OPTIONS.map(({ value, label, Icon }) => {
+                      {ESTABLISHMENT_TYPE_OPTIONS.map(({ value, Icon }) => {
                         const isSelected = selectedType === value;
                         return (
                           <button
@@ -362,7 +358,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
                             }`}
                           >
                             <Icon className='size-4 shrink-0 text-muted-foreground' />
-                            <span>{label}</span>
+                            <span>{typeLabel(value)}</span>
                           </button>
                         );
                       })}
@@ -373,7 +369,10 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
 
               {/* Error */}
               {error && (
-                <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
+                <div
+                  role='alert'
+                  className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'
+                >
                   <CircleAlert className='size-4 shrink-0' />
                   <div>
                     <span>{error.message}</span>
@@ -390,11 +389,11 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
                   onClick={handleBack}
                   disabled={isSubmitting}
                 >
-                  Back
+                  {t('back')}
                 </Button>
                 <Button className='flex-[2]' onClick={handleSubmit} disabled={isSubmitting}>
                   {isSubmitting && <LoaderCircle className='size-4 me-sm animate-spin' />}
-                  {isSubmitting ? 'Creating...' : 'Create Location'}
+                  {isSubmitting ? t('creating') : t('submit')}
                 </Button>
               </div>
             </div>

@@ -168,12 +168,16 @@ function AdminOverview() {
      * it rendered "All systems go" at precisely the moment health was unknown.
      */
     if (health.isError) {
+      // The health request itself failed: its reason and reference, so the
+      // admin can quote the log line.
+      const failure = failureCopy(health.error, t('alerts.healthUnknownDetail'));
       list.push({
         id: 'health-unknown',
         severity: 'critical',
         icon: ALERT_ICONS.health,
         title: t('alerts.healthUnknownTitle'),
-        detail: t('alerts.healthUnknownDetail'),
+        detail: failure.message,
+        reference: failure.reference,
         href: '/admin/health',
         actionLabel: t('alerts.healthAction'),
       });
@@ -217,7 +221,17 @@ function AdminOverview() {
     }
 
     return list;
-  }, [commission.data, health.isError, health.data, anomalies.data, orderStats.data, t, locale]);
+  }, [
+    commission.data,
+    health.isError,
+    health.error,
+    health.data,
+    anomalies.data,
+    orderStats.data,
+    failureCopy,
+    t,
+    locale,
+  ]);
 
   // ── Queues ────────────────────────────────────────────────────────────────
 

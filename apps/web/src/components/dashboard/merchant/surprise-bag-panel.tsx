@@ -21,6 +21,7 @@ import { useMyEstablishment, useCreateSurpriseBag } from '@/hooks/use-merchant-d
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { CreateSurpriseBagPayload, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
+import { shopPublishBlock, type ShopPublishBlock } from './shop-publish-block';
 import { PriceGuidance } from './price-guidance';
 import { UNTIL_TIMES, availableFromTimes } from './reactivate-window';
 import { TUNIS_TIME_ZONE, clockTime, tunisNow, tunisWallTime } from '@/lib/tunis-clock';
@@ -154,6 +155,15 @@ function validatePublishForm({
   return null;
 }
 
+/** The line under Publish for each reason the shop cannot publish now. */
+const PUBLISH_BLOCKED = {
+  subscriptionSuspended: 'blockedSuspended',
+  pending: 'publishNeedsApproval',
+  suspended: 'publishShopSuspended',
+  rejected: 'publishShopRejected',
+  inactive: 'publishShopInactive',
+} as const satisfies Record<ShopPublishBlock, string>;
+
 // ─── Panel ────────────────────────────────────────────────────────────────────
 
 interface SurpriseBagPanelProps {
@@ -218,16 +228,13 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     discount >= MIN_DISCOUNT_PCT &&
     title.trim().length >= MIN_TITLE_CHARS;
   // What the server would refuse, said before the merchant tries (the rules
-  // of `offers-page.tsx`): a suspended subscription saves nothing, not even a
-  // draft; a shop awaiting approval saves drafts only. Nothing is said while
-  // the shop is still loading.
-  const subscriptionSuspended = establishment?.subscriptionStatus === 'suspended';
-  const awaitingApproval = !!establishment && establishment.status !== 'active';
-  const blockedReason = subscriptionSuspended
-    ? t('blockedSuspended')
-    : awaitingApproval
-      ? t('publishNeedsApproval')
-      : null;
+  // of `offers-page.tsx`, `shopPublishBlock`): a suspended subscription saves
+  // nothing, not even a draft; a shop that cannot publish (awaiting approval,
+  // suspended, not approved, inactive) saves drafts only, and says which.
+  // Nothing is said while the shop is still loading.
+  const publishBlock = shopPublishBlock(establishment);
+  const subscriptionSuspended = publishBlock === 'subscriptionSuspended';
+  const blockedReason = publishBlock ? t(PUBLISH_BLOCKED[publishBlock]) : null;
   const canPublishNow = canSubmit && blockedReason === null;
   const canSaveDraft = canSubmit && !subscriptionSuspended;
 

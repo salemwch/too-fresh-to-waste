@@ -14,9 +14,13 @@ import { useModerateReview, useModerationReviews } from '@/hooks/use-admin';
 import { useReviewText } from '@/hooks/use-review-text';
 import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { formatDateTime } from '@/lib/format';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { AdminReviewRow, ReviewQueueTab } from '@/types/admin';
+
+/** One toast for a refused approval or rejection, taken down by the next one that goes through. */
+const moderateError = actionErrorToast('admin-review-moderate-error');
 
 type Tab = ReviewQueueTab;
 
@@ -90,10 +94,20 @@ function AdminReviewsContent() {
             ...(reason ? { moderationReason: reason } : {}),
           },
         },
-        { onSuccess: closeDialog },
+        {
+          onSuccess: () => {
+            moderateError.clear();
+            closeDialog();
+          },
+          // Nothing changed: the dialog stays for another try.
+          onError: error => {
+            const { message, reference } = failureCopy(error, t('moderateFailed'));
+            moderateError.show(message, reference);
+          },
+        },
       );
     },
-    [pending, moderate, closeDialog],
+    [pending, moderate, closeDialog, failureCopy, t],
   );
 
   // ── Columns ───────────────────────────────────────────────────────────────

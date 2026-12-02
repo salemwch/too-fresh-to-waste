@@ -11,27 +11,28 @@ import { UserRole } from '@foodwaste/shared';
 import en from '../../../../../messages/en.json';
 import LoginPage from '../page';
 
+type GoogleLoginModule = typeof import('@/components/auth/google-login');
+type MfaCodeFormModule = typeof import('@/components/auth/mfa-code-form');
+
 const login = jest.fn();
 
 jest.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ login }) }));
 // Covered by google-login.test.tsx (it reads the switches through React Query);
 // here it stands in for a Google sign-in that answers with a two-step challenge.
-jest.mock('@/components/auth/google-login', () => ({
-  GoogleLogin: ({ onMfaChallenge }: { onMfaChallenge: (mfaToken: string) => void }) => (
+// Typed as the real module, so a stand-in that drifts from the real props
+// (a renamed callback, a changed argument) fails `type-check`.
+jest.mock('@/components/auth/google-login', (): GoogleLoginModule => ({
+  GoogleLogin: ({ onMfaChallenge }: Parameters<GoogleLoginModule['GoogleLogin']>[0]) => (
     <button type='button' onClick={() => onMfaChallenge('google-challenge')}>
       Google stand-in
     </button>
   ),
 }));
 // Covered by mfa-code-form.test.tsx; here it shows which challenge it was given.
-jest.mock('@/components/auth/mfa-code-form', () => ({
-  MfaCodeForm: ({
-    mfaToken,
-    onRestart,
-  }: {
-    mfaToken: string;
-    onRestart: (reason?: { message: string; reference: string | null }) => void;
-  }) => (
+// Typed as the real module: a stale `onRestart(string)` stand-in once compiled
+// against a hand-written props type and kept passing after the real one changed.
+jest.mock('@/components/auth/mfa-code-form', (): MfaCodeFormModule => ({
+  MfaCodeForm: ({ mfaToken, onRestart }: Parameters<MfaCodeFormModule['MfaCodeForm']>[0]) => (
     <div>
       <p>code step for {mfaToken}</p>
       <button

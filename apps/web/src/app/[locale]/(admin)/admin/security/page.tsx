@@ -71,6 +71,7 @@ function UnlockDialog({
   t: ReturnType<typeof useTranslations>;
 }) {
   const fmt = useFormat();
+  const tCommon = useTranslations('common');
   const { data: loginInfo, isLoading: infoLoading } = useFailedLoginAttempts(target?.id ?? null);
 
   return (
@@ -138,10 +139,10 @@ function UnlockDialog({
           </div>
           <div className='flex gap-md pt-xs'>
             <Button variant='outline' className='flex-1' onClick={onClose}>
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button className='flex-1' onClick={onUnlock} disabled={isPending}>
-              {isPending ? 'Unlocking...' : t('lockedAccounts.unlockConfirm')}
+              {isPending ? t('lockedAccounts.unlocking') : t('lockedAccounts.unlockConfirm')}
             </Button>
           </div>
         </div>
@@ -224,9 +225,7 @@ export default function SecurityPage() {
       setUnlockTarget(null);
       setUnlockReason('');
     } catch (error) {
-      // The fallback (no answer from the API) is the success line: this page
-      // has no "could not unlock" copy yet.
-      toastFailure(failureCopy(error, t('lockedAccounts.unlocked')));
+      toastFailure(failureCopy(error, t('lockedAccounts.unlockFailed')));
     }
   }, [unlockTarget, unlockReason, unlockMutation, failureCopy, t]);
 

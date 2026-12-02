@@ -67,6 +67,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { resolveProfileImage } from '@/lib/media';
 import type { AdminUser, UserSearchParams } from '@/types/admin';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
@@ -76,39 +77,22 @@ function getInitials(first: string, last: string) {
   return `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase();
 }
 
-function relativeDate(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const days = Math.floor(diff / 86_400_000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 30) return `${days}d ago`;
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
-}
+/** One toast for a refused status change or deletion, replaced by the next one. */
+const userActionError = actionErrorToast('admin-user-action-error');
 
-// Returns label + semantic color class for the last-activity column
-function formatLastActivity(iso: string | undefined): { label: string; dot: string; text: string } {
-  if (!iso)
-    return { label: 'Never', dot: 'bg-muted-foreground/30', text: 'text-muted-foreground/60' };
+// The semantic colour of the last-activity column; its label is `fmt.relative`.
+function lastActivityTone(iso: string | undefined): { dot: string; text: string } {
+  if (!iso) return { dot: 'bg-muted-foreground/30', text: 'text-muted-foreground/60' };
 
   const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diff / 60_000);
   const hours = Math.floor(diff / 3_600_000);
   const days = Math.floor(diff / 86_400_000);
 
-  if (minutes < 60) return { label: `${minutes}m ago`, dot: 'bg-success', text: 'text-success' };
-  if (hours < 24) return { label: `${hours}h ago`, dot: 'bg-success', text: 'text-success' };
-  if (days === 1) return { label: 'Yesterday', dot: 'bg-emerald-400', text: 'text-foreground' };
-  if (days < 7) return { label: `${days}d ago`, dot: 'bg-emerald-400', text: 'text-foreground' };
-  if (days < 30)
-    return { label: `${days}d ago`, dot: 'bg-amber-400', text: 'text-muted-foreground' };
-  if (days < 90)
-    return { label: `${Math.floor(days / 30)}mo ago`, dot: 'bg-warning', text: 'text-warning' };
-  return {
-    label: `${Math.floor(days / 30)}mo ago`,
-    dot: 'bg-destructive/70',
-    text: 'text-destructive/70',
-  };
+  if (hours < 24) return { dot: 'bg-success', text: 'text-success' };
+  if (days < 7) return { dot: 'bg-emerald-400', text: 'text-foreground' };
+  if (days < 30) return { dot: 'bg-amber-400', text: 'text-muted-foreground' };
+  if (days < 90) return { dot: 'bg-warning', text: 'text-warning' };
+  return { dot: 'bg-destructive/70', text: 'text-destructive/70' };
 }
 
 type ActionType = 'suspend' | 'activate' | 'block' | 'delete';
@@ -157,6 +141,7 @@ function VerificationCard({
   ok: boolean;
   icon: LucideIcon;
 }) {
+  const t = useTranslations('dashboard.admin.users.detail');
   return (
     <div
       className={`flex items-center gap-2.5 rounded-lg border p-md ${
@@ -167,7 +152,7 @@ function VerificationCard({
       <div>
         <p className='text-xs font-medium'>{label}</p>
         <p className={`text-[10px] ${ok ? 'text-success' : 'text-muted-foreground'}`}>
-          {ok ? 'Verified' : 'Not verified'}
+          {ok ? t('verified') : t('notVerified')}
         </p>
       </div>
     </div>
@@ -203,12 +188,10 @@ function AdminActionRow({
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-/** The detail sheet's line when no answer came (untranslated, like the rest of that state). */
-const USER_DETAIL_FALLBACK = 'The request may have failed or the user was not found.';
-
 export default function AdminUsersPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.users');
+  const tCommon = useTranslations('common');
 
   const [params, setParams] = useState<UserSearchParams>({ page: 1, limit: 20 });
   const [searchInput, setSearchInput] = useState('');
@@ -232,7 +215,7 @@ export default function AdminUsersPage() {
   } = useUserDetail(selectedUserId);
   const failureCopy = useFailureCopy();
   const userDetailFailure = isUserDetailError
-    ? failureCopy(userDetailError, USER_DETAIL_FALLBACK)
+    ? failureCopy(userDetailError, t('detail.loadFailedBody'))
     : null;
   const { data: overview } = useUserOverview();
   const { data: userActivity, isLoading: loadingActivity } = useUserActivity(selectedUserId);
@@ -283,8 +266,13 @@ export default function AdminUsersPage() {
         { userId: actionDialog.userId, reason: reason ?? '' },
         {
           onSuccess: () => {
+            userActionError.clear();
             setActionDialog(null);
             setSelectedUserId(null);
+          },
+          onError: error => {
+            const { message, reference } = failureCopy(error, t('deleteFailed'));
+            userActionError.show(message, reference);
           },
         },
       );
@@ -301,7 +289,16 @@ export default function AdminUsersPage() {
         userId: actionDialog.userId,
         payload: { status: statusMap[actionDialog.type], reason: reason ?? '' },
       },
-      { onSuccess: () => setActionDialog(null) },
+      {
+        onSuccess: () => {
+          userActionError.clear();
+          setActionDialog(null);
+        },
+        onError: error => {
+          const { message, reference } = failureCopy(error, t('actionFailed'));
+          userActionError.show(message, reference);
+        },
+      },
     );
   }
 
@@ -344,9 +341,10 @@ export default function AdminUsersPage() {
     },
     {
       key: 'lastActivity',
-      header: 'Last Activity',
+      header: t('columns.lastActivity'),
       render: user => {
-        const { label, dot, text } = formatLastActivity(user.lastLoginAt);
+        const { dot, text } = lastActivityTone(user.lastLoginAt);
+        const label = (user.lastLoginAt && fmt.relative(user.lastLoginAt)) || t('never');
         return (
           <div className='flex items-center gap-1.5'>
             <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
@@ -357,7 +355,7 @@ export default function AdminUsersPage() {
     },
     {
       key: 'noShows',
-      header: 'No-shows',
+      header: t('columns.noShows'),
       render: user => {
         const count = user.noShowCount ?? 0;
         if (count === 0) return <span className='text-xs text-muted-foreground/50'>—</span>;
@@ -378,7 +376,7 @@ export default function AdminUsersPage() {
           <DropdownMenuTrigger asChild>
             <Button variant='ghost' size='sm' className='h-9 w-9 p-0'>
               <Ellipsis className='size-3.5' />
-              <span className='sr-only'>Actions</span>
+              <span className='sr-only'>{t('columns.actions')}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='w-36'>
@@ -428,7 +426,7 @@ export default function AdminUsersPage() {
       color: 'text-indigo-600',
     },
     {
-      label: 'Active (30d)',
+      label: t('activeLast30Days'),
       value: overview?.activeUsers ?? 0,
       icon: UserCheck,
       color: 'text-emerald-600',
@@ -492,10 +490,12 @@ export default function AdminUsersPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value='all'>{t('allRoles')}</SelectItem>
-                <SelectItem value={UserRole.CONSUMER}>Consumer</SelectItem>
-                <SelectItem value={UserRole.MERCHANT}>Merchant</SelectItem>
-                <SelectItem value={UserRole.ADMIN}>Admin</SelectItem>
-                <SelectItem value={UserRole.MODERATOR}>Moderator</SelectItem>
+                <SelectItem value={UserRole.CONSUMER}>{tCommon('badges.role.consumer')}</SelectItem>
+                <SelectItem value={UserRole.MERCHANT}>{tCommon('badges.role.merchant')}</SelectItem>
+                <SelectItem value={UserRole.ADMIN}>{tCommon('badges.role.admin')}</SelectItem>
+                <SelectItem value={UserRole.MODERATOR}>
+                  {tCommon('badges.role.moderator')}
+                </SelectItem>
               </SelectContent>
             </Select>
             <Select value={params.status ?? 'all'} onValueChange={handleStatusFilter}>
@@ -504,10 +504,12 @@ export default function AdminUsersPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value='all'>{t('allStatuses')}</SelectItem>
-                <SelectItem value={UserStatus.ACTIVE}>Active</SelectItem>
-                <SelectItem value={UserStatus.PENDING}>Pending</SelectItem>
-                <SelectItem value={UserStatus.SUSPENDED}>Suspended</SelectItem>
-                <SelectItem value={UserStatus.BLOCKED}>Blocked</SelectItem>
+                <SelectItem value={UserStatus.ACTIVE}>{tCommon('badges.user.active')}</SelectItem>
+                <SelectItem value={UserStatus.PENDING}>{tCommon('badges.user.pending')}</SelectItem>
+                <SelectItem value={UserStatus.SUSPENDED}>
+                  {tCommon('badges.user.suspended')}
+                </SelectItem>
+                <SelectItem value={UserStatus.BLOCKED}>{tCommon('badges.user.blocked')}</SelectItem>
               </SelectContent>
             </Select>
           </>
@@ -522,7 +524,7 @@ export default function AdminUsersPage() {
         {/* w-full overrides the sm:max-w-sm from sheetVariants; xl gives 560 px */}
         <SheetContent className='w-full overflow-y-auto sm:max-w-xl'>
           {/* Always-present title satisfies Radix a11y requirement */}
-          <SheetTitle className='sr-only'>User Details</SheetTitle>
+          <SheetTitle className='sr-only'>{t('detail.title')}</SheetTitle>
 
           {loadingDetail ? (
             <AdminDetailSheetSkeleton />
@@ -530,13 +532,13 @@ export default function AdminUsersPage() {
             /* ── Error / empty state ── */
             <div className='flex flex-col items-center justify-center gap-md py-5xl text-center'>
               <CircleAlert className='size-10 text-muted-foreground/40' />
-              <p className='text-sm font-medium'>Could not load user details</p>
+              <p className='text-sm font-medium'>{t('detail.loadFailed')}</p>
               <p className='max-w-[220px] text-xs text-muted-foreground'>
-                {userDetailFailure?.message ?? USER_DETAIL_FALLBACK}
+                {userDetailFailure?.message ?? t('detail.loadFailedBody')}
               </p>
               <FailureReference reference={userDetailFailure?.reference ?? null} />
               <Button variant='outline' size='sm' onClick={() => void refetchUser()}>
-                Try again
+                {tCommon('retry')}
               </Button>
             </div>
           ) : (
@@ -586,19 +588,19 @@ export default function AdminUsersPage() {
                     value='overview'
                     className='h-full flex-1 rounded-none border-b-2 border-transparent text-xs shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none'
                   >
-                    Overview
+                    {t('detail.tabs.overview')}
                   </TabsTrigger>
                   <TabsTrigger
                     value='activity'
                     className='h-full flex-1 rounded-none border-b-2 border-transparent text-xs shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none'
                   >
-                    Activity
+                    {t('detail.tabs.activity')}
                   </TabsTrigger>
                   <TabsTrigger
                     value='actions'
                     className='h-full flex-1 rounded-none border-b-2 border-transparent text-xs shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none'
                   >
-                    Actions
+                    {t('detail.tabs.actions')}
                   </TabsTrigger>
                 </TabsList>
 
@@ -607,18 +609,18 @@ export default function AdminUsersPage() {
                   {/* Identity */}
                   <section className='space-y-md'>
                     <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                      Identity
+                      {t('detail.identity')}
                     </h3>
                     <div className='space-y-2.5'>
                       <InfoRow
                         icon={Mail}
-                        label='Email'
+                        label={t('detail.email')}
                         value={selectedUser.email}
                         badge={<VerifiedBadge ok={selectedUser.isEmailVerified} />}
                       />
                       <InfoRow
                         icon={Phone}
-                        label='Phone'
+                        label={t('detail.phone')}
                         value={selectedUser.phoneNumber ?? '—'}
                         badge={
                           selectedUser.phoneNumber ? (
@@ -630,7 +632,7 @@ export default function AdminUsersPage() {
                       <div className='flex items-center justify-between gap-lg'>
                         <div className='flex items-center gap-1.5 text-muted-foreground'>
                           <Hash className='size-3 shrink-0' />
-                          <span className='text-xs'>User ID</span>
+                          <span className='text-xs'>{t('detail.userId')}</span>
                         </div>
                         <div className='flex items-center gap-1.5'>
                           <span className='font-mono text-[11px] text-muted-foreground'>
@@ -639,7 +641,7 @@ export default function AdminUsersPage() {
                           <button
                             onClick={() => void navigator.clipboard.writeText(selectedUser.id)}
                             className='text-muted-foreground transition-colors hover:text-foreground'
-                            aria-label='Copy full user ID'
+                            aria-label={t('detail.copyUserId')}
                           >
                             <Copy className='size-3' />
                           </button>
@@ -653,27 +655,26 @@ export default function AdminUsersPage() {
                   {/* Account */}
                   <section className='space-y-md'>
                     <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                      Account
+                      {t('detail.account')}
                     </h3>
                     <div className='space-y-2.5'>
                       <InfoRow
                         icon={Calendar}
-                        label='Member since'
+                        label={t('detail.memberSince')}
                         value={fmt.date(selectedUser.createdAt) ?? MISSING_COUNT}
                       />
                       <InfoRow
                         icon={LogIn}
-                        label='Last login'
+                        label={t('detail.lastLogin')}
                         value={
-                          selectedUser.lastLoginAt
-                            ? relativeDate(selectedUser.lastLoginAt)
-                            : 'Never logged in'
+                          (selectedUser.lastLoginAt && fmt.relative(selectedUser.lastLoginAt)) ||
+                          t('detail.neverLoggedIn')
                         }
                       />
                       <InfoRow
                         icon={Calendar}
-                        label='Profile updated'
-                        value={relativeDate(selectedUser.updatedAt)}
+                        label={t('detail.profileUpdated')}
+                        value={fmt.relative(selectedUser.updatedAt) ?? MISSING_COUNT}
                       />
                     </div>
                   </section>
@@ -683,16 +684,16 @@ export default function AdminUsersPage() {
                   {/* Verification cards */}
                   <section className='space-y-md'>
                     <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                      Verification
+                      {t('detail.verification')}
                     </h3>
                     <div className='grid grid-cols-2 gap-sm'>
                       <VerificationCard
-                        label='Email'
+                        label={t('detail.email')}
                         ok={selectedUser.isEmailVerified}
                         icon={Mail}
                       />
                       <VerificationCard
-                        label='Phone'
+                        label={t('detail.phone')}
                         ok={selectedUser.isPhoneVerified}
                         icon={Phone}
                       />
@@ -714,22 +715,22 @@ export default function AdminUsersPage() {
                       <div className='grid grid-cols-2 gap-sm'>
                         {[
                           {
-                            label: 'Total Actions',
+                            label: t('detail.totalActions'),
                             value: userActivity.summary.totalActions,
                             icon: Activity,
                           },
                           {
-                            label: 'Status Changes',
+                            label: t('detail.statusChanges'),
                             value: userActivity.summary.statusChanges,
                             icon: UserX,
                           },
                           {
-                            label: 'Logins',
+                            label: t('detail.logins'),
                             value: userActivity.summary.loginAttempts,
                             icon: LogIn,
                           },
                           {
-                            label: 'Activity Score',
+                            label: t('detail.activityScore'),
                             value: userActivity.summary.activityScore,
                             icon: Shield,
                           },
@@ -752,7 +753,7 @@ export default function AdminUsersPage() {
                         <div className='rounded-lg border border-border/60 bg-muted/30 p-md'>
                           <p className='mb-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground'>
                             <ShieldAlert className='size-3' />
-                            Risk Score
+                            {t('detail.riskScore')}
                           </p>
                           <p
                             className={`text-2xl font-bold tabular-nums ${
@@ -776,10 +777,10 @@ export default function AdminUsersPage() {
                             ) : (
                               <Minus className='size-3' />
                             )}
-                            Activity Trend
+                            {t('detail.activityTrend')}
                           </p>
                           <p
-                            className={`text-sm font-semibold capitalize ${
+                            className={`text-sm font-semibold ${
                               userActivity.metrics.activityTrend === 'increasing'
                                 ? 'text-emerald-600'
                                 : userActivity.metrics.activityTrend === 'decreasing'
@@ -787,10 +788,12 @@ export default function AdminUsersPage() {
                                   : 'text-muted-foreground'
                             }`}
                           >
-                            {userActivity.metrics.activityTrend}
+                            {t(`detail.trend.${userActivity.metrics.activityTrend}`)}
                           </p>
                           <p className='mt-xxs text-[10px] text-muted-foreground'>
-                            {userActivity.metrics.averageActionsPerDay.toFixed(1)} avg/day
+                            {t('detail.averagePerDay', {
+                              value: fmt.decimal(userActivity.metrics.averageActionsPerDay, 1),
+                            })}
                           </p>
                         </div>
                       </div>
@@ -799,7 +802,9 @@ export default function AdminUsersPage() {
                       <div className='space-y-sm rounded-lg border border-border/60 bg-muted/20 p-md text-xs'>
                         {userActivity.metrics.mostActiveDay && (
                           <div className='flex justify-between'>
-                            <span className='text-muted-foreground'>Most active day</span>
+                            <span className='text-muted-foreground'>
+                              {t('detail.mostActiveDay')}
+                            </span>
                             <span className='font-medium'>
                               {userActivity.metrics.mostActiveDay}
                             </span>
@@ -807,27 +812,33 @@ export default function AdminUsersPage() {
                         )}
                         {userActivity.summary.lastActivity && (
                           <div className='flex justify-between'>
-                            <span className='text-muted-foreground'>Last activity</span>
+                            <span className='text-muted-foreground'>
+                              {t('detail.lastActivity')}
+                            </span>
                             <span className='font-medium'>
-                              {relativeDate(userActivity.summary.lastActivity)}
+                              {fmt.relative(userActivity.summary.lastActivity) ?? MISSING_COUNT}
                             </span>
                           </div>
                         )}
                         <div className='flex justify-between'>
-                          <span className='text-muted-foreground'>Account age</span>
+                          <span className='text-muted-foreground'>{t('detail.accountAge')}</span>
                           <span className='font-medium'>
-                            {userActivity.summary.accountAge} days
+                            {t('detail.days', { count: userActivity.summary.accountAge })}
                           </span>
                         </div>
                         <div className='flex justify-between'>
-                          <span className='text-muted-foreground'>Total events tracked</span>
+                          <span className='text-muted-foreground'>{t('detail.totalEvents')}</span>
                           <span className='font-medium tabular-nums'>
                             {userActivity.totalEvents}
                           </span>
                         </div>
                         <div className='flex justify-between'>
-                          <span className='text-muted-foreground'>Analysis period</span>
-                          <span className='font-medium'>{userActivity.period.days} days</span>
+                          <span className='text-muted-foreground'>
+                            {t('detail.analysisPeriod')}
+                          </span>
+                          <span className='font-medium'>
+                            {t('detail.days', { count: userActivity.period.days })}
+                          </span>
                         </div>
                       </div>
 
@@ -835,7 +846,7 @@ export default function AdminUsersPage() {
                       {userActivity.recentEvents.length > 0 && (
                         <div className='space-y-sm'>
                           <h4 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                            Recent Events
+                            {t('detail.recentEvents')}
                           </h4>
                           <div className='divide-y divide-border/40 overflow-hidden rounded-lg border border-border/60'>
                             {userActivity.recentEvents.map((ev, i) => {
@@ -868,8 +879,9 @@ export default function AdminUsersPage() {
                                     <p className='text-xs font-medium leading-snug'>
                                       {ev.description}
                                     </p>
-                                    <p className='mt-xxs text-[10px] capitalize text-muted-foreground'>
-                                      {ev.type.replace(/_/g, ' ')} · {relativeDate(ev.timestamp)}
+                                    <p className='mt-xxs text-[10px] text-muted-foreground'>
+                                      {t(`detail.eventType.${ev.type}`)} ·{' '}
+                                      {fmt.relative(ev.timestamp) ?? MISSING_COUNT}
                                     </p>
                                   </div>
                                 </div>
@@ -883,7 +895,7 @@ export default function AdminUsersPage() {
                       {userActivity.auditTrail.length > 0 && (
                         <div className='space-y-sm'>
                           <h4 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                            Admin Audit Trail
+                            {t('detail.auditTrail')}
                           </h4>
                           <div className='divide-y divide-border/40 overflow-hidden rounded-lg border border-border/60'>
                             {userActivity.auditTrail.slice(0, 6).map((ev, i) => (
@@ -893,12 +905,12 @@ export default function AdminUsersPage() {
                                     {ev.description}
                                   </p>
                                   <span className='shrink-0 text-[10px] text-muted-foreground'>
-                                    {relativeDate(ev.timestamp)}
+                                    {fmt.relative(ev.timestamp) ?? MISSING_COUNT}
                                   </span>
                                 </div>
                                 {ev.adminEmail && (
                                   <p className='mt-xxs text-[10px] text-muted-foreground'>
-                                    by {ev.adminEmail}
+                                    {t('detail.byAdmin', { email: ev.adminEmail })}
                                   </p>
                                 )}
                               </div>
@@ -912,14 +924,16 @@ export default function AdminUsersPage() {
                         userActivity.auditTrail.length === 0 && (
                           <div className='flex flex-col items-center gap-md py-4xl text-center'>
                             <Activity className='size-8 text-muted-foreground/40' />
-                            <p className='text-sm text-muted-foreground'>No recent activity</p>
+                            <p className='text-sm text-muted-foreground'>
+                              {t('detail.noActivity')}
+                            </p>
                           </div>
                         )}
                     </div>
                   ) : (
                     <div className='flex flex-col items-center gap-md py-3xl text-center'>
                       <Activity className='size-10 text-muted-foreground/40' />
-                      <p className='text-sm text-muted-foreground'>No activity data available</p>
+                      <p className='text-sm text-muted-foreground'>{t('detail.noActivityData')}</p>
                     </div>
                   )}
                 </TabsContent>
@@ -927,16 +941,14 @@ export default function AdminUsersPage() {
                 {/* ── Actions tab ── */}
                 <TabsContent value='actions' className='mt-0 px-2xl py-xl'>
                   <div className='space-y-xl'>
-                    <p className='text-xs text-muted-foreground'>
-                      Status changes take effect immediately and notify the user.
-                    </p>
+                    <p className='text-xs text-muted-foreground'>{t('detail.actionsNote')}</p>
 
                     <div className='space-y-sm'>
                       {selectedUser.status !== UserStatus.SUSPENDED &&
                         selectedUser.status !== UserStatus.BLOCKED && (
                           <AdminActionRow
-                            label='Suspend User'
-                            description='Temporarily restrict access to the platform'
+                            label={t('detail.suspendUser')}
+                            description={t('detail.suspendUserDesc')}
                             colorClass='text-orange-700'
                             borderClass='border-orange-200 hover:bg-orange-50/60'
                             onClick={() => openAction(selectedUser, 'suspend')}
@@ -945,8 +957,8 @@ export default function AdminUsersPage() {
                       {(selectedUser.status === UserStatus.SUSPENDED ||
                         selectedUser.status === UserStatus.PENDING) && (
                         <AdminActionRow
-                          label='Activate User'
-                          description='Restore full platform access'
+                          label={t('detail.activateUser')}
+                          description={t('detail.activateUserDesc')}
                           colorClass='text-emerald-700'
                           borderClass='border-emerald-200 hover:bg-emerald-50/60'
                           onClick={() => openAction(selectedUser, 'activate')}
@@ -954,8 +966,8 @@ export default function AdminUsersPage() {
                       )}
                       {selectedUser.status !== UserStatus.BLOCKED && (
                         <AdminActionRow
-                          label='Block User'
-                          description='Permanently revoke platform access'
+                          label={t('detail.blockUser')}
+                          description={t('detail.blockUserDesc')}
                           colorClass='text-rose-700'
                           borderClass='border-rose-200 hover:bg-rose-50/60'
                           onClick={() => openAction(selectedUser, 'block')}
@@ -967,10 +979,11 @@ export default function AdminUsersPage() {
 
                     <div className='space-y-md rounded-lg border border-destructive/20 bg-destructive/5 p-lg'>
                       <div>
-                        <p className='text-xs font-semibold text-destructive'>Danger Zone</p>
+                        <p className='text-xs font-semibold text-destructive'>
+                          {t('detail.dangerZone')}
+                        </p>
                         <p className='mt-xxs text-xs text-muted-foreground'>
-                          Deleting closes the account. It can be restored for 30 days, then its
-                          personal data is erased. Orders and payments are kept.
+                          {t('detail.dangerZoneBody')}
                         </p>
                       </div>
                       <Button
@@ -980,7 +993,7 @@ export default function AdminUsersPage() {
                         onClick={() => openAction(selectedUser, 'delete')}
                       >
                         <Trash2 className='me-1.5 size-3.5' />
-                        Delete User Account
+                        {t('detail.deleteAccount')}
                       </Button>
                     </div>
                   </div>

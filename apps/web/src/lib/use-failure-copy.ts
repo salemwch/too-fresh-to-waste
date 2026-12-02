@@ -13,6 +13,33 @@ export interface FailureCopy {
   readonly reference: string | null;
 }
 
+/** What the server said about a failed request, before any fallback. */
+export interface ServerFailure {
+  /** The server's own reason in the page's language; null when no answer came. */
+  readonly message: string | null;
+  /** "Reference: ERR-…"; null when no answer came. */
+  readonly reference: string | null;
+}
+
+/**
+ * The server's reason and reference with no fallback put in, for a page whose
+ * own line is not a plain string (rich text with a link): it shows
+ * `message ?? <its own line>`. Every other page uses `useFailureCopy`.
+ */
+export function useServerFailure(): (error: unknown) => ServerFailure {
+  const t = useTranslations('common');
+  return useCallback(
+    (error: unknown): ServerFailure => {
+      const id = serverReference(error);
+      return {
+        message: serverMessage(error),
+        reference: id === null ? null : t('errorReference', { id }),
+      };
+    },
+    [t],
+  );
+}
+
 /**
  * Turns a failed request into what the page shows: the server's reason (never
  * replaced by a generic line when the server gave one) and its reference, so
@@ -21,15 +48,12 @@ export interface FailureCopy {
  * timeout, a proxy error page).
  */
 export function useFailureCopy(): (error: unknown, fallback: string) => FailureCopy {
-  const t = useTranslations('common');
+  const said = useServerFailure();
   return useCallback(
     (error: unknown, fallback: string): FailureCopy => {
-      const id = serverReference(error);
-      return {
-        message: serverMessage(error) ?? fallback,
-        reference: id === null ? null : t('errorReference', { id }),
-      };
+      const { message, reference } = said(error);
+      return { message: message ?? fallback, reference };
     },
-    [t],
+    [said],
   );
 }

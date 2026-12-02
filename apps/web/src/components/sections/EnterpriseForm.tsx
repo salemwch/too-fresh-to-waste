@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle } from 'lucide-react';
 
+import { FailureReference } from '@/components/failure-reference';
 import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
 import type { EnterpriseInquiryField } from '@/lib/enterprise-inquiry';
 
@@ -247,9 +248,10 @@ export function EnterpriseForm() {
             </button>
 
             {status === 'error' && (
-              <p role='alert' className='text-center text-sm text-error'>
-                {t('form.error')}
-              </p>
+              <div role='alert' className='text-center text-sm text-error'>
+                <p>{inquiry.failure?.message ?? t('form.error')}</p>
+                <FailureReference reference={inquiry.failure?.reference ?? null} />
+              </div>
             )}
           </form>
         )}

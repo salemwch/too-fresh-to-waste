@@ -15,6 +15,8 @@ import { usePlatformAnalytics } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
 import type { AnalyticsPeriod } from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 // ─── Bar Chart (CSS-based) ──────────────────────────────────────────────────
 
@@ -94,6 +96,7 @@ const REPORT_TEMPLATES = [
 function AnalyticsContent() {
   const fmt = useFormat();
   const t = useTranslations('adminAnalytics');
+  const failureCopy = useFailureCopy();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'impact';
   const [period, setPeriod] = useState<AnalyticsPeriod>('month');
@@ -165,10 +168,10 @@ function AnalyticsContent() {
       a.download = `analytics-${period}-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       window.URL.revokeObjectURL(url);
-    } catch {
-      // notifications module will handle this
+    } catch (error) {
+      toastFailure(failureCopy(error, t('exportFailed')));
     }
-  }, [period]);
+  }, [period, failureCopy, t]);
 
   const orderTrends = orderData?.orderTrends ?? [];
   const ordersByStatus = orderData?.ordersByStatus ?? {};

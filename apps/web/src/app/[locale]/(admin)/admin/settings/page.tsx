@@ -43,6 +43,8 @@ import {
 } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type {
   UpdateSystemConfigPayload,
   PlatformSettings,
@@ -126,6 +128,7 @@ function NumberInput({
 export default function AdminSettingsPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.settings');
+  const failureCopy = useFailureCopy();
 
   const { data: config, isLoading } = useSystemConfig();
   const { data: history } = useConfigHistory();
@@ -179,15 +182,20 @@ export default function AdminSettingsPage() {
   }
 
   function handleExport() {
-    void adminService.exportConfig().then(response => {
-      const blob = new Blob([response.data as unknown as BlobPart], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `system-config-v${config?.version ?? 'current'}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
+    void adminService.exportConfig().then(
+      response => {
+        const blob = new Blob([response.data as unknown as BlobPart], {
+          type: 'application/json',
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `system-config-v${config?.version ?? 'current'}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      (error: unknown) => toastFailure(failureCopy(error, t('exportFailed'))),
+    );
   }
 
   function handleValidateImport() {

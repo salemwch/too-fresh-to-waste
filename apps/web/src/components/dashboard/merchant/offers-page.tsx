@@ -47,6 +47,24 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { shopStatusBlock, type ShopPublishBlock, type ShopStatusBlock } from './shop-publish-block';
+
+/** The banner (title, message) of each shop status that cannot publish. */
+const STATUS_BANNER = {
+  pending: ['merchantOffers.approvalTitle', 'merchantOffers.approvalMessage'],
+  suspended: ['merchantOffers.suspendedTitle', 'merchantOffers.suspendedMessage'],
+  rejected: ['merchantOffers.rejectedTitle', 'merchantOffers.rejectedMessage'],
+  inactive: ['merchantOffers.inactiveTitle', 'merchantOffers.inactiveMessage'],
+} as const satisfies Record<ShopStatusBlock, readonly [string, string]>;
+
+/** Why the shortcuts cannot put an offer back on sale, for each block. */
+const SHORTCUTS_BLOCKED = {
+  subscriptionSuspended: 'merchantOffers.blockedSuspended',
+  pending: 'merchantOffers.blockedApproval',
+  suspended: 'merchantOffers.blockedShopSuspended',
+  rejected: 'merchantOffers.blockedRejected',
+  inactive: 'merchantOffers.blockedInactive',
+} as const satisfies Record<ShopPublishBlock, string>;
 
 /**
  * The Repeat yesterday dialog opens only on a click, so it is not in the
@@ -255,13 +273,13 @@ export function MerchantOffersView() {
   const estabQuery = useMyEstablishment();
   const isEstablishmentApproved = estabQuery.data?.status === 'active';
   const isSuspended = estabQuery.data?.subscriptionStatus === 'suspended';
-  // Why the shortcuts cannot put anything on sale now; null while the shop is
-  // still loading (nothing is said before it is known).
-  const shortcutsBlockedReason = isSuspended
-    ? t('merchantOffers.blockedSuspended')
-    : !estabQuery.isLoading && !isEstablishmentApproved
-      ? t('merchantOffers.blockedApproval')
-      : null;
+  // The shop status's own reason it cannot publish (awaiting approval,
+  // suspended, not approved, inactive); null while it is still loading.
+  const statusBlock = estabQuery.isLoading ? null : shopStatusBlock(estabQuery.data?.status);
+  // Why the shortcuts cannot put anything on sale now: a suspended
+  // subscription first (the API checks it first), then the shop's status.
+  const publishBlock: ShopPublishBlock | null = isSuspended ? 'subscriptionSuspended' : statusBlock;
+  const shortcutsBlockedReason = publishBlock ? t(SHORTCUTS_BLOCKED[publishBlock]) : null;
   const shortcutsQuery = useOfferShortcuts();
   const { refetch: refetchShortcuts } = shortcutsQuery;
   const retryShortcuts = useCallback(() => {
@@ -430,14 +448,14 @@ export function MerchantOffersView() {
         </div>
 
         {/* ── Establishment approval banner ─────────────────────────────────── */}
-        {!estabQuery.isLoading && !isEstablishmentApproved && (
+        {statusBlock && (
           <div className='flex items-start gap-md rounded-xl bg-amber-50 border border-amber-200 px-lg py-md'>
             <TriangleAlert className='h-4 w-4 text-amber-600 shrink-0 mt-xxs' />
             <div>
               <p className='text-sm font-semibold text-amber-800'>
-                {t('merchantOffers.approvalTitle')}
+                {t(STATUS_BANNER[statusBlock][0])}
               </p>
-              <p className='text-xs text-amber-700 mt-xxs'>{t('merchantOffers.approvalMessage')}</p>
+              <p className='text-xs text-amber-700 mt-xxs'>{t(STATUS_BANNER[statusBlock][1])}</p>
             </div>
           </div>
         )}

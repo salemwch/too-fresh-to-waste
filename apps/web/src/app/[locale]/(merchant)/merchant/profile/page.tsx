@@ -24,8 +24,6 @@ import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-/** No translated copy exists for this line yet (it was English before the server's reason was shown). */
-const LEADERBOARD_SAVE_FALLBACK = 'Failed to save preference. Please try again.';
 
 export default function MerchantProfilePage() {
   const t = useTranslations('dashboard.merchantProfile');
@@ -53,7 +51,7 @@ export default function MerchantProfilePage() {
       await updateLeaderboardPref.mutateAsync(newAnonymous);
     } catch (err) {
       patchUser({ leaderboardAnonymous: !newAnonymous });
-      setLeaderboardToggleError(failureCopy(err, LEADERBOARD_SAVE_FALLBACK));
+      setLeaderboardToggleError(failureCopy(err, t('leaderboard.saveFailed')));
     }
   }
 
@@ -318,7 +316,7 @@ export default function MerchantProfilePage() {
       <div className='mt-2xl pt-xl border-t border-slate-100'>
         <div className='flex items-center gap-sm mb-md'>
           <Trophy className='h-3.5 w-3.5 text-slate-400' />
-          <span className='text-xs font-medium text-slate-700'>Leaderboard</span>
+          <span className='text-xs font-medium text-slate-700'>{t('leaderboard.title')}</span>
         </div>
         <button
           type='button'
@@ -327,9 +325,11 @@ export default function MerchantProfilePage() {
           className='w-full flex items-center justify-between gap-md rounded-lg border border-slate-200 bg-slate-50 px-md py-2.5 text-start hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors'
         >
           <div>
-            <div className='text-xs font-medium text-slate-800'>Show my real name and photo</div>
+            <div className='text-xs font-medium text-slate-800'>
+              {t('leaderboard.showRealName')}
+            </div>
             <div className='text-[11px] text-slate-400 mt-xxs'>
-              Appears in the merchant rankings leaderboard
+              {t('leaderboard.showRealNameHint')}
             </div>
           </div>
           <div
@@ -345,9 +345,7 @@ export default function MerchantProfilePage() {
           </div>
         </button>
         {(user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined) && (
-          <p className='mt-1.5 text-[11px] text-slate-400'>
-            Visit the Leaderboard page to set your initial preference.
-          </p>
+          <p className='mt-1.5 text-[11px] text-slate-400'>{t('leaderboard.setFirst')}</p>
         )}
         {leaderboardToggleError && (
           <>

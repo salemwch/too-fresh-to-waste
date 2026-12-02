@@ -1,6 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { classifySessionFailure, readApiError, type ApiError } from '@foodwaste/shared';
 import { API_BASE_URL } from './api-base-url';
+import { parseBlobErrorBody } from './blob-error-body';
 import { useAuthStore } from './auth';
 import { announceSession } from './session-channel';
 import { currentPageLocale } from './page-locale';
@@ -169,6 +170,12 @@ async function doRefreshRequest(retryCount = 1): Promise<void> {
 apiClient.interceptors.response.use(
   response => response,
   async (error: AxiosError<ApiError>) => {
+    // A download's refusal arrives as a Blob: read it back to the API's JSON
+    // first, so the page shows the server's reason and reference.
+    if (error.response) {
+      error.response.data = (await parseBlobErrorBody(error.response.data)) as ApiError;
+    }
+
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     // Only attempt refresh on 401, not on login/refresh endpoints

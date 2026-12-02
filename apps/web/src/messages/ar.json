@@ -1430,7 +1430,10 @@
         "surprise_bag": "نودّ أن نخبرك بما في الداخل بالضبط - لكن بصراحة، لا نعرف بعد! ما يتبقى في آخر النهار لا يتكرر مرتين، وهذا أجمل ما في الأمر. مهما وجدت في {title}، فقد حُضّر اليوم وهو أطيب من أن يُرمى. {qty} كيس بانتظار من يجرّب.",
         "specific_items": "{title} - تمامًا كما تراه، حُضّر اليوم وبنفس جودته صباحًا. الشيء الوحيد الذي تغيّر هو السعر. {qty} حصة أُنقذت قبل نهاية اليوم. تفضّل واستمتع.",
         "meal_deal": "وجبة كاملة، جاهزة متى شئت - {title}. كل ما تحتاجه لطبق كامل، حُضّر اليوم وأُنقذ من السلة في آخر لحظة. {qty} وجبة متاحة حتى نفاد الكمية."
-      }
+      },
+      "publishShopSuspended": "محلك موقوف ولا يمكنه النشر. احفظ مسودة الآن.",
+      "publishShopRejected": "لم يتم قبول محلك ولا يمكنه النشر. تواصل مع الدعم لمعرفة السبب.",
+      "publishShopInactive": "محلك غير نشط. أعد تفعيله للنشر. احفظ مسودة الآن."
     },
     "merchantProfile": {
       "title": "ملفي الشخصي",
@@ -1453,7 +1456,14 @@
       "saving": "جاري الحفظ...",
       "success": "تم تحديث الملف الشخصي بنجاح",
       "error": "فشل تحديث الملف الشخصي",
-      "changePassword": "تغيير كلمة المرور"
+      "changePassword": "تغيير كلمة المرور",
+      "leaderboard": {
+        "title": "لوحة الترتيب",
+        "showRealName": "إظهار اسمي الحقيقي وصورتي",
+        "showRealNameHint": "يظهران في ترتيب التجار",
+        "setFirst": "افتح صفحة لوحة الترتيب لتحديد اختيارك الأول.",
+        "saveFailed": "لم يُحفظ اختيارك. يرجى المحاولة مرة أخرى."
+      }
     },
     "admin": {
       "title": "لوحة تحكم المسؤول",
@@ -1518,7 +1528,9 @@
           "role": "الدور",
           "status": "الحالة",
           "joined": "تاريخ الانضمام",
-          "actions": "الإجراءات"
+          "actions": "الإجراءات",
+          "lastActivity": "آخر نشاط",
+          "noShows": "عدم الحضور"
         },
         "actions": {
           "view": "عرض التفاصيل",
@@ -1533,7 +1545,64 @@
           "phoneVerified": "الهاتف مُحقَّق",
           "lastLogin": "آخر تسجيل دخول",
           "memberSince": "عضو منذ",
-          "noActivity": "لا يوجد نشاط حديث"
+          "noActivity": "لا يوجد نشاط حديث",
+          "loadFailed": "تعذّر تحميل تفاصيل المستخدم",
+          "loadFailedBody": "ربما فشل الطلب أو لم يُعثر على المستخدم.",
+          "tabs": {
+            "overview": "نظرة عامة",
+            "activity": "النشاط",
+            "actions": "الإجراءات"
+          },
+          "identity": "الهوية",
+          "account": "الحساب",
+          "verification": "التحقق",
+          "email": "البريد الإلكتروني",
+          "phone": "الهاتف",
+          "userId": "معرّف المستخدم",
+          "copyUserId": "نسخ معرّف المستخدم كاملًا",
+          "neverLoggedIn": "لم يسجّل الدخول قط",
+          "profileUpdated": "آخر تحديث للملف",
+          "verified": "موثّق",
+          "notVerified": "غير موثّق",
+          "totalActions": "إجمالي الإجراءات",
+          "statusChanges": "تغييرات الحالة",
+          "logins": "عمليات الدخول",
+          "activityScore": "درجة النشاط",
+          "riskScore": "درجة الخطورة",
+          "activityTrend": "اتجاه النشاط",
+          "trend": {
+            "increasing": "في ازدياد",
+            "decreasing": "في تراجع",
+            "stable": "مستقر"
+          },
+          "averagePerDay": "{value} يوميًا في المتوسط",
+          "mostActiveDay": "أكثر الأيام نشاطًا",
+          "lastActivity": "آخر نشاط",
+          "accountAge": "عمر الحساب",
+          "days": "{count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+          "totalEvents": "إجمالي الأحداث المسجّلة",
+          "analysisPeriod": "فترة التحليل",
+          "recentEvents": "الأحداث الأخيرة",
+          "eventType": {
+            "login": "تسجيل دخول",
+            "status_change": "تغيير الحالة",
+            "profile_update": "تحديث الملف",
+            "security_event": "حدث أمني",
+            "admin_action": "إجراء إداري"
+          },
+          "auditTrail": "سجل الإجراءات الإدارية",
+          "byAdmin": "بواسطة {email}",
+          "noActivityData": "لا توجد بيانات نشاط",
+          "actionsNote": "تسري تغييرات الحالة فورًا ويُبلَّغ المستخدم بها.",
+          "suspendUser": "تعليق المستخدم",
+          "suspendUserDesc": "تقييد الوصول إلى المنصة مؤقتًا",
+          "activateUser": "تفعيل المستخدم",
+          "activateUserDesc": "استعادة الوصول الكامل إلى المنصة",
+          "blockUser": "حظر المستخدم",
+          "blockUserDesc": "سحب الوصول إلى المنصة نهائيًا",
+          "dangerZone": "منطقة الخطر",
+          "dangerZoneBody": "الحذف يغلق الحساب. يمكن استعادته خلال 30 يومًا، ثم تُمحى بياناته الشخصية. تُحفظ الطلبات والمدفوعات.",
+          "deleteAccount": "حذف حساب المستخدم"
         },
         "confirmSuspend": {
           "title": "إيقاف المستخدم",
@@ -1560,7 +1629,11 @@
           "reasonPlaceholder": "اذكر سبب حذف هذا المستخدم…"
         },
         "empty": "لم يتم العثور على مستخدمين",
-        "emptyDescription": "حاول تعديل البحث أو الفلاتر"
+        "emptyDescription": "حاول تعديل البحث أو الفلاتر",
+        "activeLast30Days": "نشطون (30 يومًا)",
+        "never": "أبدًا",
+        "actionFailed": "لم يُحفظ التغيير. حاول مرة أخرى.",
+        "deleteFailed": "لم يُحذف الحساب. حاول مرة أخرى."
       },
       "establishments": {
         "title": "إدارة المنشآت",
@@ -1692,7 +1765,11 @@
           "extendTrialQuick": "+{days, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
           "trialExtendedBy": "مُدِّدت الفترة التجريبية {days, plural, zero {# يوم} one {يومًا واحدًا} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}.",
           "trialExtended": "مُدِّدت الفترة التجريبية.",
-          "extendTrialFailed": "لم تُمدَّد الفترة التجريبية. حاول مرة أخرى."
+          "extendTrialFailed": "لم تُمدَّد الفترة التجريبية. حاول مرة أخرى.",
+          "loadFailed": "تعذّر تحميل هذه المنشأة",
+          "loadFailedBody": "تحقّق من اتصالك وحاول مرة أخرى.",
+          "notFound": "المنشأة غير موجودة",
+          "notFoundBody": "ربما حُذفت. حدّث القائمة."
         },
         "empty": "لم يتم العثور على منشآت",
         "emptyDescription": "حاول تعديل البحث أو الفلاتر",
@@ -1879,7 +1956,8 @@
             "description": "سيتم استعادة المنصة إلى الإصدار {version}."
           },
           "noDescription": "لا يوجد وصف"
-        }
+        },
+        "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى."
       },
       "periods": {
         "day": "اليوم",
@@ -2002,7 +2080,10 @@
         "autoFeatureSuccess": "اكتمل التمييز التلقائي: {featured} مميزة، {unfeatured} غير مميزة",
         "updateExpired": "تحديث المنتهية",
         "expiredUpdated": "تم تحديث العروض المنتهية بنجاح",
-        "restoreFailed": "تعذّرت استعادة العرض. تحقّق من اتصالك وحاول مجددًا."
+        "restoreFailed": "تعذّرت استعادة العرض. تحقّق من اتصالك وحاول مجددًا.",
+        "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى.",
+        "autoFeatureFailed": "لم يكتمل الإبراز التلقائي. حاول مرة أخرى.",
+        "updateExpiredFailed": "لم تُحدَّث العروض المنتهية. حاول مرة أخرى."
       },
       "empty": "لا توجد عروض",
       "emptyDescription": "اضبط الفلاتر لرؤية المزيد من العروض",
@@ -2070,7 +2151,8 @@
         "computedTarget": "المبلغ الإجمالي",
         "save": "حفظ التغييرات",
         "saving": "جارٍ الحفظ...",
-        "saveSuccess": "تم تحديث إعدادات الصندوق بنجاح"
+        "saveSuccess": "تم تحديث إعدادات الصندوق بنجاح",
+        "saveFailed": "لم تُحفظ إعدادات الصندوق. حاول مرة أخرى."
       },
       "reset": {
         "title": "إعادة البدء من الهدف الأول",
@@ -2100,7 +2182,10 @@
         "target": "الهدف",
         "progressCol": "التقدم",
         "date": "تاريخ البدء"
-      }
+      },
+      "refresh": "تحديث",
+      "raisedOf": "تم جمع {amount}",
+      "goalOf": "الهدف: {amount}"
     },
     "adminCommunityGoal": {
       "title": "تحدي المجتمع",
@@ -2262,7 +2347,9 @@
       "docPdfOnly": "يُقبل ملفات PDF فقط",
       "docSizeError": "يجب أن يكون حجم الملف أقل من 10 ميجابايت",
       "documentsPending": "{count} مستندات معلقة",
-      "profileComplete": "الملف الشخصي مكتمل"
+      "profileComplete": "الملف الشخصي مكتمل",
+      "loadFailed": "تعذّر تحميل منشأتك",
+      "loadFailedBody": "تحقّق من اتصالك وحاول مرة أخرى."
     },
     "merchantOrders": {
       "title": "الطلبات",
@@ -2442,7 +2529,16 @@
       "repeatUntilTooSoon": "يُغلق خلال أقل من {minutes} دقيقة. اختر وقتًا لاحقًا.",
       "repeatQuantityRequired": "أدخل الكمية.",
       "repeatDayChanged": "تغيّر اليوم منذ تحميل هذه القائمة. أعد تحميلها قبل النشر.",
-      "repeatReload": "إعادة التحميل"
+      "repeatReload": "إعادة التحميل",
+      "suspendedTitle": "محلك موقوف",
+      "suspendedMessage": "لا يمكن نشر العروض ما دام موقوفًا. تواصل مع الدعم.",
+      "rejectedTitle": "لم يتم قبول محلك",
+      "rejectedMessage": "لا يمكن نشر العروض. تواصل مع الدعم لمعرفة السبب.",
+      "inactiveTitle": "محلك غير نشط",
+      "inactiveMessage": "أعد تفعيله قبل نشر العروض.",
+      "blockedShopSuspended": "محلك موقوف، لذا لا يمكن إعادة العروض إلى البيع.",
+      "blockedRejected": "لم يتم قبول محلك، لذا لا يمكن إعادة العروض إلى البيع.",
+      "blockedInactive": "محلك غير نشط. أعد تفعيله لإعادة العروض إلى البيع."
     },
     "impactCards": {
       "rescued": {
@@ -2884,6 +2980,43 @@
       },
       "error": "تعذر تحميل إنجازاتك الآن.",
       "retry": "أعد المحاولة"
+    },
+    "organization": {
+      "createOrg": {
+        "title": "إنشاء مؤسسة",
+        "nameLabel": "اسم المؤسسة",
+        "namePlaceholder": "مثال: موفنبيك تونس",
+        "nameHint": "اسم العلامة أو الشركة التي تجمع فروعك.",
+        "firstLocation": "ستكون منشأتك الحالية أول فرع:",
+        "needsEstablishment": "تحتاج إلى منشأة واحدة على الأقل قبل إنشاء مؤسسة. أكمل ملف منشأتك أولًا.",
+        "nameTooShort": "يجب أن يتكوّن اسم المؤسسة من حرفين على الأقل.",
+        "noEstablishment": "لم يُعثر على أي منشأة. أكمل ملف منشأتك أولًا.",
+        "failed": "لم تُنشأ المؤسسة. يرجى المحاولة مرة أخرى.",
+        "createdTitle": "تم إنشاء المؤسسة",
+        "createdBody": "مؤسستك بانتظار موافقة المشرف. بعد الموافقة، يمكنك إضافة فروع ودعوة مديري الفروع.",
+        "done": "تم"
+      },
+      "addLocation": {
+        "searchTitle": "ابحث عن فرعك",
+        "searchDescription": "ابحث عن النشاط الذي تريد إضافته كفرع جديد.",
+        "confirmTitle": "أكّد نوع الفرع",
+        "confirmDescription": "راجع التفاصيل وأكّد نوع المنشأة قبل الإنشاء.",
+        "searchHint": "اختيار النشاط يملأ عنوانه ونوعه تلقائيًا.",
+        "typeLabel": "نوع المنشأة",
+        "selectType": "اختر النوع…",
+        "back": "رجوع",
+        "creating": "جارٍ الإنشاء…",
+        "submit": "إنشاء الفرع",
+        "failed": "لم يُنشأ الفرع. يرجى المحاولة مرة أخرى."
+      },
+      "invite": {
+        "title": "دعوة مدير فرع",
+        "emailLabel": "البريد الإلكتروني",
+        "locationLabel": "تعيين إلى الفرع",
+        "selectLocation": "اختر فرعًا",
+        "submit": "إرسال الدعوة",
+        "failed": "لم تُرسل الدعوة. يرجى المحاولة مرة أخرى."
+      }
     }
   },
   "merchantSignup": {
@@ -2995,7 +3128,8 @@
     "manualPinOutsideTunisia": "ضع العلامة على نشاطك التجاري داخل تونس.",
     "manualTypeError": "اختر نوع نشاطك التجاري.",
     "emailUs": "أو راسلنا عبر البريد الإلكتروني",
-    "emailUsSubject": "إضافة نشاطي التجاري إلى Too Fresh To Waste"
+    "emailUsSubject": "إضافة نشاطي التجاري إلى Too Fresh To Waste",
+    "placeDetailsFailed": "تعذّر تحميل هذا النشاط. اختره مرة أخرى أو أضفه يدويًا."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "طلبك",
@@ -3397,7 +3531,20 @@
     "proOnlyDescription": "هذه الميزة متاحة حصريًا مع خطة Pro. قم بالترقية لفتح التحليلات المتقدمة وتقارير ESG والمزيد.",
     "upgradeToPro": "الترقية إلى Pro",
     "proCheckFailed": "تعذّر التحقق من خطتك. يُرجى المحاولة مرة أخرى.",
-    "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى."
+    "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى.",
+    "result": {
+      "verifying": "جارٍ التحقق من دفعتك…",
+      "activatedTitle": "تم تفعيل الاشتراك",
+      "activatedBody": "اشتراكك مفعّل. يمكنك الآن إنشاء العروض ونشرها.",
+      "notConfirmedTitle": "لم يتم تأكيد الدفع",
+      "notConfirmedBody": "لم يتم تأكيد الدفع، لذلك لم يتغيّر اشتراكك. يمكنك المحاولة مرة أخرى من لوحة التحكم.",
+      "verifyFailedTitle": "تعذّر التحقق من دفعتك",
+      "verifyFailedBody": "ربما تمّت دفعتك رغم ذلك. تحقّق مرة أخرى بعد قليل.",
+      "checkAgain": "تحقّق مرة أخرى",
+      "failedTitle": "فشل الدفع",
+      "failedBody": "تعذّرت معالجة دفعتك. حاول مرة أخرى أو استخدم وسيلة دفع أخرى.",
+      "goToDashboard": "الذهاب إلى لوحة التحكم"
+    }
   },
   "adminOrders": {
     "title": "الطلبات والنزاعات",
@@ -3487,7 +3634,11 @@
       "refund": "استرداد",
       "delete": "حذف الطلب",
       "processExpired": "معالجة المنتهية",
-      "expiredUpdated": "تمت معالجة الطلبات المنتهية بنجاح"
+      "expiredUpdated": "تمت معالجة الطلبات المنتهية بنجاح",
+      "processExpiredFailed": "لم تُعالَج الطلبات المنتهية. حاول مرة أخرى.",
+      "cancelFailed": "لم يُلغَ الطلب. حاول مرة أخرى.",
+      "refundFailed": "لم يُصدَر الاسترداد. حاول مرة أخرى.",
+      "deleteFailed": "لم يُحذف الطلب. حاول مرة أخرى."
     },
     "cancelDialog": {
       "title": "إلغاء الطلب",
@@ -3630,7 +3781,8 @@
       "activeEstablishments": "نشطة",
       "pendingApproval": "في انتظار الموافقة",
       "averageRating": "التقييم المتوسط"
-    }
+    },
+    "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى."
   },
   "adminNotifications": {
     "title": "مركز الإشعارات",
@@ -4327,7 +4479,9 @@
       "failedAttemptsDetail": "المحاولات الفاشلة",
       "lockStatus": "حالة القفل",
       "locked": "مقفل",
-      "notLocked": "غير مقفل"
+      "notLocked": "غير مقفل",
+      "unlockFailed": "تعذّر إلغاء قفل الحساب. يرجى المحاولة مرة أخرى.",
+      "unlocking": "جارٍ إلغاء القفل…"
     },
     "yourAccount": "حسابك"
   },
@@ -7260,7 +7414,8 @@
       "title": "تعذّر تحميل التقييمات",
       "body": "حدث خطأ أثناء جلب القائمة. حاول مرة أخرى.",
       "retry": "حاول مرة أخرى"
-    }
+    },
+    "moderateFailed": "لم تتم مراجعة التقييم. حاول مرة أخرى."
   },
   "adminSocialPosts": {
     "title": "المنشورات",

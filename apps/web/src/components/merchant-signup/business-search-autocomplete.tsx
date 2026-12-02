@@ -64,6 +64,8 @@ export function BusinessSearchAutocomplete({
   const [searchReference, setSearchReference] = useState<string | null>(null);
   const failureCopy = useFailureCopy();
   const [placeConflict, setPlaceConflict] = useState<string | null>(null);
+  /** The reference of a failed place lookup, shown under its line; null for a refusal of our own. */
+  const [placeReference, setPlaceReference] = useState<string | null>(null);
 
   const sessionTokenRef = useRef(generateSessionToken());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -173,6 +175,7 @@ export function BusinessSearchAutocomplete({
     async (suggestion: PlaceSuggestion) => {
       setShowDropdown(false);
       setPlaceConflict(null);
+      setPlaceReference(null);
       setIsSelectingDetails(true);
 
       try {
@@ -224,14 +227,17 @@ export function BusinessSearchAutocomplete({
         // Generate new session token for next search session
         cacheRef.current.clear();
         sessionTokenRef.current = generateSessionToken();
-      } catch {
-        // If any fetch fails, allow user to retry
+      } catch (error) {
+        // Say why, and reopen the list so the user can pick again.
+        const { message, reference } = failureCopy(error, t('placeDetailsFailed'));
+        setPlaceConflict(message);
+        setPlaceReference(reference);
         setShowDropdown(true);
       } finally {
         setIsSelectingDetails(false);
       }
     },
-    [onSelect, t],
+    [onSelect, t, failureCopy],
   );
 
   const handleClear = useCallback(() => {
@@ -240,6 +246,7 @@ export function BusinessSearchAutocomplete({
     setShowDropdown(false);
     setHasError(false);
     setPlaceConflict(null);
+    setPlaceReference(null);
     abortControllerRef.current?.abort();
     cacheRef.current.clear();
     sessionTokenRef.current = generateSessionToken();
@@ -329,7 +336,10 @@ export function BusinessSearchAutocomplete({
       {placeConflict && (
         <div className='mt-sm flex items-start gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
           <CircleAlert className='mt-xxs h-4 w-4 shrink-0' />
-          <span>{placeConflict}</span>
+          <div>
+            <span>{placeConflict}</span>
+            <FailureReference reference={placeReference} />
+          </div>
         </div>
       )}
 

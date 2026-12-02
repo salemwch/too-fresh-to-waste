@@ -1430,7 +1430,10 @@
         "surprise_bag": "On aimerait vous dire exactement ce qu'il y a dedans - mais honnêtement, on ne le sait pas encore ! Ce qu'il reste en fin de journée n'est jamais deux fois pareil, et c'est tout le charme. Quoi qu'il arrive dans votre {title}, tout a été préparé aujourd'hui et c'est bien trop bon pour finir à la poubelle. {qty, plural, one {# panier vous attend} other {# paniers vous attendent}}.",
         "specific_items": "{title} - exactement ce que vous voyez, préparé aujourd'hui et tout aussi bon que ce matin. Seul le prix a changé. {qty, plural, one {# portion sauvée} other {# portions sauvées}} avant la fin de la journée. Venez en profiter.",
         "meal_deal": "Un vrai repas, prêt quand vous l'êtes - {title}. Tout ce qu'il faut pour une assiette complète, préparé aujourd'hui et sauvé de la poubelle au dernier moment. {qty, plural, one {# repas disponible} other {# repas disponibles}}, jusqu'à épuisement."
-      }
+      },
+      "publishShopSuspended": "Votre commerce est suspendu et ne peut pas publier. Enregistrez un brouillon pour l’instant.",
+      "publishShopRejected": "Votre commerce n’a pas été approuvé et ne peut pas publier. Contactez le support pour en savoir plus.",
+      "publishShopInactive": "Votre commerce est inactif. Réactivez-le pour publier. Enregistrez un brouillon pour l’instant."
     },
     "merchantProfile": {
       "title": "Mon Profil",
@@ -1453,7 +1456,14 @@
       "saving": "Enregistrement...",
       "success": "Profil mis à jour avec succès",
       "error": "Échec de la mise à jour du profil",
-      "changePassword": "Changer le mot de passe"
+      "changePassword": "Changer le mot de passe",
+      "leaderboard": {
+        "title": "Classement",
+        "showRealName": "Afficher mon vrai nom et ma photo",
+        "showRealNameHint": "Affichés dans le classement des commerçants",
+        "setFirst": "Ouvrez la page Classement pour faire votre premier choix.",
+        "saveFailed": "Votre choix n’a pas été enregistré. Veuillez réessayer."
+      }
     },
     "admin": {
       "title": "Tableau de bord Admin",
@@ -1518,7 +1528,9 @@
           "role": "Rôle",
           "status": "Statut",
           "joined": "Inscrit le",
-          "actions": "Actions"
+          "actions": "Actions",
+          "lastActivity": "Dernière activité",
+          "noShows": "Non-présentations"
         },
         "actions": {
           "view": "Voir les détails",
@@ -1533,7 +1545,64 @@
           "phoneVerified": "Téléphone vérifié",
           "lastLogin": "Dernière connexion",
           "memberSince": "Membre depuis",
-          "noActivity": "Aucune activité récente"
+          "noActivity": "Aucune activité récente",
+          "loadFailed": "Impossible de charger les détails de l’utilisateur",
+          "loadFailedBody": "La requête a peut-être échoué ou l’utilisateur est introuvable.",
+          "tabs": {
+            "overview": "Aperçu",
+            "activity": "Activité",
+            "actions": "Actions"
+          },
+          "identity": "Identité",
+          "account": "Compte",
+          "verification": "Vérification",
+          "email": "E-mail",
+          "phone": "Téléphone",
+          "userId": "ID utilisateur",
+          "copyUserId": "Copier l’ID utilisateur complet",
+          "neverLoggedIn": "Jamais connecté",
+          "profileUpdated": "Profil mis à jour",
+          "verified": "Vérifié",
+          "notVerified": "Non vérifié",
+          "totalActions": "Actions au total",
+          "statusChanges": "Changements de statut",
+          "logins": "Connexions",
+          "activityScore": "Score d’activité",
+          "riskScore": "Score de risque",
+          "activityTrend": "Tendance d’activité",
+          "trend": {
+            "increasing": "En hausse",
+            "decreasing": "En baisse",
+            "stable": "Stable"
+          },
+          "averagePerDay": "{value} par jour en moyenne",
+          "mostActiveDay": "Jour le plus actif",
+          "lastActivity": "Dernière activité",
+          "accountAge": "Ancienneté du compte",
+          "days": "{count, plural, one {# jour} other {# jours}}",
+          "totalEvents": "Événements suivis",
+          "analysisPeriod": "Période analysée",
+          "recentEvents": "Événements récents",
+          "eventType": {
+            "login": "Connexion",
+            "status_change": "Changement de statut",
+            "profile_update": "Mise à jour du profil",
+            "security_event": "Événement de sécurité",
+            "admin_action": "Action d’un administrateur"
+          },
+          "auditTrail": "Journal des actions d’administration",
+          "byAdmin": "par {email}",
+          "noActivityData": "Aucune donnée d’activité disponible",
+          "actionsNote": "Les changements de statut prennent effet immédiatement et l’utilisateur en est informé.",
+          "suspendUser": "Suspendre l’utilisateur",
+          "suspendUserDesc": "Restreindre temporairement l’accès à la plateforme",
+          "activateUser": "Activer l’utilisateur",
+          "activateUserDesc": "Rétablir l’accès complet à la plateforme",
+          "blockUser": "Bloquer l’utilisateur",
+          "blockUserDesc": "Retirer définitivement l’accès à la plateforme",
+          "dangerZone": "Zone de danger",
+          "dangerZoneBody": "La suppression ferme le compte. Il peut être restauré pendant 30 jours, puis ses données personnelles sont effacées. Les commandes et les paiements sont conservés.",
+          "deleteAccount": "Supprimer le compte utilisateur"
         },
         "confirmSuspend": {
           "title": "Suspendre l'utilisateur",
@@ -1560,7 +1629,11 @@
           "reasonPlaceholder": "Décrivez pourquoi cet utilisateur est supprimé…"
         },
         "empty": "Aucun utilisateur trouvé",
-        "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres"
+        "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres",
+        "activeLast30Days": "Actifs (30 j)",
+        "never": "Jamais",
+        "actionFailed": "La modification n’a pas été enregistrée. Réessayez.",
+        "deleteFailed": "Le compte n’a pas été supprimé. Réessayez."
       },
       "establishments": {
         "title": "Gestion des établissements",
@@ -1692,7 +1765,11 @@
           "extendTrialQuick": "+{days, plural, one {# jour} other {# jours}}",
           "trialExtendedBy": "Essai prolongé de {days, plural, one {# jour} other {# jours}}.",
           "trialExtended": "Essai prolongé.",
-          "extendTrialFailed": "L’essai n’a pas été prolongé. Réessayez."
+          "extendTrialFailed": "L’essai n’a pas été prolongé. Réessayez.",
+          "loadFailed": "Impossible de charger cet établissement",
+          "loadFailedBody": "Vérifiez votre connexion et réessayez.",
+          "notFound": "Établissement introuvable",
+          "notFoundBody": "Il a peut-être été supprimé. Actualisez la liste."
         },
         "empty": "Aucun établissement trouvé",
         "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres",
@@ -1879,7 +1956,8 @@
             "description": "Cela restaurera la plateforme à la version {version}."
           },
           "noDescription": "Aucune description"
-        }
+        },
+        "exportFailed": "L’export n’a pas abouti. Réessayez."
       },
       "periods": {
         "day": "Aujourd’hui",
@@ -2002,7 +2080,10 @@
         "autoFeatureSuccess": "Auto-mise en avant terminée : {featured} mises en avant, {unfeatured} retirées",
         "updateExpired": "Mettre à jour expirées",
         "expiredUpdated": "Offres expirées mises à jour",
-        "restoreFailed": "L’offre n’a pas pu être restaurée. Vérifiez votre connexion et réessayez."
+        "restoreFailed": "L’offre n’a pas pu être restaurée. Vérifiez votre connexion et réessayez.",
+        "exportFailed": "L’export n’a pas abouti. Réessayez.",
+        "autoFeatureFailed": "La mise en avant automatique n’a pas abouti. Réessayez.",
+        "updateExpiredFailed": "Les offres expirées n’ont pas été mises à jour. Réessayez."
       },
       "empty": "Aucune offre trouvée",
       "emptyDescription": "Ajustez les filtres pour voir plus d'offres",
@@ -2070,7 +2151,8 @@
         "computedTarget": "Total cible",
         "save": "Enregistrer",
         "saving": "Enregistrement...",
-        "saveSuccess": "Paramètres mis à jour avec succès"
+        "saveSuccess": "Paramètres mis à jour avec succès",
+        "saveFailed": "Les paramètres de la cagnotte n’ont pas été enregistrés. Réessayez."
       },
       "reset": {
         "title": "Relancer au premier objectif",
@@ -2100,7 +2182,10 @@
         "target": "Objectif",
         "progressCol": "Progression",
         "date": "Débuté"
-      }
+      },
+      "refresh": "Actualiser",
+      "raisedOf": "{amount} collectés",
+      "goalOf": "Objectif : {amount}"
     },
     "adminCommunityGoal": {
       "title": "Défi Communautaire",
@@ -2262,7 +2347,9 @@
       "docPdfOnly": "Seuls les fichiers PDF sont acceptés",
       "docSizeError": "Le fichier doit faire moins de 10 Mo",
       "documentsPending": "{count} documents en attente",
-      "profileComplete": "Profil complet"
+      "profileComplete": "Profil complet",
+      "loadFailed": "Impossible de charger votre établissement",
+      "loadFailedBody": "Vérifiez votre connexion et réessayez."
     },
     "merchantOrders": {
       "title": "Commandes",
@@ -2442,7 +2529,16 @@
       "repeatUntilTooSoon": "Ferme dans moins de {minutes} minutes. Choisissez une heure plus tardive.",
       "repeatQuantityRequired": "Saisissez une quantité.",
       "repeatDayChanged": "La journée a changé depuis le chargement de cette liste. Rechargez-la avant de publier.",
-      "repeatReload": "Recharger"
+      "repeatReload": "Recharger",
+      "suspendedTitle": "Votre établissement est suspendu",
+      "suspendedMessage": "Les offres ne peuvent pas être publiées tant qu’il est suspendu. Contactez le support.",
+      "rejectedTitle": "Votre établissement n’a pas été approuvé",
+      "rejectedMessage": "Les offres ne peuvent pas être publiées. Contactez le support pour en savoir plus.",
+      "inactiveTitle": "Votre établissement est inactif",
+      "inactiveMessage": "Réactivez-le avant de publier des offres.",
+      "blockedShopSuspended": "Votre établissement est suspendu : les offres ne peuvent pas être remises en vente.",
+      "blockedRejected": "Votre établissement n’a pas été approuvé : les offres ne peuvent pas être remises en vente.",
+      "blockedInactive": "Votre établissement est inactif. Réactivez-le pour remettre des offres en vente."
     },
     "impactCards": {
       "rescued": {
@@ -2884,6 +2980,43 @@
       },
       "error": "Impossible de charger vos réussites pour le moment.",
       "retry": "Réessayer"
+    },
+    "organization": {
+      "createOrg": {
+        "title": "Créer une organisation",
+        "nameLabel": "Nom de l’organisation",
+        "namePlaceholder": "ex. Movenpick Tunisie",
+        "nameHint": "Le nom de la marque ou de l’entreprise qui regroupe vos établissements.",
+        "firstLocation": "Votre établissement actuel sera le premier site :",
+        "needsEstablishment": "Il vous faut au moins un établissement avant de créer une organisation. Complétez d’abord le profil de votre établissement.",
+        "nameTooShort": "Le nom de l’organisation doit comporter au moins 2 caractères.",
+        "noEstablishment": "Aucun établissement trouvé. Complétez d’abord le profil de votre établissement.",
+        "failed": "L’organisation n’a pas été créée. Veuillez réessayer.",
+        "createdTitle": "Organisation créée",
+        "createdBody": "Votre organisation attend l’approbation d’un administrateur. Une fois approuvée, vous pourrez ajouter des sites et inviter des responsables.",
+        "done": "Terminé"
+      },
+      "addLocation": {
+        "searchTitle": "Trouvez votre établissement",
+        "searchDescription": "Recherchez le commerce à ajouter comme nouveau site.",
+        "confirmTitle": "Confirmez le type d’établissement",
+        "confirmDescription": "Vérifiez les informations et confirmez le type d’établissement avant de le créer.",
+        "searchHint": "Choisir un commerce remplit son adresse et son type.",
+        "typeLabel": "Type d’établissement",
+        "selectType": "Choisissez un type…",
+        "back": "Retour",
+        "creating": "Création…",
+        "submit": "Créer le site",
+        "failed": "Le site n’a pas été créé. Veuillez réessayer."
+      },
+      "invite": {
+        "title": "Inviter un responsable de site",
+        "emailLabel": "E-mail",
+        "locationLabel": "Affecter au site",
+        "selectLocation": "Choisissez un site",
+        "submit": "Envoyer l’invitation",
+        "failed": "L’invitation n’a pas été envoyée. Veuillez réessayer."
+      }
     }
   },
   "merchantSignup": {
@@ -2995,7 +3128,8 @@
     "manualPinOutsideTunisia": "Placez le repère sur votre commerce, en Tunisie.",
     "manualTypeError": "Choisissez le type de votre commerce.",
     "emailUs": "Ou écrivez-nous",
-    "emailUsSubject": "Ajouter mon commerce à Too Fresh To Waste"
+    "emailUsSubject": "Ajouter mon commerce à Too Fresh To Waste",
+    "placeDetailsFailed": "Impossible de charger cet établissement. Sélectionnez-le à nouveau ou ajoutez-le à la main."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "votre demande",
@@ -3402,7 +3536,20 @@
     "proOnlyDescription": "Cette fonctionnalité est disponible exclusivement avec le plan Pro. Passez au Pro pour débloquer les analytiques avancées, les rapports ESG et plus encore.",
     "upgradeToPro": "Passer au Pro",
     "proCheckFailed": "Impossible de vérifier votre plan. Veuillez réessayer.",
-    "errorGeneric": "Une erreur est survenue. Veuillez réessayer."
+    "errorGeneric": "Une erreur est survenue. Veuillez réessayer.",
+    "result": {
+      "verifying": "Vérification de votre paiement…",
+      "activatedTitle": "Abonnement activé",
+      "activatedBody": "Votre abonnement est actif. Vous pouvez maintenant créer et publier des offres.",
+      "notConfirmedTitle": "Paiement non confirmé",
+      "notConfirmedBody": "Le paiement n’a pas été confirmé, votre abonnement n’a donc pas changé. Vous pouvez réessayer depuis votre tableau de bord.",
+      "verifyFailedTitle": "Impossible de vérifier votre paiement",
+      "verifyFailedBody": "Votre paiement a peut-être abouti. Vérifiez à nouveau dans un instant.",
+      "checkAgain": "Vérifier à nouveau",
+      "failedTitle": "Échec du paiement",
+      "failedBody": "Votre paiement n’a pas pu être traité. Réessayez ou utilisez un autre moyen de paiement.",
+      "goToDashboard": "Aller au tableau de bord"
+    }
   },
   "adminOrders": {
     "title": "Commandes & Litiges",
@@ -3492,7 +3639,11 @@
       "refund": "Rembourser",
       "delete": "Supprimer la commande",
       "processExpired": "Traiter les expirées",
-      "expiredUpdated": "Commandes expirées traitées avec succès"
+      "expiredUpdated": "Commandes expirées traitées avec succès",
+      "processExpiredFailed": "Les commandes expirées n’ont pas été traitées. Réessayez.",
+      "cancelFailed": "La commande n’a pas été annulée. Réessayez.",
+      "refundFailed": "Le remboursement n’a pas été émis. Réessayez.",
+      "deleteFailed": "La commande n’a pas été supprimée. Réessayez."
     },
     "cancelDialog": {
       "title": "Annuler la commande",
@@ -3635,7 +3786,8 @@
       "activeEstablishments": "Actifs",
       "pendingApproval": "En attente d'approbation",
       "averageRating": "Note moyenne"
-    }
+    },
+    "exportFailed": "L’export n’a pas abouti. Réessayez."
   },
   "adminNotifications": {
     "title": "Centre de notifications",
@@ -4332,7 +4484,9 @@
       "failedAttemptsDetail": "Tentatives échouées",
       "lockStatus": "État du verrouillage",
       "locked": "Verrouillé",
-      "notLocked": "Non verrouillé"
+      "notLocked": "Non verrouillé",
+      "unlockFailed": "Impossible de déverrouiller le compte. Veuillez réessayer.",
+      "unlocking": "Déverrouillage…"
     },
     "yourAccount": "Votre compte"
   },
@@ -7275,7 +7429,8 @@
       "title": "Impossible de charger les avis",
       "body": "Une erreur est survenue lors du chargement. Réessayez.",
       "retry": "Réessayer"
-    }
+    },
+    "moderateFailed": "L’avis n’a pas été modéré. Réessayez."
   },
   "adminSocialPosts": {
     "title": "Publications",

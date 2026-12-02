@@ -182,6 +182,14 @@ function LockedBadge() {
 }
 
 const unlockError = actionErrorToast('admin-order-unlock-error');
+/** One toast for a refused cancel, refund, delete or expiry run, replaced by the next one. */
+const orderActionError = actionErrorToast('admin-order-action-error');
+
+type OrderActionFailure =
+  | 'actions.cancelFailed'
+  | 'actions.refundFailed'
+  | 'actions.deleteFailed'
+  | 'actions.processExpiredFailed';
 
 /** One unlock for the row and the sheet: same request, same answer on screen. */
 function useUnlockCode() {
@@ -561,6 +569,14 @@ function OrdersContent() {
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
   const cancellationLabel = useOrderCancellationLabel();
+  const failureCopy = useFailureCopy();
+  const showOrderActionError = useCallback(
+    (error: unknown, fallback: OrderActionFailure) => {
+      const { message, reference } = failureCopy(error, t(fallback));
+      orderActionError.show(message, reference);
+    },
+    [failureCopy, t],
+  );
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'all';
 
@@ -656,10 +672,14 @@ function OrdersContent() {
       if (!cancelDialog.orderId || !reason) return;
       cancelMutation.mutate(
         { orderId: cancelDialog.orderId, payload: { reason } },
-        { onSettled: () => setCancelDialog({ open: false, orderId: null }) },
+        {
+          onSuccess: () => orderActionError.clear(),
+          onError: error => showOrderActionError(error, 'actions.cancelFailed'),
+          onSettled: () => setCancelDialog({ open: false, orderId: null }),
+        },
       );
     },
-    [cancelDialog.orderId, cancelMutation],
+    [cancelDialog.orderId, cancelMutation, showOrderActionError],
   );
 
   const handleRefundConfirm = useCallback(
@@ -667,10 +687,14 @@ function OrdersContent() {
       if (!refundDialog.orderId || !reason) return;
       refundMutation.mutate(
         { orderId: refundDialog.orderId, payload: { reason } },
-        { onSettled: () => setRefundDialog({ open: false, orderId: null }) },
+        {
+          onSuccess: () => orderActionError.clear(),
+          onError: error => showOrderActionError(error, 'actions.refundFailed'),
+          onSettled: () => setRefundDialog({ open: false, orderId: null }),
+        },
       );
     },
-    [refundDialog.orderId, refundMutation],
+    [refundDialog.orderId, refundMutation, showOrderActionError],
   );
 
   const columns: ColumnDef<AdminOrderItem>[] = [
@@ -828,7 +852,11 @@ function OrdersContent() {
             disabled={updateExpiredMutation.isPending}
             onClick={() =>
               updateExpiredMutation.mutate(undefined, {
-                onSuccess: () => toast.success(t('actions.expiredUpdated')),
+                onSuccess: () => {
+                  orderActionError.clear();
+                  toast.success(t('actions.expiredUpdated'));
+                },
+                onError: error => showOrderActionError(error, 'actions.processExpiredFailed'),
               })
             }
           >
@@ -913,6 +941,8 @@ function OrdersContent() {
         onConfirm={() => {
           if (!deleteDialog.orderId) return;
           deleteMutation.mutate(deleteDialog.orderId, {
+            onSuccess: () => orderActionError.clear(),
+            onError: error => showOrderActionError(error, 'actions.deleteFailed'),
             onSettled: () => setDeleteDialog({ open: false, orderId: null }),
           });
         }}
