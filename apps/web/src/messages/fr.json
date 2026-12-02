@@ -1955,9 +1955,24 @@
             "title": "Restaurer la configuration",
             "description": "Cela restaurera la plateforme à la version {version}."
           },
-          "noDescription": "Aucune description"
+          "noDescription": "Aucune description",
+          "current": "Actuelle"
         },
-        "exportFailed": "L’export n’a pas abouti. Réessayez."
+        "exportFailed": "L’export n’a pas abouti. Réessayez.",
+        "export": "Exporter",
+        "import": "Importer",
+        "rollbackFailed": "Le retour à cette version n’a pas abouti. Veuillez réessayer.",
+        "importDialog": {
+          "title": "Importer une configuration",
+          "description": "Collez une configuration JSON exportée auparavant. Vérifiez-la avant de l’appliquer.",
+          "invalidJson": "Ce texte n’est pas un JSON valide.",
+          "valid": "La configuration est valide et prête à être importée.",
+          "invalid": "La configuration n’est pas valide.",
+          "validate": "Vérifier",
+          "apply": "Appliquer l’import",
+          "validateFailed": "La configuration n’a pas pu être vérifiée. Veuillez réessayer.",
+          "importFailed": "La configuration n’a pas été importée. Veuillez réessayer."
+        }
       },
       "periods": {
         "day": "Aujourd’hui",
@@ -2999,15 +3014,30 @@
       "addLocation": {
         "searchTitle": "Trouvez votre établissement",
         "searchDescription": "Recherchez le commerce à ajouter comme nouveau site.",
-        "confirmTitle": "Confirmez le type d’établissement",
-        "confirmDescription": "Vérifiez les informations et confirmez le type d’établissement avant de le créer.",
+        "confirmTitle": "Compléter le site",
+        "confirmDescription": "Vérifiez ce que la fiche a rempli, ajoutez ce qui manque, puis créez le site.",
         "searchHint": "Choisir un commerce remplit son adresse et son type.",
         "typeLabel": "Type d’établissement",
         "selectType": "Choisissez un type…",
         "back": "Retour",
         "creating": "Création…",
         "submit": "Créer le site",
-        "failed": "Le site n’a pas été créé. Veuillez réessayer."
+        "failed": "Le site n’a pas été créé. Veuillez réessayer.",
+        "descriptionLabel": "Description",
+        "descriptionHint": "Ce que vend ce site, en une ou deux phrases (10 à 500 caractères).",
+        "streetLabel": "Adresse",
+        "cityLabel": "Ville",
+        "postalCodeLabel": "Code postal",
+        "emailLabel": "E-mail de contact",
+        "errors": {
+          "name": "Ce nom d’établissement ne peut pas être utilisé. Recherchez l’établissement à nouveau.",
+          "description": "Écrivez entre 10 et 500 caractères.",
+          "street": "Indiquez l’adresse (5 à 200 caractères).",
+          "city": "Indiquez la ville (2 à 50 caractères).",
+          "postalCode": "Un code postal compte 4 ou 5 chiffres.",
+          "email": "Indiquez une adresse e-mail valide.",
+          "phone": "Indiquez les 8 chiffres du numéro."
+        }
       },
       "invite": {
         "title": "Inviter un responsable de site",
@@ -3016,6 +3046,39 @@
         "selectLocation": "Choisissez un site",
         "submit": "Envoyer l’invitation",
         "failed": "L’invitation n’a pas été envoyée. Veuillez réessayer."
+      },
+      "tabs": {
+        "locations": "Sites",
+        "members": "Équipe"
+      },
+      "status": {
+        "pending": "En attente d’approbation",
+        "active": "Active",
+        "suspended": "Suspendue"
+      },
+      "locations": {
+        "emptyTitle": "Pas encore d’organisation",
+        "emptyBody": "Créez une organisation pour gérer plusieurs sites depuis un seul tableau de bord.",
+        "count": "{count, plural, one {# site} other {# sites}}",
+        "add": "Ajouter un site",
+        "addressPending": "Adresse à compléter",
+        "noManager": "Aucun responsable affecté"
+      },
+      "members": {
+        "title": "Équipe",
+        "description": "Gérez les responsables de site de {name}",
+        "invite": "Inviter un responsable",
+        "emptyTitle": "Aucune invitation pour l’instant",
+        "emptyBody": "Invitez des responsables de site pour que chacun gère son site avec son propre compte.",
+        "role": "Responsable de site",
+        "revoke": "Révoquer l’invitation de {email}",
+        "revokeFailed": "L’invitation n’a pas été révoquée. Veuillez réessayer.",
+        "status": {
+          "pending": "En attente",
+          "accepted": "Acceptée",
+          "expired": "Expirée",
+          "revoked": "Révoquée"
+        }
       }
     }
   },
@@ -3787,7 +3850,25 @@
       "pendingApproval": "En attente d'approbation",
       "averageRating": "Note moyenne"
     },
-    "exportFailed": "L’export n’a pas abouti. Réessayez."
+    "exportFailed": "L’export n’a pas abouti. Réessayez.",
+    "reports": {
+      "daily": {
+        "name": "Résumé quotidien",
+        "description": "Commandes, revenus et nourriture sauvée sur la journée"
+      },
+      "weekly": {
+        "name": "Rapport d’impact hebdomadaire",
+        "description": "Chiffres et tendances de la réduction du gaspillage"
+      },
+      "monthly": {
+        "name": "Rapport mensuel des revenus",
+        "description": "Détail des revenus, commissions et versements aux commerçants"
+      },
+      "quarterly": {
+        "name": "Rapport ESG trimestriel",
+        "description": "Chiffres d’impact environnemental pour les parties prenantes"
+      }
+    }
   },
   "adminNotifications": {
     "title": "Centre de notifications",
@@ -7311,7 +7392,8 @@
       "anomalyAction": "Examiner",
       "disputesTitle": "Taux de litiges élevé",
       "disputesDetail": "{rate}% des commandes sont contestées. La normale est inférieure à 2%.",
-      "disputesAction": "Ouvrir les commandes"
+      "disputesAction": "Ouvrir les commandes",
+      "regionLabel": "Alertes"
     },
     "queue": {
       "title": "Requiert votre attention",

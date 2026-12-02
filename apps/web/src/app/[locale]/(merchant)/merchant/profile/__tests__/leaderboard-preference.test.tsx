@@ -92,7 +92,7 @@ describe.each(['fr', 'ar'] as const)('the leaderboard switch in %s', locale => {
     mockMutate.mockRejectedValue(new Error('Network Error'));
     const t = renderIn(locale);
 
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(t.showRealName, 'u') }));
+    fireEvent.click(screen.getByRole('switch', { name: t.showRealName }));
 
     expect(await screen.findByText(t.saveFailed)).toBeInTheDocument();
     expect(screen.queryByText('Network Error')).toBeNull();
@@ -108,9 +108,47 @@ it("a refused save shows the server's reason and its reference", async () => {
   });
   const t = renderIn('fr');
 
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(t.showRealName, 'u') }));
+  fireEvent.click(screen.getByRole('switch', { name: t.showRealName }));
 
   expect(await screen.findByText('Compte en pause.')).toBeInTheDocument();
   expect(screen.getByText(fr.common.errorReference.replace('{id}', 'ERR-9'))).toBeInTheDocument();
   expect(screen.queryByText(t.saveFailed)).toBeNull();
+});
+
+describe('the switch, to assistive technology', () => {
+  it.each([
+    [true, 'false'],
+    [false, 'true'],
+  ] as const)(
+    'anonymous %s: a switch named by its choice, checked %s, described by its hint',
+    (anonymous, checked) => {
+      mockUser = { firstName: 'Salma', leaderboardAnonymous: anonymous };
+      const t = renderIn('ar');
+
+      const toggle = screen.getByRole('switch', { name: t.showRealName });
+      expect(toggle).toHaveAttribute('aria-checked', checked);
+      expect(toggle).toHaveAccessibleDescription(t.showRealNameHint);
+    },
+  );
+
+  it('is reached from the keyboard: a native button in the tab order', () => {
+    const t = renderIn('fr');
+    const toggle = screen.getByRole('switch', { name: t.showRealName });
+
+    toggle.focus();
+
+    expect(toggle).toHaveFocus();
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle).not.toHaveAttribute('tabindex', '-1');
+    expect(toggle).toBeEnabled();
+  });
+
+  it('before a first choice, it is off and cannot be used yet', () => {
+    mockUser = { firstName: 'Salma', leaderboardAnonymous: null };
+    const t = renderIn('en');
+
+    const toggle = screen.getByRole('switch', { name: t.showRealName });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toBeDisabled();
+  });
 });

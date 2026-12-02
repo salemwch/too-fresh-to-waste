@@ -34,8 +34,14 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { BusinessSearchAutocomplete } from '@/components/merchant-signup/business-search-autocomplete';
-import { EstablishmentType } from '@foodwaste/shared';
+import { PhoneField } from '@/components/merchant-signup/phone-field';
+import { isTunisianNationalNumber, toE164 } from '@/components/merchant-signup/signup-phone';
+import { usePlacePhone } from '@/hooks/use-place-phone';
+import { CreateEstablishmentSchema, EstablishmentType } from '@foodwaste/shared';
 import { organizationService } from '@/services/organization.service';
 import { useAuthStore } from '@/lib/auth';
 import { organizationKeys } from '@/hooks/use-organization';
@@ -103,6 +109,28 @@ const ESTABLISHMENT_TYPE_OPTIONS: readonly {
   { value: EstablishmentType.OTHER, Icon: Package },
 ];
 
+/**
+ * The business search returns Tunisian places only (`includedRegionCodes:
+ * ['tn']` in the API's google-places.service.ts), so a listing that leaves its
+ * country out is still in Tunisia.
+ */
+const SEARCH_COUNTRY = 'Tunisia';
+
+/** What the merchant can be asked to correct, each with its own sentence. */
+type Field = 'name' | 'description' | 'street' | 'city' | 'postalCode' | 'email' | 'phone';
+type FieldErrors = Partial<Record<Field, boolean>>;
+const NO_FIELD_ERRORS: FieldErrors = Object.freeze({});
+
+/** The shared schema's paths, as the fields that show them. */
+const FIELD_BY_PATH: Readonly<Record<string, Field>> = {
+  name: 'name',
+  description: 'description',
+  'address.street': 'street',
+  'address.city': 'city',
+  'address.postalCode': 'postalCode',
+  email: 'email',
+};
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type DialogStep = 'search' | 'confirm-type';
@@ -128,6 +156,18 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<FailureCopy | null>(null);
+  // What the location record needs and the listing may not give: asked here,
+  // never filled in with a stand-in value.
+  const [description, setDescription] = useState('');
+  const [street, setStreet] = useState('');
+  const [city, setCity] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [email, setEmail] = useState('');
+  const [typedPhone, setTypedPhone] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(NO_FIELD_ERRORS);
+
+  const placePhone = usePlacePhone(selectedBusiness?.googlePlaceId ?? '');
+  const phone = typedPhone ?? (placePhone.loading ? '' : (placePhone.digits ?? ''));
 
   const typeDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -153,14 +193,32 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
       setTypeDropdownOpen(false);
       setIsSubmitting(false);
       setError(null);
+      setFieldErrors(NO_FIELD_ERRORS);
     }
   }, []);
 
-  // Step 1 → Step 2: business selected
-  const handleBusinessSelect = useCallback((details: PlaceDetails) => {
-    setSelectedBusiness(details);
-    setSelectedType(guessTypeFromGoogleTypes(details.types));
-    setStep('confirm-type');
+  // Step 1 → Step 2: business selected. The listing prefills what it knows;
+  // the contact email starts as the account's own, and every field can be changed.
+  const handleBusinessSelect = useCallback(
+    (details: PlaceDetails) => {
+      const ac = details.addressComponents;
+      setSelectedBusiness(details);
+      setSelectedType(guessTypeFromGoogleTypes(details.types));
+      setDescription('');
+      setStreet(ac?.street ?? details.formattedAddress);
+      setCity(ac?.city ?? '');
+      setPostalCode(ac?.postalCode?.replace(/\D/g, '') ?? '');
+      setEmail(user?.email ?? '');
+      setTypedPhone(null);
+      setFieldErrors(NO_FIELD_ERRORS);
+      setStep('confirm-type');
+    },
+    [user],
+  );
+
+  const handlePhoneChange = useCallback((digits: string) => {
+    setTypedPhone(digits);
+    setFieldErrors(current => (current.phone ? { ...current, phone: false } : current));
   }, []);
 
   const handleBusinessClear = useCallback(() => {
@@ -172,45 +230,54 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
     setSelectedBusiness(null);
     setSelectedType(EstablishmentType.OTHER);
     setError(null);
+    setFieldErrors(NO_FIELD_ERRORS);
   }, []);
 
   // Step 2 → Submit
   const handleSubmit = useCallback(async () => {
     if (!selectedBusiness || isSubmitting) return;
-    setIsSubmitting(true);
     setError(null);
 
-    try {
-      const ac = selectedBusiness.addressComponents;
-
-      // Build a minimal postal code — backend requires 4–5 digits
-      const postalCode = ac?.postalCode?.replace(/\D/g, '').slice(0, 5) || '1000';
-      const normalizedPostal = postalCode.length < 4 ? postalCode.padStart(4, '0') : postalCode;
-
-      const payload = {
-        name: selectedBusiness.name,
-        description: 'Establishment pending profile completion',
-        type: selectedType,
-        address: {
-          street: ac?.street ?? selectedBusiness.formattedAddress,
-          city: ac?.city ?? 'Tunis',
-          postalCode: normalizedPostal,
-          country: ac?.country ?? 'Tunisia',
-          coordinates: {
-            type: 'Point' as const,
-            coordinates: [selectedBusiness.coords.lng, selectedBusiness.coords.lat] as [
-              number,
-              number,
-            ],
-          },
+    // Only what the listing and the merchant gave: nothing is invented to get
+    // past the API's validation. The shared schema is the API's own rules.
+    const payload = {
+      name: selectedBusiness.name.trim(),
+      description: description.trim(),
+      type: selectedType,
+      address: {
+        street: street.trim(),
+        city: city.trim(),
+        postalCode,
+        country: selectedBusiness.addressComponents?.country ?? SEARCH_COUNTRY,
+        coordinates: {
+          type: 'Point' as const,
+          coordinates: [selectedBusiness.coords.lng, selectedBusiness.coords.lat] as [
+            number,
+            number,
+          ],
         },
-        phoneNumber: user?.phoneNumber ?? '+21620000000',
-        email: user?.email ?? 'pending@example.com',
-        ...(selectedBusiness.googlePlaceId
-          ? { googlePlaceId: selectedBusiness.googlePlaceId }
-          : {}),
-      };
+      },
+      phoneNumber: toE164(phone),
+      email: email.trim(),
+      ...(selectedBusiness.googlePlaceId ? { googlePlaceId: selectedBusiness.googlePlaceId } : {}),
+    };
+    const refused: FieldErrors = {};
+    const checked = CreateEstablishmentSchema.safeParse(payload);
+    if (!checked.success) {
+      for (const issue of checked.error.issues) {
+        const field = FIELD_BY_PATH[issue.path.join('.')];
+        if (field) refused[field] = true;
+      }
+    }
+    if (!isTunisianNationalNumber(phone)) refused.phone = true;
+    if (Object.keys(refused).length > 0) {
+      setFieldErrors(refused);
+      return;
+    }
 
+    setFieldErrors(NO_FIELD_ERRORS);
+    setIsSubmitting(true);
+    try {
       // 1. Create the establishment
       const createRes = await organizationService.createEstablishment(payload);
       const newEstablishmentId = createRes.data.data.id;
@@ -233,8 +300,13 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
   }, [
     selectedBusiness,
     selectedType,
+    description,
+    street,
+    city,
+    postalCode,
+    email,
+    phone,
     orgId,
-    user,
     isSubmitting,
     queryClient,
     handleOpenChange,
@@ -265,7 +337,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
       </span>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className='sm:max-w-md'>
+        <DialogContent className='sm:max-w-md max-h-[90vh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle>{step === 'search' ? t('searchTitle') : t('confirmTitle')}</DialogTitle>
             <DialogDescription>
@@ -367,6 +439,83 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
                 </div>
               </div>
 
+              {fieldErrors.name && (
+                <FieldError id='location-name-error'>{t('errors.name')}</FieldError>
+              )}
+
+              <div className='space-y-sm'>
+                <Label htmlFor='location-description'>{t('descriptionLabel')}</Label>
+                <Textarea
+                  id='location-description'
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  aria-describedby={
+                    fieldErrors.description
+                      ? 'location-description-hint location-description-error'
+                      : 'location-description-hint'
+                  }
+                  {...(fieldErrors.description ? { 'aria-invalid': true } : {})}
+                />
+                <p id='location-description-hint' className='text-xs text-muted-foreground'>
+                  {t('descriptionHint')}
+                </p>
+                {fieldErrors.description && (
+                  <FieldError id='location-description-error'>{t('errors.description')}</FieldError>
+                )}
+              </div>
+
+              <TextField
+                id='location-street'
+                label={t('streetLabel')}
+                value={street}
+                onChange={setStreet}
+                error={fieldErrors.street ? t('errors.street') : null}
+                autoComplete='street-address'
+                maxLength={200}
+              />
+              <div className='grid grid-cols-2 gap-md'>
+                <TextField
+                  id='location-city'
+                  label={t('cityLabel')}
+                  value={city}
+                  onChange={setCity}
+                  error={fieldErrors.city ? t('errors.city') : null}
+                  autoComplete='address-level2'
+                  maxLength={50}
+                />
+                <TextField
+                  id='location-postal-code'
+                  label={t('postalCodeLabel')}
+                  value={postalCode}
+                  onChange={value => setPostalCode(value.replace(/\D/g, ''))}
+                  error={fieldErrors.postalCode ? t('errors.postalCode') : null}
+                  autoComplete='postal-code'
+                  inputMode='numeric'
+                  maxLength={5}
+                />
+              </div>
+
+              <PhoneField
+                value={phone}
+                onChange={handlePhoneChange}
+                listingDigits={placePhone.digits}
+                loading={placePhone.loading}
+                error={fieldErrors.phone ? t('errors.phone') : ''}
+              />
+
+              <TextField
+                id='location-email'
+                label={t('emailLabel')}
+                value={email}
+                onChange={setEmail}
+                error={fieldErrors.email ? t('errors.email') : null}
+                type='email'
+                autoComplete='email'
+                maxLength={254}
+              />
+
               {/* Error */}
               {error && (
                 <div
@@ -401,5 +550,57 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+// ─── Fields ───────────────────────────────────────────────────────────────────
+
+function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} role='alert' className='flex items-center gap-xs text-sm text-destructive'>
+      <CircleAlert className='size-4 shrink-0' aria-hidden='true' />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** One labelled input; its error is announced and tied to it. */
+function TextField({
+  id,
+  label,
+  value,
+  onChange,
+  error,
+  type = 'text',
+  autoComplete,
+  inputMode,
+  maxLength,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: string | null;
+  type?: 'text' | 'email';
+  autoComplete: string;
+  inputMode?: 'numeric';
+  maxLength: number;
+}) {
+  const errorId = `${id}-error`;
+  return (
+    <div className='space-y-sm'>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type={type}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        autoComplete={autoComplete}
+        maxLength={maxLength}
+        {...(inputMode ? { inputMode } : {})}
+        {...(error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
+      />
+      {error && <FieldError id={errorId}>{error}</FieldError>}
+    </div>
   );
 }

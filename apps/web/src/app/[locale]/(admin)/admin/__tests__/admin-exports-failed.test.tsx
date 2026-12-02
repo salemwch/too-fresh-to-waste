@@ -172,8 +172,7 @@ const DOWNLOADS = [
   {
     name: 'system config',
     page: <AdminSettingsPage />,
-    // The settings header's own buttons are still English (noted, out of scope).
-    button: () => 'Export',
+    button: (l: Locale) => MESSAGES[l].dashboard.admin.settings.export,
     call: () => jest.mocked(adminService.exportConfig),
     fallback: (l: Locale) => MESSAGES[l].dashboard.admin.settings.exportFailed,
   },

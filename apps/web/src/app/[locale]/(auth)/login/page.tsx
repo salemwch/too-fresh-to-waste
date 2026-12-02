@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { Button, Input } from '@foodwaste/ui';
-import { Link } from '@/i18n/routing';
+import { Link, useRouter } from '@/i18n/routing';
 import Image from 'next/image';
 import { Mail, Lock, LoaderCircle } from 'lucide-react';
 import { apiErrorCode } from '@foodwaste/shared';
@@ -276,7 +276,7 @@ export default function LoginPage() {
           type='button'
           variant='outline'
           className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
-          onClick={() => router.push(`/${locale}/merchant-signup`)}
+          onClick={() => router.push('/merchant-signup')}
           disabled={isSubmitting}
         >
           {t('signUpBusiness')}

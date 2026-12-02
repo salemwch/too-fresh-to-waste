@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useRedirectRouter } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
 import { type UserRole } from '@foodwaste/shared';
 
@@ -14,17 +13,16 @@ interface RoleGuardProps {
 
 export function RoleGuard({ allowedRoles, children, fallback }: RoleGuardProps) {
   const { user, isAuthenticated, isLoading } = useAuthStore();
-  const router = useRouter();
-  const locale = useLocale();
+  const router = useRedirectRouter();
 
   const hasAccess = isAuthenticated && user && allowedRoles.includes(user.role);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated && !hasAccess) {
       // Authenticated but wrong role — redirect to appropriate dashboard
-      router.replace(`/${locale}`);
+      router.replace('/');
     }
-  }, [isLoading, isAuthenticated, hasAccess, router, locale]);
+  }, [isLoading, isAuthenticated, hasAccess, router]);
 
   if (isLoading) {
     return null;

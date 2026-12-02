@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo } from 'react';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { TriangleAlert, ShieldAlert, Activity, Scale } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 import { FailureReference } from '@/components/failure-reference';
+import { Link } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
 
 /** Not exported: callers reach it as `AdminAlert['severity']`, so there is one name for it. */
@@ -51,6 +52,7 @@ interface AdminAlertBandProps {
  * attention now (critical) or it needs attention today (warning).
  */
 export function AdminAlertBand({ alerts }: AdminAlertBandProps) {
+  const t = useTranslations('adminDashboard');
   // Critical first, then insertion order within a severity, so the list is
   // stable between renders rather than reshuffling as counts tick.
   const ordered = useMemo(
@@ -67,7 +69,7 @@ export function AdminAlertBand({ alerts }: AdminAlertBandProps) {
 
   return (
     <section
-      aria-label='Alerts'
+      aria-label={t('alerts.regionLabel')}
       className='flex flex-col gap-sm'
       // Announced when an alert appears while the admin is already on the page.
       aria-live='polite'

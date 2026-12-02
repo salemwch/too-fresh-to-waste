@@ -9,6 +9,7 @@
  * becomes "suspended". And the ended session's cached data must go.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
 import { act, render, waitFor } from '@testing-library/react';
 import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
@@ -40,9 +41,11 @@ const renderProvider = () => {
   queryClient.setQueryData(['orders'], [{ id: 'previous-user-order' }]);
   render(
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <p>page</p>
-      </AuthProvider>
+      <NextIntlClientProvider locale='fr' messages={{}}>
+        <AuthProvider>
+          <p>page</p>
+        </AuthProvider>
+      </NextIntlClientProvider>
     </QueryClientProvider>,
   );
   return queryClient;
@@ -711,9 +714,11 @@ describe('proactive token refresh', () => {
     } as never);
     const { unmount } = render(
       <QueryClientProvider client={new QueryClient()}>
-        <AuthProvider>
-          <p>page</p>
-        </AuthProvider>
+        <NextIntlClientProvider locale='fr' messages={{}}>
+          <AuthProvider>
+            <p>page</p>
+          </AuthProvider>
+        </NextIntlClientProvider>
       </QueryClientProvider>,
     );
     await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));

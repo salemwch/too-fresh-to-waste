@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useRedirectRouter } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
 import { Skeleton } from '@foodwaste/ui';
 
@@ -11,9 +10,7 @@ import { SessionUnreachable } from './session-unreachable';
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, isLoggingOut, sessionEndReason, isUnreachable } =
     useAuthStore();
-  const router = useRouter();
-  const pathname = usePathname();
-  const locale = useLocale();
+  const router = useRedirectRouter();
 
   useEffect(() => {
     // Skip redirect during logout — the logout handler owns that navigation.
@@ -23,21 +20,14 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     // Not when the check could not reach the server: that says nothing about
     // the session, and the panel below retries instead (no login bounce).
     if (!isLoading && !isAuthenticated && !isLoggingOut && !isUnreachable) {
-      const callbackUrl = encodeURIComponent(pathname);
+      // The page as the browser has it (`/fr/merchant/...`), so sign-in lands back on it in
+      // the same language. The router adds the language to the login path itself.
+      const callbackUrl = encodeURIComponent(window.location.pathname);
       // The login page tells the user why: an expired session or a disabled account.
       const reason = sessionEndReason ? `&reason=${sessionEndReason}` : '';
-      router.replace(`/${locale}/login?callbackUrl=${callbackUrl}${reason}`);
+      router.replace(`/login?callbackUrl=${callbackUrl}${reason}`);
     }
-  }, [
-    isAuthenticated,
-    isLoading,
-    isLoggingOut,
-    isUnreachable,
-    sessionEndReason,
-    router,
-    pathname,
-    locale,
-  ]);
+  }, [isAuthenticated, isLoading, isLoggingOut, isUnreachable, sessionEndReason, router]);
 
   if (isLoading) {
     return (

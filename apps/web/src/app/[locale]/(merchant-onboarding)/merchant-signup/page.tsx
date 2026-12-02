@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronLeft, Mail, Lock, LoaderCircle, CircleAlert } from 'lucide-react';
 import { Button, Input, Label } from '@foodwaste/ui';
-import { Link } from '@/i18n/routing';
+import { Link, useRouter } from '@/i18n/routing';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';

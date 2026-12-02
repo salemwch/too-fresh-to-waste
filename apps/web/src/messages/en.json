@@ -1955,9 +1955,24 @@
             "title": "Rollback Configuration",
             "description": "This will restore the platform to version {version}. The current config will be archived."
           },
-          "noDescription": "No description"
+          "noDescription": "No description",
+          "current": "Current"
         },
-        "exportFailed": "The export didn’t go through. Try again."
+        "exportFailed": "The export didn’t go through. Try again.",
+        "export": "Export",
+        "import": "Import",
+        "rollbackFailed": "The rollback did not go through. Please try again.",
+        "importDialog": {
+          "title": "Import configuration",
+          "description": "Paste a configuration JSON you exported before. Check it before applying it.",
+          "invalidJson": "This is not valid JSON.",
+          "valid": "The configuration is valid and ready to import.",
+          "invalid": "The configuration is not valid.",
+          "validate": "Check",
+          "apply": "Apply import",
+          "validateFailed": "The configuration could not be checked. Please try again.",
+          "importFailed": "The configuration was not imported. Please try again."
+        }
       },
       "periods": {
         "day": "Today",
@@ -2999,15 +3014,30 @@
       "addLocation": {
         "searchTitle": "Find your location",
         "searchDescription": "Search for the business you want to add as a new location.",
-        "confirmTitle": "Confirm the location type",
-        "confirmDescription": "Review the details and confirm the establishment type before creating.",
+        "confirmTitle": "Complete the location",
+        "confirmDescription": "Check what the listing filled in, add what is missing, then create the location.",
         "searchHint": "Selecting a business fills in its address and type.",
         "typeLabel": "Establishment type",
         "selectType": "Select a type…",
         "back": "Back",
         "creating": "Creating…",
         "submit": "Create location",
-        "failed": "The location was not created. Please try again."
+        "failed": "The location was not created. Please try again.",
+        "descriptionLabel": "Description",
+        "descriptionHint": "What this location sells, in a sentence or two (10 to 500 characters).",
+        "streetLabel": "Street address",
+        "cityLabel": "City",
+        "postalCodeLabel": "Postal code",
+        "emailLabel": "Contact email",
+        "errors": {
+          "name": "This business name cannot be used. Search for the business again.",
+          "description": "Write between 10 and 500 characters.",
+          "street": "Enter the street address (5 to 200 characters).",
+          "city": "Enter the city (2 to 50 characters).",
+          "postalCode": "A postal code has 4 or 5 digits.",
+          "email": "Enter a valid email address.",
+          "phone": "Enter the 8 digits of the number."
+        }
       },
       "invite": {
         "title": "Invite a location manager",
@@ -3016,6 +3046,39 @@
         "selectLocation": "Select a location",
         "submit": "Send invitation",
         "failed": "The invitation was not sent. Please try again."
+      },
+      "tabs": {
+        "locations": "Locations",
+        "members": "Team members"
+      },
+      "status": {
+        "pending": "Awaiting approval",
+        "active": "Active",
+        "suspended": "Suspended"
+      },
+      "locations": {
+        "emptyTitle": "No organization yet",
+        "emptyBody": "Create an organization to manage several locations from one dashboard.",
+        "count": "{count, plural, one {# location} other {# locations}}",
+        "add": "Add location",
+        "addressPending": "Address to be completed",
+        "noManager": "No manager assigned"
+      },
+      "members": {
+        "title": "Team members",
+        "description": "Manage the location managers of {name}",
+        "invite": "Invite a manager",
+        "emptyTitle": "No invitations yet",
+        "emptyBody": "Invite location managers so each one runs their location with their own account.",
+        "role": "Location manager",
+        "revoke": "Revoke the invitation for {email}",
+        "revokeFailed": "The invitation was not revoked. Please try again.",
+        "status": {
+          "pending": "Pending",
+          "accepted": "Accepted",
+          "expired": "Expired",
+          "revoked": "Revoked"
+        }
       }
     }
   },
@@ -3782,7 +3845,25 @@
       "pendingApproval": "Pending Approval",
       "averageRating": "Average Rating"
     },
-    "exportFailed": "The export didn’t go through. Try again."
+    "exportFailed": "The export didn’t go through. Try again.",
+    "reports": {
+      "daily": {
+        "name": "Daily summary",
+        "description": "Orders, revenue and food saved for the day"
+      },
+      "weekly": {
+        "name": "Weekly impact report",
+        "description": "Food waste reduction figures and trends"
+      },
+      "monthly": {
+        "name": "Monthly revenue report",
+        "description": "Revenue breakdown, commissions and merchant payouts"
+      },
+      "quarterly": {
+        "name": "Quarterly ESG report",
+        "description": "Environmental impact figures for stakeholders"
+      }
+    }
   },
   "adminNotifications": {
     "title": "Notifications Center",
@@ -7302,7 +7383,8 @@
       "anomalyAction": "Review",
       "disputesTitle": "Dispute rate is elevated",
       "disputesDetail": "{rate}% of orders are disputed. The usual range is under 2%.",
-      "disputesAction": "Open orders"
+      "disputesAction": "Open orders",
+      "regionLabel": "Alerts"
     },
     "queue": {
       "title": "Needs your attention",

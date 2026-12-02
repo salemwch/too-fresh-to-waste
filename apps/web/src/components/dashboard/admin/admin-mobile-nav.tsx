@@ -2,11 +2,10 @@
 
 import { useMemo } from 'react';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { Menu } from 'lucide-react';
 import { Button, Sheet, SheetContent, SheetTrigger, SheetTitle } from '@foodwaste/ui';
-import { Link } from '@/i18n/routing';
+import { Link, usePathname } from '@/i18n/routing';
 import { cn } from '@foodwaste/ui';
 import type { NavGroup } from '@/config/navigation.config';
 
@@ -19,7 +18,6 @@ const SETTINGS_KEY = 'settings';
 
 export function AdminMobileNav({ groups }: AdminMobileNavProps) {
   const pathname = usePathname();
-  const locale = useLocale();
   const tNav = useTranslations('dashboard.nav');
   const tShared = useTranslations('dashboard.adminShared');
   const tGroups = useTranslations('dashboard.nav.groups');
@@ -72,7 +70,7 @@ export function AdminMobileNav({ groups }: AdminMobileNavProps) {
                 {group.items
                   .filter(item => item.titleKey !== SETTINGS_KEY)
                   .map(item => {
-                    const isActive = pathname.startsWith(`/${locale}${item.href}`);
+                    const isActive = pathname.startsWith(item.href);
                     const Icon = item.icon;
                     return (
                       <Link
@@ -101,7 +99,7 @@ export function AdminMobileNav({ groups }: AdminMobileNavProps) {
                 href={settingsItem.href}
                 className={cn(
                   'flex items-center gap-2.5 px-md py-sm rounded-lg text-sm font-medium transition-colors',
-                  pathname.startsWith(`/${locale}${settingsItem.href}`)
+                  pathname.startsWith(settingsItem.href)
                     ? 'bg-primary text-primary-foreground'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}

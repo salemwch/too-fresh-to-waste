@@ -98,6 +98,20 @@ describe('the health-unknown alert', () => {
 });
 
 describe('AdminAlertBand', () => {
+  const band = (
+    alerts: React.ComponentProps<typeof AdminAlertBand>['alerts'],
+    locale: Locale = 'en',
+  ) =>
+    render(
+      <NextIntlClientProvider
+        locale={locale}
+        messages={MESSAGES[locale]}
+        timeZone='Africa/Tunis'
+        onError={error => intlErrors.push(error)}
+      >
+        <AdminAlertBand alerts={alerts} />
+      </NextIntlClientProvider>,
+    );
   const base = {
     id: 'a',
     severity: 'critical' as const,
@@ -109,15 +123,35 @@ describe('AdminAlertBand', () => {
   };
 
   it('shows the reference under the detail when one is given', () => {
-    render(<AdminAlertBand alerts={[{ ...base, reference: 'Reference: ERR-1' }]} />);
+    band([{ ...base, reference: 'Reference: ERR-1' }]);
 
     expect(screen.getByText('Reference: ERR-1')).toBeInTheDocument();
   });
 
   it.each([null, undefined])('shows no reference line for %p', reference => {
     const alert = reference === undefined ? base : { ...base, reference };
-    const { container } = render(<AdminAlertBand alerts={[alert]} />);
+    const { container } = band([alert]);
 
     expect(container.querySelectorAll('p')).toHaveLength(2);
   });
+
+  it.each(['en', 'fr', 'ar'] as const)('%s: names the region in the page language', locale => {
+    band([base], locale);
+
+    expect(
+      screen.getByRole('region', { name: MESSAGES[locale].adminDashboard.alerts.regionLabel }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['fr', 'ar'] as const)(
+    "%s: the action link keeps the page's language instead of dropping to English",
+    locale => {
+      band([base], locale);
+
+      expect(screen.getByRole('link', { name: /Open/u })).toHaveAttribute(
+        'href',
+        `/${locale}/admin/health`,
+      );
+    },
+  );
 });

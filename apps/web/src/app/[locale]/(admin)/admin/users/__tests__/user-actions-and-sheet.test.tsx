@@ -241,3 +241,47 @@ describe('the user detail sheet', () => {
     expect(within(sheet).getByRole('button', { name: ar.common.retry })).toBeInTheDocument();
   });
 });
+
+describe('the most active day', () => {
+  afterEach(() => {
+    delete activity.metrics.mostActiveDay;
+  });
+
+  const openActivity = (locale: Locale) => {
+    const t = MESSAGES[locale].dashboard.admin.users;
+    pickRowAction(locale, t.actions.view);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: t.detail.tabs.activity }));
+    return screen.getByRole('dialog');
+  };
+
+  it.each(['en', 'fr', 'ar'] as const)('is a date in the page language (%s)', locale => {
+    activity.metrics.mostActiveDay = 'Mon Mar 02 2026';
+    renderPage(locale);
+
+    const sheet = openActivity(locale);
+    const expected = new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date(Date.UTC(2026, 2, 2, 12)));
+
+    expect(
+      within(sheet).getByText(MESSAGES[locale].dashboard.admin.users.detail.mostActiveDay),
+    ).toBeInTheDocument();
+    expect(within(sheet).getByText(expected)).toBeInTheDocument();
+    expect(within(sheet).queryByText('Mon Mar 02 2026')).toBeNull();
+  });
+
+  it.each(['2026-03-02', 'Mon Feb 30 2026', 'Mon Foo 02 2026'])(
+    'a label it cannot read (%s) leaves the row out rather than show it in English',
+    label => {
+      activity.metrics.mostActiveDay = label;
+      renderPage('fr');
+
+      const sheet = openActivity('fr');
+
+      expect(within(sheet).queryByText(fr.dashboard.admin.users.detail.mostActiveDay)).toBeNull();
+      expect(within(sheet).queryByText(label)).toBeNull();
+    },
+  );
+});

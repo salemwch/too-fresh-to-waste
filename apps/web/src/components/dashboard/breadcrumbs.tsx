@@ -1,19 +1,16 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { ChevronRight } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { Link, usePathname } from '@/i18n/routing';
 import { cn } from '@foodwaste/ui';
 
 export function Breadcrumbs() {
   const pathname = usePathname();
-  const locale = useLocale();
   const t = useTranslations('dashboard.nav');
 
-  // Remove locale prefix and split
-  const withoutLocale = pathname.replace(`/${locale}`, '');
-  const segments = withoutLocale.split('/').filter(Boolean);
+  // This pathname carries no language prefix (`/admin/users`, not `/fr/admin/users`).
+  const segments = pathname.split('/').filter(Boolean);
 
   if (segments.length <= 1) return null;
 

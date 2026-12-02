@@ -2,10 +2,9 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { LogOut } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { Link, usePathname } from '@/i18n/routing';
 import { cn } from '@foodwaste/ui';
 import { useAuth } from '@/hooks/use-auth';
 import { useAuthStore } from '@/lib/auth';
@@ -31,7 +30,6 @@ export function Sidebar({ items }: SidebarProps) {
   const t = useTranslations('dashboard');
   const tNav = useTranslations('dashboard.nav');
   const pathname = usePathname();
-  const locale = useLocale();
   const user = useAuthStore(s => s.user);
   const unreadOrderCount = useNotificationStore(s => s.unreadCount);
   const isMerchantOrLM = useAuthStore(
@@ -71,7 +69,7 @@ export function Sidebar({ items }: SidebarProps) {
       {/* Navigation — no scroll */}
       <nav className='flex-1 flex flex-col gap-[2px] overflow-hidden'>
         {mainItems.map(item => {
-          const isActive = pathname.startsWith(`/${locale}${item.href}`);
+          const isActive = pathname.startsWith(item.href);
           const Icon = item.icon;
           const badge = getBadge(item, unreadOrderCount, draftOfferCount);
           const isPro =
@@ -142,7 +140,7 @@ export function Sidebar({ items }: SidebarProps) {
             href={settingsItem.href}
             className={cn(
               'flex items-center gap-[10px] px-[12px] py-[9px] rounded-xl text-[13px] transition-colors',
-              pathname.startsWith(`/${locale}${settingsItem.href}`)
+              pathname.startsWith(settingsItem.href)
                 ? 'bg-white/[0.1] text-white'
                 : 'text-white/75 hover:text-white hover:bg-white/[0.06]',
             )}

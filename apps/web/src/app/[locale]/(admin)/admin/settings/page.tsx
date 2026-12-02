@@ -43,8 +43,10 @@ import {
 } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import { toastFailure } from '@/lib/failure-toast';
-import { useFailureCopy } from '@/lib/use-failure-copy';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import type {
   UpdateSystemConfigPayload,
   PlatformSettings,
@@ -52,6 +54,9 @@ import type {
   NotificationSettings,
   PaymentSettings,
 } from '@/types/admin';
+
+/** A save or a rollback that did not go through: one toast, replaced by the next, cleared by a success. */
+const configActionError = actionErrorToast('admin-config-action-error');
 
 // ─── Toggle component (since we might not have a Switch in @foodwaste/ui) ─────
 
@@ -128,6 +133,7 @@ function NumberInput({
 export default function AdminSettingsPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.settings');
+  const tCommon = useTranslations('common');
   const failureCopy = useFailureCopy();
 
   const { data: config, isLoading } = useSystemConfig();
@@ -149,6 +155,8 @@ export default function AdminSettingsPage() {
     valid: boolean;
     errors?: string[];
   } | null>(null);
+  /** A check or an import the server refused, or that got no answer: shown in the dialog. */
+  const [importFailure, setImportFailure] = useState<FailureCopy | null>(null);
 
   /*
    * Initialise the form once the config arrives.
@@ -173,12 +181,31 @@ export default function AdminSettingsPage() {
       notificationSettings: notifications,
       paymentSettings: payment,
     };
-    updateConfig.mutate(payload, { onSuccess: () => setSaveDialog(false) });
+    updateConfig.mutate(payload, {
+      onSuccess: () => {
+        configActionError.clear();
+        setSaveDialog(false);
+      },
+      // The dialog stays open: nothing was saved, and Save is one tap away.
+      onError: error => {
+        const { message, reference } = failureCopy(error, t('saveError'));
+        configActionError.show(message, reference);
+      },
+    });
   }
 
   function handleRollback() {
     if (!rollbackDialog) return;
-    rollbackConfig.mutate(rollbackDialog, { onSuccess: () => setRollbackDialog(null) });
+    rollbackConfig.mutate(rollbackDialog, {
+      onSuccess: () => {
+        configActionError.clear();
+        setRollbackDialog(null);
+      },
+      onError: error => {
+        const { message, reference } = failureCopy(error, t('rollbackFailed'));
+        configActionError.show(message, reference);
+      },
+    });
   }
 
   function handleExport() {
@@ -198,30 +225,44 @@ export default function AdminSettingsPage() {
     );
   }
 
-  function handleValidateImport() {
+  /** The pasted text as an object, or null (and says so) when it is not JSON. */
+  function parsedImport(): Record<string, unknown> | null {
     try {
-      const parsed = JSON.parse(importJson) as Record<string, unknown>;
-      validateImport.mutate(parsed, {
-        onSuccess: result => setImportValidation(result),
-      });
+      return JSON.parse(importJson) as Record<string, unknown>;
     } catch {
-      setImportValidation({ valid: false, errors: ['Invalid JSON format'] });
+      setImportValidation({ valid: false, errors: [t('importDialog.invalidJson')] });
+      return null;
     }
   }
 
+  function closeImportDialog() {
+    setImportDialog(false);
+    setImportValidation(null);
+    setImportFailure(null);
+  }
+
+  function handleValidateImport() {
+    setImportFailure(null);
+    const parsed = parsedImport();
+    if (!parsed) return;
+    validateImport.mutate(parsed, {
+      onSuccess: result => setImportValidation(result),
+      onError: error => setImportFailure(failureCopy(error, t('importDialog.validateFailed'))),
+    });
+  }
+
   function handleConfirmImport() {
-    try {
-      const parsed = JSON.parse(importJson) as Record<string, unknown>;
-      importConfig.mutate(parsed, {
-        onSuccess: () => {
-          setImportDialog(false);
-          setImportJson('');
-          setImportValidation(null);
-        },
-      });
-    } catch {
-      setImportValidation({ valid: false, errors: ['Invalid JSON format'] });
-    }
+    setImportFailure(null);
+    const parsed = parsedImport();
+    if (!parsed) return;
+    importConfig.mutate(parsed, {
+      onSuccess: () => {
+        closeImportDialog();
+        setImportJson('');
+      },
+      // The dialog stays open with the pasted text, and says why.
+      onError: error => setImportFailure(failureCopy(error, t('importDialog.importFailed'))),
+    });
   }
 
   if (isLoading || !platform || !security || !notifications || !payment) {
@@ -248,7 +289,7 @@ export default function AdminSettingsPage() {
           )}
           <Button size='sm' variant='outline' onClick={handleExport}>
             <Download className='me-1.5 size-3.5' />
-            Export
+            {t('export')}
           </Button>
           <Button
             size='sm'
@@ -256,11 +297,12 @@ export default function AdminSettingsPage() {
             onClick={() => {
               setImportJson('');
               setImportValidation(null);
+              setImportFailure(null);
               setImportDialog(true);
             }}
           >
             <Upload className='me-1.5 size-3.5' />
-            Import
+            {t('import')}
           </Button>
           <Button size='sm' onClick={() => setSaveDialog(true)} disabled={updateConfig.isPending}>
             {updateConfig.isPending ? (
@@ -602,7 +644,7 @@ export default function AdminSettingsPage() {
                             variant='outline'
                             className='text-[10px] text-emerald-600 border-emerald-300'
                           >
-                            Current
+                            {t('history.current')}
                           </Badge>
                         )}
                       </td>
@@ -643,29 +685,24 @@ export default function AdminSettingsPage() {
       <Dialog
         open={importDialog}
         onOpenChange={open => {
-          if (!open) {
-            setImportDialog(false);
-            setImportValidation(null);
-          }
+          if (!open) closeImportDialog();
         }}
       >
         <DialogContent className='max-w-lg'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-sm'>
               <Upload className='size-4' />
-              Import Configuration
+              {t('importDialog.title')}
             </DialogTitle>
           </DialogHeader>
           <div className='space-y-md py-sm'>
-            <p className='text-xs text-muted-foreground'>
-              Paste a previously exported configuration JSON. Validate before applying to check for
-              errors.
-            </p>
+            <p className='text-xs text-muted-foreground'>{t('importDialog.description')}</p>
             <Textarea
               value={importJson}
               onChange={e => {
                 setImportJson(e.target.value);
                 setImportValidation(null);
+                setImportFailure(null);
               }}
               placeholder='{ "platformSettings": { ... }, "securitySettings": { ... }, ... }'
               rows={10}
@@ -686,22 +723,26 @@ export default function AdminSettingsPage() {
                 )}
                 <div>
                   {importValidation.valid
-                    ? 'Configuration is valid — ready to import.'
-                    : (importValidation.errors ?? ['Validation failed']).join('; ')}
+                    ? t('importDialog.valid')
+                    : importValidation.errors?.length
+                      ? importValidation.errors.join('; ')
+                      : t('importDialog.invalid')}
                 </div>
+              </div>
+            )}
+            {importFailure && (
+              <div
+                role='alert'
+                className='rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-xs text-destructive break-words'
+              >
+                <p>{importFailure.message}</p>
+                <FailureReference reference={importFailure.reference} />
               </div>
             )}
           </div>
           <DialogFooter className='gap-sm'>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() => {
-                setImportDialog(false);
-                setImportValidation(null);
-              }}
-            >
-              Cancel
+            <Button variant='outline' size='sm' onClick={closeImportDialog}>
+              {tCommon('cancel')}
             </Button>
             <Button
               variant='outline'
@@ -712,7 +753,7 @@ export default function AdminSettingsPage() {
               {validateImport.isPending ? (
                 <LoaderCircle className='me-1.5 size-3.5 animate-spin' />
               ) : null}
-              Validate
+              {t('importDialog.validate')}
             </Button>
             <Button
               size='sm'
@@ -722,7 +763,7 @@ export default function AdminSettingsPage() {
               {importConfig.isPending ? (
                 <LoaderCircle className='me-1.5 size-3.5 animate-spin' />
               ) : null}
-              Apply Import
+              {t('importDialog.apply')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -318,21 +318,27 @@ export default function MerchantProfilePage() {
           <Trophy className='h-3.5 w-3.5 text-slate-400' />
           <span className='text-xs font-medium text-slate-700'>{t('leaderboard.title')}</span>
         </div>
+        {/* A switch: its name is the choice, its hint the description, its state aria-checked. */}
         <button
           type='button'
+          role='switch'
+          aria-checked={isPublicOnLeaderboard}
+          aria-labelledby='leaderboard-real-name'
+          aria-describedby='leaderboard-real-name-hint'
           onClick={handleLeaderboardToggle}
           disabled={user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined}
           className='w-full flex items-center justify-between gap-md rounded-lg border border-slate-200 bg-slate-50 px-md py-2.5 text-start hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors'
         >
           <div>
-            <div className='text-xs font-medium text-slate-800'>
+            <div id='leaderboard-real-name' className='text-xs font-medium text-slate-800'>
               {t('leaderboard.showRealName')}
             </div>
-            <div className='text-[11px] text-slate-400 mt-xxs'>
+            <div id='leaderboard-real-name-hint' className='text-[11px] text-slate-400 mt-xxs'>
               {t('leaderboard.showRealNameHint')}
             </div>
           </div>
           <div
+            aria-hidden='true'
             className={`relative h-[24px] w-[42px] rounded-full transition-colors duration-200 shrink-0 ${
               isPublicOnLeaderboard ? 'bg-primary-500' : 'bg-slate-200'
             }`}

@@ -64,32 +64,13 @@ function MiniBarChart({
 
 // ─── Report Templates ───────────────────────────────────────────────────────
 
+/** Each report's name and description are `adminAnalytics.reports.<id>`. */
 const REPORT_TEMPLATES = [
-  {
-    id: 'daily',
-    name: 'Daily Summary',
-    description: 'Orders, revenue, and waste saved for the day',
-    icon: Calendar,
-  },
-  {
-    id: 'weekly',
-    name: 'Weekly Impact Report',
-    description: 'Comprehensive waste reduction metrics and trends',
-    icon: Leaf,
-  },
-  {
-    id: 'monthly',
-    name: 'Monthly Revenue Report',
-    description: 'Revenue breakdown, commissions, and merchant payouts',
-    icon: FileText,
-  },
-  {
-    id: 'quarterly',
-    name: 'Quarterly ESG Report',
-    description: 'Environmental impact metrics for stakeholder reporting',
-    icon: Wind,
-  },
-];
+  { id: 'daily', icon: Calendar },
+  { id: 'weekly', icon: Leaf },
+  { id: 'monthly', icon: FileText },
+  { id: 'quarterly', icon: Wind },
+] as const;
 
 // ─── Content ─────────────────────────────────────────────────────────────────
 
@@ -413,9 +394,11 @@ function AnalyticsContent() {
                             <Icon className='size-5 text-primary' />
                           </div>
                           <div className='flex-1 min-w-0'>
-                            <p className='text-sm font-semibold'>{report.name}</p>
+                            <p className='text-sm font-semibold'>
+                              {t(`reports.${report.id}.name`)}
+                            </p>
                             <p className='text-xs text-muted-foreground mt-xxs'>
-                              {report.description}
+                              {t(`reports.${report.id}.description`)}
                             </p>
                             <div className='flex gap-sm mt-md'>
                               <Button size='sm' variant='outline' className='text-xs'>

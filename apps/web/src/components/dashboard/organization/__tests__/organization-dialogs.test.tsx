@@ -35,8 +35,9 @@ jest.mock('@/hooks/use-merchant-dashboard', () => ({
 jest.mock('@/services/organization.service', () => ({
   organizationService: { createEstablishment: jest.fn(), addEstablishment: jest.fn() },
 }));
+let mockUser: { email: string; phoneNumber?: string } | null = null;
 jest.mock('@/lib/auth', () => ({
-  useAuthStore: (select: (s: { user: null }) => unknown) => select({ user: null }),
+  useAuthStore: (select: (s: { user: typeof mockUser }) => unknown) => select({ user: mockUser }),
 }));
 // The search itself has its own tests; here it only hands back a bakery.
 jest.mock('@/components/merchant-signup/business-search-autocomplete', () => ({
@@ -49,6 +50,7 @@ jest.mock('@/components/merchant-signup/business-search-autocomplete', () => ({
           formattedAddress: 'Les Berges du Lac, Tunis',
           coords: { lat: 36.83, lng: 10.23 },
           types: ['bakery'],
+          ...mockListing,
         })
       }
     >
@@ -56,6 +58,9 @@ jest.mock('@/components/merchant-signup/business-search-autocomplete', () => ({
     </button>
   ),
 }));
+
+/** What the Google listing adds to the bakery, per test. */
+let mockListing: Record<string, unknown> = {};
 
 const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;
@@ -91,6 +96,8 @@ let intlErrors: IntlError[] = [];
 beforeEach(() => {
   intlErrors = [];
   jest.clearAllMocks();
+  mockUser = null;
+  mockListing = {};
 });
 afterEach(() => {
   expect(intlErrors.map(e => e.message)).toEqual([]);
@@ -257,6 +264,7 @@ describe('a failed create', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open' }));
     const t = fr.dashboard.organization.addLocation;
     fireEvent.click(await screen.findByRole('button', { name: 'pick-business' }));
+    fillLocation('fr');
 
     fireEvent.click(await screen.findByRole('button', { name: t.submit }));
 
@@ -264,5 +272,161 @@ describe('a failed create', () => {
     expect(alert).toHaveTextContent(t.failed);
     expect(alert).not.toHaveTextContent('boom');
     expect(organizationService.addEstablishment).not.toHaveBeenCalled();
+  });
+});
+
+/** Fills every field the listing left empty, as a merchant would. */
+function fillLocation(locale: Locale) {
+  const t = MESSAGES[locale].dashboard.organization.addLocation;
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  type(t.descriptionLabel, 'Pain et viennoiseries du jour, prêts à 19 h.');
+  type(t.cityLabel, 'Tunis');
+  type(t.postalCodeLabel, '1053');
+  type(MESSAGES[locale].merchantSignup.phoneLabel, '71123456');
+  type(t.emailLabel, 'lac@boulangerie.tn');
+}
+
+async function openAddLocation(locale: Locale) {
+  renderIn(locale, <AddLocationDialog orgId='org-1' trigger={openTrigger} />);
+  fireEvent.click(screen.getByRole('button', { name: 'open' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'pick-business' }));
+  return MESSAGES[locale].dashboard.organization.addLocation;
+}
+
+function createWillSucceed() {
+  jest
+    .mocked(organizationService.createEstablishment)
+    .mockResolvedValue({ data: { data: { id: 'est-2' } } } as never);
+  jest.mocked(organizationService.addEstablishment).mockResolvedValue({} as never);
+}
+
+describe('adding a location sends only what the merchant and the listing gave', () => {
+  it('sends the fields as entered, with the number in international form', async () => {
+    createWillSucceed();
+    const t = await openAddLocation('fr');
+    fillLocation('fr');
+
+    fireEvent.click(screen.getByRole('button', { name: t.submit }));
+
+    await waitFor(() => expect(organizationService.addEstablishment).toHaveBeenCalled());
+    expect(organizationService.createEstablishment).toHaveBeenCalledWith({
+      name: 'Boulangerie Lac',
+      description: 'Pain et viennoiseries du jour, prêts à 19 h.',
+      type: 'bakery',
+      address: {
+        street: 'Les Berges du Lac, Tunis',
+        city: 'Tunis',
+        postalCode: '1053',
+        // The search returns Tunisian places only.
+        country: 'Tunisia',
+        coordinates: { type: 'Point', coordinates: [10.23, 36.83] },
+      },
+      phoneNumber: '+21671123456',
+      email: 'lac@boulangerie.tn',
+    });
+    expect(organizationService.addEstablishment).toHaveBeenCalledWith('org-1', 'est-2');
+  });
+
+  it('prefills the address from the listing and the email from the account', async () => {
+    mockUser = { email: 'owner@lac.tn', phoneNumber: '+21698000000' };
+    mockListing = {
+      googlePlaceId: '',
+      addressComponents: {
+        street: 'Rue du Lac Biwa',
+        city: 'La Marsa',
+        postalCode: '2078',
+        country: 'Tunisie',
+      },
+    };
+    const t = await openAddLocation('en');
+
+    expect(screen.getByLabelText(t.streetLabel)).toHaveValue('Rue du Lac Biwa');
+    expect(screen.getByLabelText(t.cityLabel)).toHaveValue('La Marsa');
+    expect(screen.getByLabelText(t.postalCodeLabel)).toHaveValue('2078');
+    expect(screen.getByLabelText(t.emailLabel)).toHaveValue('owner@lac.tn');
+    // The account's own number is not the location's: the phone is asked for.
+    expect(screen.getByLabelText(en.merchantSignup.phoneLabel)).toHaveValue('');
+    expect(screen.getByLabelText(t.descriptionLabel)).toHaveValue('');
+  });
+
+  it('sends the address the listing gave, its country included', async () => {
+    createWillSucceed();
+    mockListing = {
+      addressComponents: {
+        street: 'Rue du Lac Biwa',
+        city: 'La Marsa',
+        postalCode: '2078',
+        country: 'Tunisie',
+      },
+    };
+    const t = await openAddLocation('fr');
+    fillLocation('fr');
+    fireEvent.change(screen.getByLabelText(t.cityLabel), { target: { value: 'La Marsa' } });
+    fireEvent.change(screen.getByLabelText(t.postalCodeLabel), { target: { value: '2078' } });
+
+    fireEvent.click(screen.getByRole('button', { name: t.submit }));
+
+    await waitFor(() => expect(organizationService.createEstablishment).toHaveBeenCalled());
+    expect(jest.mocked(organizationService.createEstablishment).mock.calls[0]?.[0].address).toEqual(
+      {
+        street: 'Rue du Lac Biwa',
+        city: 'La Marsa',
+        postalCode: '2078',
+        country: 'Tunisie',
+        coordinates: { type: 'Point', coordinates: [10.23, 36.83] },
+      },
+    );
+  });
+
+  it.each(['fr', 'ar'] as const)(
+    'with nothing filled in, says what is missing (%s) and sends nothing',
+    async locale => {
+      const t = await openAddLocation(locale);
+
+      fireEvent.click(screen.getByRole('button', { name: t.submit }));
+
+      for (const line of [
+        t.errors.description,
+        t.errors.city,
+        t.errors.postalCode,
+        t.errors.phone,
+        t.errors.email,
+      ]) {
+        expect(await screen.findByText(line)).toBeInTheDocument();
+      }
+      expect(screen.getByLabelText(t.cityLabel)).toHaveAttribute('aria-invalid', 'true');
+      expect(organizationService.createEstablishment).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['a three-digit postal code', 'postalCodeLabel', '105', 'postalCode'],
+    ['a nine-character description', 'descriptionLabel', 'Du pain !', 'description'],
+    ['an email with no domain', 'emailLabel', 'lac@', 'email'],
+    ['a one-letter city', 'cityLabel', 'T', 'city'],
+  ] as const)('refuses %s before sending', async (_case, label, value, error) => {
+    const t = await openAddLocation('fr');
+    fillLocation('fr');
+    fireEvent.change(screen.getByLabelText(t[label]), { target: { value } });
+
+    fireEvent.click(screen.getByRole('button', { name: t.submit }));
+
+    expect(await screen.findByText(t.errors[error])).toBeInTheDocument();
+    expect(organizationService.createEstablishment).not.toHaveBeenCalled();
+  });
+
+  it('never sends a stand-in value', async () => {
+    createWillSucceed();
+    const t = await openAddLocation('en');
+    fillLocation('en');
+
+    fireEvent.click(screen.getByRole('button', { name: t.submit }));
+
+    await waitFor(() => expect(organizationService.createEstablishment).toHaveBeenCalled());
+    const sent = JSON.stringify(jest.mocked(organizationService.createEstablishment).mock.calls);
+    for (const placeholder of ['pending@example.com', '+21620000000', 'pending profile']) {
+      expect(sent).not.toContain(placeholder);
+    }
   });
 });
