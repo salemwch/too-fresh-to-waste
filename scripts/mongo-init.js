@@ -24,7 +24,14 @@ if (!appUsername || !appPassword) {
   );
 }
 
-db = db.getSiblingDB('foodwaste');
+// The database docker-compose names (MONGO_INITDB_DATABASE), so the name lives in one place.
+const appDatabase = process.env.MONGO_INITDB_DATABASE;
+
+if (!appDatabase) {
+  throw new Error('mongo-init: MONGO_INITDB_DATABASE must be set by docker-compose.');
+}
+
+db = db.getSiblingDB(appDatabase);
 
 // Create application user
 db.createUser({
@@ -33,11 +40,11 @@ db.createUser({
   roles: [
     {
       role: 'readWrite',
-      db: 'foodwaste',
+      db: appDatabase,
     },
     {
       role: 'dbAdmin',
-      db: 'foodwaste',
+      db: appDatabase,
     },
   ],
 });

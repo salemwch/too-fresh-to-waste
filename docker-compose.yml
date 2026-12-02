@@ -36,7 +36,9 @@ services:
       # Consumed by scripts/mongo-init.js, which refuses to run without them.
       MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?set it in .env at the repo root - see .env.example}
       MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set it in .env at the repo root - see .env.example}
-      MONGO_INITDB_DATABASE: foodwaste
+      # The application database, named like production's Atlas one; scripts/mongo-init.js
+      # creates the app account on it.
+      MONGO_INITDB_DATABASE: toofreshtowaste
     volumes:
       - mongodb_data:/data/db
       - mongodb_config:/data/configdb
@@ -272,7 +274,7 @@ services:
       # alongside it for a single-node set reached by container hostname:
       # without it the driver uses the replica-set member name from the config,
       # which is only resolvable inside the compose network.
-      DATABASE_URL: mongodb://${MONGO_ROOT_USERNAME:?set it in .env at the repo root - see .env.example}:${MONGO_ROOT_PASSWORD:?set it in .env at the repo root - see .env.example}@mongodb:27017/foodwaste?authSource=admin&replicaSet=rs0&directConnection=true
+      DATABASE_URL: mongodb://${MONGO_ROOT_USERNAME:?set it in .env at the repo root - see .env.example}:${MONGO_ROOT_PASSWORD:?set it in .env at the repo root - see .env.example}@mongodb:27017/toofreshtowaste?authSource=admin&replicaSet=rs0&directConnection=true
 
       # Redis
       REDIS_HOST: redis
