@@ -12526,6 +12526,197 @@ export interface components {
        */
       sendNotification?: boolean;
     };
+    AdminEstablishmentOverviewResponseDto: {
+      total: number;
+      pending: number;
+      active: number;
+      suspended: number;
+      rejected: number;
+      /** @description Active establishments updated in the last 30 days. */
+      activeLastThirtyDays: number;
+    };
+    /** @enum {string} */
+    EstablishmentType:
+      | 'restaurant'
+      | 'bakery'
+      | 'pastry_shop'
+      | 'cafe'
+      | 'fast_food'
+      | 'buffet_restaurant'
+      | 'sushi_restaurant'
+      | 'takeaway'
+      | 'grocery_store'
+      | 'supermarket'
+      | 'fruit_vegetables'
+      | 'butcher_shop'
+      | 'beverage_shop'
+      | 'pet_store'
+      | 'flower_plant'
+      | 'hotel'
+      | 'wholesaler'
+      | 'other';
+    /** @enum {string} */
+    EstablishmentStatus: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+    AdminEstablishmentCoordinatesDto: {
+      /** @description 0 when none is stored. */
+      latitude: number;
+      /** @description 0 when none is stored. */
+      longitude: number;
+    };
+    AdminEstablishmentAddressDto: {
+      street: string;
+      city: string;
+      postalCode: string;
+      country: string;
+      coordinates: components['schemas']['AdminEstablishmentCoordinatesDto'];
+    };
+    AdminEstablishmentResponseDto: {
+      id: string;
+      name: string;
+      description: string;
+      /** @description The establishment's contact email. */
+      email: string;
+      /** @description The establishment's phone number. */
+      phone: string;
+      type: components['schemas']['EstablishmentType'];
+      status: components['schemas']['EstablishmentStatus'];
+      /**
+       * @description `manual`: entered by hand at sign-up, no Google place.
+       * @enum {string}
+       */
+      locationSource: 'google_places' | 'manual';
+      address: components['schemas']['AdminEstablishmentAddressDto'];
+      isVerified: boolean;
+      /** Format: date-time */
+      verifiedAt?: string;
+      /** @description 0 with no review. */
+      averageRating: number;
+      totalReviews: number;
+      ownerId: string;
+      /** @description The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone. */
+      owner: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        email: string;
+      } | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOrderAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOfferCreatedAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      ownerLastLoginAt?: string;
+      /**
+       * Format: date-time
+       * @description The latest of the three above. Sent by the search and the detail.
+       */
+      lastActivityAt?: string;
+      /** @enum {string} */
+      subscriptionStatus: 'trial' | 'paid' | 'suspended';
+      /** Format: date-time */
+      trialEndsAt?: string;
+      /** @enum {string} */
+      subscriptionCycle?: 'monthly' | 'yearly';
+      /** @enum {string} */
+      subscriptionTier?: 'standard' | 'pro';
+      /** Format: date-time */
+      subscriptionExpiresAt?: string;
+    };
+    AdminEstablishmentListResponseDto: {
+      establishments: components['schemas']['AdminEstablishmentResponseDto'][];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
+    AdminEstablishmentDetailResponseDto: {
+      id: string;
+      name: string;
+      description: string;
+      /** @description The establishment's contact email. */
+      email: string;
+      /** @description The establishment's phone number. */
+      phone: string;
+      type: components['schemas']['EstablishmentType'];
+      status: components['schemas']['EstablishmentStatus'];
+      /**
+       * @description `manual`: entered by hand at sign-up, no Google place.
+       * @enum {string}
+       */
+      locationSource: 'google_places' | 'manual';
+      address: components['schemas']['AdminEstablishmentAddressDto'];
+      isVerified: boolean;
+      /** Format: date-time */
+      verifiedAt?: string;
+      /** @description 0 with no review. */
+      averageRating: number;
+      totalReviews: number;
+      ownerId: string;
+      /** @description The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone. */
+      owner: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        email: string;
+      } | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOrderAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOfferCreatedAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      ownerLastLoginAt?: string;
+      /**
+       * Format: date-time
+       * @description The latest of the three above. Sent by the search and the detail.
+       */
+      lastActivityAt?: string;
+      /** @enum {string} */
+      subscriptionStatus: 'trial' | 'paid' | 'suspended';
+      /** Format: date-time */
+      trialEndsAt?: string;
+      /** @enum {string} */
+      subscriptionCycle?: 'monthly' | 'yearly';
+      /** @enum {string} */
+      subscriptionTier?: 'standard' | 'pro';
+      /** Format: date-time */
+      subscriptionExpiresAt?: string;
+      /** @description Today's stop of the shop's publications: an administrator cancelled one of its offers today, so it puts nothing more on sale until tomorrow, unless an administrator lifts it (DELETE /admin/establishments/{establishmentId}/publishing-stop). Null when nothing stops it today (a stop from an earlier day has ended). */
+      publishingStop: {
+        /** Format: date-time */
+        at: string;
+        cancelledOfferId: string;
+        /** @description Null when the offer is gone. */
+        cancelledOfferTitle: string | null;
+        /** @description Null when the administrator's account is gone. */
+        stoppedByEmail: string | null;
+      } | null;
+    };
     ApproveEstablishmentDto: {
       /**
        * @description Approval decision
@@ -12637,6 +12828,25 @@ export interface components {
       suspensionKind?: components['schemas']['EstablishmentSuspensionKind'];
       /** @description What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish. */
       openOrders?: components['schemas']['SuspensionOpenOrderChoice'];
+    };
+    AdminEstablishmentStatsResponseDto: {
+      totalOrders: number;
+      completedOrders: number;
+      cancelledOrders: number;
+      /** @description Completed orders out of all, in percent (0 to 100, two decimals). */
+      completionRate: number;
+      /** @description TND. */
+      totalRevenue: number;
+      /** @description TND. */
+      averageOrderValue: number;
+      totalOffers: number;
+      activeOffers: number;
+      soldOutOffers: number;
+      expiredOffers: number;
+      /** Format: date-time */
+      periodStart: string;
+      /** Format: date-time */
+      periodEnd: string;
     };
     BusinessHoursResponseDto: {
       /** @example 08:00 */
@@ -25144,7 +25354,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentOverviewResponseDto'];
+        };
       };
     };
   };
@@ -25160,12 +25372,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Pending approvals retrieved successfully */
+      /** @description Pending approvals retrieved successfully, oldest first */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentResponseDto'][];
+        };
       };
     };
   };
@@ -25211,7 +25425,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentListResponseDto'];
+        };
       };
     };
   };
@@ -25232,7 +25448,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentDetailResponseDto'];
+        };
       };
       /** @description Establishment not found */
       404: {
@@ -25431,7 +25649,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentStatsResponseDto'];
+        };
       };
       /** @description Establishment not found */
       404: {
@@ -25457,12 +25677,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Establishment activity retrieved successfully */
+      /** @description The 50 latest audit entries about the establishment, newest first */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AuditLogItemResponseDto'][];
+        };
       };
     };
   };

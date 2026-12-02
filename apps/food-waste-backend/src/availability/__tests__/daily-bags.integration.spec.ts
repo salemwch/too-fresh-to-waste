@@ -124,7 +124,6 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   let eventModel: Model<ListingOfferEventDocument>;
   let auditModel: Model<AdminAuditLog>;
   let offerManagement: OfferManagementService;
-  let establishmentManagement: EstablishmentManagementService;
   let app: INestApplication;
   let base: string;
   let caller: Caller;
@@ -262,7 +261,6 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       EstablishmentManagementService.prototype,
     ) as EstablishmentManagementService;
     Object.assign(management, { establishmentModel, auditService, logger: noop() });
-    establishmentManagement = management;
     offerManagement = Object.create(OfferManagementService.prototype) as OfferManagementService;
     Object.assign(offerManagement, { offerModel, auditService, offersService, logger: noop() });
 
@@ -2481,10 +2479,11 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         expect(await offerOf(id)).toMatchObject({ status: OfferStatus.ACTIVE });
       });
 
-      /** Today's stop as the shop's detail for administrators shows it. */
+      /** Today's stop as the shop's detail for administrators sends it (held to the spec). */
       const detailStop = async (): Promise<unknown> => {
-        const detail = await establishmentManagement.getEstablishmentById(shop.toHexString());
-        return detail.publishingStop;
+        const r = await call(ADMIN, 'GET', `/admin/establishments/${shop.toHexString()}`);
+        expect(r.status).toBe(200);
+        return (r.data as Json)['publishingStop'];
       };
 
       it('the shop’s detail for administrators says when, by whom and for which offer; nothing once lifted', async () => {
@@ -2495,7 +2494,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
           .insertOne({ _id: new Types.ObjectId(ADMIN.userId), email: 'ops@toofreshtowaste.com' });
 
         expect(await detailStop()).toEqual({
-          at: tunis('18:00'),
+          at: tunis('18:00').toISOString(),
           cancelledOfferId: offerId,
           cancelledOfferTitle: (await offerById(offerId))?.['title'],
           stoppedByEmail: 'ops@toofreshtowaste.com',
@@ -2519,7 +2518,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
           .collection('users')
           .deleteOne({ _id: new Types.ObjectId(ADMIN.userId) });
         expect(await detailStop()).toEqual({
-          at: tunis('18:00'),
+          at: tunis('18:00').toISOString(),
           cancelledOfferId: offerId,
           cancelledOfferTitle: title,
           stoppedByEmail: null,

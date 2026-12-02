@@ -15178,7 +15178,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Establishment overview retrieved successfully"
+            "description": "Establishment overview retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentOverviewResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -15207,7 +15214,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Pending approvals retrieved successfully"
+            "description": "Pending approvals retrieved successfully, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminEstablishmentResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -15335,7 +15352,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishments retrieved successfully"
+            "description": "Establishments retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentListResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -15364,7 +15388,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null"
+            "description": "Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentDetailResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Establishment not found"
@@ -15636,7 +15667,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishment statistics retrieved successfully"
+            "description": "Establishment statistics retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentStatsResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Establishment not found"
@@ -15677,7 +15715,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishment activity retrieved successfully"
+            "description": "The 50 latest audit entries about the establishment, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogItemResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -28833,6 +28881,439 @@
         },
         "required": ["userIds", "status", "reason"]
       },
+      "AdminEstablishmentOverviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "activeLastThirtyDays": {
+            "type": "number",
+            "description": "Active establishments updated in the last 30 days."
+          }
+        },
+        "required": ["total", "pending", "active", "suspended", "rejected", "activeLastThirtyDays"]
+      },
+      "EstablishmentType": {
+        "type": "string",
+        "enum": [
+          "restaurant",
+          "bakery",
+          "pastry_shop",
+          "cafe",
+          "fast_food",
+          "buffet_restaurant",
+          "sushi_restaurant",
+          "takeaway",
+          "grocery_store",
+          "supermarket",
+          "fruit_vegetables",
+          "butcher_shop",
+          "beverage_shop",
+          "pet_store",
+          "flower_plant",
+          "hotel",
+          "wholesaler",
+          "other"
+        ]
+      },
+      "EstablishmentStatus": {
+        "type": "string",
+        "enum": ["pending", "active", "suspended", "rejected", "inactive"]
+      },
+      "AdminEstablishmentCoordinatesDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "0 when none is stored."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "0 when none is stored."
+          }
+        },
+        "required": ["latitude", "longitude"]
+      },
+      "AdminEstablishmentAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/AdminEstablishmentCoordinatesDto"
+          }
+        },
+        "required": ["street", "city", "postalCode", "country", "coordinates"]
+      },
+      "AdminEstablishmentResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "The establishment's contact email."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The establishment's phone number."
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentStatus"
+              }
+            ]
+          },
+          "locationSource": {
+            "type": "string",
+            "enum": ["google_places", "manual"],
+            "description": "`manual`: entered by hand at sign-up, no Google place."
+          },
+          "address": {
+            "$ref": "#/components/schemas/AdminEstablishmentAddressDto"
+          },
+          "isVerified": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "averageRating": {
+            "type": "number",
+            "description": "0 with no review."
+          },
+          "totalReviews": {
+            "type": "number"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "firstName", "lastName", "email"],
+            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone.",
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOrderAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastOfferCreatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "ownerLastLoginAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastActivityAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The latest of the three above. Sent by the search and the detail."
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": ["trial", "paid", "suspended"]
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "subscriptionCycle": {
+            "type": "string",
+            "enum": ["monthly", "yearly"]
+          },
+          "subscriptionTier": {
+            "type": "string",
+            "enum": ["standard", "pro"]
+          },
+          "subscriptionExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "email",
+          "phone",
+          "type",
+          "status",
+          "locationSource",
+          "address",
+          "isVerified",
+          "averageRating",
+          "totalReviews",
+          "ownerId",
+          "owner",
+          "createdAt",
+          "updatedAt",
+          "subscriptionStatus"
+        ]
+      },
+      "AdminEstablishmentListResponseDto": {
+        "type": "object",
+        "properties": {
+          "establishments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminEstablishmentResponseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": ["establishments", "total", "page", "limit", "totalPages"]
+      },
+      "AdminEstablishmentDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "The establishment's contact email."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The establishment's phone number."
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentStatus"
+              }
+            ]
+          },
+          "locationSource": {
+            "type": "string",
+            "enum": ["google_places", "manual"],
+            "description": "`manual`: entered by hand at sign-up, no Google place."
+          },
+          "address": {
+            "$ref": "#/components/schemas/AdminEstablishmentAddressDto"
+          },
+          "isVerified": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "averageRating": {
+            "type": "number",
+            "description": "0 with no review."
+          },
+          "totalReviews": {
+            "type": "number"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "firstName", "lastName", "email"],
+            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone.",
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOrderAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastOfferCreatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "ownerLastLoginAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastActivityAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The latest of the three above. Sent by the search and the detail."
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": ["trial", "paid", "suspended"]
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "subscriptionCycle": {
+            "type": "string",
+            "enum": ["monthly", "yearly"]
+          },
+          "subscriptionTier": {
+            "type": "string",
+            "enum": ["standard", "pro"]
+          },
+          "subscriptionExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "publishingStop": {
+            "nullable": true,
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "cancelledOfferId": {
+                "type": "string"
+              },
+              "cancelledOfferTitle": {
+                "type": "string",
+                "nullable": true,
+                "description": "Null when the offer is gone."
+              },
+              "stoppedByEmail": {
+                "type": "string",
+                "nullable": true,
+                "description": "Null when the administrator's account is gone."
+              }
+            },
+            "required": ["at", "cancelledOfferId", "cancelledOfferTitle", "stoppedByEmail"],
+            "description": "Today's stop of the shop's publications: an administrator cancelled one of its offers today, so it puts nothing more on sale until tomorrow, unless an administrator lifts it (DELETE /admin/establishments/{establishmentId}/publishing-stop). Null when nothing stops it today (a stop from an earlier day has ended).",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "email",
+          "phone",
+          "type",
+          "status",
+          "locationSource",
+          "address",
+          "isVerified",
+          "averageRating",
+          "totalReviews",
+          "ownerId",
+          "owner",
+          "createdAt",
+          "updatedAt",
+          "subscriptionStatus",
+          "publishingStop"
+        ]
+      },
       "ApproveEstablishmentDto": {
         "type": "object",
         "properties": {
@@ -28986,6 +29467,66 @@
           }
         },
         "required": ["status", "reason"]
+      },
+      "AdminEstablishmentStatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalOrders": {
+            "type": "number"
+          },
+          "completedOrders": {
+            "type": "number"
+          },
+          "cancelledOrders": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "description": "Completed orders out of all, in percent (0 to 100, two decimals)."
+          },
+          "totalRevenue": {
+            "type": "number",
+            "description": "TND."
+          },
+          "averageOrderValue": {
+            "type": "number",
+            "description": "TND."
+          },
+          "totalOffers": {
+            "type": "number"
+          },
+          "activeOffers": {
+            "type": "number"
+          },
+          "soldOutOffers": {
+            "type": "number"
+          },
+          "expiredOffers": {
+            "type": "number"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "totalOrders",
+          "completedOrders",
+          "cancelledOrders",
+          "completionRate",
+          "totalRevenue",
+          "averageOrderValue",
+          "totalOffers",
+          "activeOffers",
+          "soldOutOffers",
+          "expiredOffers",
+          "periodStart",
+          "periodEnd"
+        ]
       },
       "BusinessHoursResponseDto": {
         "type": "object",

@@ -54,14 +54,11 @@ function isPrefixOf(
     return false;
   }
 
-  for (let i = 0; i < shorterKeys.length; i++) {
-    const [sKey, sVal] = shorterKeys[i]!;
-    const [lKey, lVal] = longerKeys[i]!;
-    if (sKey !== lKey || String(sVal) !== String(lVal)) {
-      return false;
-    }
-  }
-  return true;
+  return shorterKeys.every(([sKey, sVal], i) => {
+    // Always present: `longer` has more keys than `shorter`.
+    const [lKey, lVal] = longerKeys[i] ?? [];
+    return sKey === lKey && String(sVal) === String(lVal);
+  });
 }
 
 async function getIndexUsage(

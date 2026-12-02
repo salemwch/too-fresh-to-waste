@@ -28,6 +28,14 @@ import {
   IEstablishmentListResponse,
 } from '../../common/interfaces/establishment.interface';
 import { IpAddress, UserAgent } from '../decorators';
+import { AuditLogItemResponseDto } from '../dto/admin-analytics-response.dto';
+import {
+  AdminEstablishmentDetailResponseDto,
+  AdminEstablishmentListResponseDto,
+  AdminEstablishmentOverviewResponseDto,
+  AdminEstablishmentResponseDto,
+  AdminEstablishmentStatsResponseDto,
+} from '../dto/establishment-management-response.dto';
 import {
   ApproveEstablishmentDto,
   UpdateEstablishmentStatusDto,
@@ -38,6 +46,7 @@ import {
   PublishingStopLiftDto,
 } from '../dto/establishment-management.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
+import { toAuditLogItem } from '../mappers/audit-log-item.mapper';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
@@ -56,6 +65,7 @@ export class EstablishmentManagementController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Establishment overview retrieved successfully',
+    type: AdminEstablishmentOverviewResponseDto,
   })
   async getEstablishmentOverview(): Promise<IEstablishmentOverview> {
     const result = await this.establishmentManagementService.getEstablishmentOverview();
@@ -69,7 +79,8 @@ export class EstablishmentManagementController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Pending approvals retrieved successfully',
+    description: 'Pending approvals retrieved successfully, oldest first',
+    type: [AdminEstablishmentResponseDto],
   })
   @ApiQuery({
     name: 'limit',
@@ -90,6 +101,7 @@ export class EstablishmentManagementController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Establishments retrieved successfully',
+    type: AdminEstablishmentListResponseDto,
   })
   @ApiQuery({
     name: 'search',
@@ -124,6 +136,7 @@ export class EstablishmentManagementController {
     status: HttpStatus.OK,
     description:
       'Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null',
+    type: AdminEstablishmentDetailResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -314,6 +327,7 @@ export class EstablishmentManagementController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Establishment statistics retrieved successfully',
+    type: AdminEstablishmentStatsResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -356,7 +370,8 @@ export class EstablishmentManagementController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Establishment activity retrieved successfully',
+    description: 'The 50 latest audit entries about the establishment, newest first',
+    type: [AuditLogItemResponseDto],
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   @ApiQuery({
@@ -368,12 +383,12 @@ export class EstablishmentManagementController {
   async getEstablishmentActivity(
     @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('days') days: number = 30,
-  ): Promise<unknown[]> {
+  ): Promise<AuditLogItemResponseDto[]> {
     const result = await this.establishmentManagementService.getEstablishmentActivity(
       establishmentId,
       days,
     );
-    return result;
+    return result.map(toAuditLogItem);
   }
 
   @Post(':establishmentId/verify-documents')

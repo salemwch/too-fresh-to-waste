@@ -204,7 +204,8 @@ interface OfferStatsAggregation {
   _id: null;
   totalOffers: number;
   activeOffers: number;
-  avgRating: number;
+  soldOutOffers: number;
+  expiredOffers: number;
 }
 
 interface MonthlyRevenueAggregation {
@@ -489,7 +490,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     try {
       const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-      const [totalEstablishments, establishmentStats, recentSubmissions] = await Promise.all([
+      const [totalEstablishments, establishmentStats] = await Promise.all([
         this.establishmentModel.countDocuments(),
 
         this.establishmentModel.aggregate<EstablishmentAggregationResult>([
@@ -509,15 +510,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             },
           },
         ]),
-
-        this.establishmentModel.aggregate([
-          { $match: { createdAt: { $gte: thirtyDaysAgo } } },
-          { $sort: { createdAt: -1 as const } },
-          { $limit: 10 },
-          ...this.getOwnerLookupStages(),
-        ]),
-
-        this.getTopRatedEstablishments(),
       ]);
 
       if (!isEstablishmentAggregationResult(establishmentStats)) {
@@ -535,8 +527,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         active: establishmentsByStatus[EstablishmentStatus.ACTIVE] ?? 0,
         suspended: establishmentsByStatus[EstablishmentStatus.SUSPENDED] ?? 0,
         rejected: establishmentsByStatus[EstablishmentStatus.REJECTED] ?? 0,
-        recentApprovals: recentSubmissions?.length ?? 0,
-        avgApprovalTime: 24, // Calculate actual average approval time later
         activeLastThirtyDays: stats.activeLastThirtyDays[0]?.count ?? 0,
       };
 
@@ -1068,7 +1058,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         totalOrders: orderStats.totalOrders,
         totalRevenue: orderStats.totalRevenue,
         totalOffers: offerStats.totalOffers,
-        averageRating: offerStats.avgRating,
         completedOrders: orderStats.completedOrders,
         cancelledOrders: orderStats.cancelledOrders,
         completionRate: Math.round(completionRate * 100) / 100, // Round to 2 decimal places
@@ -1078,6 +1067,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         periodStart,
         periodEnd,
         activeOffers: offerStats.activeOffers,
+        soldOutOffers: offerStats.soldOutOffers,
+        expiredOffers: offerStats.expiredOffers,
         averageOrderValue: orderStats.averageOrderValue,
       };
 
@@ -1085,37 +1076,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     } catch (error) {
       this.logger.error(`Failed to get stats for establishment ${establishmentId}:`, error);
       throw error;
-    }
-  }
-
-  /**
-   * Get top-rated establishments using professional aggregation
-   */
-  private async getTopRatedEstablishments(): Promise<TopRatedEstablishment[]> {
-    try {
-      const pipeline: EstablishmentPipeline = [
-        this.pipelineBuilder.buildMatchStage({
-          status: EstablishmentStatus.ACTIVE,
-          averageRating: { $gte: 4.0 },
-        }),
-        this.pipelineBuilder.buildSortStage({
-          averageRating: -1,
-          totalReviews: -1,
-        }),
-        this.pipelineBuilder.buildLimitStage(10),
-        this.pipelineBuilder.buildProjectStage({
-          name: 1,
-          type: 1,
-          averageRating: 1,
-          totalReviews: 1,
-          'address.city': 1,
-        }),
-      ];
-
-      return await this.establishmentModel.aggregate<TopRatedEstablishment>(pipeline);
-    } catch (error) {
-      this.logger.error('Failed to get top-rated establishments:', error);
-      return [];
     }
   }
 
@@ -1193,7 +1153,16 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
               $cond: [{ $eq: ['$status', OfferStatus.ACTIVE] }, 1, 0],
             },
           },
-          avgRating: { $avg: '$averageRating' },
+          soldOutOffers: {
+            $sum: {
+              $cond: [{ $eq: ['$status', OfferStatus.SOLD_OUT] }, 1, 0],
+            },
+          },
+          expiredOffers: {
+            $sum: {
+              $cond: [{ $eq: ['$status', OfferStatus.EXPIRED] }, 1, 0],
+            },
+          },
         }),
       ];
 
@@ -1204,7 +1173,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           _id: null,
           totalOffers: 0,
           activeOffers: 0,
-          avgRating: 0,
+          soldOutOffers: 0,
+          expiredOffers: 0,
         }
       );
     } catch (error) {
@@ -1411,7 +1381,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   // Helper Methods
 
   /**
-   * Builds $lookup + $unwind stages to join owner (user) data.
+   * Builds $lookup + $unwind stages to join owner (user) data into
+   * `ownerAccount`; `ownerId` stays the id.
    * Uses the pipeline form of $lookup for field-level projection,
    * reducing network I/O compared to populate().
    * @param fields - Owner fields to project (default: firstName, lastName, email)
@@ -1454,12 +1425,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         $addFields: {
           lastOrderAt: { $arrayElemAt: ['$_lastOrder.createdAt', 0] },
           lastOfferCreatedAt: { $arrayElemAt: ['$_lastOffer.createdAt', 0] },
-          ownerLastLoginAt: '$ownerId.lastLoginAt',
+          ownerLastLoginAt: '$ownerAccount.lastLoginAt',
           lastActivityAt: {
             $max: [
               { $arrayElemAt: ['$_lastOrder.createdAt', 0] },
               { $arrayElemAt: ['$_lastOffer.createdAt', 0] },
-              '$ownerId.lastLoginAt',
+              '$ownerAccount.lastLoginAt',
             ],
           },
         },
@@ -1485,12 +1456,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             { $match: { $expr: { $eq: ['$_id', '$$ownerObjId'] } } },
             { $project: projection },
           ],
-          as: 'ownerId',
+          as: 'ownerAccount',
         },
       },
       {
         $unwind: {
-          path: '$ownerId',
+          path: '$ownerAccount',
           preserveNullAndEmptyArrays: true,
         },
       },
