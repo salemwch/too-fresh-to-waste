@@ -37,6 +37,16 @@ const label = (locale: Locale, key: string): string =>
     }) as unknown as (key: string) => string
   )(key);
 
+/** "Reference: ERR-…" in the locale, as `useFailureCopy` words it. */
+const referenceLine = (locale: Locale, id: string): string =>
+  (
+    createTranslator({
+      locale,
+      messages: MESSAGES[locale] as NonNullable<Parameters<typeof createTranslator>[0]['messages']>,
+      namespace: 'common' as never,
+    }) as unknown as (key: string, values: Record<string, string>) => string
+  )('errorReference', { id });
+
 const order = (overrides: Partial<MerchantOrder> = {}): MerchantOrder => ({
   _id: 'order-1',
   orderNumber: 'ORD-1',
@@ -223,19 +233,39 @@ describe('unlocking', () => {
 
   describe.each(['en', 'fr', 'ar'] as const)('when the server refuses, in %s', locale => {
     it.each([
-      ['a server failure', { response: { status: 500, data: { message: 'boom' } } }],
-      ['not this merchant', { response: { status: 403, data: { code: 'ORDER_NOT_YOURS' } } }],
+      [
+        'a refusal with no message',
+        { response: { status: 403, data: { code: 'ORDER_NOT_YOURS' } } },
+      ],
       ['no connection', new Error('Network Error')],
-    ])('%s: translated, still locked, the button ready again', async (_label, error) => {
+    ])('%s: translated, no reference, still locked, the button ready again', async (_l, error) => {
       mockPatch.mockRejectedValue(error);
       renderIn(locale, <OrderDetailContent order={order()} onCancel={jest.fn()} />);
 
       fireEvent.click(unlockButton(locale)!);
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        label(locale, 'unlockPickupFailed'),
-      );
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(label(locale, 'unlockPickupFailed'));
+      expect(alert).not.toHaveTextContent(referenceLine(locale, ''));
       expect(screen.getByText(label(locale, 'pickupLockedNotice'))).toBeInTheDocument();
+      expect(unlockButton(locale)).toBeEnabled();
+    });
+
+    it('a refusal the server explains: its own words and its reference, still locked', async () => {
+      mockPatch.mockRejectedValue({
+        response: {
+          status: 409,
+          data: { code: 'X', message: 'The customer has already left.', errorId: 'ERR-7F3A' },
+        },
+      });
+      renderIn(locale, <OrderDetailContent order={order()} onCancel={jest.fn()} />);
+
+      fireEvent.click(unlockButton(locale)!);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('The customer has already left.');
+      expect(alert).toHaveTextContent(referenceLine(locale, 'ERR-7F3A'));
+      expect(alert).not.toHaveTextContent(label(locale, 'unlockPickupFailed'));
       expect(unlockButton(locale)).toBeEnabled();
     });
   });

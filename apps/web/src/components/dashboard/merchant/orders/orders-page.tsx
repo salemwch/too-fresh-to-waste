@@ -39,6 +39,8 @@ import { MISSING_COUNT } from '@/lib/format';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { useNotificationStore } from '@/lib/notification-store';
 import { cn } from '@/lib/utils';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import { useOrderCancellationLabel } from '@/lib/order-cancellation';
 import type { MerchantOrder, OrderStatus, PopulatedUser } from '@/types/dashboard';
 
@@ -456,7 +458,9 @@ function OrderColumn({
  * mutation runs only for a locked order.
  */
 function PickupLockedNotice({ orderId, t }: { orderId: string; t: (key: string) => string }) {
-  const { mutate: unlock, isPending, isError } = useUnlockPickup();
+  const { mutate: unlock, isPending, isError, error } = useUnlockPickup();
+  const failureCopy = useFailureCopy();
+  const failure = isError ? failureCopy(error, t('unlockPickupFailed')) : null;
 
   return (
     <div className='space-y-sm rounded-lg bg-red-50 border border-red-200 p-md'>
@@ -464,10 +468,11 @@ function PickupLockedNotice({ orderId, t }: { orderId: string; t: (key: string) 
         <Lock className='h-4 w-4 text-red-700 shrink-0' aria-hidden='true' />
         <p className='text-xs font-medium text-red-700'>{t('pickupLockedNotice')}</p>
       </div>
-      {isError && (
-        <p role='alert' className='text-xs text-red-700'>
-          {t('unlockPickupFailed')}
-        </p>
+      {failure && (
+        <div role='alert' className='space-y-xxs'>
+          <p className='text-xs text-red-700'>{failure.message}</p>
+          <FailureReference reference={failure.reference} />
+        </div>
       )}
       <button
         type='button'

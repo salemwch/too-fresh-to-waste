@@ -12,6 +12,14 @@ import {
 } from '@/components/ui/dialog';
 import { useCreateOrganization } from '@/hooks/use-organization';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+
+/** Untranslated before this change; the server's own words replace it whenever one came. */
+const CREATE_ORG_FALLBACK = 'Failed to create organization. Please try again.';
+
+/** A refusal decided here, before anything is sent: no reference. */
+const said = (message: string): FailureCopy => ({ message, reference: null });
 
 interface CreateOrgDialogProps {
   trigger: React.ReactNode;
@@ -20,8 +28,9 @@ interface CreateOrgDialogProps {
 export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
   const [success, setSuccess] = useState(false);
+  const failureCopy = useFailureCopy();
 
   const { data: establishment } = useMyEstablishment();
   const createOrg = useCreateOrganization();
@@ -30,15 +39,15 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError(null);
 
     if (!name.trim() || name.trim().length < 2) {
-      setError('Organization name must be at least 2 characters');
+      setError(said('Organization name must be at least 2 characters'));
       return;
     }
 
     if (!establishmentId) {
-      setError('No establishment found. Complete your establishment profile first.');
+      setError(said('No establishment found. Complete your establishment profile first.'));
       return;
     }
 
@@ -46,16 +55,7 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
       await createOrg.mutateAsync({ name: name.trim(), establishmentId });
       setSuccess(true);
     } catch (err: unknown) {
-      const raw = (err as { response?: { data?: { message?: unknown } } }).response?.data?.message;
-      const message =
-        typeof raw === 'string'
-          ? raw
-          : Array.isArray(raw)
-            ? (raw as unknown[])
-                .map(item => (typeof item === 'string' ? item : 'Validation error'))
-                .join(' ')
-            : 'Failed to create organization. Please try again.';
-      setError(message);
+      setError(failureCopy(err, CREATE_ORG_FALLBACK));
     }
   };
 
@@ -63,7 +63,7 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
     setOpen(isOpen);
     if (!isOpen) {
       setName('');
-      setError('');
+      setError(null);
       setSuccess(false);
     }
   };
@@ -134,8 +134,12 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
               )}
 
               {error && (
-                <div className='rounded-md bg-destructive/10 p-md text-sm text-destructive break-words overflow-hidden'>
-                  {error}
+                <div
+                  role='alert'
+                  className='rounded-md bg-destructive/10 p-md text-sm text-destructive break-words overflow-hidden'
+                >
+                  <p>{error.message}</p>
+                  <FailureReference reference={error.reference} />
                 </div>
               )}
 

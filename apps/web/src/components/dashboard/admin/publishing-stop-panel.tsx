@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import { useLiftPublishingStop } from '@/hooks/use-admin';
 import { actionErrorToast } from '@/lib/action-error-toast';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import type { AdminPublishingStop } from '@/types/admin';
 
@@ -32,6 +32,7 @@ export function PublishingStopPanel({ establishmentId, stop }: PublishingStopPan
   const t = useTranslations('dashboard.admin.establishments.publishingStop');
   const fmt = useFormat();
   const lift = useLiftPublishingStop();
+  const failureCopy = useFailureCopy();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const titleId = useId();
   const time = fmt.time(stop.at) ?? MISSING_COUNT;
@@ -43,7 +44,10 @@ export function PublishingStopPanel({ establishmentId, stop }: PublishingStopPan
         setConfirmOpen(false);
         toast.success(result.lifted ? t('lifted') : t('alreadyLifted'));
       },
-      onError: error => liftError.show(serverMessage(error) ?? t('liftFailed')),
+      onError: error => {
+        const { message, reference } = failureCopy(error, t('liftFailed'));
+        liftError.show(message, reference);
+      },
     });
   };
 

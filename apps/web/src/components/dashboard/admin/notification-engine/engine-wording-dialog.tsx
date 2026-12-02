@@ -50,7 +50,9 @@ import {
   wordingChanged,
   type CopyByLocale,
 } from '@/lib/notification-engine';
-import { serverMessage } from '@/lib/server-message';
+import { FailureReference } from '@/components/failure-reference';
+import { toastRefusalNotice } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { CopyPreviewForm, CopyViolation, EngineCopy } from '@/types/notification-engine';
 
 import { EnginePushPreview } from './engine-push-preview';
@@ -203,6 +205,7 @@ export interface WordingSaved {
 function WordingEditor({
   copy,
   refreshFailed,
+  refreshReference,
   onRetry,
   save,
   onSaved,
@@ -214,6 +217,8 @@ function WordingEditor({
 }: {
   copy: EngineCopy;
   refreshFailed: boolean;
+  /** The failed refresh's reference ("Reference: ERR-..."), or null. */
+  refreshReference: string | null;
   onRetry: () => void;
   save: SaveCopy;
   onSaved: (saved: WordingSaved) => void;
@@ -227,6 +232,7 @@ function WordingEditor({
 }) {
   const t = useTranslations('adminNotifications.engine.wording');
   const tLeave = useTranslations('common.unsavedChanges');
+  const failureCopy = useFailureCopy();
   const ids = { reason: useId(), offer: useId(), discard: useId() };
   const keepRef = useRef<HTMLButtonElement>(null);
 
@@ -281,6 +287,9 @@ function WordingEditor({
   );
   const shown = previewActive ? preview.data : undefined;
   const previewFailed = previewActive && preview.isError;
+  const previewFailure = previewFailed
+    ? failureCopy(preview.error, t('preview.errorDescription'))
+    : null;
 
   // After a refused save the server's list is shown until the draft changes again.
   const violations = useMemo(
@@ -332,19 +341,22 @@ function WordingEditor({
           setSaved({ version: result.version, baseVersion });
         },
         onError: error => {
+          const { message, reference } = failureCopy(error, t('saveFailed'));
           if (isStaleVersion(error)) {
             saveError.clear();
             setDraftState(null);
-            toast.info(t('staleVersion'));
+            // The page's own words for a newer version; the reference still goes with them.
+            toastRefusalNotice(t('staleVersion'), reference);
             return;
           }
           const refused = responseViolations(error);
           if (refused.length > 0) {
+            // The refused wording is marked on its slots; the toast says so, with the reference.
             setSaveViolations(refused);
-            saveError.show(t('refused'));
+            saveError.show(t('refused'), reference);
             return;
           }
-          saveError.show(serverMessage(error) ?? t('saveFailed'));
+          saveError.show(message, reference);
         },
       },
     );
@@ -371,6 +383,7 @@ function WordingEditor({
         <AdminErrorState
           title={t('refreshError.title')}
           description={t('refreshError.description')}
+          reference={refreshReference}
           retryLabel={t('loadError.retry')}
           onRetry={onRetry}
         />
@@ -460,6 +473,9 @@ function WordingEditor({
                     ? t('preview.offerNotFound')
                     : ''}
               </p>
+              {offerNotFound && previewFailure && (
+                <FailureReference reference={previewFailure.reference} />
+              )}
             </div>
           )}
 
@@ -472,10 +488,11 @@ function WordingEditor({
                 {t('preview.offerEmpty')}
               </p>
             )}
-            {previewFailed && !offerNotFound && (
+            {previewFailure && !offerNotFound && (
               <AdminErrorState
                 title={t('preview.error')}
-                description={serverMessage(preview.error) ?? t('preview.errorDescription')}
+                description={previewFailure.message}
+                reference={previewFailure.reference}
                 retryLabel={t('loadError.retry')}
                 onRetry={() => void preview.refetch()}
               />
@@ -576,8 +593,10 @@ export function EngineWordingDialog({
 }) {
   const t = useTranslations('adminNotifications.engine.wording');
   const tCommon = useTranslations('common');
+  const failureCopy = useFailureCopy();
   const copy = useEngineCopy(true);
   const save = useSaveEngineCopy();
+  const copyFailure = copy.isError ? failureCopy(copy.error, t('loadError.description')) : null;
   const dirtyRef = useRef(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   // A save in flight keeps the dialog open: closing it would drop the save's answer
@@ -619,11 +638,12 @@ export function EngineWordingDialog({
         </DialogHeader>
 
         {copy.isPending && <Skeleton className='h-96 rounded-lg' />}
-        {copy.isError && !copy.data && (
+        {copyFailure && !copy.data && (
           <AdminErrorState
             variant='block'
             title={t('loadError.title')}
-            description={serverMessage(copy.error) ?? t('loadError.description')}
+            description={copyFailure.message}
+            reference={copyFailure.reference}
             retryLabel={t('loadError.retry')}
             onRetry={() => void copy.refetch()}
           />
@@ -632,6 +652,7 @@ export function EngineWordingDialog({
           <WordingEditor
             copy={copy.data}
             refreshFailed={copy.isError}
+            refreshReference={copyFailure?.reference ?? null}
             onRetry={() => void copy.refetch()}
             save={save}
             onSaved={saved => {

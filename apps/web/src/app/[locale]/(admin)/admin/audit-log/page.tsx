@@ -34,6 +34,7 @@ import { adminService } from '@/services/admin.service';
 import type { AuditLogItem, AuditLogSearchParams } from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import {
   useAdminActionLabel,
   useAuditTargetTypeLabel,
@@ -201,6 +202,7 @@ function AuditLogContent() {
   const tCategory = useTranslations('dashboard.adminShared.auditCategories');
   const actionLabel = useAdminActionLabel();
   const targetTypeLabel = useAuditTargetTypeLabel();
+  const failureCopy = useFailureCopy();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'all';
 
@@ -286,10 +288,11 @@ function AuditLogContent() {
       a.click();
       window.URL.revokeObjectURL(url);
       exportError.clear();
-    } catch {
-      exportError.show(t('exportFailed'));
+    } catch (error) {
+      const { message, reference } = failureCopy(error, t('exportFailed'));
+      exportError.show(message, reference);
     }
-  }, [t]);
+  }, [failureCopy, t]);
 
   const columns: ColumnDef<AuditLogItem>[] = [
     {

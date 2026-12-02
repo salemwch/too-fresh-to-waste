@@ -36,6 +36,8 @@ import {
   useFailedLoginAttempts,
 } from '@/hooks/use-admin';
 import { toast } from 'sonner';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
 const PERIOD_OPTIONS = [
@@ -157,6 +159,7 @@ const NO_ACCOUNTS: readonly LockedAccount[] = Object.freeze([]);
 export default function SecurityPage() {
   const fmt = useFormat();
   const t = useTranslations('adminSecurity');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const [periodDays, setPeriodDays] = useState(7);
   const [page, setPage] = useState(1);
@@ -220,10 +223,12 @@ export default function SecurityPage() {
       toast.success(t('lockedAccounts.unlocked'));
       setUnlockTarget(null);
       setUnlockReason('');
-    } catch {
-      toast.error(t('lockedAccounts.unlocked'));
+    } catch (error) {
+      // The fallback (no answer from the API) is the success line: this page
+      // has no "could not unlock" copy yet.
+      toastFailure(failureCopy(error, t('lockedAccounts.unlocked')));
     }
-  }, [unlockTarget, unlockReason, unlockMutation, t]);
+  }, [unlockTarget, unlockReason, unlockMutation, failureCopy, t]);
 
   const handleClearIpBlocks = useCallback(async () => {
     try {
@@ -235,10 +240,10 @@ export default function SecurityPage() {
         }),
       });
       setShowClearConfirm(false);
-    } catch {
-      toast.error(t('actions.clearIpBlocksFailed'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('actions.clearIpBlocksFailed')));
     }
-  }, [clearMutation, t]);
+  }, [clearMutation, failureCopy, t]);
 
   /**
    * Column definitions for `AdminDataTable`. Memoised so the array keeps one

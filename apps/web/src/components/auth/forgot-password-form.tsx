@@ -6,6 +6,7 @@ import { Mail, LoaderCircle, ArrowLeft, CircleCheck } from 'lucide-react';
 import { Button, Input } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
 import { isRateLimited } from '@/lib/http-failure';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { authService } from '@/services/auth.service';
 import { AuthSplitLayout } from './auth-split-layout';
 import { AuthFormError } from './auth-form-error';
@@ -16,15 +17,16 @@ const ERROR_ID = 'forgot-password-error';
 export function ForgotPasswordForm() {
   const t = useTranslations('auth');
   const focusRequest = useFocusRequest();
+  const failureCopy = useFailureCopy();
 
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setError(null);
     setIsLoading(true);
     try {
       await authService.forgotPassword({ email });
@@ -33,8 +35,10 @@ export function ForgotPasswordForm() {
       // The request itself failed (the answer is the same for every address,
       // so a failure is never about the email typed): focus the message. The
       // route is throttled, and a 429 says so in the words the verify-email
-      // resend uses.
-      setError(isRateLimited(err) ? t('verifyResend.tooMany') : t('forgotPasswordError'));
+      // resend uses. Our own words on an account-recovery form, with the
+      // server's reference.
+      const message = isRateLimited(err) ? t('verifyResend.tooMany') : t('forgotPasswordError');
+      setError({ message, reference: failureCopy(err, message).reference });
       focusRequest(ERROR_ID);
     } finally {
       setIsLoading(false);
@@ -105,7 +109,9 @@ export function ForgotPasswordForm() {
               </div>
             </div>
 
-            {error && <AuthFormError id={ERROR_ID} message={error} />}
+            {error && (
+              <AuthFormError id={ERROR_ID} message={error.message} reference={error.reference} />
+            )}
 
             {/* Submit */}
             <Button

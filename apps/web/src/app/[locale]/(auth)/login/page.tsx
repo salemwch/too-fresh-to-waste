@@ -14,6 +14,7 @@ import { apiErrorCode } from '@foodwaste/shared';
 import { loginErrorMessage } from '@/lib/login-error';
 import { signedInDestination } from '@/lib/login-callback';
 import { mfaChallengeOf } from '@/lib/mfa-challenge';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { MfaCodeForm } from '@/components/auth/mfa-code-form';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout';
@@ -63,11 +64,12 @@ export default function LoginPage() {
   const router = useRouter();
   const locale = useLocale();
   const focusRequest = useFocusRequest();
+  const failureCopy = useFailureCopy();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [loginError, setLoginError] = useState('');
+  const [loginError, setLoginError] = useState<FailureCopy | null>(null);
   /** The server refused this email and password, so both fields are marked invalid. */
   const [credentialsRejected, setCredentialsRejected] = useState(false);
   // Track only this form's own submission — not the global auth store's isLoading
@@ -94,7 +96,7 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoginError('');
+    setLoginError(null);
     setCredentialsRejected(false);
     setIsSubmitting(true);
     try {
@@ -118,7 +120,8 @@ export default function LoginPage() {
     } catch (error: unknown) {
       setIsSubmitting(false);
       const failure = loginErrorMessage(error);
-      setLoginError('text' in failure ? failure.text : t(failure.key));
+      const message = 'text' in failure ? failure.text : t(failure.key);
+      setLoginError({ message, reference: failureCopy(error, message).reference });
       setCredentialsRejected(apiErrorCode(error) === 'INVALID_CREDENTIALS');
       // Every failure here is the server's answer, so focus goes to the
       // message itself (the browser already handles an empty or malformed
@@ -133,10 +136,10 @@ export default function LoginPage() {
 
   /** From the code step back to the sign-in form, with the reason when there is one. */
   const restartSignIn = useCallback(
-    (message?: string) => {
+    (reason?: FailureCopy) => {
       setMfaToken(null);
-      setLoginError(message ?? '');
-      if (message) focusRequest(ERROR_ID);
+      setLoginError(reason ?? null);
+      if (reason) focusRequest(ERROR_ID);
     },
     [focusRequest],
   );
@@ -241,7 +244,13 @@ export default function LoginPage() {
           <UrlNotice hidden={Boolean(loginError)} />
         </Suspense>
 
-        {loginError && <AuthFormError id={ERROR_ID} message={loginError} />}
+        {loginError && (
+          <AuthFormError
+            id={ERROR_ID}
+            message={loginError.message}
+            reference={loginError.reference}
+          />
+        )}
 
         {/* Login button */}
         <Button

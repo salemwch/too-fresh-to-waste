@@ -44,7 +44,8 @@ import { UsualOffersRow } from '@/components/dashboard/merchant/usual-offers-row
 import type { MerchantOffer, OfferShortcut } from '@/types/dashboard';
 import type { MerchantOfferFilters } from '@/services/dashboard.service';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import { actionErrorToast } from '@/lib/action-error-toast';
 
 /**
@@ -191,6 +192,7 @@ function EmptyOffers({
 
 export function MerchantOffersView() {
   const t = useTranslations('dashboard');
+  const failureCopy = useFailureCopy();
   const tCommon = useTranslations('common');
 
   // ── UI state ────────────────────────────────────────────────────────────────
@@ -243,6 +245,9 @@ export function MerchantOffersView() {
     [settledSearch, typeFilter, sort],
   );
   const offersQuery = useMerchantOffersFiltered(page, PAGE_SIZE, statusParam, offerFilters);
+  // The heading says the list did not load; under it only the server's own
+  // words ('' when none came) and its reference.
+  const loadFailure = offersQuery.isError ? failureCopy(offersQuery.error, '') : null;
   const { refetch: refetchOffers } = offersQuery;
   const retryOffers = useCallback(() => {
     void refetchOffers();
@@ -293,8 +298,11 @@ export function MerchantOffersView() {
   // the offer list does not change, so nothing else on the page records it.
   // The next action that goes through takes it down.
   const showActionError = useCallback(
-    (error: unknown) => actionError.show(serverMessage(error) ?? t('merchantOffers.actionFailed')),
-    [t],
+    (error: unknown) => {
+      const { message, reference } = failureCopy(error, t('merchantOffers.actionFailed'));
+      actionError.show(message, reference);
+    },
+    [failureCopy, t],
   );
   const actionCallbacks = useMemo(
     () => ({ onSuccess: actionError.clear, onError: showActionError }),
@@ -594,9 +602,10 @@ export function MerchantOffersView() {
             <p className='text-sm font-medium text-red-700'>{t('merchantOffers.errorLoading')}</p>
             {/* The server's own message only: an Axios message ("Request failed
                 with status code 500") is technical text. */}
-            {serverMessage(offersQuery.error) !== null && (
-              <p className='text-xs text-red-500 mt-xs'>{serverMessage(offersQuery.error)}</p>
+            {loadFailure && loadFailure.message !== '' && (
+              <p className='text-xs text-red-500 mt-xs'>{loadFailure.message}</p>
             )}
+            <FailureReference reference={loadFailure?.reference ?? null} className='mt-xs' />
             <Button
               variant='outline'
               size='sm'

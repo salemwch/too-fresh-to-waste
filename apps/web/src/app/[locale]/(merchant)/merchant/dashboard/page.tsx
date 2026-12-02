@@ -70,7 +70,7 @@ function MerchantDashboardContent() {
           {chartQuery.isLoading ? (
             <TrendChartSkeleton />
           ) : chartQuery.isError ? (
-            <TrendChartError />
+            <TrendChartError error={chartQuery.error} />
           ) : (
             <TrendChart
               slots={chartQuery.data?.slots ?? EMPTY_SLOTS}

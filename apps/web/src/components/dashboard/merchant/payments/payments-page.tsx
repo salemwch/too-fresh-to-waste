@@ -23,6 +23,9 @@ import { SettlementBalanceCard } from './settlement-balance-card';
 import { useSalesPeriod } from '@/hooks/use-sales-period';
 import { usePaymentStats, useMerchantEarningsRows } from '@/hooks/use-payments';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
+import { MerchantErrorState } from '@/components/dashboard/merchant/merchant-error-state';
 import { EARNINGS_TABS } from '@/types/payments';
 import type {
   EarningsRow,
@@ -73,38 +76,24 @@ function PaymentListSkeleton() {
 
 // ─── Error / empty states ───────────────────────────────────────────────────
 
-function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  const tCommon = useTranslations('common');
-  return (
-    <div className='glass rounded-2xl p-[24px] shadow-soft'>
-      <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
-        <CircleAlert className='size-12 text-muted-foreground' />
-        <p className='text-sm text-muted-foreground'>{message}</p>
-        {onRetry && (
-          <Button variant='outline' size='sm' onClick={onRetry}>
-            {tCommon('retry')}
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /**
  * A background refetch failing must not blank out data already on screen -
  * the same rule `HeldBalanceCard`/`EarningsCard` follow for a single value.
  * Here the stats cards and the row list keep rendering their last-good data
  * underneath this banner, with its own retry, rather than being replaced by
- * a full-screen `ErrorState`.
+ * a full-screen `MerchantErrorState`.
  */
-function InlineErrorBanner({ message, onRetry }: { message: string; onRetry: () => void }) {
+function InlineErrorBanner({ failure, onRetry }: { failure: FailureCopy; onRetry: () => void }) {
   const tCommon = useTranslations('common');
   return (
     <div className='flex flex-wrap items-center justify-between gap-sm rounded-lg border border-destructive/30 bg-destructive/10 px-md py-sm text-xs text-destructive'>
-      <span className='flex items-center gap-xs'>
-        <CircleAlert className='size-4 shrink-0' />
-        {message}
-      </span>
+      <div>
+        <span className='flex items-center gap-xs'>
+          <CircleAlert className='size-4 shrink-0' />
+          {failure.message}
+        </span>
+        <FailureReference reference={failure.reference} />
+      </div>
       <Button variant='outline' size='sm' onClick={onRetry}>
         {tCommon('retry')}
       </Button>
@@ -262,6 +251,8 @@ function EarningsRowCard({ row, tab }: { row: EarningsRow; tab: EarningsTab }) {
 function EarningsRowsSection({ period, tab }: { period: SalesPeriod; tab: EarningsTab }) {
   const t = useTranslations('dashboard.payments');
   const rowsQuery = useMerchantEarningsRows(period, tab);
+  const failureCopy = useFailureCopy();
+  const rowsFailure = rowsQuery.isError ? failureCopy(rowsQuery.error, t('error')) : null;
   const rows = rowsQuery.data?.pages.flatMap(page => page.rows) ?? [];
   const hasRows = rows.length > 0;
 
@@ -276,12 +267,12 @@ function EarningsRowsSection({ period, tab }: { period: SalesPeriod; tab: Earnin
 
       {rowsQuery.isLoading ? (
         <PaymentListSkeleton />
-      ) : rowsQuery.isError && !hasRows ? (
-        <ErrorState message={t('error')} onRetry={() => void rowsQuery.refetch()} />
+      ) : rowsFailure && !hasRows ? (
+        <MerchantErrorState failure={rowsFailure} onRetry={() => void rowsQuery.refetch()} />
       ) : (
         <>
-          {rowsQuery.isError && (
-            <InlineErrorBanner message={t('error')} onRetry={() => void rowsQuery.refetch()} />
+          {rowsFailure && (
+            <InlineErrorBanner failure={rowsFailure} onRetry={() => void rowsQuery.refetch()} />
           )}
           {hasRows ? (
             <div className='space-y-md'>
@@ -318,6 +309,8 @@ function PaymentsPageContent() {
   const [activeTab, setActiveTab] = useState<EarningsTab>('earnings');
 
   const stats = usePaymentStats(period);
+  const failureCopy = useFailureCopy();
+  const statsFailure = stats.isError ? failureCopy(stats.error, t('error')) : null;
 
   return (
     <div className='space-y-2xl'>
@@ -351,13 +344,13 @@ function PaymentsPageContent() {
         <StatsCardsSkeleton />
       ) : stats.data ? (
         <div className='space-y-md'>
-          {stats.isError && (
-            <InlineErrorBanner message={t('error')} onRetry={() => void stats.refetch()} />
+          {statsFailure && (
+            <InlineErrorBanner failure={statsFailure} onRetry={() => void stats.refetch()} />
           )}
           <PaymentStatsCards summary={stats.data} />
         </div>
-      ) : stats.isError ? (
-        <ErrorState message={t('error')} onRetry={() => void stats.refetch()} />
+      ) : statsFailure ? (
+        <MerchantErrorState failure={statsFailure} onRetry={() => void stats.refetch()} />
       ) : null}
 
       {/* Tabs — DESIGN.md §13.8: real role="tablist" with arrow-key nav and

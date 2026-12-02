@@ -44,6 +44,10 @@ import {
 import { TIER_CONFIG, toLoyaltyTier, type LoyaltyTier } from '@/types/loyalty';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { seasonBonusesUsedUp } from '@/lib/streak-season';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
+import { MerchantErrorState } from '@/components/dashboard/merchant/merchant-error-state';
 
 // ─── Skeletons ──────────────────────────────────────────────────────────────
 
@@ -69,25 +73,8 @@ function LoyaltySkeleton() {
 
 // ─── Error states ───────────────────────────────────────────────────────────
 
-function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  const tCommon = useTranslations('common');
-  return (
-    <div className='glass rounded-2xl p-[24px] shadow-soft'>
-      <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
-        <CircleAlert className='size-12 text-muted-foreground' aria-hidden='true' />
-        <p className='text-sm text-muted-foreground'>{message}</p>
-        {onRetry && (
-          <Button variant='outline' size='sm' onClick={onRetry}>
-            {tCommon('retry')}
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** A section that failed on its own: the rest of the page keeps working (DESIGN.md §15.4). */
-function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+function SectionError({ failure, onRetry }: { failure: FailureCopy; onRetry: () => void }) {
   const tCommon = useTranslations('common');
   return (
     <div
@@ -95,7 +82,10 @@ function SectionError({ message, onRetry }: { message: string; onRetry: () => vo
       className='flex flex-col items-center justify-center py-lg gap-sm text-center'
     >
       <CircleAlert className='size-10 text-muted-foreground' aria-hidden='true' />
-      <p className='text-sm text-muted-foreground'>{message}</p>
+      <div className='space-y-xxs'>
+        <p className='text-sm text-muted-foreground'>{failure.message}</p>
+        <FailureReference reference={failure.reference} />
+      </div>
       <Button variant='outline' size='sm' onClick={onRetry}>
         {tCommon('retry')}
       </Button>
@@ -314,7 +304,8 @@ function ReferralSection() {
 export function GamificationSection() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.loyalty');
-  const { data: gamification, isLoading, isError, refetch } = useGamification();
+  const failureCopy = useFailureCopy();
+  const { data: gamification, isLoading, isError, error, refetch } = useGamification();
 
   if (isLoading) {
     return (
@@ -335,7 +326,10 @@ export function GamificationSection() {
         <h3 className='font-display text-lg text-primary-500 font-semibold'>
           {t('gamification.title')}
         </h3>
-        <SectionError message={t('gamification.loadError')} onRetry={() => void refetch()} />
+        <SectionError
+          failure={failureCopy(error, t('gamification.loadError'))}
+          onRetry={() => void refetch()}
+        />
       </div>
     );
   }
@@ -482,7 +476,8 @@ function DonationRow({ donation }: { donation: PointTransaction }) {
 
 export function DonationSection() {
   const t = useTranslations('dashboard.loyalty.donations');
-  const { data: donations, isLoading, isError, refetch } = useDonationHistory();
+  const failureCopy = useFailureCopy();
+  const { data: donations, isLoading, isError, error, refetch } = useDonationHistory();
   const { data: stats } = useLoyaltyStats();
   const donatePoints = useDonatePoints();
   const [donateDialogOpen, setDonateDialogOpen] = useState(false);
@@ -518,7 +513,7 @@ export function DonationSection() {
           setMessage('');
           setIsAnonymous(false);
         },
-        onError: () => toast.error(t('error')),
+        onError: failure => toastFailure(failureCopy(failure, t('error'))),
       },
     );
   }
@@ -600,7 +595,7 @@ export function DonationSection() {
           ))}
         </ul>
       ) : isError && !donations ? (
-        <SectionError message={t('loadError')} onRetry={() => void refetch()} />
+        <SectionError failure={failureCopy(error, t('loadError'))} onRetry={() => void refetch()} />
       ) : recent.length === 0 ? (
         <div className='flex flex-col items-center justify-center py-lg gap-sm text-center'>
           <Heart className='size-10 text-muted-foreground' aria-hidden='true' />
@@ -623,10 +618,15 @@ export function DonationSection() {
 export function LoyaltyPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.loyalty');
-  const { data: stats, isLoading, isError, refetch } = useLoyaltyStats();
+  const failureCopy = useFailureCopy();
+  const { data: stats, isLoading, isError, error, refetch } = useLoyaltyStats();
 
   if (isLoading) return <LoyaltySkeleton />;
-  if (isError) return <ErrorState message={t('error')} onRetry={() => void refetch()} />;
+  if (isError) {
+    return (
+      <MerchantErrorState failure={failureCopy(error, t('error'))} onRetry={() => void refetch()} />
+    );
+  }
   if (!stats) {
     return (
       <div className='glass rounded-2xl p-[24px] shadow-soft'>

@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCommissionStatement } from '@/hooks/use-merchant-dashboard';
 import { formatMoney } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 
 /**
  * The live settlement balance TFTW is still owed from this merchant's
@@ -26,7 +28,8 @@ export function SettlementBalanceCard() {
   const t = useTranslations('dashboard.payments.settlement');
   const tCommon = useTranslations('common');
   const locale = useLocale();
-  const { data, isLoading, refetch } = useCommissionStatement();
+  const { data, isLoading, error, refetch } = useCommissionStatement();
+  const failureCopy = useFailureCopy();
 
   if (isLoading) {
     return (
@@ -44,9 +47,13 @@ export function SettlementBalanceCard() {
   // failing must not blank out a balance already on screen, the same pattern
   // as `HeldBalanceCard` and `EarningsCard`.
   if (!data) {
+    const { message, reference } = failureCopy(error, t('error'));
     return (
       <div className='glass rounded-xl shadow-soft p-lg flex flex-wrap items-center justify-between gap-md'>
-        <p className='text-sm text-muted-foreground'>{t('error')}</p>
+        <div>
+          <p className='text-sm text-muted-foreground'>{message}</p>
+          <FailureReference reference={reference} />
+        </div>
         <Button variant='outline' size='sm' onClick={() => void refetch()}>
           {tCommon('retry')}
         </Button>

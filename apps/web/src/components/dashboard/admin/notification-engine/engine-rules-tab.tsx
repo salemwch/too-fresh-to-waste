@@ -30,7 +30,8 @@ import {
   settingsProblems,
   type SettingsProblem,
 } from '@/lib/notification-engine';
-import { serverMessage } from '@/lib/server-message';
+import { toastRefusalNotice } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 import type { EngineSettings } from '@/types/notification-engine';
 
@@ -138,6 +139,7 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
   const settings = useEngineSettings();
   const copy = useEngineCopy(true);
   const save = useSaveEngineSettings();
+  const failureCopy = useFailureCopy();
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reason, setReason] = useState('');
@@ -167,11 +169,13 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
   if (settings.isPending) return <EngineRulesSkeleton />;
   // The block only when there is nothing to show; a failed refresh keeps the form (below).
   if (!saved || !current) {
+    const { message, reference } = failureCopy(settings.error, t('loadError.description'));
     return (
       <AdminErrorState
         variant='block'
         title={t('loadError.title')}
-        description={serverMessage(settings.error) ?? t('loadError.description')}
+        description={message}
+        reference={reference}
         retryLabel={t('loadError.retry')}
         onRetry={() => void settings.refetch()}
       />
@@ -226,10 +230,12 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
           toast.success(t('saved', { version: result.version }));
         },
         onError: error => {
+          const { message, reference } = failureCopy(error, t('saveFailed'));
           if (isStaleVersion(error)) {
             saveError.clear();
             reset();
-            toast.info(t('staleVersion'));
+            // The page's own words for a newer version; the reference still goes with them.
+            toastRefusalNotice(t('staleVersion'), reference);
             return;
           }
           const quiet = apiFieldErrors(error)['settings.quietHours'];
@@ -237,7 +243,7 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
             setQuietServerError(quiet);
             return;
           }
-          saveError.show(serverMessage(error) ?? t('saveFailed'));
+          saveError.show(message, reference);
         },
       },
     );
@@ -259,6 +265,7 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
         <AdminErrorState
           title={t('refreshError.title')}
           description={t('refreshError.description')}
+          reference={failureCopy(settings.error, t('refreshError.description')).reference}
           retryLabel={t('loadError.retry')}
           onRetry={() => void settings.refetch()}
         />

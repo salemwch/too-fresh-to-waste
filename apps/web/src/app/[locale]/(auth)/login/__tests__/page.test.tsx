@@ -30,11 +30,16 @@ jest.mock('@/components/auth/mfa-code-form', () => ({
     onRestart,
   }: {
     mfaToken: string;
-    onRestart: (message?: string) => void;
+    onRestart: (reason?: { message: string; reference: string | null }) => void;
   }) => (
     <div>
       <p>code step for {mfaToken}</p>
-      <button type='button' onClick={() => onRestart('Your sign-in expired.')}>
+      <button
+        type='button'
+        onClick={() =>
+          onRestart({ message: 'Your sign-in expired.', reference: 'Reference: ERR-31' })
+        }
+      >
         restart with reason
       </button>
       <button type='button' onClick={() => onRestart()}>
@@ -314,6 +319,7 @@ describe('an account with two-step verification on', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Your sign-in expired.');
+    expect(alert).toHaveTextContent('Reference: ERR-31');
     await waitFor(() => expect(alert).toHaveFocus());
     expect(screen.getByLabelText(/password/i, { selector: 'input' })).toHaveValue('');
     expect(screen.getByLabelText(/email/i)).toHaveValue('a@b.tn');

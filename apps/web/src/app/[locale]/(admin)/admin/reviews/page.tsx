@@ -14,6 +14,7 @@ import { useModerateReview, useModerationReviews } from '@/hooks/use-admin';
 import { useReviewText } from '@/hooks/use-review-text';
 import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { formatDateTime } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { AdminReviewRow, ReviewQueueTab } from '@/types/admin';
 
@@ -58,7 +59,9 @@ function AdminReviewsContent() {
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<{ review: AdminReviewRow; approve: boolean } | null>(null);
 
-  const { data, isLoading, isError, refetch } = useModerationReviews(tab, page);
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error, refetch } = useModerationReviews(tab, page);
+  const listFailure = isError ? failureCopy(error, t('error.body')) : null;
   const moderate = useModerateReview();
 
   const rows = data?.rows ?? (NO_REVIEWS as AdminReviewRow[]);
@@ -224,11 +227,12 @@ function AdminReviewsContent() {
         ))}
       </div>
 
-      {isError ? (
+      {listFailure ? (
         <AdminErrorState
           variant='block'
           title={t('error.title')}
-          description={t('error.body')}
+          description={listFailure.message}
+          reference={listFailure.reference}
           retryLabel={t('error.retry')}
           onRetry={() => void refetch()}
         />

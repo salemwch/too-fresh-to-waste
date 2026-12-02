@@ -29,6 +29,7 @@ import {
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
+import { FailureReference } from '@/components/failure-reference';
 import { useDrivers } from '@/hooks/use-drivers';
 import {
   useDriverCashReconciliation,
@@ -39,6 +40,8 @@ import {
 import { Link } from '@/i18n/routing';
 import { parseCashAmount } from '@/lib/cash-amount';
 import { formatMoney } from '@/lib/format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 
 import type { DriverCashFlag, DriverCashRow, DriverPendingRecovery } from '@/types/admin';
@@ -83,7 +86,9 @@ export default function DriverCashPage() {
   const locale = useLocale();
   const money = useCallback((value: number) => formatMoney(locale, value), [locale]);
 
-  const { data, isLoading, isError, isRefetchError } = useDriverCashReconciliation();
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error, isRefetchError } = useDriverCashReconciliation();
+  const loadFailure = isError ? failureCopy(error, t('error')) : null;
   const { data: drivers } = useDrivers();
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -234,12 +239,13 @@ export default function DriverCashPage() {
         }
       />
 
-      {isError ? (
+      {loadFailure ? (
         <div
           role='alert'
-          className='rounded-xl border border-destructive/30 bg-destructive/5 p-md text-sm text-destructive'
+          className='space-y-xxs rounded-xl border border-destructive/30 bg-destructive/5 p-md text-sm text-destructive'
         >
-          {t('error')}
+          <p>{loadFailure.message}</p>
+          <FailureReference reference={loadFailure.reference} />
         </div>
       ) : null}
 
@@ -332,13 +338,14 @@ function HandoverDialog({ driverId, onClose }: { driverId: string; onClose: () =
   const [direction, setDirection] = useState<'in' | 'out'>('in');
   const [amountText, setAmountText] = useState('');
   const [notes, setNotes] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureCopy | null>(null);
+  const failureCopy = useFailureCopy();
   const { mutate, isPending } = useRecordDriverHandover();
 
   const submit = () => {
     const amount = parseCashAmount(amountText);
     if (amount === null) {
-      setError(t('invalidAmount'));
+      setError({ message: t('invalidAmount'), reference: null });
       return;
     }
     const trimmed = notes.trim();
@@ -353,7 +360,7 @@ function HandoverDialog({ driverId, onClose }: { driverId: string; onClose: () =
           toast.success(t('saved'));
           onClose();
         },
-        onError: () => setError(t('saveFailed')),
+        onError: failure => setError(failureCopy(failure, t('saveFailed'))),
       },
     );
   };
@@ -412,9 +419,10 @@ function HandoverDialog({ driverId, onClose }: { driverId: string; onClose: () =
           />
         </div>
         {error ? (
-          <p id='handover-error' role='alert' className='text-sm text-destructive'>
-            {error}
-          </p>
+          <div id='handover-error' role='alert' className='space-y-xxs'>
+            <p className='text-sm text-destructive'>{error.message}</p>
+            <FailureReference reference={error.reference} />
+          </div>
         ) : null}
 
         <DialogFooter>
@@ -435,13 +443,14 @@ function FloatDialog({ driverId, onClose }: { driverId: string; onClose: () => v
   const [type, setType] = useState<'ISSUED' | 'RETURNED'>('ISSUED');
   const [amountText, setAmountText] = useState('');
   const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureCopy | null>(null);
+  const failureCopy = useFailureCopy();
   const { mutate, isPending } = useMoveDriverFloat();
 
   const submit = () => {
     const amount = parseCashAmount(amountText);
     if (amount === null) {
-      setError(t('invalidAmount'));
+      setError({ message: t('invalidAmount'), reference: null });
       return;
     }
     const trimmed = reason.trim();
@@ -452,7 +461,7 @@ function FloatDialog({ driverId, onClose }: { driverId: string; onClose: () => v
           toast.success(t('saved'));
           onClose();
         },
-        onError: () => setError(t('saveFailed')),
+        onError: failure => setError(failureCopy(failure, t('saveFailed'))),
       },
     );
   };
@@ -510,9 +519,10 @@ function FloatDialog({ driverId, onClose }: { driverId: string; onClose: () => v
           />
         </div>
         {error ? (
-          <p id='float-error' role='alert' className='text-sm text-destructive'>
-            {error}
-          </p>
+          <div id='float-error' role='alert' className='space-y-xxs'>
+            <p className='text-sm text-destructive'>{error.message}</p>
+            <FailureReference reference={error.reference} />
+          </div>
         ) : null}
 
         <DialogFooter>
@@ -540,6 +550,7 @@ function RecoveryDialog({
   onClose: () => void;
 }) {
   const t = useTranslations('adminDrivers.cash');
+  const failureCopy = useFailureCopy();
   const { mutate, isPending } = useResolveDeliveryRecovery();
   const amount = money(recovery.paidToMerchant);
 
@@ -551,7 +562,7 @@ function RecoveryDialog({
           toast.success(t('saved'));
           onClose();
         },
-        onError: () => toast.error(t('saveFailed')),
+        onError: error => toastFailure(failureCopy(error, t('saveFailed'))),
       },
     );
   };

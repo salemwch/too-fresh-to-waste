@@ -15,6 +15,8 @@ import { toast } from 'sonner';
 import type { CycleStatsData, VotingCycleRow } from '@/types/voting';
 import { formatCount, seasonProgressPercent } from '@/lib/format';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { AutoNextSeasonSwitch } from './AutoNextSeasonSwitch';
 
 type PrizeResult = CycleStatsData['results'][number];
@@ -103,6 +105,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
   const t = useTranslations('adminVoting.live');
   const tStatus = useTranslations('adminVoting.status');
   const tToast = useTranslations('adminVoting.toast');
+  const failureCopy = useFailureCopy();
   // The cycle table's label, so the two never drift: 'Cycle #{number}'.
   const tTable = useTranslations('adminVoting.table');
   const tVoting = useTranslations('adminVoting');
@@ -135,7 +138,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'voting'] });
       toast.success(tToast('tallyComplete'));
     },
-    onError: () => toast.error(tToast('error')),
+    onError: error => toastFailure(failureCopy(error, tToast('error'))),
   });
 
   const retrySnapshotMutation = useMutation({
@@ -144,7 +147,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'voting'] });
       toast.success(tToast('snapshotRetried'));
     },
-    onError: () => toast.error(tToast('error')),
+    onError: error => toastFailure(failureCopy(error, tToast('error'))),
   });
 
   // ─── Derived values ───────────────────────────────────────────────────────

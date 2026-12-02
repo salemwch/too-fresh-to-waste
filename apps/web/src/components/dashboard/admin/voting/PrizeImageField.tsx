@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl';
 import { Button, Label } from '@foodwaste/ui';
 import { CircleAlert, ImagePlus, LoaderCircle, Trash2 } from 'lucide-react';
 import { votingAdminService } from '@/services/voting.service';
-import { serverMessage } from '@/lib/server-message';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { isOptimisablePhoto } from '@/lib/photo';
 import { isOurPrizeImage, usePrizeImageSettings } from './usePrizeImageSettings';
 
@@ -46,7 +47,8 @@ export function PrizeImageField({
   const t = useTranslations('adminVoting.prizes');
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
+  const failureCopy = useFailureCopy();
   const [previewFailed, setPreviewFailed] = useState<string | null>(null);
   const labelId = useId();
   const messageId = useId();
@@ -70,15 +72,18 @@ export function PrizeImageField({
     if (!file) return;
 
     if (!PRIZE_IMAGE_TYPES.has(file.type)) {
-      setError(t('imageTypeError'));
+      setError({ message: t('imageTypeError'), reference: null });
       return;
     }
     if (settings !== undefined && file.size > settings.maxUploadMb * BYTES_PER_MB) {
-      setError(t('imageSizeError', { maxMb: settings.maxUploadMb }));
+      setError({
+        message: t('imageSizeError', { maxMb: settings.maxUploadMb }),
+        reference: null,
+      });
       return;
     }
 
-    setError('');
+    setError(null);
     setUploading(true);
     onUploadingChange?.(true);
     try {
@@ -86,7 +91,7 @@ export function PrizeImageField({
       onChange(res.data.data.url);
     } catch (err) {
       // The stored picture stays as it was.
-      setError(serverMessage(err) ?? t('imageUploadError'));
+      setError(failureCopy(err, t('imageUploadError')));
     } finally {
       setUploading(false);
       onUploadingChange?.(false);
@@ -94,7 +99,7 @@ export function PrizeImageField({
   }
 
   function remove() {
-    setError('');
+    setError(null);
     onChange('');
   }
 
@@ -182,7 +187,7 @@ export function PrizeImageField({
         {error ? (
           <>
             <CircleAlert className='size-3.5 shrink-0' aria-hidden='true' />
-            <span>{error}</span>
+            <span>{error.message}</span>
           </>
         ) : !disabled && notOurs ? (
           // Locked prizes offer neither upload nor remove, so nothing to ask.
@@ -193,6 +198,7 @@ export function PrizeImageField({
           t('imageHintTypes')
         )}
       </p>
+      {error && <FailureReference reference={error.reference} />}
     </div>
   );
 }

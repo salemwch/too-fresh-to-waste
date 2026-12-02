@@ -40,6 +40,11 @@ import { useAuthStore } from '@/lib/auth';
 import { organizationKeys } from '@/hooks/use-organization';
 import { dashboardKeys } from '@/hooks/use-merchant-dashboard';
 import type { PlaceDetails } from '@/types/geolocation';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+
+/** Untranslated before this change; the server's own words replace it whenever one came. */
+const ADD_LOCATION_FALLBACK = 'Failed to create location. Please try again.';
 
 // ─── Helpers (mirrored from merchant-signup page) ────────────────────────────
 
@@ -113,6 +118,7 @@ interface Props {
 export function AddLocationDialog({ orgId, trigger }: Props) {
   const queryClient = useQueryClient();
   const user = useAuthStore(s => s.user);
+  const failureCopy = useFailureCopy();
 
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<DialogStep>('search');
@@ -120,7 +126,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
   const [selectedType, setSelectedType] = useState<EstablishmentType>(EstablishmentType.OTHER);
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
 
   const typeDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -145,7 +151,7 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
       setSelectedType(EstablishmentType.OTHER);
       setTypeDropdownOpen(false);
       setIsSubmitting(false);
-      setError('');
+      setError(null);
     }
   }, []);
 
@@ -164,14 +170,14 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
     setStep('search');
     setSelectedBusiness(null);
     setSelectedType(EstablishmentType.OTHER);
-    setError('');
+    setError(null);
   }, []);
 
   // Step 2 → Submit
   const handleSubmit = useCallback(async () => {
     if (!selectedBusiness || isSubmitting) return;
     setIsSubmitting(true);
-    setError('');
+    setError(null);
 
     try {
       const ac = selectedBusiness.addressComponents;
@@ -219,14 +225,20 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
 
       handleOpenChange(false);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-        'Failed to create location. Please try again.';
-      setError(typeof msg === 'string' ? msg : 'Failed to create location. Please try again.');
+      setError(failureCopy(err, ADD_LOCATION_FALLBACK));
     } finally {
       setIsSubmitting(false);
     }
-  }, [selectedBusiness, selectedType, orgId, user, isSubmitting, queryClient, handleOpenChange]);
+  }, [
+    selectedBusiness,
+    selectedType,
+    orgId,
+    user,
+    isSubmitting,
+    queryClient,
+    handleOpenChange,
+    failureCopy,
+  ]);
 
   const selectedTypeOption = ESTABLISHMENT_TYPE_OPTIONS.find(o => o.value === selectedType);
 
@@ -363,7 +375,10 @@ export function AddLocationDialog({ orgId, trigger }: Props) {
               {error && (
                 <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
                   <CircleAlert className='size-4 shrink-0' />
-                  <span>{error}</span>
+                  <div>
+                    <span>{error.message}</span>
+                    <FailureReference reference={error.reference} />
+                  </div>
                 </div>
               )}
 

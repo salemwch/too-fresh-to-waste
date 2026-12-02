@@ -19,12 +19,17 @@ import {
 } from 'lucide-react';
 import { useUpdateLeaderboardPreference } from '@/hooks/use-merchant-dashboard';
 import { PasswordChangeSection } from '@/components/dashboard/merchant/password-change-section';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+/** No translated copy exists for this line yet (it was English before the server's reason was shown). */
+const LEADERBOARD_SAVE_FALLBACK = 'Failed to save preference. Please try again.';
 
 export default function MerchantProfilePage() {
   const t = useTranslations('dashboard.merchantProfile');
+  const failureCopy = useFailureCopy();
   const user = useAuthStore(s => s.user);
   const patchUser = useAuthStore(s => s.patchUser);
 
@@ -32,30 +37,30 @@ export default function MerchantProfilePage() {
   const [lastName, setLastName] = useState(user?.lastName ?? '');
   const [phone, setPhone] = useState(user?.phoneNumber ?? '');
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
   const [success, setSuccess] = useState(false);
 
   const updateLeaderboardPref = useUpdateLeaderboardPreference();
   const isPublicOnLeaderboard = user?.leaderboardAnonymous === false;
-  const [leaderboardToggleError, setLeaderboardToggleError] = useState(false);
+  const [leaderboardToggleError, setLeaderboardToggleError] = useState<FailureCopy | null>(null);
 
   async function handleLeaderboardToggle() {
     if (!user || updateLeaderboardPref.isPending) return;
-    setLeaderboardToggleError(false);
+    setLeaderboardToggleError(null);
     const newAnonymous = isPublicOnLeaderboard; // currently public → make anonymous, and vice versa
     patchUser({ leaderboardAnonymous: newAnonymous });
     try {
       await updateLeaderboardPref.mutateAsync(newAnonymous);
-    } catch {
+    } catch (err) {
       patchUser({ leaderboardAnonymous: !newAnonymous });
-      setLeaderboardToggleError(true);
+      setLeaderboardToggleError(failureCopy(err, LEADERBOARD_SAVE_FALLBACK));
     }
   }
 
   // ── Avatar state ──────────────────────────────────────────────────────────
   const [isUploading, setIsUploading] = useState(false);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
-  const [avatarError, setAvatarError] = useState('');
+  const [avatarError, setAvatarError] = useState<FailureCopy | null>(null);
   const [avatarSuccess, setAvatarSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -73,15 +78,15 @@ export default function MerchantProfilePage() {
     if (!file) return;
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setAvatarError(t('avatarTypeError'));
+      setAvatarError({ message: t('avatarTypeError'), reference: null });
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setAvatarError(t('avatarSizeError'));
+      setAvatarError({ message: t('avatarSizeError'), reference: null });
       return;
     }
 
-    setAvatarError('');
+    setAvatarError(null);
     setAvatarSuccess(false);
     setIsUploading(true);
 
@@ -90,8 +95,8 @@ export default function MerchantProfilePage() {
       const { profileImage } = res.data.data;
       patchUser({ profileImage });
       setAvatarSuccess(true);
-    } catch {
-      setAvatarError(t('avatarError'));
+    } catch (err) {
+      setAvatarError(failureCopy(err, t('avatarError')));
     } finally {
       setIsUploading(false);
     }
@@ -99,7 +104,7 @@ export default function MerchantProfilePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setError(null);
     setSuccess(false);
     setIsLoading(true);
 
@@ -112,8 +117,8 @@ export default function MerchantProfilePage() {
         ...(updated.phoneNumber ? { phoneNumber: updated.phoneNumber } : {}),
       });
       setSuccess(true);
-    } catch {
-      setError(t('error'));
+    } catch (err) {
+      setError(failureCopy(err, t('error')));
     } finally {
       setIsLoading(false);
     }
@@ -188,7 +193,10 @@ export default function MerchantProfilePage() {
       {avatarError && (
         <div className='mb-md flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-xs text-destructive'>
           <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-          <span>{avatarError}</span>
+          <div>
+            <span>{avatarError.message}</span>
+            <FailureReference reference={avatarError.reference} />
+          </div>
         </div>
       )}
       {avatarSuccess && (
@@ -277,7 +285,10 @@ export default function MerchantProfilePage() {
         {error && (
           <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-xs text-destructive'>
             <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-            <span>{error}</span>
+            <div>
+              <span>{error.message}</span>
+              <FailureReference reference={error.reference} />
+            </div>
           </div>
         )}
         {success && (
@@ -339,9 +350,10 @@ export default function MerchantProfilePage() {
           </p>
         )}
         {leaderboardToggleError && (
-          <p className='mt-1.5 text-[11px] text-red-500'>
-            Failed to save preference. Please try again.
-          </p>
+          <>
+            <p className='mt-1.5 text-[11px] text-red-500'>{leaderboardToggleError.message}</p>
+            <FailureReference reference={leaderboardToggleError.reference} />
+          </>
         )}
       </div>
     </div>

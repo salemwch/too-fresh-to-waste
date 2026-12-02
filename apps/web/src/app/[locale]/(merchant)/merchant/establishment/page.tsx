@@ -8,6 +8,8 @@ import type { MyEstablishment, DocumentMetadata } from '@/types/dashboard';
 import { useAuthStore } from '@/lib/auth';
 import { Input, Button } from '@foodwaste/ui';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import {
   Store,
   Phone,
@@ -266,6 +268,7 @@ function DocRow({
 
 export default function MerchantEstablishmentPage() {
   const t = useTranslations('dashboard.merchantEstablishment');
+  const failureCopy = useFailureCopy();
   const activeEstablishmentId = useAuthStore(s => s.activeEstablishmentId);
 
   // ── Tab state ────────────────────────────────────────────────────────────────
@@ -275,6 +278,8 @@ export default function MerchantEstablishmentPage() {
   const [establishment, setEstablishment] = useState<MyEstablishment | null>(null);
   const [isLoadingPage, setIsLoadingPage] = useState(true);
   const [loadError, setLoadError] = useState('');
+  /** The failed load's error, read into words where the page says it failed. */
+  const [loadFailure, setLoadFailure] = useState<unknown>(null);
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [name, setName] = useState('');
@@ -292,21 +297,23 @@ export default function MerchantEstablishmentPage() {
 
   // ── Save state ───────────────────────────────────────────────────────────────
   const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const [saveError, setSaveError] = useState<FailureCopy | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // ── Photo state ──────────────────────────────────────────────────────────────
   const [failedImages, setFailedImages] = useState<Set<number>>(new Set());
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
-  const [photoError, setPhotoError] = useState('');
+  const [photoError, setPhotoError] = useState<FailureCopy | null>(null);
   const [photoSuccess, setPhotoSuccess] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // ── Legal documents state ─────────────────────────────────────────────────────
   const [docUploading, setDocUploading] = useState<Partial<Record<LegalDocumentType, boolean>>>({});
-  const [docFeedback, setDocFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(
-    null,
-  );
+  const [docFeedback, setDocFeedback] = useState<{
+    type: 'success' | 'error';
+    msg: string;
+    reference: string | null;
+  } | null>(null);
 
   // ── Load establishment (re-fetches when dropdown selection changes) ──────────
   /*
@@ -365,8 +372,11 @@ export default function MerchantEstablishmentPage() {
         }
         setEstablishment(est);
         populateForm(est);
-      } catch {
-        if (!cancelled) setLoadError('error');
+      } catch (err) {
+        if (!cancelled) {
+          setLoadFailure(err);
+          setLoadError('error');
+        }
       } finally {
         if (!cancelled) setIsLoadingPage(false);
       }
@@ -383,7 +393,7 @@ export default function MerchantEstablishmentPage() {
     if (!establishment) return;
 
     setIsSaving(true);
-    setSaveError('');
+    setSaveError(null);
     setSaveSuccess(false);
 
     // NOTE: address is intentionally omitted — it was set from Google Maps at signup
@@ -406,8 +416,8 @@ export default function MerchantEstablishmentPage() {
       setEstablishment(res.data.data);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
-    } catch {
-      setSaveError(t('error'));
+    } catch (err) {
+      setSaveError(failureCopy(err, t('error')));
     } finally {
       setIsSaving(false);
     }
@@ -424,22 +434,22 @@ export default function MerchantEstablishmentPage() {
     e.target.value = '';
     if (!files.length || !establishment) return;
 
-    setPhotoError('');
+    setPhotoError(null);
     setPhotoSuccess(false);
 
     const currentCount = establishment.images?.length ?? 0;
     if (currentCount + files.length > MAX_TOTAL_IMAGES) {
-      setPhotoError(t('photosLimitError'));
+      setPhotoError({ message: t('photosLimitError'), reference: null });
       return;
     }
 
     for (const file of files) {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-        setPhotoError(t('photosTypeError'));
+        setPhotoError({ message: t('photosTypeError'), reference: null });
         return;
       }
       if (file.size > MAX_FILE_BYTES) {
-        setPhotoError(t('photosSizeError'));
+        setPhotoError({ message: t('photosSizeError'), reference: null });
         return;
       }
     }
@@ -450,8 +460,8 @@ export default function MerchantEstablishmentPage() {
       setEstablishment(res.data.data);
       setPhotoSuccess(true);
       setTimeout(() => setPhotoSuccess(false), 4000);
-    } catch {
-      setPhotoError(t('photosError'));
+    } catch (err) {
+      setPhotoError(failureCopy(err, t('photosError')));
     } finally {
       setIsUploadingPhotos(false);
     }
@@ -465,12 +475,13 @@ export default function MerchantEstablishmentPage() {
     const uploadedId = establishment._id;
     try {
       await establishmentService.uploadDocument(uploadedId, docType, file);
-    } catch {
-      setDocFeedback({ type: 'error', msg: t('docUploadError') });
+    } catch (err) {
+      const { message, reference } = failureCopy(err, t('docUploadError'));
+      setDocFeedback({ type: 'error', msg: message, reference });
       setDocUploading(p => ({ ...p, [docType]: false }));
       return;
     }
-    setDocFeedback({ type: 'success', msg: t('docUploadSuccess') });
+    setDocFeedback({ type: 'success', msg: t('docUploadSuccess'), reference: null });
     setTimeout(() => setDocFeedback(null), 4000);
     // The upload answers the stored document, not the establishment: read it
     // again the way the page loads it. The form is left as typed.
@@ -620,11 +631,15 @@ export default function MerchantEstablishmentPage() {
   }
 
   if (loadError || !establishment) {
+    // A failed request says the server's reason; no establishment keeps the page's words.
+    const failure =
+      loadError === 'error' ? failureCopy(loadFailure, t('notFoundDescription')) : null;
     return (
       <div className='flex h-64 flex-col items-center justify-center gap-sm text-center'>
         <CircleAlert className='h-8 w-8 text-red-400' />
         <p className='font-medium text-slate-700'>{t('notFound')}</p>
-        <p className='text-sm text-slate-500'>{t('notFoundDescription')}</p>
+        <p className='text-sm text-slate-500'>{failure?.message ?? t('notFoundDescription')}</p>
+        <FailureReference reference={failure?.reference ?? null} />
       </div>
     );
   }
@@ -649,10 +664,13 @@ export default function MerchantEstablishmentPage() {
     <div className='flex items-center justify-between pt-sm border-t border-slate-100 mt-lg'>
       <div className='flex-1'>
         {saveError && (
-          <div className='flex items-center gap-1.5 text-xs text-red-600'>
-            <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-            {saveError}
-          </div>
+          <>
+            <div className='flex items-center gap-1.5 text-xs text-red-600'>
+              <CircleAlert className='h-3.5 w-3.5 shrink-0' />
+              {saveError.message}
+            </div>
+            <FailureReference reference={saveError.reference} />
+          </>
         )}
         {saveSuccess && (
           <div className='flex items-center gap-1.5 text-xs text-green-600'>
@@ -893,9 +911,12 @@ export default function MerchantEstablishmentPage() {
               </Button>
             </div>
             {photoError && (
-              <div className='mb-md flex items-center gap-1.5 rounded-lg bg-red-50 px-md py-sm text-xs text-red-600'>
-                <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-                {photoError}
+              <div className='mb-md rounded-lg bg-red-50 px-md py-sm text-xs text-red-600'>
+                <div className='flex items-center gap-1.5'>
+                  <CircleAlert className='h-3.5 w-3.5 shrink-0' />
+                  {photoError.message}
+                </div>
+                <FailureReference reference={photoError.reference} />
               </div>
             )}
             {photoSuccess && (
@@ -1310,7 +1331,10 @@ export default function MerchantEstablishmentPage() {
               ) : (
                 <CircleAlert className='h-3.5 w-3.5 shrink-0' />
               )}
-              {docFeedback.msg}
+              <div>
+                <p>{docFeedback.msg}</p>
+                <FailureReference reference={docFeedback.reference} />
+              </div>
             </div>
           )}
 

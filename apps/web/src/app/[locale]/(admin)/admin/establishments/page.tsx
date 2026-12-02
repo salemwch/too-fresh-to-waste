@@ -81,6 +81,7 @@ import type {
 } from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 /** The colour of a last-activity date, by how long ago it was; its words are `fmt.relative`. */
 function activityTone(iso: string | undefined): { dot: string; text: string } {
@@ -175,6 +176,7 @@ const ACTION_COPY = {
 export default function AdminEstablishmentsPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.establishments');
+  const failureCopy = useFailureCopy();
   const tStatus = useTranslations('common.badges.establishment');
   const typeLabel = useEstablishmentTypeLabel();
   const actionLabel = useAdminActionLabel();
@@ -251,7 +253,10 @@ export default function AdminEstablishmentsPage() {
           }
           onDone?.();
         },
-        onError: () => trialError.show(t('detail.extendTrialFailed')),
+        onError: error => {
+          const { message, reference } = failureCopy(error, t('detail.extendTrialFailed'));
+          trialError.show(message, reference);
+        },
       },
     );
   }

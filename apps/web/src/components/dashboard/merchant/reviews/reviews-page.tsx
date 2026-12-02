@@ -11,7 +11,6 @@ import {
   Flag,
   Ellipsis,
   CircleCheck,
-  CircleAlert,
   ChevronLeft,
   ChevronRight,
   TrendingUp,
@@ -56,6 +55,9 @@ import type {
 } from '@/types/reviews';
 import { REPORT_REASONS } from '@/types/reviews';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { MerchantErrorBanner } from '@/components/dashboard/merchant/merchant-error-state';
 
 const STARS = [1, 2, 3, 4, 5] as const;
 
@@ -357,6 +359,7 @@ function ReportDialog({
 }) {
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
+  const failureCopy = useFailureCopy();
   const reportMutation = useReportReview();
 
   const handleSubmit = useCallback(async () => {
@@ -371,10 +374,10 @@ function ReportDialog({
       setReason('');
       setDetails('');
       onOpenChange(false);
-    } catch {
-      toast.error(t('reportDialog.error'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('reportDialog.error')));
     }
-  }, [review, reason, details, reportMutation, t, onOpenChange]);
+  }, [review, reason, details, reportMutation, failureCopy, t, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -533,21 +536,6 @@ function Pagination({
   );
 }
 
-// ─── Error State ────────────────────────────────────────────────────────────
-
-function ErrorState({ message }: { message: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className='flex items-center gap-md rounded-xl bg-destructive/10 border border-destructive/20 p-[16px]'
-    >
-      <CircleAlert size={18} className='text-destructive shrink-0' />
-      <p className='text-sm text-destructive'>{message}</p>
-    </motion.div>
-  );
-}
-
 // ─── Empty State ────────────────────────────────────────────────────────────
 
 function EmptyState({ t }: { t: ReturnType<typeof useTranslations> }) {
@@ -591,6 +579,8 @@ export function ReviewsPage() {
 
   const analyticsQuery = useReviewAnalytics();
   const reviewsQuery = useMerchantReviews(filters);
+  const failureCopy = useFailureCopy();
+  const reviewsFailure = reviewsQuery.isError ? failureCopy(reviewsQuery.error, t('error')) : null;
   const establishmentsQuery = useMyEstablishments();
 
   const showLocationSwitcher = establishmentsQuery.data && establishmentsQuery.data.length > 1;
@@ -615,7 +605,7 @@ export function ReviewsPage() {
       </div>
 
       {/* Error */}
-      {reviewsQuery.isError && <ErrorState message={t('error')} />}
+      {reviewsFailure && <MerchantErrorBanner failure={reviewsFailure} />}
 
       {/* Stats */}
       <StatsHeader data={analyticsQuery.data} isLoading={analyticsQuery.isLoading} t={t} />

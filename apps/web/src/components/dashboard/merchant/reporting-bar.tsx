@@ -5,9 +5,12 @@ import { FileText, Download, LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { dashboardService } from '@/services/dashboard.service';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 export function ReportingBar() {
   const t = useTranslations('dashboard.reportingBar');
+  const failureCopy = useFailureCopy();
   const [loading, setLoading] = useState(false);
 
   async function handleGenerate() {
@@ -23,8 +26,8 @@ export function ReportingBar() {
       a.click();
       URL.revokeObjectURL(url);
       toast.success(t('toastSuccess'));
-    } catch {
-      toast.error(t('toastError'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('toastError')));
     } finally {
       setLoading(false);
     }

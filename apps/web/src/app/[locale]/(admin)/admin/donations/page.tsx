@@ -44,6 +44,7 @@ import {
 } from '@/hooks/use-admin';
 import { Link } from '@/i18n/routing';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import type {
   DonationPoolStatus,
@@ -92,6 +93,7 @@ function StatusBadge({
 export default function AdminDonationPoolPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminDonationPool');
+  const failureCopy = useFailureCopy();
 
   const {
     data: pool,
@@ -206,11 +208,13 @@ export default function AdminDonationPoolPage() {
       },
       onError: error => {
         if (isDonationRestartConflict(error)) {
-          // The round moved on: nothing to retry, the page reloads the round shown now.
+          // The round moved on: nothing to retry, the page reloads the round
+          // shown now. The page's own sentence says so; the reference stays.
           setResetDialog(false);
-          resetError.show(t('reset.conflict'));
+          resetError.show(t('reset.conflict'), failureCopy(error, '').reference);
         } else {
-          resetError.show(t('reset.failed'));
+          const { message, reference } = failureCopy(error, t('reset.failed'));
+          resetError.show(message, reference);
         }
       },
     });

@@ -53,6 +53,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { orderStatusColor } from '@/lib/order-status';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { toast } from 'sonner';
 import {
   useAdminOrders,
@@ -185,6 +186,7 @@ const unlockError = actionErrorToast('admin-order-unlock-error');
 /** One unlock for the row and the sheet: same request, same answer on screen. */
 function useUnlockCode() {
   const t = useTranslations('adminOrders');
+  const failureCopy = useFailureCopy();
   const { mutate, isPending } = useAdminUnlockPickup();
   const unlock = useCallback(
     (orderId: string) =>
@@ -193,9 +195,12 @@ function useUnlockCode() {
           unlockError.clear();
           toast.success(t('actions.unlockCodeSuccess'));
         },
-        onError: () => unlockError.show(t('actions.unlockCodeFailed')),
+        onError: error => {
+          const { message, reference } = failureCopy(error, t('actions.unlockCodeFailed'));
+          unlockError.show(message, reference);
+        },
       }),
-    [mutate, t],
+    [failureCopy, mutate, t],
   );
   return { unlock, isPending };
 }

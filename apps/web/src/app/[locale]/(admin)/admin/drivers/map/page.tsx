@@ -7,7 +7,9 @@ import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-hea
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { DriverFleetMap } from '@/components/dashboard/admin/driver-fleet-map';
 import { DriverFleetPanel } from '@/components/dashboard/admin/driver-fleet-panel';
+import { FailureReference } from '@/components/failure-reference';
 import { useLiveFleet } from '@/hooks/use-drivers';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { DriverActivity, LiveDriver } from '@/types/admin';
 
 /**
@@ -37,7 +39,8 @@ export default function DriverMapPage() {
   const t = useTranslations('adminDrivers.map');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { data, isLoading, isError } = useLiveFleet();
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error } = useLiveFleet();
   const drivers = data ?? NO_DRIVERS;
 
   const counts = useMemo(() => {
@@ -62,11 +65,13 @@ export default function DriverMapPage() {
   ];
 
   if (isError) {
+    const { message, reference } = failureCopy(error, t('error'));
     return (
       <div className='space-y-xl'>
         <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} />
-        <div className='rounded-lg border border-border/60 bg-card py-3xl text-center'>
-          <p className='text-sm text-muted-foreground'>{t('error')}</p>
+        <div className='space-y-xxs rounded-lg border border-border/60 bg-card py-3xl text-center'>
+          <p className='text-sm text-muted-foreground'>{message}</p>
+          <FailureReference reference={reference} />
         </div>
       </div>
     );

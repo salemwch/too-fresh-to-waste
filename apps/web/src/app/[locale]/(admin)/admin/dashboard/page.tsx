@@ -45,6 +45,7 @@ import { useCommissionSummary } from '@/hooks/use-commission';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { useAuthStore } from '@/lib/auth';
 import { formatMoney } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { AnalyticsPeriod, EstablishmentSearchParams } from '@/types/admin';
 
 import { ModeratorDashboard } from './moderator-dashboard';
@@ -110,6 +111,7 @@ export default function AdminDashboardPage() {
 
 function AdminOverview() {
   const t = useTranslations('adminDashboard');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const [period, setPeriod] = useState<AnalyticsPeriod>('week');
 
@@ -299,6 +301,11 @@ function AdminOverview() {
     moderation.isLoadingError &&
     orderStats.isLoadingError &&
     tickets.isLoadingError;
+  // Every queue failed: the first one's reason and reference stand for all.
+  const queueFailure = queueFailed ? failureCopy(approvals.error, t('errors.queueBody')) : null;
+  const metricsFailure = analytics.isLoadingError
+    ? failureCopy(analytics.error, t('errors.metricsBody'))
+    : null;
 
   // ── Metrics: three, ranked, not five equal ────────────────────────────────
 
@@ -414,10 +421,11 @@ function AdminOverview() {
           {t('queue.title')}
         </h2>
 
-        {queueFailed ? (
+        {queueFailure ? (
           <AdminErrorState
             title={t('errors.queueTitle')}
-            description={t('errors.queueBody')}
+            description={queueFailure.message}
+            reference={queueFailure.reference}
             retryLabel={t('errors.retry')}
             onRetry={retryQueue}
           />
@@ -428,11 +436,12 @@ function AdminOverview() {
 
       {/* 3. How the platform is doing. */}
       {/* A failed refresh keeps the figures, marked stale; only a failed first load is an error. */}
-      {analytics.isLoadingError ? (
+      {metricsFailure ? (
         <AdminErrorState
           variant='block'
           title={t('errors.metricsTitle')}
-          description={t('errors.metricsBody')}
+          description={metricsFailure.message}
+          reference={metricsFailure.reference}
           retryLabel={t('errors.retry')}
           onRetry={retryMetrics}
         />

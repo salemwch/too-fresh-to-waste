@@ -7,6 +7,7 @@ import { Badge, Button } from '@foodwaste/ui';
 
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
+import { FailureReference } from '@/components/failure-reference';
 import {
   driverReportHref,
   useDriverReports,
@@ -14,6 +15,7 @@ import {
 } from '@/hooks/use-driver-reports';
 import { Link } from '@/i18n/routing';
 import { formatDateTime, formatDistance, formatRelative } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type {
   DriverReportKindValue,
   DriverReportListItem,
@@ -44,6 +46,7 @@ export default function DriverReportsPage() {
   const t = useTranslations('adminDrivers.reports');
   const locale = useLocale();
   const prefetch = usePrefetchDriverReport();
+  const failureCopy = useFailureCopy();
 
   const [status, setStatus] = useState<StatusFilter>('OPEN');
   const [kind, setKind] = useState<KindFilter>('ALL');
@@ -59,7 +62,8 @@ export default function DriverReportsPage() {
     [page, status, kind],
   );
 
-  const { data, isLoading, isError, isPlaceholderData, refetch } = useDriverReports(query);
+  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useDriverReports(query);
+  const failure = isError ? failureCopy(error, t('errorBody')) : null;
   const rows = data?.rows ?? NO_ROWS;
   // While another filter or page loads, the rows on hand answer the previous
   // question: the skeleton stands in for them so they never look current.
@@ -170,14 +174,15 @@ export default function DriverReportsPage() {
     <div className='flex flex-col gap-lg'>
       <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} />
 
-      {isError ? (
+      {failure ? (
         <div
           role='alert'
           className='flex flex-col items-center justify-center gap-sm rounded-lg border border-border py-4xl text-center'
         >
           <TriangleAlert aria-hidden='true' className='size-12 text-muted-foreground' />
           <h2 className='text-md font-semibold'>{t('errorTitle')}</h2>
-          <p className='max-w-xs text-sm text-muted-foreground'>{t('errorBody')}</p>
+          <p className='max-w-xs text-sm text-muted-foreground'>{failure.message}</p>
+          <FailureReference reference={failure.reference} />
           <Button type='button' variant='outline' onClick={() => void refetch()}>
             {t('retry')}
           </Button>

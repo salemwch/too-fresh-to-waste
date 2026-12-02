@@ -27,6 +27,8 @@ import { LocationSwitcher } from '@/components/dashboard/organization/location-s
 import { dashboardService } from '@/services/dashboard.service';
 import { ProGate } from '@/components/dashboard/merchant/pro-gate';
 import { useFormat } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 function MetricRow({
   label,
@@ -51,6 +53,7 @@ function MetricRow({
 function EsgContent() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.merchantEsg');
+  const failureCopy = useFailureCopy();
   const [downloading, setDownloading] = useState(false);
   const tierQuery = useEsgTier();
   const carbonQuery = useCarbonMetrics();
@@ -75,8 +78,8 @@ function EsgContent() {
       a.click();
       URL.revokeObjectURL(url);
       toast.success(t('pdfDownloaded'));
-    } catch {
-      toast.error(t('pdfError'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('pdfError')));
     } finally {
       setDownloading(false);
     }

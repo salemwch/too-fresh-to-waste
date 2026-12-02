@@ -42,11 +42,13 @@ import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-hea
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
+import { FailureReference } from '@/components/failure-reference';
 import {
   EnginePerformanceSkeleton,
   EngineRulesSkeleton,
 } from '@/components/dashboard/admin/notification-engine/engine-tab-skeletons';
 import { useAdminNotificationStats, useAdminBroadcast } from '@/hooks/use-admin';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 
 // ─── Engine tabs: their own chunks ──────────────────────────────────────────
@@ -96,6 +98,8 @@ function BroadcastBuilderDrawer({ open, onClose }: { open: boolean; onClose: () 
   const [channel, setChannel] = useState<'push' | 'in_app' | 'both'>('both');
 
   const broadcast = useAdminBroadcast();
+  const failureCopy = useFailureCopy();
+  const sendFailure = broadcast.isError ? failureCopy(broadcast.error, t('builder.error')) : null;
 
   const handleSend = () => {
     if (!title.trim() || !message.trim()) return;
@@ -211,7 +215,12 @@ function BroadcastBuilderDrawer({ open, onClose }: { open: boolean; onClose: () 
               </Button>
             </div>
 
-            {broadcast.isError && <p className='text-xs text-destructive'>{t('builder.error')}</p>}
+            {sendFailure && (
+              <div role='alert' className='space-y-xxs'>
+                <p className='text-xs text-destructive'>{sendFailure.message}</p>
+                <FailureReference reference={sendFailure.reference} />
+              </div>
+            )}
             {broadcast.isSuccess && (
               <p className='text-xs text-emerald-600'>{t('builder.success')}</p>
             )}

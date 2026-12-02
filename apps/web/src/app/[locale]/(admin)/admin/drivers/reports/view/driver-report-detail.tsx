@@ -18,6 +18,7 @@ import { Badge, Button, Label, Skeleton } from '@foodwaste/ui';
 
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { DriverReportMap } from '@/components/dashboard/admin/driver-report-map';
+import { FailureReference } from '@/components/failure-reference';
 import { Textarea } from '@/components/ui/textarea';
 import {
   driverReportHref,
@@ -27,6 +28,7 @@ import {
 } from '@/hooks/use-driver-reports';
 import { Link } from '@/i18n/routing';
 import { formatDateTime, formatDistance, formatMoney, formatRelative } from '@/lib/format';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import type { DriverReport, DriverReportDetail } from '@/types/admin';
 
 /** `DRIVER_REPORT_ADMIN_NOTE_MAX` on the backend; the API refuses a longer note. */
@@ -47,6 +49,7 @@ const BACK_LINK_CLASS =
  */
 export function DriverReportDetailView({ reportId }: { reportId: string }) {
   const t = useTranslations('adminDrivers.reports');
+  const failureCopy = useFailureCopy();
   const { data, isLoading, isError, error, refetch } = useDriverReport(reportId);
   // A link with no id or a malformed one is never fetched; retrying cannot help.
   const badLink = !isDriverReportId(reportId);
@@ -58,7 +61,10 @@ export function DriverReportDetailView({ reportId }: { reportId: string }) {
     </Link>
   );
 
-  if (isError && apiErrorCode(error) === NOT_FOUND_CODE) {
+  // The not-found page keeps its own words; the reference still goes with it.
+  const failure = isError ? failureCopy(error, t('detail.errorBody')) : null;
+
+  if (failure && apiErrorCode(error) === NOT_FOUND_CODE) {
     return (
       <div className='flex flex-col gap-lg'>
         <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} actions={back} />
@@ -71,6 +77,7 @@ export function DriverReportDetailView({ reportId }: { reportId: string }) {
             {t('detail.notFoundTitle')}
           </h2>
           <p className='max-w-xs text-sm text-muted-foreground'>{t('detail.notFoundBody')}</p>
+          <FailureReference reference={failure.reference} />
           <Link
             href='/admin/drivers/reports'
             className='inline-flex min-h-11 items-center rounded-md border border-border px-md text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -82,7 +89,7 @@ export function DriverReportDetailView({ reportId }: { reportId: string }) {
     );
   }
 
-  if (badLink || isError) {
+  if (badLink || failure) {
     return (
       <div className='flex flex-col gap-lg'>
         <AdminModuleHeader title={t('title')} subtitle={t('subtitle')} actions={back} />
@@ -93,8 +100,9 @@ export function DriverReportDetailView({ reportId }: { reportId: string }) {
           <TriangleAlert aria-hidden='true' className='size-12 text-muted-foreground' />
           <h2 className='text-md font-semibold'>{t('detail.errorTitle')}</h2>
           <p className='max-w-xs text-sm text-muted-foreground'>
-            {badLink ? t('detail.badLinkBody') : t('detail.errorBody')}
+            {failure ? failure.message : t('detail.badLinkBody')}
           </p>
+          {failure && <FailureReference reference={failure.reference} />}
           {!badLink && (
             <Button type='button' variant='outline' onClick={() => void refetch()}>
               {t('retry')}
@@ -260,7 +268,8 @@ function ReviewCard({ report }: { report: DriverReport }) {
   const t = useTranslations('adminDrivers.reports.detail.review');
   const locale = useLocale();
   const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureCopy | null>(null);
+  const failureCopy = useFailureCopy();
   const { mutate, isPending } = useReviewDriverReport();
 
   if (report.reviewStatus === 'REVIEWED') {
@@ -287,7 +296,7 @@ function ReviewCard({ report }: { report: DriverReport }) {
       { reportId: report.id, ...(trimmed ? { adminNote: trimmed } : {}) },
       {
         onSuccess: () => toast.success(t('saved')),
-        onError: () => setError(t('failed')),
+        onError: failure => setError(failureCopy(failure, t('failed'))),
       },
     );
   };
@@ -308,9 +317,10 @@ function ReviewCard({ report }: { report: DriverReport }) {
           {t('hint')}
         </p>
         {error && (
-          <p id='report-review-error' role='alert' className='text-sm text-destructive'>
-            {error}
-          </p>
+          <div id='report-review-error' role='alert' className='space-y-xxs'>
+            <p className='text-sm text-destructive'>{error.message}</p>
+            <FailureReference reference={error.reference} />
+          </div>
         )}
         <Button type='button' onClick={submit} disabled={isPending} className='mt-xs'>
           {t('button')}

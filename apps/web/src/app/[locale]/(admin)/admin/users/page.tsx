@@ -54,6 +54,7 @@ import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/adm
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { AdminDetailSheetSkeleton } from '@/components/dashboard/admin/admin-skeletons';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
+import { FailureReference } from '@/components/failure-reference';
 import {
   useUserSearch,
   useUserDetail,
@@ -66,6 +67,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { resolveProfileImage } from '@/lib/media';
 import type { AdminUser, UserSearchParams } from '@/types/admin';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -201,6 +203,9 @@ function AdminActionRow({
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+/** The detail sheet's line when no answer came (untranslated, like the rest of that state). */
+const USER_DETAIL_FALLBACK = 'The request may have failed or the user was not found.';
+
 export default function AdminUsersPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.users');
@@ -222,8 +227,13 @@ export default function AdminUsersPage() {
     data: selectedUser,
     isLoading: loadingDetail,
     isError: isUserDetailError,
+    error: userDetailError,
     refetch: refetchUser,
   } = useUserDetail(selectedUserId);
+  const failureCopy = useFailureCopy();
+  const userDetailFailure = isUserDetailError
+    ? failureCopy(userDetailError, USER_DETAIL_FALLBACK)
+    : null;
   const { data: overview } = useUserOverview();
   const { data: userActivity, isLoading: loadingActivity } = useUserActivity(selectedUserId);
   const updateStatus = useUpdateUserStatus();
@@ -522,8 +532,9 @@ export default function AdminUsersPage() {
               <CircleAlert className='size-10 text-muted-foreground/40' />
               <p className='text-sm font-medium'>Could not load user details</p>
               <p className='max-w-[220px] text-xs text-muted-foreground'>
-                The request may have failed or the user was not found.
+                {userDetailFailure?.message ?? USER_DETAIL_FALLBACK}
               </p>
+              <FailureReference reference={userDetailFailure?.reference ?? null} />
               <Button variant='outline' size='sm' onClick={() => void refetchUser()}>
                 Try again
               </Button>

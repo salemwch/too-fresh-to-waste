@@ -23,6 +23,8 @@ import {
 } from '@/hooks/use-admin';
 import type { OrganizationStatus, OrganizationQuery, OrganizationRow } from '@/types/admin';
 import { toast } from 'sonner';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
 /**
@@ -164,6 +166,7 @@ function OrgDetailDrawer({
 
 export default function OrganizationsPage() {
   const t = useTranslations('adminOrganizations');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -239,10 +242,10 @@ export default function OrganizationsPage() {
       await updateStatus.mutateAsync({ id: confirmAction.id, status: confirmAction.status });
       toast.success(t('actions.statusUpdated'));
       setConfirmAction(null);
-    } catch {
-      toast.error(t('actions.statusUpdateFailed'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('actions.statusUpdateFailed')));
     }
-  }, [confirmAction, updateStatus, t]);
+  }, [confirmAction, updateStatus, failureCopy, t]);
 
   /**
    * Column definitions for `AdminDataTable`.

@@ -17,6 +17,7 @@ import {
   useSocialPostsWaitingTotal,
   useTicketStats,
 } from '@/hooks/use-admin';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 /**
  * A moderator's dashboard: the five queues their role works, nothing else.
@@ -33,6 +34,7 @@ import {
  */
 export function ModeratorDashboard() {
   const t = useTranslations('adminDashboard');
+  const failureCopy = useFailureCopy();
 
   const reports = useModerationStats();
   const reviews = useReviewQueueTotal('pending');
@@ -135,6 +137,8 @@ export function ModeratorDashboard() {
     flagged.isLoadingError &&
     posts.isLoadingError &&
     tickets.isLoadingError;
+  // Every queue failed: the first one's reason and reference stand for all.
+  const failure = failed ? failureCopy(reports.error, t('errors.queueBody')) : null;
 
   return (
     <div className='flex flex-col gap-2xl'>
@@ -147,10 +151,11 @@ export function ModeratorDashboard() {
         <h2 className='text-sm font-semibold uppercase tracking-wide text-muted-foreground'>
           {t('queue.title')}
         </h2>
-        {failed ? (
+        {failure ? (
           <AdminErrorState
             title={t('errors.queueTitle')}
-            description={t('errors.queueBody')}
+            description={failure.message}
+            reference={failure.reference}
             retryLabel={t('errors.retry')}
             onRetry={retry}
           />

@@ -20,7 +20,7 @@ import {
 import { useDecideSocialPost, useSocialPostQueue } from '@/hooks/use-admin';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { formatDateTime } from '@/lib/format';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type {
   SocialPostKindValue,
@@ -95,8 +95,13 @@ export function SocialPostsPanel() {
   const [approving, setApproving] = useState<Approving | null>(null);
   const [refusing, setRefusing] = useState<Refusing | null>(null);
 
-  const { data, isLoading, isError, isPlaceholderData, refetch } = useSocialPostQueue(tab, page);
+  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useSocialPostQueue(
+    tab,
+    page,
+  );
   const decide = useDecideSocialPost();
+  const failureCopy = useFailureCopy();
+  const listFailure = isError ? failureCopy(error, t('error.body')) : null;
 
   // Deciding the last links of the last page shrinks the list under it: go to
   // the page that is now last, rather than show "nothing to check" over a list
@@ -132,10 +137,11 @@ export function SocialPostsPanel() {
     (error: unknown) => {
       // A 409 (another moderator decided first) carries its own message; the
       // queue refetches either way, so the row leaves the list.
-      decisionError.show(serverMessage(error) ?? t('toast.failed'));
+      const { message, reference } = failureCopy(error, t('toast.failed'));
+      decisionError.show(message, reference);
       closeDialogs();
     },
-    [closeDialogs, t],
+    [closeDialogs, failureCopy, t],
   );
 
   const confirmApprove = useCallback(() => {
@@ -299,11 +305,12 @@ export function SocialPostsPanel() {
         ))}
       </div>
 
-      {isError ? (
+      {listFailure ? (
         <AdminErrorState
           variant='block'
           title={t('error.title')}
-          description={t('error.body')}
+          description={listFailure.message}
+          reference={listFailure.reference}
           retryLabel={t('error.retry')}
           onRetry={() => void refetch()}
         />

@@ -19,7 +19,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useEngineHistory, useRollbackEngineSettings } from '@/hooks/use-notification-engine';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { apiFieldErrors, isStaleVersion } from '@/lib/notification-engine';
-import { serverMessage } from '@/lib/server-message';
+import { toastRefusalNotice } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 
 const restoreError = actionErrorToast('engine-settings-restore');
@@ -45,6 +46,11 @@ export function EngineHistorySheet({
   const reasonId = useId();
   const history = useEngineHistory(open);
   const rollback = useRollbackEngineSettings();
+  const failureCopy = useFailureCopy();
+  // A failed refresh keeps the list and its own words; a failed first load says the server's.
+  const historyFailure = history.isError
+    ? failureCopy(history.error, t('loadError.description'))
+    : null;
   const [restoring, setRestoring] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -76,10 +82,12 @@ export function EngineHistorySheet({
           );
         },
         onError: error => {
+          const { message, reference } = failureCopy(error, t('restoreFailed'));
           if (isStaleVersion(error)) {
             restoreError.clear();
             close();
-            toast.info(t('staleVersion'));
+            // The page's own words for a newer version; the reference still goes with them.
+            toastRefusalNotice(t('staleVersion'), reference);
             return;
           }
           const fieldErrors = Object.values(apiFieldErrors(error));
@@ -89,7 +97,7 @@ export function EngineHistorySheet({
             setRefusals(fieldErrors);
             return;
           }
-          restoreError.show(serverMessage(error) ?? t('restoreFailed'));
+          restoreError.show(message, reference);
         },
       },
     );
@@ -114,15 +122,12 @@ export function EngineHistorySheet({
           {history.isPending &&
             [0, 1, 2].map(i => <Skeleton key={i} className='h-16 rounded-lg' />)}
 
-          {history.isError && (
+          {historyFailure && (
             // With a list already loaded, a failed refresh keeps it and says so in place.
             <AdminErrorState
               title={history.data ? t('refreshError.title') : t('loadError.title')}
-              description={
-                history.data
-                  ? t('refreshError.description')
-                  : (serverMessage(history.error) ?? t('loadError.description'))
-              }
+              description={history.data ? t('refreshError.description') : historyFailure.message}
+              reference={historyFailure.reference}
               retryLabel={t('loadError.retry')}
               onRetry={() => void history.refetch()}
             />

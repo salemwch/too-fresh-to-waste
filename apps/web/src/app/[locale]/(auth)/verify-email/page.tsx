@@ -8,11 +8,13 @@ import { Button, Input } from '@foodwaste/ui';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
 import { isRateLimited } from '@/lib/http-failure';
 import { mobileAppLink } from '@/lib/mobile-app-link';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { authService } from '@/services/auth.service';
 import { UserRole } from '@foodwaste/shared';
 import { AuthSplitFallback, AuthSplitLayout } from '@/components/auth/auth-split-layout';
 import { AuthFormError } from '@/components/auth/auth-form-error';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
+import { FailureReference } from '@/components/failure-reference';
 
 type VerifyState = 'loading' | 'success-merchant' | 'success-consumer' | 'error';
 type ResendState = 'idle' | 'sending' | 'sent' | 'throttled' | 'failed';
@@ -31,8 +33,11 @@ const RESEND_RESULT_ID = 'resend-verification-result';
 function ResendVerification() {
   const t = useTranslations('auth');
   const focusRequest = useFocusRequest();
+  const failureCopy = useFailureCopy();
   const [email, setEmail] = useState('');
   const [resend, setResend] = useState<ResendState>('idle');
+  /** The refused resend's reference; the words stay this form's own (no account is named). */
+  const [resendReference, setResendReference] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,6 +46,7 @@ function ResendVerification() {
       await authService.resendVerification(email);
       setResend('sent');
     } catch (err) {
+      setResendReference(failureCopy(err, '').reference);
       setResend(isRateLimited(err) ? 'throttled' : 'failed');
     }
     focusRequest(RESEND_RESULT_ID);
@@ -81,6 +87,7 @@ function ResendVerification() {
         <AuthFormError
           id={RESEND_RESULT_ID}
           message={resend === 'throttled' ? t('verifyResend.tooMany') : t('verifyResend.failed')}
+          reference={resendReference}
         />
       )}
       <Button
@@ -112,9 +119,13 @@ function VerifyEmailInner() {
    */
   const initialErrorMessage = token ? '' : t('verifyEmailMissingToken');
   const initialState: VerifyState = initialErrorMessage ? 'error' : 'loading';
+  const failureCopy = useFailureCopy();
 
   const [state, setState] = useState<VerifyState>(initialState);
-  const [errorMessage, setErrorMessage] = useState(initialErrorMessage);
+  const [failure, setFailure] = useState<FailureCopy>(() => ({
+    message: initialErrorMessage,
+    reference: null,
+  }));
   const calledRef = useRef(false);
   const appRedirectAttempted = useRef(false);
 
@@ -140,14 +151,14 @@ function VerifyEmailInner() {
         } else {
           setState('success-consumer');
         }
-      } catch {
+      } catch (err) {
         setState('error');
-        setErrorMessage(t('verifyEmailFailedMessage'));
+        setFailure(failureCopy(err, t('verifyEmailFailedMessage')));
       }
     }
 
     verify();
-  }, [token, t]);
+  }, [token, t, failureCopy]);
 
   // On mobile browsers: try to open the app after successful consumer verification.
   // If the app is installed, the custom scheme redirect opens it; otherwise nothing happens.
@@ -227,8 +238,9 @@ function VerifyEmailInner() {
           </div>
           <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailFailedTitle')}</h2>
           <p className='text-base leading-relaxed text-muted-foreground'>
-            {errorMessage || t('verifyEmailFailedMessage')}
+            {failure.message || t('verifyEmailFailedMessage')}
           </p>
+          <FailureReference reference={failure.reference} />
           <ResendVerification />
           <Link
             href='/login'

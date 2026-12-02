@@ -8,12 +8,14 @@ import { Badge, Button, Input, Label } from '@foodwaste/ui';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
+import { FailureReference } from '@/components/failure-reference';
 import {
   useCommissionCities,
   useCommissionMerchants,
   useCommissionSummary,
 } from '@/hooks/use-commission';
 import { formatMoney, formatRelative } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { CommissionMerchantRow, CommissionQuery, CommissionSortKey } from '@/types/admin';
 import { CommissionLedgerSheet } from './commission-ledger-sheet';
@@ -64,6 +66,7 @@ const PRESETS: { key: PresetKey; patch: Partial<CommissionQuery> }[] = [
 
 export default function AdminCommissionPage() {
   const t = useTranslations('adminCommission');
+  const failureCopy = useFailureCopy();
   const tRound = useTranslations('dashboard.payments.settlement');
   const locale = useLocale();
 
@@ -92,7 +95,8 @@ export default function AdminCommissionPage() {
     };
   }, [page, search, city, minDue, preset, sortBy]);
 
-  const { data, isLoading, isError, refetch } = useCommissionMerchants(query);
+  const { data, isLoading, isError, error, refetch } = useCommissionMerchants(query);
+  const listFailure = isError ? failureCopy(error, t('error.body')) : null;
   const { data: summary, isRefetchError: summaryStale } = useCommissionSummary();
   const { data: cities } = useCommissionCities();
 
@@ -372,11 +376,12 @@ export default function AdminCommissionPage() {
 
       <AdminKpiRow items={kpis} stale={summaryStale} />
 
-      {isError ? (
+      {listFailure ? (
         <div className='border-border flex flex-col items-center justify-center gap-sm rounded-lg border py-4xl text-center'>
           <TriangleAlert aria-hidden='true' className='text-muted-foreground size-12' />
           <h3 className='text-md font-semibold'>{t('error.title')}</h3>
-          <p className='text-muted-foreground max-w-xs text-sm'>{t('error.body')}</p>
+          <p className='text-muted-foreground max-w-xs text-sm'>{listFailure.message}</p>
+          <FailureReference reference={listFailure.reference} />
           <Button type='button' variant='outline' onClick={() => void refetch()}>
             {t('error.retry')}
           </Button>

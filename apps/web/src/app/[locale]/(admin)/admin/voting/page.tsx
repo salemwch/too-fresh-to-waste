@@ -14,7 +14,8 @@ import {
   CycleFormDialog,
   type CycleFormSubmission,
 } from '@/components/dashboard/admin/voting/CycleFormDialog';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { toastFailure } from '@/lib/failure-toast';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { toast } from 'sonner';
 
@@ -34,6 +35,7 @@ const saveError = actionErrorToast('admin-voting-cycle-save-error');
 
 export default function VotingAdminPage() {
   const t = useTranslations('adminVoting');
+  const failureCopy = useFailureCopy();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,7 +76,10 @@ export default function VotingAdminPage() {
     // the page's language; a failure with no answer gets the generic line. It
     // stays until dismissed or until a save goes through: the form is still
     // open with the admin's changes.
-    onError: (error: unknown) => saveError.show(serverMessage(error) ?? t('toast.error')),
+    onError: (error: unknown) => {
+      const { message, reference } = failureCopy(error, t('toast.error'));
+      saveError.show(message, reference);
+    },
   });
 
   const activateMutation = useMutation({
@@ -83,7 +88,7 @@ export default function VotingAdminPage() {
       void queryClient.invalidateQueries({ queryKey: votingKeys.all });
       toast.success(t('toast.activated'));
     },
-    onError: () => toast.error(t('toast.error')),
+    onError: error => toastFailure(failureCopy(error, t('toast.error'))),
   });
 
   const archiveMutation = useMutation({
@@ -92,7 +97,7 @@ export default function VotingAdminPage() {
       void queryClient.invalidateQueries({ queryKey: votingKeys.all });
       toast.success(t('toast.archived'));
     },
-    onError: () => toast.error(t('toast.error')),
+    onError: error => toastFailure(failureCopy(error, t('toast.error'))),
   });
 
   const deleteMutation = useMutation({
@@ -101,7 +106,7 @@ export default function VotingAdminPage() {
       void queryClient.invalidateQueries({ queryKey: votingKeys.all });
       toast.success(t('toast.deleted'));
     },
-    onError: () => toast.error(t('toast.error')),
+    onError: error => toastFailure(failureCopy(error, t('toast.error'))),
   });
 
   // ─── Handlers ─────────────────────────────────────────────────────────────

@@ -44,6 +44,7 @@ import { meetsPasswordPolicy } from '@/lib/password-policy';
 import { signedInDestination } from '@/lib/login-callback';
 import { mfaChallengeOf } from '@/lib/mfa-challenge';
 import { announceSession } from '@/lib/session-channel';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { authService } from '@/services/auth.service';
 import type { PlaceDetails } from '@/types/geolocation';
 import type { RegisterRequest } from '@foodwaste/shared';
@@ -160,8 +161,15 @@ function businessInfoOf(formData: FormData, mode: BusinessMode, manual: ManualBu
   };
 }
 
+/** A form-level message the page wrote itself, with the server's reference when it answered. */
+const said = (message: string, reference: string | null = null): FailureCopy => ({
+  message,
+  reference,
+});
+
 function MerchantSignupInner() {
   const t = useTranslations('merchantSignup');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const { register } = useAuth();
   // FEATURE_NEW_SIGNUPS: the API refuses a closed sign-up either way; this
@@ -190,9 +198,9 @@ function MerchantSignupInner() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState('');
-  const [submitError, setSubmitError] = useState('');
-  const [accountError, setAccountError] = useState('');
-  const [businessError, setBusinessError] = useState('');
+  const [submitError, setSubmitError] = useState<FailureCopy | null>(null);
+  const [accountError, setAccountError] = useState<FailureCopy | null>(null);
+  const [businessError, setBusinessError] = useState<FailureCopy | null>(null);
   const [emailError, setEmailError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   /** Google cannot finish this sign-up; the email path, with the same business, can. */
@@ -250,7 +258,7 @@ function MerchantSignupInner() {
   // ── Business selection ──
   const handleBusinessSelect = useCallback((details: PlaceDetails) => {
     setSelectedBusiness(details);
-    setBusinessError('');
+    setBusinessError(null);
     const googleTypes = details.types ?? [];
     setFormData(prev => ({
       ...prev,
@@ -268,7 +276,7 @@ function MerchantSignupInner() {
 
   const handleBusinessClear = useCallback(() => {
     setSelectedBusiness(null);
-    setBusinessError('');
+    setBusinessError(null);
     setFormData(prev => ({
       ...prev,
       businessName: '',
@@ -288,7 +296,7 @@ function MerchantSignupInner() {
   const handleManualChange = useCallback(
     (patch: Partial<ManualBusiness>) => {
       setManualBusiness(prev => ({ ...prev, ...patch }));
-      setBusinessError('');
+      setBusinessError(null);
       setManualErrors(prev => {
         const next: ManualBusinessErrors = { ...prev };
         for (const key of Object.keys(patch) as (keyof ManualBusiness)[]) delete next[key];
@@ -319,7 +327,7 @@ function MerchantSignupInner() {
   const switchToSearch = useCallback(() => {
     setBusinessMode('search');
     setManualErrors(NO_MANUAL_ERRORS);
-    setBusinessError('');
+    setBusinessError(null);
   }, []);
 
   // ── Validation ──
@@ -344,8 +352,8 @@ function MerchantSignupInner() {
 
   // ── Navigation ──
   const clearErrors = useCallback(() => {
-    setSubmitError('');
-    setAccountError('');
+    setSubmitError(null);
+    setAccountError(null);
     setEmailError('');
     setPhoneError('');
     setOfferEmailPath(false);
@@ -395,7 +403,7 @@ function MerchantSignupInner() {
       showManualErrors(Object.fromEntries(invalid.map(field => [field, copy[field]])));
     } catch {
       // The check's code could not be loaded (offline): say so, keep everything typed.
-      setBusinessError(t('errorGeneric'));
+      setBusinessError(said(t('errorGeneric')));
     } finally {
       setIsCheckingBusiness(false);
     }
@@ -426,21 +434,25 @@ function MerchantSignupInner() {
   }, [clearErrors]);
 
   // ── Refusals ──
+  /**
+   * `reference` is the server's reference for the refusal; it goes with the
+   * form-level messages (a field shows only its own reason).
+   */
   const showFailure = useCallback(
-    (failure: SignupFailure, via: SignupPath) => {
+    (failure: SignupFailure, via: SignupPath, reference: string | null) => {
       const fallback = t('errorGeneric');
       switch (failure.kind) {
         case 'phone':
           setPhoneError(failure.message ?? fallback);
           return;
         case 'business':
-          setBusinessError(failure.message ?? t('placeAlreadyRegistered'));
+          setBusinessError(said(failure.message ?? t('placeAlreadyRegistered'), reference));
           setStep(1);
           return;
         case 'reauth':
           idTokenRef.current = null;
           setNeedsGoogleAgain(true);
-          setSubmitError(t('googleExpired'));
+          setSubmitError(said(t('googleExpired'), reference));
           return;
         case 'account':
           if (via === 'email') {
@@ -451,14 +463,14 @@ function MerchantSignupInner() {
             // way on is to log in, or to try again with another Google account.
             idTokenRef.current = null;
             setNeedsGoogleAgain(true);
-            setAccountError(failure.message ?? fallback);
+            setAccountError(said(failure.message ?? fallback, reference));
           }
           return;
         case 'use-email':
           if (failure.switchesChanged) {
             void queryClient.invalidateQueries({ queryKey: FEATURE_FLAGS_QUERY_KEY });
           }
-          setSubmitError(failure.message ?? fallback);
+          setSubmitError(said(failure.message ?? fallback, reference));
           setOfferEmailPath(true);
           return;
         case 'location':
@@ -477,7 +489,7 @@ function MerchantSignupInner() {
             showManualErrors(business);
             setStep(1);
           } else {
-            setBusinessError(first);
+            setBusinessError(said(first, reference));
             setStep(1);
           }
           return;
@@ -486,7 +498,7 @@ function MerchantSignupInner() {
           // Switched off since the page loaded: read the switch again, and the
           // paused message replaces the form.
           void queryClient.invalidateQueries({ queryKey: FEATURE_FLAGS_QUERY_KEY });
-          setSubmitError(failure.message ?? fallback);
+          setSubmitError(said(failure.message ?? fallback, reference));
           return;
         case 'other':
           // Nothing says whether the nonce was spent before the failure, so
@@ -496,7 +508,7 @@ function MerchantSignupInner() {
             idTokenRef.current = null;
             setNeedsGoogleAgain(true);
           }
-          setSubmitError(failure.message ?? fallback);
+          setSubmitError(said(failure.message ?? fallback, reference));
           return;
       }
     },
@@ -522,13 +534,14 @@ function MerchantSignupInner() {
       await register(payload);
       setRegisteredEmail(payload.email);
     } catch (error: unknown) {
-      showFailure(signupFailure(error), 'email');
+      showFailure(signupFailure(error), 'email', failureCopy(error, '').reference);
     } finally {
       setIsSubmitting(false);
     }
   }, [
     businessMode,
     clearErrors,
+    failureCopy,
     formData,
     isSubmitting,
     manualBusiness,
@@ -566,12 +579,13 @@ function MerchantSignupInner() {
         window.location.href = signedInDestination(response.data.data.user.role, locale);
       } catch (error: unknown) {
         setIsSubmitting(false);
-        showFailure(signupFailure(error), 'google');
+        showFailure(signupFailure(error), 'google', failureCopy(error, '').reference);
       }
     },
     [
       businessMode,
       clearErrors,
+      failureCopy,
       formData,
       isSubmitting,
       locale,
@@ -598,8 +612,8 @@ function MerchantSignupInner() {
   );
 
   // ── Pieces ──
-  const errorBox = (id: string, message: string) => (
-    <AuthFormError id={id} message={message}>
+  const errorBox = (id: string, error: FailureCopy) => (
+    <AuthFormError id={id} message={error.message} reference={error.reference}>
       {offerEmailPath && (
         <button
           type='button'
@@ -705,7 +719,13 @@ function MerchantSignupInner() {
         </div>
       )}
 
-      {businessError && <AuthFormError id={BUSINESS_ERROR_ID} message={businessError} />}
+      {businessError && (
+        <AuthFormError
+          id={BUSINESS_ERROR_ID}
+          message={businessError.message}
+          reference={businessError.reference}
+        />
+      )}
 
       <a
         href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(t('emailUsSubject'))}`}
@@ -736,7 +756,7 @@ function MerchantSignupInner() {
 
       <Button
         className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
-        disabled={!isBusinessValid || businessError !== '' || isCheckingBusiness}
+        disabled={!isBusinessValid || businessError !== null || isCheckingBusiness}
         onClick={() => void handleFindNext()}
       >
         {t('next')}
@@ -777,7 +797,11 @@ function MerchantSignupInner() {
       ) : (
         <>
           {accountError && (
-            <AuthFormError id={ACCOUNT_ERROR_ID} message={accountError}>
+            <AuthFormError
+              id={ACCOUNT_ERROR_ID}
+              message={accountError.message}
+              reference={accountError.reference}
+            >
               <Link href='/login' className='font-medium underline underline-offset-2'>
                 {t('loginLink')}
               </Link>
@@ -801,7 +825,7 @@ function MerchantSignupInner() {
               </Button>
               <Button
                 className='h-11 flex-[2] rounded-xl text-sm font-semibold sm:h-12'
-                disabled={!isGoogleFinishValid || isSubmitting || accountError !== ''}
+                disabled={!isGoogleFinishValid || isSubmitting || accountError !== null}
                 onClick={handleGoogleSubmit}
               >
                 {isSubmitting && (

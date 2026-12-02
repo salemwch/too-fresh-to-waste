@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCurrentHour, MS_PER_HOUR } from '@/hooks/useClock';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import {
   useOfferStats,
@@ -606,6 +606,7 @@ function PriceViolationsTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 
 function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
   const fmt = useFormat();
+  const failureCopy = useFailureCopy();
   const [page, setPage] = useState(1);
   const { data, isLoading } = useDeletedOffers(page);
   const restoreMutation = useRestoreOffer();
@@ -647,8 +648,10 @@ function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
                 onClick={() =>
                   restoreMutation.mutate(item._id, {
                     onSuccess: () => restoreError.clear(),
-                    onError: error =>
-                      restoreError.show(serverMessage(error) ?? t('actions.restoreFailed')),
+                    onError: error => {
+                      const failure = failureCopy(error, t('actions.restoreFailed'));
+                      restoreError.show(failure.message, failure.reference);
+                    },
                   })
                 }
               >
@@ -978,6 +981,7 @@ function ExpiringTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 export default function AdminOffersPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminOffers');
+  const failureCopy = useFailureCopy();
   const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useOfferStats();
   // Page 1 of each tab's list, the same query as the tab's first page: one
   // request, and its `total` is the card's count.
@@ -1033,8 +1037,11 @@ export default function AdminOffersPage() {
   // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10),
   // or until the next request is answered (`settleBulk`).
   const showBulkError = useCallback(
-    (error: unknown) => bulkError.show(serverMessage(error) ?? t('bulk.result.error')),
-    [t],
+    (error: unknown) => {
+      const { message, reference } = failureCopy(error, t('bulk.result.error'));
+      bulkError.show(message, reference);
+    },
+    [failureCopy, t],
   );
 
   const handleBulkAction = (action: BulkOfferAction) => {
