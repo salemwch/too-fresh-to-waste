@@ -1057,6 +1057,18 @@ said; PR 2a pins 14.5.1.
     and nothing listens to it, so `sendNotification: true` (the dialog's
     default, and the one-tap button's) sends nothing. **Fixed (owner 2026-12-02,
     fifth round):** see that round's decisions.
+17. **Noticed, not in scope (code read on master and this branch, not reproduced
+    in a browser):** the web create panel says an offer is live when it is a
+    draft. `surprise-bag-panel.tsx` shows "Live on the app the moment you hit
+    publish" and, on success, "{count} bags published successfully!"
+    (`en.json:1356`, `:1410`), but `POST /offers` sends no status and
+    `OffersService.create` saves the schema default, `DRAFT`
+    (`offer.schema.ts:104`), so the offer reaches customers only after "Publish
+    Now" on the Offers page. Production behaves the same today. Also: the panel
+    replaces every server refusal with "Publishing failed. Please try again."
+    (`surprise-bag-panel.tsx:453`), and `offer-card.tsx:76` shows a `paused`
+    offer as a Draft with no buttons. Needs a product call: publish on create
+    (through `publishGate`) or say "saved as a draft".
 
 ## Sources
 
