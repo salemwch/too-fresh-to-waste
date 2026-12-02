@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check, MessageSquare, Star, X } from 'lucide-react';
 import { Badge, Button } from '@foodwaste/ui';
@@ -11,11 +12,17 @@ import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-hea
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import { useModerateReview, useModerationReviews } from '@/hooks/use-admin';
 import { useReviewText } from '@/hooks/use-review-text';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { AdminReviewRow } from '@/types/admin';
+import type { AdminReviewRow, ReviewQueueTab } from '@/types/admin';
 
-type Tab = 'pending' | 'flagged';
+type Tab = ReviewQueueTab;
+
+/** The queue a link opens (the dashboard's flagged tile sends `?tab=flagged`); pending otherwise. */
+function tabFrom(value: string | null): Tab {
+  return value === 'flagged' ? 'flagged' : 'pending';
+}
 
 /** Frozen so an empty result never hands the table a fresh array identity. */
 const NO_REVIEWS: readonly AdminReviewRow[] = Object.freeze([]) as readonly AdminReviewRow[];
@@ -41,12 +48,13 @@ const NO_REVIEWS: readonly AdminReviewRow[] = Object.freeze([]) as readonly Admi
  * jobs with different urgency, so merging them behind a status filter would
  * bury the flags under the backlog.
  */
-export default function AdminReviewsPage() {
+function AdminReviewsContent() {
   const t = useTranslations('adminReviews');
   const locale = useLocale();
   const reviewText = useReviewText();
 
-  const [tab, setTab] = useState<Tab>('pending');
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => tabFrom(searchParams.get('tab')));
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<{ review: AdminReviewRow; approve: boolean } | null>(null);
 
@@ -272,5 +280,13 @@ export default function AdminReviewsPage() {
         }
       />
     </div>
+  );
+}
+
+export default function AdminReviewsPage() {
+  return (
+    <Suspense fallback={<AdminPageFallback withStats={false} />}>
+      <AdminReviewsContent />
+    </Suspense>
   );
 }

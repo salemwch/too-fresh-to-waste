@@ -26,6 +26,29 @@ interface AdminWorkQueueProps {
   items: WorkQueueItem[];
 }
 
+/** A queue's count: the number, `undefined` while it loads, `null` once its request failed. */
+export function queueCount<T>(
+  data: T | undefined,
+  isError: boolean,
+  pick: (data: T) => number,
+): number | null | undefined {
+  if (data !== undefined) {
+    return pick(data);
+  }
+  return isError ? null : undefined;
+}
+
+/** What a tile says under its count: nothing waiting, could not load, or what to do. */
+export function queueHint(
+  count: number | null | undefined,
+  label: string,
+  words: { nothing: string; unavailable: string },
+): string {
+  if (count === 0) return words.nothing;
+  if (count === null) return words.unavailable;
+  return label;
+}
+
 /**
  * The queues an admin works through, as entry points rather than statistics.
  *

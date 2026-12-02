@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   Flag,
@@ -26,6 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@foodwaste/ui';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
@@ -71,12 +73,18 @@ const STATUS_TABS = ['all', 'pending', 'in_review', 'resolved', 'escalated'] as 
 const VIEWS = ['reports', 'socialPosts'] as const;
 type View = (typeof VIEWS)[number];
 
-export default function AdminModerationPage() {
+/** The queue a link opens (the dashboard's tile sends `?view=socialPosts`); reports otherwise. */
+function viewFrom(value: string | null): View {
+  return VIEWS.find(view => view === value) ?? 'reports';
+}
+
+function AdminModerationContent() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.moderation');
   const tBadges = useTranslations('common.badges');
 
-  const [view, setView] = useState<View>('reports');
+  const urlParams = useSearchParams();
+  const [view, setView] = useState<View>(() => viewFrom(urlParams.get('view')));
   const [activeTab, setActiveTab] = useState<string>('pending');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -561,5 +569,13 @@ export default function AdminModerationPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function AdminModerationPage() {
+  return (
+    <Suspense fallback={<AdminPageFallback />}>
+      <AdminModerationContent />
+    </Suspense>
   );
 }

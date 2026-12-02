@@ -12,8 +12,11 @@ import {
   Eye,
   Star,
   CalendarClock,
+  CalendarPlus,
   BadgeCheck,
+  LoaderCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   Sheet,
   SheetContent,
@@ -71,8 +74,13 @@ import {
 } from '@/hooks/use-admin';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { AdminEstablishment, EstablishmentSearchParams } from '@/types/admin';
+import type {
+  AdminEstablishment,
+  EstablishmentSearchParams,
+  ExtendTrialPayload,
+} from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { actionErrorToast } from '@/lib/action-error-toast';
 
 /** The colour of a last-activity date, by how long ago it was; its words are `fmt.relative`. */
 function activityTone(iso: string | undefined): { dot: string; text: string } {
@@ -83,6 +91,16 @@ function activityTone(iso: string | undefined): { dot: string; text: string } {
   if (days < 30) return { dot: 'bg-amber-400', text: 'text-muted-foreground' };
   if (days < 90) return { dot: 'bg-warning', text: 'text-warning' };
   return { dot: 'bg-destructive/70', text: 'text-destructive/70' };
+}
+
+/** The one-tap extension on a trial: the length admins give most, without the dialog. */
+const QUICK_TRIAL_DAYS = 30;
+
+const trialError = actionErrorToast('admin-extend-trial-error');
+
+/** A phone number as a `tel:` link: digits and a leading `+` only. */
+function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, '')}`;
 }
 
 /** Literal keys, so the used-keys check reads each one (see `ACTION_COPY`). */
@@ -214,6 +232,28 @@ export default function AdminEstablishmentsPage() {
         ? { ...rest, page: 1, type: value as EstablishmentType }
         : { ...rest, page: 1 };
     });
+  }
+
+  /**
+   * Extends a trial, from the dialog or the one-tap button. A refusal says so
+   * and stays until dismissed; it used to leave the dialog open with no word.
+   */
+  function extendTrial(id: string, payload: ExtendTrialPayload, onDone?: () => void) {
+    extendTrialMutation.mutate(
+      { id, payload },
+      {
+        onSuccess: () => {
+          trialError.clear();
+          if (payload.extendByDays !== undefined) {
+            toast.success(t('detail.trialExtendedBy', { days: payload.extendByDays }));
+          } else {
+            toast.success(t('detail.trialExtended'));
+          }
+          onDone?.();
+        },
+        onError: () => trialError.show(t('detail.extendTrialFailed')),
+      },
+    );
   }
 
   function openAction(est: AdminEstablishment, type: ActionType) {
@@ -615,8 +655,16 @@ export default function AdminEstablishmentsPage() {
                   )}
                   <div className='space-y-2.5'>
                     {[
-                      { label: t('detail.contact'), value: detail.email || MISSING_COUNT },
-                      { label: t('detail.phone'), value: detail.phone || MISSING_COUNT },
+                      {
+                        label: t('detail.contact'),
+                        value: detail.email || MISSING_COUNT,
+                        ...(detail.email ? { href: `mailto:${detail.email}` } : {}),
+                      },
+                      {
+                        label: t('detail.phone'),
+                        value: detail.phone || MISSING_COUNT,
+                        ...(detail.phone ? { href: telHref(detail.phone) } : {}),
+                      },
                       {
                         label: t('detail.address'),
                         value:
@@ -644,13 +692,25 @@ export default function AdminEstablishmentsPage() {
                             {
                               label: t('detail.owner'),
                               value: `${detail.owner.firstName} ${detail.owner.lastName} · ${detail.owner.email}`,
+                              href: `mailto:${detail.owner.email}`,
                             },
                           ]
                         : []),
                     ].map(row => (
                       <div key={row.label} className='flex justify-between gap-lg'>
                         <span className='text-xs text-muted-foreground'>{row.label}</span>
-                        <span className='text-end text-xs font-medium'>{row.value}</span>
+                        <span className='text-end text-xs font-medium'>
+                          {row.href ? (
+                            <a
+                              href={row.href}
+                              className='text-primary underline-offset-2 hover:underline'
+                            >
+                              {row.value}
+                            </a>
+                          ) : (
+                            row.value
+                          )}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -719,6 +779,27 @@ export default function AdminEstablishmentsPage() {
                       </div>
                     </div>
                     <div className='flex gap-sm'>
+                      {detail.subscriptionStatus === 'trial' && (
+                        <Button
+                          size='sm'
+                          variant='outline'
+                          className='flex-1 border-indigo-300 text-xs text-indigo-600 hover:bg-indigo-50'
+                          disabled={extendTrialMutation.isPending}
+                          onClick={() =>
+                            extendTrial(detail.id, {
+                              extendByDays: QUICK_TRIAL_DAYS,
+                              sendNotification: true,
+                            })
+                          }
+                        >
+                          {extendTrialMutation.isPending ? (
+                            <LoaderCircle className='me-1.5 size-3 animate-spin' />
+                          ) : (
+                            <CalendarPlus className='me-1.5 size-3' />
+                          )}
+                          {t('detail.extendTrialQuick', { days: QUICK_TRIAL_DAYS })}
+                        </Button>
+                      )}
                       <Button
                         size='sm'
                         variant='outline'
@@ -946,12 +1027,7 @@ export default function AdminEstablishmentsPage() {
           onOpenChange={setExtendTrialOpen}
           {...(detail.trialEndsAt ? { currentTrialEndsAt: detail.trialEndsAt } : {})}
           isLoading={extendTrialMutation.isPending}
-          onConfirm={payload =>
-            extendTrialMutation.mutate(
-              { id: detail.id, payload },
-              { onSuccess: () => setExtendTrialOpen(false) },
-            )
-          }
+          onConfirm={payload => extendTrial(detail.id, payload, () => setExtendTrialOpen(false))}
         />
       )}
 

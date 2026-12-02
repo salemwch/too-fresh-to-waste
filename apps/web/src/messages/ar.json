@@ -1682,7 +1682,11 @@
             "reviews": "المراجعات",
             "reviewsFrom": "من {count, plural, zero {دون مراجعات} one {مراجعة واحدة} two {مراجعتين} few {# مراجعات} many {# مراجعة} other {# مراجعة}}",
             "empty": "لا توجد إحصائيات لهذه الفترة"
-          }
+          },
+          "extendTrialQuick": "+{days, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+          "trialExtendedBy": "مُدِّدت الفترة التجريبية {days, plural, zero {# يوم} one {يومًا واحدًا} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}.",
+          "trialExtended": "مُدِّدت الفترة التجريبية.",
+          "extendTrialFailed": "لم تُمدَّد الفترة التجريبية. حاول مرة أخرى."
         },
         "empty": "لم يتم العثور على منشآت",
         "emptyDescription": "حاول تعديل البحث أو الفلاتر",
@@ -7145,7 +7149,14 @@
       "tickets": "تذاكر مفتوحة",
       "ticketsHint": "الردّ",
       "nothing": "لا شيء في الانتظار",
-      "unavailable": "تعذّر التحميل"
+      "unavailable": "تعذّر التحميل",
+      "reportsAssigned": "{count, plural, zero {لا شيء مسند إليك} one {بلاغ واحد مسند إليك} two {بلاغان مسندان إليك} few {# بلاغات مسندة إليك} many {# بلاغًا مسندًا إليك} other {# بلاغ مسند إليك}}",
+      "reviews": "مراجعات بانتظار الموافقة",
+      "reviewsHint": "اقبل أو ارفض",
+      "flaggedReviews": "مراجعات مُبلَّغ عنها",
+      "flaggedReviewsHint": "افحص البلاغات",
+      "socialPosts": "روابط منشورات للتحقق",
+      "socialPostsHint": "وافق أو ارفض"
     },
     "metrics": {
       "gmv": "المبيعات",
@@ -7199,7 +7210,8 @@
       "emptyTitle": "لا يوجد نشاط حديث",
       "emptyBody": "ستظهر إجراءات المشرفين هنا فور حدوثها."
     },
-    "liveUsers": "{count, plural, zero {لا أحد متصل الآن} one {شخص واحد متصل الآن} two {شخصان متصلان الآن} few {# أشخاص متصلون الآن} many {# شخصًا متصلًا الآن} other {# شخص متصل الآن}}"
+    "liveUsers": "{count, plural, zero {لا أحد متصل الآن} one {شخص واحد متصل الآن} two {شخصان متصلان الآن} few {# أشخاص متصلون الآن} many {# شخصًا متصلًا الآن} other {# شخص متصل الآن}}",
+    "moderatorSubtitle": "المهام التي تنتظرك"
   },
   "adminReviews": {
     "title": "التقييمات",

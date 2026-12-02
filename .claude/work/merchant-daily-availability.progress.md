@@ -419,3 +419,19 @@ ran while Mongoose was still building the `establishments` indexes ("an index
 build is currently running"). Alone it passed 3 of 3. Fixed by awaiting
 `establishmentModel.init()` in its `beforeAll`, the pattern
 `store-page-takedown` already uses; 51/51 after the fix.
+
+### Owner decisions (2026-12-02, fourth round): moderator dashboard, one-tap trial, contact links
+
+- A moderator's dashboard of their five queues; each tile opens its queue.
+- "+30 days" in one tap on a trial; the shop's and owner's email and phone are
+  links. Approve from the pending card already existed.
+
+| Command                                                                                      | Result                                                                   |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| web tests, new: moderator dashboard (12), one-tap trial and contact links (11), URL tabs (6) | all green                                                                |
+| web mutations (13): role branch, missing total as 0, assigned hint, flagged link, URL tabs   | 13 of 13 red, files restored                                             |
+| ...one-tap on every plan, not disabled, no notification, silent refusal, tel, owner mailto   |                                                                          |
+| ...a tile linking to an admin-only page                                                      |                                                                          |
+| web `type-check`, eslint `--max-warnings=0`, prettier (changed files)                        | exit 0; clean; clean                                                     |
+| web `check:design`                                                                           | spacing baseline regenerated (the shared fallback moved classes); exit 0 |
+| full web suite                                                                               | 281 suites, 6,407/6,407                                                  |

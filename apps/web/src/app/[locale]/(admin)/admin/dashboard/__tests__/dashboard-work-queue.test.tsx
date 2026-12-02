@@ -251,19 +251,17 @@ describe('Metrics', () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['admin', true],
-    ['moderator', false],
-  ] as const)('a %s sees the link to Analytics: %p', async (role, linked) => {
-    useAuthStore.setState({ user: { role } as never });
+  // A moderator gets their own dashboard, with no impact card (moderator-dashboard.test.tsx).
+  it('an admin sees the link to Analytics', async () => {
+    useAuthStore.setState({ user: { role: 'admin' } as never });
     serve({ ...QUEUES, '/admin/analytics/platform': ANALYTICS });
     renderPage();
 
     const card = await screen.findByRole('region', { name: en.adminDashboard.impact.title });
     await within(card).findByText('≈ 175 km not driven');
     expect(
-      within(card).queryByRole('link', { name: en.adminDashboard.impact.seeAnalytics }) !== null,
-    ).toBe(linked);
+      within(card).getByRole('link', { name: en.adminDashboard.impact.seeAnalytics }),
+    ).toBeInTheDocument();
     act(() => useAuthStore.setState({ user: null }));
   });
 });

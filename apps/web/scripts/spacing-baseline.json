@@ -38,7 +38,7 @@
     "A": {
       "gap:6": 1,
       "gap:4": 1,
-      "space-y:32": 2,
+      "space-y:32": 1,
       "p:0": 1,
       "p:24": 2,
       "gap:24": 4,
@@ -48,7 +48,7 @@
       "p:16": 1,
       "mt:2": 2,
       "space-y:24": 2,
-      "gap:16": 3,
+      "gap:16": 2,
       "p:10": 1,
       "gap:8": 1,
       "mt:16": 1,
@@ -62,10 +62,7 @@
       "h:128": 1,
       "h:8": 1,
       "h:256": 2,
-      "min-w:0": 1,
-      "h:64": 1,
-      "h:96": 1,
-      "h:384": 1
+      "min-w:0": 1
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/announcements/page.tsx": {
@@ -114,10 +111,10 @@
       "pb:32": 1,
       "pt:32": 1,
       "pe:56": 1,
-      "gap:16": 2,
+      "gap:16": 1,
       "p:8": 3,
       "mt:2": 1,
-      "space-y:32": 3,
+      "space-y:32": 2,
       "py:32": 1,
       "space-y:10": 1,
       "gap:6": 1,
@@ -138,10 +135,7 @@
     },
     "C": {
       "h:36": 1,
-      "w:36": 1,
-      "h:64": 1,
-      "h:96": 1,
-      "h:384": 1
+      "w:36": 1
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/commission/commission-ledger-sheet.tsx": {
@@ -221,6 +215,16 @@
       "h:28": 4,
       "h:12": 1,
       "w:160": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(admin)/admin/dashboard/moderator-dashboard.tsx": {
+    "A": {
+      "gap:40": 1,
+      "mt:2": 1,
+      "gap:16": 1
+    },
+    "C": {
+      "min-w:0": 1
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/dashboard/page.tsx": {
@@ -478,7 +482,7 @@
       "p:16": 1,
       "mt:4": 1,
       "mt:10": 1,
-      "me:6": 4,
+      "me:6": 6,
       "py:40": 1,
       "gap:16": 5,
       "mt:6": 1,
@@ -501,7 +505,7 @@
       "square:36": 1,
       "size:32": 1,
       "size:16": 4,
-      "size:12": 6,
+      "size:12": 8,
       "size:6": 2,
       "size:14": 4,
       "size:48": 1,
@@ -592,13 +596,13 @@
       "pb:32": 1,
       "pt:32": 1,
       "pe:56": 1,
-      "gap:16": 6,
+      "gap:16": 5,
       "mt:6": 1,
       "mt:16": 1,
       "gap:8": 6,
       "px:16": 3,
       "py:8": 4,
-      "space-y:32": 3,
+      "space-y:32": 2,
       "py:32": 1,
       "space-y:16": 1,
       "space-y:8": 2,
@@ -628,10 +632,8 @@
       "min-w:0": 2,
       "h:36": 2,
       "w:36": 2,
-      "h:96": 2,
-      "w:32": 1,
-      "h:64": 1,
-      "h:384": 1
+      "h:96": 1,
+      "w:32": 1
     },
     "D": {
       "top:4": 1,
@@ -687,10 +689,10 @@
       "pt:32": 1,
       "pe:56": 1,
       "mt:2": 2,
-      "space-y:32": 3,
+      "space-y:32": 2,
       "py:32": 1,
       "space-y:6": 5,
-      "gap:16": 3,
+      "gap:16": 2,
       "space-y:8": 1,
       "p:24": 2,
       "p:8": 1,
@@ -713,10 +715,7 @@
     "C": {
       "h:32": 3,
       "min-w:0": 1,
-      "h:6": 2,
-      "h:64": 1,
-      "h:96": 1,
-      "h:384": 1
+      "h:6": 2
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/offers/page.tsx": {
@@ -791,14 +790,14 @@
       "pb:32": 1,
       "pt:32": 1,
       "pe:56": 1,
-      "gap:16": 5,
+      "gap:16": 4,
       "mt:2": 2,
       "px:10": 1,
       "mt:16": 1,
       "gap:8": 6,
       "px:16": 3,
       "py:8": 3,
-      "space-y:32": 3,
+      "space-y:32": 2,
       "px:0": 1,
       "py:32": 1,
       "space-y:16": 7,
@@ -828,10 +827,7 @@
       "min-w:0": 3,
       "h:36": 1,
       "w:36": 1,
-      "w:160": 1,
-      "h:64": 1,
-      "h:96": 1,
-      "h:384": 1
+      "w:160": 1
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/organizations/page.tsx": {
@@ -886,17 +882,13 @@
       "py:24": 1,
       "px:8": 1,
       "py:2": 1,
-      "space-y:32": 2,
+      "space-y:32": 1,
       "p:0": 1,
       "p:24": 1,
-      "gap:32": 1,
-      "gap:16": 1
+      "gap:32": 1
     },
     "C": {
-      "h:6": 2,
-      "h:64": 1,
-      "h:96": 1,
-      "h:384": 1
+      "h:6": 2
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/reviews/page.tsx": {
@@ -3451,6 +3443,17 @@
     "C": {
       "h:32": 1,
       "w:112": 1
+    }
+  },
+  "apps/web/src/components/dashboard/admin/admin-page-fallback.tsx": {
+    "A": {
+      "space-y:32": 1,
+      "gap:16": 1
+    },
+    "C": {
+      "h:64": 1,
+      "h:96": 1,
+      "h:384": 1
     }
   },
   "apps/web/src/components/dashboard/admin/admin-sidebar.tsx": {

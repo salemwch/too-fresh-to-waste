@@ -1630,6 +1630,9 @@ export interface AdminReviewRow {
   establishmentId?: string | { _id: string; name?: string };
 }
 
+/** The two review moderation queues: a backlog worked oldest first, and flags newest first. */
+export type ReviewQueueTab = 'pending' | 'flagged';
+
 export interface ModerateReviewPayload {
   status: AdminReviewStatus;
   moderationReason?: string;

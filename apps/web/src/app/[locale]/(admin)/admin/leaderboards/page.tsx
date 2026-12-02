@@ -43,6 +43,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import {
   useAdminLeaderboardStats,
   useAdminTopUsers,
@@ -580,19 +581,7 @@ function LeaderboardsContent() {
 
 export default function AdminLeaderboardsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <LeaderboardsContent />
     </Suspense>
   );

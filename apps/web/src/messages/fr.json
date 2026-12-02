@@ -1682,7 +1682,11 @@
             "reviews": "Avis",
             "reviewsFrom": "sur {count, plural, one {# avis} other {# avis}}",
             "empty": "Aucune statistique sur cette période"
-          }
+          },
+          "extendTrialQuick": "+{days, plural, one {# jour} other {# jours}}",
+          "trialExtendedBy": "Essai prolongé de {days, plural, one {# jour} other {# jours}}.",
+          "trialExtended": "Essai prolongé.",
+          "extendTrialFailed": "L’essai n’a pas été prolongé. Réessayez."
         },
         "empty": "Aucun établissement trouvé",
         "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres",
@@ -7160,7 +7164,14 @@
       "tickets": "Tickets ouverts",
       "ticketsHint": "Répondre",
       "nothing": "Rien en attente",
-      "unavailable": "Chargement impossible"
+      "unavailable": "Chargement impossible",
+      "reportsAssigned": "{count, plural, one {# vous est attribué} other {# vous sont attribués}}",
+      "reviews": "Avis à valider",
+      "reviewsHint": "Valider ou refuser",
+      "flaggedReviews": "Avis signalés",
+      "flaggedReviewsHint": "Examiner les signalements",
+      "socialPosts": "Liens de publications à vérifier",
+      "socialPostsHint": "Approuver ou refuser"
     },
     "metrics": {
       "gmv": "Ventes",
@@ -7214,7 +7225,8 @@
       "emptyTitle": "Aucune activité récente",
       "emptyBody": "Les actions des administrateurs apparaîtront ici."
     },
-    "liveUsers": "{count, plural, one {# personne connectée} other {# personnes connectées}}"
+    "liveUsers": "{count, plural, one {# personne connectée} other {# personnes connectées}}",
+    "moderatorSubtitle": "Les files qui vous attendent"
   },
   "adminReviews": {
     "title": "Avis",

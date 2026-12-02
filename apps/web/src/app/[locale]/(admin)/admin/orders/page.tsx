@@ -66,6 +66,7 @@ import {
 } from '@/hooks/use-admin';
 import type { KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import type { AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { useOrderCancellationLabel } from '@/lib/order-cancellation';
@@ -919,19 +920,7 @@ function OrdersContent() {
 
 export default function AdminOrdersPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <OrdersContent />
     </Suspense>
   );

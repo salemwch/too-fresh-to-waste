@@ -928,6 +928,37 @@ Also decided:
   (`test-support/admin-establishment-fixtures.ts`) with every field the API
   always sends.
 
+### 2026-12-02 (owner, fourth round): moderator dashboard, fewer taps for admins
+
+Owner: "doe the 3 less work for admin u said about ... for the moderator search
+what the moderator should have then implement it". Answers open question 15.
+
+- **A moderator gets a dashboard of their own queues**
+  (`admin/dashboard/moderator-dashboard.tsx`): reports, reviews to approve,
+  flagged reviews, post links to check, support tickets. Each tile opens that
+  queue (`?tab=flagged`, `?view=socialPosts`), and every request is one the API
+  opens to a moderator. The report tile says how many are assigned to them
+  (`assignedToMe`). Research basis: moderators get a task-scoped role, separate
+  from administrators (least privilege), and work queues oldest first. The admin
+  dashboard is unchanged for admins. Rejected: hiding the admin-only tiles from
+  the admin dashboard for a moderator (it would still be an admin page with
+  holes, and their real queues, reviews and post links, were not on it at all).
+- **Counts are the list's own total** (`meta.total` of a one-row page), and a
+  list without its total reads "Couldn't load", never 0: a missing total would
+  otherwise say an unchecked queue is empty.
+- **One-tap "+30 days"** on a trial's subscription box, same payload as the
+  dialog (`extendByDays`, `sendNotification: true`). Only on a `trial` plan: on
+  a `suspended` one the extension also restarts the shop (`subscriptionStatus`
+  back to `trial`), which deserves the dialog and its note. Both paths now say
+  the result in a toast; a refusal stays until dismissed (it said nothing).
+- **The shop's email, its phone and the owner's email are links** (`mailto:`,
+  `tel:` with digits and `+` only).
+- The third idea given earlier (approve from the pending card) already existed:
+  the pending cards carry Approve and Reject. The suggestion was wrong.
+- **One Suspense fallback for the admin pages that read the URL**
+  (`components/dashboard/admin/admin-page-fallback.tsx`): six pages carried the
+  same 12 lines; all eight now use the component.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -994,6 +1025,12 @@ said; PR 2a pins 14.5.1.
     tiles are. Only support-ticket and report stats are open to them. Fixing it
     needs a product call: what a moderator's dashboard shows (proposed: their
     two queues, reports and tickets). No moderator account exists yet.
+    **Answered (owner 2026-12-02, fourth round):** a dashboard of the
+    moderator's five queues; see that round's decisions.
+16. **Noticed, not in scope (code read, not reproduced):** extending a trial
+    never tells the merchant. `extendTrial` emits `establishment.trial.extended`
+    and nothing listens to it, so `sendNotification: true` (the dialog's
+    default, and the one-tap button's) sends nothing.
 
 ## Sources
 

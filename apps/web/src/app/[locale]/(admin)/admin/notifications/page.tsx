@@ -41,7 +41,7 @@ import {
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import {
   EnginePerformanceSkeleton,
   EngineRulesSkeleton,
@@ -426,19 +426,7 @@ function NotificationsContent() {
 
 export default function AdminNotificationsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <NotificationsContent />
     </Suspense>
   );

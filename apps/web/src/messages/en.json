@@ -1682,7 +1682,11 @@
             "reviews": "Reviews",
             "reviewsFrom": "from {count, plural, one {# review} other {# reviews}}",
             "empty": "No stats for this period"
-          }
+          },
+          "extendTrialQuick": "+{days, plural, one {# day} other {# days}}",
+          "trialExtendedBy": "Trial extended by {days, plural, one {# day} other {# days}}.",
+          "trialExtended": "Trial extended.",
+          "extendTrialFailed": "The trial wasn’t extended. Try again."
         },
         "empty": "No establishments found",
         "emptyDescription": "Try adjusting your search or filters",
@@ -7151,7 +7155,14 @@
       "tickets": "Open tickets",
       "ticketsHint": "Respond",
       "nothing": "Nothing waiting",
-      "unavailable": "Couldn't load"
+      "unavailable": "Couldn't load",
+      "reportsAssigned": "{count, plural, one {# assigned to you} other {# assigned to you}}",
+      "reviews": "Reviews to approve",
+      "reviewsHint": "Approve or reject",
+      "flaggedReviews": "Flagged reviews",
+      "flaggedReviewsHint": "Check the flags",
+      "socialPosts": "Post links to check",
+      "socialPostsHint": "Approve or refuse"
     },
     "metrics": {
       "gmv": "Sales",
@@ -7205,7 +7216,8 @@
       "emptyTitle": "No recent activity",
       "emptyBody": "Admin actions will appear here as they happen."
     },
-    "liveUsers": "{count, plural, one {# person browsing now} other {# people browsing now}}"
+    "liveUsers": "{count, plural, one {# person browsing now} other {# people browsing now}}",
+    "moderatorSubtitle": "The queues waiting for you"
   },
   "adminReviews": {
     "title": "Reviews",

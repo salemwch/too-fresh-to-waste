@@ -19,7 +19,12 @@ import {
 import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminTrendChart, type TrendPoint } from '@/components/dashboard/admin/admin-trend-chart';
-import { AdminWorkQueue, type WorkQueueItem } from '@/components/dashboard/admin/admin-work-queue';
+import {
+  AdminWorkQueue,
+  queueCount,
+  queueHint,
+  type WorkQueueItem,
+} from '@/components/dashboard/admin/admin-work-queue';
 import { ActivityFeed } from '@/components/dashboard/admin/activity-feed';
 import { WasteImpactBanner } from '@/components/dashboard/admin/waste-impact-banner';
 import {
@@ -33,7 +38,7 @@ import {
   useRecentActivity,
   useTicketStats,
 } from '@/hooks/use-admin';
-import { EstablishmentStatus } from '@foodwaste/shared';
+import { EstablishmentStatus, UserRole } from '@foodwaste/shared';
 
 import { adminNavGroups, isNavPathAllowedForRole } from '@/config/navigation.config';
 import { useCommissionSummary } from '@/hooks/use-commission';
@@ -42,20 +47,10 @@ import { useAuthStore } from '@/lib/auth';
 import { formatMoney } from '@/lib/format';
 import type { AnalyticsPeriod, EstablishmentSearchParams } from '@/types/admin';
 
+import { ModeratorDashboard } from './moderator-dashboard';
+
 /** The impact card links here only for a role the sidebar would show it to. */
 const ANALYTICS_PATH = '/admin/analytics';
-
-/** A queue's count: the number, `undefined` while it loads, `null` once its request failed. */
-function queueCount<T>(
-  data: T | undefined,
-  isError: boolean,
-  pick: (data: T) => number,
-): number | null | undefined {
-  if (data !== undefined) {
-    return pick(data);
-  }
-  return isError ? null : undefined;
-}
 
 /**
  * Admin dashboard - a triage screen, not a summary.
@@ -103,7 +98,17 @@ const ACTIVE_ESTABLISHMENTS: EstablishmentSearchParams = {
   limit: 1,
 };
 
+/**
+ * A moderator gets their own queues (`ModeratorDashboard`): every other source
+ * on the admin overview is an admin-only route, so a moderator saw refusals
+ * where its tiles were. The (admin) layout lets in only these two roles.
+ */
 export default function AdminDashboardPage() {
+  const role = useAuthStore(s => s.user?.role);
+  return role === UserRole.MODERATOR ? <ModeratorDashboard /> : <AdminOverview />;
+}
+
+function AdminOverview() {
   const t = useTranslations('adminDashboard');
   const locale = useLocale();
   const [period, setPeriod] = useState<AnalyticsPeriod>('week');
@@ -215,10 +220,9 @@ export default function AdminDashboardPage() {
   // ── Queues ────────────────────────────────────────────────────────────────
 
   const queueItems = useMemo<WorkQueueItem[]>(() => {
-    const nothing = t('queue.nothing');
-    const unavailable = t('queue.unavailable');
+    const words = { nothing: t('queue.nothing'), unavailable: t('queue.unavailable') };
     const hint = (count: number | null | undefined, label: string) =>
-      count === 0 ? nothing : count === null ? unavailable : label;
+      queueHint(count, label, words);
 
     const approvalCount = queueCount(approvals.data, approvals.isError, result => result.total);
     const reportCount = queueCount(moderation.data, moderation.isError, stats => stats.pending);

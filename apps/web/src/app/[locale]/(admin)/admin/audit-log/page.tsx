@@ -27,7 +27,7 @@ import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-hea
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
-import { Skeleton } from '@/components/ui/skeleton';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { cn } from '@/lib/utils';
 import { useAuditLogs, useAuditStats } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
@@ -418,19 +418,7 @@ function AuditLogContent() {
 
 export default function AdminAuditLogPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <AuditLogContent />
     </Suspense>
   );
