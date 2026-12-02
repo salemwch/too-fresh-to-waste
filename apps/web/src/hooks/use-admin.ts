@@ -355,6 +355,20 @@ export function useMarkEstablishmentAsPaid() {
   });
 }
 
+/** Lets the shop publish again today; its detail then shows no stop. */
+export function useLiftPublishingStop() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => adminService.liftPublishingStop(id).then(r => r.data.data),
+    onSuccess: (_, id) => {
+      void qc.invalidateQueries({ queryKey: adminKeys.establishmentDetail(id) });
+      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'establishment-activity', id] });
+      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'recent-activity'] });
+      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'audit-logs'] });
+    },
+  });
+}
+
 // ─── Moderation hooks ─────────────────────────────────────────────────────────
 
 export function useModerationStats() {

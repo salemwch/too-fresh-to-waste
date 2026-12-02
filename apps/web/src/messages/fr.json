@@ -1580,7 +1580,8 @@
           "city": "Ville",
           "rating": "Note",
           "created": "Soumis le",
-          "actions": "Actions"
+          "actions": "Actions",
+          "lastActivity": "Dernière activité"
         },
         "actions": {
           "approve": "Approuver",
@@ -1639,12 +1640,93 @@
           "verified": "Vérifié",
           "notVerified": "Non vérifié",
           "rating": "{value} / 5",
-          "reviews": "{count} avis"
+          "reviews": "{count} avis",
+          "loading": "Chargement…",
+          "tabs": {
+            "info": "Infos",
+            "stats": "Statistiques",
+            "activity": "Activité"
+          },
+          "phone": "Téléphone",
+          "ratingLabel": "Note",
+          "ratingSummary": "{value} / 5 ({count, plural, one {# avis} other {# avis}})",
+          "owner": "Propriétaire",
+          "recentActivity": "Activité récente",
+          "lastOrder": "Dernière commande",
+          "lastOffer": "Dernière offre",
+          "ownerLogin": "Connexion du propriétaire",
+          "subscription": "Abonnement",
+          "subscriptionStatus": {
+            "trial": "Essai",
+            "paid": "Payé",
+            "suspended": "Suspendu"
+          },
+          "trialEnds": "Fin le {date}",
+          "extendTrial": "Prolonger l’essai",
+          "markAsPaid": "Marquer comme payé",
+          "verifyDocuments": "Vérifier les documents",
+          "verifying": "Vérification…",
+          "noActivity": "Aucune activité pour l’instant",
+          "stats": {
+            "totalOrders": "Commandes",
+            "completedOrders": "Terminées",
+            "cancelledOrders": "Annulées",
+            "completionRate": "Taux de réussite",
+            "totalRevenue": "Chiffre d’affaires",
+            "averageOrderValue": "Panier moyen",
+            "offers": "Offres",
+            "totalOffers": "Toutes les offres",
+            "activeOffers": "En vente",
+            "soldOutOffers": "Épuisées",
+            "expiredOffers": "Expirées",
+            "reviews": "Avis",
+            "reviewsFrom": "sur {count, plural, one {# avis} other {# avis}}",
+            "empty": "Aucune statistique sur cette période"
+          }
         },
         "empty": "Aucun établissement trouvé",
         "emptyDescription": "Essayez d'ajuster votre recherche ou vos filtres",
         "addedByHand": "Ajouté à la main",
-        "addedByHandHint": "Absent de Google Maps : le commerçant a saisi l’adresse et placé le repère. Vérifiez que ce n’est pas un doublon."
+        "addedByHandHint": "Absent de Google Maps : le commerçant a saisi l’adresse et placé le repère. Vérifiez que ce n’est pas un doublon.",
+        "publishingStop": {
+          "title": "Publication arrêtée pour aujourd’hui",
+          "body": "Un administrateur a annulé une des offres de cet établissement aujourd’hui : il ne peut plus rien mettre en vente avant demain.",
+          "cancelledOffer": "Offre annulée : {title}",
+          "cancelledOfferGone": "L’offre annulée n’existe plus.",
+          "stoppedAt": "Arrêtée à {time} par {email}",
+          "stoppedAtNoAdmin": "Arrêtée à {time}",
+          "lift": "L’autoriser à publier aujourd’hui",
+          "confirmTitle": "Autoriser cet établissement à publier de nouveau aujourd’hui ?",
+          "confirmDescription": "Il pourra remettre des offres en vente tout de suite. Le journal d’audit enregistre que vous avez levé l’arrêt.",
+          "lifted": "L’établissement peut de nouveau publier.",
+          "alreadyLifted": "Plus rien n’empêchait cet établissement de publier.",
+          "liftFailed": "L’arrêt n’a pas pu être levé. Vérifiez votre connexion et réessayez."
+        },
+        "activeLastThirtyDays": "Actifs (30 jours)",
+        "lastActivityNever": "Jamais",
+        "markPaid": {
+          "title": "Marquer comme payé",
+          "description": "Marque ce commerçant comme payé sans attendre le contrôle de fin d’essai. La date de fin d’essai est effacée et le commerçant est réactivé s’il était suspendu.",
+          "confirm": "Marquer comme payé",
+          "notesLabel": "Notes internes (facultatif)",
+          "notesPlaceholder": "Ex. : facture n° INV-1204 payée le 11/04/2026"
+        },
+        "extendTrial": {
+          "title": "Prolonger l’essai gratuit",
+          "current": "Fin de l’essai actuel : <strong>{date}</strong>",
+          "byDays": "Prolonger de quelques jours",
+          "pickDate": "Choisir une date",
+          "preset": "{days} j",
+          "customDays": "Nombre de jours",
+          "customDaysRange": "(1 à 365)",
+          "newEndDate": "Nouvelle date de fin d’essai",
+          "notes": "Notes internes",
+          "optional": "(facultatif)",
+          "notesPlaceholder": "Pourquoi l’essai est prolongé (visible dans le journal d’audit)",
+          "cancel": "Annuler",
+          "confirm": "Prolonger l’essai",
+          "extending": "Prolongation…"
+        }
       },
       "moderation": {
         "title": "Modération du contenu",
@@ -1909,7 +1991,8 @@
         "autoFeature": "Auto-mise en avant",
         "autoFeatureSuccess": "Auto-mise en avant terminée : {featured} mises en avant, {unfeatured} retirées",
         "updateExpired": "Mettre à jour expirées",
-        "expiredUpdated": "Offres expirées mises à jour"
+        "expiredUpdated": "Offres expirées mises à jour",
+        "restoreFailed": "L’offre n’a pas pu être restaurée. Vérifiez votre connexion et réessayez."
       },
       "empty": "Aucune offre trouvée",
       "emptyDescription": "Ajustez les filtres pour voir plus d'offres",
@@ -2550,7 +2633,74 @@
       "details": "Détails",
       "toggleNav": "Basculer la navigation",
       "adminNav": "Navigation administrateur",
-      "logoAlt": "Too Fresh To Waste"
+      "logoAlt": "Too Fresh To Waste",
+      "auditActions": {
+        "user_created": "Utilisateur créé",
+        "user_updated": "Utilisateur modifié",
+        "user_suspended": "Utilisateur suspendu",
+        "user_blocked": "Utilisateur bloqué",
+        "user_activated": "Utilisateur activé",
+        "user_deleted": "Utilisateur supprimé",
+        "establishment_approved": "Établissement approuvé",
+        "establishment_rejected": "Établissement rejeté",
+        "establishment_suspended": "Établissement suspendu",
+        "establishment_reactivated": "Établissement réactivé",
+        "establishment_updated": "Établissement modifié",
+        "establishment_trial_extended": "Essai prolongé",
+        "establishment_marked_as_paid": "Abonnement marqué comme payé",
+        "establishment_publishing_stop_lifted": "Établissement autorisé à publier de nouveau aujourd’hui",
+        "order_cancelled": "Commande annulée",
+        "order_refunded": "Commande remboursée",
+        "order_updated": "Commande modifiée",
+        "offer_featured": "Offre mise en avant",
+        "offer_unfeatured": "Offre retirée de la mise en avant",
+        "offer_disabled": "Offre désactivée",
+        "offer_enabled": "Offre activée",
+        "offer_deleted": "Offre supprimée",
+        "offer_restored": "Offre restaurée",
+        "review_flagged": "Avis signalé",
+        "review_approved": "Avis approuvé",
+        "review_rejected": "Avis rejeté",
+        "review_deleted": "Avis supprimé",
+        "system_config_updated": "Configuration système modifiée",
+        "bulk_operation": "Opération groupée",
+        "data_export": "Export de données",
+        "login": "Connexion admin",
+        "logout": "Déconnexion admin"
+      },
+      "establishmentTypes": {
+        "restaurant": "Restaurant",
+        "bakery": "Boulangerie",
+        "pastry_shop": "Pâtisserie",
+        "cafe": "Café",
+        "fast_food": "Restauration rapide",
+        "buffet_restaurant": "Buffet",
+        "sushi_restaurant": "Sushi",
+        "takeaway": "À emporter",
+        "supermarket": "Supermarché",
+        "wholesaler": "Grossiste",
+        "fruit_vegetables": "Fruits & Légumes",
+        "butcher_shop": "Boucherie",
+        "beverage_shop": "Boissons",
+        "pet_store": "Animalerie",
+        "flower_plant": "Fleurs & Plantes",
+        "hotel": "Hôtel",
+        "other": "Autre",
+        "grocery_store": "Épicerie"
+      },
+      "targetTypes": {
+        "user": "Utilisateur",
+        "establishment": "Établissement",
+        "order": "Commande",
+        "review": "Avis",
+        "offer": "Offre",
+        "system": "Système"
+      },
+      "auditCategories": {
+        "admin": "Admin",
+        "security": "Sécurité",
+        "system": "Système"
+      }
     },
     "earnings": {
       "title": "Vos gains - {period}",
@@ -3381,7 +3531,22 @@
     "empty": {
       "title": "Aucune entrée",
       "description": "Aucune entrée du journal d'audit."
-    }
+    },
+    "drawer": {
+      "title": "Détails de l’entrée d’audit",
+      "eventInfo": "Événement",
+      "admin": "Admin",
+      "action": "Action",
+      "targetId": "ID de la cible",
+      "targetType": "Type de cible",
+      "ipAddress": "Adresse IP",
+      "reason": "Motif",
+      "changes": "Modifications",
+      "before": "Avant",
+      "after": "Après"
+    },
+    "viewEntry": "Voir l’entrée",
+    "exportFailed": "L’export n’a pas abouti. Réessayez."
   },
   "adminPayments": {
     "title": "Paiements & Versements",

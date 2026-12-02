@@ -147,6 +147,10 @@ describe('the real admin navigation', () => {
    * moderator's core work, the same class of task as the report queue they
    * already hold. It reaches only /reviews/moderation/*, which is ADMIN-guarded
    * server-side too, so the nav entry is a convenience rather than the control.
+   *
+   * `users` and `establishments` left on 2026-12-02: their API routes
+   * (`/admin/users`, `/admin/establishments`) are AdminOnlyGuard, so a
+   * moderator opened a page whose every read and action answered 403.
    */
   it('grants a moderator exactly the sections they are meant to have', () => {
     const visible = filterNavGroupsByRole(adminNavGroups, UserRole.MODERATOR).flatMap(g => g.items);
@@ -155,12 +159,18 @@ describe('the real admin navigation', () => {
       'adminReviews',
       'announcements',
       'dashboard',
-      'establishments',
       'moderation',
       'supportTickets',
-      'users',
     ]);
   });
+
+  it.each(['/admin/users', '/admin/establishments', '/admin/establishments/66a1b2c3'])(
+    'refuses a moderator %s, whose API answers only administrators',
+    path => {
+      expect(isNavPathAllowedForRole(adminNavGroups, path, UserRole.MODERATOR)).toBe(false);
+      expect(isNavPathAllowedForRole(adminNavGroups, path, UserRole.ADMIN)).toBe(true);
+    },
+  );
 
   it('keeps every finance and system section away from moderators', () => {
     // The half of the menu that must never widen by accident, asserted

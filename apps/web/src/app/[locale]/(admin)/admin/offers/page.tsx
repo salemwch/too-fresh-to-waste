@@ -133,6 +133,12 @@ const NO_REFUSED: ReadonlyMap<string, Refusal> = new Map<string, Refusal>();
 /** One toast for a failed bulk request, taken down by the next one the API answers. */
 const bulkError = actionErrorToast('admin-offers-bulk-error');
 
+/**
+ * One toast for a refused restore, with the API's reason (a Surprise Bag
+ * offer is never restored), taken down by the next restore that goes through.
+ */
+const restoreError = actionErrorToast('admin-offers-restore-error');
+
 function fmtPct(v: number) {
   return `${Math.round(v * 100)}%`;
 }
@@ -638,7 +644,13 @@ function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
                 variant='outline'
                 className='gap-xs px-sm text-xs shrink-0'
                 disabled={restoreMutation.isPending}
-                onClick={() => restoreMutation.mutate(item._id)}
+                onClick={() =>
+                  restoreMutation.mutate(item._id, {
+                    onSuccess: () => restoreError.clear(),
+                    onError: error =>
+                      restoreError.show(serverMessage(error) ?? t('actions.restoreFailed')),
+                  })
+                }
               >
                 <RotateCcw className='size-3' />
                 {t('actions.restore')}

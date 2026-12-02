@@ -3808,6 +3808,19 @@
       "top:0": 1
     }
   },
+  "apps/web/src/components/dashboard/admin/publishing-stop-panel.tsx": {
+    "A": {
+      "space-y:8": 1,
+      "px:16": 1,
+      "py:8": 1,
+      "gap:8": 1,
+      "mt:2": 1,
+      "space-y:4": 1
+    },
+    "B": {
+      "size:16": 1
+    }
+  },
   "apps/web/src/components/dashboard/admin/social-posts-panel.tsx": {
     "A": {
       "gap:2": 3,

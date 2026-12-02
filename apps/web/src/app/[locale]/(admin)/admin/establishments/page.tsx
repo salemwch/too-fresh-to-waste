@@ -49,7 +49,13 @@ import {
   type SuspensionChoice,
 } from '@/components/dashboard/admin/suspension-options';
 import { ExtendTrialDialog } from '@/components/dashboard/admin/extend-trial-dialog';
+import { PublishingStopPanel } from '@/components/dashboard/admin/publishing-stop-panel';
 import { LocationSourceBadge } from '@/components/dashboard/admin/location-source-badge';
+import { useAdminActionLabel } from '@/components/dashboard/admin/admin-action-label';
+import {
+  ESTABLISHMENT_TYPES,
+  useEstablishmentTypeLabel,
+} from '@/components/dashboard/admin/establishment-type-label';
 import {
   useEstablishmentOverview,
   useEstablishmentSearch,
@@ -68,37 +74,23 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { AdminEstablishment, EstablishmentSearchParams } from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
-function relativeDate(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const days = Math.floor(diff / 86_400_000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 30) return `${days}d ago`;
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
+/** The colour of a last-activity date, by how long ago it was; its words are `fmt.relative`. */
+function activityTone(iso: string | undefined): { dot: string; text: string } {
+  if (!iso) return { dot: 'bg-muted-foreground/30', text: 'text-muted-foreground/60' };
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (days < 1) return { dot: 'bg-success', text: 'text-success' };
+  if (days < 7) return { dot: 'bg-emerald-400', text: 'text-foreground' };
+  if (days < 30) return { dot: 'bg-amber-400', text: 'text-muted-foreground' };
+  if (days < 90) return { dot: 'bg-warning', text: 'text-warning' };
+  return { dot: 'bg-destructive/70', text: 'text-destructive/70' };
 }
 
-function formatLastActivity(iso: string | undefined): { label: string; dot: string; text: string } {
-  if (!iso)
-    return { label: 'Never', dot: 'bg-muted-foreground/30', text: 'text-muted-foreground/60' };
-  const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diff / 60_000);
-  const hours = Math.floor(diff / 3_600_000);
-  const days = Math.floor(diff / 86_400_000);
-  if (minutes < 60) return { label: `${minutes}m ago`, dot: 'bg-success', text: 'text-success' };
-  if (hours < 24) return { label: `${hours}h ago`, dot: 'bg-success', text: 'text-success' };
-  if (days === 1) return { label: 'Yesterday', dot: 'bg-emerald-400', text: 'text-foreground' };
-  if (days < 7) return { label: `${days}d ago`, dot: 'bg-emerald-400', text: 'text-foreground' };
-  if (days < 30)
-    return { label: `${days}d ago`, dot: 'bg-amber-400', text: 'text-muted-foreground' };
-  if (days < 90)
-    return { label: `${Math.floor(days / 30)}mo ago`, dot: 'bg-warning', text: 'text-warning' };
-  return {
-    label: `${Math.floor(days / 30)}mo ago`,
-    dot: 'bg-destructive/70',
-    text: 'text-destructive/70',
-  };
-}
+/** Literal keys, so the used-keys check reads each one (see `ACTION_COPY`). */
+const SUBSCRIPTION_STATUS_KEY = {
+  trial: 'detail.subscriptionStatus.trial',
+  paid: 'detail.subscriptionStatus.paid',
+  suspended: 'detail.subscriptionStatus.suspended',
+} as const;
 
 type ActionType = 'approve' | 'reject' | 'suspend' | 'reactivate';
 
@@ -166,7 +158,10 @@ export default function AdminEstablishmentsPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.establishments');
   const tStatus = useTranslations('common.badges.establishment');
-  const tType = useTranslations('dashboard.merchantEstablishment');
+  const typeLabel = useEstablishmentTypeLabel();
+  const actionLabel = useAdminActionLabel();
+  const lastActivityLabel = (iso: string | undefined): string =>
+    fmt.relative(iso) ?? t('lastActivityNever');
 
   const [params, setParams] = useState<EstablishmentSearchParams>({ page: 1, limit: 20 });
   const [searchInput, setSearchInput] = useState('');
@@ -284,7 +279,9 @@ export default function AdminEstablishmentsPage() {
           </div>
           <div>
             <p className='text-xs font-medium'>{est.name}</p>
-            {est.isVerified && <p className='text-[10px] text-emerald-600'>Verified</p>}
+            {est.isVerified && (
+              <p className='text-[10px] text-emerald-600'>{t('detail.verified')}</p>
+            )}
           </div>
         </div>
       ),
@@ -292,11 +289,7 @@ export default function AdminEstablishmentsPage() {
     {
       key: 'type',
       header: t('columns.type'),
-      render: est => (
-        <span className='text-xs capitalize text-muted-foreground'>
-          {est.type.replace(/_/g, ' ')}
-        </span>
-      ),
+      render: est => <span className='text-xs text-muted-foreground'>{typeLabel(est.type)}</span>,
     },
     {
       key: 'status',
@@ -307,31 +300,33 @@ export default function AdminEstablishmentsPage() {
       key: 'city',
       header: t('columns.city'),
       render: est => (
-        <span className='text-xs text-muted-foreground'>{est.address?.city ?? '—'}</span>
+        <span className='text-xs text-muted-foreground'>{est.address.city || MISSING_COUNT}</span>
       ),
     },
     {
       key: 'rating',
       header: t('columns.rating'),
       render: est =>
-        est.rating ? (
+        est.totalReviews > 0 ? (
           <div className='flex items-center gap-xs'>
             <Star className='size-3 fill-amber-400 text-amber-400' />
-            <span className='text-xs tabular-nums'>{est.rating.toFixed(1)}</span>
+            <span className='text-xs tabular-nums'>{fmt.decimal(est.averageRating, 1)}</span>
           </div>
         ) : (
-          <span className='text-xs text-muted-foreground'>—</span>
+          <span className='text-xs text-muted-foreground'>{MISSING_COUNT}</span>
         ),
     },
     {
       key: 'lastActivity',
-      header: 'Last Activity',
+      header: t('columns.lastActivity'),
       render: est => {
-        const { label, dot, text } = formatLastActivity(est.lastActivityAt);
+        const { dot, text } = activityTone(est.lastActivityAt);
         return (
           <div className='flex items-center gap-1.5'>
             <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
-            <span className={`text-xs tabular-nums ${text}`}>{label}</span>
+            <span className={`text-xs tabular-nums ${text}`}>
+              {lastActivityLabel(est.lastActivityAt)}
+            </span>
           </div>
         );
       },
@@ -394,7 +389,11 @@ export default function AdminEstablishmentsPage() {
   const overviewStats = [
     { label: t('totalEstablishments'), value: overview?.total ?? total, color: 'text-violet-600' },
     { label: t('activeEstablishments'), value: overview?.active ?? 0, color: 'text-emerald-600' },
-    { label: 'Active (30d)', value: overview?.activeLastThirtyDays ?? 0, color: 'text-teal-600' },
+    {
+      label: t('activeLastThirtyDays'),
+      value: overview?.activeLastThirtyDays ?? 0,
+      color: 'text-teal-600',
+    },
     { label: t('pendingEstablishments'), value: pendingCount, color: 'text-amber-600' },
     {
       label: t('suspendedEstablishments'),
@@ -467,12 +466,12 @@ export default function AdminEstablishmentsPage() {
                           <div className='flex items-start justify-between gap-sm'>
                             <div className='min-w-0'>
                               <p className='truncate text-xs font-semibold'>{est.name}</p>
-                              <p className='text-[10px] capitalize text-muted-foreground'>
-                                {est.type.replace(/_/g, ' ')}
-                                {est.address?.city ? ` · ${est.address.city}` : ''}
+                              <p className='text-[10px] text-muted-foreground'>
+                                {typeLabel(est.type)}
+                                {est.address.city ? ` · ${est.address.city}` : ''}
                               </p>
                               <p className='mt-xxs text-[10px] text-muted-foreground/70'>
-                                {relativeDate(est.createdAt)}
+                                {fmt.relative(est.createdAt) ?? MISSING_COUNT}
                               </p>
                               <div className='mt-xs empty:hidden'>
                                 <LocationSourceBadge source={est.locationSource} />
@@ -550,20 +549,11 @@ export default function AdminEstablishmentsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value='all'>{t('allTypes')}</SelectItem>
-                <SelectItem value={EstablishmentType.RESTAURANT}>
-                  {tType('typeRestaurant')}
-                </SelectItem>
-                <SelectItem value={EstablishmentType.BAKERY}>{tType('typeBakery')}</SelectItem>
-                <SelectItem value={EstablishmentType.CAFE}>{tType('typeCafe')}</SelectItem>
-                <SelectItem value={EstablishmentType.GROCERY_STORE}>
-                  {tType('typeGroceryStore')}
-                </SelectItem>
-                <SelectItem value={EstablishmentType.FAST_FOOD}>{tType('typeFastFood')}</SelectItem>
-                <SelectItem value={EstablishmentType.SUPERMARKET}>
-                  {tType('typeSupermarket')}
-                </SelectItem>
-                <SelectItem value={EstablishmentType.HOTEL}>{tType('typeHotel')}</SelectItem>
-                <SelectItem value={EstablishmentType.OTHER}>{tType('typeOther')}</SelectItem>
+                {ESTABLISHMENT_TYPES.map(type => (
+                  <SelectItem key={type} value={type}>
+                    {typeLabel(type)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </>
@@ -577,7 +567,7 @@ export default function AdminEstablishmentsPage() {
       <Sheet open={!!selectedId} onOpenChange={open => !open && setSelectedId(null)}>
         <SheetContent className='w-full overflow-y-auto sm:max-w-lg'>
           {/* SheetTitle required by Radix for accessibility even when loading */}
-          {loadingDetail && <SheetTitle className='sr-only'>Loading…</SheetTitle>}
+          {loadingDetail && <SheetTitle className='sr-only'>{t('detail.loading')}</SheetTitle>}
           {loadingDetail ? (
             <AdminDetailSheetSkeleton />
           ) : detail ? (
@@ -590,9 +580,7 @@ export default function AdminEstablishmentsPage() {
                   </div>
                   <div>
                     <SheetTitle className='text-base'>{detail.name}</SheetTitle>
-                    <p className='mt-xxs text-xs capitalize text-muted-foreground'>
-                      {detail.type.replace(/_/g, ' ')}
-                    </p>
+                    <p className='mt-xxs text-xs text-muted-foreground'>{typeLabel(detail.type)}</p>
                     <div className='mt-1.5 flex gap-1.5'>
                       <StatusBadge status={detail.status} variant='establishment' />
                       {detail.isVerified && (
@@ -610,44 +598,51 @@ export default function AdminEstablishmentsPage() {
               <Tabs defaultValue='info'>
                 <TabsList className='h-8 w-full'>
                   <TabsTrigger value='info' className='flex-1 text-xs'>
-                    Info
+                    {t('detail.tabs.info')}
                   </TabsTrigger>
                   <TabsTrigger value='stats' className='flex-1 text-xs'>
-                    Stats
+                    {t('detail.tabs.stats')}
                   </TabsTrigger>
                   <TabsTrigger value='activity' className='flex-1 text-xs'>
-                    Activity
+                    {t('detail.tabs.activity')}
                   </TabsTrigger>
                 </TabsList>
 
                 {/* Info tab */}
                 <TabsContent value='info' className='mt-lg space-y-lg'>
+                  {detail.publishingStop && (
+                    <PublishingStopPanel establishmentId={detail.id} stop={detail.publishingStop} />
+                  )}
                   <div className='space-y-2.5'>
                     {[
-                      { label: t('detail.contact'), value: detail.contactEmail ?? '—' },
+                      { label: t('detail.contact'), value: detail.email || MISSING_COUNT },
+                      { label: t('detail.phone'), value: detail.phone || MISSING_COUNT },
                       {
                         label: t('detail.address'),
                         value:
-                          [detail.address?.street, detail.address?.city, detail.address?.country]
+                          [detail.address.street, detail.address.city, detail.address.country]
                             .filter(Boolean)
-                            .join(', ') || '—',
+                            .join(', ') || MISSING_COUNT,
                       },
-                      ...(detail.rating
+                      ...(detail.totalReviews > 0
                         ? [
                             {
-                              label: 'Rating',
-                              value: `${detail.rating.toFixed(1)} / 5 (${detail.totalReviews ?? 0} reviews)`,
+                              label: t('detail.ratingLabel'),
+                              value: t('detail.ratingSummary', {
+                                value: fmt.decimal(detail.averageRating, 1),
+                                count: detail.totalReviews,
+                              }),
                             },
                           ]
                         : []),
                       {
-                        label: 'Submitted',
+                        label: t('columns.created'),
                         value: fmt.date(detail.createdAt) ?? MISSING_COUNT,
                       },
                       ...(detail.owner
                         ? [
                             {
-                              label: 'Owner',
+                              label: t('detail.owner'),
                               value: `${detail.owner.firstName} ${detail.owner.lastName} · ${detail.owner.email}`,
                             },
                           ]
@@ -665,16 +660,17 @@ export default function AdminEstablishmentsPage() {
                   {(detail.lastOrderAt ?? detail.lastOfferCreatedAt ?? detail.ownerLastLoginAt) && (
                     <div className='space-y-1.5'>
                       <p className='text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
-                        Recent Activity
+                        {t('detail.recentActivity')}
                       </p>
                       {[
-                        { label: 'Last Order', iso: detail.lastOrderAt },
-                        { label: 'Last Offer', iso: detail.lastOfferCreatedAt },
-                        { label: 'Owner Login', iso: detail.ownerLastLoginAt },
+                        { label: t('detail.lastOrder'), iso: detail.lastOrderAt },
+                        { label: t('detail.lastOffer'), iso: detail.lastOfferCreatedAt },
+                        { label: t('detail.ownerLogin'), iso: detail.ownerLastLoginAt },
                       ]
                         .filter(r => !!r.iso)
                         .map(({ label, iso }) => {
-                          const { label: timeLabel, dot, text } = formatLastActivity(iso);
+                          const { dot, text } = activityTone(iso);
+                          const timeLabel = lastActivityLabel(iso);
                           return (
                             <div key={label} className='flex items-center justify-between'>
                               <span className='text-xs text-muted-foreground'>{label}</span>
@@ -695,7 +691,7 @@ export default function AdminEstablishmentsPage() {
                   {/* ── Subscription / Trial ── */}
                   <div className='space-y-sm'>
                     <p className='text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
-                      Subscription
+                      {t('detail.subscription')}
                     </p>
                     <div className='rounded-lg border border-border/60 bg-muted/20 px-md py-2.5'>
                       <div className='flex items-center justify-between gap-md'>
@@ -709,13 +705,15 @@ export default function AdminEstablishmentsPage() {
                                   : 'bg-amber-400'
                             }`}
                           />
-                          <span className='text-xs font-medium capitalize'>
-                            {detail.subscriptionStatus ?? 'trial'}
+                          <span className='text-xs font-medium'>
+                            {t(SUBSCRIPTION_STATUS_KEY[detail.subscriptionStatus])}
                           </span>
                         </div>
                         {detail.trialEndsAt && (
                           <span className='text-[10px] tabular-nums text-muted-foreground'>
-                            ends {fmt.date(detail.trialEndsAt) ?? MISSING_COUNT}
+                            {t('detail.trialEnds', {
+                              date: fmt.date(detail.trialEndsAt) ?? MISSING_COUNT,
+                            })}
                           </span>
                         )}
                       </div>
@@ -728,7 +726,7 @@ export default function AdminEstablishmentsPage() {
                         onClick={() => setExtendTrialOpen(true)}
                       >
                         <CalendarClock className='me-1.5 size-3' />
-                        Extend Trial
+                        {t('detail.extendTrial')}
                       </Button>
                       <Button
                         size='sm'
@@ -738,7 +736,7 @@ export default function AdminEstablishmentsPage() {
                         onClick={() => setMarkPaidConfirmOpen(true)}
                       >
                         <BadgeCheck className='me-1.5 size-3' />
-                        Mark as Paid
+                        {t('detail.markAsPaid')}
                       </Button>
                     </div>
                   </div>
@@ -753,7 +751,9 @@ export default function AdminEstablishmentsPage() {
                         disabled={verifyDocsMutation.isPending}
                         onClick={() => verifyDocsMutation.mutate(detail.id)}
                       >
-                        {verifyDocsMutation.isPending ? 'Verifying…' : 'Verify Documents'}
+                        {verifyDocsMutation.isPending
+                          ? t('detail.verifying')
+                          : t('detail.verifyDocuments')}
                       </Button>
                     )}
                     {detail.status === EstablishmentStatus.PENDING && (
@@ -808,32 +808,27 @@ export default function AdminEstablishmentsPage() {
                     </div>
                   ) : estActivity && estActivity.length > 0 ? (
                     <div className='space-y-0 divide-y divide-border/40'>
-                      {estActivity.map((entry, i) => (
-                        <div
-                          key={entry._id ?? entry.id ?? i}
-                          className='flex items-start gap-2.5 py-2.5 first:pt-0'
-                        >
+                      {estActivity.map(entry => (
+                        <div key={entry.id} className='flex items-start gap-2.5 py-2.5 first:pt-0'>
                           <div className='mt-xxs flex size-6 shrink-0 items-center justify-center rounded-full bg-muted'>
                             <Star className='size-3 text-muted-foreground' />
                           </div>
                           <div className='min-w-0 flex-1'>
-                            <p className='text-xs font-medium capitalize'>
-                              {entry.action.replace(/_/g, ' ')}
-                            </p>
+                            <p className='text-xs font-medium'>{actionLabel(entry.action)}</p>
                             <p className='text-[10px] text-muted-foreground'>
-                              {entry.adminEmail ?? '—'}
-                              {entry.reason ? ` — ${entry.reason}` : ''}
+                              {entry.adminEmail || MISSING_COUNT}
+                              {entry.reason ? ` · ${entry.reason}` : ''}
                             </p>
                           </div>
                           <span className='shrink-0 text-[10px] tabular-nums text-muted-foreground/70'>
-                            {relativeDate(entry.timestamp ?? entry.createdAt ?? '')}
+                            {fmt.relative(entry.timestamp) ?? MISSING_COUNT}
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
                     <p className='py-4xl text-center text-sm text-muted-foreground'>
-                      No activity found
+                      {t('detail.noActivity')}
                     </p>
                   )}
                 </TabsContent>
@@ -851,31 +846,31 @@ export default function AdminEstablishmentsPage() {
                       <div className='grid grid-cols-2 gap-md'>
                         {[
                           {
-                            label: 'Total Orders',
-                            value: fmt.count(estStats.totalOrders ?? 0),
+                            label: t('detail.stats.totalOrders'),
+                            value: fmt.count(estStats.totalOrders),
                           },
                           {
-                            label: 'Completed',
-                            value: fmt.count(estStats.completedOrders ?? 0),
+                            label: t('detail.stats.completedOrders'),
+                            value: fmt.count(estStats.completedOrders),
                             color: 'text-success',
                           },
                           {
-                            label: 'Completion Rate',
-                            value: `${Math.round((estStats.orderCompletionRate ?? 0) * 100)}%`,
+                            label: t('detail.stats.cancelledOrders'),
+                            value: fmt.count(estStats.cancelledOrders),
+                          },
+                          {
+                            label: t('detail.stats.completionRate'),
+                            value: fmt.percent(estStats.completionRate / 100),
                             color: 'text-success',
                           },
                           {
-                            label: 'Total Revenue',
-                            value: `${fmt.count(estStats.totalRevenue ?? 0)} TND`,
+                            label: t('detail.stats.totalRevenue'),
+                            value: fmt.money(estStats.totalRevenue),
                             color: 'text-primary',
                           },
                           {
-                            label: 'Avg Order Value',
-                            value: `${(estStats.averageOrderValue ?? 0).toFixed(1)} TND`,
-                          },
-                          {
-                            label: 'Pickup Rate',
-                            value: `${Math.round((estStats.pickupRate ?? 0) * 100)}%`,
+                            label: t('detail.stats.averageOrderValue'),
+                            value: fmt.money(estStats.averageOrderValue),
                           },
                         ].map(({ label, value, color }) => (
                           <div
@@ -892,43 +887,49 @@ export default function AdminEstablishmentsPage() {
                       <Separator />
                       <div>
                         <p className='mb-sm text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
-                          Offers
+                          {t('detail.stats.offers')}
                         </p>
                         <div className='grid grid-cols-2 gap-sm text-xs'>
                           {[
-                            ['Total Offers', estStats.totalOffers],
-                            ['Active', estStats.activeOffers],
-                            ['Sold Out', estStats.soldOutOffers],
-                            ['Expired', estStats.expiredOffers],
-                          ].map(([label, value]) => (
+                            { label: t('detail.stats.totalOffers'), value: estStats.totalOffers },
+                            { label: t('detail.stats.activeOffers'), value: estStats.activeOffers },
+                            {
+                              label: t('detail.stats.soldOutOffers'),
+                              value: estStats.soldOutOffers,
+                            },
+                            {
+                              label: t('detail.stats.expiredOffers'),
+                              value: estStats.expiredOffers,
+                            },
+                          ].map(({ label, value }) => (
                             <div
-                              key={String(label)}
+                              key={label}
                               className='flex justify-between rounded bg-muted/40 px-2.5 py-1.5'
                             >
                               <span className='text-muted-foreground'>{label}</span>
-                              <span className='font-medium tabular-nums'>{value}</span>
+                              <span className='font-medium tabular-nums'>{fmt.count(value)}</span>
                             </div>
                           ))}
                         </div>
                       </div>
                       <div>
                         <p className='mb-sm text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
-                          Reviews
+                          {t('detail.stats.reviews')}
                         </p>
                         <div className='flex items-center gap-md rounded-lg bg-muted/40 px-md py-2.5'>
                           <Star className='size-4 fill-amber-400 text-amber-400' />
                           <span className='text-sm font-bold'>
-                            {(estStats.averageRating ?? 0).toFixed(1)}
+                            {fmt.decimal(detail.averageRating, 1)}
                           </span>
                           <span className='text-xs text-muted-foreground'>
-                            from {estStats.totalReviews ?? 0} reviews
+                            {t('detail.stats.reviewsFrom', { count: detail.totalReviews })}
                           </span>
                         </div>
                       </div>
                     </div>
                   ) : (
                     <p className='py-4xl text-center text-sm text-muted-foreground'>
-                      No stats available
+                      {t('detail.stats.empty')}
                     </p>
                   )}
                 </TabsContent>
@@ -959,9 +960,9 @@ export default function AdminEstablishmentsPage() {
         <ConfirmActionDialog
           open={markPaidConfirmOpen}
           onOpenChange={setMarkPaidConfirmOpen}
-          title='Mark as paid'
-          description='Bypass the trial-expiry scan and mark this merchant as paid. This clears the trial end date and reactivates the merchant if they were suspended.'
-          confirmLabel='Mark as paid'
+          title={t('markPaid.title')}
+          description={t('markPaid.description')}
+          confirmLabel={t('markPaid.confirm')}
           variant='default'
           isLoading={markPaidMutation.isPending}
           onConfirm={reason =>
@@ -974,8 +975,8 @@ export default function AdminEstablishmentsPage() {
             )
           }
           reasonConfig={{
-            label: 'Internal notes (optional)',
-            placeholder: 'E.g. Invoice #INV-1204 paid on 2026-04-11',
+            label: t('markPaid.notesLabel'),
+            placeholder: t('markPaid.notesPlaceholder'),
           }}
         />
       )}

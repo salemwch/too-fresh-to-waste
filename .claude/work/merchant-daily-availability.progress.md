@@ -348,3 +348,66 @@ T3 committed `34c95a98`.
 | `test:db:local` availability, offers, admin (9 suites), legacy status routes, reactivation history, offer counts, boot | 30 suites: 27 failed first (two offer suites share a shop across tests, so one test's admin cancel stopped the next: reset added; one Konnect test, pre-existing price mismatch); the two offer suites then 179/179                            |
 | OpenAPI: local API, merged, `spec:generate`                                                                            | the lift route, its DTO, the audit action, two descriptions                                                                                                                                                                                    |
 | backend `check:ts`, eslint, prettier; `api-property-types`; `build:deps`; web and mobile `type-check`                  | exit 0; clean; 3/3; exit 0; exit 0, exit 0                                                                                                                                                                                                     |
+
+### Owner decisions (2026-12-02, second round): stop rule, lift button, audit labels, admin wording, local DB name
+
+- An administrator's cancel stops the shop only for a published offer (ACTIVE,
+  SOLD_OUT, PAUSED, SUSPENDED) whose window is still open.
+- The admin establishment detail returns `publishingStop` (today's stop, or
+  null); the web shows it at the top of the Info tab with a confirmed lift.
+- Web `AdminAction` is the generated type; every audit action has a label in en
+  / fr / ar (`admin-action-label.ts`), used by the feed and the audit log.
+- Admin restore of a daily-bag offer answers `OFFER_RESTORE_DAILY_BAG` (admin
+  wording); the offers page now shows any refused restore.
+- Local database `toofreshtowaste` (copied from `foodwaste`, indexes migrated,
+  8,137 leftover test databases dropped). `foodwaste` stays until the owner
+  points `apps/food-waste-backend/.env` at the new name.
+
+| Command                                                                                              | Result                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test:db:local` daily-bags + shop-pause                                                              | 201/201                                                                                                                                                                |
+| backend mutations (14): stop rule, published set, window, restore, detail                            | all red in the end; 1 survived (expired with its window open: case added), 2 did not compile (rewritten); all 3 red on rerun (202 tests); files restored byte for byte |
+| web tests: label table, stop panel, detail sheet, restore error                                      | 39 new (labels and panel 18, detail 9, restore 6, feed and audit log use the labels 6); 155 across the admin, registration-chain and used-keys suites                  |
+| web mutations (10): restore toast, lift (toast, confirm, error, dialog), panel shown, labels, ar key | all red (4 after fixing the runner's path patterns); 2 more for the feed and audit log, red                                                                            |
+| web `type-check`, eslint, prettier, `check:design` (baseline: the panel's entry only)                | exit 0; clean; exit 0                                                                                                                                                  |
+| `smoke-mongo-init.sh 1` (cold volumes, port 27117)                                                   | 1/1: writable PRIMARY, app user present in `toofreshtowaste`                                                                                                           |
+| OpenAPI: local API on `toofreshtowaste`, merged, `spec:generate`                                     | one description line in each file                                                                                                                                      |
+| backend `check:ts`, eslint (2 pre-existing warnings in `audit-indexes.ts`), prettier                 | exit 0; clean in changed lines; clean                                                                                                                                  |
+
+**Stopped, not finished (2026-12-02):** Claude Code stopped two runs because the
+machine ran low on memory. The full `test:db:local` got through 8 of 233 suites:
+7 passed (`daily-bags` among them, with the new case), and 1 failed, the known
+Konnect test in `store-page-takedown`. The hook of the backend commit stopped
+inside its related unit tests, so nothing was committed. The 12 backend files
+are still staged, and the web files and this file are uncommitted. lint-staged
+left `stash@{0}` ("automatic backup"), which was checked identical to the
+working tree. Next: commit the backend, then the web (each hook runs its related
+tests), then the full DB suite on its own. `build:deps` and mobile `type-check`
+were not run this round; `packages/shared` changed by one description comment.
+
+**Correction (2026-12-02, third round):** the note above is out of date. The
+backend commit did go in after it (`3398c45c`), and `stash@{0}` is gone. The
+report given to the owner said otherwise; it was wrong.
+
+### Owner decisions (2026-12-02, third round): generated admin types, leftover English, Konnect test
+
+- The admin establishment routes are documented and contract-checked; the web
+  uses the generated types (the hand mirror read 5 fields the API never sent).
+- The establishments page, its trial dialog and the audit log read in en / fr /
+  ar: type, target and severity labels, relative times, every label.
+- The Konnect test pays the grid's price. Konnect stays until ClicToPay replaces
+  it. The `foodwaste` names stay until launch.
+- Moderators no longer see Users and Establishments in the navigation.
+
+| Command                                                                                                 | Result                                                         |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `test:db:local` `admin-establishment-reads` (new: every read against `openapi.json`)                    | 7/7                                                            |
+| `test:db:local` daily-bags + establishment-location-source                                              | 163/163                                                        |
+| `test:db:local` store-page-takedown (Konnect fixed)                                                     | 19/19                                                          |
+| backend `jest --findRelatedTests` (unit, 11 changed files)                                              | 3 suites, 41/41                                                |
+| backend `check:ts`, eslint `--max-warnings=0`, prettier (changed files)                                 | exit 0; clean (the 2 `audit-indexes.ts` warnings fixed); clean |
+| OpenAPI: local API, merged, `spec:generate`                                                             | 7 new schemas, 6 route descriptions                            |
+| web tests, new: type labels, target labels, detail sheet, trial dialog, audit drawer                    | all green; full web suite 279 suites, 6,380/6,380              |
+| web mutations (3): completion rate without `/100`, raw type on the sheet, raw target type in the drawer | 7 tests red (3 + 3 + 1), files restored                        |
+| web `type-check`, eslint `--max-warnings=0`, prettier, `check:design`                                   | exit 0; clean; clean; exit 0 (no spacing drift)                |
+| `build:deps`, mobile `type-check`                                                                       | exit 0; exit 0                                                 |

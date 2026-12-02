@@ -222,13 +222,15 @@ export const adminNavGroups: NavGroup[] = [
         titleKey: 'users',
         href: '/admin/users',
         icon: Users,
-        roles: [UserRole.ADMIN, UserRole.MODERATOR],
+        // The API's `/admin/users` routes are AdminOnlyGuard: a moderator is refused.
+        roles: [UserRole.ADMIN],
       },
       {
         titleKey: 'establishments',
         href: '/admin/establishments',
         icon: Building2,
-        roles: [UserRole.ADMIN, UserRole.MODERATOR],
+        // The API's `/admin/establishments` routes are AdminOnlyGuard: a moderator is refused.
+        roles: [UserRole.ADMIN],
       },
       {
         titleKey: 'organizations',

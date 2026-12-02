@@ -15,6 +15,7 @@ import type {
   ModerateReviewPayload,
   PlatformAnalytics,
   AuditLogResponse,
+  PublishingStopLift,
   RecentActivityResponse,
   AdminUser,
   AdminUserListResponse,
@@ -24,6 +25,8 @@ import type {
   UserOverview,
   UserActivityData,
   AdminEstablishment,
+  AdminEstablishmentDetail,
+  AuditLogItem,
   AdminEstablishmentListResponse,
   AdminEstablishmentOverview,
   ApproveEstablishmentPayload,
@@ -32,7 +35,6 @@ import type {
   MarkAsPaidPayload,
   EstablishmentSearchParams,
   EstablishmentStats,
-  EstablishmentAuditEntry,
   ModerationReport,
   ModerationDashboardStats,
   UpdateReportPayload,
@@ -286,7 +288,9 @@ export const adminService = {
    * Full establishment detail by ID.
    */
   getEstablishmentById(id: string) {
-    return apiClient.get<BackendEnvelope<AdminEstablishment>>(`${ADMIN}/establishments/${id}`);
+    return apiClient.get<BackendEnvelope<AdminEstablishmentDetail>>(
+      `${ADMIN}/establishments/${id}`,
+    );
   },
 
   /**
@@ -308,7 +312,7 @@ export const adminService = {
    * Audit log entries for a single establishment.
    */
   getEstablishmentActivity(id: string, days = 30) {
-    return apiClient.get<BackendEnvelope<EstablishmentAuditEntry[]>>(
+    return apiClient.get<BackendEnvelope<AuditLogItem[]>>(
       `${ADMIN}/establishments/${id}/activity`,
       { params: { days } },
     );
@@ -365,6 +369,16 @@ export const adminService = {
     return apiClient.patch<BackendEnvelope<AdminEstablishment>>(
       `${ADMIN}/establishments/${id}/subscription/mark-as-paid`,
       payload,
+    );
+  },
+
+  /**
+   * DELETE /admin/establishments/:id/publishing-stop
+   * Lets the shop publish again today, after an administrator's cancel stopped it.
+   */
+  liftPublishingStop(id: string) {
+    return apiClient.delete<BackendEnvelope<PublishingStopLift>>(
+      `${ADMIN}/establishments/${id}/publishing-stop`,
     );
   },
 

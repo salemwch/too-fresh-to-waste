@@ -14,12 +14,14 @@ import AdminEstablishmentsPage from '@/app/[locale]/(admin)/admin/establishments
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
-import type { AdminEstablishment } from '@/types/admin';
+import type { AdminEstablishmentDetail } from '@/types/admin';
+import { adminEstablishmentDetail } from '@/test-support/admin-establishment-fixtures';
+import { ESTABLISHMENT_TYPES } from '@/components/dashboard/admin/establishment-type-label';
 
 const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;
 
-let mockDetail: AdminEstablishment;
+let mockDetail: AdminEstablishmentDetail;
 
 jest.mock('@/hooks/use-admin', () => {
   const idle = () => ({ data: undefined, isLoading: false, mutate: jest.fn(), isPending: false });
@@ -42,16 +44,11 @@ jest.mock('@/hooks/use-admin', () => {
   );
 });
 
-const establishment = (status: string): AdminEstablishment => ({
-  id: 'a',
-  name: 'Shop a',
-  type: 'bakery' as AdminEstablishment['type'],
-  status: status as AdminEstablishment['status'],
-  isVerified: true,
-  isActive: status === 'active',
-  createdAt: '2026-11-09T10:00:00.000Z',
-  updatedAt: '2026-11-09T10:00:00.000Z',
-});
+const establishment = (status: string): AdminEstablishmentDetail =>
+  adminEstablishmentDetail({
+    status: status as AdminEstablishmentDetail['status'],
+    isVerified: true,
+  });
 
 /** Each action, the store status that offers it, and the copy its dialog shows. */
 const ACTIONS = [
@@ -120,7 +117,7 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
     mockDetail = establishment('active');
     renderPage(locale);
     const badges = MESSAGES[locale].common.badges.establishment;
-    const types = MESSAGES[locale].dashboard.merchantEstablishment;
+    const types = MESSAGES[locale].dashboard.adminShared.establishmentTypes;
 
     fireEvent.click(screen.getAllByRole('combobox')[0]!);
     let listbox = within(screen.getByRole('listbox'));
@@ -137,17 +134,9 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
 
     fireEvent.click(screen.getAllByRole('combobox')[1]!);
     listbox = within(screen.getByRole('listbox'));
-    for (const label of [
-      types.typeRestaurant,
-      types.typeBakery,
-      types.typeCafe,
-      types.typeGroceryStore,
-      types.typeFastFood,
-      types.typeSupermarket,
-      types.typeHotel,
-      types.typeOther,
-    ]) {
-      expect(listbox.getByRole('option', { name: label })).toBeInTheDocument();
+    // Every type, not the 8 the filter used to offer.
+    for (const type of ESTABLISHMENT_TYPES) {
+      expect(listbox.getByRole('option', { name: types[type] })).toBeInTheDocument();
     }
   });
 });

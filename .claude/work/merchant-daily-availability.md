@@ -832,6 +832,102 @@ Also decided:
   writes only a SOLD_OUT or ACTIVE offer, so the two write the same offer and
   conflict.
 
+### 2026-12-02 (owner, second round)
+
+- **An administrator's cancel stops the shop only when it takes something off
+  sale:** the offer was published and its pickup window is still open (accepting
+  the assistant's recommendation, "fix those also with the best practice"). A
+  draft, an expired offer, or one whose window ended stops nothing.
+- **The admin website gets the lift button**, and its list of audit actions is
+  fixed (it lacked this action and eight older ones).
+- **Admins get their own wording** when a Surprise Bag offer is not restored.
+- **The local database is `toofreshtowaste`, like production's Atlas one**, not
+  `foodwaste`; the leftover local test databases are deleted. Online payment
+  stays off until the owner enables it (the failing Konnect fixture waits).
+
+### 2026-12-02 (assistant, design for that round)
+
+- **Published means ACTIVE, SOLD_OUT, PAUSED or SUSPENDED**
+  (`PUBLISHED_STATUSES`), with `windowOpenAt(availableUntil, at)` open: a
+  suspended or paused offer inside its window is still a publication an
+  administrator chose to end. A window ending exactly at the cancel is over. The
+  listing's `cancelled` record keeps its own rule (any status but CANCELLED,
+  window open), so the two differ only for a draft or an expired offer inside
+  its window (not checked whether a listing's offer can reach either). Rejected:
+  stopping on any cancel (stops a shop over a draft nobody saw), and "on sale
+  right now" only (a suspended offer would escape).
+- **The admin establishment detail carries today's stop**
+  (`publishingStop: { at, cancelledOfferId, cancelledOfferTitle, stoppedByEmail } | null`,
+  two `$lookup`s in the same read, null for a stop from an earlier day). The web
+  panel sits at the top of the detail's Info tab, and lifting asks for a
+  confirmation: the stop was someone's deliberate decision. That route still has
+  no response DTO, so the web type is a hand mirror (`AdminPublishingStop`); the
+  lift's answer is generated.
+- **`AdminAction` on the web is the generated API type**, and the labels live in
+  one module (`admin-action-label.ts`, a complete `Record` over it) used by the
+  dashboard feed and the audit-log page, translated in en / fr / ar. A new
+  backend action fails `type-check`, then the label test.
+- **`OFFER_RESTORE_DAILY_BAG`** is the admin's refusal on restore;
+  `OFFER_FROM_DAILY_BAG` stays the shop's (reactivation). The admin offers page
+  showed no refusal at all; it now shows the API's message in a toast.
+- **Local database name in one place per layer:** `LOCAL_DATABASE_URL` (backend
+  fallback and the hand-run scripts), `MONGO_INITDB_DATABASE` (docker-compose;
+  `mongo-init.js` and the smoke script read it).
+
+### 2026-12-02 (owner, third round)
+
+- **Fix the hand-written types and the leftover English** (open question 14): no
+  item left for later.
+- **The `foodwaste` names stay until launch:** the Docker container keeps
+  `foodwaste`; everything moves to `toofreshtowaste` after launch.
+  `apps/food-waste-backend/.env` is left as it is (its database is stopped), and
+  the old local `foodwaste` database is kept for tests.
+- **Konnect:** online payment will use ClicToPay for now; Konnect may be
+  removed.
+
+### 2026-12-02 (assistant, design for that round)
+
+- **Konnect stays in this branch; its failing test is fixed.** The test paid an
+  amount the price grid no longer has, and the webhook grants nothing on another
+  amount (by design); it now pays `subscriptionPrice('standard', 'monthly')`.
+  Removing Konnect belongs with the ClicToPay integration, in its own change:
+  payments are off, and a removal now would touch payments, the webhook, refunds
+  and both apps for no user-visible gain. Rejected: removing it here (outside
+  this feature, and nothing replaces it yet).
+- **The admin establishment routes are documented**
+  (`AdminEstablishment*ResponseDto`, `establishment-management-response.dto.ts`)
+  and every one of them is held to `openapi.json` by `assertFetchContract` in
+  `admin-establishment-reads.integration.spec.ts`. The web types are the
+  generated ones; the hand mirror is gone. Writing the DTOs showed the old
+  mirror was wrong, not only unchecked: the API never sent `contactEmail`,
+  `rating`, `orderCompletionRate`, `pickupRate` or a stats `averageRating`, and
+  the aggregate replaced `ownerId` with the whole user document.
+  - Backend: the owner join writes `ownerAccount`, so `ownerId` stays the id and
+    `owner` is `{ id, firstName, lastName, email } | null` (null when the
+    account is gone); the mapper reads the stored names (`phoneNumber`, GeoJSON
+    `[lng, lat]`, `averageRating`, `totalReviews`, the subscription fields);
+    stats count sold-out and expired offers and drop the rating (the
+    establishment carries it); the overview drops two figures nothing showed
+    (`recentApprovals`, `avgApprovalTime`) and the top-rated query that fed
+    neither.
+  - The activity route and the audit log share one mapper
+    (`admin/mappers/audit-log-item.mapper.ts`), so an establishment's activity
+    is `AuditLogItemResponseDto[]` like the rest.
+  - A nullable object is documented inline (`nullableObject`), because
+    `{ nullable, allOf: [$ref] }` fails the contract check on `null`.
+- **Labels for fixed sets are one module each, over the generated type:**
+  `establishment-type-label.ts` (all 18 types, labels copied from the sign-up
+  and settings wording) and `useAuditTargetTypeLabel` beside the action labels.
+  The type filter offers every type, not 8.
+- **Relative times use `fmt.relative`** (the locale's own words) on the
+  establishments page and the audit log; the last-activity colour keeps its day
+  buckets. The audit-log export now says when it fails (it failed in silence).
+- **Moderators no longer see Users and Establishments** in the admin navigation:
+  both API areas are admin-only.
+- Test fixtures build an establishment from one shared builder
+  (`test-support/admin-establishment-fixtures.ts`) with every field the API
+  always sends.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -880,6 +976,24 @@ said; PR 2a pins 14.5.1.
     publish a replacement.
 12. **Answered (owner 2026-12-02):** an administrator's cancel stops the shop's
     publications for that day; only an administrator lifts it.
+13. **Answered (owner 2026-12-02, second round):** only a cancel of a published
+    offer still in its window stops the shop.
+14. **Noticed, not in scope:** `GET /admin/establishments/:id` has no response
+    DTO, so the web's `AdminEstablishment` is a hand mirror nothing compares
+    with the backend (not checked field by field here); the detail sheet has
+    English text outside the locale files ("Info", "Subscription", "Mark as
+    Paid"); the audit-log drawer too ("Event Info", "Target ID"); the admin
+    navigation lists Establishments for moderators, while every
+    `admin/establishments` route is admin-only (`AdminOnlyGuard`). **Fixed
+    (owner 2026-12-02, third round):** see that round's decisions.
+15. **Noticed, not in scope (code read, not reproduced in a browser):** the
+    admin dashboard (`admin/dashboard/page.tsx`) is the moderator's dashboard
+    too, and 7 of its requests are admin-only on the API (platform analytics,
+    anomalies, recent activity, commission summary, order stats, establishment
+    search twice, real-time metrics), so a moderator gets refusals where those
+    tiles are. Only support-ticket and report stats are open to them. Fixing it
+    needs a product call: what a moderator's dashboard shows (proposed: their
+    two queues, reports and tickets). No moderator account exists yet.
 
 ## Sources
 

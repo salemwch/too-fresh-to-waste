@@ -1580,7 +1580,8 @@
           "city": "المدينة",
           "rating": "التقييم",
           "created": "تاريخ التقديم",
-          "actions": "الإجراءات"
+          "actions": "الإجراءات",
+          "lastActivity": "آخر نشاط"
         },
         "actions": {
           "approve": "موافقة",
@@ -1639,12 +1640,93 @@
           "verified": "مُحقَّق",
           "notVerified": "غير محقق",
           "rating": "{value} / 5",
-          "reviews": "{count} مراجعة"
+          "reviews": "{count} مراجعة",
+          "loading": "جارٍ التحميل…",
+          "tabs": {
+            "info": "المعلومات",
+            "stats": "الإحصائيات",
+            "activity": "النشاط"
+          },
+          "phone": "الهاتف",
+          "ratingLabel": "التقييم",
+          "ratingSummary": "{value} / 5 ({count, plural, zero {لا مراجعات} one {مراجعة واحدة} two {مراجعتان} few {# مراجعات} many {# مراجعة} other {# مراجعة}})",
+          "owner": "المالك",
+          "recentActivity": "النشاط الأخير",
+          "lastOrder": "آخر طلب",
+          "lastOffer": "آخر عرض",
+          "ownerLogin": "آخر دخول للمالك",
+          "subscription": "الاشتراك",
+          "subscriptionStatus": {
+            "trial": "تجريبي",
+            "paid": "مدفوع",
+            "suspended": "موقوف"
+          },
+          "trialEnds": "ينتهي في {date}",
+          "extendTrial": "تمديد الفترة التجريبية",
+          "markAsPaid": "تسجيله كمدفوع",
+          "verifyDocuments": "التحقق من الوثائق",
+          "verifying": "جارٍ التحقق…",
+          "noActivity": "لا يوجد نشاط بعد",
+          "stats": {
+            "totalOrders": "الطلبات",
+            "completedOrders": "المكتملة",
+            "cancelledOrders": "الملغاة",
+            "completionRate": "نسبة الإكمال",
+            "totalRevenue": "الإيرادات",
+            "averageOrderValue": "متوسط الطلب",
+            "offers": "العروض",
+            "totalOffers": "كل العروض",
+            "activeOffers": "معروضة للبيع",
+            "soldOutOffers": "نفدت",
+            "expiredOffers": "منتهية",
+            "reviews": "المراجعات",
+            "reviewsFrom": "من {count, plural, zero {دون مراجعات} one {مراجعة واحدة} two {مراجعتين} few {# مراجعات} many {# مراجعة} other {# مراجعة}}",
+            "empty": "لا توجد إحصائيات لهذه الفترة"
+          }
         },
         "empty": "لم يتم العثور على منشآت",
         "emptyDescription": "حاول تعديل البحث أو الفلاتر",
         "addedByHand": "أُضيف يدويًا",
-        "addedByHandHint": "غير موجود على خرائط Google: كتب التاجر العنوان ووضع العلامة. تحقق من أنه ليس مكررًا."
+        "addedByHandHint": "غير موجود على خرائط Google: كتب التاجر العنوان ووضع العلامة. تحقق من أنه ليس مكررًا.",
+        "publishingStop": {
+          "title": "النشر متوقف لهذا اليوم",
+          "body": "ألغى أحد المسؤولين أحد عروض هذه المنشأة اليوم، لذا لا يمكنها عرض أي شيء للبيع قبل الغد.",
+          "cancelledOffer": "العرض الملغى: {title}",
+          "cancelledOfferGone": "العرض الملغى لم يعد موجودًا.",
+          "stoppedAt": "أُوقف في {time} بواسطة {email}",
+          "stoppedAtNoAdmin": "أُوقف في {time}",
+          "lift": "السماح لها بالنشر اليوم",
+          "confirmTitle": "السماح لهذه المنشأة بالنشر مجددًا اليوم؟",
+          "confirmDescription": "ستتمكن من عرض العروض للبيع فورًا. يسجّل سجل التدقيق أنك رفعت الإيقاف.",
+          "lifted": "يمكن للمنشأة النشر مجددًا.",
+          "alreadyLifted": "لم يعد هناك ما يمنع هذه المنشأة من النشر.",
+          "liftFailed": "تعذّر رفع الإيقاف. تحقّق من اتصالك وحاول مجددًا."
+        },
+        "activeLastThirtyDays": "نشطة (30 يومًا)",
+        "lastActivityNever": "أبدًا",
+        "markPaid": {
+          "title": "تسجيله كمدفوع",
+          "description": "يسجّل هذا التاجر كمدفوع دون انتظار فحص نهاية الفترة التجريبية. يُحذف تاريخ نهاية الفترة التجريبية ويُعاد تفعيل التاجر إن كان موقوفًا.",
+          "confirm": "تسجيله كمدفوع",
+          "notesLabel": "ملاحظات داخلية (اختياري)",
+          "notesPlaceholder": "مثال: الفاتورة رقم INV-1204 دُفعت في 2026-04-11"
+        },
+        "extendTrial": {
+          "title": "تمديد الفترة التجريبية المجانية",
+          "current": "تنتهي الفترة التجريبية الحالية في: <strong>{date}</strong>",
+          "byDays": "التمديد بعدد من الأيام",
+          "pickDate": "اختيار تاريخ",
+          "preset": "{days} يوم",
+          "customDays": "عدد الأيام",
+          "customDaysRange": "(من 1 إلى 365)",
+          "newEndDate": "التاريخ الجديد لنهاية الفترة التجريبية",
+          "notes": "ملاحظات داخلية",
+          "optional": "(اختياري)",
+          "notesPlaceholder": "سبب التمديد (يظهر في سجل التدقيق)",
+          "cancel": "إلغاء",
+          "confirm": "تمديد الفترة التجريبية",
+          "extending": "جارٍ التمديد…"
+        }
       },
       "moderation": {
         "title": "إدارة المحتوى",
@@ -1909,7 +1991,8 @@
         "autoFeature": "تمييز تلقائي",
         "autoFeatureSuccess": "اكتمل التمييز التلقائي: {featured} مميزة، {unfeatured} غير مميزة",
         "updateExpired": "تحديث المنتهية",
-        "expiredUpdated": "تم تحديث العروض المنتهية بنجاح"
+        "expiredUpdated": "تم تحديث العروض المنتهية بنجاح",
+        "restoreFailed": "تعذّرت استعادة العرض. تحقّق من اتصالك وحاول مجددًا."
       },
       "empty": "لا توجد عروض",
       "emptyDescription": "اضبط الفلاتر لرؤية المزيد من العروض",
@@ -2550,7 +2633,74 @@
       "details": "التفاصيل",
       "toggleNav": "تبديل التنقل",
       "adminNav": "تنقل المسؤول",
-      "logoAlt": "Too Fresh To Waste"
+      "logoAlt": "Too Fresh To Waste",
+      "auditActions": {
+        "user_created": "إنشاء مستخدم",
+        "user_updated": "تعديل مستخدم",
+        "user_suspended": "تعليق مستخدم",
+        "user_blocked": "حظر مستخدم",
+        "user_activated": "تفعيل مستخدم",
+        "user_deleted": "حذف مستخدم",
+        "establishment_approved": "قبول منشأة",
+        "establishment_rejected": "رفض منشأة",
+        "establishment_suspended": "إيقاف منشأة",
+        "establishment_reactivated": "إعادة تفعيل منشأة",
+        "establishment_updated": "تعديل منشأة",
+        "establishment_trial_extended": "تمديد الفترة التجريبية",
+        "establishment_marked_as_paid": "تسجيل الاشتراك كمدفوع",
+        "establishment_publishing_stop_lifted": "السماح للمنشأة بالنشر مجددًا اليوم",
+        "order_cancelled": "إلغاء طلب",
+        "order_refunded": "استرداد مبلغ طلب",
+        "order_updated": "تعديل طلب",
+        "offer_featured": "إبراز عرض",
+        "offer_unfeatured": "إلغاء إبراز عرض",
+        "offer_disabled": "تعطيل عرض",
+        "offer_enabled": "تفعيل عرض",
+        "offer_deleted": "حذف عرض",
+        "offer_restored": "استعادة عرض",
+        "review_flagged": "الإبلاغ عن تقييم",
+        "review_approved": "قبول تقييم",
+        "review_rejected": "رفض تقييم",
+        "review_deleted": "حذف تقييم",
+        "system_config_updated": "تعديل إعدادات النظام",
+        "bulk_operation": "عملية جماعية",
+        "data_export": "تصدير بيانات",
+        "login": "تسجيل دخول مسؤول",
+        "logout": "تسجيل خروج مسؤول"
+      },
+      "establishmentTypes": {
+        "restaurant": "مطعم",
+        "bakery": "مخبزة",
+        "pastry_shop": "حلويات",
+        "cafe": "مقهى",
+        "fast_food": "وجبات سريعة",
+        "buffet_restaurant": "بوفيه",
+        "sushi_restaurant": "سوشي",
+        "takeaway": "وجبات جاهزة",
+        "supermarket": "سوبرماركت",
+        "wholesaler": "تاجر جملة",
+        "fruit_vegetables": "خضر وفواكه",
+        "butcher_shop": "ملحمة",
+        "beverage_shop": "مشروبات",
+        "pet_store": "متجر حيوانات",
+        "flower_plant": "أزهار ونباتات",
+        "hotel": "فندق",
+        "other": "أخرى",
+        "grocery_store": "بقالة"
+      },
+      "targetTypes": {
+        "user": "مستخدم",
+        "establishment": "منشأة",
+        "order": "طلب",
+        "review": "مراجعة",
+        "offer": "عرض",
+        "system": "النظام"
+      },
+      "auditCategories": {
+        "admin": "إدارة",
+        "security": "أمان",
+        "system": "النظام"
+      }
     },
     "earnings": {
       "title": "أرباحك - {period}",
@@ -3376,7 +3526,22 @@
     "empty": {
       "title": "لا توجد سجلات",
       "description": "لا توجد إدخالات في سجل المراجعة."
-    }
+    },
+    "drawer": {
+      "title": "تفاصيل سجل التدقيق",
+      "eventInfo": "معلومات الحدث",
+      "admin": "المسؤول",
+      "action": "الإجراء",
+      "targetId": "معرّف الهدف",
+      "targetType": "نوع الهدف",
+      "ipAddress": "عنوان IP",
+      "reason": "السبب",
+      "changes": "التغييرات",
+      "before": "قبل",
+      "after": "بعد"
+    },
+    "viewEntry": "عرض السجل",
+    "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى."
   },
   "adminPayments": {
     "title": "المدفوعات والتحويلات",

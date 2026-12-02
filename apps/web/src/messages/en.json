@@ -1580,7 +1580,8 @@
           "city": "City",
           "rating": "Rating",
           "created": "Submitted",
-          "actions": "Actions"
+          "actions": "Actions",
+          "lastActivity": "Last activity"
         },
         "actions": {
           "approve": "Approve",
@@ -1639,12 +1640,93 @@
           "verified": "Verified",
           "notVerified": "Not Verified",
           "rating": "{value} / 5",
-          "reviews": "{count} reviews"
+          "reviews": "{count} reviews",
+          "loading": "Loading…",
+          "tabs": {
+            "info": "Info",
+            "stats": "Stats",
+            "activity": "Activity"
+          },
+          "phone": "Phone",
+          "ratingLabel": "Rating",
+          "ratingSummary": "{value} / 5 ({count, plural, one {# review} other {# reviews}})",
+          "owner": "Owner",
+          "recentActivity": "Recent activity",
+          "lastOrder": "Last order",
+          "lastOffer": "Last offer",
+          "ownerLogin": "Owner sign-in",
+          "subscription": "Subscription",
+          "subscriptionStatus": {
+            "trial": "Trial",
+            "paid": "Paid",
+            "suspended": "Suspended"
+          },
+          "trialEnds": "Ends {date}",
+          "extendTrial": "Extend trial",
+          "markAsPaid": "Mark as paid",
+          "verifyDocuments": "Verify documents",
+          "verifying": "Verifying…",
+          "noActivity": "No activity yet",
+          "stats": {
+            "totalOrders": "Orders",
+            "completedOrders": "Completed",
+            "cancelledOrders": "Cancelled",
+            "completionRate": "Completion rate",
+            "totalRevenue": "Revenue",
+            "averageOrderValue": "Average order",
+            "offers": "Offers",
+            "totalOffers": "All offers",
+            "activeOffers": "On sale",
+            "soldOutOffers": "Sold out",
+            "expiredOffers": "Expired",
+            "reviews": "Reviews",
+            "reviewsFrom": "from {count, plural, one {# review} other {# reviews}}",
+            "empty": "No stats for this period"
+          }
         },
         "empty": "No establishments found",
         "emptyDescription": "Try adjusting your search or filters",
         "addedByHand": "Added by hand",
-        "addedByHandHint": "Not on Google Maps: the merchant typed the address and placed the pin. Check it is not a duplicate."
+        "addedByHandHint": "Not on Google Maps: the merchant typed the address and placed the pin. Check it is not a duplicate.",
+        "publishingStop": {
+          "title": "Publishing stopped for today",
+          "body": "An administrator cancelled one of this establishment’s offers today, so it can’t put anything on sale until tomorrow.",
+          "cancelledOffer": "Cancelled offer: {title}",
+          "cancelledOfferGone": "The cancelled offer no longer exists.",
+          "stoppedAt": "Stopped at {time} by {email}",
+          "stoppedAtNoAdmin": "Stopped at {time}",
+          "lift": "Let it publish again today",
+          "confirmTitle": "Let this establishment publish again today?",
+          "confirmDescription": "It can put offers on sale again right away. The audit log records that you lifted the stop.",
+          "lifted": "The establishment can publish again.",
+          "alreadyLifted": "Nothing was stopping this establishment any more.",
+          "liftFailed": "The stop could not be lifted. Check your connection and try again."
+        },
+        "activeLastThirtyDays": "Active (30 days)",
+        "lastActivityNever": "Never",
+        "markPaid": {
+          "title": "Mark as paid",
+          "description": "Marks this merchant as paid without waiting for the trial check. It clears the trial end date and reopens the merchant if they were suspended.",
+          "confirm": "Mark as paid",
+          "notesLabel": "Internal notes (optional)",
+          "notesPlaceholder": "E.g. Invoice #INV-1204 paid on 2026-04-11"
+        },
+        "extendTrial": {
+          "title": "Extend the free trial",
+          "current": "Current trial ends: <strong>{date}</strong>",
+          "byDays": "Extend by days",
+          "pickDate": "Pick a date",
+          "preset": "{days} d",
+          "customDays": "Custom number of days",
+          "customDaysRange": "(1 to 365)",
+          "newEndDate": "New trial end date",
+          "notes": "Internal notes",
+          "optional": "(optional)",
+          "notesPlaceholder": "Why the trial is extended (shown in the audit log)",
+          "cancel": "Cancel",
+          "confirm": "Extend trial",
+          "extending": "Extending…"
+        }
       },
       "moderation": {
         "title": "Content Moderation",
@@ -1909,7 +1991,8 @@
         "autoFeature": "Auto-Feature",
         "autoFeatureSuccess": "Auto-featuring complete: {featured} featured, {unfeatured} unfeatured",
         "updateExpired": "Update Expired",
-        "expiredUpdated": "Expired offers updated successfully"
+        "expiredUpdated": "Expired offers updated successfully",
+        "restoreFailed": "The offer could not be restored. Check your connection and try again."
       },
       "empty": "No offers found",
       "emptyDescription": "Adjust filters to see more offers",
@@ -2550,7 +2633,74 @@
       "details": "Details",
       "toggleNav": "Toggle navigation",
       "adminNav": "Admin navigation",
-      "logoAlt": "Too Fresh To Waste"
+      "logoAlt": "Too Fresh To Waste",
+      "auditActions": {
+        "user_created": "Created user",
+        "user_updated": "Updated user",
+        "user_suspended": "Suspended user",
+        "user_blocked": "Blocked user",
+        "user_activated": "Activated user",
+        "user_deleted": "Deleted user",
+        "establishment_approved": "Approved establishment",
+        "establishment_rejected": "Rejected establishment",
+        "establishment_suspended": "Suspended establishment",
+        "establishment_reactivated": "Reactivated establishment",
+        "establishment_updated": "Updated establishment",
+        "establishment_trial_extended": "Extended trial",
+        "establishment_marked_as_paid": "Marked subscription as paid",
+        "establishment_publishing_stop_lifted": "Let establishment publish again today",
+        "order_cancelled": "Cancelled order",
+        "order_refunded": "Refunded order",
+        "order_updated": "Updated order",
+        "offer_featured": "Featured offer",
+        "offer_unfeatured": "Stopped featuring offer",
+        "offer_disabled": "Disabled offer",
+        "offer_enabled": "Enabled offer",
+        "offer_deleted": "Deleted offer",
+        "offer_restored": "Restored offer",
+        "review_flagged": "Flagged review",
+        "review_approved": "Approved review",
+        "review_rejected": "Rejected review",
+        "review_deleted": "Deleted review",
+        "system_config_updated": "System config updated",
+        "bulk_operation": "Bulk operation",
+        "data_export": "Data export",
+        "login": "Admin login",
+        "logout": "Admin logout"
+      },
+      "establishmentTypes": {
+        "restaurant": "Restaurant",
+        "bakery": "Bakery",
+        "pastry_shop": "Pastry Shop",
+        "cafe": "Cafe",
+        "fast_food": "Fast Food",
+        "buffet_restaurant": "Buffet",
+        "sushi_restaurant": "Sushi",
+        "takeaway": "Takeaway",
+        "supermarket": "Supermarket",
+        "wholesaler": "Wholesaler",
+        "fruit_vegetables": "Fruit & Veg",
+        "butcher_shop": "Butcher",
+        "beverage_shop": "Beverage Shop",
+        "pet_store": "Pet Store",
+        "flower_plant": "Flower & Plants",
+        "hotel": "Hotel",
+        "other": "Other",
+        "grocery_store": "Grocery Store"
+      },
+      "targetTypes": {
+        "user": "User",
+        "establishment": "Establishment",
+        "order": "Order",
+        "review": "Review",
+        "offer": "Offer",
+        "system": "System"
+      },
+      "auditCategories": {
+        "admin": "Admin",
+        "security": "Security",
+        "system": "System"
+      }
     },
     "earnings": {
       "title": "Your earnings - {period}",
@@ -3376,7 +3526,22 @@
     "empty": {
       "title": "No audit entries",
       "description": "No audit log entries match your current filters."
-    }
+    },
+    "drawer": {
+      "title": "Audit entry details",
+      "eventInfo": "Event info",
+      "admin": "Admin",
+      "action": "Action",
+      "targetId": "Target ID",
+      "targetType": "Target type",
+      "ipAddress": "IP address",
+      "reason": "Reason",
+      "changes": "Changes",
+      "before": "Before",
+      "after": "After"
+    },
+    "viewEntry": "View entry",
+    "exportFailed": "The export didn’t go through. Try again."
   },
   "adminPayments": {
     "title": "Payments & Payouts",

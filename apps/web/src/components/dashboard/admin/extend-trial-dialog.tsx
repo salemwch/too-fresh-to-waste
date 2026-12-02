@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { CalendarClock, LoaderCircle } from 'lucide-react';
 import {
   Dialog,
@@ -17,7 +18,7 @@ import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 interface ExtendTrialDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** ISO string of the current trialEndsAt, if any — shown for context. */
+  /** ISO string of the current trialEndsAt, if any, shown for context. */
   currentTrialEndsAt?: string;
   isLoading?: boolean;
   onConfirm: (payload: ExtendTrialPayload) => void;
@@ -42,6 +43,7 @@ export function ExtendTrialDialog({
   onConfirm,
 }: ExtendTrialDialogProps) {
   const fmt = useFormat();
+  const t = useTranslations('dashboard.admin.establishments.extendTrial');
   const [mode, setMode] = useState<Mode>('days');
   const [days, setDays] = useState<number>(30);
   const [dateValue, setDateValue] = useState<string>('');
@@ -86,7 +88,7 @@ export function ExtendTrialDialog({
 
   const isValid = mode === 'days' ? days >= 1 && days <= 365 : dateValue.length > 0;
 
-  const currentLabel = currentTrialEndsAt ? (fmt.date(currentTrialEndsAt) ?? MISSING_COUNT) : '—';
+  const currentLabel = fmt.date(currentTrialEndsAt) ?? MISSING_COUNT;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -97,9 +99,12 @@ export function ExtendTrialDialog({
               <CalendarClock className='size-4' />
             </div>
             <div>
-              <DialogTitle className='text-base'>Extend free trial</DialogTitle>
+              <DialogTitle className='text-base'>{t('title')}</DialogTitle>
               <DialogDescription className='mt-xs text-sm'>
-                Current trial ends: <span className='font-medium'>{currentLabel}</span>
+                {t.rich('current', {
+                  date: currentLabel,
+                  strong: chunks => <span className='font-medium'>{chunks}</span>,
+                })}
               </DialogDescription>
             </div>
           </div>
@@ -118,7 +123,7 @@ export function ExtendTrialDialog({
                   : 'border-border bg-background text-muted-foreground hover:bg-muted/50',
               )}
             >
-              Extend by days
+              {t('byDays')}
             </button>
             <button
               type='button'
@@ -130,7 +135,7 @@ export function ExtendTrialDialog({
                   : 'border-border bg-background text-muted-foreground hover:bg-muted/50',
               )}
             >
-              Pick a date
+              {t('pickDate')}
             </button>
           </div>
 
@@ -149,13 +154,14 @@ export function ExtendTrialDialog({
                         : 'border-border text-muted-foreground hover:bg-muted/50',
                     )}
                   >
-                    {preset}d
+                    {t('preset', { days: preset })}
                   </button>
                 ))}
               </div>
               <label className='block'>
                 <span className='text-xs font-medium text-foreground'>
-                  Custom days <span className='text-muted-foreground'>(1–365)</span>
+                  {t('customDays')}{' '}
+                  <span className='text-muted-foreground'>{t('customDaysRange')}</span>
                 </span>
                 <input
                   type='number'
@@ -169,7 +175,7 @@ export function ExtendTrialDialog({
             </div>
           ) : (
             <label className='block'>
-              <span className='text-xs font-medium text-foreground'>New trial end date</span>
+              <span className='text-xs font-medium text-foreground'>{t('newEndDate')}</span>
               <input
                 type='date'
                 value={dateValue}
@@ -182,13 +188,13 @@ export function ExtendTrialDialog({
 
           <label className='block'>
             <span className='text-xs font-medium text-foreground'>
-              Internal notes <span className='text-muted-foreground'>(optional)</span>
+              {t('notes')} <span className='text-muted-foreground'>{t('optional')}</span>
             </span>
             <textarea
               value={notes}
               onChange={e => setNotes(e.target.value)}
               rows={2}
-              placeholder='Reason for the extension — visible in the audit log.'
+              placeholder={t('notesPlaceholder')}
               className='mt-xs w-full resize-none rounded-md border border-input bg-background px-md py-sm text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
             />
           </label>
@@ -202,7 +208,7 @@ export function ExtendTrialDialog({
             disabled={isLoading}
             className='h-7 px-md text-xs'
           >
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             size='sm'
@@ -213,10 +219,10 @@ export function ExtendTrialDialog({
             {isLoading ? (
               <>
                 <LoaderCircle className='me-sm size-3.5 animate-spin' />
-                Extending…
+                {t('extending')}
               </>
             ) : (
-              'Extend trial'
+              t('confirm')
             )}
           </Button>
         </div>
