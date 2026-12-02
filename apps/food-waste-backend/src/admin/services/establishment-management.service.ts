@@ -26,10 +26,12 @@ import {
   EstablishmentMarkedAsPaidEvent,
 } from '../../common/events/admin-establishment.events';
 import {
+  IAdminEstablishmentDetail,
   IEstablishment,
   IEstablishmentOverview,
   IEstablishmentStats,
   IEstablishmentListResponse,
+  ITodayPublishingStop,
 } from '../../common/interfaces/establishment.interface';
 import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
 import { CacheService } from '../../common/services/cache.service';
@@ -44,6 +46,7 @@ import {
   EstablishmentDocument,
   EstablishmentStatus,
   EstablishmentType,
+  type PublishingStop,
 } from '../../establishments/schemas/establishment.schema';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
@@ -108,6 +111,58 @@ interface EstablishmentAggregationResult {
 type EstablishmentAggregateLookupResult = NonNullable<
   Parameters<typeof EstablishmentMapper.toInterface>[0]
 >;
+
+/** The detail read: the establishment, its publishing stop, and who and what that stop names. */
+type EstablishmentDetailLookupResult = EstablishmentAggregateLookupResult & {
+  publishingStop?: PublishingStop;
+  publishingStopBy?: Array<{ email?: string }>;
+  publishingStopOffer?: Array<{ title?: string }>;
+};
+
+/**
+ * Who stopped the shop and the offer whose cancel stopped it, looked up only
+ * when a stop is stored (an absent `publishingStop` matches no `_id`).
+ */
+const PUBLISHING_STOP_LOOKUP_STAGES: PipelineStage[] = [
+  {
+    $lookup: {
+      from: 'users',
+      localField: 'publishingStop.by',
+      foreignField: '_id',
+      pipeline: [{ $project: { _id: 0, email: 1 } }],
+      as: 'publishingStopBy',
+    },
+  },
+  {
+    $lookup: {
+      from: 'offers',
+      localField: 'publishingStop.offerId',
+      foreignField: '_id',
+      pipeline: [{ $project: { _id: 0, title: 1 } }],
+      as: 'publishingStopOffer',
+    },
+  },
+];
+
+/**
+ * Today's stop of the shop's publications, or null: none stored, or one from
+ * an earlier day, which ended by itself (`assertPublishingNotStopped`).
+ */
+function todayPublishingStopOf(
+  read: EstablishmentDetailLookupResult,
+  now: Date,
+): ITodayPublishingStop | null {
+  const stop = read.publishingStop;
+  if (stop?.date !== publishingDayOf(now)) {
+    return null;
+  }
+  return {
+    at: stop.at,
+    cancelledOfferId: stop.offerId.toString(),
+    cancelledOfferTitle: read.publishingStopOffer?.[0]?.title ?? null,
+    stoppedByEmail: read.publishingStopBy?.[0]?.email ?? null,
+  };
+}
 
 interface TopRatedEstablishment {
   _id: string;
@@ -599,10 +654,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
   }
 
-  async getEstablishmentById(establishmentId: string): Promise<IEstablishment> {
+  async getEstablishmentById(establishmentId: string): Promise<IAdminEstablishmentDetail> {
     try {
       const [establishment] =
-        await this.establishmentModel.aggregate<EstablishmentAggregateLookupResult>([
+        await this.establishmentModel.aggregate<EstablishmentDetailLookupResult>([
           { $match: { _id: new Types.ObjectId(establishmentId) } },
           ...this.getOwnerLookupStages([
             'firstName',
@@ -612,6 +667,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             'lastLoginAt',
           ]),
           ...this.getActivityLookupStages(),
+          ...PUBLISHING_STOP_LOOKUP_STAGES,
           { $limit: 1 },
         ]);
 
@@ -619,7 +675,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
       }
 
-      return EstablishmentMapper.toInterface(establishment);
+      return {
+        ...EstablishmentMapper.toInterface(establishment),
+        publishingStop: todayPublishingStopOf(establishment, new Date()),
+      };
     } catch (error) {
       this.logger.error(`Failed to get establishment ${establishmentId}:`, error);
       throw error;

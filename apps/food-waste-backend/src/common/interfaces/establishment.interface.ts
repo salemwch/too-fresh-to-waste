@@ -39,6 +39,27 @@ export interface IEstablishment {
   readonly pendingAmountMillimes?: number;
 }
 
+/**
+ * Today's stop of a shop's publications (`Establishment.publishingStop`), as
+ * the admin establishment detail shows it: an administrator cancelled one of
+ * its offers today, so it puts nothing more on sale until tomorrow, unless an
+ * administrator lifts it (`DELETE /admin/establishments/:id/publishing-stop`).
+ */
+export interface ITodayPublishingStop {
+  readonly at: Date;
+  readonly cancelledOfferId: string;
+  /** Null when the offer is gone. */
+  readonly cancelledOfferTitle: string | null;
+  /** Null when the administrator's account is gone. */
+  readonly stoppedByEmail: string | null;
+}
+
+/** `GET /admin/establishments/:id`: the establishment, and today's stop of its publications. */
+export interface IAdminEstablishmentDetail extends IEstablishment {
+  /** Null when nothing stops the shop today (a stop from an earlier day has ended). */
+  readonly publishingStop: ITodayPublishingStop | null;
+}
+
 export interface IEstablishmentAddress {
   readonly street: string;
   readonly city: string;

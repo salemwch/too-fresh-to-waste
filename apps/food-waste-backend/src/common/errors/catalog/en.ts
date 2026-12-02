@@ -462,6 +462,8 @@ export const EN = {
     'Today’s bags are already on sale. Pause or resume the offer itself.',
   OFFER_FROM_DAILY_BAG:
     'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
+  OFFER_RESTORE_DAILY_BAG:
+    'Offers published from a shop’s Surprise Bag schedule can’t be restored: that day may already have a new one. The shop can put today’s bag on sale again itself.',
   OFFER_END_IN_PAST: 'The end date must be in the future.',
   OFFER_CHANGED: 'This offer changed while you were editing it. Refresh and try again.',
   OFFER_QUANTITY_BELOW_COMMITTED:

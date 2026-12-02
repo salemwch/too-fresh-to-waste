@@ -25227,7 +25227,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Establishment retrieved successfully */
+      /** @description Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null */
       200: {
         headers: {
           [name: string]: unknown;

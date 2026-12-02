@@ -21,6 +21,7 @@ import {
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import {
+  IAdminEstablishmentDetail,
   IEstablishment,
   IEstablishmentOverview,
   IEstablishmentStats,
@@ -121,7 +122,8 @@ export class EstablishmentManagementController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Establishment retrieved successfully',
+    description:
+      'Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -130,7 +132,7 @@ export class EstablishmentManagementController {
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async getEstablishmentById(
     @ObjectIdParam('establishmentId') establishmentId: string,
-  ): Promise<IEstablishment> {
+  ): Promise<IAdminEstablishmentDetail> {
     const result = await this.establishmentManagementService.getEstablishmentById(establishmentId);
     return result;
   }

@@ -714,7 +714,7 @@ export class OfferManagementService {
    * The write applies only to the offer as it was read (still deleted, same
    * status), so a concurrent restore or change is never written over.
    *
-   * A Surprise Bag offer is not restored (OFFER_FROM_DAILY_BAG): its deletion
+   * A Surprise Bag offer is not restored (OFFER_RESTORE_DAILY_BAG): its deletion
    * let go of its day, which may hold a new offer since; the shop puts the
    * day on sale again instead. Nothing writes `listingId` after creation.
    */
@@ -732,7 +732,7 @@ export class OfferManagementService {
       throw new NotFoundException(appError('DELETED_OFFER_NOT_FOUND'));
     }
     if (offer.listingId) {
-      throw new BadRequestException(appError('OFFER_FROM_DAILY_BAG'));
+      throw new BadRequestException(appError('OFFER_RESTORE_DAILY_BAG'));
     }
 
     const rule = ruleFor(judgedStatus(offer.status, windowStillOpen(offer.availableUntil)));

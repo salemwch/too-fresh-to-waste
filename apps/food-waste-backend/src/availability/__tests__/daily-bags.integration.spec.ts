@@ -124,6 +124,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   let eventModel: Model<ListingOfferEventDocument>;
   let auditModel: Model<AdminAuditLog>;
   let offerManagement: OfferManagementService;
+  let establishmentManagement: EstablishmentManagementService;
   let app: INestApplication;
   let base: string;
   let caller: Caller;
@@ -261,6 +262,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       EstablishmentManagementService.prototype,
     ) as EstablishmentManagementService;
     Object.assign(management, { establishmentModel, auditService, logger: noop() });
+    establishmentManagement = management;
     offerManagement = Object.create(OfferManagementService.prototype) as OfferManagementService;
     Object.assign(offerManagement, { offerModel, auditService, offersService, logger: noop() });
 
@@ -2069,7 +2071,14 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
             ipAddress: '127.0.0.1',
             userAgent: 'jest',
           }),
-        ).rejects.toMatchObject({ status: 400, response: { code: 'OFFER_FROM_DAILY_BAG' } });
+        ).rejects.toMatchObject({
+          status: 400,
+          // Written for the administrator, not the shop's "publish it from today's bags".
+          response: {
+            code: 'OFFER_RESTORE_DAILY_BAG',
+            message: expect.stringContaining('The shop can put today’s bag on sale again itself'),
+          },
+        });
         expect(await snapshot()).toEqual(before);
         expect(await auditModel.countDocuments({})).toBe(0);
       });
@@ -2146,8 +2155,8 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         return offerId;
       }
 
-      /** An offer of the shop made by hand, as a draft. */
-      async function handMadeDraft(): Promise<string> {
+      /** An offer of the shop made by hand, as a draft unless `fields` say otherwise. */
+      async function handMadeDraft(fields: Record<string, unknown> = {}): Promise<string> {
         const _id = new Types.ObjectId();
         await offerModel.collection.insertOne({
           _id,
@@ -2174,6 +2183,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
           ],
           availableFrom: tunis('18:00'),
           availableUntil: tunis('21:00'),
+          ...fields,
         } as never);
         return _id.toHexString();
       }
@@ -2214,6 +2224,74 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         );
 
         expect((await shopNow())?.['publishingStop']).toMatchObject({ date: TODAY });
+      });
+
+      const ON_SALE = { status: OfferStatus.ACTIVE, isActive: true };
+      const ENDED = { availableFrom: tunis('15:00'), availableUntil: tunis('17:30') };
+
+      it.each<[string, Record<string, unknown>]>([
+        ['on sale', ON_SALE],
+        ['on sale from later today', { ...ON_SALE, availableFrom: tunis('19:00') }],
+        ['sold out', { status: OfferStatus.SOLD_OUT, soldQuantity: 5 }],
+        ['paused by the shop', { status: OfferStatus.PAUSED }],
+        ['suspended by moderation', { status: OfferStatus.SUSPENDED }],
+      ])(
+        'a cancel of an offer made by hand %s, its window open, stops the shop',
+        async (_label, fields) => {
+          const offerId = await handMadeDraft(fields);
+
+          await offersService.updateStatus(offerId, OfferStatus.CANCELLED, ADMIN);
+
+          expect(await offerModel.findById(offerId).lean()).toMatchObject({
+            status: OfferStatus.CANCELLED,
+          });
+          expect((await shopNow())?.['publishingStop']).toEqual({
+            date: TODAY,
+            at: tunis('18:00'),
+            by: new Types.ObjectId(ADMIN.userId),
+            offerId: new Types.ObjectId(offerId),
+          });
+        },
+      );
+
+      it.each<[string, Record<string, unknown>]>([
+        ['a draft, never published', {}],
+        ['an expired offer', { status: OfferStatus.EXPIRED, ...ENDED }],
+        // The sweep expires an offer only past its window; this one holds the status alone.
+        ['an offer marked expired, its window still open', { status: OfferStatus.EXPIRED }],
+        ['an offer on sale whose window ended', { ...ON_SALE, ...ENDED }],
+        ['a sold-out offer whose window ended', { status: OfferStatus.SOLD_OUT, ...ENDED }],
+        ['an offer whose window ends this minute', { ...ON_SALE, availableUntil: tunis('18:00') }],
+      ])(
+        'a cancel of %s takes nothing off sale: it stops nothing, the shop publishes',
+        async (_label, fields) => {
+          const offerId = await handMadeDraft(fields);
+          const id = await bag();
+
+          await offersService.updateStatus(offerId, OfferStatus.CANCELLED, ADMIN);
+
+          expect(await offerModel.findById(offerId).lean()).toMatchObject({
+            status: OfferStatus.CANCELLED,
+          });
+          expect(await shopNow()).not.toHaveProperty('publishingStop');
+          expect(stateOf(await publish(OWNER, id))).toBe('published');
+        },
+      );
+
+      it('a cancel through the offer form of an offer whose window ended stops nothing', async () => {
+        const offerId = await handMadeDraft({ ...ON_SALE, ...ENDED });
+
+        await offersService.update(
+          offerId,
+          { status: OfferStatus.CANCELLED } as UpdateOfferDto,
+          ADMIN.userId,
+          ADMIN.role,
+        );
+
+        expect(await offerModel.findById(offerId).lean()).toMatchObject({
+          status: OfferStatus.CANCELLED,
+        });
+        expect(await shopNow()).not.toHaveProperty('publishingStop');
       });
 
       it('the shop’s own cancel stops nothing', async () => {
@@ -2403,6 +2481,57 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         expect(await offerOf(id)).toMatchObject({ status: OfferStatus.ACTIVE });
       });
 
+      /** Today's stop as the shop's detail for administrators shows it. */
+      const detailStop = async (): Promise<unknown> => {
+        const detail = await establishmentManagement.getEstablishmentById(shop.toHexString());
+        return detail.publishingStop;
+      };
+
+      it('the shop’s detail for administrators says when, by whom and for which offer; nothing once lifted', async () => {
+        const id = await bag();
+        const offerId = await stoppedBy(id);
+        await offerModel.db
+          .collection('users')
+          .insertOne({ _id: new Types.ObjectId(ADMIN.userId), email: 'ops@toofreshtowaste.com' });
+
+        expect(await detailStop()).toEqual({
+          at: tunis('18:00'),
+          cancelledOfferId: offerId,
+          cancelledOfferTitle: (await offerById(offerId))?.['title'],
+          stoppedByEmail: 'ops@toofreshtowaste.com',
+        });
+
+        await lift(ADMIN);
+        expect(await detailStop()).toBeNull();
+      });
+
+      it('the detail still names the cancelled offer once it is deleted', async () => {
+        const id = await bag();
+        const offerId = await stoppedBy(id);
+        const title = (await offerById(offerId))?.['title'];
+        expect(title).toEqual(expect.any(String));
+        await offersService.remove(offerId, ADMIN.userId, ADMIN.role);
+
+        expect(await offerById(offerId)).toMatchObject({ isDeleted: true });
+        // No user row for the administrator. A user row is never removed
+        // (domain rules), so this is defensive: the detail says null, not fails.
+        await offerModel.db
+          .collection('users')
+          .deleteOne({ _id: new Types.ObjectId(ADMIN.userId) });
+        expect(await detailStop()).toEqual({
+          at: tunis('18:00'),
+          cancelledOfferId: offerId,
+          cancelledOfferTitle: title,
+          stoppedByEmail: null,
+        });
+      });
+
+      it('a shop nothing stopped shows no stop in its detail', async () => {
+        await bag();
+
+        expect(await detailStop()).toBeNull();
+      });
+
       it('lifting a shop nothing stopped today changes nothing and records nothing', async () => {
         await bag();
         const before = await shopNow();
@@ -2444,8 +2573,9 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
 
         expect(stateOf(await publish(MANAGER, other))).toBe('published');
         expect(stateOf(await publish(OWNER, id))).toBe('published');
-        // Yesterday's stop has nothing left to lift.
+        // Yesterday's stop has nothing left to lift, and the detail shows none.
         expect((await lift(ADMIN)).data).toEqual({ lifted: false });
+        expect(await detailStop()).toBeNull();
       });
     });
   });

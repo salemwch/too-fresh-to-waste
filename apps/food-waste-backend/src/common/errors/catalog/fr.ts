@@ -485,6 +485,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
   OFFER_FROM_DAILY_BAG:
     'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
+  OFFER_RESTORE_DAILY_BAG:
+    'Les offres publiées depuis le planning de paniers surprise d’une boutique ne peuvent pas être restaurées : ce jour peut déjà en avoir une nouvelle. La boutique peut remettre elle-même le panier du jour en vente.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',
   OFFER_CHANGED: 'Cette offre a changé pendant votre modification. Actualisez et réessayez.',
   OFFER_QUANTITY_BELOW_COMMITTED:

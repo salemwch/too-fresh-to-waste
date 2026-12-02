@@ -471,6 +471,20 @@ const STATUSES_THAT_STRAND_RESERVATIONS: ReadonlySet<string> = new Set([
   OfferStatus.DRAFT,
 ]);
 
+/**
+ * The statuses of a published offer: on sale, sold out, paused by its shop or
+ * suspended by moderation. An administrator's cancel of one, while its window
+ * is open, stops the shop's publications for the day (`publishingStopOf`). A
+ * draft was never published and an expired offer has ended, so cancelling
+ * either takes nothing off sale (owner, 2026-12-02).
+ */
+const PUBLISHED_STATUSES: ReadonlySet<unknown> = new Set([
+  OfferStatus.ACTIVE,
+  OfferStatus.SOLD_OUT,
+  OfferStatus.PAUSED,
+  OfferStatus.SUSPENDED,
+]);
+
 /** The fields of an offer that decide who works on it. */
 interface OfferRefs {
   status?: unknown;
@@ -2763,9 +2777,11 @@ export class OffersService {
   }
 
   /**
-   * An administrator's cancel of an offer not already cancelled: the shop
-   * publishes nothing more that day (`Establishment.publishingStop`). Not a
-   * deletion, which removes one publication only. Null for anything else.
+   * An administrator's cancel of a published offer whose window is still open
+   * (`PUBLISHED_STATUSES`): the shop publishes nothing more that day
+   * (`Establishment.publishingStop`). Not a deletion, which removes one
+   * publication only. Null for anything else: a draft, an offer already over
+   * or already cancelled, or a cancel by anyone else.
    */
   private publishingStopOf(
     offer: OfferStatusRefs,
@@ -2776,7 +2792,8 @@ export class OffersService {
     if (
       actor.role !== UserRole.ADMIN ||
       to !== OfferStatus.CANCELLED ||
-      offer.status === OfferStatus.CANCELLED
+      !PUBLISHED_STATUSES.has(offer.status) ||
+      !windowOpenAt(offer.availableUntil, at)
     ) {
       return null;
     }
