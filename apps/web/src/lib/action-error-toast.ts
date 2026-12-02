@@ -10,8 +10,11 @@ import { toast } from 'sonner';
  * `clear()` takes it down, so it does not sit beside the result.
  */
 export interface ActionErrorToast {
-  /** Shows `message` in place of this action's previous error. */
-  show: (message: string) => void;
+  /**
+   * Shows `message` in place of this action's previous error, with the
+   * server's `reference` under it when one came (`useFailureCopy`).
+   */
+  show: (message: string, reference?: string | null) => void;
   /** Takes the error down; a no-op when none is shown. */
   clear: () => void;
 }
@@ -33,10 +36,13 @@ export function actionErrorToast(name: string): ActionErrorToast {
     generation += 1;
   };
   return {
-    show(message) {
+    show(message, reference = null) {
       const shownAs = generation;
       toast.error(message, {
         id: id(),
+        // Always set: a replacing toast merges into the shown one (same id),
+        // so a reference left out would keep the previous failure's.
+        description: reference ?? undefined,
         duration: Infinity,
         // Only the toast still on screen (any retire moves the generation on).
         onDismiss: () => {

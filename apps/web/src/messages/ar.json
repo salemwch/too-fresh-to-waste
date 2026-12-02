@@ -27,6 +27,7 @@
     "delete": "حذف",
     "edit": "تعديل",
     "retry": "إعادة المحاولة",
+    "errorReference": "المرجع: {id}",
     "confirm": "تأكيد",
     "back": "رجوع",
     "next": "التالي",

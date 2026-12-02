@@ -27,6 +27,7 @@
     "delete": "Delete",
     "edit": "Edit",
     "retry": "Retry",
+    "errorReference": "Reference: {id}",
     "confirm": "Confirm",
     "back": "Back",
     "next": "Next",
