@@ -67,6 +67,9 @@ describe.each(['en', 'fr', 'ar'] as const)('the reports tab in %s', locale => {
       expect(screen.getByText(reports[id].name)).toBeInTheDocument();
       expect(screen.getByText(reports[id].description)).toBeInTheDocument();
     }
+    // No route produces these reports, so no card offers a download that does nothing.
+    expect(screen.queryByRole('button', { name: /CSV/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: /PDF/u })).toBeNull();
     if (locale !== 'en') {
       const text = document.body.textContent ?? '';
       for (const line of OLD_ENGLISH) expect(text).not.toContain(line);

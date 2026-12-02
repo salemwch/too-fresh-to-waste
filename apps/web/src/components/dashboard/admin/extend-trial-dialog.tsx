@@ -3,14 +3,14 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CalendarClock, LoaderCircle } from 'lucide-react';
+import { Button } from '@foodwaste/ui';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  Button,
-} from '@foodwaste/ui';
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { ExtendTrialPayload } from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';

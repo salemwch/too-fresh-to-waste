@@ -5,16 +5,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { z } from 'zod';
 import { Check, Copy, Radio, Truck, Users, Wallet } from 'lucide-react';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Label,
-} from '@foodwaste/ui';
+import { Badge, Button, Input, Label } from '@foodwaste/ui';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';

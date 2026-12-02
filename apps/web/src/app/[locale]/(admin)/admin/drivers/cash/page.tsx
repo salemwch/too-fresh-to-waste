@@ -13,18 +13,15 @@ import {
   Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Badge, Button, Input, Label } from '@foodwaste/ui';
 import {
-  Badge,
-  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
-  Label,
-} from '@foodwaste/ui';
+} from '@/components/ui/dialog';
 
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';

@@ -10,7 +10,7 @@ export const metadata = NOINDEX_METADATA;
 // forgot-password, reset-password, verify-email, accept-invitation, the
 // language switcher they all carry).
 // Saves ~83 % of the serialised translation payload vs. sending all messages.
-const AUTH_NAMESPACES = ['auth', 'merchantSignup', 'common', 'languageSwitcher'] as const;
+const AUTH_NAMESPACES = ['auth', 'merchantSignup', 'common', 'dialog', 'languageSwitcher'] as const;
 
 interface AuthLayoutProps {
   children: React.ReactNode;

@@ -3,8 +3,8 @@
 import { useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Leaf, Users, Utensils, Download, Calendar, FileText, Wind, Droplets } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, Button } from '@foodwaste/ui';
+import { Leaf, Users, Utensils, Calendar, FileText, Wind, Droplets } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@foodwaste/ui';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
@@ -384,13 +384,12 @@ function AnalyticsContent() {
                 {REPORT_TEMPLATES.map(report => {
                   const Icon = report.icon;
                   return (
-                    <Card
-                      key={report.id}
-                      className='border-border/60 hover:border-primary/30 transition-colors cursor-pointer group'
-                    >
+                    // No API route produces these reports in any format, so the card
+                    // offers no download (the CSV and PDF buttons did nothing).
+                    <Card key={report.id} className='border-border/60'>
                       <CardContent className='p-lg'>
                         <div className='flex items-start gap-md'>
-                          <div className='rounded-lg bg-primary/10 p-2.5 shrink-0 group-hover:bg-primary/15 transition-colors'>
+                          <div className='rounded-lg bg-primary/10 p-2.5 shrink-0'>
                             <Icon className='size-5 text-primary' />
                           </div>
                           <div className='flex-1 min-w-0'>
@@ -400,14 +399,6 @@ function AnalyticsContent() {
                             <p className='text-xs text-muted-foreground mt-xxs'>
                               {t(`reports.${report.id}.description`)}
                             </p>
-                            <div className='flex gap-sm mt-md'>
-                              <Button size='sm' variant='outline' className='text-xs'>
-                                <Download className='me-xs size-3' /> CSV
-                              </Button>
-                              <Button size='sm' variant='outline' className='text-xs'>
-                                <FileText className='me-xs size-3' /> PDF
-                              </Button>
-                            </div>
                           </div>
                         </div>
                       </CardContent>

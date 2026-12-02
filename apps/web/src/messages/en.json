@@ -3080,6 +3080,14 @@
           "revoked": "Revoked"
         }
       }
+    },
+    "breadcrumbs": {
+      "label": "Breadcrumb",
+      "cash": "Driver cash",
+      "history": "History",
+      "report": "Report",
+      "liveVoting": "Live results",
+      "winners": "Winners"
     }
   },
   "merchantSignup": {
@@ -7849,5 +7857,8 @@
     "body": "Something went wrong on our side. Please try again in a moment.",
     "retry": "Try again",
     "home": "Back to the home page"
+  },
+  "dialog": {
+    "close": "Close"
   }
 }

@@ -152,3 +152,23 @@ describe('the switch, to assistive technology', () => {
     expect(toggle).toBeDisabled();
   });
 });
+
+describe('the knob, in Arabic (right to left)', () => {
+  it.each([
+    [false, 'justify-end'],
+    [true, 'justify-start'],
+  ] as const)(
+    'anonymous %s: the knob is placed by flex alignment (%s), never by a translate-x',
+    (anonymous, alignment) => {
+      mockUser = { firstName: 'Salma', leaderboardAnonymous: anonymous };
+      const t = renderIn('ar');
+
+      const toggle = screen.getByRole('switch', { name: t.showRealName });
+      // `justify-end` is the end of the track in both directions; a translate-x
+      // moves right in Arabic too, so "on" pointed the wrong way.
+      expect(toggle).toHaveClass(alignment);
+      const placed = [toggle, ...toggle.querySelectorAll('*')].map(node => node.className);
+      expect(placed.join(' ')).not.toMatch(/translate-x|left-\[/u);
+    },
+  );
+});

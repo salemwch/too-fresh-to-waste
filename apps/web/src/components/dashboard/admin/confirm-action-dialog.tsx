@@ -3,14 +3,14 @@
 import { useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { TriangleAlert, LoaderCircle } from 'lucide-react';
+import { Button } from '@foodwaste/ui';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  Button,
-} from '@foodwaste/ui';
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 interface ConfirmActionDialogProps {

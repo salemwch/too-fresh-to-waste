@@ -9,6 +9,7 @@ import { cn } from '@foodwaste/ui';
 import { useAuth } from '@/hooks/use-auth';
 import { useAuthStore } from '@/lib/auth';
 import { resolveProfileImage } from '@/lib/media';
+import { SidebarUserAvatar } from '@/components/dashboard/sidebar-user-avatar';
 import type { NavGroup } from '@/config/navigation.config';
 
 const COOKIE_NAME = 'admin_sidebar_collapsed';
@@ -39,7 +40,6 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
   const avatar = user
     ? resolveProfileImage(user.profileImage ?? undefined, user.avatar ?? undefined)
     : null;
-  const [avatarError, setAvatarError] = useState(false);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(() =>
     readCollapsedFromCookie(collapsedGroups),
@@ -175,19 +175,7 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
             href='/admin/settings'
             className='flex items-center gap-[10px] px-[12px] py-[8px] mb-[4px] rounded-xl hover:bg-white/[0.06] transition-colors group'
           >
-            {avatar && !avatarError ? (
-              <img
-                src={avatar}
-                alt={user.firstName}
-                className='h-[30px] w-[30px] rounded-full object-cover shrink-0'
-                onError={() => setAvatarError(true)}
-              />
-            ) : (
-              <div className='h-[30px] w-[30px] rounded-full bg-white/20 grid place-items-center text-[11px] font-semibold shrink-0'>
-                {user.firstName?.[0]}
-                {user.lastName?.[0]}
-              </div>
-            )}
+            <SidebarUserAvatar src={avatar} firstName={user.firstName} lastName={user.lastName} />
             <div className='min-w-0 flex-1'>
               <div className='text-[13px] font-medium text-white truncate group-hover:text-white/90'>
                 {user.firstName} {user.lastName}

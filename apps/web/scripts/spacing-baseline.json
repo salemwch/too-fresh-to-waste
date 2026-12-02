@@ -49,14 +49,10 @@
       "mt:2": 2,
       "space-y:24": 2,
       "gap:16": 2,
-      "p:10": 1,
-      "gap:8": 1,
-      "mt:16": 1,
-      "me:4": 2
+      "p:10": 1
     },
     "B": {
-      "size:20": 1,
-      "size:12": 2
+      "size:20": 1
     },
     "C": {
       "h:128": 1,
@@ -2950,8 +2946,7 @@
       "inset:0": 1,
       "left:10": 4,
       "top:4": 4,
-      "translate-y:4": 4,
-      "translate-x:0": 1
+      "translate-y:4": 4
     }
   },
   "apps/web/src/app/[locale]/(merchant)/merchant/security/page.tsx": {

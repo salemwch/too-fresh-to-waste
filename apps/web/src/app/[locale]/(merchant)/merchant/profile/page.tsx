@@ -20,6 +20,7 @@ import {
 import { useUpdateLeaderboardPreference } from '@/hooks/use-merchant-dashboard';
 import { PasswordChangeSection } from '@/components/dashboard/merchant/password-change-section';
 import { FailureReference } from '@/components/failure-reference';
+import { Switch } from '@/components/ui/switch';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
@@ -318,17 +319,12 @@ export default function MerchantProfilePage() {
           <Trophy className='h-3.5 w-3.5 text-slate-400' />
           <span className='text-xs font-medium text-slate-700'>{t('leaderboard.title')}</span>
         </div>
-        {/* A switch: its name is the choice, its hint the description, its state aria-checked. */}
-        <button
-          type='button'
-          role='switch'
-          aria-checked={isPublicOnLeaderboard}
-          aria-labelledby='leaderboard-real-name'
-          aria-describedby='leaderboard-real-name-hint'
-          onClick={handleLeaderboardToggle}
-          disabled={user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined}
-          className='w-full flex items-center justify-between gap-md rounded-lg border border-slate-200 bg-slate-50 px-md py-2.5 text-start hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors'
-        >
+        {/*
+          The shared Switch (DESIGN.md §13.17): the knob is placed by flex
+          alignment, so "on" sits at the end in Arabic too. Named by the
+          choice, described by its hint.
+        */}
+        <div className='flex w-full items-center justify-between gap-md rounded-lg border border-slate-200 bg-slate-50 px-md py-2.5'>
           <div>
             <div id='leaderboard-real-name' className='text-xs font-medium text-slate-800'>
               {t('leaderboard.showRealName')}
@@ -337,19 +333,16 @@ export default function MerchantProfilePage() {
               {t('leaderboard.showRealNameHint')}
             </div>
           </div>
-          <div
-            aria-hidden='true'
-            className={`relative h-[24px] w-[42px] rounded-full transition-colors duration-200 shrink-0 ${
-              isPublicOnLeaderboard ? 'bg-primary-500' : 'bg-slate-200'
-            }`}
-          >
-            <div
-              className={`absolute top-[4px] left-[4px] h-[16px] w-[16px] rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                isPublicOnLeaderboard ? 'translate-x-[18px]' : 'translate-x-0'
-              }`}
-            />
-          </div>
-        </button>
+          <Switch
+            checked={isPublicOnLeaderboard}
+            onCheckedChange={handleLeaderboardToggle}
+            aria-labelledby='leaderboard-real-name'
+            aria-describedby='leaderboard-real-name-hint'
+            disabled={
+              user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined
+            }
+          />
+        </div>
         {(user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined) && (
           <p className='mt-1.5 text-[11px] text-slate-400'>{t('leaderboard.setFirst')}</p>
         )}

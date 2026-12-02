@@ -44,7 +44,7 @@ describe('the (auth) layout', () => {
     expect(ui.type).toBe(NextIntlClientProvider);
     expect(ui.props.children).toBe(page);
     expect(Object.keys(ui.props.messages as object).sort()).toEqual(
-      ['auth', 'common', 'languageSwitcher', 'merchantSignup'].sort(),
+      ['auth', 'common', 'dialog', 'languageSwitcher', 'merchantSignup'].sort(),
     );
   });
 });

@@ -22,6 +22,8 @@
 /** HeroesCta, Footer and AppLaunchModal, rendered by the (marketing) layout. */
 export const MARKETING_LAYOUT_NAMESPACES = [
   'appLaunchModal',
+  // The launch modal's close button (`dialog.close`, via `ui/dialog`).
+  'dialog',
   'footer',
   'heroesCta',
   'section2',
@@ -42,7 +44,14 @@ export const MARKETING_ROUTE_NAMESPACES = {
   '/blog': ['header', 'languageSwitcher'],
   '/blog/[slug]': ['header', 'languageSwitcher'],
   '/careers': ['careers', 'common', 'header', 'languageSwitcher'],
-  '/companies': ['common', 'companies', 'enterpriseInquiry', 'header', 'languageSwitcher'],
+  '/companies': [
+    'common',
+    'companies',
+    'dialog',
+    'enterpriseInquiry',
+    'header',
+    'languageSwitcher',
+  ],
   '/consumer': ['header', 'languageSwitcher'],
   '/contact': ['header', 'languageSwitcher'],
   '/dream': ['common', 'dream', 'header', 'languageSwitcher', 'rollout'],
@@ -56,7 +65,14 @@ export const MARKETING_ROUTE_NAMESPACES = {
   '/m/[slug]': ['header', 'languageSwitcher', 'storePageError'],
   '/marketplace-surprise-bag': ['header', 'languageSwitcher', 'revenueCalculator'],
   '/mission-driven': ['header', 'languageSwitcher', 'missionDriven'],
-  '/parcless-bag': ['common', 'enterpriseInquiry', 'header', 'languageSwitcher', 'parclessBag'],
+  '/parcless-bag': [
+    'common',
+    'dialog',
+    'enterpriseInquiry',
+    'header',
+    'languageSwitcher',
+    'parclessBag',
+  ],
   '/partners': ['header', 'languageSwitcher'],
   'not-found': ['header', 'languageSwitcher'],
 } as const satisfies Record<string, readonly string[]>;

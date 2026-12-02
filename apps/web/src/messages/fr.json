@@ -3080,6 +3080,14 @@
           "revoked": "Révoquée"
         }
       }
+    },
+    "breadcrumbs": {
+      "label": "Fil d’Ariane",
+      "cash": "Espèces des livreurs",
+      "history": "Historique",
+      "report": "Rapport",
+      "liveVoting": "Résultats en direct",
+      "winners": "Gagnants"
     }
   },
   "merchantSignup": {
@@ -7858,5 +7866,8 @@
     "body": "Un problème est survenu de notre côté. Réessayez dans un instant.",
     "retry": "Réessayer",
     "home": "Retour à l’accueil"
+  },
+  "dialog": {
+    "close": "Fermer"
   }
 }
