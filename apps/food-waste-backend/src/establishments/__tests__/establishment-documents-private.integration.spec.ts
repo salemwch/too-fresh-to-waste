@@ -191,6 +191,9 @@ describe('Legal documents are private (real MongoDB, HTTP)', () => {
     });
     await connection.asPromise();
     const establishmentModel = connection.model(Establishment.name, EstablishmentSchema);
+    // Built before any test: `collMod` is refused while an index build runs on
+    // the collection, which the full suite's load made long enough to hit.
+    await establishmentModel.init();
     establishments = establishmentModel.collection;
 
     service = Object.create(EstablishmentsService.prototype) as EstablishmentsService;

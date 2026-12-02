@@ -411,3 +411,11 @@ report given to the owner said otherwise; it was wrong.
 | web mutations (3): completion rate without `/100`, raw type on the sheet, raw target type in the drawer | 7 tests red (3 + 3 + 1), files restored                        |
 | web `type-check`, eslint `--max-warnings=0`, prettier, `check:design`                                   | exit 0; clean; clean; exit 0 (no spacing drift)                |
 | `build:deps`, mobile `type-check`                                                                       | exit 0; exit 0                                                 |
+
+**Full `test:db:local` (2026-12-02, after both commits, run alone):** 234
+suites, 6,442 of 6,443 passed in 1,075 s. The one failure was
+`establishment-documents-private` (not touched by this branch): its `collMod`
+ran while Mongoose was still building the `establishments` indexes ("an index
+build is currently running"). Alone it passed 3 of 3. Fixed by awaiting
+`establishmentModel.init()` in its `beforeAll`, the pattern
+`store-page-takedown` already uses; 51/51 after the fix.
