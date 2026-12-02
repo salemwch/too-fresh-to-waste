@@ -842,11 +842,10 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       expect(
         await codeOf(
-          offers.create(
-            { establishmentId: shop.toHexString() } as CreateOfferDto,
-            ownerId.toHexString(),
-            UserRole.MERCHANT,
-          ),
+          offers.create({ establishmentId: shop.toHexString() } as CreateOfferDto, {
+            userId: ownerId.toHexString(),
+            role: UserRole.MERCHANT,
+          }),
         ),
       ).toBe('ESTABLISHMENT_SUSPENDED');
     });
@@ -857,11 +856,10 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       expect(
         await codeOf(
-          offers.create(
-            { establishmentId: shop.toHexString() } as CreateOfferDto,
-            ownerId.toHexString(),
-            UserRole.MERCHANT,
-          ),
+          offers.create({ establishmentId: shop.toHexString() } as CreateOfferDto, {
+            userId: ownerId.toHexString(),
+            role: UserRole.MERCHANT,
+          }),
         ),
       ).toBe('TRIAL_EXPIRED');
     });
@@ -1537,11 +1535,10 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       expect(
         await codeOf(
-          offers.create(
-            { establishmentId: shop.toHexString() } as CreateOfferDto,
-            ownerId.toHexString(),
-            UserRole.MERCHANT,
-          ),
+          offers.create({ establishmentId: shop.toHexString() } as CreateOfferDto, {
+            userId: ownerId.toHexString(),
+            role: UserRole.MERCHANT,
+          }),
         ),
       ).toBe('ESTABLISHMENT_SUSPENDED');
     });

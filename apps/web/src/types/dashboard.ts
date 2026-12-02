@@ -381,6 +381,8 @@ export interface CreateSurpriseBagPayload {
   isPickupToday: boolean;
   isPickupTomorrow: boolean;
   timezone: string;
+  /** True puts the offer on sale at once ("Publish now"); false saves a draft. */
+  publish: boolean;
 }
 
 // ─── Merchant Offers ────────────────────────────────────────────────────────

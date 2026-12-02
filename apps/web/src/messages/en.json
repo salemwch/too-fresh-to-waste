@@ -1354,7 +1354,7 @@
     },
     "surpriseBag": {
       "title": "Publish today's surplus",
-      "subtitle": "Live on the app the moment you hit publish",
+      "subtitle": "Put it on sale now, or save a draft for later",
       "close": "Close panel",
       "itemName": "Item name",
       "itemNamePlaceholder": "e.g. Delicious Surprise Bag",
@@ -1406,9 +1406,14 @@
       "removeImage": "Remove image",
       "loadingEstablishment": "Loading your establishment…",
       "noEstablishment": "No establishment found. Please complete your onboarding first.",
-      "publish": "Create offer",
-      "publishing": "Creating…",
-      "publishSuccess": "{count, plural, one {# bag} other {# bags}} published successfully!",
+      "publishNow": "Publish now",
+      "saveDraft": "Save as draft",
+      "publishing": "Publishing…",
+      "savingDraft": "Saving…",
+      "publishSuccess": "{count, plural, one {# bag is} other {# bags are}} on sale now!",
+      "draftSuccess": "Saved as a draft. Publish it from Offers when you are ready.",
+      "publishNeedsApproval": "You can publish once your shop is approved. Save a draft for now.",
+      "blockedSuspended": "Your subscription is suspended, so new offers cannot be saved. Renew it to continue.",
       "errors": {
         "establishmentMissing": "Your establishment could not be found. Please refresh and try again.",
         "pickupWindowMissing": "Please select a pickup time window.",
@@ -1419,7 +1424,7 @@
         "weightInvalid": "Enter the weight in kg, between {min, number} and {max, number} (for example 1.5), or leave it empty.",
         "endBeforeStart": "The pickup end time must be after the start time.",
         "startPassed": "The pickup start time has already passed. Please choose a later time or switch to tomorrow.",
-        "publishFailed": "Publishing failed. Please try again."
+        "createFailed": "We could not reach the server. Check your connection and try again."
       },
       "autoDescription": {
         "surprise_bag": "We would love to tell you exactly what is inside - but honestly, we do not know yet! What is left at the end of the day is never the same twice, and that is the best part. Whatever lands in your {title}, it was made fresh today and it is far too good to waste. {qty, plural, one {# bag} other {# bags}} waiting for someone curious.",

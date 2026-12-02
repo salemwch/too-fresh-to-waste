@@ -61,7 +61,9 @@ export class OffersController {
   @ApiOperation({
     summary: '📝 Create New Food Offer',
     description:
-      'Create a new surplus food offer with images. Merchants can upload up to 5 images per offer.',
+      'Create a new surplus food offer with images. Merchants can upload up to 5 images per offer. ' +
+      'Saved as a draft, or on sale at once with `publish: true`: the same checks as publishing a ' +
+      'draft (`PATCH /offers/{id}/status`), and nothing is saved when one refuses.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiResponse({
@@ -93,7 +95,12 @@ export class OffersController {
   })
   @ApiResponse({ status: 400, description: '❌ Invalid offer data or image upload failed' })
   @ApiResponse({ status: 401, description: '❌ Unauthorized' })
-  @ApiResponse({ status: 403, description: '❌ Forbidden - Only merchants can create offers' })
+  @ApiResponse({
+    status: 403,
+    description:
+      '❌ Forbidden - Only the owner or location manager of the shop creates offers; with `publish: true`, also the ' +
+      'publish gate (ESTABLISHMENT_PENDING_APPROVAL, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED, ...)',
+  })
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() createOfferDto: CreateOfferDto,
@@ -122,12 +129,9 @@ export class OffersController {
         images: imageUrls,
       };
 
-      const offer = await this.offersService.create(
-        offerData,
-        req.user.userId,
-        req.user.role,
-        req.user.assignedEstablishmentId,
-      );
+      // Who may create in this shop, and publish there when `publish` is
+      // true, is decided in the service before anything is written.
+      const offer = await this.offersService.create(offerData, req.user);
 
       return {
         message: 'Offer created successfully',

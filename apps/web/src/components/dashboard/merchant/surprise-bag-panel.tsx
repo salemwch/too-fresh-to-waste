@@ -12,10 +12,13 @@ import {
   CircleCheck,
   ImagePlus,
   Flame,
+  Lock,
 } from 'lucide-react';
 import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
+import { FailureReference } from '@/components/failure-reference';
 import { useMyEstablishment, useCreateSurpriseBag } from '@/hooks/use-merchant-dashboard';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { CreateSurpriseBagPayload, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
 import { PriceGuidance } from './price-guidance';
@@ -43,6 +46,9 @@ const DEFAULT_DISCOUNT = 50;
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 const BAG_TYPE_OPTIONS: OfferBagType[] = ['surprise_bag', 'specific_items', 'meal_deal'];
+
+/** The create form's two ways out: on sale at once, or kept as a draft. */
+type SubmitAction = 'publish' | 'draft';
 
 const PICKUP_PRESETS = [
   { key: 'lunch', from: '12:00', until: '14:00' },
@@ -179,25 +185,51 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  /** The server's reference for the failure in `errorMsg` ("Reference: ERR-..."); null for none. */
+  const [errorRef, setErrorRef] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState('');
+  /**
+   * Which button's request is on its way: each shows its own progress, and
+   * both are disabled until it answers, so a double click sends one request.
+   * Set in the click itself, not left to `mutation.isPending`, which turns
+   * true only once the mutation starts.
+   */
+  const [pendingAction, setPendingAction] = useState<SubmitAction | null>(null);
 
   // ── Data ────────────────────────────────────────────────────────────────
   const { data: establishment, isLoading: estLoading } = useMyEstablishment();
   const mutation = useCreateSurpriseBag();
+  const failureCopy = useFailureCopy();
 
   // ── Computed ─────────────────────────────────────────────────────────────
   const parsedPrice = Math.max(0, Number.parseFloat(rawPrice) || 0);
   const discountedPrice = parsedPrice > 0 ? parsedPrice * (1 - discount / 100) : 0;
   const saving = parsedPrice - discountedPrice;
 
-  const canPublish =
+  // The form can be sent: nothing on its way, not already saved, filled in.
+  const canSubmit =
     !mutation.isPending &&
+    pendingAction === null &&
+    !successMsg &&
     !!establishment &&
     !!pickupFrom &&
     !!pickupUntil &&
     parsedPrice > 0 &&
     discount >= MIN_DISCOUNT_PCT &&
     title.trim().length >= MIN_TITLE_CHARS;
+  // What the server would refuse, said before the merchant tries (the rules
+  // of `offers-page.tsx`): a suspended subscription saves nothing, not even a
+  // draft; a shop awaiting approval saves drafts only. Nothing is said while
+  // the shop is still loading.
+  const subscriptionSuspended = establishment?.subscriptionStatus === 'suspended';
+  const awaitingApproval = !!establishment && establishment.status !== 'active';
+  const blockedReason = subscriptionSuspended
+    ? t('blockedSuspended')
+    : awaitingApproval
+      ? t('publishNeedsApproval')
+      : null;
+  const canPublishNow = canSubmit && blockedReason === null;
+  const canSaveDraft = canSubmit && !subscriptionSuspended;
 
   // ── Body scroll lock ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -321,6 +353,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
       setImageFile(null);
       setImagePreview('');
       setErrorMsg('');
+      setErrorRef(null);
       setSuccessMsg('');
     }
   }
@@ -379,97 +412,114 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     setImagePreview('');
   }, []);
 
-  const handlePublish = useCallback(async () => {
-    setErrorMsg('');
-    setSuccessMsg('');
+  const submit = useCallback(
+    async (action: SubmitAction) => {
+      setErrorMsg('');
+      setErrorRef(null);
+      setSuccessMsg('');
 
-    const weightKg = parseWeightInput(rawWeight);
-    const validationError = validatePublishForm({
+      const weightKg = parseWeightInput(rawWeight);
+      const validationError = validatePublishForm({
+        t,
+        establishment,
+        pickupFrom,
+        pickupUntil,
+        parsedPrice,
+        discount,
+        title,
+        description,
+        weightKg,
+      });
+      if (validationError) {
+        setErrorMsg(validationError);
+        return;
+      }
+
+      // One instant for the whole payload: 'now' is the Tunisia clock at it.
+      const nowSnapshot = new Date();
+      const fromMins = fromMinutesOf(pickupFrom, nowSnapshot);
+
+      const [untilH = 0, untilM = 0] = pickupUntil.split(':').map(Number);
+      // Treat until "00:00" as 24:00 (midnight end-of-day) for comparison
+      const untilMins = untilH === 0 && untilM === 0 ? 24 * 60 : untilH * 60 + untilM;
+
+      if (untilMins <= fromMins) {
+        setErrorMsg(t('errors.endBeforeStart'));
+        return;
+      }
+      // Skip past-time check for 'now' - current time is always valid
+      const currentMins = tunisNow(nowSnapshot).minutes;
+      if (pickupDay === 'today' && pickupFrom !== 'now' && fromMins <= currentMins) {
+        setErrorMsg(t('errors.startPassed'));
+        return;
+      }
+
+      const untilOverflow = untilH === 0 && untilM === 0; // midnight rolls to next day
+      const resolvedFromLabel = pickupFrom === 'now' ? tunisClockTime(nowSnapshot) : pickupFrom;
+
+      const payload: CreateSurpriseBagPayload = {
+        title: title.trim(),
+        description: description.trim(),
+        establishmentId: establishment?._id ?? '',
+        type: bagType,
+        pricing: {
+          originalPrice: Number.parseFloat(parsedPrice.toFixed(3)),
+          discountedPrice: Number.parseFloat(discountedPrice.toFixed(3)),
+        },
+        totalQuantity: quantity,
+        // "1.5 kg": the form the server's weight reader parses (number + unit).
+        ...(weightKg === null ? {} : { estimatedWeight: formatOfferWeight(weightKg) }),
+        availableFrom:
+          pickupFrom === 'now'
+            ? nowSnapshot.toISOString()
+            : tunisWallTime(pickupDay, pickupFrom, false, nowSnapshot),
+        availableUntil: tunisWallTime(pickupDay, pickupUntil, untilOverflow, nowSnapshot),
+        pickupTimeSlots: [{ startTime: resolvedFromLabel, endTime: pickupUntil }],
+        isPickupToday: pickupDay === 'today',
+        isPickupTomorrow: pickupDay === 'tomorrow',
+        timezone: TUNIS_TIME_ZONE,
+        publish: action === 'publish',
+      };
+
+      setPendingAction(action);
+      try {
+        await mutation.mutateAsync({ payload, imageFile });
+        setSuccessMsg(
+          action === 'publish' ? t('publishSuccess', { count: quantity }) : t('draftSuccess'),
+        );
+        setTimeout(onClose, 1200);
+      } catch (error) {
+        // The server's own reason and its reference; the fallback only when
+        // no answer came (offline, a timeout, a proxy page).
+        const copy = failureCopy(error, t('errors.createFailed'));
+        setErrorMsg(copy.message);
+        setErrorRef(copy.reference);
+      } finally {
+        setPendingAction(null);
+      }
+    },
+    [
       t,
       establishment,
       pickupFrom,
       pickupUntil,
       parsedPrice,
+      discountedPrice,
       discount,
       title,
       description,
-      weightKg,
-    });
-    if (validationError) {
-      setErrorMsg(validationError);
-      return;
-    }
-
-    // One instant for the whole payload: 'now' is the Tunisia clock at it.
-    const nowSnapshot = new Date();
-    const fromMins = fromMinutesOf(pickupFrom, nowSnapshot);
-
-    const [untilH = 0, untilM = 0] = pickupUntil.split(':').map(Number);
-    // Treat until "00:00" as 24:00 (midnight end-of-day) for comparison
-    const untilMins = untilH === 0 && untilM === 0 ? 24 * 60 : untilH * 60 + untilM;
-
-    if (untilMins <= fromMins) {
-      setErrorMsg(t('errors.endBeforeStart'));
-      return;
-    }
-    // Skip past-time check for 'now' — current time is always valid
-    const currentMins = tunisNow(nowSnapshot).minutes;
-    if (pickupDay === 'today' && pickupFrom !== 'now' && fromMins <= currentMins) {
-      setErrorMsg(t('errors.startPassed'));
-      return;
-    }
-
-    const untilOverflow = untilH === 0 && untilM === 0; // midnight rolls to next day
-    const resolvedFromLabel = pickupFrom === 'now' ? tunisClockTime(nowSnapshot) : pickupFrom;
-
-    const payload: CreateSurpriseBagPayload = {
-      title: title.trim(),
-      description: description.trim(),
-      establishmentId: establishment?._id ?? '',
-      type: bagType,
-      pricing: {
-        originalPrice: Number.parseFloat(parsedPrice.toFixed(3)),
-        discountedPrice: Number.parseFloat(discountedPrice.toFixed(3)),
-      },
-      totalQuantity: quantity,
-      // "1.5 kg": the form the server's weight reader parses (number + unit).
-      ...(weightKg === null ? {} : { estimatedWeight: formatOfferWeight(weightKg) }),
-      availableFrom:
-        pickupFrom === 'now'
-          ? nowSnapshot.toISOString()
-          : tunisWallTime(pickupDay, pickupFrom, false, nowSnapshot),
-      availableUntil: tunisWallTime(pickupDay, pickupUntil, untilOverflow, nowSnapshot),
-      pickupTimeSlots: [{ startTime: resolvedFromLabel, endTime: pickupUntil }],
-      isPickupToday: pickupDay === 'today',
-      isPickupTomorrow: pickupDay === 'tomorrow',
-      timezone: TUNIS_TIME_ZONE,
-    };
-
-    try {
-      await mutation.mutateAsync({ payload, imageFile });
-      setSuccessMsg(t('publishSuccess', { count: quantity }));
-      setTimeout(onClose, 1200);
-    } catch {
-      setErrorMsg(t('errors.publishFailed'));
-    }
-  }, [
-    t,
-    establishment,
-    pickupFrom,
-    pickupUntil,
-    parsedPrice,
-    discountedPrice,
-    discount,
-    title,
-    description,
-    rawWeight,
-    quantity,
-    bagType,
-    pickupDay,
-    imageFile,
-    mutation,
-    onClose,
-  ]);
+      rawWeight,
+      quantity,
+      bagType,
+      pickupDay,
+      imageFile,
+      mutation,
+      onClose,
+      failureCopy,
+    ],
+  );
+  const publishNow = useCallback(() => void submit('publish'), [submit]);
+  const saveDraft = useCallback(() => void submit('draft'), [submit]);
 
   // ── Portal guard ─────────────────────────────────────────────────────────
   if (typeof document === 'undefined') return null;
@@ -952,9 +1002,15 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
 
           {/* Feedback */}
           {errorMsg && (
-            <div className='flex items-start gap-sm rounded-lg bg-red-50 border border-red-200 px-md py-2.5'>
+            <div
+              role='alert'
+              className='flex items-start gap-sm rounded-lg bg-red-50 border border-red-200 px-md py-2.5'
+            >
               <CircleAlert className='h-4 w-4 text-red-500 mt-xxs shrink-0' />
-              <p className='text-xs text-red-700'>{errorMsg}</p>
+              <div className='space-y-xs'>
+                <p className='text-xs text-red-700'>{errorMsg}</p>
+                <FailureReference reference={errorRef} />
+              </div>
             </div>
           )}
           {successMsg && (
@@ -966,28 +1022,57 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
         </div>
 
         {/* ── Footer ── */}
-        <div className='border-t border-slate-100 px-xl py-lg shrink-0 bg-white'>
-          <button
-            type='button'
-            onClick={() => void handlePublish()}
-            disabled={!canPublish}
-            className={cn(
-              'w-full rounded-xl py-md text-sm font-bold tracking-wide',
-              'bg-primary text-white shadow-sm',
-              'hover:opacity-90 active:scale-[0.98]',
-              'transition-all duration-150',
-              'disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
-            )}
-          >
-            {mutation.isPending ? (
-              <span className='flex items-center justify-center gap-sm'>
-                <Flame className='h-4 w-4 animate-spin' />
-                {t(`publishing`)}
-              </span>
-            ) : (
-              t(`publish`)
-            )}
-          </button>
+        <div className='border-t border-slate-100 px-xl py-lg shrink-0 bg-white space-y-sm'>
+          {blockedReason && (
+            <p className='flex items-start gap-1.5 text-[11px] text-amber-700'>
+              <Lock className='h-3.5 w-3.5 shrink-0 mt-xxs' aria-hidden='true' />
+              {blockedReason}
+            </p>
+          )}
+          <div className='flex gap-sm'>
+            <button
+              type='button'
+              onClick={saveDraft}
+              disabled={!canSaveDraft}
+              className={cn(
+                'flex-1 rounded-xl py-md text-sm font-bold tracking-wide',
+                'border border-slate-200 bg-white text-slate-700',
+                'hover:bg-slate-50 active:scale-[0.98]',
+                'transition-all duration-150',
+                'disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
+              )}
+            >
+              {pendingAction === 'draft' ? (
+                <span className='flex items-center justify-center gap-sm'>
+                  <Flame className='h-4 w-4 animate-spin' aria-hidden='true' />
+                  {t(`savingDraft`)}
+                </span>
+              ) : (
+                t(`saveDraft`)
+              )}
+            </button>
+            <button
+              type='button'
+              onClick={publishNow}
+              disabled={!canPublishNow}
+              className={cn(
+                'flex-1 rounded-xl py-md text-sm font-bold tracking-wide',
+                'bg-primary text-white shadow-sm',
+                'hover:opacity-90 active:scale-[0.98]',
+                'transition-all duration-150',
+                'disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
+              )}
+            >
+              {pendingAction === 'publish' ? (
+                <span className='flex items-center justify-center gap-sm'>
+                  <Flame className='h-4 w-4 animate-spin' aria-hidden='true' />
+                  {t(`publishing`)}
+                </span>
+              ) : (
+                t(`publishNow`)
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </React.Fragment>,

@@ -3688,7 +3688,7 @@
     },
     "/api/v1/offers": {
       "post": {
-        "description": "Create a new surplus food offer with images. Merchants can upload up to 5 images per offer.",
+        "description": "Create a new surplus food offer with images. Merchants can upload up to 5 images per offer. Saved as a draft, or on sale at once with `publish: true`: the same checks as publishing a draft (`PATCH /offers/{id}/status`), and nothing is saved when one refuses.",
         "operationId": "OffersController_create_api/v1",
         "parameters": [],
         "requestBody": {
@@ -3737,7 +3737,7 @@
             "description": "❌ Unauthorized"
           },
           "403": {
-            "description": "❌ Forbidden - Only merchants can create offers"
+            "description": "❌ Forbidden - Only the owner or location manager of the shop creates offers; with `publish: true`, also the publish gate (ESTABLISHMENT_PENDING_APPROVAL, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED, ...)"
           }
         },
         "summary": "📝 Create New Food Offer",
@@ -23940,6 +23940,11 @@
             "description": "Show offer in \"Pickup Tomorrow\" section on mobile app",
             "example": false,
             "default": false
+          },
+          "publish": {
+            "type": "boolean",
+            "description": "Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.",
+            "example": false
           }
         }
       },

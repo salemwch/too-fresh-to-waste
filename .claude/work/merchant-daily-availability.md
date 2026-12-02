@@ -984,6 +984,38 @@ Owner: "fix it use best practice" (open question 16).
   to `NotificationTrigger` (`preferences-openapi.spec.ts`), so a trigger added
   without regenerating fails.
 
+### 2026-12-02 (owner, sixth round): publish now or save a draft; the server's reason everywhere
+
+Owner: "if he want to create offer directly he create it and it immediately
+pushed to the app and if he want to save it as draft he can", "we should always
+show the server's real reason when any error happen", "use any library for error
+like effect only if needed".
+
+- **The create form has both "Publish now" and "Save as draft"** (answers open
+  question 17). This reverses "the one-off form's success message says 'saved as
+  draft'; its behaviour does not change" (Web, PR 2). `POST /offers` takes
+  `publish` (default false, so every existing caller still gets a draft); true
+  passes `publishGate` before anything is written and saves the offer on sale
+  with the sale claim in one transaction, exactly as Publish Now. Rejected: the
+  web sending `POST /offers` then `PATCH /offers/:id/status` (two requests for
+  one intent, a draft left behind on a refusal).
+- **Scheduled publication stays Surprise Bags only** (`bag_listings` publish
+  `OfferType.SURPRISE_BAG`, `publishFromListing`); a Specific Item or Meal Deal
+  is always made by hand.
+- **Every failure on the website shows the server's reason and its reference**
+  ("Reference: ERR-...", the `errorId` the API logs each failure under):
+  `useFailureCopy` (`apps/web/src/lib/use-failure-copy.ts`); a translated
+  fallback only when no answer came. Rejected: Effect or another error library;
+  the API already answers `{ code, message, errorId }` and `readApiError`
+  (`packages/shared`) parses it, so a library would add weight and nothing the
+  reader sees.
+- **Less work, accepted for later stages:** the default bag (T5) is filled from
+  the shop's most-used offer made by hand (name, price, pickup hours), so
+  finishing it is one confirm; "Repeat yesterday" suggests a daily bag when the
+  same offer comes back day after day (PR 3). Owner's "2 and 3" to confirm.
+- **Not merged:** PR 1 still lacks T5 to T8 (plan file), and the merchant
+  screens are PR 3.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -1068,7 +1100,8 @@ said; PR 2a pins 14.5.1.
     replaces every server refusal with "Publishing failed. Please try again."
     (`surprise-bag-panel.tsx:453`), and `offer-card.tsx:76` shows a `paused`
     offer as a Draft with no buttons. Needs a product call: publish on create
-    (through `publishGate`) or say "saved as a draft".
+    (through `publishGate`) or say "saved as a draft". **Answered (owner
+    2026-12-02, sixth round):** both; see that round's decisions.
 
 ## Sources
 

@@ -1354,7 +1354,7 @@
     },
     "surpriseBag": {
       "title": "Publier les invendus du jour",
-      "subtitle": "En ligne dans l'application dès que vous publiez",
+      "subtitle": "Mettez-le en vente maintenant, ou gardez un brouillon pour plus tard",
       "close": "Fermer le panneau",
       "itemName": "Nom de l'article",
       "itemNamePlaceholder": "ex. Panier surprise gourmand",
@@ -1406,9 +1406,14 @@
       "removeImage": "Supprimer la photo",
       "loadingEstablishment": "Chargement de votre établissement…",
       "noEstablishment": "Aucun établissement trouvé. Veuillez d'abord terminer votre inscription.",
-      "publish": "Créer l'offre",
-      "publishing": "Création…",
-      "publishSuccess": "{count, plural, one {# panier publié} other {# paniers publiés}} avec succès !",
+      "publishNow": "Publier maintenant",
+      "saveDraft": "Enregistrer en brouillon",
+      "publishing": "Publication…",
+      "savingDraft": "Enregistrement…",
+      "publishSuccess": "{count, plural, one {# panier est} other {# paniers sont}} en vente dès maintenant !",
+      "draftSuccess": "Enregistré en brouillon. Publiez-le depuis Offres quand vous êtes prêt.",
+      "publishNeedsApproval": "Vous pourrez publier une fois votre établissement approuvé. Enregistrez un brouillon en attendant.",
+      "blockedSuspended": "Votre abonnement est suspendu : aucune nouvelle offre ne peut être enregistrée. Renouvelez-le pour continuer.",
       "errors": {
         "establishmentMissing": "Votre établissement est introuvable. Actualisez la page et réessayez.",
         "pickupWindowMissing": "Veuillez choisir un créneau de retrait.",
@@ -1419,7 +1424,7 @@
         "weightInvalid": "Saisissez le poids en kg, entre {min, number} et {max, number} (par exemple 1,5), ou laissez le champ vide.",
         "endBeforeStart": "L'heure de fin doit être postérieure à l'heure de début.",
         "startPassed": "L'heure de début est déjà passée. Choisissez une heure plus tardive ou passez à demain.",
-        "publishFailed": "La publication a échoué. Veuillez réessayer."
+        "createFailed": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez."
       },
       "autoDescription": {
         "surprise_bag": "On aimerait vous dire exactement ce qu'il y a dedans - mais honnêtement, on ne le sait pas encore ! Ce qu'il reste en fin de journée n'est jamais deux fois pareil, et c'est tout le charme. Quoi qu'il arrive dans votre {title}, tout a été préparé aujourd'hui et c'est bien trop bon pour finir à la poubelle. {qty, plural, one {# panier vous attend} other {# paniers vous attendent}}.",

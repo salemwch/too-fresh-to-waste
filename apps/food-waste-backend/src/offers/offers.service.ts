@@ -1011,24 +1011,39 @@ export class OffersService {
     });
   }
 
-  async create(
-    createOfferDto: CreateOfferDto,
-    merchantId: string,
-    userRole?: string,
-    assignedEstablishmentId?: string,
-  ): Promise<OfferDocument> {
+  /**
+   * A new offer of the caller's shop, from the merchant's create form
+   * (`POST /offers`): a draft, or on sale at once with `publish` ("Publish
+   * now", owner 2026-12-02). Any shop that trades may prepare a draft, one
+   * awaiting approval or paused included (`validateEstablishmentOwnerOnly`).
+   *
+   * A publication is a Publish Now of the new draft in the same request
+   * (`moveStatus`, which `updateStatus` runs too): its checks before
+   * anything is written, so a refusal saves nothing, not even a draft; the
+   * offer saved ACTIVE with the sale claim in one transaction; then the
+   * discovery lists and the owner's listing streak. Never stored as a draft
+   * first.
+   *
+   * @throws ForbiddenException OFFER_NOT_YOURS, a stopped store's codes; for
+   *         a publication also the publish gate's (approval, SHOP_PAUSED,
+   *         SHOP_PUBLISHING_STOPPED)
+   * @throws BadRequestException OFFER_START_IN_PAST, the checks of every new
+   *         offer (`newOffer`); for a publication also OFFER_WINDOW_PASSED
+   */
+  async create(createOfferDto: CreateOfferDto, actor: OfferViewer): Promise<OfferDocument> {
+    const { publish, ...fields } = createOfferDto;
     const establishment = await this.validateEstablishmentOwnerOnly(
-      createOfferDto.establishmentId,
-      merchantId,
-      userRole,
-      assignedEstablishmentId,
+      fields.establishmentId,
+      actor.userId,
+      actor.role,
+      actor.assignedEstablishmentId,
     );
     // ✅ TIMEZONE: Convert local time (Tunisia) to UTC using proper timezone library
     // User inputs local time (e.g., 23:20 Tunisia) → Backend stores UTC (22:20)
-    const timezone = createOfferDto.timezone ?? 'Africa/Tunis';
+    const timezone = fields.timezone ?? 'Africa/Tunis';
 
-    const availableFrom = TimezoneUtil.toUTC(createOfferDto.availableFrom, timezone);
-    const availableUntil = TimezoneUtil.toUTC(createOfferDto.availableUntil, timezone);
+    const availableFrom = TimezoneUtil.toUTC(fields.availableFrom, timezone);
+    const availableUntil = TimezoneUtil.toUTC(fields.availableUntil, timezone);
     const now = new Date();
 
     // 2-minute grace period covers network latency and the "Right Now" use case
@@ -1039,22 +1054,45 @@ export class OffersService {
 
     const offer = this.newOffer(
       {
-        ...createOfferDto,
+        ...fields,
         availableFrom,
         availableUntil,
         // Explicit override — must come AFTER the spread so the merchant's
         // choice is never overwritten by the DTO's class-field default (false).
-        isPickupToday: createOfferDto.isPickupToday === true,
-        isPickupTomorrow: createOfferDto.isPickupTomorrow === true,
-        cancellationDeadline: createOfferDto.cancellationDeadline
-          ? TimezoneUtil.toUTC(createOfferDto.cancellationDeadline, timezone)
+        isPickupToday: fields.isPickupToday === true,
+        isPickupTomorrow: fields.isPickupTomorrow === true,
+        cancellationDeadline: fields.cancellationDeadline
+          ? TimezoneUtil.toUTC(fields.cancellationDeadline, timezone)
           : new Date(availableFrom.getTime() - 2 * 60 * 60 * 1000), // 2 hours before
       },
       establishment,
     );
 
-    const savedOffer = await offer.save();
-    return savedOffer;
+    if (publish !== true) {
+      const savedOffer = await offer.save();
+      return savedOffer;
+    }
+    const published = await this.moveStatus(
+      offer,
+      OfferStatus.ACTIVE,
+      actor,
+      async (change, _at, session) => {
+        // A new document on every attempt: the transaction runs this again
+        // after a write conflict (another sale claim on the shop), and the
+        // attempt before was rolled back with the offer it inserted. A
+        // document already saved once would not be inserted again.
+        const written = await new this.offerModel({ ...offer.toObject(), ...change }).save({
+          session,
+        });
+        return written;
+      },
+    );
+    if (published === null) {
+      // Unreachable: `save` resolves with the document it inserted, never
+      // null; `moveStatus` allows null for a guarded update that matched nothing.
+      throw new ConflictException(appError('OFFER_CHANGED'));
+    }
+    return published;
   }
 
   /**
@@ -2875,57 +2913,88 @@ export class OffersService {
   async updateStatus(id: string, status: OfferStatus, actor: OfferViewer): Promise<OfferDocument> {
     const offer = await this.readStatusRefs(id);
     await this.assertMayManage(offer, actor);
-    this.assertMayChangeStatus(offer, status, actor);
-
-    const isAdmin = actor.role === UserRole.ADMIN;
-    const publishingShop =
-      status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
-
-    // Judged on the status the filter below holds, so this is the status moved from.
-    const updateData: StatusUpdateData = {
-      status,
-      ...this.statusWriteFields(offer.status, status),
-    };
 
     // A customer may reserve, or the expiry job run, between the check above
     // and this write. So the write applies only to the offer in the status it
     // was judged in, with no reservation when the change would strand one,
     // and with a bag left when it puts the offer on sale (`bagsGuard`);
     // otherwise nothing is written and the caller learns why.
-    const keepsReservationsSafe = !isAdmin && STATUSES_THAT_STRAND_RESERVATIONS.has(status);
-    // Putting a sold-out offer back on sale is a comeback (orderable.util.ts),
-    // stamped in this same guarded write.
-    const now = new Date();
-    const comeback = comebackReasonOf(offer, afterWrite(offer, updateData), now);
-    // What goes with the change, in the same transaction (`statusEffectsOf`).
-    const effects = this.statusEffectsOf(offer, status, actor, now);
-    const updatedOffer = await this.writeWithEffects(effects, async session => {
-      const written = await this.offerModel
-        .findOneAndUpdate(
-          {
-            _id: new Types.ObjectId(id),
-            status: offer.status,
-            ...(keepsReservationsSafe ? NO_RESERVATIONS : {}),
-            ...bagsGuard(status, undefined),
-          },
-          withComebackStamp(updateData, comeback, now),
-          { new: true },
-        )
-        .session(session)
-        .select('_id status isActive publishedAt updatedAt')
-        .exec();
-      return written;
-    });
+    const keepsReservationsSafe =
+      actor.role !== UserRole.ADMIN && STATUSES_THAT_STRAND_RESERVATIONS.has(status);
+    const updatedOffer = await this.moveStatus(
+      offer,
+      status,
+      actor,
+      async (change, at, session) => {
+        // Putting a sold-out offer back on sale is a comeback (orderable.util.ts),
+        // stamped in this same guarded write.
+        const comeback = comebackReasonOf(offer, afterWrite(offer, change), at);
+        const written = await this.offerModel
+          .findOneAndUpdate(
+            {
+              _id: new Types.ObjectId(id),
+              status: offer.status,
+              ...(keepsReservationsSafe ? NO_RESERVATIONS : {}),
+              ...bagsGuard(status, undefined),
+            },
+            withComebackStamp(change, comeback, at),
+            { new: true },
+          )
+          .session(session)
+          .select('_id status isActive publishedAt updatedAt')
+          .exec();
+        return written;
+      },
+    );
 
     if (!updatedOffer) {
       throw await this.changedOfferError(id, current => {
         this.assertMayChangeStatus(current, status, actor);
       });
     }
-
-    await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
-
     return updatedOffer;
+  }
+
+  /**
+   * Moves `offer` to `status` for `actor`, who works on it (`assertMayManage`;
+   * for a new offer, `validateEstablishmentOwnerOnly`): the one sequence of a
+   * status change, run by `updateStatus` and by a publication at creation
+   * (`create`), so a Publish Now is the same whichever made it.
+   *
+   * 1. The checks, before anything is written: the status machine
+   *    (`assertMayChangeStatus`) and, to put it on sale, the publish gate.
+   * 2. `write`, given what a status write sets (`statusWriteFields`, judged
+   *    on the status `offer` is in, so the status moved from), in one
+   *    transaction with what goes with the change (`statusEffectsOf`: the
+   *    sale claim of a publication, a listing's record, an administrator's
+   *    stop).
+   * 3. Once written, what follows (`afterStatusChange`: the discovery lists,
+   *    the listing streak of a publication).
+   *
+   * Null, with nothing after, when `write` matched nothing (the offer changed
+   * since it was judged): the caller says why.
+   */
+  private async moveStatus<T>(
+    offer: OfferStatusRefs,
+    status: OfferStatus,
+    actor: OfferViewer,
+    write: (change: StatusUpdateData, at: Date, session: ClientSession | null) => Promise<T | null>,
+  ): Promise<T | null> {
+    this.assertMayChangeStatus(offer, status, actor);
+    const publishingShop =
+      status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
+
+    const change: StatusUpdateData = { status, ...this.statusWriteFields(offer.status, status) };
+    const at = new Date();
+    const effects = this.statusEffectsOf(offer, status, actor, at);
+    const written = await this.writeWithEffects(effects, async session => {
+      const result = await write(change, at, session);
+      return result;
+    });
+    if (written !== null) {
+      await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
+    }
+    return written;
   }
 
   /**

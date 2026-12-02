@@ -1668,7 +1668,7 @@ export interface paths {
     put?: never;
     /**
      * 📝 Create New Food Offer
-     * @description Create a new surplus food offer with images. Merchants can upload up to 5 images per offer.
+     * @description Create a new surplus food offer with images. Merchants can upload up to 5 images per offer. Saved as a draft, or on sale at once with `publish: true`: the same checks as publishing a draft (`PATCH /offers/{id}/status`), and nothing is saved when one refuses.
      */
     post: operations['OffersController_create_api/v1'];
     delete?: never;
@@ -9862,6 +9862,11 @@ export interface components {
        * @example false
        */
       isPickupTomorrow: boolean;
+      /**
+       * @description Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.
+       * @example false
+       */
+      publish?: boolean;
     };
     OfferCardPricingDto: {
       /** @description Shown struck through (not sensitive) */
@@ -17091,7 +17096,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description ❌ Forbidden - Only merchants can create offers */
+      /** @description ❌ Forbidden - Only the owner or location manager of the shop creates offers; with `publish: true`, also the publish gate (ESTABLISHMENT_PENDING_APPROVAL, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED, ...) */
       403: {
         headers: {
           [name: string]: unknown;

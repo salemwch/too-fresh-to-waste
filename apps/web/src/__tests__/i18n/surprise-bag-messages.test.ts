@@ -84,14 +84,19 @@ const PLAIN_KEYS = [
   'removeImage',
   'loadingEstablishment',
   'noEstablishment',
-  'publish',
+  'publishNow',
+  'saveDraft',
   'publishing',
+  'savingDraft',
+  'draftSuccess',
+  'publishNeedsApproval',
+  'blockedSuspended',
   'errors.establishmentMissing',
   'errors.pickupWindowMissing',
   'errors.priceInvalid',
   'errors.endBeforeStart',
   'errors.startPassed',
-  'errors.publishFailed',
+  'errors.createFailed',
 ];
 
 /** Keys the panel reads with interpolation, and the params it actually passes. */
@@ -131,7 +136,8 @@ describe.each(LOCALES)('create-offer panel messages — %s', (locale, messages) 
     }
   });
 
-  it.each([1, 2, 12])('renders the publish confirmation for %i bags', count => {
+  // Arabic has a form for one, two, a few (3-10) and many (11-99) bags.
+  it.each([1, 2, 3, 11, 100])('renders the publish confirmation for %i bags', count => {
     assertFullyResolved(t('publishSuccess', { count }), 'publishSuccess');
   });
 

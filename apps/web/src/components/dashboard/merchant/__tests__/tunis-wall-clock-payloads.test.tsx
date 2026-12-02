@@ -22,7 +22,11 @@ import type { CreateSurpriseBagPayload, ReactivateOfferPayload } from '@/types/d
 
 const mockCreate = jest.fn();
 jest.mock('@/hooks/use-merchant-dashboard', () => ({
-  useMyEstablishment: () => ({ data: { _id: 'est-1', name: 'Boulangerie A' }, isLoading: false }),
+  useMyEstablishment: () => ({
+    // An approved shop on a running plan: "Publish now" is open.
+    data: { _id: 'est-1', name: 'Boulangerie A', status: 'active', subscriptionStatus: 'paid' },
+    isLoading: false,
+  }),
   useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 jest.mock('../price-guidance', () => ({ PriceGuidance: () => null }));
@@ -137,7 +141,7 @@ describe('the create panel', () => {
     clockAt('2026-03-10T23:30:00.000Z');
     renderPanel();
 
-    fireEvent.click(screen.getByRole('button', { name: bag.publish }));
+    fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     const { payload } = mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload };
@@ -157,7 +161,7 @@ describe('the create panel', () => {
     fireEvent.change(screen.getByRole('combobox', { name: bag.untilLabel }), {
       target: { value: '00:00' },
     });
-    fireEvent.click(screen.getByRole('button', { name: bag.publish }));
+    fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     const { payload } = mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload };

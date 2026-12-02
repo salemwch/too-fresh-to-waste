@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type, Transform, type TransformFnParams } from 'class-transformer';
 import {
   IsString,
@@ -327,4 +327,22 @@ export class CreateOfferDto implements CreateOfferInput {
     default: false,
   })
   isPickupTomorrow?: boolean | undefined;
+
+  /**
+   * Put the offer on sale at once ("Publish now"), as `PATCH /offers/:id/status`
+   * with `active` would, in the same request; absent or false saves a draft
+   * ("Save as draft"). Read like the other flags, so the multipart form's
+   * "true" / "false" work as JSON booleans do.
+   */
+  @IsOptional()
+  @IsBoolean()
+  @Transform(parseBooleanValue)
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'Put the offer on sale at once, through the same approval, plan and shop checks as ' +
+      'publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.',
+    example: false,
+  })
+  publish?: boolean | undefined;
 }

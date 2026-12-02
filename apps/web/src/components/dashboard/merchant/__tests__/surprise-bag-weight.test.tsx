@@ -16,7 +16,11 @@ import type { CreateSurpriseBagPayload } from '@/types/dashboard';
 const mockCreate = jest.fn();
 
 jest.mock('@/hooks/use-merchant-dashboard', () => ({
-  useMyEstablishment: () => ({ data: { _id: 'est-1', name: 'Boulangerie A' }, isLoading: false }),
+  useMyEstablishment: () => ({
+    // An approved shop on a running plan: "Publish now" is open.
+    data: { _id: 'est-1', name: 'Boulangerie A', status: 'active', subscriptionStatus: 'paid' },
+    isLoading: false,
+  }),
   useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 
@@ -53,13 +57,13 @@ function typeWeight(value: string) {
 }
 
 async function publishedPayload(): Promise<CreateSurpriseBagPayload> {
-  fireEvent.click(screen.getByRole('button', { name: bag.publish }));
+  fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
   return (mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload }).payload;
 }
 
 function publishRefused() {
-  fireEvent.click(screen.getByRole('button', { name: bag.publish }));
+  fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
   expect(
     screen.getByText(
       bag.errors.weightInvalid.replace('{min, number}', '0.1').replace('{max, number}', '50'),
@@ -133,7 +137,7 @@ describe('the weight per bag', () => {
       target: { value: '80' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: fr.dashboard.surpriseBag.publish }));
+    fireEvent.click(screen.getByRole('button', { name: fr.dashboard.surpriseBag.publishNow }));
 
     expect(screen.getByText(/entre 0,1 et 50 \(par exemple 1,5\)/)).toBeInTheDocument();
     expect(mockCreate).not.toHaveBeenCalled();
