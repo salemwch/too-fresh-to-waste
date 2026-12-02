@@ -26,6 +26,7 @@ import {
   storeStoppedOrderCancelledCopy,
   subscriptionExpiredCopy,
   trialExpiringSoonCopy,
+  trialExtendedCopy,
   userStatusCopy,
   userStatusCriticalCopy,
 } from '../notification-copy';
@@ -106,6 +107,13 @@ describe('notice copy: English is unchanged', () => {
     );
   });
 
+  it('trial extended: the new end on the Tunis day the trial banner prints', () => {
+    expect(trialExtendedCopy('en', { name: NAME, trialEndsAt: LATE_EVENING })).toEqual({
+      title: `📅 Your free trial for "${NAME}" has been extended`,
+      body: `Good news: your free trial for "${NAME}" has been extended and now ends on 15 December 2026. Subscribe to a plan before then to keep using the platform without interruption.`,
+    });
+  });
+
   it.each([
     [
       'active',
@@ -167,6 +175,7 @@ describe('notice copy in French and Arabic', () => {
         establishmentStatusCopy(locale, { name: NAME, status, reason: undefined }),
       ),
       trialExpiringSoonCopy(locale, { name: NAME, daysRemaining: 2, trialEndsAt: LATE_EVENING }),
+      trialExtendedCopy(locale, { name: NAME, trialEndsAt: LATE_EVENING }),
       ...[true, false].flatMap(openOrdersCancelled => [
         trialExpiredCopy(locale, { name: NAME, openOrdersCancelled }),
         subscriptionExpiredCopy(locale, { name: NAME, openOrdersCancelled }),
@@ -276,8 +285,25 @@ describe('notice copy with incomplete input', () => {
         trialEndsAt: new Date('not a date'),
       });
       expect(soon.body).not.toMatch(/Invalid Date| \./);
+      const extended = trialExtendedCopy(locale, {
+        name: NAME,
+        trialEndsAt: new Date('not a date'),
+      });
+      expect(extended.body).not.toMatch(/Invalid Date| \.|undefined/);
+      expect(extended.body).toContain(NAME);
     },
   );
+
+  it.each([
+    ['fr', 'et se termine désormais le 15 décembre 2026'],
+    ['ar', 'وتنتهي الآن في 15 ديسمبر 2026'],
+  ] as const)('%s: the extension names the new end and the shop', (locale, end) => {
+    const copy = trialExtendedCopy(locale, { name: NAME, trialEndsAt: LATE_EVENING });
+
+    expect(copy.title).toContain(NAME);
+    expect(copy.body).toContain(NAME);
+    expect(copy.body).toContain(end);
+  });
 });
 
 describe('new review notice', () => {

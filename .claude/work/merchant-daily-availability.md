@@ -959,6 +959,31 @@ what the moderator should have then implement it". Answers open question 15.
   (`components/dashboard/admin/admin-page-fallback.tsx`): six pages carried the
   same 12 lines; all eight now use the component.
 
+### 2026-12-02 (owner, fifth round): the merchant is told about a trial extension
+
+Owner: "fix it use best practice" (open question 16).
+
+- **`TrialExpiryListener` emails the owner** when an admin extends the trial and
+  kept "notify the merchant" on (`ExtendTrialDto.sendNotification`, default
+  true; only an explicit `false` stays silent). The service already published
+  `establishment.trial.extended` after the save and the audit; nothing listened.
+  The event now carries the admin's choice (`notifyOwner`). Rejected: sending
+  from `EstablishmentManagementService` the way approval does (the trial notices
+  all live in the listener, and the event existed for this).
+- **Email only, like the other trial notices**, in the owner's language
+  (`trialExtendedCopy`), with the new end on the day the trial banner and the
+  expiring-soon notice print. It says nothing of selling again: an admin's stop
+  in force may still hold the store. A new trigger,
+  `establishment_trial_extended`, filed under admin notices and an account
+  notice (a merchant who turned email off still gets it, as with the other trial
+  notices). Rejected: push (the merchant's bell on the web lists new orders
+  only, and the other trial notices are email).
+- **One name per store-plan event** (`STORE_PLAN_EVENTS`): the scan, the service
+  and the listener read it, so emitter and listener cannot drift.
+- `openapi.json` lists every trigger in four places; a spec now holds each list
+  to `NotificationTrigger` (`preferences-openapi.spec.ts`), so a trigger added
+  without regenerating fails.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -1030,7 +1055,8 @@ said; PR 2a pins 14.5.1.
 16. **Noticed, not in scope (code read, not reproduced):** extending a trial
     never tells the merchant. `extendTrial` emits `establishment.trial.extended`
     and nothing listens to it, so `sendNotification: true` (the dialog's
-    default, and the one-tap button's) sends nothing.
+    default, and the one-tap button's) sends nothing. **Fixed (owner 2026-12-02,
+    fifth round):** see that round's decisions.
 
 ## Sources
 

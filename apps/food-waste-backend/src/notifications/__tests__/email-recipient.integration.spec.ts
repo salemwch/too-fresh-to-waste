@@ -25,6 +25,7 @@ import { storePageRevalidationStub } from '../../../test/helpers/store-page-reva
 import type { AdminAuditService } from '../../admin/services/admin-audit.service';
 import type {
   ApproveEstablishmentDto,
+  ExtendTrialDto,
   UpdateEstablishmentStatusDto,
 } from '../../admin/dto/establishment-management.dto';
 import type { UpdateUserStatusDto } from '../../admin/dto/user-management.dto';
@@ -58,7 +59,10 @@ import {
   EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
+  type EstablishmentTrialExtendedEvent,
+  STORE_PLAN_EVENTS,
 } from '../../common/events/admin-establishment.events';
+import { formatNoticeDate } from '../i18n/notification-copy';
 import { TrialExpiryListener } from '../listeners/trial-expiry.listener';
 import { NotificationFailure } from '../notifications.constants';
 import { NotificationProcessor } from '../processors/notification.processor';
@@ -104,6 +108,8 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
    */
   const resendPost = jest.fn();
   const pushSend = jest.fn();
+  /** What the admin services published; the trial extension's event is handed to its listener. */
+  const eventBusEmit = jest.fn();
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -157,7 +163,7 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
     trialExpiry = new TrialExpiryListener(notifications, userModel);
 
     const audit = { logEstablishmentAction: jest.fn(), logUserAction: jest.fn() };
-    const eventBus = { emit: jest.fn() } as unknown as EventBusService;
+    const eventBus = { emit: eventBusEmit } as unknown as EventBusService;
 
     establishments = new EstablishmentManagementService(
       establishmentModel,
@@ -843,6 +849,21 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       expect(mailedTo()).toEqual(['owner@lac.tn']);
     });
 
+    it('still tells an owner who turned email off that their trial was extended', async () => {
+      const id = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+      await optOut(id);
+
+      const result = await notifications.sendNotification({
+        type: 'email',
+        trigger: NotificationTrigger.ESTABLISHMENT_TRIAL_EXTENDED,
+        target: { userId: id.toString() },
+        payload: { title: 'Trial extended', body: 'Your free trial now ends later.' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mailedTo()).toEqual(['owner@lac.tn']);
+    });
+
     it('still tells a driver who turned email off that an accepted delivery was cancelled', async () => {
       const id = await user({ email: 'driver@lac.tn', role: UserRole.DRIVER });
       await optOut(id);
@@ -876,6 +897,91 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
 
   describe('in the recipient language', () => {
     const lastMail = () => resendPost.mock.calls.at(-1)?.[1] as { subject: string; html: string };
+
+    /**
+     * An admin extends the trial through the real service; the event it
+     * published goes to the real listener (the parity spec proves `@OnEvent`
+     * wires the two), and the job the listener queued through the real processor.
+     */
+    async function extendTrial(
+      ownerId: Types.ObjectId,
+      dto: Partial<ExtendTrialDto>,
+    ): Promise<{ id: string; trialEndsAt: Date | undefined }> {
+      const id = await establishment(EstablishmentStatus.ACTIVE, ownerId);
+      eventBusEmit.mockClear();
+      queueAdd.mockClear();
+      await establishments.extendTrial(
+        id,
+        dto as ExtendTrialDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+      const published = eventBusEmit.mock.calls.filter(
+        ([name]) => name === STORE_PLAN_EVENTS.trialExtended,
+      );
+      expect(published).toHaveLength(1);
+      await trialExpiry.handleTrialExtended(published[0]?.[1] as EstablishmentTrialExtendedEvent);
+      for (const [index, [, data]] of queueAdd.mock.calls.entries()) {
+        await processor.handleSend({ id: 40 + index, data, attemptsMade: 0, opts: {} } as never);
+      }
+      const stored = await establishmentModel.findById(id).select('trialEndsAt').lean();
+      return { id, trialEndsAt: stored?.trialEndsAt };
+    }
+
+    it('tells the owner, in their language, the new end of the trial an admin extended', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+
+      const { id, trialEndsAt } = await extendTrial(ownerId, {
+        extendByDays: 30,
+        sendNotification: true,
+      });
+
+      expect(trialEndsAt).toBeInstanceOf(Date);
+      expect(mailedTo()).toEqual(['owner@lac.tn']);
+      expect(lastMail().subject).toBe("📅 L'essai gratuit de « Boulangerie Lac » est prolongé");
+      expect(lastMail().html).toContain('lang="fr"');
+      // The day the trial banner prints, in Tunis.
+      expect(lastMail().html).toContain(
+        `se termine désormais le ${formatNoticeDate(trialEndsAt as Date, 'fr')}`,
+      );
+      const record = await notificationModel
+        .findOne({ trigger: NotificationTrigger.ESTABLISHMENT_TRIAL_EXTENDED })
+        .lean();
+      expect(record).toMatchObject({ userId: ownerId, establishmentId: new Types.ObjectId(id) });
+    });
+
+    it('tells the owner when the admin left the choice at its default', async () => {
+      const ownerId = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+
+      await extendTrial(ownerId, { extendByDays: 14 });
+
+      expect(mailedTo()).toEqual(['owner@lac.tn']);
+      expect(lastMail().subject).toBe('📅 Your free trial for "Boulangerie Lac" has been extended');
+    });
+
+    it('sends nothing when the admin chose not to notify, and the trial is still extended', async () => {
+      const ownerId = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+
+      const { trialEndsAt } = await extendTrial(ownerId, {
+        extendByDays: 30,
+        sendNotification: false,
+      });
+
+      expect(trialEndsAt).toBeInstanceOf(Date);
+      expect(queueAdd).not.toHaveBeenCalled();
+      expect(resendPost).not.toHaveBeenCalled();
+      expect(
+        await notificationModel.countDocuments({
+          trigger: NotificationTrigger.ESTABLISHMENT_TRIAL_EXTENDED,
+        }),
+      ).toBe(0);
+    });
 
     it('writes an account notice in Arabic, right to left', async () => {
       const id = await user({ email: 'amel@lac.tn', preferences: { language: 'ar' } });

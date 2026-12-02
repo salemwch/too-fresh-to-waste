@@ -46,6 +46,8 @@ export enum NotificationTrigger {
   ESTABLISHMENT_REJECTED = 'establishment_rejected',
   ESTABLISHMENT_TRIAL_EXPIRING_SOON = 'establishment_trial_expiring_soon',
   ESTABLISHMENT_TRIAL_EXPIRED = 'establishment_trial_expired',
+  /** An admin extended the trial and chose to tell the owner (TrialExpiryListener). */
+  ESTABLISHMENT_TRIAL_EXTENDED = 'establishment_trial_extended',
   /** A paid period ended and the store stopped trading (TrialExpiryListener). */
   ESTABLISHMENT_SUBSCRIPTION_EXPIRED = 'establishment_subscription_expired',
   ESTABLISHMENT_STATUS_CHANGED = 'establishment_status_changed',

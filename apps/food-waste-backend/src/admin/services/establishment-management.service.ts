@@ -24,6 +24,7 @@ import {
   AdminEstablishmentReactivationScheduledEvent,
   EstablishmentTrialExtendedEvent,
   EstablishmentMarkedAsPaidEvent,
+  STORE_PLAN_EVENTS,
 } from '../../common/events/admin-establishment.events';
 import {
   IAdminEstablishmentDetail,
@@ -2183,7 +2184,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     try {
       await this.eventBus.emit(
-        'establishment.trial.extended',
+        STORE_PLAN_EVENTS.trialExtended,
         new EstablishmentTrialExtendedEvent(
           establishment._id.toString(),
           adminId,
@@ -2192,6 +2193,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           establishment.ownerId.toString(),
           previousTrialEndsAt,
           trialEndsAt,
+          // The DTO's default is to notify; only an explicit false stays silent.
+          extendDto.sendNotification !== false,
         ),
       );
     } catch (error) {

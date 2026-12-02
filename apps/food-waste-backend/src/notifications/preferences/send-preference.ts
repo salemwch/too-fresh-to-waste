@@ -117,6 +117,7 @@ export const TRIGGER_CHANNEL: Readonly<Record<NotificationTrigger, NotificationC
   [NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED]: NotificationChannel.ADMIN,
   [NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON]: NotificationChannel.ADMIN,
   [NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED]: NotificationChannel.ADMIN,
+  [NotificationTrigger.ESTABLISHMENT_TRIAL_EXTENDED]: NotificationChannel.ADMIN,
   [NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED]: NotificationChannel.ADMIN,
   [NotificationTrigger.ADMIN_BROADCAST]: NotificationChannel.ADMIN,
   [NotificationTrigger.NEW_REVIEW]: NotificationChannel.ADMIN,
@@ -144,6 +145,7 @@ export const ACCOUNT_NOTICE_TRIGGERS: ReadonlySet<NotificationTrigger> = new Set
   NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED,
   NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON,
   NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
+  NotificationTrigger.ESTABLISHMENT_TRIAL_EXTENDED,
   NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED,
   // A delivery the driver accepted was called off because its store stopped:
   // a driver who muted order updates must still not go to collect it.

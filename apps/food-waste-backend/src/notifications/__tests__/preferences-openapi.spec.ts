@@ -10,7 +10,7 @@ import {
   committedOpenApiDocument,
 } from '../../../test/helpers/openapi-document';
 import { NotificationsController } from '../controllers/notifications.controller';
-import { NotificationChannel } from '../types/notification.types';
+import { NotificationChannel, NotificationTrigger } from '../types/notification.types';
 
 import type { OpenAPIObject } from '@nestjs/swagger';
 
@@ -55,5 +55,46 @@ describe('openapi.json lists every notification channel', () => {
   it('the trigger route documents its 400 for an unknown trigger', () => {
     const route = committedOpenApiDocument().paths['/api/v1/notifications/trigger/{trigger}'];
     expect(route?.post?.responses?.['400']).toEqual({ description: 'Unknown trigger' });
+  });
+});
+
+/**
+ * Every trigger (`NotificationTrigger`) is in each place the committed document
+ * lists them: the trigger route's parameter, the send DTOs and the stored
+ * notification. A trigger added without `pnpm generate` fails here, so the
+ * generated client types never miss one the API sends.
+ */
+describe('openapi.json lists every notification trigger', () => {
+  /** Every enum in the document that lists triggers (a known one is in it). */
+  const triggerEnums = (document: OpenAPIObject): unknown[][] => {
+    const found: unknown[][] = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (node === null || typeof node !== 'object') {
+        return;
+      }
+      const values = (node as { enum?: unknown }).enum;
+      if (Array.isArray(values) && values.includes(NotificationTrigger.SECURITY_ALERT)) {
+        found.push(values);
+      }
+      Object.values(node).forEach(walk);
+    };
+    walk(document);
+    return found;
+  };
+
+  it('each trigger list is the backend enum, in the controller and in openapi.json', async () => {
+    const built = triggerEnums(await buildOpenApiDocument([NotificationsController]));
+    const committed = triggerEnums(committedOpenApiDocument());
+    const all = Object.values(NotificationTrigger);
+
+    expect(built.length).toBeGreaterThan(0);
+    expect(committed).toHaveLength(built.length);
+    for (const values of [...built, ...committed]) {
+      expect(values).toEqual(all);
+    }
   });
 });

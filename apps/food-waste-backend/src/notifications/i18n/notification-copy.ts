@@ -292,6 +292,36 @@ export function trialExpiringSoonCopy(
 }
 
 /**
+ * To the owner when an admin extended the trial. Says the new end, on the day
+ * the trial banner and the expiring-soon notice print, and what to do before
+ * it. Says nothing of selling again: an admin's stop in force may still hold
+ * the store (`tradingStateAfter`).
+ */
+export function trialExtendedCopy(
+  locale: AppLocale,
+  p: { name: string; trialEndsAt: Date },
+): NoticeCopy {
+  const ends = printableDate(p.trialEndsAt, locale);
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `📅 L'essai gratuit de « ${p.name} » est prolongé`,
+        body: `Bonne nouvelle : l'essai gratuit de « ${p.name} » a été prolongé${ends !== undefined ? ` et se termine désormais le ${ends}` : ''}. Abonnez-vous à une formule avant cette date pour continuer à utiliser la plateforme sans interruption.`,
+      };
+    case 'ar':
+      return {
+        title: `📅 مُدِّدت الفترة التجريبية المجانية لـ«${p.name}»`,
+        body: `خبر سارّ: مُدِّدت الفترة التجريبية المجانية لـ«${p.name}»${ends !== undefined ? ` وتنتهي الآن في ${ends}` : ''}. اشترك في إحدى الباقات قبل هذا التاريخ لمواصلة استخدام المنصّة دون انقطاع.`,
+      };
+    default:
+      return {
+        title: `📅 Your free trial for "${p.name}" has been extended`,
+        body: `Good news: your free trial for "${p.name}" has been extended${ends !== undefined ? ` and now ends on ${ends}` : ''}. Subscribe to a plan before then to keep using the platform without interruption.`,
+      };
+  }
+}
+
+/**
  * What became of the open orders when a trial or paid period ended, per
  * locale: cancelled with their customers told only when the stop in force
  * cancels them; an admin's stop that keeps them leaves them open, and the

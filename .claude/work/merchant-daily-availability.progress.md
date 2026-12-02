@@ -435,3 +435,19 @@ build is currently running"). Alone it passed 3 of 3. Fixed by awaiting
 | web `type-check`, eslint `--max-warnings=0`, prettier (changed files)                        | exit 0; clean; clean                                                     |
 | web `check:design`                                                                           | spacing baseline regenerated (the shared fallback moved classes); exit 0 |
 | full web suite                                                                               | 281 suites, 6,407/6,407                                                  |
+
+### Owner decisions (2026-12-02, fifth round): the merchant is told about a trial extension
+
+- An extension with "notify" on emails the owner the new end, in their language;
+  with it off, nothing is sent.
+
+| Command                                                                                                                                                                                             | Result                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `test:db:local` email-recipient, store-stop, store-page-takedown, establishment-status-cache                                                                                                        | 4 suites, 232/232 (email-recipient 69/69 after the opt-out case)    |
+| backend `jest` copy, send-preference, parity, notification routes, engine registration                                                                                                              | 5 suites, 274/274                                                   |
+| `preferences-openapi` (new trigger-list check)                                                                                                                                                      | red before `openapi.json` had the trigger, 5/5 after                |
+| backend `jest --findRelatedTests` (changed source files)                                                                                                                                            | 94 suites, 1,998 passed, 7 skipped (none added here)                |
+| backend mutations (9): notify choice ignored, default as silent, always notify, wrong trigger, owner language ignored, listener or emitter on another name, end date dropped, not an account notice | 9 of 9 red (the last after adding the opt-out case), files restored |
+| backend `check:ts`, eslint `--max-warnings=0`, prettier (changed files)                                                                                                                             | exit 0; clean; clean                                                |
+| `openapi.json` + `spec:generate`                                                                                                                                                                    | 4 lines each file (the new trigger)                                 |
+| `build:deps`, web `type-check`, mobile `type-check`                                                                                                                                                 | exit 0                                                              |
