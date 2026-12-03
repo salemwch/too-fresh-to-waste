@@ -3212,6 +3212,7 @@
         "SHOP_PUBLISHING_STOPPED": "Un administrateur a annulé une de vos offres aujourd'hui. Rien d'autre ne peut être mis en vente avant demain.",
         "DAILY_BAG_OWNER_INACTIVE": "Les paniers d'aujourd'hui n'ont pas été mis en vente automatiquement : le compte du propriétaire du commerce n'est pas actif. Touchez Réessayer pour les mettre en vente vous-même, ou contactez le support.",
         "DAILY_BAG_WINDOW_OVER": "Le retrait d'aujourd'hui s'est terminé avant que les paniers puissent être mis en vente.",
+        "DAILY_BAG_PUBLISH_FAILED": "Les paniers d'aujourd'hui n'ont pas pu être mis en vente automatiquement. Touchez Réessayer pour recommencer.",
         "other": "Vos paniers n'ont pas pu être mis en vente. Réessayez, ou vérifiez votre commerce et votre panier."
       },
       "actionFailed": "Cela n'a pas abouti. Réessayez."
@@ -3227,23 +3228,23 @@
       "resume": "Reprendre les commandes",
       "publishingStopped": "Un administrateur a annulé une de vos offres aujourd'hui : rien de nouveau n'est mis en vente avant demain. Les commandes continuent pour ce qui est en vente.",
       "blocked": {
-        "pending": {
+        "ESTABLISHMENT_PENDING_APPROVAL": {
           "label": "En attente d'approbation",
           "hint": "Votre commerce prend les commandes une fois approuvé par notre équipe."
         },
-        "suspended": {
+        "ESTABLISHMENT_SUSPENDED": {
           "label": "Suspendu",
           "hint": "Votre commerce est suspendu, il ne prend donc aucune commande. Contactez le support."
         },
-        "rejected": {
+        "ESTABLISHMENT_REJECTED": {
           "label": "Non approuvé",
           "hint": "Votre commerce n'a pas été approuvé, il ne prend donc aucune commande. Contactez le support."
         },
-        "inactive": {
+        "ESTABLISHMENT_INACTIVE": {
           "label": "Inactif",
           "hint": "Votre commerce est inactif, il ne prend donc aucune commande. Réactivez-le pour reprendre les commandes."
         },
-        "subscriptionEnded": {
+        "TRIAL_EXPIRED": {
           "label": "Abonnement terminé",
           "hint": "Votre abonnement est terminé, votre commerce ne prend donc aucune commande. Renouvelez-le pour reprendre les commandes."
         }

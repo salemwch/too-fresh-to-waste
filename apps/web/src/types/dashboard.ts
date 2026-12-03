@@ -304,13 +304,30 @@ export interface LegalDocuments {
   }>;
 }
 
-export interface MyEstablishment {
-  _id: string;
-  name: string;
+/** One shop of `GET /establishments/my-establishment`, as documented (`MyEstablishmentDto`). */
+type MyEstablishmentDto = ApiSchemas['MyEstablishmentDto'];
+
+/**
+ * Where a shop stands for orders, worked out by the server
+ * (`ShopOrdersStateDto`): its platform block, its own pause, a publishing stop
+ * for today, and whether the pause and resume routes accept a request now.
+ */
+export type ShopOrdersState = MyEstablishmentDto['ordersState'];
+
+/**
+ * A shop of `my-establishment`: `_id`, `name`, `status` and `ordersState`
+ * from the generated DTO; the rest is the stored document the route still
+ * sends whole, hand-mirrored until the DTO documents it.
+ */
+export interface MyEstablishment extends Omit<MyEstablishmentDto, 'ordersState'> {
+  /**
+   * Required by the DTO. Optional here only so a dashboard deployed before
+   * the API it talks to (web and API deploy separately) shows the shop with
+   * no switch instead of failing on it.
+   */
+  ordersState?: ShopOrdersState;
   description?: string;
   type?: string;
-  /** 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive' */
-  status?: string;
   address?: {
     street?: string;
     city?: string;
@@ -340,18 +357,6 @@ export interface MyEstablishment {
   legalDocuments?: LegalDocuments;
   createdAt?: string;
   updatedAt?: string;
-  /**
-   * The shop's own pause (`Establishment.ordersPause`): present while it takes
-   * no new orders, absent otherwise. Typed from the pause route's answer.
-   */
-  ordersPause?: ApiSchemas['ShopOrdersPauseDto'] | null;
-  /**
-   * An administrator's stop of the shop's publications
-   * (`Establishment.publishingStop`): it holds only on `date`, the shop's
-   * Tunis calendar day, and ends by itself the next day. Sent as stored by
-   * `my-establishment`, which has no response DTO to type it from.
-   */
-  publishingStop?: { date: string } | null;
   /** Trial / subscription lifecycle */
   subscriptionStatus?: 'trial' | 'paid' | 'suspended';
   trialEndsAt?: string;

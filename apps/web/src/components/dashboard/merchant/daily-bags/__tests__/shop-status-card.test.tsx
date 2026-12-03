@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import { Toaster } from 'sonner';
+import { SHOP_TRADING_BLOCK_CODES, type ApiSchemas } from '@foodwaste/shared';
 
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
+import type { MyEstablishment } from '@/types/dashboard';
 
 import { ShopStatusCard } from '../shop-status-card';
 
@@ -36,13 +38,32 @@ type Locale = keyof typeof MESSAGES;
 const copy = en.dashboard.shopStatus;
 
 const envelope = <T,>(data: T) => ({ data: { status: 200, data, timestamp: '' } });
-const SHOP = {
+type OrdersState = ApiSchemas['ShopOrdersStateDto'];
+
+/** What the server says of a shop taking orders (`ordersState`). */
+const OPEN: OrdersState = {
+  block: null,
+  paused: false,
+  pausedAt: null,
+  publishingStopped: false,
+  canPause: true,
+  canResume: false,
+};
+const PAUSED_STATE: OrdersState = {
+  ...OPEN,
+  paused: true,
+  pausedAt: '2026-12-03T10:15:00.000Z',
+  canPause: false,
+  canResume: true,
+};
+const shopWith = (ordersState: OrdersState): MyEstablishment => ({
   _id: 'shop-1',
   name: 'Boulangerie A',
   status: 'active',
-  subscriptionStatus: 'trial',
-};
-const PAUSED = { ...SHOP, ordersPause: { at: '2026-12-03T10:15:00.000Z', by: 'user-1' } };
+  ordersState,
+});
+const SHOP = shopWith(OPEN);
+const PAUSED = shopWith(PAUSED_STATE);
 
 let intlErrors: IntlError[] = [];
 
@@ -159,12 +180,12 @@ describe('the shop status card', () => {
   });
 
   it.each([
+    [null, 'missing'],
     ['', 'empty'],
     ['not a date', 'unparseable'],
-    [undefined, 'missing'],
-  ])('a pause whose time is %s (%s) reads without a time', async (at, _kind) => {
+  ])('a pause whose time is %s (%s) reads without a time', async (pausedAt, _kind) => {
     mockDashboard.getMyEstablishment.mockResolvedValue(
-      envelope([{ ...SHOP, ordersPause: { ...(at === undefined ? {} : { at }), by: 'user-1' } }]),
+      envelope([shopWith({ ...PAUSED_STATE, pausedAt })]),
     );
     renderCard();
     expect(await screen.findByText(copy.pausedNoTime)).toBeInTheDocument();
@@ -172,95 +193,73 @@ describe('the shop status card', () => {
     expect(screen.getByRole('button', { name: copy.resume })).toBeEnabled();
   });
 
-  describe('a shop the platform keeps from trading shows why, and no switch the server refuses', () => {
-    const PAST = '2020-01-01T00:00:00.000Z';
-    const FUTURE = '2099-01-01T00:00:00.000Z';
-    it.each([
-      ['awaiting approval', { status: 'pending' }, copy.blocked.pending],
-      ['suspended', { status: 'suspended' }, copy.blocked.suspended],
-      ['rejected', { status: 'rejected' }, copy.blocked.rejected],
-      ['inactive', { status: 'inactive' }, copy.blocked.inactive],
-      [
-        'a suspended subscription',
-        { subscriptionStatus: 'suspended' },
-        copy.blocked.subscriptionEnded,
-      ],
-      ['a trial that ended', { trialEndsAt: PAST }, copy.blocked.subscriptionEnded],
-      [
-        'a paid period that ended',
-        { subscriptionStatus: 'paid', subscriptionExpiresAt: PAST },
-        copy.blocked.subscriptionEnded,
-      ],
-      [
-        'a paid plan with no period end',
-        { subscriptionStatus: 'paid' },
-        copy.blocked.subscriptionEnded,
-      ],
-    ] as const)('%s', async (_name, over, words) => {
-      for (const paused of [false, true]) {
-        mockDashboard.getMyEstablishment.mockResolvedValue(
-          envelope([{ ...(paused ? PAUSED : SHOP), ...over }]),
-        );
+  describe('a shop the platform keeps from trading says why, and offers what the server accepts', () => {
+    it.each(SHOP_TRADING_BLOCK_CODES)('%s', async block => {
+      const words = copy.blocked[block];
+      // The server accepts a pause on a blocked shop, and refuses its resume.
+      for (const state of [
+        { ...OPEN, block, canPause: true },
+        { ...PAUSED_STATE, block, canResume: false },
+      ]) {
+        mockDashboard.getMyEstablishment.mockResolvedValue(envelope([shopWith(state)]));
         const { unmount } = renderCardWith();
         expect(await screen.findByText(words.label)).toBeInTheDocument();
         expect(screen.getByText(words.hint)).toBeInTheDocument();
         expect(screen.queryByText(copy.open)).toBeNull();
-        // Resume is refused while the platform stops the shop; a pause would stop nothing.
-        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.queryByRole('button', { name: copy.resume })).toBeNull();
+        if (state.canPause) {
+          expect(screen.getByRole('button', { name: copy.pause })).toBeEnabled();
+        } else {
+          expect(screen.queryByRole('button', { name: copy.pause })).toBeNull();
+        }
         unmount();
       }
     });
+  });
 
-    it.each([
-      ['a trial still running', { trialEndsAt: FUTURE }],
-      ['a trial with no end date', {}],
-      [
-        'a paid period still running',
-        { subscriptionStatus: 'paid', subscriptionExpiresAt: FUTURE },
-      ],
-    ] as const)('%s takes orders', async (_name, over) => {
-      mockDashboard.getMyEstablishment.mockResolvedValue(envelope([{ ...SHOP, ...over }]));
-      renderCard();
-      expect(await screen.findByText(copy.open)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: copy.pause })).toBeEnabled();
-    });
+  it('a shop the server lets neither pause nor resume shows no switch', async () => {
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      envelope([shopWith({ ...OPEN, canPause: false })]),
+    );
+    renderCard();
+    expect(await screen.findByText(copy.open)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a shop read without its orders state (an older API) shows its name and no switch', async () => {
+    const { ordersState: _dropped, ...older } = SHOP;
+    mockDashboard.getMyEstablishment.mockResolvedValue(envelope([older]));
+    renderCard();
+    expect(await screen.findByRole('heading', { name: 'Boulangerie A' })).toBeInTheDocument();
+    expect(screen.queryByText(copy.open)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('a publishing stop today says nothing new goes on sale, and the pause still works', async () => {
-    jest.useFakeTimers({ now: new Date('2026-12-03T10:00:00Z'), advanceTimers: true });
-    try {
-      mockDashboard.getMyEstablishment.mockResolvedValue(
-        envelope([{ ...SHOP, publishingStop: { date: '2026-12-03' } }]),
-      );
-      renderCard();
-      expect(await screen.findByText(copy.publishingStopped)).toBeInTheDocument();
-      expect(screen.getByText(copy.open)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: copy.pause })).toBeEnabled();
-    } finally {
-      jest.useRealTimers();
-    }
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      envelope([shopWith({ ...OPEN, publishingStopped: true })]),
+    );
+    renderCard();
+    expect(await screen.findByText(copy.publishingStopped)).toBeInTheDocument();
+    expect(screen.getByText(copy.open)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: copy.pause })).toBeEnabled();
   });
 
-  it("yesterday's publishing stop has ended by itself", async () => {
-    jest.useFakeTimers({ now: new Date('2026-12-03T10:00:00Z'), advanceTimers: true });
-    try {
-      mockDashboard.getMyEstablishment.mockResolvedValue(
-        envelope([{ ...SHOP, publishingStop: { date: '2026-12-02' } }]),
-      );
-      renderCard();
-      expect(await screen.findByText(copy.open)).toBeInTheDocument();
-      expect(screen.queryByText(copy.publishingStopped)).toBeNull();
-    } finally {
-      jest.useRealTimers();
-    }
+  it('no publishing stop, no line about it', async () => {
+    mockDashboard.getMyEstablishment.mockResolvedValue(envelope([SHOP]));
+    renderCard();
+    expect(await screen.findByText(copy.open)).toBeInTheDocument();
+    expect(screen.queryByText(copy.publishingStopped)).toBeNull();
   });
 
   it.each(['fr', 'ar'] as const)('a blocked shop reads in %s', async locale => {
-    mockDashboard.getMyEstablishment.mockResolvedValue(envelope([{ ...SHOP, status: 'pending' }]));
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      envelope([shopWith({ ...OPEN, block: 'TRIAL_EXPIRED' })]),
+    );
     renderCard(locale);
-    const words = MESSAGES[locale].dashboard.shopStatus;
-    expect(await screen.findByText(words.blocked.pending.label)).toBeInTheDocument();
-    expect(screen.getByText(words.blocked.pending.hint)).toBeInTheDocument();
+    const words = MESSAGES[locale].dashboard.shopStatus.blocked.TRIAL_EXPIRED;
+    expect(await screen.findByText(words.label)).toBeInTheDocument();
+    expect(screen.getByText(words.hint)).toBeInTheDocument();
   });
 
   it.each(['fr', 'ar'] as const)('reads in %s', async locale => {

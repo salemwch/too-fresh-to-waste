@@ -32,6 +32,7 @@ import {
   dayFailureKey,
   minDayQuantity,
   saleDue,
+  shopMayResumeSale,
 } from './day-actions';
 
 const OFFERS_PATH = '/merchant/offers';
@@ -83,6 +84,7 @@ export function TodayBagsCard() {
   // its own answer, whatever was tapped after it.
   const busyListings = usePendingDayChanges(shopId ?? '');
   const busyOffers = usePendingOfferPauses();
+  const shopAllowsResume = shopMayResumeSale(bagShop.shop?.ordersState);
 
   if (bagShop.isLoading || (shopId !== undefined && query.isLoading)) {
     return (
@@ -155,6 +157,7 @@ export function TodayBagsCard() {
               }
               onDay={onDay}
               onOffer={onOffer}
+              shopAllowsResume={shopAllowsResume}
             />
           ))}
         </ul>
@@ -165,15 +168,23 @@ export function TodayBagsCard() {
 
 interface TodayBagRowProps {
   bag: DailyBag;
+  /** The shop's own check lets a paused sale resume (`shopMayResumeSale`). */
+  shopAllowsResume: boolean;
   busy: boolean;
   onDay: (change: DayChange) => void;
   onOffer: (offerId: string, action: 'pause' | 'resume') => void;
 }
 
-const TodayBagRow = memo(function TodayBagRow({ bag, busy, onDay, onOffer }: TodayBagRowProps) {
+const TodayBagRow = memo(function TodayBagRow({
+  bag,
+  busy,
+  onDay,
+  onOffer,
+  shopAllowsResume,
+}: TodayBagRowProps) {
   const t = useTranslations('dashboard.dailyBags');
   const fmt = useFormat();
-  const actions = dayActions(bag);
+  const actions = dayActions(bag, shopAllowsResume);
   const min = minDayQuantity(bag);
   const { listingId } = bag;
   const quantity = bag.quantity;

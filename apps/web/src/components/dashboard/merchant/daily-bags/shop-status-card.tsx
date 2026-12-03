@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { Pause, Play, RefreshCw, Store } from 'lucide-react';
+import type { ShopTradingBlockCode } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 
 import { FailureReference } from '@/components/failure-reference';
@@ -12,19 +13,34 @@ import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 
-import { shopOrdersState, type ShopOrdersBlock } from './shop-orders-state';
-
 /** One toast for a failed pause or resume, taken down by the next that goes through. */
 const shopPauseError = actionErrorToast('shop-pause-error');
 
-/** Each block's badge and line, as literal keys so the key checks can see them. */
+/**
+ * Each platform block's badge and line (`ordersState.block`, the shared
+ * `SHOP_TRADING_BLOCK_CODES`), as literal keys so the key checks can see them.
+ * A `Record` over the codes: a code added there does not compile until it has
+ * its copy here.
+ */
 const BLOCK_COPY = {
-  pending: ['blocked.pending.label', 'blocked.pending.hint'],
-  suspended: ['blocked.suspended.label', 'blocked.suspended.hint'],
-  rejected: ['blocked.rejected.label', 'blocked.rejected.hint'],
-  inactive: ['blocked.inactive.label', 'blocked.inactive.hint'],
-  subscriptionEnded: ['blocked.subscriptionEnded.label', 'blocked.subscriptionEnded.hint'],
-} as const satisfies Record<ShopOrdersBlock, readonly [string, string]>;
+  ESTABLISHMENT_PENDING_APPROVAL: [
+    'blocked.ESTABLISHMENT_PENDING_APPROVAL.label',
+    'blocked.ESTABLISHMENT_PENDING_APPROVAL.hint',
+  ],
+  ESTABLISHMENT_SUSPENDED: [
+    'blocked.ESTABLISHMENT_SUSPENDED.label',
+    'blocked.ESTABLISHMENT_SUSPENDED.hint',
+  ],
+  ESTABLISHMENT_REJECTED: [
+    'blocked.ESTABLISHMENT_REJECTED.label',
+    'blocked.ESTABLISHMENT_REJECTED.hint',
+  ],
+  ESTABLISHMENT_INACTIVE: [
+    'blocked.ESTABLISHMENT_INACTIVE.label',
+    'blocked.ESTABLISHMENT_INACTIVE.hint',
+  ],
+  TRIAL_EXPIRED: ['blocked.TRIAL_EXPIRED.label', 'blocked.TRIAL_EXPIRED.hint'],
+} as const satisfies Record<ShopTradingBlockCode, readonly [string, string]>;
 
 const BADGE = {
   blocked: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -35,7 +51,9 @@ const BADGE = {
 /**
  * Whether the shop takes orders now, and the one switch the shop has over it
  * (`PATCH /establishments/:id/orders/pause` and `/resume`). A pause takes its
- * offers on sale off sale with it; orders already placed continue.
+ * offers on sale off sale with it; orders already placed continue. Where the
+ * shop stands and which switch the server accepts are the server's
+ * (`ordersState`); the card only words them.
  */
 export function ShopStatusCard() {
   const t = useTranslations('dashboard.shopStatus');
@@ -84,21 +102,25 @@ export function ShopStatusCard() {
   // No shop yet (a merchant still signing up): nothing to pause.
   if (!shop) return null;
 
-  const state = shopOrdersState(shop);
+  const state = shop.ordersState;
   // Missing or unparseable (`null`): the line reads without a time.
-  const pausedAt = shop.ordersPause ? fmt.dateShortTime(shop.ordersPause.at) : null;
-  const badge = state.block
-    ? { tone: BADGE.blocked, label: t(BLOCK_COPY[state.block][0]) }
-    : state.paused
-      ? { tone: BADGE.paused, label: t('paused') }
-      : { tone: BADGE.open, label: t('open') };
-  const line = state.block
-    ? t(BLOCK_COPY[state.block][1])
-    : state.paused
-      ? pausedAt
-        ? t('pausedSince', { time: pausedAt })
-        : t('pausedNoTime')
-      : t('openHint');
+  const pausedAt = state?.paused ? fmt.dateShortTime(state.pausedAt) : null;
+  const badge = !state
+    ? null
+    : state.block
+      ? { tone: BADGE.blocked, label: t(BLOCK_COPY[state.block][0]) }
+      : state.paused
+        ? { tone: BADGE.paused, label: t('paused') }
+        : { tone: BADGE.open, label: t('open') };
+  const line = !state
+    ? null
+    : state.block
+      ? t(BLOCK_COPY[state.block][1])
+      : state.paused
+        ? pausedAt
+          ? t('pausedSince', { time: pausedAt })
+          : t('pausedNoTime')
+        : t('openHint');
 
   return (
     <section
@@ -114,25 +136,27 @@ export function ShopStatusCard() {
             <h2 id='shop-status-title' className='font-heading text-lg text-primary-500'>
               {shop.name || t('title')}
             </h2>
-            <span
-              className={cn('rounded-full border px-sm py-xxs text-xs font-semibold', badge.tone)}
-            >
-              {badge.label}
-            </span>
+            {badge && (
+              <span
+                className={cn('rounded-full border px-sm py-xxs text-xs font-semibold', badge.tone)}
+              >
+                {badge.label}
+              </span>
+            )}
           </div>
-          <p className='text-xs text-primary-500/65 mt-xxs'>{line}</p>
-          {state.publishingStopped && (
+          {line !== null && <p className='text-xs text-primary-500/65 mt-xxs'>{line}</p>}
+          {state?.publishingStopped && (
             <p className='text-xs text-amber-700 mt-xxs'>{t('publishingStopped')}</p>
           )}
         </div>
       </div>
-      {state.action === 'resume' && (
+      {state?.canResume && (
         <Button size='sm' disabled={shopPause.isPending} onClick={() => change('resume')}>
           <Play aria-hidden='true' />
           {t('resume')}
         </Button>
       )}
-      {state.action === 'pause' && (
+      {state?.canPause && (
         <Button
           variant='outline'
           size='sm'

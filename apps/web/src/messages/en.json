@@ -3212,6 +3212,7 @@
         "SHOP_PUBLISHING_STOPPED": "An administrator cancelled one of your offers today. Nothing more can go on sale until tomorrow.",
         "DAILY_BAG_OWNER_INACTIVE": "Today's bags did not go on sale by themselves: the shop owner's account is not active. Tap Retry to put them on sale yourself, or contact support.",
         "DAILY_BAG_WINDOW_OVER": "Today's pickup ended before the bags could go on sale.",
+        "DAILY_BAG_PUBLISH_FAILED": "Today's bags could not go on sale by themselves. Tap Retry to try again.",
         "other": "Your bags could not go on sale. Retry, or check your shop and your bag."
       },
       "actionFailed": "That did not go through. Try again."
@@ -3227,23 +3228,23 @@
       "resume": "Resume orders",
       "publishingStopped": "An administrator cancelled one of your offers today: nothing new goes on sale until tomorrow. Orders still come in for what is on sale.",
       "blocked": {
-        "pending": {
+        "ESTABLISHMENT_PENDING_APPROVAL": {
           "label": "Awaiting approval",
           "hint": "Your shop takes orders once our team has approved it."
         },
-        "suspended": {
+        "ESTABLISHMENT_SUSPENDED": {
           "label": "Suspended",
           "hint": "Your shop is suspended, so it takes no orders. Contact support."
         },
-        "rejected": {
+        "ESTABLISHMENT_REJECTED": {
           "label": "Not approved",
           "hint": "Your shop was not approved, so it takes no orders. Contact support."
         },
-        "inactive": {
+        "ESTABLISHMENT_INACTIVE": {
           "label": "Inactive",
           "hint": "Your shop is inactive, so it takes no orders. Reactivate it to take orders again."
         },
-        "subscriptionEnded": {
+        "TRIAL_EXPIRED": {
           "label": "Subscription ended",
           "hint": "Your subscription has ended, so your shop takes no orders. Renew it to take orders again."
         }

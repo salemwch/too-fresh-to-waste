@@ -1,7 +1,8 @@
-import { PUBLISH_GATE_ERROR_CODES } from '@foodwaste/shared';
+import { DAY_FAILURE_CODES, type DayFailureCode } from '@foodwaste/shared';
 
 import type { TunisNow } from '@/lib/tunis-clock';
 import type { DailyBag } from '@/services/availability.service';
+import type { ShopOrdersState } from '@/types/dashboard';
 
 import { minutesOf } from './bag-listing-form-state';
 
@@ -14,15 +15,16 @@ export const MAX_DAY_QUANTITY = 1000;
 /** How the Publish button reads: first time, after a refusal, or a cancelled day back on sale. */
 export type PublishKind = 'publish' | 'retry' | 'reopen';
 
-/** One action the server accepts on a bag today (`DailyBagDto.actions`, `DAY_ACTIONS`). */
+/** One action the server accepts on a bag today (`DailyBagDto.actions`, `DAILY_BAG_ACTIONS`). */
 export type DayAction = DailyBag['actions'][number];
 
 /**
- * The buttons a bag shows today. The day's own decisions (publish, the number,
- * pause and resume) are the server's `actions`, worked out by the rules it
- * applies to each request (`dayActions` in the backend's `day-plan.util.ts`):
- * the card never guesses them from the state. What is left to the card is
- * how a button reads, and the offer's own routes once the day is on sale.
+ * The buttons a bag shows today: the server's `actions`, worked out by the
+ * rules it applies to each request (`dayActions` in the backend's
+ * `day-plan.util.ts`), the day's own and its offer's (Pause and Resume sale,
+ * by the offer routes' own rule). The card never guesses them from the state;
+ * what is left to it is how a button reads, and the shop's own check on
+ * Resume sale, which the bag's `actions` leave to `ordersState`.
  */
 export interface DayActions {
   /** Put today's bags on sale now (`POST .../today/publish`); null when the server refuses it. */
@@ -41,9 +43,6 @@ export interface DayActions {
   resumeOffer: boolean;
 }
 
-/** The offer statuses `PATCH /offers/:id/pause` accepts (`assertMayPause`). */
-const PAUSABLE_OFFER = new Set<string>(['active', 'sold_out']);
-
 /** How Publish reads: Retry after a refusal, Put back on sale for a cancelled day. */
 function publishKind(state: DayState): PublishKind {
   if (state === 'failed') return 'retry';
@@ -51,14 +50,25 @@ function publishKind(state: DayState): PublishKind {
   return 'publish';
 }
 
-/** What `bag` shows today: the server's `actions`, and the offer's routes once on sale. */
+/**
+ * Whether the shop's own check lets a paused sale resume
+ * (`PATCH /offers/:id/resume` asks `assertCanPublish`: the platform lets the
+ * shop trade, and the shop has not paused its orders). Not `canResume`, which
+ * is about the shop's own pause and is false for a shop taking orders. A shop
+ * read without its `ordersState` (an API older than the dashboard) leaves it
+ * to the route, which still refuses with its reason.
+ */
+export function shopMayResumeSale(state: ShopOrdersState | undefined): boolean {
+  return state === undefined || (state.block === null && !state.paused);
+}
+
+/** What `bag` shows today, in a shop whose own check allows a resumed sale or not. */
 export function dayActions(
-  bag: Pick<DailyBag, 'state' | 'actions' | 'autoPublish' | 'offer'>,
+  bag: Pick<DailyBag, 'state' | 'actions' | 'autoPublish'>,
+  shopAllowsResume: boolean,
 ): DayActions {
   const allows = (action: DayAction) => bag.actions.includes(action);
   const publish = allows('publish') ? publishKind(bag.state) : null;
-  // On sale, the offer pauses and resumes on its own routes, by its status.
-  const offerStatus = bag.state === 'published' ? bag.offer?.status : undefined;
   return {
     publish,
     // An automatic bag goes on sale by itself: Publish now stays, but small.
@@ -69,8 +79,8 @@ export function dayActions(
     quantity: allows('quantity'),
     pauseDay: allows('pause'),
     resumeDay: allows('resume'),
-    pauseOffer: offerStatus !== undefined && PAUSABLE_OFFER.has(offerStatus),
-    resumeOffer: offerStatus === 'paused',
+    pauseOffer: allows('pauseSale'),
+    resumeOffer: allows('resumeSale') && shopAllowsResume,
   };
 }
 
@@ -102,23 +112,10 @@ export function minDayQuantity(bag: Pick<DailyBag, 'offer'>): number {
 }
 
 /**
- * The refusal codes a day records that the dashboard words itself
- * (`failure.code`): the publish gate's shared list, which the backend holds to
- * what the gate throws, and the two the Surprise Bag publication adds (the
- * owner's account not active, the pickup over before the sale went through;
- * `DailyBagsService`). Any other code reads as the general line.
- */
-export const DAY_FAILURE_CODES = Object.freeze([
-  ...PUBLISH_GATE_ERROR_CODES,
-  'DAILY_BAG_OWNER_INACTIVE',
-  'DAILY_BAG_WINDOW_OVER',
-] as const);
-
-export type DayFailureCode = (typeof DAY_FAILURE_CODES)[number] | 'other';
-
-/**
- * The line for each refusal. A `Record` over the codes, so a code added to
- * `PUBLISH_GATE_ERROR_CODES` does not compile until it has its copy.
+ * The line for each code a day records on its `failure` (the shared
+ * `DAY_FAILURE_CODES`), and `other` for a code this build does not know. A
+ * `Record` over the codes, so a code added to the shared list does not
+ * compile until it has its copy.
  */
 export const DAY_FAILURE_COPY = Object.freeze({
   ESTABLISHMENT_PENDING_APPROVAL: 'failure.ESTABLISHMENT_PENDING_APPROVAL',
@@ -128,13 +125,14 @@ export const DAY_FAILURE_COPY = Object.freeze({
   TRIAL_EXPIRED: 'failure.TRIAL_EXPIRED',
   SHOP_PAUSED: 'failure.SHOP_PAUSED',
   SHOP_PUBLISHING_STOPPED: 'failure.SHOP_PUBLISHING_STOPPED',
-  DAILY_BAG_OWNER_INACTIVE: 'failure.DAILY_BAG_OWNER_INACTIVE',
   DAILY_BAG_WINDOW_OVER: 'failure.DAILY_BAG_WINDOW_OVER',
+  DAILY_BAG_OWNER_INACTIVE: 'failure.DAILY_BAG_OWNER_INACTIVE',
+  DAILY_BAG_PUBLISH_FAILED: 'failure.DAILY_BAG_PUBLISH_FAILED',
   other: 'failure.other',
-} as const satisfies Record<DayFailureCode, `failure.${string}`>);
+} as const satisfies Record<DayFailureCode | 'other', `failure.${string}`>);
 
 /** The code whose line says why a day was refused. */
-export function dayFailureKey(code: string | undefined): DayFailureCode {
+export function dayFailureKey(code: string | undefined): DayFailureCode | 'other' {
   return DAY_FAILURE_CODES.find(known => known === code) ?? 'other';
 }
 

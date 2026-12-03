@@ -7,6 +7,7 @@ import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import type { DailyBag } from '@/services/availability.service';
+import type { MyEstablishment, ShopOrdersState } from '@/types/dashboard';
 
 import { TodayBagsCard } from '../today-bags-card';
 
@@ -65,7 +66,7 @@ const SERVER_ACTIONS: Readonly<Record<DailyBag['state'], DailyBag['actions']>> =
   not_scheduled: ['publish', 'quantity', 'pause'],
   paused: ['quantity', 'resume'],
   failed: ['publish', 'quantity', 'pause'],
-  published: ['quantity'],
+  published: ['quantity', 'pauseSale'],
   cancelled: ['publish', 'quantity'],
   ended: [],
   switched_off: [],
@@ -103,14 +104,28 @@ const onSale = (booked: { reserved: number; sold: number }, total = 5): DailyBag
   },
 });
 
+/** The shop taking orders, as `my-establishment` says it (`ordersState`). */
+const OPEN_SHOP: ShopOrdersState = {
+  block: null,
+  paused: false,
+  pausedAt: null,
+  publishingStopped: false,
+  canPause: true,
+  canResume: false,
+};
+const shopWith = (ordersState: ShopOrdersState): MyEstablishment => ({
+  _id: 'shop-1',
+  name: 'Boulangerie A',
+  status: 'active',
+  ordersState,
+});
+
 let intlErrors: IntlError[] = [];
 
 beforeEach(() => {
   intlErrors = [];
   for (const fn of [...Object.values(mockDays), ...Object.values(mockDashboard)]) fn.mockReset();
-  mockDashboard.getMyEstablishment.mockResolvedValue(
-    envelope([{ _id: 'shop-1', name: 'Boulangerie A', status: 'active' }]),
-  );
+  mockDashboard.getMyEstablishment.mockResolvedValue(envelope([shopWith(OPEN_SHOP)]));
 });
 
 afterEach(() => {
@@ -350,15 +365,16 @@ describe("Today's Surprise Bags", () => {
     expect(within(await row()).getByRole('alert')).toHaveTextContent(copy.failure.other);
   });
 
-  it.each(['DAILY_BAG_OWNER_INACTIVE', 'DAILY_BAG_WINDOW_OVER'] as const)(
-    'a day the schedule refused with %s says its own reason',
-    async code => {
-      renderCard([{ ...inState('failed'), failure: { code, at: '2026-12-03T17:30:00Z' } }]);
-      const alert = within(await row()).getByRole('alert');
-      expect(alert).toHaveTextContent(copy.failure[code]);
-      expect(alert).not.toHaveTextContent(copy.failure.other);
-    },
-  );
+  it.each([
+    'DAILY_BAG_OWNER_INACTIVE',
+    'DAILY_BAG_WINDOW_OVER',
+    'DAILY_BAG_PUBLISH_FAILED',
+  ] as const)('a day the schedule refused with %s says its own reason', async code => {
+    renderCard([{ ...inState('failed'), failure: { code, at: '2026-12-03T17:30:00Z' } }]);
+    const alert = within(await row()).getByRole('alert');
+    expect(alert).toHaveTextContent(copy.failure[code]);
+    expect(alert).not.toHaveTextContent(copy.failure.other);
+  });
 
   describe('only the buttons the server accepts now (`actions`)', () => {
     const noDecision = (bag: HTMLElement) => {
@@ -441,6 +457,44 @@ describe("Today's Surprise Bags", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/ERR-DAY-9/)).toBeInTheDocument();
     await waitFor(() => expect(mockDays.todayBags).toHaveBeenCalledTimes(2));
+  });
+
+  describe("the sale's own Pause and Resume follow the server's `actions`", () => {
+    const pausedSale = (): DailyBag => {
+      const day = onSale({ reserved: 0, sold: 0 });
+      return {
+        ...day,
+        actions: ['quantity', 'resumeSale'],
+        ...(day.offer ? { offer: { ...day.offer, status: 'paused' } } : {}),
+      };
+    };
+
+    it('an offer on sale the server will not pause has no Pause sale', async () => {
+      renderCard([{ ...onSale({ reserved: 0, sold: 0 }), actions: ['quantity'] }]);
+      const bag = await row();
+      expect(within(bag).getByRole('button', { name: copy.increase })).toBeInTheDocument();
+      expect(within(bag).queryByRole('button', { name: copy.pauseSale })).toBeNull();
+    });
+
+    it('a paused sale the server will resume, in a shop taking orders, shows Resume sale', async () => {
+      renderCard([pausedSale()]);
+      const bag = await row();
+      expect(within(bag).getByRole('button', { name: copy.resumeSale })).toBeEnabled();
+      expect(within(bag).queryByRole('button', { name: copy.pauseSale })).toBeNull();
+    });
+
+    it.each([
+      ['paused by the shop', { ...OPEN_SHOP, paused: true, canPause: false, canResume: true }],
+      ['stopped by the platform', { ...OPEN_SHOP, block: 'ESTABLISHMENT_SUSPENDED' }],
+      ['whose trial ended', { ...OPEN_SHOP, block: 'TRIAL_EXPIRED' }],
+    ] as const)('no Resume sale in a shop %s: the shop check refuses it', async (_name, state) => {
+      mockDashboard.getMyEstablishment.mockResolvedValue(envelope([shopWith(state)]));
+      renderCard([pausedSale()]);
+      const bag = await row();
+      await waitFor(() =>
+        expect(within(bag).queryByRole('button', { name: copy.resumeSale })).toBeNull(),
+      );
+    });
   });
 
   it("a day on sale pauses and resumes through its offer's routes", async () => {
