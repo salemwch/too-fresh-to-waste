@@ -1106,15 +1106,23 @@ said; PR 2a pins 14.5.1.
 5. **Noticed, not in scope (code read, not reproduced):** an offer an
    administrator hides (`isActive: false`, `offers.service.ts:3945-3951`) keeps
    its ACTIVE status, and order creation does not read `isActive`
-   (`order.service.ts:2512-2518`).
+   (`order.service.ts:2512-2518`). **Fixed (verified in code 2026-12-03):**
+   order creation reads only `isActive: true` offers (`order.service.ts:2525`)
+   and `isOrderable` requires it (`offers/utils/orderable.util.ts:95`).
 6. Mobile: add PAUSED to `NOT_ORDERABLE`
    (`apps/mobile/src/features/orders/utils/offerStock.ts:24-28`) in the next
-   mobile release.
+   mobile release. **Fixed (verified 2026-12-03):** `offerStock.ts:28` lists
+   `OfferStatus.PAUSED`.
 7. The admin offer labels have no `suspended` key either: a one-line follow-up.
+   **Fixed 2026-12-03** (`4b75806b`): paused and suspended offers have their own
+   label and tab, with Pause and Resume.
 8. **Noticed, not in scope:** `confirmSale` also refuses a SOLD_OUT offer
    (`offers.service.ts:2467`), so an admin reservation on a sold-out offer
    cannot be confirmed; `firebase-admin` is declared `^13.10.0` (backend
-   `package.json:131`), not an exact pin.
+   `package.json:131`), not an exact pin. **Fixed (verified 2026-12-03):**
+   `confirmSale` accepts every status that holds reservations
+   (`HOLDS_RESERVATIONS`, `offers.service.ts:3318`); firebase-admin is pinned
+   exactly at 14.5.1 on `chore/firebase-admin-14` (`800ea3ec`).
 9. **Answered (engineer note 2026-12-01, implemented 2026-12-02):** a day whose
    offer the shop cancelled reads `cancelled`, and Publish puts that same offer
    back on sale while its window is open (no second offer). Its number still

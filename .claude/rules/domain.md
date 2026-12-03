@@ -105,3 +105,36 @@ that finds no ACTIVE pool opens the next one, continuing from the newest.
 by the next donation only when no ACTIVE pool exists). One rotation funds every
 goal the overflow fills in one transaction, at most 20
 (`MAX_GOALS_FUNDED_PER_ROTATION`); the next credit continues past the cap.
+
+## Merchant daily availability (behind `FEATURE_DAILY_AVAILABILITY`)
+
+A shop sells two ways: offers made by hand (publish now, or save as a draft),
+and daily Surprise Bags (`bag_listings`, Surprise Bag only) set up once with a
+weekly plan. Spec: `.claude/work/merchant-daily-availability.md`.
+
+- **Every ACTIVE shop has one default bag**, created by every write that makes a
+  shop ACTIVE (`ensureDefaultBagListingSafely`) and by the release step
+  `default-bag-listings`; the partial unique index
+  `bag_listings_one_default_per_shop` settles races (E11000 is the losing
+  writer's normal path). `activation-paths.spec.ts` fails on an unlisted writer.
+- **Each day is a row** in `daily_availability` (listing + Tunis date). Its
+  state comes from `dayPlan` (`availability/utils/day-plan.util.ts`,
+  `DAY_STATES`), and what the shop may do from `dayRefusal`. Today's quantity
+  beats the week; a published day never drops below what is booked or sold.
+- **Asking mode: nothing is sold without a Yes.** The sweep (every minute,
+  `DailyBagsSweepService`) sends the alert `PROMPT_LEAD_MINUTES` (20) before
+  sale time. **Automatic mode:** a notice `NOTICE_LEAD_MINUTES` (15) before,
+  then it publishes at sale time as the owner, through the same transaction as
+  Publish, at most `DAILY_BAG_MAX_ATTEMPTS` (3) tries, the refusal kept on the
+  day. Alerts are claimed (compare-and-set on `sentAt`) before they are sent: at
+  most once, never twice.
+- **Publishing goes through one gate** (`publish-gate.util.ts`). Its refusal
+  codes are `PUBLISH_GATE_ERROR_CODES` in `packages/shared`, and the clients
+  word each one.
+- **`PAUSED` is an offer status set only by this feature** (a shop's own pause);
+  an administrator's cancel of a published offer still in its window stops the
+  shop's publications for that day, and only an administrator lifts it.
+- **An offer lists what it holds** (`items`, ids from `OFFER_ITEM_IDS` plus
+  named `other` items); its `categories` follow from the items
+  (`categoriesOfItems`). A shop's type only orders the suggestions; it never
+  refuses an item.
