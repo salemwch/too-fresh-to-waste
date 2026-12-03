@@ -103,6 +103,19 @@ DailyAvailabilitySchema.index(
   { name: 'daily_availability_listing_day', unique: true },
 );
 
+/**
+ * The days given a quantity, by date: the one-minute sweep's first read
+ * (`DailyBagsSweepService.run`), so a day the week leaves off is swept too.
+ * Only rows with a quantity are indexed; the query names the same condition.
+ */
+DailyAvailabilitySchema.index(
+  { date: 1 },
+  {
+    name: 'daily_availability_day_quantity',
+    partialFilterExpression: { quantity: { $exists: true } },
+  },
+);
+
 /** A shop's bags for one day (`GET /establishments/:id/bag-listings/today`). */
 DailyAvailabilitySchema.index(
   { establishmentId: 1, date: 1 },

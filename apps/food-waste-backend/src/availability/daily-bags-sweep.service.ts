@@ -65,8 +65,9 @@ const OPEN_STATES: ReadonlySet<string> = new Set(['planned', 'adjusted']);
  * The Surprise Bag sweep (`.claude/work/merchant-daily-availability.md`, One
  * bag, one day and Alerts), every minute (`DailyBagsSweepTask`), while
  * `FEATURE_DAILY_AVAILABILITY` is on. For each active bag the week has on
- * today (Tunis), by the clock (`sweepStepAt`) and the day's own state
- * (`dayPlan`, planned or adjusted only):
+ * today (Tunis), or that the shop gave a quantity for today, by the clock
+ * (`sweepStepAt`, the bag's one sale time) and the day's own state (`dayPlan`,
+ * planned or adjusted only):
  *
  * - a bag that asks every day gets its alert from `saleTime - 20` until the
  *   sale time; with no answer, nothing goes on sale;
@@ -104,8 +105,21 @@ export class DailyBagsSweepService {
       return summary;
     }
     const now = shopMoment(new Date());
+    // Today's quantity beats the week: a day the week leaves off that the
+    // shop gave a number is swept too (`adjusted`), at the bag's own sale time.
+    const givenToday = await this.dayModel
+      .find({ date: now.date, quantity: { $exists: true } })
+      .select('listingId')
+      .lean<Array<{ listingId: Types.ObjectId }>>()
+      .exec();
     const listings = await this.bagListingModel
-      .find({ status: 'active', [`weekly.${now.weekday}.enabled`]: true })
+      .find({
+        status: 'active',
+        $or: [
+          { [`weekly.${now.weekday}.enabled`]: true },
+          { _id: { $in: givenToday.map(day => day.listingId) } },
+        ],
+      })
       .lean<StoredBagListing[]>()
       .exec();
     const due = listings.flatMap(listing => {

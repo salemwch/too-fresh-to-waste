@@ -171,6 +171,9 @@ BagListingSchema.index(
   { name: 'bag_listings_establishment_created' },
 );
 
+/** The active bags the one-minute sweep reads (`DailyBagsSweepService.run`). */
+BagListingSchema.index({ status: 1 }, { name: 'bag_listings_status' });
+
 /**
  * One default bag per shop: two activations at once create it once (E11000
  * for the second). Also built by the release step `default-bag-listings`

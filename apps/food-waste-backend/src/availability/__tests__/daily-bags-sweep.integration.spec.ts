@@ -772,6 +772,77 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       expect((await todayOf(id))['state']).toBe('not_scheduled');
     });
 
+    // Today's quantity beats the week: a day the week leaves off, given a
+    // quantity for today, is `adjusted` and goes on sale at the bag's own sale time.
+    const DAY_OFF = { ...WEEK, wednesday: { enabled: false, quantity: 8 } };
+
+    it('a day the week leaves off, given a quantity for today: the alert names it', async () => {
+      const id = await bag({ weekly: DAY_OFF });
+      clockAt('18:00');
+      expect((await call(OWNER, 'PATCH', dayPath(id), { quantity: 4 })).status).toBe(200);
+
+      expect(await sweepAt('18:09')).toEqual(NONE);
+      expect(await sweepAt('18:10')).toEqual({ ...NONE, prompts: 1 });
+
+      expect(tokensSent()).toEqual(['manager-laptop', 'owner-phone']);
+      expect(pushes().find(p => p.token === 'owner-phone')?.body).toContain(': 4.');
+      await sweepAt('18:30');
+      expect(await offers()).toEqual([]);
+      expect((await todayOf(id))['state']).toBe('adjusted');
+    });
+
+    it('an automatic bag on a day the week leaves off, given a quantity: its notice, then on sale with it', async () => {
+      const id = await bag({ autoPublish: true, weekly: DAY_OFF });
+      clockAt('18:00');
+      expect((await call(OWNER, 'PATCH', dayPath(id), { quantity: 4 })).status).toBe(200);
+
+      expect(await sweepAt('18:15')).toEqual({ ...NONE, notices: 1 });
+      expect(await sweepAt('18:29')).toEqual(NONE);
+      expect(await sweepAt('18:30')).toEqual({ ...NONE, published: 1 });
+
+      const [offer] = await offers();
+      expect(offer).toMatchObject({ listingId: id, totalQuantity: 4, availabilityDate: TODAY });
+      expect((await todayOf(id))['state']).toBe('published');
+    });
+
+    it('a day the week leaves off, paused with no quantity: still nothing', async () => {
+      const id = await bag({ autoPublish: true, weekly: DAY_OFF });
+      clockAt('18:00');
+      expect((await call(OWNER, 'PATCH', dayPath(id, '/pause'), {})).status).toBe(200);
+
+      expect(await sweepAt('18:15')).toEqual(NONE);
+      expect(await sweepAt('18:30')).toEqual(NONE);
+      expect(pushes()).toEqual([]);
+      expect(await offers()).toEqual([]);
+    });
+
+    it('another day’s quantity does not reach today', async () => {
+      const id = await bag({ autoPublish: true, weekly: DAY_OFF });
+      await dayModel.collection.insertOne({
+        listingId: id,
+        establishmentId: shop,
+        date: '2026-12-01',
+        quantity: 4,
+        skipped: false,
+      } as never);
+
+      expect(await sweepAt('18:15')).toEqual(NONE);
+      expect(await sweepAt('18:30')).toEqual(NONE);
+      expect(await offers()).toEqual([]);
+    });
+
+    it('a bag switched off, with a quantity for today: no alert, nothing on sale', async () => {
+      const id = await bag({ autoPublish: true, weekly: DAY_OFF });
+      clockAt('18:00');
+      expect((await call(OWNER, 'PATCH', dayPath(id), { quantity: 4 })).status).toBe(200);
+      await listingModel.collection.updateOne({ _id: id }, { $set: { status: 'inactive' } });
+
+      expect(await sweepAt('18:15')).toEqual(NONE);
+      expect(await sweepAt('18:30')).toEqual(NONE);
+      expect(pushes()).toEqual([]);
+      expect(await offers()).toEqual([]);
+    });
+
     it('a shop not allowed to sell: the day fails with the reason, once, and no notice was sent', async () => {
       await establishmentModel.collection.updateOne(
         { _id: shop },
@@ -1253,7 +1324,13 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       await sweepAt('21:00');
       await sweepAt('23:59');
 
-      expect(dayReads).not.toHaveBeenCalled();
+      // Only the read of the quantities given for today: no bag is due, so no bag day is read.
+      // `find`'s overloads type the recorded calls as `[]`; each call's first argument is its filter.
+      const filters = dayReads.mock.calls.map(call => (call as unknown[])[0] ?? {});
+      expect(filters.map(filter => Object.keys(filter).sort())).toEqual([
+        ['date', 'quantity'],
+        ['date', 'quantity'],
+      ]);
       expect(pushes()).toEqual([]);
       expect(await offers()).toEqual([]);
       expect(await days()).toEqual([]);
