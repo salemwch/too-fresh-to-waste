@@ -1,4 +1,5 @@
 import { SEASON_TIME_ZONE, seasonLastInstant } from '@foodwaste/shared';
+import { TUNIS_TIME_ZONE } from './tunis-clock';
 
 /**
  * Locale-aware formatters with cached `Intl` instances.
@@ -242,7 +243,7 @@ export function formatDateShort(locale: string, iso: DateInput): string | null {
     formatter = new Intl.DateTimeFormat(locale, {
       day: 'numeric',
       month: 'short',
-      timeZone: 'Africa/Tunis',
+      timeZone: TUNIS_TIME_ZONE,
     });
     dateShortFormatters.set(locale, formatter);
   }
@@ -251,7 +252,13 @@ export function formatDateShort(locale: string, iso: DateInput): string | null {
 
 const dateShortTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Day, month and clock time, no year - `12 Mar, 14:05`. */
+/**
+ * Day, month and clock time, no year - `12 Mar, 14:05`.
+ *
+ * Pinned to `Africa/Tunis` like `formatDateShort`: the moments it shows (a
+ * shop paused since, an order placed at) happened at a shop in Tunisia, and
+ * read on the shop's clock whatever zone the viewer's device is set to.
+ */
 export function formatDateShortTime(locale: string, iso: DateInput): string | null {
   const date = toDate(iso);
   if (!date) return null;
@@ -263,6 +270,7 @@ export function formatDateShortTime(locale: string, iso: DateInput): string | nu
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: TUNIS_TIME_ZONE,
     });
     dateShortTimeFormatters.set(locale, formatter);
   }

@@ -84,8 +84,8 @@ describe('the shop status card', () => {
 
     expect(await screen.findByRole('button', { name: copy.resume })).toBeInTheDocument();
     expect(mockShop.pauseShop).toHaveBeenCalledWith('shop-1');
-    // The time it was paused, in the reader's clock (UTC under Jest), not left blank.
-    expect(screen.getByText(/^Paused since .*10:15.*\. No new orders/)).toBeInTheDocument();
+    // The time it was paused on the shop's clock: 10:15 UTC is 11:15 in Tunis.
+    expect(screen.getByText(/^Paused since .*11:15.*\. No new orders/)).toBeInTheDocument();
   });
 
   it('a paused shop resumes', async () => {

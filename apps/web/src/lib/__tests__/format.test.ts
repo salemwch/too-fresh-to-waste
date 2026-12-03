@@ -179,6 +179,51 @@ describe('formatDateShort: pinned to Africa/Tunis', () => {
   });
 });
 
+describe('formatDateShortTime: pinned to Africa/Tunis', () => {
+  // A shop's own moments (paused since, an order's time) are read on the
+  // shop's clock, the one the backend resolves them in, whatever zone the
+  // viewer's device is set to. 23:30 UTC on the 11th is 00:30 on the 12th in
+  // Tunis (UTC+1, no DST).
+  const NEAR_MIDNIGHT_UTC = '2026-03-11T23:30:00.000Z';
+  const tunis = (locale: string) =>
+    new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Africa/Tunis',
+    }).format(new Date(NEAR_MIDNIGHT_UTC));
+
+  it('renders the Tunis day and time, right across midnight', () => {
+    expect(formatDateShortTime(EN, NEAR_MIDNIGHT_UTC)).toBe(tunis(EN));
+    expect(formatDateShortTime(EN, NEAR_MIDNIGHT_UTC)).toMatch(/^Mar 12, 12:30/);
+  });
+
+  it.each(['UTC', 'America/New_York', 'Asia/Tokyo'])(
+    'reads the same with the device set to %s',
+    zone => {
+      // The device's zone, as every formatter that names none would take it.
+      const RealDateTimeFormat = Intl.DateTimeFormat;
+      const spy = jest
+        .spyOn(Intl, 'DateTimeFormat')
+        .mockImplementation(
+          (locale?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) =>
+            new RealDateTimeFormat(locale, { timeZone: zone, ...options }),
+        );
+      try {
+        expect(new Intl.DateTimeFormat(EN).resolvedOptions().timeZone).toBe(zone);
+        jest.isolateModules(() => {
+          const fresh = jest.requireActual<typeof import('../format')>('../format');
+          expect(fresh.formatDateShortTime(EN, NEAR_MIDNIGHT_UTC)).toBe(tunis(EN));
+          expect(fresh.formatDateShortTime('ar', NEAR_MIDNIGHT_UTC)).toBe(tunis('ar'));
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+});
+
 describe('big prize season days: the Tunis calendar', () => {
   // 1 January - 30 June 2027: midnight to midnight in Tunis (UTC+1). The end
   // is the next season's first instant, not a day of this one.
