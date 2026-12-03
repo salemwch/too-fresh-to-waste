@@ -25,6 +25,7 @@ import { useFormat } from '@/lib/use-format';
 import type { DailyBag } from '@/services/availability.service';
 
 import {
+  DAY_FAILURE_COPY,
   DAY_STATE_BADGE,
   MAX_DAY_QUANTITY,
   dayActions,
@@ -322,7 +323,7 @@ function DayLine({ bag }: { bag: DailyBag }) {
       line = due ? t('notScheduledDueLine') : t('notScheduledLine');
       break;
     case 'failed':
-      line = t(`failure.${dayFailureKey(bag.failure?.code)}`);
+      line = t(DAY_FAILURE_COPY[dayFailureKey(bag.failure?.code)]);
       break;
     case 'switched_off':
       line = t('switchedOffLine');

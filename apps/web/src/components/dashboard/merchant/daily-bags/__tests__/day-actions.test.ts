@@ -3,6 +3,7 @@ import { PUBLISH_GATE_ERROR_CODES } from '@foodwaste/shared';
 import type { DailyBag } from '@/services/availability.service';
 
 import {
+  DAY_FAILURE_COPY,
   dayActions,
   dayFailureKey,
   minDayQuantity,
@@ -38,43 +39,74 @@ const NOTHING: DayActions = {
   resumeOffer: false,
 };
 
-/** Each state of a bag that asks every day, with no offer unless on sale. */
-const ASKS_EVERY_DAY: Record<DayState, DayActions> = {
-  planned: { ...NOTHING, publish: 'publish', prominent: true, quantity: true, pauseDay: true },
-  adjusted: { ...NOTHING, publish: 'publish', prominent: true, quantity: true, pauseDay: true },
-  not_scheduled: { ...NOTHING, publish: 'publish', quantity: true },
-  paused: { ...NOTHING, quantity: true, resumeDay: true },
-  failed: { ...NOTHING, publish: 'retry', quantity: true, pauseDay: true },
-  published: { ...NOTHING, quantity: true, pauseOffer: true },
-  cancelled: { ...NOTHING, publish: 'reopen', quantity: true },
-  ended: NOTHING,
-  switched_off: NOTHING,
-  setup_needed: NOTHING,
-};
+type Action = DailyBag['actions'][number];
+const ALL: Action[] = ['publish', 'quantity', 'pause', 'resume'];
+const STATES: DayState[] = [
+  'planned',
+  'adjusted',
+  'not_scheduled',
+  'paused',
+  'failed',
+  'published',
+  'cancelled',
+  'ended',
+  'switched_off',
+  'setup_needed',
+];
 
 describe('dayActions', () => {
-  it.each(Object.entries(ASKS_EVERY_DAY) as [DayState, DayActions][])(
-    '%s offers exactly what the API accepts',
-    (state, expected) => {
-      const bag = {
-        state,
-        autoPublish: false,
-        ...(state === 'published' || state === 'cancelled'
-          ? { offer: offer(state === 'published' ? 'active' : 'cancelled') }
-          : {}),
-      };
-      expect(dayActions(bag)).toEqual(expected);
-    },
-  );
+  it.each(STATES)('%s with no action from the server shows no decision on the day', state => {
+    const actions = dayActions({
+      state,
+      actions: [],
+      autoPublish: false,
+      ...(state === 'published' ? { offer: offer('expired') } : {}),
+    });
+    expect(actions).toEqual(NOTHING);
+  });
 
-  it.each(['planned', 'adjusted'] as const)(
-    'an automatic %s bag keeps Publish now, but not as the large button',
-    state => {
-      const actions = dayActions({ state, autoPublish: true });
-      expect(actions.publish).toBe('publish');
-      expect(actions.prominent).toBe(false);
-    },
-  );
+  it.each(ALL)('each action shows its own button only: %s', action => {
+    const shown = dayActions({ state: 'adjusted', actions: [action], autoPublish: false });
+    expect({
+      publish: shown.publish !== null,
+      quantity: shown.quantity,
+      pause: shown.pauseDay,
+      resume: shown.resumeDay,
+    }).toEqual({
+      publish: action === 'publish',
+      quantity: action === 'quantity',
+      pause: action === 'pause',
+      resume: action === 'resume',
+    });
+  });
+
+  it.each([
+    ['failed', 'retry'],
+    ['cancelled', 'reopen'],
+    ['planned', 'publish'],
+    ['not_scheduled', 'publish'],
+  ] as const)('Publish on a %s day reads as %s', (state, kind) => {
+    expect(dayActions({ state, actions: ['publish'], autoPublish: false }).publish).toBe(kind);
+  });
+
+  it.each([
+    ['planned', false, true],
+    ['adjusted', false, true],
+    ['planned', true, false],
+    ['not_scheduled', false, false],
+    ['failed', false, false],
+  ] as const)('a %s bag (automatic: %s) has the large button: %s', (state, auto, prominent) => {
+    expect(dayActions({ state, actions: ['publish'], autoPublish: auto }).prominent).toBe(
+      prominent,
+    );
+  });
+
+  it('a bag waiting for its Yes has no large button when the server refuses Publish', () => {
+    expect(dayActions({ state: 'planned', actions: ['quantity'], autoPublish: false })).toEqual({
+      ...NOTHING,
+      quantity: true,
+    });
+  });
 
   it.each([
     ['active', true, false],
@@ -85,16 +117,25 @@ describe('dayActions', () => {
     ['cancelled', false, false],
     ['draft', false, false],
   ] as const)('a day on sale whose offer is %s: pause %s, resume %s', (status, pause, resume) => {
-    const actions = dayActions({ state: 'published', autoPublish: false, offer: offer(status) });
+    const actions = dayActions({
+      state: 'published',
+      actions: ['quantity'],
+      autoPublish: false,
+      offer: offer(status),
+    });
     expect(actions.pauseOffer).toBe(pause);
     expect(actions.resumeOffer).toBe(resume);
-    // On sale, the day itself is never paused or published again.
-    expect(actions.pauseDay).toBe(false);
-    expect(actions.publish).toBeNull();
   });
 
-  it('a day on sale whose offer was deleted offers nothing', () => {
-    expect(dayActions({ state: 'published', autoPublish: false })).toEqual(NOTHING);
+  it('the offer routes are for a day on sale only: a cancelled day has nothing to pause', () => {
+    const actions = dayActions({
+      state: 'cancelled',
+      actions: ['publish'],
+      autoPublish: false,
+      offer: offer('paused'),
+    });
+    expect(actions.pauseOffer).toBe(false);
+    expect(actions.resumeOffer).toBe(false);
   });
 });
 
@@ -113,9 +154,13 @@ describe('minDayQuantity', () => {
 });
 
 describe('dayFailureKey', () => {
-  it.each(PUBLISH_GATE_ERROR_CODES)('%s has its own line', code => {
-    expect(dayFailureKey(code)).toBe(code);
-  });
+  it.each([...PUBLISH_GATE_ERROR_CODES, 'DAILY_BAG_OWNER_INACTIVE', 'DAILY_BAG_WINDOW_OVER'])(
+    '%s has its own line',
+    code => {
+      expect(dayFailureKey(code)).toBe(code);
+      expect(DAY_FAILURE_COPY[dayFailureKey(code)]).toBe(`failure.${code}`);
+    },
+  );
 
   it.each([undefined, 'OFFER_PRICING_INVALID', ''])('%s reads as the general line', code => {
     expect(dayFailureKey(code)).toBe('other');

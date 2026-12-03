@@ -54,20 +54,45 @@ const refused = (status: number, code: string, message: string) => ({
   response: { status, data: { status, code, message, errorId: 'ERR-DAY-9' } },
 });
 
+/**
+ * What the server sends as each state's `actions` before the pickup ends
+ * (`dayActions` in the backend's `day-plan.util.ts`, the offer allowing it).
+ * The card shows these, and nothing it works out itself.
+ */
+const SERVER_ACTIONS: Readonly<Record<DailyBag['state'], DailyBag['actions']>> = {
+  planned: ['publish', 'quantity', 'pause'],
+  adjusted: ['publish', 'quantity', 'pause'],
+  not_scheduled: ['publish', 'quantity', 'pause'],
+  paused: ['quantity', 'resume'],
+  failed: ['publish', 'quantity', 'pause'],
+  published: ['quantity'],
+  cancelled: ['publish', 'quantity'],
+  ended: [],
+  switched_off: [],
+  setup_needed: [],
+};
+
 const BAG: DailyBag = {
   listingId: 'listing-1',
   name: 'Panier du soir',
   date: '2026-12-03',
   state: 'planned',
+  actions: SERVER_ACTIONS.planned,
   quantity: 5,
   autoPublish: false,
   saleTime: '18:30',
   pickupWindow: { start: '19:00', end: '21:00' },
 };
 
-const onSale = (booked: { reserved: number; sold: number }, total = 5): DailyBag => ({
+/** The bag in `state`, with the actions the server sends for it. */
+const inState = (state: DailyBag['state']): DailyBag => ({
   ...BAG,
-  state: 'published',
+  state,
+  actions: SERVER_ACTIONS[state],
+});
+
+const onSale = (booked: { reserved: number; sold: number }, total = 5): DailyBag => ({
+  ...inState('published'),
   quantity: total,
   offer: {
     id: 'offer-1',
@@ -158,7 +183,11 @@ describe("Today's Surprise Bags", () => {
   describe('an automatic bag past its sale time goes on sale at the next sweep, and says so', () => {
     // 17:45 UTC is 18:45 in Tunis: past the 18:30 sale, before the 21:00 pickup end.
     const PAST_SALE = '2026-12-03T17:45:00Z';
-    const auto = (over: Partial<DailyBag>): DailyBag => ({ ...BAG, autoPublish: true, ...over });
+    const auto = (over: Partial<DailyBag>): DailyBag => ({
+      ...inState(over.state ?? 'planned'),
+      autoPublish: true,
+      ...over,
+    });
 
     it.each([
       ['planned', copy.dueLine],
@@ -261,9 +290,7 @@ describe("Today's Surprise Bags", () => {
 
   it('minus and plus change the number by one', async () => {
     renderCard([BAG]);
-    mockDays.setTodayQuantity.mockResolvedValue(
-      envelope({ ...BAG, state: 'adjusted', quantity: 6 }),
-    );
+    mockDays.setTodayQuantity.mockResolvedValue(envelope({ ...inState('adjusted'), quantity: 6 }));
     const bag = await row();
 
     fireEvent.click(within(bag).getByRole('button', { name: copy.increase }));
@@ -292,7 +319,7 @@ describe("Today's Surprise Bags", () => {
 
   it('Pause today, then Resume', async () => {
     renderCard([BAG]);
-    mockDays.pauseToday.mockResolvedValue(envelope({ ...BAG, state: 'paused' }));
+    mockDays.pauseToday.mockResolvedValue(envelope({ ...inState('paused') }));
     mockDays.resumeToday.mockResolvedValue(envelope(BAG));
     const bag = await row();
 
@@ -308,7 +335,7 @@ describe("Today's Surprise Bags", () => {
 
   it('a refused day says why, and Retry publishes it again', async () => {
     renderCard([
-      { ...BAG, state: 'failed', failure: { code: 'SHOP_PAUSED', at: '2026-12-03T17:30:00Z' } },
+      { ...inState('failed'), failure: { code: 'SHOP_PAUSED', at: '2026-12-03T17:30:00Z' } },
     ]);
     const bag = await row();
 
@@ -319,8 +346,81 @@ describe("Today's Surprise Bags", () => {
   });
 
   it('a refusal it does not word reads as the general line', async () => {
-    renderCard([{ ...BAG, state: 'failed', failure: { code: 'OFFER_PRICING', at: 'x' } }]);
+    renderCard([{ ...inState('failed'), failure: { code: 'OFFER_PRICING', at: 'x' } }]);
     expect(within(await row()).getByRole('alert')).toHaveTextContent(copy.failure.other);
+  });
+
+  it.each(['DAILY_BAG_OWNER_INACTIVE', 'DAILY_BAG_WINDOW_OVER'] as const)(
+    'a day the schedule refused with %s says its own reason',
+    async code => {
+      renderCard([{ ...inState('failed'), failure: { code, at: '2026-12-03T17:30:00Z' } }]);
+      const alert = within(await row()).getByRole('alert');
+      expect(alert).toHaveTextContent(copy.failure[code]);
+      expect(alert).not.toHaveTextContent(copy.failure.other);
+    },
+  );
+
+  describe('only the buttons the server accepts now (`actions`)', () => {
+    const noDecision = (bag: HTMLElement) => {
+      expect(within(bag).queryByRole('button', { name: copy.increase })).toBeNull();
+      expect(within(bag).queryByRole('button', { name: copy.decrease })).toBeNull();
+      expect(within(bag).queryByRole('button', { name: copy.reopen })).toBeNull();
+      expect(within(bag).queryByRole('button', { name: /Publish/ })).toBeNull();
+    };
+
+    it.each(['published', 'cancelled'] as const)(
+      'a %s day after the pickup end has no stepper and no Reopen',
+      async state => {
+        const day = onSale({ reserved: 0, sold: 0 });
+        renderCard([
+          {
+            ...day,
+            state,
+            actions: [],
+            ...(day.offer
+              ? { offer: { ...day.offer, status: state === 'cancelled' ? 'cancelled' : 'expired' } }
+              : {}),
+          },
+        ]);
+        noDecision(await row());
+      },
+    );
+
+    it.each(['suspended', 'expired'] as const)(
+      'a day whose offer is %s has no stepper',
+      async status => {
+        const day = onSale({ reserved: 0, sold: 0 });
+        renderCard([
+          { ...day, actions: [], ...(day.offer ? { offer: { ...day.offer, status } } : {}) },
+        ]);
+        const bag = await row();
+        noDecision(bag);
+        expect(within(bag).queryByRole('button', { name: copy.pauseSale })).toBeNull();
+      },
+    );
+
+    it('a day whose offer was deleted lets go of it and shows Publish', async () => {
+      // `dayPlan`: an offer gone is not on sale, the shop may publish a replacement.
+      renderCard([{ ...inState('adjusted'), offer: undefined }]);
+      const bag = await row();
+      expect(within(bag).getByRole('button', { name: 'Publish 5 bags' })).toBeEnabled();
+      expect(within(bag).getByRole('button', { name: copy.increase })).toBeEnabled();
+    });
+
+    it('a day off the week the server lets pause shows Pause today', async () => {
+      renderCard([inState('not_scheduled')]);
+      expect(
+        within(await row()).getByRole('button', { name: copy.pauseToday }),
+      ).toBeInTheDocument();
+    });
+
+    it('a state that usually takes a number shows none when the server leaves it out', async () => {
+      renderCard([{ ...inState('planned'), actions: ['publish'] }]);
+      const bag = await row();
+      expect(within(bag).getByRole('button', { name: 'Publish 5 bags' })).toBeInTheDocument();
+      expect(within(bag).queryByRole('button', { name: copy.increase })).toBeNull();
+      expect(within(bag).queryByRole('button', { name: copy.pauseToday })).toBeNull();
+    });
   });
 
   it('a refused publish says the server reason and its reference, and reads the day again', async () => {
@@ -358,7 +458,7 @@ describe("Today's Surprise Bags", () => {
     ['switched_off', copy.switchedOffLine],
     ['ended', copy.endedLine],
   ] as const)('%s offers no decision on the day', async (state, line) => {
-    renderCard([{ ...BAG, state }]);
+    renderCard([inState(state)]);
     const bag = await row();
     expect(within(bag).getByText(line)).toBeInTheDocument();
     for (const name of [/Publish/, copy.pauseToday, copy.increase]) {
@@ -428,7 +528,7 @@ describe("Today's Surprise Bags", () => {
   it.each(['en', 'fr', 'ar'] as const)('every state is worded in %s', async locale => {
     const states = Object.keys(copy.state) as DailyBag['state'][];
     renderCard(
-      states.map((state, i) => ({ ...BAG, listingId: `l-${i}`, name: `Bag ${state}`, state })),
+      states.map((state, i) => ({ ...inState(state), listingId: `l-${i}`, name: `Bag ${state}` })),
       locale,
     );
     await screen.findByText('Bag planned');
