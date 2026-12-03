@@ -15,7 +15,7 @@ export class DayFailure {
   at!: Date;
 }
 
-export const DayFailureSchema = SchemaFactory.createForClass(DayFailure);
+const DayFailureSchema = SchemaFactory.createForClass(DayFailure);
 
 /**
  * One alert of the day (the prompt to publish, or the automatic notice), at
@@ -40,7 +40,7 @@ export class DayAlert {
   reached?: Types.ObjectId[];
 }
 
-export const DayAlertSchema = SchemaFactory.createForClass(DayAlert);
+const DayAlertSchema = SchemaFactory.createForClass(DayAlert);
 
 /**
  * What the shop decided for one Surprise Bag on one day

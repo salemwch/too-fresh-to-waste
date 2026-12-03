@@ -17,7 +17,7 @@ export class BagDay {
   quantity!: number;
 }
 
-export const BagDaySchema = SchemaFactory.createForClass(BagDay);
+const BagDaySchema = SchemaFactory.createForClass(BagDay);
 
 /** The weekly schedule, one entry per day (`WEEKDAYS`). */
 @Schema({ _id: false })
@@ -44,7 +44,7 @@ export class BagWeek {
   sunday!: BagDay;
 }
 
-export const BagWeekSchema = SchemaFactory.createForClass(BagWeek);
+const BagWeekSchema = SchemaFactory.createForClass(BagWeek);
 
 /** When customers collect, `HH:mm` Tunisia time, the same day (an end of 00:00 is midnight). */
 @Schema({ _id: false })
@@ -56,7 +56,7 @@ export class BagPickupWindow {
   end!: string;
 }
 
-export const BagPickupWindowSchema = SchemaFactory.createForClass(BagPickupWindow);
+const BagPickupWindowSchema = SchemaFactory.createForClass(BagPickupWindow);
 
 /** The price as offers store it (`validatedOfferPricing`): the same 40-90 % rule. */
 @Schema({ _id: false })
@@ -74,7 +74,7 @@ export class BagPricing {
   currency!: Currency;
 }
 
-export const BagPricingSchema = SchemaFactory.createForClass(BagPricing);
+const BagPricingSchema = SchemaFactory.createForClass(BagPricing);
 
 /**
  * The merchant's promise that every bag holds food worth at least
@@ -93,7 +93,7 @@ export class BagValuePromise {
   acceptedBy!: Types.ObjectId;
 }
 
-export const BagValuePromiseSchema = SchemaFactory.createForClass(BagValuePromise);
+const BagValuePromiseSchema = SchemaFactory.createForClass(BagValuePromise);
 
 /**
  * A Surprise Bag the shop sets up once and puts on sale day after day, from

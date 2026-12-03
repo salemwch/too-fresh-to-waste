@@ -57,7 +57,7 @@ export class OfferComeback {
   reason!: ComebackReason;
 }
 
-export const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
+const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
 
 /** Why an offer was paused: the merchant paused that offer, or paused the whole shop. */
 export const OFFER_PAUSE_SCOPES = ['offer', 'shop'] as const;
@@ -82,7 +82,7 @@ export class OfferPause {
   by?: Types.ObjectId;
 }
 
-export const OfferPauseSchema = SchemaFactory.createForClass(OfferPause);
+const OfferPauseSchema = SchemaFactory.createForClass(OfferPause);
 
 /** One item an offer holds (`OFFER_ITEM_IDS`); `name` only on an `other` item. */
 @Schema({ _id: false })
@@ -94,7 +94,7 @@ export class OfferItem {
   name?: string;
 }
 
-export const OfferItemSchema = SchemaFactory.createForClass(OfferItem);
+const OfferItemSchema = SchemaFactory.createForClass(OfferItem);
 
 @Schema({ timestamps: true })
 export class Offer {
