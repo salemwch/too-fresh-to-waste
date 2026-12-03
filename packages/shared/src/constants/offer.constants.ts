@@ -22,11 +22,30 @@ export const BULK_OFFER_REFUSAL_CODES = Object.freeze([
 export type BulkOfferRefusalCode = (typeof BULK_OFFER_REFUSAL_CODES)[number];
 
 /**
+ * Why the platform keeps a shop from trading, whatever the shop decides: not
+ * approved (its establishment status), or its trial or paid period ended. The
+ * publish gate's first refusals (`PUBLISH_GATE_ERROR_CODES` adds the shop's
+ * own pause and an administrator's stop for the day), and the `block` of the
+ * shop's orders state on `GET /establishments/my-establishment`
+ * (`ShopOrdersStateDto`). A suspension of the store answers
+ * ESTABLISHMENT_SUSPENDED, an ended trial or paid period TRIAL_EXPIRED.
+ */
+export const SHOP_TRADING_BLOCK_CODES = Object.freeze([
+  'ESTABLISHMENT_PENDING_APPROVAL',
+  'ESTABLISHMENT_SUSPENDED',
+  'ESTABLISHMENT_REJECTED',
+  'ESTABLISHMENT_INACTIVE',
+  'TRIAL_EXPIRED',
+] as const);
+
+export type ShopTradingBlockCode = (typeof SHOP_TRADING_BLOCK_CODES)[number];
+
+/**
  * Every code the publish gate refuses a publication with
  * (`apps/food-waste-backend/src/offers/utils/publish-gate.util.ts`): the shop
  * not approved, not trading, paused by its staff, or stopped for the day by an
  * administrator. A Surprise Bag day that could not go on sale keeps the code
- * on its `failure`, and the dashboard says why from it.
+ * on its `failure` (`DAY_FAILURE_CODES`), and the dashboard says why from it.
  *
  * One list, read by both sides. The backend's
  * `offers/__tests__/publish-gate-codes.spec.ts` drives the gate through every
@@ -37,16 +56,34 @@ export type BulkOfferRefusalCode = (typeof BULK_OFFER_REFUSAL_CODES)[number];
  * until it has its copy.
  */
 export const PUBLISH_GATE_ERROR_CODES = Object.freeze([
-  'ESTABLISHMENT_PENDING_APPROVAL',
-  'ESTABLISHMENT_SUSPENDED',
-  'ESTABLISHMENT_REJECTED',
-  'ESTABLISHMENT_INACTIVE',
-  'TRIAL_EXPIRED',
+  ...SHOP_TRADING_BLOCK_CODES,
   'SHOP_PAUSED',
   'SHOP_PUBLISHING_STOPPED',
 ] as const);
 
 export type PublishGateErrorCode = (typeof PUBLISH_GATE_ERROR_CODES)[number];
+
+/**
+ * Every code a Surprise Bag day records on its `failure` (`GET
+ * /establishments/:id/bag-listings/today`, `DailyBagFailureDto.code`): a
+ * publish gate refusal, the pickup over before the bags went on sale, the
+ * shop's owner unable to publish for the automatic publication, or the
+ * publication failing (its tries spent, or refused for a reason the shop
+ * cannot act on today). Nothing else is ever recorded.
+ *
+ * The backend types every write of a day's failure by it (`DayFailureCode`),
+ * and `daily-bags.integration.spec.ts` / `daily-bags-sweep.integration.spec.ts`
+ * fail when Publish or the sweep records a refusal's code missing here;
+ * `shared-error-codes.spec.ts` fails until each is in the en / fr / ar catalogs.
+ */
+export const DAY_FAILURE_CODES = Object.freeze([
+  ...PUBLISH_GATE_ERROR_CODES,
+  'DAILY_BAG_WINDOW_OVER',
+  'DAILY_BAG_OWNER_INACTIVE',
+  'DAILY_BAG_PUBLISH_FAILED',
+] as const);
+
+export type DayFailureCode = (typeof DAY_FAILURE_CODES)[number];
 
 /**
  * The food categories customers filter offers by (the app's search chips),

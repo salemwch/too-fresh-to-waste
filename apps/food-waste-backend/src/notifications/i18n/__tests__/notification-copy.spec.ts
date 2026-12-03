@@ -7,10 +7,10 @@
  * an admin gave, the date).
  */
 import * as fs from 'fs';
-import * as path from 'path';
 
 import { AR } from '../../../common/errors/catalog/ar';
 import type { ReviewHighlight } from '../../../reviews/utils/review-highlights';
+import { repoPath } from '../../../../test/helpers/repo-path';
 import {
   dailyBagAutoNoticeCopy,
   dailyBagPromptCopy,
@@ -358,9 +358,9 @@ describe('new review notice', () => {
    * highlight in every locale, so a wording change in one place fails here.
    */
   describe('says what the apps say', () => {
-    const APPS = path.resolve(__dirname, '../../../../..');
+    // From the workspace root, so it also reads from Stryker's copy of the backend.
     const read = (file: string): Record<string, unknown> =>
-      JSON.parse(fs.readFileSync(path.join(APPS, file), 'utf8')) as Record<string, unknown>;
+      JSON.parse(fs.readFileSync(repoPath('apps', file), 'utf8')) as Record<string, unknown>;
     const MOBILE_KEY: Record<ReviewHighlight, string> = {
       food: 'foodQuality',
       value: 'valueForMoney',
@@ -576,6 +576,33 @@ describe("today's Surprise Bag alerts", () => {
     for (const text of [words[0], words[2], words[3]]) {
       expect(text).toContain('«انشر»');
     }
+  });
+
+  /** Every Arabic error the Surprise Bag days and their offers can answer with. */
+  const DAILY_BAG_CODES = (Object.keys(AR) as Array<keyof typeof AR>).filter(code =>
+    /^(DAILY_BAGS?_|OFFER_(FROM|RESTORE)_DAILY_BAG$)/.test(code),
+  );
+
+  it('finds the daily-bag codes it checks', () => {
+    expect(DAILY_BAG_CODES).toEqual(
+      expect.arrayContaining([
+        'DAILY_BAGS_UNAVAILABLE',
+        'DAILY_BAG_CANCELLED',
+        'DAILY_BAG_ALREADY_PUBLISHED',
+        'OFFER_FROM_DAILY_BAG',
+        'OFFER_RESTORE_DAILY_BAG',
+      ]),
+    );
+  });
+
+  it.each([
+    ...DAILY_BAG_CODES.map(code => [`the catalog's ${code}`, AR[code]] as const),
+    ...(['title', 'body'] as const).flatMap(part => [
+      [`the prompt's ${part}`, dailyBagPromptCopy('ar', BAG)[part]] as const,
+      [`the notice's ${part}`, dailyBagAutoNoticeCopy('ar', BAG)[part]] as const,
+    ]),
+  ])('%s says كيس / أكياس, never سلة / سلال', (_where, text) => {
+    expect(text).not.toMatch(/سلة|سلال/);
   });
 });
 

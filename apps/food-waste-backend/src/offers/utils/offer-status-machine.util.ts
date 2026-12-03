@@ -297,3 +297,51 @@ export function retotalRefusal(
   }
   return null;
 }
+
+/**
+ * Why the shop may not pause the offer now (`PATCH /offers/:id/pause`,
+ * `OffersService.assertMayPause`): suspended by moderation, over (judged:
+ * `judgedStatus`), already paused, or not on sale (only an ACTIVE or
+ * SOLD_OUT offer is paused). Null when it may. The one rule that route
+ * refuses by and today's bags list Pause sale by (`dayActions`).
+ */
+export function pauseRefusal(
+  offer: OfferSaleRefs,
+):
+  | 'OFFER_SUSPENDED'
+  | 'OFFER_WINDOW_PASSED'
+  | 'OFFER_STATE_UNCHANGED'
+  | 'OFFER_PAUSE_NOT_ALLOWED'
+  | null {
+  if (offer.status === OfferStatus.SUSPENDED) {
+    return 'OFFER_SUSPENDED';
+  }
+  const judged = judgedStatus(offer.status, windowStillOpen(offer.availableUntil));
+  if (judged === OfferStatus.EXPIRED) {
+    return 'OFFER_WINDOW_PASSED';
+  }
+  if (judged === OfferStatus.PAUSED) {
+    return 'OFFER_STATE_UNCHANGED';
+  }
+  return judged === OfferStatus.ACTIVE || judged === OfferStatus.SOLD_OUT
+    ? null
+    : 'OFFER_PAUSE_NOT_ALLOWED';
+}
+
+/**
+ * Why the shop may not resume the offer now, judged on the offer alone
+ * (`PATCH /offers/:id/resume`, `OffersService.assertMayResume`): not paused,
+ * or paused past its window. Null when it may; the route then judges the
+ * shop (approved, trading, not paused). The one rule that route refuses the
+ * offer by and today's bags list Resume sale by (`dayActions`).
+ */
+export function resumeRefusal(
+  offer: OfferSaleRefs,
+): 'OFFER_NOT_PAUSED' | 'OFFER_WINDOW_PASSED' | null {
+  if (offer.status !== OfferStatus.PAUSED) {
+    return 'OFFER_NOT_PAUSED';
+  }
+  return judgedStatus(offer.status, windowStillOpen(offer.availableUntil)) === OfferStatus.PAUSED
+    ? null
+    : 'OFFER_WINDOW_PASSED';
+}

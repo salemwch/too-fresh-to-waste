@@ -74,7 +74,9 @@ import {
   TOGGLABLE_STATUSES,
   judgedStatus,
   onSaleRefusal,
+  pauseRefusal,
   reactivationStateOf,
+  resumeRefusal,
   retotalRefusal,
   ruleFor,
   windowStillOpen,
@@ -3146,33 +3148,33 @@ export class OffersService {
   }
 
   /**
-   * Whether `pauseOffer` may pause it: an offer on sale (ACTIVE or SOLD_OUT,
-   * judged, so one past its window is over), not under moderation, and not
-   * already paused.
+   * Whether `pauseOffer` may pause it (`pauseRefusal`, the rule today's bags
+   * list Pause sale by): an offer on sale (ACTIVE or SOLD_OUT, judged, so one
+   * past its window is over), not under moderation, and not already paused.
+   *
+   * @throws ForbiddenException OFFER_SUSPENDED
+   * @throws BadRequestException OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED, OFFER_PAUSE_NOT_ALLOWED
    */
   private assertMayPause(offer: OfferStatusRefs): void {
-    if (offer.status === OfferStatus.SUSPENDED) {
-      throw new ForbiddenException(appError('OFFER_SUSPENDED'));
+    const refusal = pauseRefusal(offer);
+    if (refusal === 'OFFER_SUSPENDED') {
+      throw new ForbiddenException(appError(refusal));
     }
-    const judged = this.judgedStatusOf(offer);
-    if (judged === OfferStatus.EXPIRED) {
-      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
-    }
-    if (judged === OfferStatus.PAUSED) {
-      throw new BadRequestException(appError('OFFER_STATE_UNCHANGED'));
-    }
-    if (judged !== OfferStatus.ACTIVE && judged !== OfferStatus.SOLD_OUT) {
-      throw new BadRequestException(appError('OFFER_PAUSE_NOT_ALLOWED'));
+    if (refusal !== null) {
+      throw new BadRequestException(appError(refusal));
     }
   }
 
-  /** Whether `resumeOffer` may resume it: paused, and its window not over (`judgedStatus`). */
+  /**
+   * Whether `resumeOffer` may resume it (`resumeRefusal`, the rule today's
+   * bags list Resume sale by): paused, and its window not over.
+   *
+   * @throws BadRequestException OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED
+   */
   private assertMayResume(offer: OfferStatusRefs): void {
-    if (offer.status !== OfferStatus.PAUSED) {
-      throw new BadRequestException(appError('OFFER_NOT_PAUSED'));
-    }
-    if (this.judgedStatusOf(offer) !== OfferStatus.PAUSED) {
-      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
+    const refusal = resumeRefusal(offer);
+    if (refusal !== null) {
+      throw new BadRequestException(appError(refusal));
     }
   }
 

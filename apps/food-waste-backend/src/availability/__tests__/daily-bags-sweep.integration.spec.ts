@@ -19,8 +19,13 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/availability/__tests__/daily-bags-sweep
  */
-import { UserRole, UserStatus } from '@foodwaste/shared';
-import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { DAY_FAILURE_CODES, UserRole, UserStatus } from '@foodwaste/shared';
+import {
+  HttpException,
+  type CanActivate,
+  type ExecutionContext,
+  type INestApplication,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { DateTime } from 'luxon';
@@ -30,6 +35,7 @@ import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { FeatureFlag } from '../../app-config/feature-flags';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { appError, type ErrorCode } from '../../common/errors';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
@@ -1114,6 +1120,31 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
         state: 'failed',
         failure: { code: 'DAILY_BAG_PUBLISH_FAILED' },
       });
+    });
+
+    // DAY_FAILURE_CODES: a refusal the shop cannot act on today is recorded as
+    // the publication's failure, once, not as its own code; no retry.
+    it.each<[string, number]>([
+      ['OFFER_SLOT_ORDER', 400],
+      ['OFFER_NOT_YOURS', 403],
+      ['ESTABLISHMENT_NOT_FOUND', 404],
+      ['OFFER_CHANGED', 409],
+    ])('a refusal %s (%i) is recorded as DAILY_BAG_PUBLISH_FAILED', async (code, status) => {
+      const id = await bag({ autoPublish: true });
+      const publications = jest
+        .spyOn(offersService, 'publishFromListing')
+        .mockRejectedValue(new HttpException(appError(code as ErrorCode), status));
+
+      await sweepAt('18:30');
+      await sweepAt('18:31');
+
+      expect(publications).toHaveBeenCalledTimes(1);
+      expect(await offers()).toEqual([]);
+      expect(await todayOf(id)).toMatchObject({
+        state: 'failed',
+        failure: { code: 'DAILY_BAG_PUBLISH_FAILED' },
+      });
+      expect(DAY_FAILURE_CODES).not.toContain(code);
     });
 
     it('a sweep that finds the attempts used up with no failure written marks the day failed', async () => {

@@ -18,8 +18,13 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/availability/__tests__/daily-bags
  */
-import { UserRole } from '@foodwaste/shared';
-import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { DAY_FAILURE_CODES, PUBLISH_GATE_ERROR_CODES, UserRole } from '@foodwaste/shared';
+import {
+  HttpException,
+  type CanActivate,
+  type ExecutionContext,
+  type INestApplication,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DateTime } from 'luxon';
 import mongoose, { Connection, Model, Types, mongo } from 'mongoose';
@@ -34,9 +39,11 @@ import { EstablishmentManagementService } from '../../admin/services/establishme
 import { OfferManagementService } from '../../admin/services/offer-management.service';
 import { FeatureFlag } from '../../app-config/feature-flags';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { appError, type ErrorCode } from '../../common/errors';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
 import { EstablishmentsService } from '../../establishments/establishments.service';
 import {
   Establishment,
@@ -45,6 +52,7 @@ import {
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
 import type { UpdateOfferDto } from '../../offers/DTO/update-offer.dto';
+import { OffersController } from '../../offers/offers.controller';
 import { OffersService } from '../../offers/offers.service';
 import {
   ListingOfferEvent,
@@ -276,10 +284,13 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     Object.assign(offerManagement, { offerModel, auditService, offersService, logger: noop() });
 
     const moduleRef = await Test.createTestingModule({
-      controllers: [DailyBagsController, EstablishmentManagementController],
+      controllers: [DailyBagsController, EstablishmentManagementController, OffersController],
       providers: [
         { provide: DailyBagsService, useValue: dailyBags },
         { provide: EstablishmentManagementService, useValue: management },
+        // The offer's own pause and resume, which a day on sale lists (`pauseSale`, `resumeSale`).
+        { provide: OffersService, useValue: offersService },
+        { provide: SupabaseStorageService, useValue: { uploadFiles: jest.fn() } },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -1038,7 +1049,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         image: PHOTO,
         date: TODAY,
         state: 'published',
-        actions: ['quantity'],
+        actions: ['quantity', 'pauseSale'],
         quantity: 8,
         autoPublish: false,
         saleTime: '18:30',
@@ -1205,6 +1216,70 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         expect(r.data).not.toHaveProperty('failure');
         expect(await days()).toEqual([expect.not.objectContaining({ failure: expect.anything() })]);
         expect(await offers()).toHaveLength(1);
+      });
+
+      describe('the failure holds only a code the shop is told (DAY_FAILURE_CODES)', () => {
+        /** The publication itself refusing with `code`, as an `HttpException` of `status`. */
+        const publicationRefuses = (code: string, status: number): void => {
+          jest
+            .spyOn(offersService, 'publishFromListing')
+            .mockRejectedValueOnce(new HttpException(appError(code as ErrorCode), status));
+        };
+
+        it.each([...PUBLISH_GATE_ERROR_CODES])(
+          'a publish gate refusal %s is recorded as itself',
+          async code => {
+            const id = await bag();
+            publicationRefuses(code, 403);
+
+            expect(refusal(await publish(OWNER, id))).toEqual({ status: 403, code });
+
+            const row = ((await today()).data as Json[])[0];
+            expect(row).toMatchObject({ state: 'failed', failure: { code } });
+            expect(DAY_FAILURE_CODES).toContain(code);
+          },
+        );
+
+        // Codes the publication can answer that the shop cannot act on today:
+        // the caller is told the refusal, the day keeps the publication's failure.
+        it.each<[string, number]>([
+          ['OFFER_SLOT_ORDER', 400],
+          ['OFFER_DISCOUNT_OUT_OF_RANGE', 400],
+          ['OFFER_NOT_YOURS', 403],
+          ['FORBIDDEN', 403],
+          ['ESTABLISHMENT_NOT_FOUND', 404],
+          ['OFFER_CHANGED', 409],
+        ])(
+          '%s (%i) is answered, and recorded as DAILY_BAG_PUBLISH_FAILED',
+          async (code, status) => {
+            const id = await bag();
+            publicationRefuses(code, status);
+
+            expect(refusal(await publish(OWNER, id))).toEqual({ status, code });
+
+            expect(await offers()).toEqual([]);
+            const row = ((await today()).data as Json[])[0];
+            expect(row).toMatchObject({
+              state: 'failed',
+              failure: { code: 'DAILY_BAG_PUBLISH_FAILED' },
+            });
+            expect(DAY_FAILURE_CODES).not.toContain(code);
+          },
+        );
+
+        it('a refusal with no code is recorded as DAILY_BAG_PUBLISH_FAILED', async () => {
+          const id = await bag();
+          jest
+            .spyOn(offersService, 'publishFromListing')
+            .mockRejectedValueOnce(new HttpException('Bad Request', 400));
+
+          expect((await publish(OWNER, id)).status).toBe(400);
+
+          expect(((await today()).data as Json[])[0]).toMatchObject({
+            state: 'failed',
+            failure: { code: 'DAILY_BAG_PUBLISH_FAILED' },
+          });
+        });
       });
 
       it('a failed day can still be paused, and its quantity changed', async () => {
@@ -2716,7 +2791,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   // ─── What the shop may do now (actions) ───────────────────────────────────
 
   describe('the actions a bag lists are exactly the ones the server accepts now', () => {
-    const ACTIONS = ['publish', 'quantity', 'pause', 'resume'] as const;
+    const ACTIONS = ['publish', 'quantity', 'pause', 'resume', 'pauseSale', 'resumeSale'] as const;
     type Action = (typeof ACTIONS)[number];
     const FREE: Action[] = ['publish', 'quantity', 'pause'];
 
@@ -2788,13 +2863,17 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         },
         FREE,
       ],
-      ['on sale', onSaleAs({}), ['quantity']],
+      ['on sale', onSaleAs({}), ['quantity', 'pauseSale']],
       [
         'on sale, sold out',
         onSaleAs({ status: OfferStatus.SOLD_OUT, soldQuantity: 8 }),
-        ['quantity'],
+        ['quantity', 'pauseSale'],
       ],
-      ['on sale, the offer paused', onSaleAs({ status: OfferStatus.PAUSED }), ['quantity']],
+      [
+        'on sale, the offer paused',
+        onSaleAs({ status: OfferStatus.PAUSED }),
+        ['quantity', 'resumeSale'],
+      ],
       ['on sale, the offer suspended', onSaleAs({ status: OfferStatus.SUSPENDED }), []],
       ['on sale, the offer marked expired', onSaleAs({ status: OfferStatus.EXPIRED }), []],
       ['cancelled', cancelledAs({}), ['publish', 'quantity']],
@@ -2802,6 +2881,18 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       ['switched off', bagWith({ status: 'inactive' }), []],
       ['to set up', bagWith({ status: 'setup_needed', name: undefined }), []],
     ];
+
+    /**
+     * The offer's own route for `pauseSale` / `resumeSale`, on the day's offer
+     * (`PATCH /offers/:id/pause`, `/resume`); a day with no offer has none to
+     * name, so an id nobody holds stands in for it.
+     */
+    const onOffer = async (id: Types.ObjectId, route: 'pause' | 'resume'): Promise<Reply> => {
+      const offer = await offerModel.collection.findOne({ listingId: id });
+      const offerId = (offer?.['_id'] as Types.ObjectId | undefined) ?? new Types.ObjectId();
+      const r = await call(OWNER, 'PATCH', `/offers/${offerId.toHexString()}/${route}`);
+      return r;
+    };
 
     const perform = async (action: Action, id: Types.ObjectId): Promise<Reply> => {
       const sent =
@@ -2811,7 +2902,9 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
             ? setQuantity(OWNER, id, { quantity: 9 })
             : action === 'pause'
               ? pause(OWNER, id)
-              : resume(OWNER, id);
+              : action === 'resume'
+                ? resume(OWNER, id)
+                : onOffer(id, action === 'pauseSale' ? 'pause' : 'resume');
       const reply = await sent;
       return reply;
     };

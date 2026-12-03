@@ -5,6 +5,8 @@ import type { ErrorCode } from '../../common/errors';
 import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import {
   onSaleRefusal,
+  pauseRefusal,
+  resumeRefusal,
   retotalRefusal,
   type OfferSaleRefs,
 } from '../../offers/utils/offer-status-machine.util';
@@ -42,6 +44,20 @@ export type DayState = (typeof DAY_STATES)[number];
 export const DAY_ACTIONS = ['publish', 'quantity', 'pause', 'resume'] as const;
 
 export type DayAction = (typeof DAY_ACTIONS)[number];
+
+/**
+ * What the shop can do to the offer its bags went on sale as, on the offer's
+ * own routes: Pause sale (`PATCH /offers/:id/pause`) and Resume sale
+ * (`PATCH /offers/:id/resume`).
+ */
+export const DAY_OFFER_ACTIONS = ['pauseSale', 'resumeSale'] as const;
+
+export type DayOfferAction = (typeof DAY_OFFER_ACTIONS)[number];
+
+/** Every action today's bags list (`DailyBagDto.actions`): the day's, then its offer's. */
+export const DAILY_BAG_ACTIONS = [...DAY_ACTIONS, ...DAY_OFFER_ACTIONS] as const;
+
+export type DailyBagAction = (typeof DAILY_BAG_ACTIONS)[number];
 
 /** A moment as a shop's day counts it: the Tunis calendar day, its weekday, and the minute of that day. */
 export interface ShopMoment {
@@ -219,18 +235,36 @@ export function dayOfferRefusal(action: DayAction, offer: DayOfferRefs | null): 
 }
 
 /**
- * What the shop may do to today's bags now, in `DAY_ACTIONS` order: each
- * action neither the day (`dayRefusal`) nor its offer (`dayOfferRefusal`)
- * refuses. Read at the time of the answer; the shop's own state (approval,
- * pause, a stop) is judged when it publishes, and a refusal then is recorded
- * on the day (`failed`).
+ * Why the offer's own route refuses `action` on the day's offer now, by the
+ * rule that route refuses by (`pauseRefusal`, `resumeRefusal`); with no live
+ * offer there is nothing to pause or resume (OFFER_NOT_FOUND).
+ */
+export function saleRefusal(action: DayOfferAction, offer: DayOfferRefs | null): ErrorCode | null {
+  if (offer === null) {
+    return 'OFFER_NOT_FOUND';
+  }
+  return action === 'pauseSale' ? pauseRefusal(offer) : resumeRefusal(offer);
+}
+
+/**
+ * What the shop may do to today's bags now, in `DAILY_BAG_ACTIONS` order:
+ * each day action neither the day (`dayRefusal`) nor its offer
+ * (`dayOfferRefusal`) refuses, then each action on the offer its route
+ * accepts (`saleRefusal`). Read at the time of the answer; the shop's own
+ * state (approval, pause, a stop) is judged when it publishes or resumes
+ * (`GET /establishments/my-establishment` says it, `ordersState`), and a
+ * publication's refusal then is recorded on the day (`failed`).
  */
 export function dayActions(
   plan: DayPlan,
   listing: BagListingSetup,
   offer: DayOfferRefs | null,
-): DayAction[] {
-  return DAY_ACTIONS.filter(
-    action => dayRefusal(action, plan, listing) === null && dayOfferRefusal(action, offer) === null,
-  );
+): DailyBagAction[] {
+  return [
+    ...DAY_ACTIONS.filter(
+      action =>
+        dayRefusal(action, plan, listing) === null && dayOfferRefusal(action, offer) === null,
+    ),
+    ...DAY_OFFER_ACTIONS.filter(action => saleRefusal(action, offer) === null),
+  ];
 }

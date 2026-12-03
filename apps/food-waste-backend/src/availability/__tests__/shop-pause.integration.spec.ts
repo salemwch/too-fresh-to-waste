@@ -18,6 +18,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -25,6 +26,7 @@ import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
+import { EstablishmentsController } from '../../establishments/establishments.controller';
 import { EstablishmentsService } from '../../establishments/establishments.service';
 import {
   Establishment,
@@ -34,6 +36,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { OffersController } from '../../offers/offers.controller';
 import { OffersService } from '../../offers/offers.service';
+import { publishingDayOf } from '../../offers/utils/publish-gate.util';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
 import type { CreateOrderDto } from '../../orders/DTO/create-order.dto';
 import { OrdersService } from '../../orders/order.service';
@@ -177,9 +180,10 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
     });
 
     const moduleRef = await Test.createTestingModule({
-      controllers: [ShopPauseController, OffersController],
+      controllers: [ShopPauseController, OffersController, EstablishmentsController],
       providers: [
         { provide: ShopPauseService, useValue: shopPause },
+        { provide: EstablishmentsService, useValue: establishmentsService },
         { provide: OffersService, useValue: offers },
         { provide: SupabaseStorageService, useValue: { uploadFiles: jest.fn() } },
       ],
@@ -721,6 +725,143 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
       expect(reply(await resumeShop(who))).toEqual(expected);
       expect((await storedShop())['ordersPause']).toBeDefined();
       expect(await statusOf(offer)).toBe(OfferStatus.PAUSED);
+    });
+  });
+
+  // The state the dashboard reads (GET /establishments/my-establishment)
+
+  describe("the shop's orders state, as GET /establishments/my-establishment reports it", () => {
+    /** The shop's `ordersState` as `who` reads it. */
+    const ordersStateOf = async (who: Caller = OWNER): Promise<Json> => {
+      caller = who;
+      const path = '/establishments/my-establishment';
+      const res = await fetch(`${base}${path}`);
+      expect(res.status).toBe(200);
+      await assertFetchContract('GET', path, res);
+      const rows = ((await res.json()) as Json)['data'] as Json[];
+      const row = rows.find(r => r['_id'] === shop.toHexString());
+      return row?.['ordersState'] as Json;
+    };
+
+    const TODAY = publishingDayOf(new Date());
+    const YESTERDAY = publishingDayOf(new Date(Date.now() - DAY_MS));
+    const PAUSED_AT = new Date(Date.now() - HOUR_MS);
+    const PAUSE = { ordersPause: { at: PAUSED_AT, by: owner } };
+    const ENDED = new Date(Date.now() - HOUR_MS);
+    const RUNNING = new Date(Date.now() + 30 * DAY_MS);
+
+    /** How the shop stands (set on the trading shop), and the block it reports. */
+    const STANDINGS: Array<[string, Json, string | null]> = [
+      ['approved and paid for', {}, null],
+      ['status pending', { status: EstablishmentStatus.PENDING }, 'ESTABLISHMENT_PENDING_APPROVAL'],
+      ['status suspended', { status: EstablishmentStatus.SUSPENDED }, 'ESTABLISHMENT_SUSPENDED'],
+      ['status rejected', { status: EstablishmentStatus.REJECTED }, 'ESTABLISHMENT_REJECTED'],
+      ['status inactive', { status: EstablishmentStatus.INACTIVE }, 'ESTABLISHMENT_INACTIVE'],
+      ['on a trial still running', { subscriptionStatus: 'trial', trialEndsAt: RUNNING }, null],
+      [
+        'on a trial that ended, the scan not run yet',
+        { subscriptionStatus: 'trial', trialEndsAt: ENDED },
+        'TRIAL_EXPIRED',
+      ],
+      ['paid, its period ended', { subscriptionExpiresAt: ENDED }, 'TRIAL_EXPIRED'],
+      ['paid, with no end recorded', { subscriptionExpiresAt: null }, 'TRIAL_EXPIRED'],
+      [
+        'marked suspended by the scan',
+        { subscriptionStatus: 'suspended', subscriptionExpiresAt: ENDED },
+        'TRIAL_EXPIRED',
+      ],
+      [
+        'pending, its trial ended too',
+        { status: EstablishmentStatus.PENDING, subscriptionStatus: 'trial', trialEndsAt: ENDED },
+        'ESTABLISHMENT_PENDING_APPROVAL',
+      ],
+    ];
+
+    const stopLabel = (day: string | null): string =>
+      day === null ? 'no stop' : day === TODAY ? 'stopped today' : 'stopped yesterday';
+
+    const CASES = STANDINGS.flatMap(([label, standing, block]) =>
+      [false, true].flatMap(paused =>
+        [null, YESTERDAY, TODAY].map(stopDay => ({
+          label: `${label}, ${paused ? 'paused' : 'not paused'}, ${stopLabel(stopDay)}`,
+          fields: {
+            ...standing,
+            ...(paused ? PAUSE : {}),
+            ...(stopDay === null ? {} : { publishingStop: { date: stopDay, at: new Date() } }),
+          },
+          expected: {
+            block,
+            paused,
+            pausedAt: paused ? PAUSED_AT.toISOString() : null,
+            publishingStopped: stopDay === TODAY,
+          },
+        })),
+      ),
+    );
+
+    /** The trading shop again, standing as `fields` say. */
+    const standAs = async (fields: Json): Promise<void> => {
+      await establishmentModel.collection.deleteOne({ _id: shop });
+      await establishmentModel.collection.insertOne(tradingShop(shop, owner, fields) as never);
+    };
+
+    it.each(CASES)(
+      '$label: says so, and offers exactly the switch the routes accept',
+      async ({ fields, expected }) => {
+        await standAs(fields);
+        const state = await ordersStateOf();
+
+        expect(state).toEqual({
+          ...expected,
+          canPause: expect.any(Boolean),
+          canResume: expect.any(Boolean),
+        });
+
+        // What the routes answer, each from the same standing.
+        const paused = (await pauseShop(OWNER)).status === 200;
+        await standAs(fields);
+        const resumed = (await resumeShop(OWNER)).status === 200;
+        expect({ canPause: state['canPause'], canResume: state['canResume'] }).toEqual({
+          canPause: paused,
+          canResume: resumed,
+        });
+      },
+    );
+
+    it('the location manager reads the same state as the owner', async () => {
+      await standAs({ ...PAUSE, publishingStop: { date: TODAY, at: new Date() } });
+
+      const managers = await ordersStateOf(MANAGER);
+
+      expect(managers).toEqual(await ordersStateOf(OWNER));
+      expect(managers).toMatchObject({
+        block: null,
+        paused: true,
+        publishingStopped: true,
+        canPause: false,
+        canResume: true,
+      });
+    });
+
+    it('follows a pause and a resume', async () => {
+      expect(await ordersStateOf()).toMatchObject({
+        paused: false,
+        canPause: true,
+        canResume: false,
+      });
+      expect(reply(await pauseShop(OWNER))).toEqual(OK);
+      expect(await ordersStateOf()).toMatchObject({
+        paused: true,
+        canPause: false,
+        canResume: true,
+      });
+      expect(reply(await resumeShop(OWNER))).toEqual(OK);
+      expect(await ordersStateOf()).toMatchObject({
+        paused: false,
+        pausedAt: null,
+        canPause: true,
+        canResume: false,
+      });
     });
   });
 

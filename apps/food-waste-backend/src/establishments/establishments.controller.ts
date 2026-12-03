@@ -47,6 +47,8 @@ import {
   establishmentDocumentFolder,
 } from './utils/establishment-document-path.util';
 import { DocumentLinkResponseDto } from './DTO/document-link-response.dto';
+import { MyEstablishmentDto } from './DTO/my-establishment-response.dto';
+import { withOrdersState } from './utils/shop-orders-state.util';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError, toHttpException } from '../common/errors';
@@ -221,7 +223,14 @@ export class EstablishmentsController {
   @Get('my-establishment')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: "The caller's shops",
+    description:
+      "The owner's shops, or the location manager's one shop, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.",
+  })
+  @ApiResponse({ status: 200, description: "The caller's shops", type: [MyEstablishmentDto] })
   async getMyEstablishment(@Request() req: AuthenticatedRequest) {
+    const now = new Date();
     if (req.user.role === UserRole.LOCATION_MANAGER) {
       if (!req.user.assignedEstablishmentId) {
         return { message: 'Your establishments retrieved successfully', data: [] };
@@ -229,13 +238,16 @@ export class EstablishmentsController {
       const establishment = await this.establishmentsService.findById(
         req.user.assignedEstablishmentId,
       );
-      return { message: 'Your establishments retrieved successfully', data: [establishment] };
+      return {
+        message: 'Your establishments retrieved successfully',
+        data: [withOrdersState(establishment, now)],
+      };
     }
 
     const result = await this.establishmentsService.findByOwnerId(req.user.userId);
     return {
       message: 'Your establishments retrieved successfully',
-      data: result.establishments,
+      data: result.establishments.map(establishment => withOrdersState(establishment, now)),
     };
   }
 

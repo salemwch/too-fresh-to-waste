@@ -3348,13 +3348,25 @@
     },
     "/api/v1/establishments/my-establishment": {
       "get": {
+        "description": "The owner's shops, or the location manager's one shop, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.",
         "operationId": "EstablishmentsController_getMyEstablishment_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "The caller's shops",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyEstablishmentDto"
+                  }
+                }
+              }
+            }
           }
         },
+        "summary": "The caller's shops",
         "tags": ["🏪 Establishments Management"]
       }
     },
@@ -24851,7 +24863,19 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The refusal’s error code",
+            "enum": [
+              "ESTABLISHMENT_PENDING_APPROVAL",
+              "ESTABLISHMENT_SUSPENDED",
+              "ESTABLISHMENT_REJECTED",
+              "ESTABLISHMENT_INACTIVE",
+              "TRIAL_EXPIRED",
+              "SHOP_PAUSED",
+              "SHOP_PUBLISHING_STOPPED",
+              "DAILY_BAG_WINDOW_OVER",
+              "DAILY_BAG_OWNER_INACTIVE",
+              "DAILY_BAG_PUBLISH_FAILED"
+            ],
+            "description": "Why the bags did not go on sale (`DAY_FAILURE_CODES`)",
             "example": "SHOP_PAUSED"
           },
           "at": {
@@ -24919,10 +24943,10 @@
           "actions": {
             "type": "array",
             "example": ["publish", "quantity", "pause"],
-            "description": "What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes, and a refusal then reads failed.",
+            "description": "What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume), and on the offer it went on sale as, pauseSale and resumeSale (PATCH /offers/{offer.id}/pause, /offers/{offer.id}/resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes or resumes (ordersState on GET /establishments/my-establishment), and a publication refused then reads failed.",
             "items": {
               "type": "string",
-              "enum": ["publish", "quantity", "pause", "resume"]
+              "enum": ["publish", "quantity", "pause", "resume", "pauseSale", "resumeSale"]
             }
           },
           "quantity": {
@@ -33225,6 +33249,70 @@
           }
         },
         "required": ["id"]
+      },
+      "ShopOrdersStateDto": {
+        "type": "object",
+        "properties": {
+          "block": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHMENT_PENDING_APPROVAL",
+              "ESTABLISHMENT_SUSPENDED",
+              "ESTABLISHMENT_REJECTED",
+              "ESTABLISHMENT_INACTIVE",
+              "TRIAL_EXPIRED",
+              null
+            ],
+            "nullable": true,
+            "example": null,
+            "description": "Why the platform keeps the shop from trading (not approved, suspended, trial or paid period ended): the code the resume route refuses with. Null when it may trade."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "The shop paused its own orders."
+          },
+          "pausedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null,
+            "description": "When the shop paused its orders; null when it is not paused."
+          },
+          "publishingStopped": {
+            "type": "boolean",
+            "description": "An administrator stopped the shop's publications for today (Tunis day): nothing goes on sale until tomorrow or until an administrator lifts it."
+          },
+          "canPause": {
+            "type": "boolean",
+            "description": "PATCH /establishments/{id}/orders/pause would pause the shop now."
+          },
+          "canResume": {
+            "type": "boolean",
+            "description": "PATCH /establishments/{id}/orders/resume would take orders again now."
+          }
+        },
+        "required": ["block", "paused", "pausedAt", "publishingStopped", "canPause", "canResume"]
+      },
+      "MyEstablishmentDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "example": "665f1c2b9d3e4a0012345678"
+          },
+          "name": {
+            "type": "string",
+            "example": "Boulangerie du Lac"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "rejected", "inactive"]
+          },
+          "ordersState": {
+            "$ref": "#/components/schemas/ShopOrdersStateDto"
+          }
+        },
+        "required": ["_id", "name", "status", "ordersState"]
       }
     }
   }

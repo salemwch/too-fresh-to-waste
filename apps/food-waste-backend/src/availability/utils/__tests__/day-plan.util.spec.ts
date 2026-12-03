@@ -3,13 +3,16 @@ import { Types } from 'mongoose';
 
 import {
   DAY_ACTIONS,
+  DAY_OFFER_ACTIONS,
   DAY_STATES,
   dayActions,
   dayOfferRefusal,
   dayPlan,
   dayRefusal,
   pickupEndsAt,
+  saleRefusal,
   shopMoment,
+  type DailyBagAction,
   type DayAction,
   type DayOfferRefs,
   type DayPlanListing,
@@ -422,10 +425,28 @@ describe('dayOfferRefusal and dayActions', () => {
     }
   });
 
-  it.each<[string, DayState, DayOfferRefs | null, DayAction[]]>([
+  it.each<[string, DayState, DayOfferRefs | null, DailyBagAction[]]>([
     ['planned', 'planned', null, ['publish', 'quantity', 'pause']],
     ['paused', 'paused', null, ['quantity', 'resume']],
-    ['on sale', 'published', offer(), ['quantity']],
+    ['on sale', 'published', offer(), ['quantity', 'pauseSale']],
+    [
+      'on sale, sold out',
+      'published',
+      offer({ status: OfferStatus.SOLD_OUT, soldQuantity: 8 }),
+      ['quantity', 'pauseSale'],
+    ],
+    [
+      'on sale, the offer paused',
+      'published',
+      offer({ status: OfferStatus.PAUSED }),
+      ['quantity', 'resumeSale'],
+    ],
+    [
+      'on sale, the offer paused past its window',
+      'published',
+      offer({ status: OfferStatus.PAUSED, availableUntil: new Date(Date.now() - 1000) }),
+      [],
+    ],
     ['on sale, suspended', 'published', offer({ status: OfferStatus.SUSPENDED }), []],
     ['cancelled', 'cancelled', offer({ status: OfferStatus.CANCELLED }), ['publish', 'quantity']],
     [
@@ -437,6 +458,23 @@ describe('dayOfferRefusal and dayActions', () => {
     ['switched off', 'switched_off', null, []],
   ])('%s: lists %j', (_label, state, refs, actions) => {
     expect(dayActions({ state, ...OPEN }, LISTING, refs)).toEqual(actions);
+  });
+
+  it('with no live offer, there is no sale to pause or resume', () => {
+    for (const action of DAY_OFFER_ACTIONS) {
+      expect(saleRefusal(action, null)).toBe('OFFER_NOT_FOUND');
+    }
+  });
+
+  it.each<[DayOfferRefs, unknown, unknown]>([
+    [offer(), null, 'OFFER_NOT_PAUSED'],
+    [offer({ status: OfferStatus.PAUSED }), 'OFFER_STATE_UNCHANGED', null],
+    [offer({ status: OfferStatus.CANCELLED }), 'OFFER_PAUSE_NOT_ALLOWED', 'OFFER_NOT_PAUSED'],
+  ])('the offer %j: pauseSale %p, resumeSale %p', (refs, onPause, onResume) => {
+    expect([saleRefusal('pauseSale', refs), saleRefusal('resumeSale', refs)]).toEqual([
+      onPause,
+      onResume,
+    ]);
   });
 
   it('lists nothing once the pickup has ended, whatever the state', () => {

@@ -1,8 +1,13 @@
-import { OfferStatus } from '@foodwaste/shared';
+import { DAY_FAILURE_CODES, OfferStatus, type DayFailureCode } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, Max, Min } from 'class-validator';
 
-import { DAY_ACTIONS, DAY_STATES, type DayAction, type DayState } from '../utils/day-plan.util';
+import {
+  DAILY_BAG_ACTIONS,
+  DAY_STATES,
+  type DailyBagAction,
+  type DayState,
+} from '../utils/day-plan.util';
 import { BagPickupWindowDto } from './bag-listing.dto';
 
 /** `PATCH /bag-listings/:id/today`: today's number of bags. */
@@ -16,8 +21,13 @@ export class DailyBagQuantityDto {
 
 /** Why today's bags could not go on sale. */
 export class DailyBagFailureDto {
-  @ApiProperty({ type: String, description: 'The refusal’s error code', example: 'SHOP_PAUSED' })
-  code!: string;
+  @ApiProperty({
+    type: String,
+    enum: DAY_FAILURE_CODES,
+    description: 'Why the bags did not go on sale (`DAY_FAILURE_CODES`)',
+    example: 'SHOP_PAUSED',
+  })
+  code!: DayFailureCode;
 
   @ApiProperty({ type: String, format: 'date-time' })
   at!: string;
@@ -65,12 +75,12 @@ export class DailyBagDto {
 
   @ApiProperty({
     type: [String],
-    enum: DAY_ACTIONS,
+    enum: DAILY_BAG_ACTIONS,
     example: ['publish', 'quantity', 'pause'],
     description:
-      'What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes, and a refusal then reads failed.',
+      'What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume), and on the offer it went on sale as, pauseSale and resumeSale (PATCH /offers/{offer.id}/pause, /offers/{offer.id}/resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes or resumes (ordersState on GET /establishments/my-establishment), and a publication refused then reads failed.',
   })
-  actions!: DayAction[];
+  actions!: DailyBagAction[];
 
   @ApiPropertyOptional({
     type: Number,

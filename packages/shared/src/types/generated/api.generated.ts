@@ -1520,6 +1520,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /**
+     * The caller's shops
+     * @description The owner's shops, or the location manager's one shop, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.
+     */
     get: operations['EstablishmentsController_getMyEstablishment_api/v1'];
     put?: never;
     post?: never;
@@ -10285,10 +10289,21 @@ export interface components {
     };
     DailyBagFailureDto: {
       /**
-       * @description The refusal’s error code
+       * @description Why the bags did not go on sale (`DAY_FAILURE_CODES`)
        * @example SHOP_PAUSED
+       * @enum {string}
        */
-      code: string;
+      code:
+        | 'ESTABLISHMENT_PENDING_APPROVAL'
+        | 'ESTABLISHMENT_SUSPENDED'
+        | 'ESTABLISHMENT_REJECTED'
+        | 'ESTABLISHMENT_INACTIVE'
+        | 'TRIAL_EXPIRED'
+        | 'SHOP_PAUSED'
+        | 'SHOP_PUBLISHING_STOPPED'
+        | 'DAILY_BAG_WINDOW_OVER'
+        | 'DAILY_BAG_OWNER_INACTIVE'
+        | 'DAILY_BAG_PUBLISH_FAILED';
       /** Format: date-time */
       at: string;
     };
@@ -10325,14 +10340,14 @@ export interface components {
         | 'switched_off'
         | 'setup_needed';
       /**
-       * @description What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes, and a refusal then reads failed.
+       * @description What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume), and on the offer it went on sale as, pauseSale and resumeSale (PATCH /offers/{offer.id}/pause, /offers/{offer.id}/resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes or resumes (ordersState on GET /establishments/my-establishment), and a publication refused then reads failed.
        * @example [
        *       "publish",
        *       "quantity",
        *       "pause"
        *     ]
        */
-      actions: ('publish' | 'quantity' | 'pause' | 'resume')[];
+      actions: ('publish' | 'quantity' | 'pause' | 'resume' | 'pauseSale' | 'resumeSale')[];
       /** @description On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week */
       quantity?: number;
       autoPublish: boolean;
@@ -14397,6 +14412,43 @@ export interface components {
        */
       name?: string;
     };
+    ShopOrdersStateDto: {
+      /**
+       * @description Why the platform keeps the shop from trading (not approved, suspended, trial or paid period ended): the code the resume route refuses with. Null when it may trade.
+       * @example null
+       * @enum {string|null}
+       */
+      block:
+        | 'ESTABLISHMENT_PENDING_APPROVAL'
+        | 'ESTABLISHMENT_SUSPENDED'
+        | 'ESTABLISHMENT_REJECTED'
+        | 'ESTABLISHMENT_INACTIVE'
+        | 'TRIAL_EXPIRED'
+        | null;
+      /** @description The shop paused its own orders. */
+      paused: boolean;
+      /**
+       * Format: date-time
+       * @description When the shop paused its orders; null when it is not paused.
+       * @example null
+       */
+      pausedAt: string | null;
+      /** @description An administrator stopped the shop's publications for today (Tunis day): nothing goes on sale until tomorrow or until an administrator lifts it. */
+      publishingStopped: boolean;
+      /** @description PATCH /establishments/{id}/orders/pause would pause the shop now. */
+      canPause: boolean;
+      /** @description PATCH /establishments/{id}/orders/resume would take orders again now. */
+      canResume: boolean;
+    };
+    MyEstablishmentDto: {
+      /** @example 665f1c2b9d3e4a0012345678 */
+      _id: string;
+      /** @example Boulangerie du Lac */
+      name: string;
+      /** @enum {string} */
+      status: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+      ordersState: components['schemas']['ShopOrdersStateDto'];
+    };
   };
   responses: never;
   parameters: never;
@@ -16886,11 +16938,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description The caller's shops */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MyEstablishmentDto'][];
+        };
       };
     };
   };

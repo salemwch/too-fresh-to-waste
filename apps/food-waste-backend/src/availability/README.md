@@ -26,7 +26,9 @@ domain rules live in `.claude/work/merchant-daily-availability.md` and
   in `@foodwaste/shared`, 40 to 90 %).
 - 📅 **Today's bags:** where each bag stands today, derived on every read and
   never stored (`dayPlan`), and what the server accepts on it now (`actions`,
-  from `dayActions`); today's number, pause, resume and Publish
+  from `dayActions`: the day's, then `pauseSale` / `resumeSale` on its offer's
+  own routes, judged by the rule those routes refuse by, `pauseRefusal` /
+  `resumeRefusal`); today's number, pause, resume and Publish
   (`DailyBagsService`). One live offer per bag per day; a cancelled day goes
   back on sale as the same offer; a deleted offer lets go of its day, which may
   then be published again.
@@ -204,25 +206,28 @@ pnpm --filter @foodwaste/backend test:db:local src/availability/__tests__   # re
 
 All codes are in `common/errors/catalog` (en, fr, ar).
 
-| Code                          | HTTP | Meaning                                                   |
-| ----------------------------- | ---- | --------------------------------------------------------- |
-| `DAILY_BAGS_UNAVAILABLE`      | 403  | The feature is off                                        |
-| `DAILY_BAG_NOT_FOUND`         | 404  | No such bag                                               |
-| `DAILY_BAG_SETUP_NEEDED`      | 400  | The bag is not complete                                   |
-| `DAILY_BAG_VALUE_PROMISE`     | 400  | The value promise is missing or no longer matches         |
-| `DAILY_BAG_SALE_TIME`         | 400  | Sale time not before the pickup end                       |
-| `DAILY_BAG_SWITCHED_OFF`      | 400  | The bag is switched off                                   |
-| `DAILY_BAG_PAUSED_TODAY`      | 400  | Paused for today: resume first                            |
-| `DAILY_BAG_STATE_UNCHANGED`   | 400  | Already in that state                                     |
-| `DAILY_BAG_WINDOW_OVER`       | 400  | Today's pickup has ended (also recorded on a late write)  |
-| `DAILY_BAG_ALREADY_PUBLISHED` | 400  | On sale: pause or resume the offer itself                 |
-| `DAILY_BAG_CANCELLED`         | 400  | Cancelled: nothing on sale to pause                       |
-| `DAILY_BAG_CHANGED`           | 409  | The day changed meanwhile                                 |
-| `DAILY_BAG_PUBLISH_FAILED`    | day  | The automatic tries are spent; Retry                      |
-| `DAILY_BAG_OWNER_INACTIVE`    | day  | Not published automatically: the owner's account inactive |
+| Code                          | HTTP | Meaning                                                    |
+| ----------------------------- | ---- | ---------------------------------------------------------- |
+| `DAILY_BAGS_UNAVAILABLE`      | 403  | The feature is off                                         |
+| `DAILY_BAG_NOT_FOUND`         | 404  | No such bag                                                |
+| `DAILY_BAG_SETUP_NEEDED`      | 400  | The bag is not complete                                    |
+| `DAILY_BAG_VALUE_PROMISE`     | 400  | The value promise is missing or no longer matches          |
+| `DAILY_BAG_SALE_TIME`         | 400  | Sale time not before the pickup end                        |
+| `DAILY_BAG_SWITCHED_OFF`      | 400  | The bag is switched off                                    |
+| `DAILY_BAG_PAUSED_TODAY`      | 400  | Paused for today: resume first                             |
+| `DAILY_BAG_STATE_UNCHANGED`   | 400  | Already in that state                                      |
+| `DAILY_BAG_WINDOW_OVER`       | 400  | Today's pickup has ended (also recorded on a late write)   |
+| `DAILY_BAG_ALREADY_PUBLISHED` | 400  | On sale: pause or resume the offer itself                  |
+| `DAILY_BAG_CANCELLED`         | 400  | Cancelled: nothing on sale to pause                        |
+| `DAILY_BAG_CHANGED`           | 409  | The day changed meanwhile                                  |
+| `DAILY_BAG_PUBLISH_FAILED`    | day  | Tries spent, or refused for a reason not the shop's; Retry |
+| `DAILY_BAG_OWNER_INACTIVE`    | day  | Not published automatically: the owner's account inactive  |
 
-A refusal of a publication (the publish gate's codes, `PUBLISH_GATE_ERROR_CODES`
-in `@foodwaste/shared`) is recorded on the day as `failure.code`.
+A day's `failure.code` is always one of `DAY_FAILURE_CODES` in
+`@foodwaste/shared`: a publish gate refusal (`PUBLISH_GATE_ERROR_CODES`) as
+itself, `DAILY_BAG_WINDOW_OVER`, `DAILY_BAG_OWNER_INACTIVE`, and
+`DAILY_BAG_PUBLISH_FAILED` for any other refusal of the publication (the caller
+of Publish is still answered that refusal).
 
 ---
 

@@ -1,3 +1,4 @@
+import { DAY_FAILURE_CODES, type DayFailureCode } from '@foodwaste/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -8,8 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types, type UpdateQuery } from 'mongoose';
 
-import { appError, type AppErrorBody, type ErrorCode } from '../common/errors';
-import { isErrorCode } from '../common/errors/app-error';
+import { appError, type AppErrorBody } from '../common/errors';
 import type { EstablishmentViewer } from '../establishments/utils/establishment-visibility.util';
 import {
   OffersService,
@@ -45,7 +45,7 @@ interface StoredDay {
   quantity?: number;
   skipped?: boolean;
   offerId?: Types.ObjectId;
-  failure?: { code: string; at: Date };
+  failure?: { code: DayFailureCode; at: Date };
 }
 
 /** The published offer's fields today's view shows, and its actions read (`dayActions`). */
@@ -58,13 +58,20 @@ interface DayOffer {
   soldQuantity?: number;
 }
 
-/** The day's failure once the automatic publication's tries are spent on technical failures. */
-const PUBLISH_FAILED: ErrorCode = 'DAILY_BAG_PUBLISH_FAILED';
+/**
+ * The day's failure once the automatic publication's tries are spent on
+ * technical failures, or when the publication refused it for a reason the
+ * shop cannot act on today (`refusalOf`).
+ */
+const PUBLISH_FAILED: DayFailureCode = 'DAILY_BAG_PUBLISH_FAILED';
+
+/** Every code a day's failure may hold (`DAY_FAILURE_CODES`). */
+const DAY_FAILURES: ReadonlySet<unknown> = new Set(DAY_FAILURE_CODES);
 
 const DAY_OFFER_FIELDS = 'status availableUntil totalQuantity reservedQuantity soldQuantity';
 
 /** A refusal the automatic publication records on the day without trying (`refuseOnSchedule`). */
-export type ScheduledRefusal = Extract<ErrorCode, 'DAILY_BAG_OWNER_INACTIVE'>;
+export type ScheduledRefusal = Extract<DayFailureCode, 'DAILY_BAG_OWNER_INACTIVE'>;
 
 /** The statuses in which a day's offer is on sale. */
 const ON_SALE: ReadonlySet<unknown> = new Set([OfferStatus.ACTIVE, OfferStatus.SOLD_OUT]);
@@ -72,12 +79,13 @@ const ON_SALE: ReadonlySet<unknown> = new Set([OfferStatus.ACTIVE, OfferStatus.S
 /**
  * Thrown inside the publication's transaction for a refusal of the
  * publication itself (the publish gate, the offer's own checks), so the
- * caller records it on the day once the transaction has rolled back.
+ * caller records `code` on the day once the transaction has rolled back,
+ * and answers `refusal`.
  */
 class PublicationRefused extends Error {
   constructor(
     readonly refusal: HttpException,
-    readonly code: ErrorCode,
+    readonly code: DayFailureCode,
   ) {
     super(code);
   }
@@ -633,15 +641,23 @@ function listingDayOffer(listing: StoredBagListing, date: string, plan: DayPlan)
 }
 
 /**
- * A refusal of the publication (a 4xx thrown with a code), to record on the
- * day; null for anything else, which is not the shop's to fix.
+ * A refusal of the publication (a 4xx), to record on the day; null for
+ * anything else (a technical failure, retried). The day keeps only a code
+ * the shop is told (`DAY_FAILURE_CODES`): a publish gate refusal as itself,
+ * any other (a code the shop cannot act on today, or none) as
+ * DAILY_BAG_PUBLISH_FAILED, for the shop to Retry. The caller is still
+ * answered the refusal itself.
  */
 function refusalOf(error: unknown): PublicationRefused | null {
   if (!(error instanceof HttpException) || error.getStatus() >= 500) {
     return null;
   }
   const code = codeOf(error);
-  return isErrorCode(code) ? new PublicationRefused(error, code) : null;
+  return new PublicationRefused(error, isDayFailure(code) ? code : PUBLISH_FAILED);
+}
+
+function isDayFailure(code: unknown): code is DayFailureCode {
+  return DAY_FAILURES.has(code);
 }
 
 /** The code an `HttpException` answers with; undefined for anything else. */
