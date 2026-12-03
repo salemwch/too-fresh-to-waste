@@ -14,15 +14,8 @@ import {
   ShieldAlert,
   Settings,
 } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  Button,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Separator,
-} from '@foodwaste/ui';
+import { Card, CardContent, Button, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
@@ -31,7 +24,9 @@ import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallb
 import { cn } from '@/lib/utils';
 import { useAuditLogs, useAuditStats } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
-import type { AuditLogItem, AuditLogSearchParams } from '@/types/admin';
+import { AUDIT_EXPORT_MAX_DAYS, type AuditLogItem, type AuditLogSearchParams } from '@/types/admin';
+import { saveFile } from '@/lib/save-file';
+import { MS_PER_DAY } from '@/hooks/useClock';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
@@ -43,6 +38,12 @@ import {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const exportError = actionErrorToast('admin-audit-export-error');
+
+/** The export range: `AUDIT_EXPORT_MAX_DAYS` back from `end`, as the route takes it (ISO 8601). */
+function exportRangeEndingAt(end: Date): { startDate: string; endDate: string } {
+  const start = new Date(end.getTime() - AUDIT_EXPORT_MAX_DAYS * MS_PER_DAY);
+  return { startDate: start.toISOString(), endDate: end.toISOString() };
+}
 
 /**
  * Renders the icon for an action category.
@@ -279,14 +280,18 @@ function AuditLogContent() {
   }, []);
 
   const handleExport = useCallback(async () => {
+    // The page has no date filter, so the export is the longest range the
+    // route accepts, ending now.
+    const { startDate, endDate } = exportRangeEndingAt(new Date());
     try {
-      const response = await adminService.exportAuditLogs({ format: 'csv' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      window.URL.revokeObjectURL(url);
+      const response = await adminService.exportAuditLogs({ startDate, endDate, format: 'csv' });
+      const csv = response.data.data.data;
+      // A CSV export answers with the text; anything else is not a file to save.
+      if (typeof csv !== 'string') throw new Error('Audit log export answered without CSV text');
+      saveFile(
+        new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+        `audit-logs-${startDate.slice(0, 10)}-to-${endDate.slice(0, 10)}.csv`,
+      );
       exportError.clear();
     } catch (error) {
       const { message, reference } = failureCopy(error, t('exportFailed'));

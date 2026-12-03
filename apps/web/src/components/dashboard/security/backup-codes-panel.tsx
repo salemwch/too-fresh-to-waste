@@ -5,12 +5,12 @@ import { useTranslations } from 'next-intl';
 import { Copy, Download, KeyRound } from 'lucide-react';
 import { Button } from '@foodwaste/ui';
 
+import { saveFile } from '@/lib/save-file';
 import type { OtherSessionsOutcome } from '@/types/settings';
 
 import { OtherDevicesSignedOut, SignedOutEverywhere } from './other-devices-signed-out';
 
 const FILE_NAME = 'too-fresh-to-waste-backup-codes.txt';
-const REVOKE_FILE_AFTER_MS = 40_000;
 
 /**
  * The backup codes, shown once: after "I saved them" they are gone from the
@@ -42,15 +42,7 @@ export function BackupCodesPanel({
 
   function download() {
     const text = `${t('codes.fileHeading')}\n\n${codes.join('\n')}\n`;
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = FILE_NAME;
-    link.click();
-    // Firefox and Safari start the download after click() returns, so a URL
-    // revoked at once can fail it. The URL names only this in-memory file and
-    // is released once the download has long started (FileSaver.js waits 40 s).
-    setTimeout(() => URL.revokeObjectURL(url), REVOKE_FILE_AFTER_MS);
+    saveFile(new Blob([text], { type: 'text/plain;charset=utf-8' }), FILE_NAME);
   }
 
   return (

@@ -15,6 +15,8 @@ import type {
   ModerateReviewPayload,
   PlatformAnalytics,
   AuditLogResponse,
+  AuditLogExport,
+  AuditLogExportParams,
   PublishingStopLift,
   RecentActivityResponse,
   AdminUser,
@@ -152,12 +154,12 @@ export const adminService = {
 
   /**
    * GET /admin/analytics/export/audit-logs?startDate=&endDate=&format=
-   * Download audit logs as CSV or JSON.
+   * The audit logs of a range, in a JSON envelope: `data.data` is the CSV
+   * text for `format: 'csv'` (not a file body, so no blob response type).
    */
-  exportAuditLogs(params: { startDate?: string; endDate?: string; format?: 'csv' | 'json' } = {}) {
-    return apiClient.get<Blob>(`${ADMIN}/analytics/export/audit-logs`, {
+  exportAuditLogs(params: AuditLogExportParams) {
+    return apiClient.get<BackendEnvelope<AuditLogExport>>(`${ADMIN}/analytics/export/audit-logs`, {
       params,
-      responseType: 'blob',
     });
   },
 

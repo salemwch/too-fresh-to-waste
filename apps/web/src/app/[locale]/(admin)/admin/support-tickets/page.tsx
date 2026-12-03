@@ -3,7 +3,8 @@
 import { useState, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { Ticket, TriangleAlert, Clock, CircleCheck, MessageSquare, Send } from 'lucide-react';
-import { Button, Badge, Sheet, SheetContent, SheetTitle, Separator } from '@foodwaste/ui';
+import { Button, Badge, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import {
   Select,

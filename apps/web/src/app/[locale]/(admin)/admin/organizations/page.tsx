@@ -4,7 +4,8 @@ import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Network, Building2, CircleCheckBig, Clock, Ban, Calendar, MapPin } from 'lucide-react';
-import { Button, Badge, Sheet, SheetContent, SheetTitle, Separator } from '@foodwaste/ui';
+import { Button, Badge, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import {
   Select,
   SelectContent,

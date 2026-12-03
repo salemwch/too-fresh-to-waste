@@ -15,10 +15,6 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
   Button,
   Separator,
   Label,
@@ -27,6 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {

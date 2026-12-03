@@ -1849,9 +1849,14 @@ two named options (use a segmented control or radio group for those). Added
 - **ARIA:** `role="switch"` with `aria-checked`, named by its visible label
   (`aria-labelledby`), described by its hint.
 - **States:** focus ring per §11.3; disabled per §12.
-- Three hand-rolled toggles predate it (admin settings, merchant establishment,
-  merchant profile leaderboard) and still use `translate-x`; they move to the
-  component in their own change (notification engine spec, open questions).
+- Three hand-rolled toggles predated it (admin settings, merchant establishment,
+  merchant profile leaderboard) and used `translate-x`. The merchant profile
+  leaderboard toggle now uses the component (2026-12-03, `a43b4949`), labelled
+  by its visible name and described by its hint, and disabled until the merchant
+  has chosen once. The admin settings toggle and the open-or-closed toggle on
+  the merchant establishment page are still hand-rolled with `translate-x`; they
+  move to the component in their own change (notification engine spec, open
+  questions).
 
 ---
 

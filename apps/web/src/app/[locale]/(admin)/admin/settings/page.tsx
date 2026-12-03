@@ -54,6 +54,7 @@ import type {
   NotificationSettings,
   PaymentSettings,
 } from '@/types/admin';
+import { saveFile } from '@/lib/save-file';
 
 /** A save or a rollback that did not go through: one toast, replaced by the next, cleared by a success. */
 const configActionError = actionErrorToast('admin-config-action-error');
@@ -214,12 +215,7 @@ export default function AdminSettingsPage() {
         const blob = new Blob([response.data as unknown as BlobPart], {
           type: 'application/json',
         });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `system-config-v${config?.version ?? 'current'}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveFile(blob, `system-config-v${config?.version ?? 'current'}.json`);
       },
       (error: unknown) => toastFailure(failureCopy(error, t('exportFailed'))),
     );

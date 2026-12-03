@@ -49,7 +49,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import {
   Tag,
   TrendingUp,
@@ -86,6 +86,7 @@ import type {
   BulkOfferActionResult,
   ExpiringOfferItem,
 } from '@/types/admin';
+import { saveFile } from '@/lib/save-file';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1074,12 +1075,7 @@ export default function AdminOffersPage() {
     void adminService.exportOffers('csv').then(
       response => {
         const blob = new Blob([response.data as unknown as BlobPart], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `offers-export-${new Date().toISOString().split('T')[0]}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveFile(blob, `offers-export-${new Date().toISOString().split('T')[0]}.csv`);
       },
       (error: unknown) => toastFailure(failureCopy(error, t('actions.exportFailed'))),
     );

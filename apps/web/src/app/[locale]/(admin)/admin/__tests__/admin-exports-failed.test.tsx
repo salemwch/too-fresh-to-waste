@@ -7,16 +7,16 @@ import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import { adminService } from '@/services/admin.service';
 
-import AdminAnalyticsPage from '../analytics/page';
 import AdminOffersPage from '../offers/page';
 import AdminSettingsPage from '../settings/page';
 
 /**
- * The admin downloads (analytics CSV, offers CSV, system config JSON) used to
- * fail in silence: no catch, or a catch that dropped the error. A refused
- * download now says so: the server's reason and reference (read back from the
- * Blob by the API client, `blob-error-body.test.ts`), or the page's own line
- * when no answer came.
+ * The admin downloads (offers CSV, system config JSON) used to fail in
+ * silence: no catch, or a catch that dropped the error. A refused download now
+ * says so: the server's reason and reference (read back from the Blob by the
+ * API client, `blob-error-body.test.ts`), or the page's own line when no
+ * answer came. The audit log CSV is `audit-log/__tests__/audit-export.test.tsx`;
+ * the analytics page no longer has an export (it saved the audit log).
  */
 
 const mockToastError = jest.fn();
@@ -39,7 +39,6 @@ jest.mock('@/i18n/routing', () => ({
 }));
 jest.mock('@/services/admin.service', () => ({
   adminService: {
-    exportAuditLogs: jest.fn(),
     exportOffers: jest.fn(),
     exportConfig: jest.fn(),
   },
@@ -98,7 +97,6 @@ const idle = { mutate: jest.fn(), isPending: false };
 const autoFeature = jest.fn();
 const updateExpired = jest.fn();
 jest.mock('@/hooks/use-admin', () => ({
-  usePlatformAnalytics: () => ({ data: undefined, isLoading: false, isRefetchError: false }),
   useSystemConfig: () => ({ data: config, isLoading: false }),
   useConfigHistory: () => ({ data: undefined }),
   useUpdateSystemConfig: () => idle,
@@ -155,13 +153,6 @@ const refused = {
 
 /** Each download: its page, how to find its button, the service call, the fallback line. */
 const DOWNLOADS = [
-  {
-    name: 'analytics CSV',
-    page: <AdminAnalyticsPage />,
-    button: (l: Locale) => MESSAGES[l].adminAnalytics.export,
-    call: () => jest.mocked(adminService.exportAuditLogs),
-    fallback: (l: Locale) => MESSAGES[l].adminAnalytics.exportFailed,
-  },
   {
     name: 'offers CSV',
     page: <AdminOffersPage />,

@@ -40,25 +40,19 @@
       "gap:4": 1,
       "space-y:32": 1,
       "p:0": 1,
-      "p:24": 2,
+      "p:24": 1,
       "gap:24": 4,
       "pb:8": 5,
       "space-y:16": 1,
       "mb:4": 1,
       "p:16": 1,
-      "mt:2": 2,
-      "space-y:24": 2,
-      "gap:16": 2,
-      "p:10": 1
-    },
-    "B": {
-      "size:20": 1
+      "mt:2": 1,
+      "space-y:24": 2
     },
     "C": {
       "h:128": 1,
       "h:8": 1,
-      "h:256": 2,
-      "min-w:0": 1
+      "h:256": 2
     }
   },
   "apps/web/src/app/[locale]/(admin)/admin/announcements/page.tsx": {
@@ -6546,7 +6540,7 @@
       "inset-y:0": 2,
       "left:0": 1,
       "right:0": 1,
-      "right:16": 1,
+      "end:16": 2,
       "top:16": 1
     }
   },

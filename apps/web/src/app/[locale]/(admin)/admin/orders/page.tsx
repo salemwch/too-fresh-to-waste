@@ -37,13 +37,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Sheet,
-  SheetContent,
-  SheetTitle,
   Separator,
   Avatar,
   AvatarFallback,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow } from '@/components/dashboard/admin/admin-kpi-row';

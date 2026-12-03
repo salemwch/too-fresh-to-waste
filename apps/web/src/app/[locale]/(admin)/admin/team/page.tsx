@@ -19,15 +19,13 @@ import {
   Badge,
   Avatar,
   AvatarFallback,
-  Sheet,
-  SheetContent,
-  SheetTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   Separator,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {

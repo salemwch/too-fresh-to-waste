@@ -1,20 +1,27 @@
 /**
  * @jest-environment node
  *
- * The web's `DialogContent` (`@/components/ui/dialog`) names the close button
- * in the page language; the shared one from `@foodwaste/ui` says "Close" in
- * English. A dialog that imports the shared one directly is English again for
- * a screen reader, and nothing else would notice: five admin dialogs did.
+ * The web's `DialogContent` (`@/components/ui/dialog`) and `SheetContent`
+ * (`@/components/ui/sheet`) name the close button in the page language; the
+ * shared ones from `@foodwaste/ui` say "Close" in English. A dialog or sheet
+ * that imports the shared one directly is English again for a screen reader,
+ * and nothing else would notice: five admin dialogs and seventeen sheets did.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const SRC = join(__dirname, '..', '..');
-/** The wrapper itself is the one place that imports the shared component. */
-const WRAPPER = 'components/ui/dialog.tsx';
 
-const SHARED_DIALOG_CONTENT =
-  /import\s*\{[^}]*\bDialogContent\b[^}]*\}\s*from\s*['"]@foodwaste\/ui['"]/u;
+/** Each shared content component, and the one wrapper allowed to import it. */
+const WRAPPED = [
+  { name: 'DialogContent', wrapper: 'components/ui/dialog.tsx' },
+  { name: 'SheetContent', wrapper: 'components/ui/sheet.tsx' },
+] as const;
+
+const importsShared = (name: string, text: string) =>
+  new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*['"]@foodwaste/ui['"]`, 'u').test(
+    text,
+  );
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -33,22 +40,23 @@ const files = sourceFiles(SRC).map(file => ({
   text: readFileSync(file, 'utf8'),
 }));
 
-describe('every web dialog names its close button in the page language', () => {
-  it('the scan finds what it looks for (it is not vacuous)', () => {
-    expect(
-      SHARED_DIALOG_CONTENT.test("import { Dialog, DialogContent } from '@foodwaste/ui';"),
-    ).toBe(true);
-    expect(SHARED_DIALOG_CONTENT.test("import { Button, Input } from '@foodwaste/ui';")).toBe(
-      false,
-    );
-    expect(files.find(f => f.rel === WRAPPER)?.text).toMatch(SHARED_DIALOG_CONTENT);
-  });
+describe.each(WRAPPED)(
+  'every web $name names its close button in the page language',
+  ({ name, wrapper }) => {
+    it('the scan finds what it looks for (it is not vacuous)', () => {
+      expect(importsShared(name, `import {\n  Badge,\n  ${name},\n} from '@foodwaste/ui';`)).toBe(
+        true,
+      );
+      expect(importsShared(name, "import { Button, Input } from '@foodwaste/ui';")).toBe(false);
+      expect(importsShared(name, files.find(f => f.rel === wrapper)?.text ?? '')).toBe(true);
+    });
 
-  it('no file but the wrapper takes DialogContent from @foodwaste/ui', () => {
-    const offenders = files
-      .filter(f => f.rel !== WRAPPER && SHARED_DIALOG_CONTENT.test(f.text))
-      .map(f => f.rel);
+    it(`no file but ${wrapper} takes it from @foodwaste/ui`, () => {
+      const offenders = files
+        .filter(f => f.rel !== wrapper && importsShared(name, f.text))
+        .map(f => f.rel);
 
-    expect(offenders).toEqual([]);
-  });
-});
+      expect(offenders).toEqual([]);
+    });
+  },
+);

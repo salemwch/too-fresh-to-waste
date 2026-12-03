@@ -185,6 +185,21 @@ interface AnalyticsPeriodInfo {
 /** One audit entry, as every admin route sends it (audit log, recent activity, an establishment's activity). */
 export type AuditLogItem = ApiSchemas['AuditLogItemResponseDto'];
 
+/** GET /admin/analytics/export/audit-logs: for `format: 'csv'`, `data` is the CSV text. */
+export type AuditLogExport = ApiSchemas['AuditLogExportResponseDto'];
+
+/** The route refuses a missing range, a start not before the end, and a range over 90 days. */
+export interface AuditLogExportParams {
+  /** ISO 8601. */
+  startDate: string;
+  /** ISO 8601, after `startDate`, at most `AUDIT_EXPORT_MAX_DAYS` later. */
+  endDate: string;
+  format: AuditLogExport['format'];
+}
+
+/** The longest range the export route accepts (`validateExportParams` on the API). */
+export const AUDIT_EXPORT_MAX_DAYS = 90;
+
 export interface AuditLogResponse {
   logs: AuditLogItem[];
   total: number;

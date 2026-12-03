@@ -4,14 +4,13 @@ import { useState } from 'react';
 import { CircleAlert, Clock, CreditCard } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
-import { useToday } from '@/hooks/useClock';
+import { MS_PER_DAY, useToday } from '@/hooks/useClock';
 import { useAuthStore } from '@/lib/auth';
 import { UserRole } from '@foodwaste/shared';
 import { SubscriptionModal } from './subscription-modal';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
 const WARNING_THRESHOLD_DAYS = 7;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function TrialStatusBanner() {
   const fmt = useFormat();

@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useCallback, Suspense } from 'react';
+import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Leaf, Users, Utensils, Calendar, FileText, Wind, Droplets } from 'lucide-react';
+import { Leaf, Users, Utensils, Wind, Droplets } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@foodwaste/ui';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
@@ -12,11 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { cn } from '@/lib/utils';
 import { usePlatformAnalytics } from '@/hooks/use-admin';
-import { adminService } from '@/services/admin.service';
 import type { AnalyticsPeriod } from '@/types/admin';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
-import { toastFailure } from '@/lib/failure-toast';
-import { useFailureCopy } from '@/lib/use-failure-copy';
 
 // ─── Bar Chart (CSS-based) ──────────────────────────────────────────────────
 
@@ -62,33 +59,33 @@ function MiniBarChart({
   );
 }
 
-// ─── Report Templates ───────────────────────────────────────────────────────
+// ─── Tabs ────────────────────────────────────────────────────────────────────
 
-/** Each report's name and description are `adminAnalytics.reports.<id>`. */
-const REPORT_TEMPLATES = [
-  { id: 'daily', icon: Calendar },
-  { id: 'weekly', icon: Leaf },
-  { id: 'monthly', icon: FileText },
-  { id: 'quarterly', icon: Wind },
-] as const;
+/**
+ * The page's tabs. The first is the default, and any other `?tab=` (an old
+ * `?tab=reports` link: that tab listed reports no API produces) shows it
+ * rather than a blank page.
+ */
+const TAB_KEYS = ['impact', 'growth'] as const;
+type AnalyticsTab = (typeof TAB_KEYS)[number];
+
+function isAnalyticsTab(value: string | null): value is AnalyticsTab {
+  return TAB_KEYS.some(key => key === value);
+}
 
 // ─── Content ─────────────────────────────────────────────────────────────────
 
 function AnalyticsContent() {
   const fmt = useFormat();
   const t = useTranslations('adminAnalytics');
-  const failureCopy = useFailureCopy();
   const searchParams = useSearchParams();
-  const currentTab = searchParams.get('tab') ?? 'impact';
+  const requestedTab = searchParams.get('tab');
+  const currentTab: AnalyticsTab = isAnalyticsTab(requestedTab) ? requestedTab : TAB_KEYS[0];
   const [period, setPeriod] = useState<AnalyticsPeriod>('month');
 
   const { data: analytics, isLoading, isRefetchError } = usePlatformAnalytics(period);
 
-  const tabs: AdminTab[] = [
-    { key: 'impact', label: t('tabs.impact') },
-    { key: 'growth', label: t('tabs.growth') },
-    { key: 'reports', label: t('tabs.reports') },
-  ];
+  const tabs: AdminTab[] = TAB_KEYS.map(key => ({ key, label: t(`tabs.${key}`) }));
 
   const wasteMetrics = analytics?.offers?.wasteReductionImpact;
   const orderData = analytics?.orders;
@@ -140,20 +137,6 @@ function AnalyticsContent() {
     },
   ];
 
-  const handleExport = useCallback(async () => {
-    try {
-      const response = await adminService.exportAuditLogs({ format: 'csv' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `analytics-${period}-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      toastFailure(failureCopy(error, t('exportFailed')));
-    }
-  }, [period, failureCopy, t]);
-
   const orderTrends = orderData?.orderTrends ?? [];
   const ordersByStatus = orderData?.ordersByStatus ?? {};
 
@@ -177,8 +160,6 @@ function AnalyticsContent() {
         subtitle={t('subtitle')}
         period={period}
         onPeriodChange={setPeriod}
-        onExport={handleExport}
-        exportLabel={t('export')}
       />
 
       <AdminKpiRow items={kpis} loading={isLoading} stale={isRefetchError} columns={5} />
@@ -376,35 +357,6 @@ function AnalyticsContent() {
                     </div>
                   </CardContent>
                 </Card>
-              </div>
-            )}
-
-            {currentTab === 'reports' && (
-              <div className='grid grid-cols-1 sm:grid-cols-2 gap-md'>
-                {REPORT_TEMPLATES.map(report => {
-                  const Icon = report.icon;
-                  return (
-                    // No API route produces these reports in any format, so the card
-                    // offers no download (the CSV and PDF buttons did nothing).
-                    <Card key={report.id} className='border-border/60'>
-                      <CardContent className='p-lg'>
-                        <div className='flex items-start gap-md'>
-                          <div className='rounded-lg bg-primary/10 p-2.5 shrink-0'>
-                            <Icon className='size-5 text-primary' />
-                          </div>
-                          <div className='flex-1 min-w-0'>
-                            <p className='text-sm font-semibold'>
-                              {t(`reports.${report.id}.name`)}
-                            </p>
-                            <p className='text-xs text-muted-foreground mt-xxs'>
-                              {t(`reports.${report.id}.description`)}
-                            </p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
               </div>
             )}
           </div>

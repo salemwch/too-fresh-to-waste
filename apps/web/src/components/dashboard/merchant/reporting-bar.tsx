@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { dashboardService } from '@/services/dashboard.service';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
+import { saveFile } from '@/lib/save-file';
 
 export function ReportingBar() {
   const t = useTranslations('dashboard.reportingBar');
@@ -19,12 +20,7 @@ export function ReportingBar() {
     try {
       const response = await dashboardService.downloadCarbonBalanceReport();
       const blob = new Blob([response.data as BlobPart], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `carbon-report-${new Date().toISOString().split('T')[0]}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(blob, `carbon-report-${new Date().toISOString().split('T')[0]}.pdf`);
       toast.success(t('toastSuccess'));
     } catch (error) {
       toastFailure(failureCopy(error, t('toastError')));

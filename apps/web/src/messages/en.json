@@ -3814,11 +3814,9 @@
   "adminAnalytics": {
     "title": "Analytics & Reports",
     "subtitle": "Track platform impact, growth metrics, and generate stakeholder reports",
-    "export": "Export",
     "tabs": {
       "impact": "Impact Dashboard",
-      "growth": "Growth",
-      "reports": "Reports"
+      "growth": "Growth"
     },
     "kpi": {
       "wasteSaved": "Waste Saved",
@@ -3852,25 +3850,6 @@
       "activeEstablishments": "Active",
       "pendingApproval": "Pending Approval",
       "averageRating": "Average Rating"
-    },
-    "exportFailed": "The export didn’t go through. Try again.",
-    "reports": {
-      "daily": {
-        "name": "Daily summary",
-        "description": "Orders, revenue and food saved for the day"
-      },
-      "weekly": {
-        "name": "Weekly impact report",
-        "description": "Food waste reduction figures and trends"
-      },
-      "monthly": {
-        "name": "Monthly revenue report",
-        "description": "Revenue breakdown, commissions and merchant payouts"
-      },
-      "quarterly": {
-        "name": "Quarterly ESG report",
-        "description": "Environmental impact figures for stakeholders"
-      }
     }
   },
   "adminNotifications": {

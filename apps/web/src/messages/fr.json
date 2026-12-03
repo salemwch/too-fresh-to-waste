@@ -3819,11 +3819,9 @@
   "adminAnalytics": {
     "title": "Analytiques & Rapports",
     "subtitle": "Suivre l'impact de la plateforme, les métriques de croissance et générer des rapports",
-    "export": "Exporter",
     "tabs": {
       "impact": "Tableau d'impact",
-      "growth": "Croissance",
-      "reports": "Rapports"
+      "growth": "Croissance"
     },
     "kpi": {
       "wasteSaved": "Gaspillage évité",
@@ -3857,25 +3855,6 @@
       "activeEstablishments": "Actifs",
       "pendingApproval": "En attente d'approbation",
       "averageRating": "Note moyenne"
-    },
-    "exportFailed": "L’export n’a pas abouti. Réessayez.",
-    "reports": {
-      "daily": {
-        "name": "Résumé quotidien",
-        "description": "Commandes, revenus et nourriture sauvée sur la journée"
-      },
-      "weekly": {
-        "name": "Rapport d’impact hebdomadaire",
-        "description": "Chiffres et tendances de la réduction du gaspillage"
-      },
-      "monthly": {
-        "name": "Rapport mensuel des revenus",
-        "description": "Détail des revenus, commissions et versements aux commerçants"
-      },
-      "quarterly": {
-        "name": "Rapport ESG trimestriel",
-        "description": "Chiffres d’impact environnemental pour les parties prenantes"
-      }
     }
   },
   "adminNotifications": {

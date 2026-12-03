@@ -16,18 +16,8 @@ import {
   UserPlus,
   Plus,
 } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  Button,
-  Avatar,
-  AvatarFallback,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Separator,
-  Badge,
-} from '@foodwaste/ui';
+import { Card, CardContent, Button, Avatar, AvatarFallback, Separator, Badge } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';

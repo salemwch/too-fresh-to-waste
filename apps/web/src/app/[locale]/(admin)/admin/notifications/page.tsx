@@ -19,17 +19,8 @@ import {
   CircleAlert,
   Truck,
 } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  Button,
-  Input,
-  Label,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Separator,
-} from '@foodwaste/ui';
+import { Card, CardContent, Button, Input, Label, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,

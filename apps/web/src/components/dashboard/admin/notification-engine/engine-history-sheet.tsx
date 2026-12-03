@@ -4,15 +4,8 @@ import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Loader2, RotateCcw } from 'lucide-react';
-import {
-  Button,
-  Input,
-  Label,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from '@foodwaste/ui';
+import { Button, Input, Label } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 
 import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state';
 import { Skeleton } from '@/components/ui/skeleton';

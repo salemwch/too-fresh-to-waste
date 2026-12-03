@@ -16,17 +16,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import {
-  Avatar,
-  AvatarFallback,
-  Badge,
-  Button,
-  Separator,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Skeleton,
-} from '@foodwaste/ui';
+import { Avatar, AvatarFallback, Badge, Button, Separator, Skeleton } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { FailureReference } from '@/components/failure-reference';
 import { useDriverDetail, useDriverOrders } from '@/hooks/use-drivers';
 import { formatDate, formatDateTime, formatMoney, formatRelative } from '@/lib/format';

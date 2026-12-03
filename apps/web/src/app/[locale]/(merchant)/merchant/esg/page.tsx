@@ -29,6 +29,7 @@ import { ProGate } from '@/components/dashboard/merchant/pro-gate';
 import { useFormat } from '@/lib/use-format';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
+import { saveFile } from '@/lib/save-file';
 
 function MetricRow({
   label,
@@ -71,12 +72,7 @@ function EsgContent() {
     try {
       const response = await dashboardService.downloadCarbonBalanceReport();
       const blob = new Blob([response.data as BlobPart], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `carbon-balance-${new Date().toISOString().split('T')[0]}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(blob, `carbon-balance-${new Date().toISOString().split('T')[0]}.pdf`);
       toast.success(t('pdfDownloaded'));
     } catch (error) {
       toastFailure(failureCopy(error, t('pdfError')));

@@ -7,11 +7,12 @@ import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 
 import { Dialog, DialogContent, DialogTitle } from '../dialog';
+import { Sheet, SheetContent, SheetTitle } from '../sheet';
 
 /**
  * Every dialog's close button was named "Close" for a screen reader, in every
  * language: the shared component's default. The web's DialogContent names it
- * from `dialog.close` in the page language.
+ * from `dialog.close` in the page language, and the sheet's the same way.
  */
 
 const MESSAGES = { en, fr, ar } as const;
@@ -80,4 +81,23 @@ it("a caller's own label is kept", () => {
   );
 
   expect(screen.getByRole('button', { name: 'Fermer la fenêtre' })).toBeInTheDocument();
+});
+
+describe.each(['en', 'fr', 'ar'] as const)('a sheet in %s', locale => {
+  it('names its close button in the page language, at the end corner', () => {
+    const close = renderIn(
+      locale,
+      <Sheet open>
+        <SheetContent>
+          <SheetTitle>title</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    const button = screen.getByRole('button', { name: close });
+    // `end-4` is the right corner in English and the left in Arabic; `right-4` was right in both.
+    expect(button).toHaveClass('end-4');
+    expect(button).not.toHaveClass('right-4');
+    if (locale !== 'en') expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  });
 });
