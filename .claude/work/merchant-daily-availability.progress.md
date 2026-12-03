@@ -451,3 +451,153 @@ build is currently running"). Alone it passed 3 of 3. Fixed by awaiting
 | backend `check:ts`, eslint `--max-warnings=0`, prettier (changed files)                                                                                                                             | exit 0; clean; clean                                                |
 | `openapi.json` + `spec:generate`                                                                                                                                                                    | 4 lines each file (the new trigger)                                 |
 | `build:deps`, web `type-check`, mobile `type-check`                                                                                                                                                 | exit 0                                                              |
+
+## Handoff 2026-12-03 (work moves to a new conversation)
+
+Read this section first. Branch `feat/merchant-availability-backend`, local
+only, never pushed.
+
+### Committed in the session of 2026-12-02
+
+| Commit     | What                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `b41a4cea` | Trial extension emails the merchant (open question 16)                                                                      |
+| `fac99855` | Open question 17 recorded (create form said "published" for a draft)                                                        |
+| `6b79c8ac` | `useFailureCopy` / `serverReference`: the server's reason + "Reference: ERR-..."                                            |
+| `f12cdf29` | 72 web pages show the server's reason + reference; ratchet `failure-copy.ratchet.test.ts`                                   |
+| `6d544049` | `POST /offers` takes `publish`: gate first, on sale in one write, refusal stores nothing; form has Publish now / Save draft |
+| `1d6fb9a4` | No silent web failures; Blob error bodies parsed in the api client; plain-fetch forms; translated strings                   |
+| `8834d3ef` | Add-location sends real data (no placeholders); locale-routing ratchet; admin + organization pages translated               |
+| `a43b4949` | Dialog close label translated; breadcrumbs from the sidebar map; shared Switch; next/image avatars                          |
+
+Full web suite at `a43b4949`: 310 suites, 6718 tests passed.
+
+### Uncommitted and UNVERIFIED (two helpers stopped by a usage limit)
+
+Both batches are in the working tree. Verify each (read the diff, run its
+gates), finish what is missing, then commit each batch on its own.
+
+**A. PR 1 T5 + backend gaps.** Files: `apps/food-waste-backend/**`,
+`packages/shared/openapi.json` + `src/types/generated/api.generated.ts`,
+`scripts/mutate-changed.sh`, `scripts/mutation-survivors.mjs`,
+`scripts/__tests__/local-db-scripts.test.mjs`, and the spec's Decisions section
+"PR 1 T5: the default bag at every activation" (uncommitted, describes this
+code). Brief it was given:
+
+- T5: `ensureDefaultBagListing` after each of the six activation writes;
+  idempotent (partial unique index on `isDefault`, E11000 = losing writer);
+  prefilled from the shop's most-used offer made by hand (never the value
+  promise), else plain defaults; release step `default-bag-listings` (batched,
+  idempotent, nothing while the flag is off); `activation-paths.spec.ts`;
+  `default-bag-listing.integration.spec.ts`. New files:
+  `availability/default-bag-listing.{module,service}.ts`,
+  `availability/utils/default-bag-listing.util.ts` (+ spec),
+  `database/release-steps/default-bag-listings.ts`,
+  `test/helpers/default-bag-listing-stub.ts` (the many modified admin / auth /
+  users specs add it to their TestingModules).
+- Gap a: `daily-bags.integration.spec.ts` "an administrator's cancel" block
+  failed in a whole-file run (Mongoose connection timeout), passed alone, also
+  on HEAD. Root cause and fix; the whole file must pass in one run.
+- Gap b: `POST /offers` response DTO (`offers/DTO/created-offer.dto.ts`),
+  openapi regenerated, `assertFetchContract` in
+  `offer-create-publish.integration.spec.ts`.
+- Gap c: one helper for the actor object `offers.service.ts` built 4 times.
+- Gap d: `mutate:changed` reports survivors only from the mutated files.
+- Last known state: waiting on a Stryker DB run; no gate results reported.
+  Gates: `check:ts`, eslint + prettier, the new specs + related `test:db:local`,
+  the whole daily-bags file in one run, `verify:indexes:strict` (schema index
+  changed), `mutate:changed` scoped to the covering spec, web + mobile
+  `type-check` (packages/shared changed).
+
+**B. Web round 4.** Files: `apps/web/**` (modified admin pages switch to a new
+web Sheet wrapper `components/ui/sheet.tsx`),
+`packages/ui/src/components/sheet.tsx`. Items:
+
+1. Sheet close label translated (`dialog.close`) and RTL-correct (`end-4`), web
+   wrapper, `dialog-imports.ratchet.test.ts` extended to sheets (in progress
+   when stopped).
+2. Analytics header Export: send the date range and the route's real format,
+   file name and extension, reason + reference; remove it if no range exists.
+3. Remove the analytics Reports tab (4 reports nothing produces) and its keys.
+4. `DESIGN.md` §13.17: the profile leaderboard toggle now uses the shared
+   Switch.
+5. `notifications-engine-tabs` and `trend-chart` tests fail under full-suite
+   load: make them deterministic; run the full web suite twice.
+
+Items 2 to 5 were probably not started. Gates: web `type-check`, eslint
+`--max-warnings=0`, prettier, ratchet / i18n suites, `check:design`, full web
+suite twice.
+
+### Remaining work, in order
+
+The owner (2026-12-02): "we should not have not fixed ones when you finish": fix
+what is noticed along the way; only owner-only steps may remain, as ACTION
+REQUIRED.
+
+1. Finish, verify and commit A, then B.
+2. Backend `mostActiveDay` (admin users) is sent as an English label ("Mon Mar
+   02 2026"); send an ISO date and drop the web-side parsing.
+3. T6 sweep and alerts (plan T6; spec "Alerts"; acceptance 1, 2, 5, 6, 15, 18).
+4. T7 item taxonomy (plan T7).
+5. T8 gate (plan T8), with the four adversarial-review lenses as separate
+   agents. Consider fast-check property tests for `dayPlan` / `dayRefusal` and
+   "a quantity never goes below the booked bags" (exact pin, lockfile,
+   `.claude/rules/dependencies.md`).
+6. PR 2a firebase-admin 14.5.1 (plan; branch `chore/firebase-admin-14` from
+   master).
+7. PR 2b browser alerts (plan). Needs the owner's Firebase web config (web app
+   config, VAPID key) in env: build everything else, read it from env, and ask.
+8. PR 3 merchant dashboard (plan PR 3; spec "Web (PR 2)"): Today's bags,
+   Surprise Bags section and form, shop Pause / Resume, offer Pause / Resume and
+   PAUSED labels (`offer-card.tsx` shows `paused` as Draft today), a daily-bag
+   marker on offers, item picker, Allow alerts. The sixth-round decision
+   supersedes "its behaviour does not change" for the create form. Re-confirm
+   C16 (Surprise Bag out of the create form) with the owner. Less work: "Repeat
+   yesterday" suggests a daily bag when the same offer comes back day after day.
+9. Update the explainer page
+   `C:\Users\EL-MECHKAT\AppData\Local\Temp\offer-model\offer-model.html` (it
+   predates Publish now / Save draft and T5).
+
+### Owner-only steps (ACTION REQUIRED, never done by the assistant)
+
+- Spike S: a real web push on the owner's Android phone and a computer.
+- Firebase console: web app config and VAPID key for PR 2b.
+- Merge and deploy: never push or merge without the owner's explicit OK for that
+  push. A merge to master deploys the API (Render) once checks pass. Before a
+  deploy: `db:migrate:status` read-only against production; the flag
+  `FEATURE_DAILY_AVAILABILITY` stays off until the owner switches it on.
+
+### Open owner questions
+
+- Less-work list "2 and 3": taken as idea 3 (prefill the default bag, built in
+  T5) and idea 4 ("Repeat yesterday" suggests a daily bag, PR 3). Confirm.
+- Analytics Reports tab: removed (B item 3) because nothing produces those
+  reports; the owner may want them built instead.
+
+### Owner asked: Temporal, XState, Effect, fast-check, OpenTelemetry
+
+Answer in the final report (draft, verify before stating):
+
+- **Temporal:** not now. Deadlines already live in MongoDB with Bull for
+  punctuality and catch-up sweeps (`domain.md`); a cluster would add ops cost
+  for no current gain. Revisit for long multi-step payment flows (ClicToPay).
+- **XState:** not as a runtime dependency. Day states are a pure derivation
+  tested over the whole enum; order chains could get one transition table with
+  exhaustive tests.
+- **Effect:** no. A paradigm change across a NestJS codebase; the error catalog,
+  `readApiError` and `useFailureCopy` already give typed, translated errors with
+  a reference.
+- **fast-check:** yes, as an exact-pinned devDependency for pricing splits,
+  stock reservations and the daily-bag rules.
+- **OpenTelemetry:** later. Sentry already traces (its Node SDK is built on
+  OpenTelemetry); add exporters when there is more than one service to follow.
+
+### How the last session worked (keep)
+
+- At most two helper agents at once, on disjoint files; helpers never commit;
+  the main session reads the report, then commits by file list.
+- Stryker scoped to the spec that covers the changed lines: one DB mutation run
+  over 58 related specs ran more than an hour and was stopped.
+- When a helper stops (usage limit), kill its stale background test and Stryker
+  runs; a new conversation cannot resume an old helper, so re-dispatch it with
+  the brief above.
