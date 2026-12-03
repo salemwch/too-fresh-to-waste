@@ -1,4 +1,5 @@
 import { decodeHtmlEntities } from '../../common/utils/decode-html-entities.util';
+import { refIdOf } from '../../common/utils/mongo.utils';
 import { CtaState } from '../DTO/offer-list.dto';
 
 import type { OfferCardDto } from '../DTO/offer-list.dto';
@@ -118,6 +119,9 @@ export class OfferPresenter {
       ...(typeof offer.estimatedWeight === 'string' && offer.estimatedWeight !== ''
         ? { estimatedWeight: offer.estimatedWeight }
         : {}),
+      // The Surprise Bag listing that put it on sale; undefined (left out of the
+      // JSON) for an offer made by hand.
+      listingId: refIdOf(offer.listingId),
     };
   }
 

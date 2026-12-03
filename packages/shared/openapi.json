@@ -24262,6 +24262,10 @@
             "type": "string",
             "example": "1.5 kg",
             "description": "Weight of one unit as the merchant stated it; absent when none. Sent by the lists that read the whole offer (GET /offers/my-offers), so the edit form opens on it."
+          },
+          "listingId": {
+            "type": "string",
+            "description": "The Surprise Bag listing that put this offer on sale (a daily bag); absent for an offer the merchant made by hand."
           }
         },
         "required": [

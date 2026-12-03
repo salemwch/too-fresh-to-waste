@@ -249,6 +249,7 @@ interface OfferBase {
   isPickupToday?: boolean;
   isPickupTomorrow?: boolean;
   estimatedWeight?: string;
+  listingId?: unknown;
 }
 
 /**
@@ -1564,6 +1565,7 @@ export class OffersService {
             featuredAt: 1,
             isPickupToday: 1,
             isPickupTomorrow: 1,
+            listingId: 1,
           },
         },
         // Apply sorting
@@ -1740,6 +1742,7 @@ export class OffersService {
             featuredAt: 1,
             isPickupToday: 1,
             isPickupTomorrow: 1,
+            listingId: 1,
           },
         },
         { $sort: { distance: 1 } }, // Sort by distance (nearest first)

@@ -10015,6 +10015,8 @@ export interface components {
        * @example 1.5 kg
        */
       estimatedWeight?: string;
+      /** @description The Surprise Bag listing that put this offer on sale (a daily bag); absent for an offer the merchant made by hand. */
+      listingId?: string;
     };
     OfferShortcutEstablishmentDto: {
       id: string;

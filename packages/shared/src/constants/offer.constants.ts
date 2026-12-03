@@ -22,6 +22,32 @@ export const BULK_OFFER_REFUSAL_CODES = Object.freeze([
 export type BulkOfferRefusalCode = (typeof BULK_OFFER_REFUSAL_CODES)[number];
 
 /**
+ * Every code the publish gate refuses a publication with
+ * (`apps/food-waste-backend/src/offers/utils/publish-gate.util.ts`): the shop
+ * not approved, not trading, paused by its staff, or stopped for the day by an
+ * administrator. A Surprise Bag day that could not go on sale keeps the code
+ * on its `failure`, and the dashboard says why from it.
+ *
+ * One list, read by both sides. The backend's `shared-error-codes.spec.ts`
+ * drives the gate through every refusal and fails when it answers a code
+ * missing here (or a code here is never answered), and until each is in the
+ * en / fr / ar catalogs. A client maps each one through a
+ * `Record<PublishGateErrorCode, ...>`, so a code added here does not compile
+ * until it has its copy.
+ */
+export const PUBLISH_GATE_ERROR_CODES = Object.freeze([
+  'ESTABLISHMENT_PENDING_APPROVAL',
+  'ESTABLISHMENT_SUSPENDED',
+  'ESTABLISHMENT_REJECTED',
+  'ESTABLISHMENT_INACTIVE',
+  'TRIAL_EXPIRED',
+  'SHOP_PAUSED',
+  'SHOP_PUBLISHING_STOPPED',
+] as const);
+
+export type PublishGateErrorCode = (typeof PUBLISH_GATE_ERROR_CODES)[number];
+
+/**
  * The food categories customers filter offers by (the app's search chips),
  * as stored in an offer's `categories` and matched exactly by the offer list
  * (`categories: { $in }`). One list: the backend accepts only these, and the

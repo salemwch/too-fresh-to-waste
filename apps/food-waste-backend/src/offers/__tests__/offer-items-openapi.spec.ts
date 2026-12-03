@@ -11,7 +11,14 @@ import {
 } from '../../../test/helpers/openapi-document';
 import { OffersController } from '../offers.controller';
 
-const SCHEMAS = ['OfferItemDto', 'CreateOfferDto', 'UpdateOfferDto', 'CreatedOfferDto'] as const;
+const SCHEMAS = [
+  'OfferItemDto',
+  'CreateOfferDto',
+  'UpdateOfferDto',
+  'CreatedOfferDto',
+  // The list card: the web marks a daily bag from its `listingId`.
+  'OfferCardDto',
+] as const;
 
 describe('openapi.json documents the offer bodies the DTOs declare', () => {
   let built: Record<string, unknown>;

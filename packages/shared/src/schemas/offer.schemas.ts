@@ -9,6 +9,13 @@
 import { z } from 'zod';
 
 import {
+  MAX_OFFER_ITEMS,
+  OFFER_CATEGORY_IDS,
+  OFFER_ITEM_IDS,
+  OFFER_ITEM_NAME_LENGTH,
+  OTHER_OFFER_ITEM,
+} from '../constants/offer.constants';
+import {
   OfferType,
   OfferStatus,
   EstablishmentType,
@@ -16,13 +23,6 @@ import {
   CtaState,
   OfferSortField,
 } from '../enums';
-import {
-  MAX_OFFER_ITEMS,
-  OFFER_CATEGORY_IDS,
-  OFFER_ITEM_IDS,
-  OFFER_ITEM_NAME_LENGTH,
-  OTHER_OFFER_ITEM,
-} from '../constants/offer.constants';
 import { isOfferWeight, OFFER_WEIGHT_KG } from '../utils/offer-weight';
 
 // ============================================================================
@@ -231,6 +231,8 @@ export const OfferCardSchema = z.object({
   isPickupToday: z.boolean().optional(),
   isPickupTomorrow: z.boolean().optional(),
   estimatedWeight: z.string().optional(),
+  /** The Surprise Bag listing that put it on sale; absent for an offer made by hand. */
+  listingId: z.string().optional(),
 });
 
 export type OfferCard = z.infer<typeof OfferCardSchema>;

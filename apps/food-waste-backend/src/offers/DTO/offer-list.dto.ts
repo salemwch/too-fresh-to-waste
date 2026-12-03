@@ -178,6 +178,17 @@ export class OfferCardDto implements OfferCard {
   @IsOptional()
   @IsString()
   estimatedWeight?: string | undefined;
+
+  @ApiProperty({
+    type: String,
+    required: false,
+    description:
+      'The Surprise Bag listing that put this offer on sale (a daily bag); absent for an ' +
+      'offer the merchant made by hand.',
+  })
+  @IsOptional()
+  @IsString()
+  listingId?: string | undefined;
 }
 
 /**
