@@ -9,6 +9,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { AR } from '../../../common/errors/catalog/ar';
 import type { ReviewHighlight } from '../../../reviews/utils/review-highlights';
 import {
   dailyBagAutoNoticeCopy,
@@ -553,11 +554,28 @@ describe("today's Surprise Bag alerts", () => {
       body: 'Panier du soir : paniers mis en vente automatiquement à 18:30 : 8. Modifiez-les ou mettez-les en pause avant.',
     });
     expect(dailyBagAutoNoticeCopy('ar', BAG).body).toBe(
-      'Panier du soir: عدد السلال التي ستُعرض للبيع تلقائيًا على الساعة 18:30: 8. عدّلها أو أوقفها مؤقتًا قبل ذلك.',
+      'Panier du soir: عدد الأكياس التي ستُعرض للبيع تلقائيًا على الساعة 18:30: 8. عدّلها أو أوقفها مؤقتًا قبل ذلك.',
     );
     expect(dailyBagPromptCopy('ar', BAG).body).toBe(
-      'Panier du soir: عدد السلال المخطط لها على الساعة 18:30: 8. افتح لوحة التحكم واضغط «نشر» لعرضها للبيع.',
+      'Panier du soir: عدد الأكياس المخطط لها على الساعة 18:30: 8. افتح لوحة التحكم واضغط «انشر» لعرضها للبيع.',
     );
+  });
+
+  it('the Arabic names the bags as the dashboard does (أكياس) and its button «انشر»', () => {
+    const words = [
+      dailyBagPromptCopy('ar', BAG),
+      dailyBagAutoNoticeCopy('ar', BAG),
+      { title: '', body: AR.DAILY_BAG_PUBLISH_FAILED },
+      { title: '', body: AR.DAILY_BAG_OWNER_INACTIVE },
+    ].map(({ title, body }) => `${title} ${body}`);
+
+    for (const text of words) {
+      expect(text).toContain('أكياس');
+      expect(text).not.toMatch(/سلال|«نشر»/);
+    }
+    for (const text of [words[0], words[2], words[3]]) {
+      expect(text).toContain('«انشر»');
+    }
   });
 });
 

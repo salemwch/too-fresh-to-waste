@@ -18,6 +18,9 @@ describe('validatedOfferPricing: the rule every offer and Surprise Bag obeys', (
     [100, 60, 40],
     [100, 10, 90],
     [20, 8, 60],
+    // The rounded percent is judged: 39.5 % is 40, 90.49 % is 90.
+    [100, 60.5, 40],
+    [1000, 95.1, 90],
   ])('%d before, %d after: a %d %% discount is accepted', (originalPrice, discountedPrice, pct) => {
     expect(validatedOfferPricing({ originalPrice, discountedPrice })).toEqual({
       originalPrice,
@@ -30,6 +33,9 @@ describe('validatedOfferPricing: the rule every offer and Surprise Bag obeys', (
   it.each([
     [100, 61, 39],
     [100, 9, 91],
+    // 39.49 % is 39, 90.5 % is 91.
+    [10000, 6051, 39],
+    [10000, 950, 91],
   ])(
     '%d before, %d after: a %d %% discount is refused, naming it',
     (originalPrice, discountedPrice, discount) => {

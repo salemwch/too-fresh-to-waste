@@ -9845,7 +9845,7 @@ export interface components {
        *     ]
        */
       images?: string[];
-      /** @description The canonical categories customers filter by. Set from `items` when the offer lists them. */
+      /** @description The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent. */
       categories?: (
         | 'pizza'
         | 'bakery'
@@ -9860,7 +9860,7 @@ export interface components {
         | 'sushi'
         | 'burger'
       )[];
-      /** @description What the offer holds; its `categories` are set from these */
+      /** @description What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept. */
       items?: components['schemas']['OfferItemDto'][];
       /**
        * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
@@ -10324,6 +10324,15 @@ export interface components {
         | 'ended'
         | 'switched_off'
         | 'setup_needed';
+      /**
+       * @description What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes, and a refusal then reads failed.
+       * @example [
+       *       "publish",
+       *       "quantity",
+       *       "pause"
+       *     ]
+       */
+      actions: ('publish' | 'quantity' | 'pause' | 'resume')[];
       /** @description On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week */
       quantity?: number;
       autoPublish: boolean;
@@ -10331,7 +10340,7 @@ export interface components {
       saleTime?: string;
       pickupWindow?: components['schemas']['BagPickupWindowDto'];
       failure?: components['schemas']['DailyBagFailureDto'];
-      /** @description Once on sale; absent if that offer was deleted */
+      /** @description Once on sale; absent if that offer was deleted (the day is then not on sale, and may be published again) */
       offer?: components['schemas']['DailyBagOfferDto'];
     };
     DailyBagQuantityDto: {

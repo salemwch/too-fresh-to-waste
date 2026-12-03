@@ -1,3 +1,4 @@
+import { discountPercentOf, isOfferDiscountAllowed } from '@foodwaste/shared';
 import { BadRequestException } from '@nestjs/common';
 
 import { appError } from '../../common/errors';
@@ -13,9 +14,10 @@ export interface OfferPricing {
 
 /**
  * The pricing rule every offer and every Surprise Bag listing obeys: both
- * prices given, the discounted one lower, a discount of 40 to 90 %. The
- * percentage is computed here, never taken from the client, and the currency
- * is always TND.
+ * prices given, the discounted one lower, a discount of 40 to 90 % rounded
+ * to the whole percent (`discountPercentOf` and `OFFER_DISCOUNT_PERCENT` in
+ * @foodwaste/shared, the rule a client checks a price by). The percentage is
+ * computed here, never taken from the client, and the currency is always TND.
  *
  * @throws BadRequestException OFFER_PRICES_REQUIRED, OFFER_PRICE_ORDER,
  *         OFFER_DISCOUNT_OUT_OF_RANGE
@@ -29,11 +31,9 @@ export function validatedOfferPricing(pricing: Partial<OfferPricing>): OfferPric
     throw new BadRequestException(appError('OFFER_PRICE_ORDER'));
   }
 
-  const discountPercentage = Math.round(
-    ((pricing.originalPrice - pricing.discountedPrice) / pricing.originalPrice) * 100,
-  );
+  const discountPercentage = discountPercentOf(pricing.originalPrice, pricing.discountedPrice);
 
-  if (discountPercentage < 40 || discountPercentage > 90) {
+  if (!isOfferDiscountAllowed(discountPercentage)) {
     throw new BadRequestException(
       appError('OFFER_DISCOUNT_OUT_OF_RANGE', { discount: discountPercentage }),
     );

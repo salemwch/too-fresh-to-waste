@@ -3,8 +3,15 @@ import {
   OFFER_CATEGORY_IDS,
   OFFER_ITEM_IDS,
   categoriesOfItems,
+  duplicateOfferItem,
+  offerCategoriesOf,
 } from '../../constants/offer.constants';
-import { CreateOfferSchema, OfferItemSchema, UpdateOfferSchema } from '../offer.schemas';
+import {
+  CreateOfferSchema,
+  OfferItemSchema,
+  OfferItemsSchema,
+  UpdateOfferSchema,
+} from '../offer.schemas';
 
 describe('the items an offer holds', () => {
   it('are the canonical categories and "other", never a second list', () => {
@@ -46,6 +53,50 @@ describe('the items an offer holds', () => {
     expect(categoriesOfItems([])).toEqual([]);
     expect(categoriesOfItems([{ id: 'other' }])).toEqual([]);
   });
+
+  it('saves the categories the items give, otherwise the ones sent, never an empty list over them', () => {
+    expect(offerCategoriesOf([{ id: 'pizza' }], ['bakery'])).toEqual(['pizza']);
+    expect(offerCategoriesOf([{ id: 'other' }], ['bakery'])).toEqual(['bakery']);
+    expect(offerCategoriesOf(undefined, ['bakery'])).toEqual(['bakery']);
+    expect(offerCategoriesOf([{ id: 'other' }], undefined)).toBeUndefined();
+    expect(offerCategoriesOf(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('no item twice', () => {
+  it.each([
+    [[{ id: 'bakery' }, { id: 'bakery' }], 1, 'the same category'],
+    [
+      [{ id: 'pizza' }, { id: 'other', name: 'Makroudh' }, { id: 'other', name: ' makroudh ' }],
+      2,
+      'two other items with one name, trimmed, in any case',
+    ],
+    [[{ id: 'dessert' }, { id: 'pizza' }, { id: 'dessert' }], 2, 'a category again later'],
+  ])('finds the repeat in %j (%s)', (items, index, _why) => {
+    expect(duplicateOfferItem(items)).toBe(index);
+    expect(OfferItemsSchema.safeParse(items).success).toBe(false);
+  });
+
+  it.each([
+    [[{ id: 'bakery' }, { id: 'pizza' }]],
+    [
+      [
+        { id: 'other', name: 'Makroudh' },
+        { id: 'other', name: 'Bsissa' },
+      ],
+    ],
+    // `other` with a name that spells a category is not that category.
+    [[{ id: 'bakery' }, { id: 'other', name: 'bakery' }]],
+  ])('accepts %j', items => {
+    expect(duplicateOfferItem(items)).toBe(-1);
+    expect(OfferItemsSchema.safeParse(items).success).toBe(true);
+  });
+
+  it('refuses a repeat in an offer body and in an update', () => {
+    const twice = { items: [{ id: 'bakery' }, { id: 'bakery' }] };
+    expect(UpdateOfferSchema.safeParse(twice).success).toBe(false);
+    expect(UpdateOfferSchema.safeParse({ items: [{ id: 'bakery' }] }).success).toBe(true);
+  });
 });
 
 describe('an offer body', () => {
@@ -66,7 +117,11 @@ describe('an offer body', () => {
   });
 
   it(`takes 1 to ${MAX_OFFER_ITEMS} items`, () => {
-    const many = Array.from({ length: MAX_OFFER_ITEMS + 1 }, () => ({ id: 'bakery' }));
+    // Each one different: `other` items with their own names.
+    const many = Array.from({ length: MAX_OFFER_ITEMS + 1 }, (_, i) => ({
+      id: 'other',
+      name: `Item ${i}`,
+    }));
     expect(CreateOfferSchema.safeParse({ ...body, items: [] }).success).toBe(false);
     expect(CreateOfferSchema.safeParse({ ...body, items: many.slice(1) }).success).toBe(true);
     expect(CreateOfferSchema.safeParse({ ...body, items: many }).success).toBe(false);

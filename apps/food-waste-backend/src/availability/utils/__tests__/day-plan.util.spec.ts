@@ -4,11 +4,14 @@ import { Types } from 'mongoose';
 import {
   DAY_ACTIONS,
   DAY_STATES,
+  dayActions,
+  dayOfferRefusal,
   dayPlan,
   dayRefusal,
   pickupEndsAt,
   shopMoment,
   type DayAction,
+  type DayOfferRefs,
   type DayPlanListing,
   type DayRecord,
   type DayState,
@@ -69,7 +72,7 @@ describe('pickupEndsAt', () => {
 
 describe('dayPlan', () => {
   it('a day nobody acted on follows the week', () => {
-    expect(dayPlan(LISTING, null, at('18:00'))).toEqual({
+    expect(dayPlan(LISTING, null, at('18:00'), null)).toEqual({
       state: 'planned',
       quantity: 8,
       pickupOver: false,
@@ -79,7 +82,7 @@ describe('dayPlan', () => {
   it('a day the week leaves off is not scheduled, with that day’s quantity', () => {
     const listing = { ...LISTING, weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } };
 
-    expect(dayPlan(listing, null, at('18:00'))).toEqual({
+    expect(dayPlan(listing, null, at('18:00'), null)).toEqual({
       state: 'not_scheduled',
       quantity: 5,
       pickupOver: false,
@@ -89,12 +92,12 @@ describe('dayPlan', () => {
   it('a quantity for today beats the week, even on a day the week leaves off', () => {
     const off = { ...LISTING, weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } };
 
-    expect(dayPlan(LISTING, { quantity: 3 }, at('18:00'))).toEqual({
+    expect(dayPlan(LISTING, { quantity: 3 }, at('18:00'), null)).toEqual({
       state: 'adjusted',
       quantity: 3,
       pickupOver: false,
     });
-    expect(dayPlan(off, { quantity: 3 }, at('18:00'))).toEqual({
+    expect(dayPlan(off, { quantity: 3 }, at('18:00'), null)).toEqual({
       state: 'adjusted',
       quantity: 3,
       pickupOver: false,
@@ -102,7 +105,9 @@ describe('dayPlan', () => {
   });
 
   it('a record with nothing decided is still the week’s plan', () => {
-    expect(dayPlan(LISTING, { skipped: false, quantity: null }, at('18:00')).state).toBe('planned');
+    expect(dayPlan(LISTING, { skipped: false, quantity: null }, at('18:00'), null).state).toBe(
+      'planned',
+    );
   });
 
   // Each row: the record, the listing change, and the state that wins.
@@ -161,7 +166,9 @@ describe('dayPlan', () => {
       'failed',
     ],
   ])('%s', (_label, day, change, time, state) => {
-    expect(dayPlan({ ...LISTING, ...change }, day, at(time)).state).toBe(state);
+    // A day with an offer has it live and on sale here.
+    const offer = day?.offerId ? { status: OfferStatus.ACTIVE } : null;
+    expect(dayPlan({ ...LISTING, ...change }, day, at(time), offer).state).toBe(state);
   });
 
   // The offer speaks for a day on sale: cancelled reads cancelled; any other status, published.
@@ -181,9 +188,14 @@ describe('dayPlan', () => {
     );
   });
 
-  it('a day whose offer is gone, or was not read, still reads published', () => {
-    expect(dayPlan(LISTING, { offerId: OFFER }, at('18:00'), null).state).toBe('published');
-    expect(dayPlan(LISTING, { offerId: OFFER }, at('18:00')).state).toBe('published');
+  it('a day whose offer is gone is not on sale: it reads as the day would without it', () => {
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('18:00'), null).state).toBe('planned');
+    expect(dayPlan(LISTING, { offerId: OFFER, quantity: 3 }, at('18:00'), null)).toEqual({
+      state: 'adjusted',
+      quantity: 3,
+      pickupOver: false,
+    });
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('21:00'), null).state).toBe('ended');
   });
 
   it('cancelled beats everything published beats: the switch, a pause, the pickup end', () => {
@@ -205,7 +217,7 @@ describe('dayPlan', () => {
 
   it('a setup bag with no week has no quantity', () => {
     expect(
-      dayPlan({ ...LISTING, status: 'setup_needed', weekly: null }, null, at('18:00')),
+      dayPlan({ ...LISTING, status: 'setup_needed', weekly: null }, null, at('18:00'), null),
     ).toEqual({ state: 'setup_needed', quantity: null, pickupOver: false });
   });
 
@@ -304,10 +316,11 @@ describe('dayRefusal', () => {
   );
 
   it('a bag on sale reads its pickup as over from the clock, as an unsold one does', () => {
-    const plan = dayPlan(LISTING, { offerId: OFFER }, at('21:00'));
+    const live = { status: OfferStatus.ACTIVE };
+    const plan = dayPlan(LISTING, { offerId: OFFER }, at('21:00'), live);
 
     expect(plan).toEqual({ state: 'published', quantity: 8, pickupOver: true });
-    expect(dayPlan(LISTING, { offerId: OFFER }, at('20:59')).pickupOver).toBe(false);
+    expect(dayPlan(LISTING, { offerId: OFFER }, at('20:59'), live).pickupOver).toBe(false);
   });
 
   it('a bag missing only its promise is told to give it', () => {
@@ -325,5 +338,110 @@ describe('dayRefusal', () => {
     expect(
       dayRefusal('publish', { state: 'setup_needed', quantity: 8, pickupOver: false }, LISTING),
     ).toBe('DAILY_BAG_SETUP_NEEDED');
+  });
+});
+
+describe('dayOfferRefusal and dayActions', () => {
+  /** An offer of today, its window open until the pickup ends. */
+  const offer = (fields: DayOfferRefs = {}): DayOfferRefs => ({
+    status: OfferStatus.ACTIVE,
+    availableUntil: new Date(Date.now() + 60 * 60 * 1000),
+    totalQuantity: 8,
+    reservedQuantity: 0,
+    soldQuantity: 0,
+    ...fields,
+  });
+  const OPEN = { quantity: 8, pickupOver: false };
+
+  it.each<[string, DayOfferRefs, DayAction, unknown]>([
+    [
+      'suspended: no new number',
+      offer({ status: OfferStatus.SUSPENDED }),
+      'quantity',
+      'OFFER_SUSPENDED',
+    ],
+    [
+      'marked expired: no new number',
+      offer({ status: OfferStatus.EXPIRED }),
+      'quantity',
+      'OFFER_WINDOW_PASSED',
+    ],
+    [
+      'on sale past its window: no new number',
+      offer({ availableUntil: new Date(Date.now() - 1000) }),
+      'quantity',
+      'OFFER_WINDOW_PASSED',
+    ],
+    ['on sale: a new number', offer(), 'quantity', null],
+    ['paused: a new number', offer({ status: OfferStatus.PAUSED }), 'quantity', null],
+    ['cancelled: back on sale', offer({ status: OfferStatus.CANCELLED }), 'publish', null],
+    [
+      'cancelled with every bag collected: not back on sale',
+      offer({ status: OfferStatus.CANCELLED, soldQuantity: 8 }),
+      'publish',
+      'OFFER_NO_BAGS_LEFT',
+    ],
+    [
+      'cancelled past its window: not back on sale',
+      offer({ status: OfferStatus.CANCELLED, availableUntil: new Date(Date.now() - 1000) }),
+      'publish',
+      'OFFER_WINDOW_PASSED',
+    ],
+    ['on sale: publish is the day\u2019s to judge', offer(), 'publish', null],
+    [
+      'on sale with every bag sold: publish is still the day’s to judge',
+      offer({ soldQuantity: 8 }),
+      'publish',
+      null,
+    ],
+    [
+      'cancelled with every bag sold: pause is the day’s to judge',
+      offer({ status: OfferStatus.CANCELLED, soldQuantity: 8 }),
+      'pause',
+      null,
+    ],
+    [
+      'cancelled with every bag booked: not back on sale',
+      offer({ status: OfferStatus.CANCELLED, reservedQuantity: 8 }),
+      'publish',
+      'OFFER_NO_BAGS_LEFT',
+    ],
+    [
+      'suspended: pause is the day\u2019s to judge',
+      offer({ status: OfferStatus.SUSPENDED }),
+      'pause',
+      null,
+    ],
+  ])('%s', (_label, refs, action, code) => {
+    expect(dayOfferRefusal(action, refs)).toBe(code);
+  });
+
+  it('no live offer refuses nothing itself', () => {
+    for (const action of DAY_ACTIONS) {
+      expect(dayOfferRefusal(action, null)).toBeNull();
+    }
+  });
+
+  it.each<[string, DayState, DayOfferRefs | null, DayAction[]]>([
+    ['planned', 'planned', null, ['publish', 'quantity', 'pause']],
+    ['paused', 'paused', null, ['quantity', 'resume']],
+    ['on sale', 'published', offer(), ['quantity']],
+    ['on sale, suspended', 'published', offer({ status: OfferStatus.SUSPENDED }), []],
+    ['cancelled', 'cancelled', offer({ status: OfferStatus.CANCELLED }), ['publish', 'quantity']],
+    [
+      'cancelled, every bag collected',
+      'cancelled',
+      offer({ status: OfferStatus.CANCELLED, soldQuantity: 8 }),
+      ['quantity'],
+    ],
+    ['switched off', 'switched_off', null, []],
+  ])('%s: lists %j', (_label, state, refs, actions) => {
+    expect(dayActions({ state, ...OPEN }, LISTING, refs)).toEqual(actions);
+  });
+
+  it('lists nothing once the pickup has ended, whatever the state', () => {
+    for (const state of DAY_STATES) {
+      expect(dayActions({ state, quantity: 8, pickupOver: true }, LISTING, null)).toEqual([]);
+    }
   });
 });

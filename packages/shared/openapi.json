@@ -23910,7 +23910,7 @@
           },
           "categories": {
             "type": "array",
-            "description": "The canonical categories customers filter by. Set from `items` when the offer lists them.",
+            "description": "The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent.",
             "items": {
               "type": "string",
               "enum": [
@@ -23932,7 +23932,7 @@
           "items": {
             "minItems": 1,
             "maxItems": 20,
-            "description": "What the offer holds; its `categories` are set from these",
+            "description": "What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OfferItemDto"
@@ -24916,6 +24916,15 @@
             ],
             "description": "Derived on each read: published or cancelled (the shop cancelled the day’s offer; publishing again reopens that same offer) wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week)."
           },
+          "actions": {
+            "type": "array",
+            "example": ["publish", "quantity", "pause"],
+            "description": "What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes, and a refusal then reads failed.",
+            "items": {
+              "type": "string",
+              "enum": ["publish", "quantity", "pause", "resume"]
+            }
+          },
           "quantity": {
             "type": "number",
             "description": "On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week"
@@ -24934,7 +24943,7 @@
             "$ref": "#/components/schemas/DailyBagFailureDto"
           },
           "offer": {
-            "description": "Once on sale; absent if that offer was deleted",
+            "description": "Once on sale; absent if that offer was deleted (the day is then not on sale, and may be published again)",
             "allOf": [
               {
                 "$ref": "#/components/schemas/DailyBagOfferDto"
@@ -24942,7 +24951,7 @@
             ]
           }
         },
-        "required": ["listingId", "date", "state", "autoPublish"]
+        "required": ["listingId", "date", "state", "actions", "autoPublish"]
       },
       "DailyBagQuantityDto": {
         "type": "object",

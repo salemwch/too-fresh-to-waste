@@ -21,10 +21,23 @@ describe('schema registry', () => {
     expect(models.length).toBeGreaterThan(0);
   });
 
-  it('registers no subdocument schema as a collection', () => {
-    const embedded = new Set<Schema>(
-      models.flatMap(({ schema }) => schema.childSchemas.map(child => child.schema)),
-    );
+  /**
+   * Every schema embedded in `schema`, however deep: Mongoose lists only the
+   * direct children (`childSchemas`), so a day inside a week inside a bag
+   * listing is found only by walking down.
+   */
+  const embeddedIn = (schema: Schema, seen = new Set<Schema>()): Set<Schema> => {
+    for (const { schema: child } of schema.childSchemas) {
+      if (!seen.has(child)) {
+        seen.add(child);
+        embeddedIn(child, seen);
+      }
+    }
+    return seen;
+  };
+
+  it('registers no subdocument schema as a collection, however deep it is embedded', () => {
+    const embedded = new Set<Schema>(models.flatMap(({ schema }) => [...embeddedIn(schema)]));
 
     const listedButEmbedded = models
       .filter(({ schema }) => embedded.has(schema))

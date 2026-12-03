@@ -19,7 +19,7 @@ import {
   UpdateQuery,
 } from 'mongoose';
 
-import { UserRole, categoriesOfItems } from '@foodwaste/shared';
+import { UserRole, offerCategoriesOf } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
@@ -73,7 +73,9 @@ import {
   NO_RESERVATIONS,
   TOGGLABLE_STATUSES,
   judgedStatus,
+  onSaleRefusal,
   reactivationStateOf,
+  retotalRefusal,
   ruleFor,
   windowStillOpen,
   type OfferStatusRule,
@@ -1050,9 +1052,13 @@ export class OffersService {
   async create(createOfferDto: CreateOfferDto, actor: OfferViewer): Promise<OfferDocument> {
     const { publish, ...fields } = createOfferDto;
     // What the offer holds decides where customers find it: its items set
-    // its categories (`OFFER_ITEM_IDS` are the canonical ones and `other`).
+    // its categories (`OFFER_ITEM_IDS` are the canonical ones and `other`);
+    // items that are all `other` keep the categories sent.
     if (fields.items) {
-      fields.categories = categoriesOfItems(fields.items);
+      const categories = offerCategoriesOf(fields.items, fields.categories);
+      if (categories) {
+        fields.categories = categories;
+      }
     }
     const establishment = await this.validateEstablishmentOwnerOnly(
       fields.establishmentId,
@@ -1194,8 +1200,9 @@ export class OffersService {
    * again on the offer as it is (`changedOfferError`).
    *
    * @throws NotFoundException OFFER_NOT_FOUND
-   * @throws ForbiddenException OFFER_NOT_YOURS, OFFER_SUSPENDED (a move the status machine refuses)
-   * @throws BadRequestException OFFER_QUANTITY_BELOW_COMMITTED, the status machine's refusals
+   * @throws ForbiddenException OFFER_NOT_YOURS, OFFER_SUSPENDED (under moderation: `retotalRefusal`)
+   * @throws BadRequestException OFFER_WINDOW_PASSED (over), OFFER_QUANTITY_BELOW_COMMITTED,
+   *         the status machine's refusals
    * @throws ConflictException OFFER_CHANGED
    */
   async setListingOfferTotal(id: string, total: number, actor: OfferViewer): Promise<void> {
@@ -1236,15 +1243,26 @@ export class OffersService {
   }
 
   /**
-   * What a new total alone may not do: move the status where the status
-   * machine refuses (`statusMovedByTotal`), or go below the bags reserved or
-   * sold (`assertCoversCommitted`).
+   * What a new total alone may not do: change an offer under moderation or
+   * over (`retotalRefusal`), move the status where the status machine
+   * refuses (`statusMovedByTotal`), or go below the bags reserved or sold
+   * (`assertCoversCommitted`).
+   *
+   * @throws ForbiddenException OFFER_SUSPENDED
+   * @throws BadRequestException OFFER_WINDOW_PASSED, the status machine's, OFFER_QUANTITY_BELOW_COMMITTED
    */
   private assertMayRetotal(
     offer: OfferStatusRefs,
     change: UpdateOfferDto,
     actor: OfferViewer,
   ): void {
+    const refusal = retotalRefusal(offer, actor.role === UserRole.ADMIN);
+    if (refusal === 'OFFER_SUSPENDED') {
+      throw new ForbiddenException(appError(refusal));
+    }
+    if (refusal !== null) {
+      throw new BadRequestException(appError(refusal));
+    }
     const movedByTotal = this.statusMovedByTotal(offer, change);
     if (movedByTotal !== null) {
       this.assertMayChangeStatus(
@@ -2072,11 +2090,10 @@ export class OffersService {
     if (!rule.next.has(String(target))) {
       throw this.statusMachineRefusal(rule.refusal);
     }
-    if (target === OfferStatus.ACTIVE && !windowStillOpen(availableUntil)) {
-      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
-    }
-    if (target === OfferStatus.ACTIVE && !(Number(totalQuantity ?? 0) > committedBags(offer))) {
-      throw new BadRequestException(appError('OFFER_NO_BAGS_LEFT'));
+    const onSale =
+      target === OfferStatus.ACTIVE ? onSaleRefusal(offer, availableUntil, totalQuantity) : null;
+    if (onSale !== null) {
+      throw new BadRequestException(appError(onSale));
     }
     if (
       !isAdmin &&
@@ -2587,8 +2604,14 @@ export class OffersService {
     const publishingShop =
       updateOfferDto.status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
-    if (updateOfferDto.items) {
-      updateOfferDto.categories = categoriesOfItems(updateOfferDto.items);
+    // Categories follow what the offer holds: the items sent, otherwise the
+    // stored ones; items that name no category keep the categories sent.
+    const items = updateOfferDto.items ?? offer.items;
+    if (items && (updateOfferDto.items || updateOfferDto.categories)) {
+      const categories = offerCategoriesOf(items, updateOfferDto.categories);
+      if (categories) {
+        updateOfferDto.categories = categories;
+      }
     }
     if (updateOfferDto.pricing) {
       // ✅ SECURITY: Calculate discount percentage and enforce TND currency

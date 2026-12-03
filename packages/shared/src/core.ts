@@ -43,6 +43,7 @@ export * from './utils/order-issue.utils';
 export * from './utils/format.utils';
 export * from './utils/offer-price-cases';
 export * from './utils/offer-weight';
+export * from './utils/offer-discount';
 export * from './utils/ascii-digits';
 export * from './utils/public-store';
 export * from './utils/date.utils';

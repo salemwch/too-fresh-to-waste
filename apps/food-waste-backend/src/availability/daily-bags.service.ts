@@ -26,6 +26,7 @@ import {
   type DailyAvailabilityDocument,
 } from './schemas/daily-availability.schema';
 import {
+  dayActions,
   dayPlan,
   dayRefusal,
   pickupEndsAt,
@@ -47,10 +48,11 @@ interface StoredDay {
   failure?: { code: string; at: Date };
 }
 
-/** The published offer's fields today's view shows. */
+/** The published offer's fields today's view shows, and its actions read (`dayActions`). */
 interface DayOffer {
   _id: Types.ObjectId;
   status: OfferStatus;
+  availableUntil?: Date;
   totalQuantity: number;
   reservedQuantity?: number;
   soldQuantity?: number;
@@ -59,7 +61,10 @@ interface DayOffer {
 /** The day's failure once the automatic publication's tries are spent on technical failures. */
 const PUBLISH_FAILED: ErrorCode = 'DAILY_BAG_PUBLISH_FAILED';
 
-const DAY_OFFER_FIELDS = 'status totalQuantity reservedQuantity soldQuantity';
+const DAY_OFFER_FIELDS = 'status availableUntil totalQuantity reservedQuantity soldQuantity';
+
+/** A refusal the automatic publication records on the day without trying (`refuseOnSchedule`). */
+export type ScheduledRefusal = Extract<ErrorCode, 'DAILY_BAG_OWNER_INACTIVE'>;
 
 /** The statuses in which a day's offer is on sale. */
 const ON_SALE: ReadonlySet<unknown> = new Set([OfferStatus.ACTIVE, OfferStatus.SOLD_OUT]);
@@ -266,6 +271,7 @@ export class DailyBagsService {
     owner: OfferViewer,
   ): Promise<boolean> {
     await this.ensureDay(listing, now.date);
+    await this.letGoOfGoneOffer(await this.findDay(listing._id, now.date));
     const open = {
       listingId: listing._id,
       date: now.date,
@@ -302,6 +308,33 @@ export class DailyBagsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The automatic publication refused before it is tried, recorded on the
+   * day as a publication's refusal is (`failed` with `code`, for the shop to
+   * read and Retry): no try is spent. Written only to a day still off sale,
+   * not paused and with no failure yet, so it is recorded once.
+   */
+  async refuseOnSchedule(
+    listing: StoredBagListing,
+    now: ShopMoment,
+    code: ScheduledRefusal,
+  ): Promise<void> {
+    await this.ensureDay(listing, now.date);
+    await this.letGoOfGoneOffer(await this.findDay(listing._id, now.date));
+    await this.dayModel
+      .updateOne(
+        {
+          listingId: listing._id,
+          date: now.date,
+          offerId: null,
+          failure: null,
+          skipped: { $ne: true },
+        },
+        { $set: { failure: { code, at: new Date() } } },
+      )
+      .exec();
   }
 
   /**
@@ -368,6 +401,14 @@ export class DailyBagsService {
         // No offer yet: the check above returned for a day that has one.
         const plan = assertMay('publish', listing, day, now, null);
         const offer = listingDayOffer(listing, now.date, plan);
+        // Judged on the clock now, not the run's: a run that read 23:59 may
+        // write after a pickup that ended at midnight.
+        if (offer.availableUntil.getTime() <= Date.now()) {
+          throw new PublicationRefused(
+            new BadRequestException(appError('DAILY_BAG_WINDOW_OVER')),
+            'DAILY_BAG_WINDOW_OVER',
+          );
+        }
         let published: ListingPublication;
         try {
           published = await this.offersService.publishFromListing(offer, actor, session);
@@ -413,9 +454,30 @@ export class DailyBagsService {
   }> {
     const listing = await this.listings.loadForStaff(id, actor);
     const now = shopMoment(new Date());
-    const day = await this.findDay(listing._id, now.date);
-    const offer = day?.offerId ? await this.offerOf(day.offerId) : null;
+    const found = await this.findDay(listing._id, now.date);
+    const offer = found?.offerId ? await this.offerOf(found.offerId) : null;
+    const day = offer ? found : await this.letGoOfGoneOffer(found);
     return { listing, now, day, offer };
+  }
+
+  /**
+   * The day with no pointer to an offer that is gone (deleted without
+   * letting go of its day: older data, or a write by hand): a deletion lets
+   * go of the day, so it takes the shop's decisions and a new publication
+   * again. Only that same pointer is dropped, so a publication that
+   * committed meanwhile keeps its own; a deleted offer never comes back
+   * (`OFFER_RESTORE_DAILY_BAG`). The day as it is when its offer is live or
+   * it has none.
+   */
+  private async letGoOfGoneOffer(day: StoredDay | null): Promise<StoredDay | null> {
+    if (!day?.offerId || (await this.offerOf(day.offerId))) {
+      return day;
+    }
+    await this.dayModel
+      .updateOne({ _id: day._id, offerId: day.offerId }, { $unset: { offerId: '' } })
+      .exec();
+    const { offerId: _gone, ...released } = day;
+    return released;
   }
 
   /**
@@ -607,6 +669,7 @@ function toDailyBagView(
     ...(listing.image !== undefined && { image: listing.image }),
     date: now.date,
     state: plan.state,
+    actions: dayActions(plan, listing, offer ?? null),
     ...(quantity !== null && { quantity }),
     autoPublish: listing.autoPublish === true,
     ...(listing.saleTime !== undefined && { saleTime: listing.saleTime }),

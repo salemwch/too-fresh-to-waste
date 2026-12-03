@@ -248,3 +248,52 @@ export function reactivationStateOf(offer: ReactivationRefs, now: Date): Reactiv
   }
   return 'ready';
 }
+
+/** The offer fields `onSaleRefusal` and `retotalRefusal` read. */
+export interface OfferSaleRefs {
+  status?: unknown;
+  availableUntil?: unknown;
+  totalQuantity?: unknown;
+  reservedQuantity?: unknown;
+  soldQuantity?: unknown;
+}
+
+/**
+ * Why an offer cannot be put (back) on sale with its window and a total of
+ * `totalQuantity` bags, once the status machine allows the move: its window
+ * has passed, or no bag is left for a new customer (the bags reserved or
+ * sold take them all). Null when it can. The one rule a status change to
+ * ACTIVE judges (`OffersService.assertMayChangeStatus`) and today's bags list
+ * Publish by on a cancelled day (`dayActions`).
+ */
+export function onSaleRefusal(
+  offer: OfferSaleRefs,
+  availableUntil: unknown = offer.availableUntil,
+  totalQuantity: unknown = offer.totalQuantity,
+): 'OFFER_WINDOW_PASSED' | 'OFFER_NO_BAGS_LEFT' | null {
+  if (!windowStillOpen(availableUntil)) {
+    return 'OFFER_WINDOW_PASSED';
+  }
+  const committed = Number(offer.reservedQuantity ?? 0) + Number(offer.soldQuantity ?? 0);
+  return Number(totalQuantity ?? 0) > committed ? null : 'OFFER_NO_BAGS_LEFT';
+}
+
+/**
+ * Why the total of a listing's offer may not change at all
+ * (`OffersService.setListingOfferTotal`), whatever the number: suspended by
+ * moderation (only an administrator acts on it), or over (expired, or its
+ * window passed: `judgedStatus`). Null when it may; the number itself is
+ * judged there (never below the bags reserved or sold).
+ */
+export function retotalRefusal(
+  offer: OfferSaleRefs,
+  isAdmin: boolean,
+): 'OFFER_SUSPENDED' | 'OFFER_WINDOW_PASSED' | null {
+  if (!isAdmin && offer.status === OfferStatus.SUSPENDED) {
+    return 'OFFER_SUSPENDED';
+  }
+  if (judgedStatus(offer.status, windowStillOpen(offer.availableUntil)) === OfferStatus.EXPIRED) {
+    return 'OFFER_WINDOW_PASSED';
+  }
+  return null;
+}

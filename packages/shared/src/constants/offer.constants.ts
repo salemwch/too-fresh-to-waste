@@ -28,9 +28,10 @@ export type BulkOfferRefusalCode = (typeof BULK_OFFER_REFUSAL_CODES)[number];
  * administrator. A Surprise Bag day that could not go on sale keeps the code
  * on its `failure`, and the dashboard says why from it.
  *
- * One list, read by both sides. The backend's `shared-error-codes.spec.ts`
- * drives the gate through every refusal and fails when it answers a code
- * missing here (or a code here is never answered), and until each is in the
+ * One list, read by both sides. The backend's
+ * `offers/__tests__/publish-gate-codes.spec.ts` drives the gate through every
+ * refusal and fails when it answers a code missing here (or a code here is
+ * never answered); `shared-error-codes.spec.ts` fails until each is in the
  * en / fr / ar catalogs. A client maps each one through a
  * `Record<PublishGateErrorCode, ...>`, so a code added here does not compile
  * until it has its copy.
@@ -87,8 +88,40 @@ export const OTHER_OFFER_ITEM: OfferItemId = 'other';
 /** An `other` item's name, in characters after trimming. */
 export const OFFER_ITEM_NAME_LENGTH = Object.freeze({ min: 2, max: 60 } as const);
 
-/** At most this many items on one offer: one per id, plus named `other` ones. */
+/**
+ * At most this many items on one offer. No two alike (`duplicateOfferItem`):
+ * each category once, and `other` items each with their own name.
+ */
 export const MAX_OFFER_ITEMS = 20;
+
+/**
+ * What makes two items the same: the category's id, or for `other` its name,
+ * trimmed and in any case ("Makroudh" and " makroudh " are one item).
+ */
+export function offerItemKey(item: { id: string; name?: string | undefined }): string {
+  return item.id === OTHER_OFFER_ITEM
+    ? `${OTHER_OFFER_ITEM}:${(item.name ?? '').trim().toLocaleLowerCase()}`
+    : item.id;
+}
+
+/**
+ * The index of the first item that repeats an earlier one (`offerItemKey`),
+ * or -1 when every item is listed once. The rule the offer schema and the
+ * backend's `CreateOfferDto` both refuse a list by.
+ */
+export function duplicateOfferItem(
+  items: ReadonlyArray<{ id: string; name?: string | undefined }>,
+): number {
+  const seen = new Set<string>();
+  return items.findIndex(item => {
+    const key = offerItemKey(item);
+    if (seen.has(key)) {
+      return true;
+    }
+    seen.add(key);
+    return false;
+  });
+}
 
 /**
  * The canonical categories an offer's items put it in: each item's id except
@@ -100,4 +133,21 @@ export function categoriesOfItems(items: ReadonlyArray<{ id: string }>): OfferCa
     .map(item => item.id)
     .filter((id): id is OfferCategoryId => canonical.has(id));
   return [...new Set(categories)];
+}
+
+/**
+ * The categories an offer is saved with: the ones its items put it in when
+ * they put it in any (`categoriesOfItems`), otherwise the ones sent. Items
+ * that are all `other` never write an empty list over categories the shop
+ * chose. Undefined when there are neither.
+ */
+export function offerCategoriesOf(
+  items: ReadonlyArray<{ id: string }> | undefined,
+  sent: readonly OfferCategoryId[] | undefined,
+): OfferCategoryId[] | undefined {
+  const derived = items ? categoriesOfItems(items) : [];
+  if (derived.length > 0) {
+    return derived;
+  }
+  return sent ? [...sent] : undefined;
 }

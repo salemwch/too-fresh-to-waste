@@ -455,6 +455,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
           image: PHOTO,
           date: TODAY,
           state: 'planned',
+          actions: ['publish', 'quantity', 'pause'],
           quantity: 8,
           autoPublish: false,
           saleTime: '18:30',
@@ -919,33 +920,58 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
       expect(await offerNow()).toMatchObject({ totalQuantity: 8 });
     });
 
-    it.each<[string, OfferStatus]>([
-      ['suspended by an administrator stays suspended', OfferStatus.SUSPENDED],
-      ['cancelled by the shop is not put back on sale', OfferStatus.CANCELLED],
-    ])('an offer %s, whatever the number', async (_label, status) => {
+    it('an offer cancelled by the shop is not put back on sale, whatever the number', async () => {
       const id = await onSale(0, 2);
       await offerModel.collection.updateOne({ listingId: id }, {
-        $set: { status },
+        $set: { status: OfferStatus.CANCELLED },
       } as never);
 
       for (const quantity of [2, 9]) {
         const r = await setQuantity(OWNER, id, { quantity });
         expect(r.status).toBe(200);
-        expect(r.data).toMatchObject({ offer: { status, totalQuantity: quantity } });
+        expect(r.data).toMatchObject({
+          offer: { status: OfferStatus.CANCELLED, totalQuantity: quantity },
+        });
       }
-      expect(await offerNow()).toMatchObject({ status, totalQuantity: 9 });
+      expect(await offerNow()).toMatchObject({
+        status: OfferStatus.CANCELLED,
+        totalQuantity: 9,
+      });
     });
 
-    it('an offer that is gone answers OFFER_NOT_FOUND; the day is left as it is', async () => {
-      const id = await onSale();
-      await offerModel.collection.deleteOne({ listingId: id });
+    it.each<[string, Json, { status: number; code: string }]>([
+      [
+        'suspended by an administrator: only an administrator acts on it',
+        { status: OfferStatus.SUSPENDED },
+        { status: 403, code: 'OFFER_SUSPENDED' },
+      ],
+      [
+        'marked expired: it is over',
+        { status: OfferStatus.EXPIRED },
+        { status: 400, code: 'OFFER_WINDOW_PASSED' },
+      ],
+    ])('an offer %s takes no new number; nothing changes', async (_label, fields, expected) => {
+      const id = await onSale(0, 2);
+      await offerModel.collection.updateOne({ listingId: id }, { $set: fields } as never);
       const before = await snapshot();
 
-      expect(refusal(await setQuantity(OWNER, id, { quantity: 3 }))).toEqual({
-        status: 404,
-        code: 'OFFER_NOT_FOUND',
-      });
+      for (const quantity of [2, 9]) {
+        expect(refusal(await setQuantity(OWNER, id, { quantity }))).toEqual(expected);
+      }
       expect(await snapshot()).toEqual(before);
+    });
+
+    it('an offer that is gone (removed from the database): the day lets go of it and takes the number', async () => {
+      const id = await onSale();
+      await offerModel.collection.deleteOne({ listingId: id });
+
+      const r = await setQuantity(OWNER, id, { quantity: 3 });
+
+      expect(r.status).toBe(200);
+      expect(r.data).toMatchObject({ state: 'adjusted', quantity: 3 });
+      expect(r.data).not.toHaveProperty('offer');
+      expect((await days())[0]).toMatchObject({ quantity: 3 });
+      expect((await days())[0]).not.toHaveProperty('offerId');
     });
 
     it('only an offer a listing made takes a number this way; any other reads as not found', async () => {
@@ -966,6 +992,38 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   // ─── Publishing ───────────────────────────────────────────────────────────
 
   describe('putting the bags on sale', () => {
+    it('a Publish read at 20:59 that writes after the pickup ended: 400 DAILY_BAG_WINDOW_OVER, recorded, nothing on sale', async () => {
+      const id = await bag();
+      clockAt('20:59');
+      const publications = jest.spyOn(offersService, 'publishFromListing');
+      // The request is judged at 20:59 (its first read of the bag); its
+      // transaction reads the bag again at 21:00.
+      const findById = listingModel.findById.bind(listingModel);
+      let reads = 0;
+      const lateRead = jest.spyOn(listingModel, 'findById').mockImplementation(((
+        ...args: never[]
+      ) => {
+        reads += 1;
+        if (reads === 2) {
+          clockAt('21:00');
+        }
+        return (findById as (...a: never[]) => unknown)(...args);
+      }) as never);
+
+      expect(refusal(await publish(OWNER, id))).toEqual({
+        status: 400,
+        code: 'DAILY_BAG_WINDOW_OVER',
+      });
+
+      expect(publications).not.toHaveBeenCalled();
+      expect(await offers()).toEqual([]);
+      const [day] = await days();
+      expect(day?.['failure']).toMatchObject({ code: 'DAILY_BAG_WINDOW_OVER' });
+      expect(day).not.toHaveProperty('offerId');
+      lateRead.mockRestore();
+      publications.mockRestore();
+    });
+
     it('a Yes at 19:40 puts them on sale at once, until the pickup ends (acceptance 3)', async () => {
       const id = await bag();
       clockAt('19:40');
@@ -980,6 +1038,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         image: PHOTO,
         date: TODAY,
         state: 'published',
+        actions: ['quantity'],
         quantity: 8,
         autoPublish: false,
         saleTime: '18:30',
@@ -2013,6 +2072,51 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         },
       );
 
+      it('a day whose offer is gone without letting go of it reads as not on sale; Publish puts a new one on sale', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        const gone = await offerIdOf(id);
+        // Deleted by a write that did not let go of the day (older data, or by hand).
+        await offerModel.collection.updateOne(
+          { _id: new Types.ObjectId(gone) },
+          { $set: { isDeleted: true, deletedAt: new Date(), status: OfferStatus.CANCELLED } },
+        );
+
+        const row = await rowOf(id);
+        expect(row).toMatchObject({ state: 'planned', quantity: 8 });
+        expect(row).not.toHaveProperty('offer');
+        expect(row?.['actions']).toEqual(['publish', 'quantity', 'pause']);
+
+        const r = await publish(OWNER, id);
+
+        expect(r.status).toBe(200);
+        expect(stateOf(r)).toBe('published');
+        const replacement = await liveOfferOf(id);
+        expect(String(replacement?.['_id'])).not.toBe(gone);
+        expect(String((await days())[0]?.['offerId'])).toBe(String(replacement?.['_id']));
+        await assertConsistent();
+      });
+
+      it('on a day whose offer is gone, today’s quantity and a pause are the day’s again', async () => {
+        const id = await bag();
+        await publish(OWNER, id);
+        const gone = await offerIdOf(id);
+        await offerModel.collection.updateOne(
+          { _id: new Types.ObjectId(gone) },
+          { $set: { isDeleted: true, status: OfferStatus.CANCELLED } },
+        );
+
+        const changed = await setQuantity(OWNER, id, { quantity: 3 });
+        expect(changed.status).toBe(200);
+        expect(changed.data).toMatchObject({ state: 'adjusted', quantity: 3 });
+        expect(await offerById(gone)).toMatchObject({ totalQuantity: 8 });
+
+        const paused = await pause(OWNER, id);
+        expect(paused.status).toBe(200);
+        expect(stateOf(paused)).toBe('paused');
+        expect((await days())[0]).not.toHaveProperty('offerId');
+      });
+
       it('the database keeps one live offer per bag per day; a deleted one does not count', async () => {
         const id = await bag();
         await publish(OWNER, id);
@@ -2607,5 +2711,146 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     }
     expect(await days()).toEqual([]);
     expect(await offers()).toEqual([]);
+  });
+
+  // ─── What the shop may do now (actions) ───────────────────────────────────
+
+  describe('the actions a bag lists are exactly the ones the server accepts now', () => {
+    const ACTIONS = ['publish', 'quantity', 'pause', 'resume'] as const;
+    type Action = (typeof ACTIONS)[number];
+    const FREE: Action[] = ['publish', 'quantity', 'pause'];
+
+    /** Today's bags put on sale by the owner, then the offer's fields set as given. */
+    const onSaleAs =
+      (fields: Json): (() => Promise<Types.ObjectId>) =>
+      async () => {
+        const id = await bag();
+        expect(stateOf(await publish(OWNER, id))).toBe('published');
+        await offerModel.collection.updateOne({ listingId: id }, { $set: fields });
+        return id;
+      };
+    /** On sale, cancelled by the owner on the offer's route, then its fields set as given. */
+    const cancelledAs =
+      (fields: Json): (() => Promise<Types.ObjectId>) =>
+      async () => {
+        const id = await onSaleAs({})();
+        const offer = await offerModel.collection.findOne({ listingId: id });
+        await offersService.updateStatus(String(offer?.['_id']), OfferStatus.CANCELLED, OWNER);
+        await offerModel.collection.updateOne({ listingId: id }, { $set: fields });
+        return id;
+      };
+
+    /** A bag made with these fields, as a scenario's setup. */
+    const bagWith =
+      (fields: Json = {}): (() => Promise<Types.ObjectId>) =>
+      async () => {
+        const id = await bag(fields);
+        return id;
+      };
+
+    const SCENARIOS: Array<[string, () => Promise<Types.ObjectId>, Action[]]> = [
+      ['planned', bagWith(), FREE],
+      [
+        'adjusted',
+        async () => {
+          const id = await bag();
+          expect((await setQuantity(OWNER, id, { quantity: 5 })).status).toBe(200);
+          return id;
+        },
+        FREE,
+      ],
+      [
+        'not scheduled',
+        bagWith({ weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } }),
+        FREE,
+      ],
+      [
+        'paused',
+        async () => {
+          const id = await bag();
+          expect((await pause(OWNER, id)).status).toBe(200);
+          return id;
+        },
+        ['quantity', 'resume'],
+      ],
+      [
+        'failed',
+        async () => {
+          const id = await bag();
+          await dayModel.collection.insertOne({
+            listingId: id,
+            establishmentId: shop,
+            date: TODAY,
+            skipped: false,
+            failure: { code: 'SHOP_PAUSED', at: new Date() },
+          } as never);
+          return id;
+        },
+        FREE,
+      ],
+      ['on sale', onSaleAs({}), ['quantity']],
+      [
+        'on sale, sold out',
+        onSaleAs({ status: OfferStatus.SOLD_OUT, soldQuantity: 8 }),
+        ['quantity'],
+      ],
+      ['on sale, the offer paused', onSaleAs({ status: OfferStatus.PAUSED }), ['quantity']],
+      ['on sale, the offer suspended', onSaleAs({ status: OfferStatus.SUSPENDED }), []],
+      ['on sale, the offer marked expired', onSaleAs({ status: OfferStatus.EXPIRED }), []],
+      ['cancelled', cancelledAs({}), ['publish', 'quantity']],
+      ['cancelled, every bag collected', cancelledAs({ soldQuantity: 8 }), ['quantity']],
+      ['switched off', bagWith({ status: 'inactive' }), []],
+      ['to set up', bagWith({ status: 'setup_needed', name: undefined }), []],
+    ];
+
+    const perform = async (action: Action, id: Types.ObjectId): Promise<Reply> => {
+      const sent =
+        action === 'publish'
+          ? publish(OWNER, id)
+          : action === 'quantity'
+            ? setQuantity(OWNER, id, { quantity: 9 })
+            : action === 'pause'
+              ? pause(OWNER, id)
+              : resume(OWNER, id);
+      const reply = await sent;
+      return reply;
+    };
+
+    /** The bag's row in today's list. */
+    const rowOf = async (id: Types.ObjectId): Promise<Json | undefined> =>
+      ((await today()).data as Json[]).find(row => row['listingId'] === id.toHexString());
+
+    const CASES = SCENARIOS.flatMap(([label, setup, listed]) =>
+      ACTIONS.map(action => [label, action, setup, listed] as const),
+    );
+
+    describe.each([
+      ['before the pickup ends', '18:00', true],
+      ['once the pickup has ended', '21:00', false],
+    ])('%s', (_when, time, open) => {
+      it.each(CASES)('%s: %s', async (_label, action, setup, listed) => {
+        const id = await setup();
+        clockAt(time);
+        const row = await rowOf(id);
+        const expected = open ? listed : [];
+        expect(row?.['actions']).toEqual(expected);
+        const before = await snapshot();
+
+        const r = await perform(action, id);
+
+        if (expected.includes(action)) {
+          expect(r.status).toBe(200);
+        } else if (action === 'publish' && row?.['state'] === 'published') {
+          // A second Publish of a day on sale answers it as it is, changing
+          // nothing (one offer per bag per day), whatever the time.
+          expect(r.status).toBe(200);
+          expect(await snapshot()).toEqual(before);
+        } else {
+          expect(r.status).toBeGreaterThanOrEqual(400);
+          expect(r.status).toBeLessThan(500);
+          expect(await snapshot()).toEqual(before);
+        }
+      });
+    });
   });
 });

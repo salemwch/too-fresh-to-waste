@@ -3,6 +3,11 @@ import { DateTime } from 'luxon';
 
 import type { ErrorCode } from '../../common/errors';
 import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
+import {
+  onSaleRefusal,
+  retotalRefusal,
+  type OfferSaleRefs,
+} from '../../offers/utils/offer-status-machine.util';
 import { pickupMinutes } from '../../offers/utils/pickup-time.util';
 import {
   WEEKDAYS,
@@ -60,10 +65,12 @@ export interface DayRecord {
   failure?: { code: string } | null;
 }
 
-/** The day's offer fields a plan reads; null when the day has none, or it is gone. */
-export interface DayOfferRefs {
-  status?: unknown;
-}
+/**
+ * The day's live offer as read: its status (the plan), its window and counts
+ * (`dayActions`). Null when the day has none, or it is gone (deleted without
+ * letting go of its day): the day is then not on sale.
+ */
+export type DayOfferRefs = OfferSaleRefs;
 
 export interface DayPlan {
   state: DayState;
@@ -99,15 +106,18 @@ export function pickupEndsAt(date: string, pickupWindow: { start: string; end: s
 
 /**
  * Today's plan for a bag. The first that applies wins: on sale, or
- * cancelled (the offer now speaks for the day, `offer` its status as read);
- * pickup over; switched off; setup missing (the value promise included);
- * paused for the day; refused; today's quantity; the week's.
+ * cancelled (the offer now speaks for the day, `offer` its live offer as
+ * read); pickup over; switched off; setup missing (the value promise
+ * included); paused for the day; refused; today's quantity; the week's.
+ *
+ * A day whose offer is gone (`offer` null with an `offerId`) is not on sale:
+ * a deletion lets go of the day, and the shop may publish a replacement.
  */
 export function dayPlan(
   listing: DayPlanListing,
   day: DayRecord | null,
   now: ShopMoment,
-  offer: DayOfferRefs | null = null,
+  offer: DayOfferRefs | null,
 ): DayPlan {
   const weekDay = listing.weekly?.[now.weekday] ?? null;
   const quantity = day?.quantity ?? weekDay?.quantity ?? null;
@@ -124,8 +134,8 @@ function dayState(
   scheduled: boolean,
   pickupOver: boolean,
 ): DayState {
-  if (day?.offerId) {
-    return offer?.status === OfferStatus.CANCELLED ? 'cancelled' : 'published';
+  if (day?.offerId && offer) {
+    return offer.status === OfferStatus.CANCELLED ? 'cancelled' : 'published';
   }
   if (pickupOver) {
     return 'ended';
@@ -186,4 +196,41 @@ export function dayRefusal(
     return null;
   }
   return action === 'pause' ? 'DAILY_BAG_STATE_UNCHANGED' : 'DAILY_BAG_PAUSED_TODAY';
+}
+
+/**
+ * Why the day's offer refuses `action` itself, as the offer's own routes
+ * answer it; null when it does not, or when the day has no live offer. Today's
+ * number of an offer under moderation or over never changes
+ * (`retotalRefusal`); a cancelled offer goes back on sale only in its window
+ * with a bag left (`onSaleRefusal`).
+ */
+export function dayOfferRefusal(action: DayAction, offer: DayOfferRefs | null): ErrorCode | null {
+  if (offer === null) {
+    return null;
+  }
+  if (action === 'quantity') {
+    return retotalRefusal(offer, false);
+  }
+  if (action === 'publish' && offer.status === OfferStatus.CANCELLED) {
+    return onSaleRefusal(offer);
+  }
+  return null;
+}
+
+/**
+ * What the shop may do to today's bags now, in `DAY_ACTIONS` order: each
+ * action neither the day (`dayRefusal`) nor its offer (`dayOfferRefusal`)
+ * refuses. Read at the time of the answer; the shop's own state (approval,
+ * pause, a stop) is judged when it publishes, and a refusal then is recorded
+ * on the day (`failed`).
+ */
+export function dayActions(
+  plan: DayPlan,
+  listing: BagListingSetup,
+  offer: DayOfferRefs | null,
+): DayAction[] {
+  return DAY_ACTIONS.filter(
+    action => dayRefusal(action, plan, listing) === null && dayOfferRefusal(action, offer) === null,
+  );
 }

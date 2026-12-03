@@ -462,6 +462,8 @@ export const EN = {
     'Today’s bags are already on sale. Pause or resume the offer itself.',
   DAILY_BAG_PUBLISH_FAILED:
     'Today’s bags could not be put on sale automatically. Tap Publish to try again.',
+  DAILY_BAG_OWNER_INACTIVE:
+    'Today’s bags were not put on sale automatically: the shop owner’s account is not active. Tap Publish to put them on sale yourself, or contact support.',
   OFFER_FROM_DAILY_BAG:
     'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
   OFFER_RESTORE_DAILY_BAG:

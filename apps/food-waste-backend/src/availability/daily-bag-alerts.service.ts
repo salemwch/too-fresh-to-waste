@@ -55,6 +55,7 @@ const ALERTS: Readonly<
 
 /** The claim as it stood once this sweep took it. */
 interface ClaimedDay {
+  _id: Types.ObjectId;
   prompt?: { attempts?: number; reached?: Types.ObjectId[] };
   notice?: { attempts?: number; reached?: Types.ObjectId[] };
 }
@@ -79,6 +80,11 @@ interface Recipient {
  * someone failed for a reason a retry can change, the claim is given back
  * while tries remain (`DAILY_BAG_MAX_ATTEMPTS` in all), and the next sweep
  * still inside the alert's window tries them alone.
+ *
+ * A shop with nobody to tell (its owner not active and no active location
+ * manager) keeps the claim, so the next sweeps do not try again every
+ * minute, with nobody recorded as reached (`reached: []`); the alert is
+ * logged as a warning and does not count as sent.
  */
 @Injectable()
 export class DailyBagAlertsService {
@@ -95,7 +101,7 @@ export class DailyBagAlertsService {
   /**
    * Sends the alert if this call claims it. The day record must exist
    * (`DailyBagsService.ensureDay`). False when another sweep holds the claim,
-   * it was sent already, or its tries are spent.
+   * it was sent already, its tries are spent, or there was nobody to tell.
    */
   async send(alert: DailyBagAlert): Promise<boolean> {
     const { kind, listingId, date } = alert;
@@ -128,6 +134,18 @@ export class DailyBagAlertsService {
       .select('preferences.language')
       .lean<Recipient[]>()
       .exec();
+    if (recipients.length === 0) {
+      await this.dayModel
+        .updateOne(
+          { listingId, date, [`${kind}.sentAt`]: claimedAt },
+          { $addToSet: { [`${kind}.reached`]: { $each: [] } } },
+        )
+        .exec();
+      this.logger.warn(
+        `Daily bag ${kind} for bag ${listingId.toHexString()} on ${date} (day ${claimed._id.toHexString()}) not sent: nobody to tell (no active owner or location manager)`,
+      );
+      return false;
+    }
 
     const reached: Types.ObjectId[] = [];
     for (const recipient of recipients) {

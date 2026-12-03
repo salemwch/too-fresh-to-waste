@@ -55,6 +55,8 @@ interface Reply {
   status: number;
   code: unknown;
   data: Json;
+  /** The validation pipe's field list on a 400 VALIDATION_FAILED. */
+  errors?: unknown;
 }
 
 const MINUTE_MS = 60 * 1000;
@@ -237,7 +239,12 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
       await assertFetchContract('POST', '/offers', res);
     }
     const json = (await res.json().catch(() => ({}))) as Json;
-    return { status: res.status, code: json['code'], data: (json['data'] ?? {}) as Json };
+    return {
+      status: res.status,
+      code: json['code'],
+      data: (json['data'] ?? {}) as Json,
+      ...(json['errors'] !== undefined && { errors: json['errors'] }),
+    };
   };
 
   async function send(
@@ -633,12 +640,7 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
   describe('items: what the offer holds, its categories set from them', () => {
     it('saves the items and sets the categories from them, each once, never "other"', async () => {
       const r = await create(OWNER, {
-        items: [
-          { id: 'bakery' },
-          { id: 'other', name: '  Makroudh  ' },
-          { id: 'dessert' },
-          { id: 'bakery' },
-        ],
+        items: [{ id: 'bakery' }, { id: 'other', name: '  Makroudh  ' }, { id: 'dessert' }],
         // Items decide: categories a client also sends do not override them.
         categories: ['pizza'],
       });
@@ -649,16 +651,48 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
         { id: 'bakery' },
         { id: 'other', name: 'Makroudh' },
         { id: 'dessert' },
-        { id: 'bakery' },
       ]);
       expect(stored['categories']).toEqual(['bakery', 'dessert']);
       expect(r.data['categories']).toEqual(['bakery', 'dessert']);
     });
 
-    it('only "other" items: no category', async () => {
+    it('only "other" items and no categories sent: no category', async () => {
       expect((await create(OWNER, { items: [{ id: 'other', name: 'Bsissa' }] })).status).toBe(201);
 
       expect((await onlyStored())['categories']).toEqual([]);
+    });
+
+    it('only "other" items keep the categories sent: never an empty list over them', async () => {
+      const r = await create(OWNER, {
+        items: [{ id: 'other', name: 'Bsissa' }],
+        categories: ['breakfast'],
+      });
+
+      expect(r.status).toBe(201);
+      expect((await onlyStored())['categories']).toEqual(['breakfast']);
+      expect(r.data['categories']).toEqual(['breakfast']);
+    });
+
+    it.each([
+      ['the same category twice', [{ id: 'bakery' }, { id: 'bakery' }]],
+      [
+        'two "other" items with one name, trimmed, in any case',
+        [
+          { id: 'other', name: 'Makroudh' },
+          { id: 'other', name: '  MAKROUDH ' },
+        ],
+      ],
+    ])('refuses %s: 400 VALIDATION_FORMAT on items, storing nothing', async (_why, items) => {
+      const r = await create(OWNER, { items });
+
+      expect(r.status).toBe(400);
+      expect(r.code).toBe('VALIDATION_FAILED');
+      expect(r.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: 'items', code: 'VALIDATION_FORMAT' }),
+        ]),
+      );
+      expect(await storedOffers()).toHaveLength(0);
     });
 
     it('an offer without items behaves as before: its categories as sent, no items stored', async () => {
@@ -675,7 +709,10 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
       ['a category item with a name', { items: [{ id: 'bakery', name: 'Croissants' }] }],
       ['an item outside the list', { items: [{ id: 'croissant' }] }],
       ['no item at all', { items: [] }],
-      ['21 items', { items: Array.from({ length: 21 }, () => ({ id: 'bakery' })) }],
+      [
+        '21 items',
+        { items: Array.from({ length: 21 }, (_, i) => ({ id: 'other', name: `Item ${i}` })) },
+      ],
       ['a category outside the canonical list', { categories: ['viennoiserie'] }],
     ])('refuses %s with 400, storing nothing', async (_why, extra) => {
       const r = await create(OWNER, extra as Json);
@@ -732,9 +769,69 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
         expect(stored['categories']).toEqual(['pizza']);
       });
 
+      it('items all "other" keep the categories: the ones sent, otherwise the stored ones', async () => {
+        const id = await draftId();
+
+        const sent = await send(OWNER, 'PATCH', `/offers/${id}`, {
+          items: [{ id: 'other', name: 'Mlewi' }],
+          categories: ['breakfast'],
+        });
+        expect(sent.status).toBe(200);
+        expect((await onlyStored())['categories']).toEqual(['breakfast']);
+
+        const none = await send(OWNER, 'PATCH', `/offers/${id}`, {
+          items: [{ id: 'other', name: 'Bsissa' }],
+        });
+        expect(none.status).toBe(200);
+        const stored = await onlyStored();
+        expect(stored['items']).toEqual([{ id: 'other', name: 'Bsissa' }]);
+        expect(stored['categories']).toEqual(['breakfast']);
+      });
+
+      it('categories sent alone still follow the stored items', async () => {
+        const id = await draftId();
+
+        const r = await send(OWNER, 'PATCH', `/offers/${id}`, { categories: ['pizza'] });
+
+        expect(r.status).toBe(200);
+        const stored = await onlyStored();
+        expect(stored['items']).toEqual([{ id: 'bakery' }]);
+        expect(stored['categories']).toEqual(['bakery']);
+      });
+
+      it('categories sent alone are kept when the stored items are all "other"', async () => {
+        const made = await create(OWNER, {
+          items: [{ id: 'other', name: 'Bsissa' }],
+          categories: ['breakfast'],
+        });
+        const id = String(made.data['id']);
+
+        const r = await send(OWNER, 'PATCH', `/offers/${id}`, { categories: ['dessert'] });
+
+        expect(r.status).toBe(200);
+        expect((await onlyStored())['categories']).toEqual(['dessert']);
+      });
+
+      it('a change naming neither items nor categories leaves the stored categories as they are', async () => {
+        const id = await draftId();
+        // Categories that do not follow the items, as an offer saved before the rule holds them.
+        await offerModel.collection.updateOne(
+          { _id: new Types.ObjectId(id) },
+          { $set: { categories: ['dessert'] } },
+        );
+
+        const r = await send(OWNER, 'PATCH', `/offers/${id}`, { title: 'Panier du matin' });
+
+        expect(r.status).toBe(200);
+        const stored = await onlyStored();
+        expect(stored['title']).toBe('Panier du matin');
+        expect(stored['categories']).toEqual(['dessert']);
+      });
+
       it.each([
         ['an "other" item without a name', { items: [{ id: 'other' }] }],
         ['a category outside the canonical list', { categories: ['viennoiserie'] }],
+        ['the same item twice', { items: [{ id: 'pizza' }, { id: 'pizza' }] }],
       ])('refuses %s with 400 and changes nothing', async (_why, body) => {
         const id = await draftId();
 

@@ -29,6 +29,7 @@ import {
   type OfferItemId,
 } from '@foodwaste/shared';
 
+import { HasDistinctOfferItems } from '../../common/validators/has-distinct-offer-items.validator';
 import { IsOfferItemName } from '../../common/validators/is-offer-item-name.validator';
 import { IsOfferWeight } from '../../common/validators/is-offer-weight.validator';
 import { OfferType } from '../schemas/offer.schema';
@@ -271,7 +272,7 @@ export class CreateOfferDto implements CreateOfferInput {
     type: [String],
     enum: OFFER_CATEGORY_IDS,
     description:
-      'The canonical categories customers filter by. Set from `items` when the offer lists them.',
+      'The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent.',
   })
   @IsArray()
   @IsIn(OFFER_CATEGORY_IDS, { each: true, message: 'VALIDATION_FORMAT' })
@@ -283,12 +284,14 @@ export class CreateOfferDto implements CreateOfferInput {
     type: () => [OfferItemDto],
     minItems: 1,
     maxItems: MAX_OFFER_ITEMS,
-    description: 'What the offer holds; its `categories` are set from these',
+    description:
+      'What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept.',
   })
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(MAX_OFFER_ITEMS)
+  @HasDistinctOfferItems()
   @ValidateNested({ each: true })
   @Type(() => OfferItemDto)
   items?: OfferItemDto[] | undefined;

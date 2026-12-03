@@ -987,7 +987,8 @@ export interface DailyBagCopyFacts {
 /**
  * 20 minutes before a bag that asks every day goes on sale: one tap on the
  * dashboard puts it on sale. French and Arabic name the bags without a
- * counted noun, so one form reads right for every number.
+ * counted noun, so one form reads right for every number. The Arabic names
+ * the bags أكياس and the dashboard's button «انشر», as the dashboard does.
  */
 export function dailyBagPromptCopy(locale: AppLocale, p: DailyBagCopyFacts): NoticeCopy {
   switch (locale) {
@@ -998,8 +999,8 @@ export function dailyBagPromptCopy(locale: AppLocale, p: DailyBagCopyFacts): Not
       };
     case 'ar':
       return {
-        title: 'هل تنشر سلالك المفاجئة؟',
-        body: `${p.name}: عدد السلال المخطط لها على الساعة ${p.saleTime}: ${p.quantity}. افتح لوحة التحكم واضغط «نشر» لعرضها للبيع.`,
+        title: 'هل تنشر أكياسك المفاجئة؟',
+        body: `${p.name}: عدد الأكياس المخطط لها على الساعة ${p.saleTime}: ${p.quantity}. افتح لوحة التحكم واضغط «انشر» لعرضها للبيع.`,
       };
     default:
       return {
@@ -1019,8 +1020,8 @@ export function dailyBagAutoNoticeCopy(locale: AppLocale, p: DailyBagCopyFacts):
       };
     case 'ar':
       return {
-        title: 'سلالك المفاجئة ستُعرض للبيع قريبًا',
-        body: `${p.name}: عدد السلال التي ستُعرض للبيع تلقائيًا على الساعة ${p.saleTime}: ${p.quantity}. عدّلها أو أوقفها مؤقتًا قبل ذلك.`,
+        title: 'أكياسك المفاجئة ستُعرض للبيع قريبًا',
+        body: `${p.name}: عدد الأكياس التي ستُعرض للبيع تلقائيًا على الساعة ${p.saleTime}: ${p.quantity}. عدّلها أو أوقفها مؤقتًا قبل ذلك.`,
       };
     default:
       return {

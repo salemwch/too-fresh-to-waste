@@ -94,7 +94,9 @@ export class OrderCompletionPending {
   parkedAt?: Date | undefined;
 }
 
-export const OrderCompletionPendingSchema = SchemaFactory.createForClass(OrderCompletionPending);
+// Private to this file: an embedded schema exported here would be registered
+// as a collection (`database/__tests__/schema-registry.spec.ts`).
+const OrderCompletionPendingSchema = SchemaFactory.createForClass(OrderCompletionPending);
 
 @Schema({ _id: false })
 export class PointTransaction {

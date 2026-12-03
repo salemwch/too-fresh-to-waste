@@ -320,6 +320,8 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       listingModel,
       dayModel,
       establishmentModel,
+      offerModel,
+      userModel,
       dailyBags,
       alerts,
       config as never,
@@ -553,6 +555,25 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
 
   // ─── Asks every day (acceptance 2) ─────────────────────────────────────────
 
+  describe('a bag already on sale by hand before its alert', () => {
+    it('gets no prompt, and an automatic one no notice and no second publication', async () => {
+      const asks = await bag();
+      const automatic = await bag({ autoPublish: true });
+      clockAt('18:00');
+      expect((await call(OWNER, 'POST', dayPath(asks, '/publish'))).status).toBe(200);
+      expect((await call(OWNER, 'POST', dayPath(automatic, '/publish'))).status).toBe(200);
+      const onSale = await snapshot();
+
+      expect(await sweepAt('18:10')).toEqual(NONE);
+      expect(await sweepAt('18:15')).toEqual(NONE);
+      expect(await sweepAt('18:30')).toEqual(NONE);
+
+      expect(pushes()).toEqual([]);
+      expect(await offers()).toHaveLength(2);
+      expect(await snapshot()).toEqual(onSale);
+    });
+  });
+
   describe('a bag that asks every day (acceptance 2)', () => {
     it('gets its alert at saleTime - 20, not a minute before; with no answer nothing goes on sale', async () => {
       const id = await bag();
@@ -595,7 +616,7 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
         'Panier du soir : paniers prévus pour 18:30 : 8. Ouvrez votre tableau de bord et touchez Publier pour les mettre en vente.',
       );
       expect(toManager).toMatchObject({
-        title: 'هل تنشر سلالك المفاجئة؟',
+        title: 'هل تنشر أكياسك المفاجئة؟',
         link: `${WEB}/ar/merchant/dashboard`,
       });
       expect(toManager?.body).toContain('18:30');
@@ -710,7 +731,7 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       });
       expect(pushes().find(p => p.token === 'owner-phone')?.body).toContain('18:30');
       expect(pushes().find(p => p.token === 'manager-laptop')?.title).toBe(
-        'سلالك المفاجئة ستُعرض للبيع قريبًا',
+        'أكياسك المفاجئة ستُعرض للبيع قريبًا',
       );
     });
 
@@ -906,6 +927,104 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       await sweepAt('18:15');
 
       expect(pushes()).toEqual([]);
+    });
+  });
+
+  // ─── The owner's account (the automatic publication acts as the owner) ─────
+
+  describe('an automatic bag whose owner account is not active', () => {
+    it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED, UserStatus.DELETED])(
+      'owner %s: nothing on sale; the day fails with DAILY_BAG_OWNER_INACTIVE, once, no try spent',
+      async status => {
+        await userModel.collection.updateOne({ _id: owner }, { $set: { status } });
+        const id = await bag({ autoPublish: true });
+        const publications = jest.spyOn(offersService, 'publishFromListing');
+
+        expect(await sweepAt('18:30')).toEqual(NONE);
+        expect(await sweepAt('18:31')).toEqual(NONE);
+
+        expect(publications).not.toHaveBeenCalled();
+        expect(await offers()).toEqual([]);
+        const [day] = await days();
+        expect(day).not.toHaveProperty('autoAttempts');
+        expect(day?.['failure']).toMatchObject({
+          code: 'DAILY_BAG_OWNER_INACTIVE',
+          at: expect.any(Date),
+        });
+        expect(sweepLog.error).not.toHaveBeenCalled();
+        expect(await todayOf(id)).toMatchObject({
+          state: 'failed',
+          failure: { code: 'DAILY_BAG_OWNER_INACTIVE' },
+        });
+      },
+    );
+
+    it('an active owner: on sale as before', async () => {
+      await bag({ autoPublish: true });
+
+      expect(await sweepAt('18:30')).toEqual({ ...NONE, published: 1 });
+      expect(await offers()).toHaveLength(1);
+    });
+
+    it('an active owner, in a run that also alerts another bag: on sale as before', async () => {
+      await bag({ autoPublish: true });
+      await bag({ saleTime: '18:50' });
+
+      expect(await sweepAt('18:30')).toEqual({ ...NONE, prompts: 1, published: 1 });
+      expect(await offers()).toHaveLength(1);
+    });
+
+    it("the refusal is written to that bag's day of today only", async () => {
+      await userModel.collection.updateOne(
+        { _id: owner },
+        { $set: { status: UserStatus.SUSPENDED } },
+      );
+      const id = await bag({ autoPublish: true });
+      const otherBag = await bag();
+      const earlier = { listingId: id, establishmentId: shop, date: '2026-12-01', skipped: false };
+      const other = { listingId: otherBag, establishmentId: shop, date: TODAY, skipped: false };
+      // Written first, so a write that lost its filter would land on them.
+      await dayModel.collection.insertMany([earlier, other] as never[]);
+
+      expect(await sweepAt('18:30')).toEqual(NONE);
+
+      const stored = await dayModel.collection.find({}).sort({ _id: 1 }).toArray();
+      expect(stored).toHaveLength(3);
+      expect(stored[0]).not.toHaveProperty('failure');
+      expect(stored[1]).not.toHaveProperty('failure');
+      expect(stored[2]).toMatchObject({
+        listingId: id,
+        date: TODAY,
+        failure: { code: 'DAILY_BAG_OWNER_INACTIVE' },
+      });
+    });
+  });
+
+  // ─── A run that crosses the end of the pickup ──────────────────────────────
+
+  describe('a run that writes after the pickup ended', () => {
+    it('started at 23:59 for a pickup ending at midnight, writing after it: DAILY_BAG_WINDOW_OVER, recorded, nothing on sale', async () => {
+      const id = await bag({
+        autoPublish: true,
+        saleTime: '22:00',
+        pickupWindow: { start: '22:30', end: '00:00' },
+      });
+      const publications = jest.spyOn(offersService, 'publishFromListing');
+      // The run reads the clock at 23:59; its publication reads the bag past midnight.
+      const findById = listingModel.findById.bind(listingModel);
+      jest.spyOn(listingModel, 'findById').mockImplementationOnce(((...args: never[]) => {
+        clockAt('00:00', '2026-12-03');
+        return (findById as (...a: never[]) => unknown)(...args);
+      }) as never);
+
+      expect(await sweepAt('23:59')).toEqual(NONE);
+
+      expect(publications).not.toHaveBeenCalled();
+      expect(await offers()).toEqual([]);
+      const day = await dayModel.collection.findOne({ listingId: id, date: TODAY });
+      expect(day?.['failure']).toMatchObject({ code: 'DAILY_BAG_WINDOW_OVER' });
+      expect(day).not.toHaveProperty('offerId');
+      expect(sweepLog.error).not.toHaveBeenCalled();
     });
   });
 
@@ -1138,6 +1257,28 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
 
       expect(mockFcmSend).toHaveBeenCalledTimes(4);
       expect(await days()).toHaveLength(2);
+    });
+
+    it('nobody to tell: the claim is kept, nobody recorded as reached, not counted, logged once', async () => {
+      await userModel.collection.updateMany(
+        { _id: { $in: [owner, manager] } },
+        { $set: { status: UserStatus.SUSPENDED } },
+      );
+      const id = await bag();
+      const log = noop();
+      Object.assign(alerts, { logger: log });
+
+      expect(await sweepAt('18:10')).toEqual(NONE);
+      expect(await sweepAt('18:11')).toEqual(NONE);
+
+      expect(pushes()).toEqual([]);
+      const [day] = await days();
+      expect(day?.['prompt']).toEqual({ sentAt: expect.any(Date), attempts: 1, reached: [] });
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      const [warning] = log.warn.mock.calls[0] as [string];
+      expect(warning).toContain(id.toHexString());
+      expect(warning).toContain(String(day?.['_id']));
+      expect(warning).toContain(TODAY);
     });
 
     it('a permanent failure is not retried: no device, alerts turned off, push not set up', async () => {
@@ -1381,6 +1522,95 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       await sweepAt('18:30');
 
       expect(await offers()).toEqual([]);
+    });
+  });
+
+  // ─── Its two reads every minute go through their indexes ──────────────────
+
+  describe('the reads every run makes, through their indexes', () => {
+    type Row = Record<string, unknown>;
+    /** A query the sweep built, as far as explaining it again needs. */
+    interface SentQuery {
+      getFilter: () => Row;
+      clone: () => { explain: (verbosity: string) => PromiseLike<unknown> };
+    }
+
+    /** Every IXSCAN stage of a plan, however deep (an $or has one per branch). */
+    const indexScans = (stage: Row): Row[] => {
+      const own = stage['stage'] === 'IXSCAN' ? [stage] : [];
+      const children = [
+        ...(stage['inputStage'] ? [stage['inputStage'] as Row] : []),
+        ...((stage['inputStages'] ?? []) as Row[]),
+      ];
+      return [...own, ...children.flatMap(indexScans)];
+    };
+
+    /** The queries `model.find` is sent during one run at 18:10. */
+    async function sentDuringRun(model: Model<never>): Promise<SentQuery[]> {
+      const sent: SentQuery[] = [];
+      const real = model.find.bind(model) as unknown as (...args: unknown[]) => SentQuery;
+      jest.spyOn(model, 'find').mockImplementation(((...args: unknown[]) => {
+        const query = real(...args);
+        sent.push(query);
+        return query;
+      }) as never);
+      await sweepAt('18:10');
+      return sent;
+    }
+
+    async function winningPlan(query: SentQuery | undefined): Promise<Row> {
+      expect(query).toBeDefined();
+      const explained = (await query?.clone().explain('queryPlanner')) as Row | Row[];
+      const plan = (Array.isArray(explained) ? explained[0] : explained) as Row;
+      return (plan['queryPlanner'] as Row)['winningPlan'] as Row;
+    }
+
+    beforeEach(async () => {
+      // Enough of each to give the planner a choice: bags off today, other
+      // days' quantities, and today's.
+      for (let i = 0; i < 5; i += 1) {
+        const id = await bag({ name: `Panier ${i}` });
+        await dayModel.collection.insertMany([
+          { listingId: id, establishmentId: shop, date: '2026-12-01', quantity: 3, skipped: false },
+          { listingId: id, establishmentId: shop, date: TODAY, skipped: false },
+        ] as never[]);
+      }
+      const given = await bag({ weekly: { ...WEEK, wednesday: { enabled: false, quantity: 5 } } });
+      await dayModel.collection.insertOne({
+        listingId: given,
+        establishmentId: shop,
+        date: TODAY,
+        quantity: 4,
+        skipped: false,
+      } as never);
+    });
+
+    it("today's days given a quantity: daily_availability_day_quantity, not a scan", async () => {
+      const sent = await sentDuringRun(dayModel as unknown as Model<never>);
+
+      const query = sent.find(q => 'quantity' in q.getFilter());
+      const winning = await winningPlan(query);
+
+      expect(JSON.stringify(winning)).not.toContain('COLLSCAN');
+      const scans = indexScans(winning);
+      expect(scans.length).toBeGreaterThan(0);
+      for (const scan of scans) {
+        expect(scan['indexName']).toBe('daily_availability_day_quantity');
+      }
+    });
+
+    it('the active bags due today: through an index (bag_listings_status, or the $or branches), not a scan', async () => {
+      const sent = await sentDuringRun(listingModel as unknown as Model<never>);
+
+      const query = sent.find(q => q.getFilter()['status'] === 'active');
+      const winning = await winningPlan(query);
+
+      expect(JSON.stringify(winning)).not.toContain('COLLSCAN');
+      const scans = indexScans(winning);
+      expect(scans.length).toBeGreaterThan(0);
+      for (const scan of scans) {
+        expect(['bag_listings_status', '_id_']).toContain(scan['indexName']);
+      }
     });
   });
 

@@ -14,6 +14,7 @@ import {
   OFFER_ITEM_IDS,
   OFFER_ITEM_NAME_LENGTH,
   OTHER_OFFER_ITEM,
+  duplicateOfferItem,
 } from '../constants/offer.constants';
 import {
   OfferType,
@@ -46,6 +47,15 @@ export const OfferItemSchema = z
   });
 
 export type OfferItemInput = z.infer<typeof OfferItemSchema>;
+
+/** What an offer holds: 1 to `MAX_OFFER_ITEMS` items, none listed twice (`duplicateOfferItem`). */
+export const OfferItemsSchema = z
+  .array(OfferItemSchema)
+  .min(1)
+  .max(MAX_OFFER_ITEMS)
+  .refine(items => duplicateOfferItem(items) === -1, {
+    message: 'Each item once: a category, or "other" with a name no other item has',
+  });
 
 const PriceInfoSchema = z.object({
   originalPrice: z.coerce.number().min(0.01, 'Original price must be at least 0.01'),
@@ -103,7 +113,7 @@ export const CreateOfferSchema = z.object({
     .max(1000, 'Cannot exceed 1000 items'),
   images: z.array(z.string()).optional(),
   categories: z.array(z.enum(OFFER_CATEGORY_IDS)).min(1).optional(),
-  items: z.array(OfferItemSchema).min(1).max(MAX_OFFER_ITEMS).optional(),
+  items: OfferItemsSchema.optional(),
   nutritionalInfo: NutritionalInfoSchema.optional(),
   availableFrom: z.string().datetime({ message: 'availableFrom must be a valid ISO 8601 date' }),
   availableUntil: z.string().datetime({ message: 'availableUntil must be a valid ISO 8601 date' }),

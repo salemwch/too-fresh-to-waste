@@ -2,7 +2,7 @@ import { OfferStatus } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, Max, Min } from 'class-validator';
 
-import { DAY_STATES, type DayState } from '../utils/day-plan.util';
+import { DAY_ACTIONS, DAY_STATES, type DayAction, type DayState } from '../utils/day-plan.util';
 import { BagPickupWindowDto } from './bag-listing.dto';
 
 /** `PATCH /bag-listings/:id/today`: today's number of bags. */
@@ -63,6 +63,15 @@ export class DailyBagDto {
   })
   state!: DayState;
 
+  @ApiProperty({
+    type: [String],
+    enum: DAY_ACTIONS,
+    example: ['publish', 'quantity', 'pause'],
+    description:
+      'What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes, and a refusal then reads failed.',
+  })
+  actions!: DayAction[];
+
   @ApiPropertyOptional({
     type: Number,
     description:
@@ -84,7 +93,8 @@ export class DailyBagDto {
 
   @ApiPropertyOptional({
     type: () => DailyBagOfferDto,
-    description: 'Once on sale; absent if that offer was deleted',
+    description:
+      'Once on sale; absent if that offer was deleted (the day is then not on sale, and may be published again)',
   })
   offer?: DailyBagOfferDto;
 }

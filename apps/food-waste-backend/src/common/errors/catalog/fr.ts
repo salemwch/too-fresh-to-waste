@@ -485,6 +485,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
   DAILY_BAG_PUBLISH_FAILED:
     'Les paniers d’aujourd’hui n’ont pas pu être mis en vente automatiquement. Touchez Publier pour réessayer.',
+  DAILY_BAG_OWNER_INACTIVE:
+    'Les paniers d’aujourd’hui n’ont pas été mis en vente automatiquement : le compte du propriétaire du commerce n’est pas actif. Touchez Publier pour les mettre en vente vous-même, ou contactez le support.',
   OFFER_FROM_DAILY_BAG:
     'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
   OFFER_RESTORE_DAILY_BAG:
