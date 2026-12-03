@@ -2120,8 +2120,28 @@
         "draft": "Draft",
         "expired": "Expired",
         "sold_out": "Sold out",
-        "cancelled": "Cancelled"
-      }
+        "cancelled": "Cancelled",
+        "paused": "Paused",
+        "suspended": "Suspended"
+      },
+      "detail": {
+        "featured": "Featured",
+        "original": "Original",
+        "discounted": "Discounted",
+        "discount": "Discount",
+        "pickupRate": "Pickup rate",
+        "bags": "Bags",
+        "views": "Views",
+        "favorites": "Favourites",
+        "establishment": "Establishment",
+        "merchant": "Merchant",
+        "type": "Type",
+        "available": "Available",
+        "availableRange": "{from} → {until}",
+        "created": "Created",
+        "categories": "Categories"
+      },
+      "deletedNoReason": "No reason given"
     },
     "adminDonationPool": {
       "title": "Donation Pool",
@@ -2553,7 +2573,41 @@
       "inactiveMessage": "Reactivate it before publishing offers.",
       "blockedShopSuspended": "Your establishment is suspended, so offers cannot go back on sale.",
       "blockedRejected": "Your establishment was not approved, so offers cannot go back on sale.",
-      "blockedInactive": "Your establishment is inactive. Reactivate it to put offers back on sale."
+      "blockedInactive": "Your establishment is inactive. Reactivate it to put offers back on sale.",
+      "tabPaused": "Paused",
+      "tabSuspended": "Suspended",
+      "card": {
+        "status": {
+          "active": "Active",
+          "paused": "Paused",
+          "draft": "Draft",
+          "sold_out": "Sold out",
+          "expired": "Expired",
+          "cancelled": "Cancelled",
+          "suspended": "Suspended"
+        },
+        "draftBanner": "Not published - customers cannot see it",
+        "pausedNote": "Paused: customers cannot reserve it. Orders already placed go ahead.",
+        "suspendedNote": "Suspended by an admin. Contact support to resolve it.",
+        "publishNow": "Publish now",
+        "publishNeedsApproval": "Publish - needs approval",
+        "edit": "Edit",
+        "delete": "Delete offer",
+        "markSoldOut": "Mark sold out",
+        "stopSales": "Stop sales",
+        "pause": "Pause",
+        "resume": "Resume",
+        "sold": "{sold}/{total} sold",
+        "bagsLeft": "{count, plural, one {# bag left} other {# bags left}}",
+        "lowStock": "Low stock",
+        "earned": "{amount} earned",
+        "deleteConfirm": "Delete this offer permanently?",
+        "keepIt": "Keep it",
+        "confirmDelete": "Yes, delete",
+        "stopConfirm": "Stop this offer? Customers will not see it anymore.",
+        "keepLive": "Keep it on sale",
+        "confirmStop": "Stop sales"
+      }
     },
     "impactCards": {
       "rescued": {
@@ -3088,6 +3142,12 @@
       "report": "Report",
       "liveVoting": "Live results",
       "winners": "Winners"
+    },
+    "offerTypes": {
+      "surprise_bag": "Surprise bag",
+      "specific_items": "Specific item",
+      "meal_deal": "Meal deal",
+      "parcels_bag": "Parcels bag"
     }
   },
   "merchantSignup": {

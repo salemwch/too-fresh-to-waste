@@ -21,11 +21,14 @@ import {
 import { useTranslations } from 'next-intl';
 import { cn } from '@foodwaste/ui';
 import { Button } from '@/components/ui/button';
+import { OfferStatus } from '@foodwaste/shared';
 import { OfferCard } from './offer-card';
+import { MERCHANT_OFFER_STATUS, MERCHANT_OFFER_STATUS_TABS } from './offer-status';
 import { SurpriseBagPanel } from './surprise-bag-panel';
 import {
   useMerchantOffersFiltered,
-  useOfferStatusCount,
+  useOfferStatusCounts,
+  useOfferPause,
   useMyEstablishment,
   useUpdateOfferStatus,
   useDeleteOffer,
@@ -84,17 +87,13 @@ const PAGE_SIZE = 10;
 /** One toast for a failed offer action, taken down by the next action that goes through. */
 const actionError = actionErrorToast('merchant-offer-action-error');
 
-const TAB_KEYS = ['all', 'active', 'draft', 'sold_out', 'expired', 'cancelled'] as const;
-type TabKey = (typeof TAB_KEYS)[number];
-
-const TAB_I18N_MAP: Record<TabKey, string> = {
-  all: 'tabAll',
-  active: 'tabActive',
-  draft: 'tabDraft',
-  sold_out: 'tabSoldOut',
-  expired: 'tabExpired',
-  cancelled: 'tabCancelled',
-};
+/**
+ * All, then one tab per offer status (`MERCHANT_OFFER_STATUS`, a `Record` over
+ * the shared enum), so no status is left without a tab: a paused offer used
+ * to show under All only.
+ */
+type TabKey = 'all' | OfferStatus;
+const TAB_KEYS: readonly TabKey[] = Object.freeze(['all', ...MERCHANT_OFFER_STATUS_TABS]);
 
 const TYPE_FILTER_KEYS = [
   { value: '', i18nKey: 'allTypes' },
@@ -236,21 +235,12 @@ export function MerchantOffersView() {
   const [editTarget, setEditTarget] = useState<MerchantOffer | null>(null);
 
   // ── Status counts (lightweight — limit=1, reads meta.total) ────────────────
-  const activeCount = useOfferStatusCount('active').data ?? 0;
-  const draftCount = useOfferStatusCount('draft').data ?? 0;
-  const soldOutCount = useOfferStatusCount('sold_out').data ?? 0;
-  const expiredCount = useOfferStatusCount('expired').data ?? 0;
-  const cancelledCount = useOfferStatusCount('cancelled').data ?? 0;
-  const totalCount = activeCount + draftCount + soldOutCount + expiredCount + cancelledCount;
-
-  const TAB_COUNTS: Record<TabKey, number> = {
-    all: totalCount,
-    active: activeCount,
-    draft: draftCount,
-    sold_out: soldOutCount,
-    expired: expiredCount,
-    cancelled: cancelledCount,
-  };
+  const statusCounts = useOfferStatusCounts();
+  // All is every status, paused and suspended offers among them.
+  const totalCount = MERCHANT_OFFER_STATUS_TABS.reduce((sum, s) => sum + statusCounts[s], 0);
+  const tabCount = (key: TabKey): number => (key === 'all' ? totalCount : statusCounts[key]);
+  const tabLabel = (key: TabKey): string =>
+    t(`merchantOffers.${key === 'all' ? 'tabAll' : MERCHANT_OFFER_STATUS[key].tabKey}`);
 
   // ── Data ────────────────────────────────────────────────────────────────────
   const statusParam = activeTab === 'all' ? undefined : activeTab;
@@ -310,7 +300,9 @@ export function MerchantOffersView() {
   const deleteOffer = useDeleteOffer();
   const reactivate = useReactivateOffer();
   const updateOffer = useUpdateOffer();
-  const anyPending = updateStatus.isPending || deleteOffer.isPending || reactivate.isPending;
+  const offerPause = useOfferPause();
+  const anyPending =
+    updateStatus.isPending || deleteOffer.isPending || reactivate.isPending || offerPause.isPending;
 
   // A failed action says why, and stays until dismissed (DESIGN.md §13.10):
   // the offer list does not change, so nothing else on the page records it.
@@ -478,7 +470,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={Sparkles}
             label={t('merchantOffers.tabActive')}
-            count={activeCount}
+            count={statusCounts[OfferStatus.ACTIVE]}
             bg='bg-[#c8e6df]'
             text='text-primary-500'
             iconColor='text-primary-500/50'
@@ -486,7 +478,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={FilePen}
             label={t('merchantOffers.tabDraft')}
-            count={draftCount}
+            count={statusCounts[OfferStatus.DRAFT]}
             bg='bg-slate-100'
             text='text-slate-700'
             iconColor='text-slate-400'
@@ -494,7 +486,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={PackageOpen}
             label={t('merchantOffers.tabSoldOut')}
-            count={soldOutCount}
+            count={statusCounts[OfferStatus.SOLD_OUT]}
             bg='bg-red-100'
             text='text-red-500'
             iconColor='text-red-400/70'
@@ -502,7 +494,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={CalendarX2}
             label={t('merchantOffers.tabExpired')}
-            count={expiredCount}
+            count={statusCounts[OfferStatus.EXPIRED]}
             bg='bg-amber-100'
             text='text-amber-700'
             iconColor='text-amber-500/70'
@@ -510,7 +502,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={Ban}
             label={t('merchantOffers.tabCancelled')}
-            count={cancelledCount}
+            count={statusCounts[OfferStatus.CANCELLED]}
             bg='bg-white border border-slate-200'
             text='text-slate-400'
             iconColor='text-slate-300'
@@ -532,14 +524,14 @@ export function MerchantOffersView() {
               )}
             >
               {key === 'all' && <LayoutGrid className='h-2.5 w-2.5' />}
-              {t(`merchantOffers.${TAB_I18N_MAP[key]}`)}
+              {tabLabel(key)}
               <span
                 className={cn(
                   'min-w-[18px] px-xs py-px rounded-full text-[10px] font-bold tabular-nums text-center',
                   activeTab === key ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500',
                 )}
               >
-                {TAB_COUNTS[key]}
+                {tabCount(key)}
               </span>
             </button>
           ))}
@@ -660,6 +652,12 @@ export function MerchantOffersView() {
                 onDelete={() => deleteOffer.mutate(offer.id, actionCallbacks)}
                 onReactivate={() => setReactivateTarget(offer)}
                 onEdit={() => setEditTarget(offer)}
+                onPause={() =>
+                  offerPause.mutate({ offerId: offer.id, action: 'pause' }, actionCallbacks)
+                }
+                onResume={() =>
+                  offerPause.mutate({ offerId: offer.id, action: 'resume' }, actionCallbacks)
+                }
               />
             ))}
           </div>

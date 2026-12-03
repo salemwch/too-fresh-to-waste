@@ -296,6 +296,29 @@ export const dashboardService = {
   },
 
   /**
+   * PATCH /offers/:id/pause
+   * Takes an offer on sale off sale for now: no new reservation, the ones
+   * made go ahead, the window keeps running. Refused once the window has passed
+   * or when the offer is not on sale.
+   */
+  pauseOffer(offerId: string) {
+    return apiClient.patch<BackendEnvelope<ApiSchemas['OfferPauseStateDto']>>(
+      `${OFFERS_BASE}/${offerId}/pause`,
+    );
+  },
+
+  /**
+   * PATCH /offers/:id/resume
+   * Puts a paused offer back on sale (active, or sold out with no bag left).
+   * Refused once its window has passed or while the shop cannot trade.
+   */
+  resumeOffer(offerId: string) {
+    return apiClient.patch<BackendEnvelope<ApiSchemas['OfferPauseStateDto']>>(
+      `${OFFERS_BASE}/${offerId}/resume`,
+    );
+  },
+
+  /**
    * DELETE /offers/:id
    * Soft-delete — sets isDeleted=true, status=cancelled.
    * Fails if offer has active reservations (reservedQuantity > 0).

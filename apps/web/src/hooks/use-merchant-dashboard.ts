@@ -1,9 +1,17 @@
 'use client';
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useQuery,
+  useQueries,
+  useMutation,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import type { OfferStatus } from '@foodwaste/shared';
 import { dashboardService } from '@/services/dashboard.service';
 import type { MerchantOfferFilters } from '@/services/dashboard.service';
 import { useAuthStore } from '@/lib/auth';
+import { OFFER_STATUSES } from '@/lib/offer-enums';
 import type {
   OrderStatsResponse,
   MerchantOrder,
@@ -233,14 +241,40 @@ export function useOfferShortcuts() {
  */
 export function useOfferStatusCount(status: string, enabled = true) {
   const estId = useAuthStore(s => s.activeEstablishmentId);
-  return useQuery({
-    queryKey: dashboardKeys.offersStatusCount(status, estId ?? undefined),
+  return useQuery({ ...offerStatusCountQuery(status, estId ?? undefined), enabled });
+}
+
+/** One status count's query: `useOfferStatusCount` and `useOfferStatusCounts` ask the same. */
+function offerStatusCountQuery(status: string, estId: string | undefined) {
+  return {
+    queryKey: dashboardKeys.offersStatusCount(status, estId),
     queryFn: async (): Promise<number> => {
-      const response = await dashboardService.getMerchantOffers(1, 1, status, estId ?? undefined);
+      const response = await dashboardService.getMerchantOffers(1, 1, status, estId);
       return response.data.meta?.total ?? 0;
     },
     staleTime: 2 * 60 * 1000,
-    enabled,
+  };
+}
+
+/** Every status's count, 0 while one is loading or failed. */
+function countsByStatus(
+  results: readonly UseQueryResult<number>[],
+): Readonly<Record<OfferStatus, number>> {
+  return Object.fromEntries(
+    OFFER_STATUSES.map((status, index) => [status, results[index]?.data ?? 0]),
+  ) as Record<OfferStatus, number>;
+}
+
+/**
+ * The count of every offer status, one light request each (limit 1, reads
+ * `meta.total`), for the status tabs on the Offers page. Shares its cache
+ * with `useOfferStatusCount`.
+ */
+export function useOfferStatusCounts(): Readonly<Record<OfferStatus, number>> {
+  const estId = useAuthStore(s => s.activeEstablishmentId) ?? undefined;
+  return useQueries({
+    queries: OFFER_STATUSES.map(status => offerStatusCountQuery(status, estId)),
+    combine: countsByStatus,
   });
 }
 
@@ -279,6 +313,21 @@ export function useUpdateOfferStatus() {
   return useMutation({
     mutationFn: ({ offerId, status }: { offerId: string; status: string }) =>
       dashboardService.updateOfferStatus(offerId, status),
+    onSuccess: () => invalidateOfferCaches(queryClient),
+  });
+}
+
+/**
+ * Pause an offer on sale, or resume a paused one.
+ * Backend: PATCH /offers/:id/pause, PATCH /offers/:id/resume
+ */
+export function useOfferPause() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ offerId, action }: { offerId: string; action: 'pause' | 'resume' }) =>
+      action === 'pause'
+        ? dashboardService.pauseOffer(offerId)
+        : dashboardService.resumeOffer(offerId),
     onSuccess: () => invalidateOfferCaches(queryClient),
   });
 }

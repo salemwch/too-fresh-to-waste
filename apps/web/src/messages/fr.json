@@ -2120,8 +2120,28 @@
         "draft": "Brouillon",
         "expired": "Expirée",
         "sold_out": "Épuisée",
-        "cancelled": "Annulée"
-      }
+        "cancelled": "Annulée",
+        "paused": "En pause",
+        "suspended": "Suspendue"
+      },
+      "detail": {
+        "featured": "Mise en avant",
+        "original": "Prix initial",
+        "discounted": "Prix réduit",
+        "discount": "Remise",
+        "pickupRate": "Taux de retrait",
+        "bags": "Paniers",
+        "views": "Vues",
+        "favorites": "Favoris",
+        "establishment": "Établissement",
+        "merchant": "Commerçant",
+        "type": "Type",
+        "available": "Disponible",
+        "availableRange": "{from} → {until}",
+        "created": "Créée le",
+        "categories": "Catégories"
+      },
+      "deletedNoReason": "Aucun motif donné"
     },
     "adminDonationPool": {
       "title": "Cagnotte de dons",
@@ -2553,7 +2573,41 @@
       "inactiveMessage": "Réactivez-le avant de publier des offres.",
       "blockedShopSuspended": "Votre établissement est suspendu : les offres ne peuvent pas être remises en vente.",
       "blockedRejected": "Votre établissement n’a pas été approuvé : les offres ne peuvent pas être remises en vente.",
-      "blockedInactive": "Votre établissement est inactif. Réactivez-le pour remettre des offres en vente."
+      "blockedInactive": "Votre établissement est inactif. Réactivez-le pour remettre des offres en vente.",
+      "tabPaused": "En pause",
+      "tabSuspended": "Suspendues",
+      "card": {
+        "status": {
+          "active": "Active",
+          "paused": "En pause",
+          "draft": "Brouillon",
+          "sold_out": "Épuisée",
+          "expired": "Expirée",
+          "cancelled": "Annulée",
+          "suspended": "Suspendue"
+        },
+        "draftBanner": "Non publiée - invisible pour les clients",
+        "pausedNote": "En pause : les clients ne peuvent pas la réserver. Les commandes déjà passées continuent.",
+        "suspendedNote": "Suspendue par un administrateur. Contactez le support pour la débloquer.",
+        "publishNow": "Publier maintenant",
+        "publishNeedsApproval": "Publier - validation requise",
+        "edit": "Modifier",
+        "delete": "Supprimer l'offre",
+        "markSoldOut": "Marquer épuisée",
+        "stopSales": "Arrêter la vente",
+        "pause": "Mettre en pause",
+        "resume": "Reprendre",
+        "sold": "{sold}/{total} vendus",
+        "bagsLeft": "{count, plural, one {# panier restant} other {# paniers restants}}",
+        "lowStock": "Stock faible",
+        "earned": "{amount} gagnés",
+        "deleteConfirm": "Supprimer définitivement cette offre ?",
+        "keepIt": "La garder",
+        "confirmDelete": "Oui, supprimer",
+        "stopConfirm": "Arrêter cette offre ? Les clients ne la verront plus.",
+        "keepLive": "La garder en vente",
+        "confirmStop": "Arrêter la vente"
+      }
     },
     "impactCards": {
       "rescued": {
@@ -3088,6 +3142,12 @@
       "report": "Rapport",
       "liveVoting": "Résultats en direct",
       "winners": "Gagnants"
+    },
+    "offerTypes": {
+      "surprise_bag": "Panier surprise",
+      "specific_items": "Article spécifique",
+      "meal_deal": "Offre repas",
+      "parcels_bag": "Colis"
     }
   },
   "merchantSignup": {

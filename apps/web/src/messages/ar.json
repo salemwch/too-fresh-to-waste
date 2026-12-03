@@ -2120,8 +2120,28 @@
         "draft": "مسودة",
         "expired": "منتهي",
         "sold_out": "نفدت الكمية",
-        "cancelled": "ملغى"
-      }
+        "cancelled": "ملغى",
+        "paused": "متوقف مؤقتًا",
+        "suspended": "معلّق"
+      },
+      "detail": {
+        "featured": "مميز",
+        "original": "السعر الأصلي",
+        "discounted": "السعر المخفض",
+        "discount": "الخصم",
+        "pickupRate": "نسبة الاستلام",
+        "bags": "الأكياس",
+        "views": "المشاهدات",
+        "favorites": "المفضلة",
+        "establishment": "المؤسسة",
+        "merchant": "التاجر",
+        "type": "النوع",
+        "available": "متاح",
+        "availableRange": "{from} ← {until}",
+        "created": "تاريخ الإنشاء",
+        "categories": "الفئات"
+      },
+      "deletedNoReason": "لم يُذكر سبب"
     },
     "adminDonationPool": {
       "title": "صندوق التبرعات",
@@ -2553,7 +2573,41 @@
       "inactiveMessage": "أعد تفعيله قبل نشر العروض.",
       "blockedShopSuspended": "محلك موقوف، لذا لا يمكن إعادة العروض إلى البيع.",
       "blockedRejected": "لم يتم قبول محلك، لذا لا يمكن إعادة العروض إلى البيع.",
-      "blockedInactive": "محلك غير نشط. أعد تفعيله لإعادة العروض إلى البيع."
+      "blockedInactive": "محلك غير نشط. أعد تفعيله لإعادة العروض إلى البيع.",
+      "tabPaused": "متوقفة مؤقتًا",
+      "tabSuspended": "معلّقة",
+      "card": {
+        "status": {
+          "active": "نشط",
+          "paused": "متوقف مؤقتًا",
+          "draft": "مسودة",
+          "sold_out": "نفد",
+          "expired": "منتهٍ",
+          "cancelled": "ملغى",
+          "suspended": "معلّق"
+        },
+        "draftBanner": "غير منشور - لا يراه الزبائن",
+        "pausedNote": "متوقف مؤقتًا: لا يمكن للزبائن حجزه. الطلبات التي تمت تستمر.",
+        "suspendedNote": "علّقه أحد المشرفين. تواصل مع الدعم لحل ذلك.",
+        "publishNow": "انشر الآن",
+        "publishNeedsApproval": "النشر - يحتاج إلى موافقة",
+        "edit": "تعديل",
+        "delete": "حذف العرض",
+        "markSoldOut": "تحديد كنافد",
+        "stopSales": "إيقاف البيع",
+        "pause": "إيقاف مؤقت",
+        "resume": "استئناف",
+        "sold": "بيع {sold}/{total}",
+        "bagsLeft": "{count, plural, zero {لا أكياس متبقية} one {كيس واحد متبقٍ} two {كيسان متبقيان} few {# أكياس متبقية} many {# كيسًا متبقيًا} other {# كيس متبقٍ}}",
+        "lowStock": "مخزون منخفض",
+        "earned": "تم كسب {amount}",
+        "deleteConfirm": "حذف هذا العرض نهائيًا؟",
+        "keepIt": "الإبقاء عليه",
+        "confirmDelete": "نعم، احذف",
+        "stopConfirm": "إيقاف هذا العرض؟ لن يراه الزبائن بعد الآن.",
+        "keepLive": "إبقاؤه معروضًا للبيع",
+        "confirmStop": "إيقاف البيع"
+      }
     },
     "impactCards": {
       "rescued": {
@@ -3088,6 +3142,12 @@
       "report": "التقرير",
       "liveVoting": "النتائج المباشرة",
       "winners": "الفائزون"
+    },
+    "offerTypes": {
+      "surprise_bag": "كيس المفاجآت",
+      "specific_items": "عنصر محدد",
+      "meal_deal": "عرض وجبة",
+      "parcels_bag": "طرد"
     }
   },
   "merchantSignup": {
