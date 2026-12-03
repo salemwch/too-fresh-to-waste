@@ -1,3 +1,4 @@
+import { DAY_FAILURE_CODES, type DayFailureCode } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
@@ -5,11 +6,16 @@ import { applyStandardSchemaConfig } from '../../common/utils/schema-config.util
 
 export type DailyAvailabilityDocument = DailyAvailability & Document;
 
-/** Why the day's bags could not go on sale: the refusal's error code, shown in the shop's language. */
+/**
+ * Why the day's bags could not go on sale: the refusal's error code, shown in
+ * the shop's language. Only a code of `DAY_FAILURE_CODES`: the enum refuses
+ * any other on a new day, and every write of a failure runs the validators
+ * (`DailyBagsService.recordFailure`).
+ */
 @Schema({ _id: false })
 export class DayFailure {
-  @Prop({ type: String, required: true })
-  code!: string;
+  @Prop({ type: String, required: true, enum: DAY_FAILURE_CODES })
+  code!: DayFailureCode;
 
   @Prop({ type: Date, required: true })
   at!: Date;

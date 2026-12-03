@@ -85,7 +85,8 @@ export class EngineStatRowDto extends EngineStatTotalDto {
     description: 'Null for a push ended before it went',
   })
   copyVersion!: number | null;
-  @ApiProperty({ type: String, enum: [...APP_LOCALES], nullable: true })
+  // OpenAPI 3.0: a nullable enum lists null among its values.
+  @ApiProperty({ type: String, enum: [...APP_LOCALES, null], nullable: true })
   locale!: AppLocale | null;
 }
 

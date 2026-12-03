@@ -74,7 +74,9 @@ import {
   DailyAvailabilitySchema,
   type DailyAvailabilityDocument,
 } from '../schemas/daily-availability.schema';
+import type { StoredBagListing } from '../bag-listings.service';
 import { WEEKDAYS } from '../utils/bag-listing-setup.util';
+import { shopMoment } from '../utils/day-plan.util';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -1266,6 +1268,50 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
             expect(DAY_FAILURE_CODES).not.toContain(code);
           },
         );
+
+        // The database holds the list too (`DayFailure.code`'s enum), on a
+        // new day and on every write of a failure (`recordFailure`).
+        it.each([...DAY_FAILURE_CODES])('the database takes %s', async code => {
+          await expect(
+            dayModel.create({
+              listingId: await bag(),
+              establishmentId: shop,
+              date: TODAY,
+              failure: { code, at: new Date() },
+            }),
+          ).resolves.toBeDefined();
+        });
+
+        it('the database refuses a day whose failure holds any other code', async () => {
+          const id = await bag();
+
+          await expect(
+            dayModel.create({
+              listingId: id,
+              establishmentId: shop,
+              date: TODAY,
+              failure: { code: 'OFFER_SLOT_ORDER', at: new Date() },
+            }),
+          ).rejects.toThrow(/failure\.code/);
+          expect(await days()).toEqual([]);
+        });
+
+        it('a failure written with any other code is refused, and the day keeps none', async () => {
+          const id = await bag();
+          const listing = await listingModel.findById(id).lean<StoredBagListing>().exec();
+
+          await expect(
+            dailyBags.refuseOnSchedule(
+              listing as StoredBagListing,
+              shopMoment(new Date()),
+              // Not a ScheduledRefusal: the type refuses it, the database must too.
+              'OFFER_SLOT_ORDER' as never,
+            ),
+          ).rejects.toThrow(/failure\.code/);
+          expect(await days()).toEqual([
+            expect.not.objectContaining({ failure: expect.anything() }),
+          ]);
+        });
 
         it('a refusal with no code is recorded as DAILY_BAG_PUBLISH_FAILED', async () => {
           const id = await bag();

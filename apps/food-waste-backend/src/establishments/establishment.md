@@ -443,7 +443,19 @@ endpoints require `RolesGuard`.
 
 ### 3. Get My Establishments
 
-**Endpoint:** `GET /establishments/my-establishment` **Roles:** MERCHANT
+**Endpoint:** `GET /establishments/my-establishment` **Roles:** MERCHANT,
+LOCATION_MANAGER (the owner's shops, or the manager's one shop)
+
+Each shop is built by `toMyEstablishment`
+(`utils/my-establishment.presenter.ts`), never the stored document, and
+documented as `MyEstablishmentDto`: `_id`, `name`, `status`, `ordersState`
+(`ShopOrdersStateDto`), `type`, `description`, `address` (`street`, `city`,
+`postalCode`), `phoneNumber`, `email`, `website`, `images`, `cuisineTypes`,
+`businessHours`, `acceptsReservations`, `isVerified`, `averageRating`,
+`totalReviews`, `completedOrders`, `rejectionReason`, `legalDocuments` (each
+document's object path, upload time and verification), `subscriptionStatus`,
+`trialEndsAt`, `subscriptionTier`, `subscriptionExpiresAt`. An optional field
+the shop never set is left out; a counter or a flag reads its default.
 
 #### Response (200 OK)
 
@@ -455,10 +467,9 @@ endpoints require `RolesGuard`.
       "_id": "507f1f77bcf86cd799439011",
       "name": "Fresh Corner Bakery",
       "status": "active",
-      "totalOffers": 12,
+      "ordersState": { "block": null, "paused": false, "pausedAt": null },
       "completedOrders": 456,
       "averageRating": 4.5
-      /* Full establishment details */
     }
   ]
 }

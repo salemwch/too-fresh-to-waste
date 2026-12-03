@@ -3348,7 +3348,7 @@
     },
     "/api/v1/establishments/my-establishment": {
       "get": {
-        "description": "The owner's shops, or the location manager's one shop, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.",
+        "description": "The owner's shops, or the location manager's one shop: the fields the merchant dashboard reads, never the stored document, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.",
         "operationId": "EstablishmentsController_getMyEstablishment_api/v1",
         "parameters": [],
         "responses": {
@@ -23602,7 +23602,7 @@
           },
           "locale": {
             "type": "string",
-            "enum": ["en", "fr", "ar"],
+            "enum": ["en", "fr", "ar", null],
             "nullable": true
           }
         },
@@ -26873,7 +26873,7 @@
           },
           "approvedKind": {
             "type": "string",
-            "enum": ["video", "photo"],
+            "enum": ["video", "photo", null],
             "nullable": true
           },
           "pointsAwarded": {
@@ -26889,7 +26889,8 @@
               "not_this_bag",
               "link_already_used",
               "not_a_post",
-              "order_cancelled"
+              "order_cancelled",
+              null
             ],
             "nullable": true
           },
@@ -27006,7 +27007,7 @@
           },
           "approvedKind": {
             "type": "string",
-            "enum": ["video", "photo"],
+            "enum": ["video", "photo", null],
             "nullable": true
           },
           "pointsAwarded": {
@@ -27022,7 +27023,8 @@
               "not_this_bag",
               "link_already_used",
               "not_a_post",
-              "order_cancelled"
+              "order_cancelled",
+              null
             ],
             "nullable": true
           },
@@ -33288,7 +33290,7 @@
           },
           "canResume": {
             "type": "boolean",
-            "description": "PATCH /establishments/{id}/orders/resume would take orders again now."
+            "description": "Whether this paused shop may reopen now: PATCH /establishments/{id}/orders/resume would take orders again. False for a shop that is not paused (nothing to reopen) and for a paused shop the platform keeps from trading (`block`). It is about the shop’s own pause only and says nothing about resuming an offer’s sale (`resumeSale` on a day’s bags, PATCH /offers/{id}/resume)."
           }
         },
         "required": ["block", "paused", "pausedAt", "publishingStopped", "canPause", "canResume"]
@@ -33310,9 +33312,228 @@
           },
           "ordersState": {
             "$ref": "#/components/schemas/ShopOrdersStateDto"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/MyEstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000"
+          },
+          "email": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          },
+          "images": {
+            "description": "Storage paths of the shop’s photos.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/MyEstablishmentBusinessHoursDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
+          },
+          "isVerified": {
+            "type": "boolean",
+            "description": "An administrator verified the shop."
+          },
+          "averageRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "totalReviews": {
+            "type": "number",
+            "minimum": 0
+          },
+          "completedOrders": {
+            "type": "number",
+            "minimum": 0
+          },
+          "rejectionReason": {
+            "type": "string",
+            "description": "Why an administrator refused the shop."
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/MyEstablishmentLegalDocumentsDto"
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": ["trial", "paid", "suspended"]
+          },
+          "trialEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subscriptionTier": {
+            "type": "string",
+            "enum": ["standard", "pro"]
+          },
+          "subscriptionExpiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
-        "required": ["_id", "name", "status", "ordersState"]
+        "required": [
+          "_id",
+          "name",
+          "status",
+          "ordersState",
+          "images",
+          "cuisineTypes",
+          "acceptsReservations",
+          "isVerified",
+          "averageRating",
+          "totalReviews",
+          "completedOrders",
+          "subscriptionStatus"
+        ]
+      },
+      "MyEstablishmentAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "example": "1 Rue de Marseille"
+          },
+          "city": {
+            "type": "string",
+            "example": "Tunis"
+          },
+          "postalCode": {
+            "type": "string",
+            "example": "1000"
+          }
+        }
+      },
+      "MyEstablishmentDayHoursDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "string",
+            "example": "08:00"
+          },
+          "close": {
+            "type": "string",
+            "example": "19:00"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        },
+        "required": ["closed"]
+      },
+      "MyEstablishmentBusinessHoursDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "tuesday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "wednesday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "thursday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "friday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "saturday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "sunday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          }
+        }
+      },
+      "MyEstablishmentDocumentDto": {
+        "type": "object",
+        "properties": {
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "An administrator verified it."
+          }
+        }
+      },
+      "MyEstablishmentLegalDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "businessLicenseUrl": {
+            "type": "string"
+          },
+          "businessLicenseMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "foodSafetyLicenseUrl": {
+            "type": "string"
+          },
+          "foodSafetyLicenseMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "insuranceDocumentUrl": {
+            "type": "string"
+          },
+          "insuranceDocumentMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "taxCertificateUrl": {
+            "type": "string"
+          },
+          "taxCertificateMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "ownerIdDocumentUrl": {
+            "type": "string"
+          },
+          "ownerIdDocumentMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          }
+        }
       }
     }
   }

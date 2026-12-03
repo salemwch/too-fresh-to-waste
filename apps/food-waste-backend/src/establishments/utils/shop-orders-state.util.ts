@@ -46,21 +46,3 @@ export function shopOrdersState(store: PublishGateInput, now: Date = new Date())
     canResume: paused && block === null,
   };
 }
-
-/** A stored establishment as the API sends it: a document's own JSON, or a plain row. */
-function plainOf<T extends object>(establishment: T): T {
-  const json = (establishment as { toJSON?: () => unknown }).toJSON;
-  return typeof json === 'function' ? (json.call(establishment) as T) : establishment;
-}
-
-/**
- * The establishment as `GET /establishments/my-establishment` answers it:
- * every stored field as before, plus `ordersState` at `now`, computed on each
- * answer (a trial ends and a day turns without any write).
- */
-export function withOrdersState<T extends PublishGateInput>(
-  establishment: T,
-  now: Date,
-): T & { ordersState: ShopOrdersState } {
-  return { ...plainOf(establishment), ordersState: shopOrdersState(establishment, now) };
-}

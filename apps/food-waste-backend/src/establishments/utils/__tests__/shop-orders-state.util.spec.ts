@@ -1,6 +1,6 @@
 import { EstablishmentStatus } from '../../schemas/establishment.schema';
 import type { PublishGateInput } from '../../../offers/utils/publish-gate.util';
-import { shopOrdersState, withOrdersState } from '../shop-orders-state.util';
+import { shopOrdersState } from '../shop-orders-state.util';
 
 /**
  * The orders state's own decisions, without a database. The HTTP table in
@@ -61,15 +61,5 @@ describe('shopOrdersState', () => {
     expect(
       shopOrdersState(trading({ publishingStop: { date: '2026-12-01' } }), NOW).publishingStopped,
     ).toBe(false);
-  });
-
-  it('adds the state to a plain row, and to a document through its own JSON', () => {
-    const row = { ...trading(), name: 'Shop' };
-    expect(withOrdersState(row, NOW)).toEqual({ ...row, ordersState: shopOrdersState(row, NOW) });
-
-    const doc = { ...row, secret: 'internal', toJSON: () => ({ ...trading(), name: 'Shop' }) };
-    const answered = withOrdersState(doc, NOW) as Record<string, unknown>;
-    expect(answered).not.toHaveProperty('secret');
-    expect(answered).toMatchObject({ name: 'Shop', ordersState: { block: null } });
   });
 });

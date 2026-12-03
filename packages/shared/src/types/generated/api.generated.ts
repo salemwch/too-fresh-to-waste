@@ -1522,7 +1522,7 @@ export interface paths {
     };
     /**
      * The caller's shops
-     * @description The owner's shops, or the location manager's one shop, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.
+     * @description The owner's shops, or the location manager's one shop: the fields the merchant dashboard reads, never the stored document, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.
      */
     get: operations['EstablishmentsController_getMyEstablishment_api/v1'];
     put?: never;
@@ -14437,7 +14437,7 @@ export interface components {
       publishingStopped: boolean;
       /** @description PATCH /establishments/{id}/orders/pause would pause the shop now. */
       canPause: boolean;
-      /** @description PATCH /establishments/{id}/orders/resume would take orders again now. */
+      /** @description Whether this paused shop may reopen now: PATCH /establishments/{id}/orders/resume would take orders again. False for a shop that is not paused (nothing to reopen) and for a paused shop the platform keeps from trading (`block`). It is about the shop’s own pause only and says nothing about resuming an offer’s sale (`resumeSale` on a day’s bags, PATCH /offers/{id}/resume). */
       canResume: boolean;
     };
     MyEstablishmentDto: {
@@ -14448,6 +14448,95 @@ export interface components {
       /** @enum {string} */
       status: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
       ordersState: components['schemas']['ShopOrdersStateDto'];
+      description?: string;
+      /** @enum {string} */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address?: components['schemas']['MyEstablishmentAddressDto'];
+      /** @example +21671000000 */
+      phoneNumber?: string;
+      email?: string;
+      website?: string;
+      /** @description Storage paths of the shop’s photos. */
+      images: string[];
+      cuisineTypes: string[];
+      businessHours?: components['schemas']['MyEstablishmentBusinessHoursDto'];
+      acceptsReservations: boolean;
+      /** @description An administrator verified the shop. */
+      isVerified: boolean;
+      averageRating: number;
+      totalReviews: number;
+      completedOrders: number;
+      /** @description Why an administrator refused the shop. */
+      rejectionReason?: string;
+      legalDocuments?: components['schemas']['MyEstablishmentLegalDocumentsDto'];
+      /** @enum {string} */
+      subscriptionStatus: 'trial' | 'paid' | 'suspended';
+      /** Format: date-time */
+      trialEndsAt?: string;
+      /** @enum {string} */
+      subscriptionTier?: 'standard' | 'pro';
+      /** Format: date-time */
+      subscriptionExpiresAt?: string;
+    };
+    MyEstablishmentAddressDto: {
+      /** @example 1 Rue de Marseille */
+      street?: string;
+      /** @example Tunis */
+      city?: string;
+      /** @example 1000 */
+      postalCode?: string;
+    };
+    MyEstablishmentDayHoursDto: {
+      /** @example 08:00 */
+      open?: string;
+      /** @example 19:00 */
+      close?: string;
+      closed: boolean;
+    };
+    MyEstablishmentBusinessHoursDto: {
+      monday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      tuesday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      wednesday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      thursday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      friday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      saturday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      sunday?: components['schemas']['MyEstablishmentDayHoursDto'];
+    };
+    MyEstablishmentDocumentDto: {
+      /** Format: date-time */
+      uploadedAt?: string;
+      /** @description An administrator verified it. */
+      verified?: boolean;
+    };
+    MyEstablishmentLegalDocumentsDto: {
+      businessLicenseUrl?: string;
+      businessLicenseMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      foodSafetyLicenseUrl?: string;
+      foodSafetyLicenseMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      insuranceDocumentUrl?: string;
+      insuranceDocumentMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      taxCertificateUrl?: string;
+      taxCertificateMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      ownerIdDocumentUrl?: string;
+      ownerIdDocumentMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
     };
   };
   responses: never;

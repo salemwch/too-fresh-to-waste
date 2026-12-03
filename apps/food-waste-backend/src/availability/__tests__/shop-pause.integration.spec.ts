@@ -865,6 +865,147 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
     });
   });
 
+  // What the dashboard reads of each shop (GET /establishments/my-establishment)
+
+  describe('the shop as GET /establishments/my-establishment sends it', () => {
+    const UPLOADED_AT = new Date('2026-11-20T09:00:00.000Z');
+    const TRIAL_ENDS = new Date('2027-01-15T00:00:00.000Z');
+    const EXPIRES = new Date('2027-06-01T00:00:00.000Z');
+    const HOURS = { open: '08:00', close: '19:00', closed: false };
+
+    /** Everything the dashboard reads, plus fields it must never be sent. */
+    const FULL: Json = {
+      description: 'Pain et viennoiseries du jour',
+      email: 'shop@example.tn',
+      website: 'https://shop.example.tn',
+      images: ['establishments/a.webp'],
+      cuisineTypes: ['bakery'],
+      businessHours: {
+        monday: HOURS,
+        tuesday: HOURS,
+        wednesday: HOURS,
+        thursday: HOURS,
+        friday: HOURS,
+        saturday: HOURS,
+        sunday: { open: '08:00', close: '12:00', closed: true },
+      },
+      acceptsReservations: true,
+      isVerified: true,
+      averageRating: 4.5,
+      totalReviews: 12,
+      completedOrders: 40,
+      rejectionReason: 'Photo floue',
+      legalDocuments: {
+        siret: 'internal-siret',
+        businessLicenseUrl: 'establishments/x/documents/business_license.pdf',
+        businessLicenseMetadata: {
+          fileName: 'licence.pdf',
+          fileSize: 1000,
+          mimeType: 'application/pdf',
+          uploadedAt: UPLOADED_AT,
+          uploadedBy: 'internal-user-id',
+          verified: true,
+          verifiedBy: 'internal-admin-id',
+        },
+      },
+      subscriptionStatus: 'trial',
+      trialEndsAt: TRIAL_ENDS,
+      subscriptionTier: 'pro',
+      subscriptionExpiresAt: EXPIRES,
+      // Never sent: the dashboard reads none of these.
+      googlePlaceId: 'internal-place',
+      organizationId: new Types.ObjectId(),
+      totalOffers: 7,
+      subscriptionCycle: 'monthly',
+      tradingStop: { kind: 'unpaid', reason: 'internal' },
+      ordersPause: { at: new Date(), by: owner },
+      publishingStop: { date: '2026-01-01', at: new Date() },
+    };
+
+    /** The shop's row of `who`'s answer, contract-checked. */
+    const rowOf = async (who: Caller): Promise<Json | undefined> => {
+      caller = who;
+      const path = '/establishments/my-establishment';
+      const res = await fetch(`${base}${path}`);
+      expect(res.status).toBe(200);
+      await assertFetchContract('GET', path, res);
+      const rows = ((await res.json()) as Json)['data'] as Json[];
+      return rows.find(r => r['_id'] === shop.toHexString());
+    };
+
+    const SENT = (state: Json): Json => ({
+      _id: shop.toHexString(),
+      name: `Shop ${shop.toHexString().slice(-4)}`,
+      status: EstablishmentStatus.ACTIVE,
+      ordersState: state,
+      type: 'bakery',
+      phoneNumber: '+21671000000',
+      address: { street: '1 Rue de Marseille', city: 'Tunis', postalCode: '1000' },
+      description: 'Pain et viennoiseries du jour',
+      email: 'shop@example.tn',
+      website: 'https://shop.example.tn',
+      images: ['establishments/a.webp'],
+      cuisineTypes: ['bakery'],
+      businessHours: FULL['businessHours'],
+      acceptsReservations: true,
+      isVerified: true,
+      averageRating: 4.5,
+      totalReviews: 12,
+      completedOrders: 40,
+      rejectionReason: 'Photo floue',
+      legalDocuments: {
+        businessLicenseUrl: 'establishments/x/documents/business_license.pdf',
+        businessLicenseMetadata: { uploadedAt: UPLOADED_AT.toISOString(), verified: true },
+      },
+      subscriptionStatus: 'trial',
+      trialEndsAt: TRIAL_ENDS.toISOString(),
+      subscriptionTier: 'pro',
+      subscriptionExpiresAt: EXPIRES.toISOString(),
+    });
+
+    it.each<[string, Caller]>([
+      ['its owner', OWNER],
+      ['its location manager', MANAGER],
+    ])('%s gets exactly the fields the dashboard reads, nothing internal', async (_who, who) => {
+      await establishmentModel.collection.deleteOne({ _id: shop });
+      await establishmentModel.collection.insertOne(tradingShop(shop, owner, FULL) as never);
+
+      const row = await rowOf(who);
+
+      expect(row).toEqual(SENT(row?.['ordersState'] as Json));
+      expect(row?.['ordersState']).toMatchObject({ paused: true, canPause: false });
+    });
+
+    it.each<[string, Caller]>([
+      ['its owner', OWNER],
+      ['its location manager', MANAGER],
+    ])(
+      '%s: a field the shop never set is left out, and a counter reads its default',
+      async (_who, who) => {
+        const row = await rowOf(who);
+
+        expect(row).toEqual({
+          _id: shop.toHexString(),
+          name: `Shop ${shop.toHexString().slice(-4)}`,
+          status: EstablishmentStatus.ACTIVE,
+          ordersState: row?.['ordersState'],
+          type: 'bakery',
+          phoneNumber: '+21671000000',
+          address: { street: '1 Rue de Marseille', city: 'Tunis', postalCode: '1000' },
+          images: [],
+          cuisineTypes: [],
+          acceptsReservations: false,
+          isVerified: false,
+          averageRating: 0,
+          totalReviews: 0,
+          completedOrders: 0,
+          subscriptionStatus: 'paid',
+          subscriptionExpiresAt: expect.any(String),
+        });
+      },
+    );
+  });
+
   // ─── Races ────────────────────────────────────────────────────────────────
 
   // ─── Offers made by hand (owner, 2026-12-02) ──────────────────────────────

@@ -331,18 +331,16 @@ export class DailyBagsService {
   ): Promise<void> {
     await this.ensureDay(listing, now.date);
     await this.letGoOfGoneOffer(await this.findDay(listing._id, now.date));
-    await this.dayModel
-      .updateOne(
-        {
-          listingId: listing._id,
-          date: now.date,
-          offerId: null,
-          failure: null,
-          skipped: { $ne: true },
-        },
-        { $set: { failure: { code, at: new Date() } } },
-      )
-      .exec();
+    await this.recordFailure(
+      {
+        listingId: listing._id,
+        date: now.date,
+        offerId: null,
+        failure: null,
+        skipped: { $ne: true },
+      },
+      code,
+    );
   }
 
   /**
@@ -351,11 +349,24 @@ export class DailyBagsService {
    * and every try used, so a publication or a refusal recorded meanwhile wins.
    */
   private async markPublishFailed(open: Record<string, unknown>): Promise<void> {
+    await this.recordFailure(
+      { ...open, autoAttempts: { $gte: DAILY_BAG_MAX_ATTEMPTS } },
+      PUBLISH_FAILED,
+    );
+  }
+
+  /**
+   * Records `code` as the failure of the day `filter` matches: the one write
+   * of a day's failure. It runs the schema's validators, so a code outside
+   * `DAY_FAILURE_CODES` is refused by the database as well as by the type
+   * (`DayFailure.code`'s enum; an update skips validators unless asked).
+   */
+  private async recordFailure(
+    filter: Record<string, unknown>,
+    code: DayFailureCode,
+  ): Promise<void> {
     await this.dayModel
-      .updateOne(
-        { ...open, autoAttempts: { $gte: DAILY_BAG_MAX_ATTEMPTS } },
-        { $set: { failure: { code: PUBLISH_FAILED, at: new Date() } } },
-      )
+      .updateOne(filter, { $set: { failure: { code, at: new Date() } } }, { runValidators: true })
       .exec();
   }
 
@@ -437,12 +448,7 @@ export class DailyBagsService {
       if (!(error instanceof PublicationRefused)) {
         throw error;
       }
-      await this.dayModel
-        .updateOne(
-          { listingId, date: now.date, offerId: null },
-          { $set: { failure: { code: error.code, at: new Date() } } },
-        )
-        .exec();
+      await this.recordFailure({ listingId, date: now.date, offerId: null }, error.code);
       throw error.refusal;
     }
   }
