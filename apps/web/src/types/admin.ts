@@ -828,6 +828,7 @@ export interface UserActivityData {
   };
   metrics: {
     averageActionsPerDay: number;
+    /** The Tunis day with the most actions, `YYYY-MM-DD`. */
     mostActiveDay?: string;
     activityTrend: 'increasing' | 'decreasing' | 'stable';
     riskScore: number;

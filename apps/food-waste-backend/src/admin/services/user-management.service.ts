@@ -101,6 +101,7 @@ export interface UserActivityData {
   };
   metrics: {
     averageActionsPerDay: number;
+    /** The Tunis day with the most actions, `YYYY-MM-DD`. */
     mostActiveDay?: string | undefined;
     activityTrend: 'increasing' | 'decreasing' | 'stable';
     riskScore: number;
@@ -929,13 +930,13 @@ export class UserManagementService {
     // Group events by day to find most active day
     const eventsByDay = events.reduce(
       (acc, event) => {
-        // The Tunis day, in `Date.toDateString()`'s format ("Mon Mar 02 2026"),
-        // which the admin screen shows as is. `toDateString()` itself reads
-        // the server's zone (UTC in production).
-        const day = DateTime.fromJSDate(event.timestamp, { zone: BUSINESS_TIMEZONE }).toFormat(
-          'ccc LLL dd yyyy',
-          { locale: 'en-US' },
-        );
+        // The Tunis day as an ISO date ("2026-03-02"): the admin screen words
+        // it in the reader's language. The server's own zone is UTC in production.
+        const day = DateTime.fromJSDate(event.timestamp, { zone: BUSINESS_TIMEZONE }).toISODate();
+        if (day === null) {
+          // An unreadable timestamp is no day: it is not counted.
+          return acc;
+        }
         acc[day] = (acc[day] ?? 0) + 1;
         return acc;
       },

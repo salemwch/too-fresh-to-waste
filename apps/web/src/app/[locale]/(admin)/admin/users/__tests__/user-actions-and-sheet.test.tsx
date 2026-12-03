@@ -255,7 +255,7 @@ describe('the most active day', () => {
   };
 
   it.each(['en', 'fr', 'ar'] as const)('is a date in the page language (%s)', locale => {
-    activity.metrics.mostActiveDay = 'Mon Mar 02 2026';
+    activity.metrics.mostActiveDay = '2026-03-02';
     renderPage(locale);
 
     const sheet = openActivity(locale);
@@ -269,10 +269,10 @@ describe('the most active day', () => {
       within(sheet).getByText(MESSAGES[locale].dashboard.admin.users.detail.mostActiveDay),
     ).toBeInTheDocument();
     expect(within(sheet).getByText(expected)).toBeInTheDocument();
-    expect(within(sheet).queryByText('Mon Mar 02 2026')).toBeNull();
+    expect(within(sheet).queryByText('2026-03-02')).toBeNull();
   });
 
-  it.each(['2026-03-02', 'Mon Feb 30 2026', 'Mon Foo 02 2026'])(
+  it.each(['Mon Mar 02 2026', '2026-02-30', '2026-13-02', '2026-3-2', 'not a date'])(
     'a label it cannot read (%s) leaves the row out rather than show it in English',
     label => {
       activity.metrics.mostActiveDay = label;

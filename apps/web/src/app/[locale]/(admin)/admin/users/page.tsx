@@ -32,9 +32,6 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-  Sheet,
-  SheetContent,
-  SheetTitle,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +39,7 @@ import {
   DropdownMenuTrigger,
   Separator,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import {
   Select,
   SelectContent,
@@ -80,35 +78,19 @@ function getInitials(first: string, last: string) {
 /** One toast for a refused status change or deletion, replaced by the next one. */
 const userActionError = actionErrorToast('admin-user-action-error');
 
-const ENGLISH_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
 /**
- * The API names the most active day in English, as Tunis days are labelled on
- * the server (`Mon Mar 02 2026`, Luxon `ccc LLL dd yyyy`). The page shows it
- * as a date in its own language instead. Noon UTC keeps the same calendar day
- * in every time zone a browser can be in. Anything else is `null`: the row is
- * left out rather than shown in English.
+ * The API names the most active day as a Tunis calendar date, `YYYY-MM-DD`;
+ * the page shows it as a date in its own language. Noon UTC keeps the same
+ * calendar day in every time zone a browser can be in. Anything else (a date
+ * that does not exist included) is `null`: the row is left out.
  */
-function activityDay(label: string | undefined): Date | null {
-  const match = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{4})$/u.exec(label ?? '');
+function activityDay(iso: string | undefined): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(iso ?? '');
   if (!match) return null;
-  const month = ENGLISH_MONTHS.indexOf(match[1] ?? '');
-  const day = Number(match[2]);
-  const date = new Date(Date.UTC(Number(match[3]), month, day, 12));
-  return month >= 0 && date.getUTCMonth() === month && date.getUTCDate() === day ? date : null;
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(Number(match[1]), month, day, 12));
+  return date.getUTCMonth() === month && date.getUTCDate() === day ? date : null;
 }
 
 // The semantic colour of the last-activity column; its label is `fmt.relative`.

@@ -165,7 +165,7 @@ describe('Admin screens name Tunis days (real MongoDB)', () => {
       freezeDate('2026-03-05T12:00:00.000Z');
       const activity = await userManagement.getUserActivity(userId.toHexString(), 30);
 
-      expect(activity.metrics.mostActiveDay).toBe('Mon Mar 02 2026');
+      expect(activity.metrics.mostActiveDay).toBe('2026-03-02');
     });
   });
 
