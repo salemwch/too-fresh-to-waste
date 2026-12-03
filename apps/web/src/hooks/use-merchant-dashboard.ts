@@ -74,6 +74,10 @@ export const dashboardKeys = {
   donationStats: () => [...dashboardKeys.all, 'donation-stats'] as const,
   monthlyBagGoal: () => [...dashboardKeys.all, 'community-goal'] as const,
   myEstablishment: () => [...dashboardKeys.all, 'my-establishment'] as const,
+  /** A shop's Surprise Bags (`GET /establishments/:id/bag-listings`). */
+  bagListings: (estId: string) => [...dashboardKeys.all, 'bag-listings', estId] as const,
+  /** A shop's Surprise Bags today (`GET /establishments/:id/bag-listings/today`). */
+  todayBags: (estId: string) => [...dashboardKeys.all, 'today-bags', estId] as const,
   esgTier: (estId?: string) => [...dashboardKeys.all, 'esg-tier', estId ?? 'all'] as const,
   monthlyGoal: (estId?: string) => [...dashboardKeys.all, 'monthly-goal', estId ?? 'all'] as const,
   carbonMetrics: (period?: SalesPeriod, since?: string, estId?: string) =>

@@ -4110,6 +4110,102 @@
       "min-w:0": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/daily-bags/bag-listing-form.tsx": {
+    "A": {
+      "px:8": 1,
+      "space-y:16": 1,
+      "space-y:4": 6,
+      "py:4": 1,
+      "gap:16": 2,
+      "gap:8": 6,
+      "p:8": 3,
+      "mt:2": 2,
+      "space-y:8": 1
+    },
+    "B": {
+      "square:16": 3
+    },
+    "C": {
+      "h:44": 1,
+      "h:16": 3,
+      "w:16": 3,
+      "w:96": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/daily-bags/bag-listings-section.tsx": {
+    "A": {
+      "px:32": 1,
+      "py:24": 1,
+      "mt:4": 2,
+      "mt:16": 1,
+      "p:24": 1,
+      "space-y:16": 1,
+      "gap:16": 1,
+      "mt:2": 1,
+      "gap:8": 4,
+      "py:16": 1,
+      "space-y:8": 1,
+      "p:16": 1,
+      "space-y:2": 1,
+      "px:8": 2,
+      "py:2": 2
+    },
+    "C": {
+      "h:112": 1,
+      "min-w:0": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/daily-bags/shop-status-card.tsx": {
+    "A": {
+      "p:24": 2,
+      "mt:4": 2,
+      "mt:16": 1,
+      "gap:16": 1,
+      "gap:8": 2,
+      "px:8": 1,
+      "py:2": 1,
+      "mt:2": 1
+    },
+    "B": {
+      "square:40": 1
+    },
+    "C": {
+      "min-w:0": 2,
+      "h:40": 1,
+      "w:40": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/daily-bags/today-bags-card.tsx": {
+    "A": {
+      "p:24": 2,
+      "mt:4": 2,
+      "mt:16": 1,
+      "gap:8": 5,
+      "mb:16": 1,
+      "mt:2": 2,
+      "py:16": 1,
+      "space-y:16": 1,
+      "p:16": 1,
+      "space-y:8": 1,
+      "px:8": 1,
+      "py:2": 1
+    },
+    "B": {
+      "square:40": 1,
+      "square:36": 2,
+      "square:16": 2
+    },
+    "C": {
+      "h:40": 1,
+      "w:40": 1,
+      "min-w:0": 2,
+      "h:36": 2,
+      "w:36": 2,
+      "h:16": 2,
+      "w:16": 2,
+      "min-w:48": 1
+    }
+  },
   "apps/web/src/components/dashboard/merchant/dashboard-welcome-header.tsx": {
     "A": {
       "mb:8": 2,
@@ -4347,10 +4443,10 @@
       "gap:24": 1,
       "p:24": 1,
       "gap:8": 5,
-      "gap:4": 1,
-      "px:8": 2,
-      "py:2": 4,
-      "mt:2": 1,
+      "gap:4": 2,
+      "px:8": 3,
+      "py:2": 5,
+      "mt:2": 2,
       "mt:6": 1,
       "px:10": 1,
       "px:6": 1,
@@ -4361,19 +4457,39 @@
       "py:16": 2
     },
     "B": {
-      "square:12": 9,
+      "square:12": 10,
       "square:14": 1,
       "square:6": 1
     },
     "C": {
       "h:24": 3,
-      "h:12": 9,
-      "w:12": 9,
+      "h:12": 10,
+      "w:12": 10,
       "h:14": 1,
       "w:14": 1,
       "min-w:0": 2,
       "h:6": 2,
       "w:6": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/offer-item-picker.tsx": {
+    "A": {
+      "gap:4": 3,
+      "px:16": 3,
+      "space-y:8": 1,
+      "p:2": 1,
+      "gap:8": 1,
+      "space-y:4": 1,
+      "py:8": 1
+    },
+    "B": {
+      "square:12": 3
+    },
+    "C": {
+      "min-h:36": 1,
+      "h:12": 3,
+      "w:12": 3,
+      "h:36": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/offers-page.tsx": {

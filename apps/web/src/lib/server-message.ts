@@ -28,3 +28,12 @@ export function serverMessage(error: unknown): string | null {
 export function serverReference(error: unknown): string | null {
   return failureBody(error).errorId ?? null;
 }
+
+/**
+ * The server's error code for a failed request (`code`, e.g.
+ * `DAILY_BAGS_UNAVAILABLE`), or null. For a page that acts on one refusal in
+ * particular; what the reader sees is still `serverMessage`.
+ */
+export function serverCode(error: unknown): string | null {
+  return failureBody(error).code ?? null;
+}

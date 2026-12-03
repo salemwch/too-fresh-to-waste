@@ -44,6 +44,7 @@ import {
   type ReactivatableOffer,
 } from '@/components/dashboard/merchant/reactivate-modal';
 import { UsualOffersRow } from '@/components/dashboard/merchant/usual-offers-row';
+import { BagListingsSection } from '@/components/dashboard/merchant/daily-bags/bag-listings-section';
 import type { MerchantOffer, OfferShortcut } from '@/types/dashboard';
 import type { MerchantOfferFilters } from '@/services/dashboard.service';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -451,6 +452,9 @@ export function MerchantOffersView() {
             </div>
           </div>
         )}
+
+        {/* ── Surprise Bags: set up once, on sale day after day ────────────── */}
+        <BagListingsSection />
 
         {/* ── Your usual offers · Repeat yesterday ─────────────────────────── */}
         <UsualOffersRow

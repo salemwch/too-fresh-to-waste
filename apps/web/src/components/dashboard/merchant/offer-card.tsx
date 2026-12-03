@@ -2,7 +2,17 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { PenLine, Trash2, RotateCcw, Zap, Lock, CircleAlert, Pause, Play } from 'lucide-react';
+import {
+  PenLine,
+  Trash2,
+  RotateCcw,
+  Zap,
+  Lock,
+  CircleAlert,
+  Pause,
+  Play,
+  CalendarClock,
+} from 'lucide-react';
 import { OfferStatus } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import type { MerchantOffer } from '@/types/dashboard';
@@ -292,6 +302,14 @@ export function OfferCard({
               {view ? t(view.badgeKey) : MISSING_COUNT}
             </span>
           </div>
+
+          {/* A day of one of the shop's Surprise Bags, not an offer made by hand */}
+          {offer.listingId && (
+            <p className='mt-xxs inline-flex items-center gap-xs rounded-full border border-primary-500/20 bg-primary/10 px-sm py-xxs text-[10px] font-bold text-primary-500'>
+              <CalendarClock className='h-3 w-3' aria-hidden='true' />
+              {t('card.dailyBag')}
+            </p>
+          )}
 
           {/* Row 2 - Type · pickup */}
           <p className='text-xs text-slate-500 mt-xxs truncate'>

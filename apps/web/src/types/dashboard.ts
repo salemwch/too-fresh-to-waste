@@ -340,6 +340,11 @@ export interface MyEstablishment {
   legalDocuments?: LegalDocuments;
   createdAt?: string;
   updatedAt?: string;
+  /**
+   * The shop's own pause (`Establishment.ordersPause`): present while it takes
+   * no new orders, absent otherwise. Typed from the pause route's answer.
+   */
+  ordersPause?: ApiSchemas['ShopOrdersPauseDto'] | null;
   /** Trial / subscription lifecycle */
   subscriptionStatus?: 'trial' | 'paid' | 'suspended';
   trialEndsAt?: string;
@@ -373,6 +378,8 @@ export interface CreateSurpriseBagPayload {
     discountedPrice: number;
   };
   totalQuantity: number;
+  /** What the offer holds (`OfferItemDto`); omitted when the merchant chose none. */
+  items?: ApiSchemas['OfferItemDto'][];
   /** Weight per bag as "<number> kg"; omitted when the merchant leaves it empty. */
   estimatedWeight?: string;
   availableFrom: string;
@@ -421,6 +428,13 @@ export interface MerchantOffer {
    */
   estimatedWeight?: NonNullable<ApiSchemas['OfferCardDto']['estimatedWeight']>;
   status: string;
+  /**
+   * The Surprise Bag listing this offer is a day of; absent for an offer made
+   * by hand. Read from the stored offer (`Offer.listingId`): `my-offers` does
+   * not send it yet (its `OfferCardDto` has no such field), so the marker
+   * shows once the backend card carries it.
+   */
+  listingId?: string | null;
   isActive?: boolean;
   isFeatured: boolean;
   establishment: {

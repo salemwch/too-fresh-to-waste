@@ -53,6 +53,8 @@ const mockDashboard = (
 
 // Not under test, and each pulls in its own services.
 jest.mock('../surprise-bag-panel', () => ({ SurpriseBagPanel: () => null }));
+// Under test in daily-bags/__tests__/bag-listings-section.test.tsx.
+jest.mock('../daily-bags/bag-listings-section', () => ({ BagListingsSection: () => null }));
 jest.mock('@/components/dashboard/organization/location-switcher', () => ({
   LocationSwitcher: () => null,
 }));

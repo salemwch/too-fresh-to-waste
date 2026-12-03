@@ -65,6 +65,13 @@ jest.mock('@/components/dashboard/merchant/dashboard-welcome-header', () => ({
   DashboardWelcomeHeader: () => null,
 }));
 jest.mock('@/components/dashboard/merchant/streak-widget', () => ({ StreakWidget: () => null }));
+// Under test in daily-bags/__tests__; here, only that the dashboard shows them.
+jest.mock('@/components/dashboard/merchant/daily-bags/shop-status-card', () => ({
+  ShopStatusCard: () => <section aria-label='Shop status card' />,
+}));
+jest.mock('@/components/dashboard/merchant/daily-bags/today-bags-card', () => ({
+  TodayBagsCard: () => <section aria-label='Today bags card' />,
+}));
 jest.mock('@/components/dashboard/merchant/fund-ledger-card', () => ({
   FundLedgerCard: () => null,
 }));
@@ -114,6 +121,12 @@ describe('MerchantDashboardPage - period wiring', () => {
     expect(mockUseSalesChart).toHaveBeenCalledWith('7d');
     expect(mockUseCarbonMetrics).toHaveBeenCalledWith('7d');
     expect(mockUseSocialImpact).toHaveBeenCalledWith('7d');
+  });
+
+  it("shows whether the shop takes orders and today's Surprise Bags", () => {
+    renderPage();
+    expect(screen.getByRole('region', { name: 'Shop status card' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Today bags card' })).toBeInTheDocument();
   });
 
   it('never renders the held balance on the Dashboard at all', () => {

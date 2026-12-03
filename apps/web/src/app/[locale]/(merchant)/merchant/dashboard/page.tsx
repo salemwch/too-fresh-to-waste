@@ -19,6 +19,8 @@ import { SmartPricingPanel } from '@/components/dashboard/merchant/smart-pricing
 import { EarningsCard } from '@/components/dashboard/merchant/earnings-card';
 import { FundLedgerCard } from '@/components/dashboard/merchant/fund-ledger-card';
 import { PeriodBar } from '@/components/dashboard/merchant/period-bar';
+import { ShopStatusCard } from '@/components/dashboard/merchant/daily-bags/shop-status-card';
+import { TodayBagsCard } from '@/components/dashboard/merchant/daily-bags/today-bags-card';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
 import { useSalesChart } from '@/hooks/use-merchant-sales';
 import { useSalesPeriod } from '@/hooks/use-sales-period';
@@ -46,6 +48,10 @@ function MerchantDashboardContent() {
 
       {/* ── Welcome header: greeting + ESG badge + goal progress ── */}
       <DashboardWelcomeHeader establishment={myEstablishmentQuery.data} />
+
+      {/* ── Whether the shop takes orders, and today's Surprise Bags ── */}
+      <ShopStatusCard />
+      <TodayBagsCard />
 
       {/* ── One period bar; every period-based figure below follows it ── */}
       <PeriodBar value={period} onChange={setPeriod} />

@@ -1,0 +1,322 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { NextIntlClientProvider, type IntlError } from 'next-intl';
+import { Toaster } from 'sonner';
+
+import ar from '@/messages/ar.json';
+import en from '@/messages/en.json';
+import fr from '@/messages/fr.json';
+import type { DailyBag } from '@/services/availability.service';
+
+import { TodayBagsCard } from '../today-bags-card';
+
+/**
+ * The dashboard's Today's Surprise Bags, driven through the real hooks with
+ * only the HTTP services replaced and the real toaster showing what the
+ * merchant sees. Each decision goes to its route for that bag; a refusal says
+ * the server's reason and its reference; the feature switched off hides the
+ * card instead of showing an error on every dashboard.
+ */
+
+jest.mock('@/services/availability.service', () => ({
+  availabilityService: {
+    todayBags: jest.fn(),
+    publishToday: jest.fn(),
+    pauseToday: jest.fn(),
+    resumeToday: jest.fn(),
+    setTodayQuantity: jest.fn(),
+  },
+}));
+jest.mock('@/services/dashboard.service', () => ({
+  dashboardService: {
+    getMyEstablishment: jest.fn(),
+    pauseOffer: jest.fn(),
+    resumeOffer: jest.fn(),
+  },
+}));
+
+type Mocks = Record<string, jest.Mock>;
+const mockDays = (
+  jest.requireMock('@/services/availability.service') as { availabilityService: Mocks }
+).availabilityService;
+const mockDashboard = (
+  jest.requireMock('@/services/dashboard.service') as { dashboardService: Mocks }
+).dashboardService;
+
+const MESSAGES = { en, fr, ar } as const;
+type Locale = keyof typeof MESSAGES;
+const copy = en.dashboard.dailyBags;
+
+const envelope = <T,>(data: T) => ({ data: { status: 200, data, timestamp: '' } });
+const refused = (status: number, code: string, message: string) => ({
+  isAxiosError: true,
+  message: `Request failed with status code ${status}`,
+  response: { status, data: { status, code, message, errorId: 'ERR-DAY-9' } },
+});
+
+const BAG: DailyBag = {
+  listingId: 'listing-1',
+  name: 'Panier du soir',
+  date: '2026-12-03',
+  state: 'planned',
+  quantity: 5,
+  autoPublish: false,
+  saleTime: '18:30',
+  pickupWindow: { start: '19:00', end: '21:00' },
+};
+
+const onSale = (booked: { reserved: number; sold: number }, total = 5): DailyBag => ({
+  ...BAG,
+  state: 'published',
+  quantity: total,
+  offer: {
+    id: 'offer-1',
+    status: 'active',
+    totalQuantity: total,
+    reservedQuantity: booked.reserved,
+    soldQuantity: booked.sold,
+  },
+});
+
+let intlErrors: IntlError[] = [];
+
+beforeEach(() => {
+  intlErrors = [];
+  for (const fn of [...Object.values(mockDays), ...Object.values(mockDashboard)]) fn.mockReset();
+  mockDashboard.getMyEstablishment.mockResolvedValue(
+    envelope([{ _id: 'shop-1', name: 'Boulangerie A', status: 'active' }]),
+  );
+});
+
+afterEach(() => {
+  expect(intlErrors).toEqual([]);
+});
+
+function renderCard(bags: DailyBag[] | Error | object, locale: Locale = 'en') {
+  if (bags instanceof Array) mockDays.todayBags.mockResolvedValue(envelope(bags));
+  else mockDays.todayBags.mockRejectedValue(bags);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={MESSAGES[locale]}
+      timeZone='Africa/Tunis'
+      onError={error => intlErrors.push(error)}
+    >
+      <QueryClientProvider client={client}>
+        <TodayBagsCard />
+        <Toaster />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+const row = async () => (await screen.findByText('Panier du soir')).closest('li') as HTMLElement;
+
+describe("Today's Surprise Bags", () => {
+  it("reads the picked shop's bags: the first shop when none is picked", async () => {
+    renderCard([BAG]);
+    await row();
+    expect(mockDays.todayBags).toHaveBeenCalledWith('shop-1');
+  });
+
+  it('a bag waiting for its Yes has one large Publish button that puts it on sale', async () => {
+    renderCard([BAG]);
+    mockDays.publishToday.mockResolvedValue(envelope(onSale({ reserved: 0, sold: 0 })));
+    const bag = await row();
+
+    expect(within(bag).getByText(copy.askLine)).toBeInTheDocument();
+    fireEvent.click(within(bag).getByRole('button', { name: 'Publish 5 bags' }));
+
+    await waitFor(() => expect(within(bag).getByText(copy.state.published)).toBeInTheDocument());
+    expect(mockDays.publishToday).toHaveBeenCalledWith('listing-1');
+    expect(within(bag).queryByRole('button', { name: /Publish/ })).toBeNull();
+  });
+
+  it('an automatic bag says when it goes on sale by itself', async () => {
+    renderCard([{ ...BAG, autoPublish: true }]);
+    expect(
+      within(await row()).getByText(
+        'Goes on sale by itself at 18:30. Change or pause before then.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('minus and plus change the number by one', async () => {
+    renderCard([BAG]);
+    mockDays.setTodayQuantity.mockResolvedValue(
+      envelope({ ...BAG, state: 'adjusted', quantity: 6 }),
+    );
+    const bag = await row();
+
+    fireEvent.click(within(bag).getByRole('button', { name: copy.increase }));
+    await waitFor(() => expect(within(bag).getByText(copy.state.adjusted)).toBeInTheDocument());
+    expect(mockDays.setTodayQuantity).toHaveBeenCalledWith('listing-1', 6);
+
+    // The buttons wait for the answer, then take the next tap.
+    const decrease = within(bag).getByRole('button', { name: copy.decrease });
+    await waitFor(() => expect(decrease).toBeEnabled());
+    fireEvent.click(decrease);
+    await waitFor(() => expect(mockDays.setTodayQuantity).toHaveBeenLastCalledWith('listing-1', 5));
+  });
+
+  it('on sale, the number never goes below the bags booked', async () => {
+    renderCard([onSale({ reserved: 2, sold: 1 }, 3)]);
+    const bag = await row();
+
+    expect(within(bag).getByRole('button', { name: copy.decrease })).toBeDisabled();
+    expect(within(bag).getByText('3 booked')).toBeInTheDocument();
+  });
+
+  it('one bag before the sale cannot go to zero', async () => {
+    renderCard([{ ...BAG, quantity: 1 }]);
+    expect(within(await row()).getByRole('button', { name: copy.decrease })).toBeDisabled();
+  });
+
+  it('Pause today, then Resume', async () => {
+    renderCard([BAG]);
+    mockDays.pauseToday.mockResolvedValue(envelope({ ...BAG, state: 'paused' }));
+    mockDays.resumeToday.mockResolvedValue(envelope(BAG));
+    const bag = await row();
+
+    fireEvent.click(within(bag).getByRole('button', { name: copy.pauseToday }));
+    const resume = await within(bag).findByRole('button', { name: copy.resumeToday });
+    expect(within(bag).queryByRole('button', { name: /Publish/ })).toBeNull();
+
+    fireEvent.click(resume);
+    await within(bag).findByRole('button', { name: 'Publish 5 bags' });
+    expect(mockDays.pauseToday).toHaveBeenCalledWith('listing-1');
+    expect(mockDays.resumeToday).toHaveBeenCalledWith('listing-1');
+  });
+
+  it('a refused day says why, and Retry publishes it again', async () => {
+    renderCard([
+      { ...BAG, state: 'failed', failure: { code: 'SHOP_PAUSED', at: '2026-12-03T17:30:00Z' } },
+    ]);
+    const bag = await row();
+
+    expect(within(bag).getByRole('alert')).toHaveTextContent(copy.failure.SHOP_PAUSED);
+    mockDays.publishToday.mockResolvedValue(envelope(onSale({ reserved: 0, sold: 0 })));
+    fireEvent.click(within(bag).getByRole('button', { name: copy.retry }));
+    await waitFor(() => expect(mockDays.publishToday).toHaveBeenCalledWith('listing-1'));
+  });
+
+  it('a refusal it does not word reads as the general line', async () => {
+    renderCard([{ ...BAG, state: 'failed', failure: { code: 'OFFER_PRICING', at: 'x' } }]);
+    expect(within(await row()).getByRole('alert')).toHaveTextContent(copy.failure.other);
+  });
+
+  it('a refused publish says the server reason and its reference, and reads the day again', async () => {
+    renderCard([BAG]);
+    mockDays.publishToday.mockRejectedValue(
+      refused(
+        403,
+        'SHOP_PAUSED',
+        'Your shop is paused. Resume taking orders to put an offer on sale.',
+      ),
+    );
+    const bag = await row();
+
+    fireEvent.click(within(bag).getByRole('button', { name: 'Publish 5 bags' }));
+
+    expect(
+      await screen.findByText('Your shop is paused. Resume taking orders to put an offer on sale.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/ERR-DAY-9/)).toBeInTheDocument();
+    await waitFor(() => expect(mockDays.todayBags).toHaveBeenCalledTimes(2));
+  });
+
+  it("a day on sale pauses and resumes through its offer's routes", async () => {
+    renderCard([onSale({ reserved: 0, sold: 0 })]);
+    mockDashboard.pauseOffer.mockResolvedValue(envelope({ _id: 'offer-1', status: 'paused' }));
+    const bag = await row();
+
+    fireEvent.click(within(bag).getByRole('button', { name: copy.pauseSale }));
+    await waitFor(() => expect(mockDashboard.pauseOffer).toHaveBeenCalledWith('offer-1'));
+    expect(within(bag).queryByRole('button', { name: copy.pauseToday })).toBeNull();
+  });
+
+  it.each([
+    ['setup_needed', copy.finishSetup],
+    ['switched_off', copy.switchedOffLine],
+    ['ended', copy.endedLine],
+  ] as const)('%s offers no decision on the day', async (state, line) => {
+    renderCard([{ ...BAG, state }]);
+    const bag = await row();
+    expect(within(bag).getByText(line)).toBeInTheDocument();
+    for (const name of [/Publish/, copy.pauseToday, copy.increase]) {
+      expect(within(bag).queryByRole('button', { name })).toBeNull();
+    }
+  });
+
+  it('no bag yet: says so and leads to the Offers page to set one up', async () => {
+    renderCard([]);
+    expect(await screen.findByText(copy.empty)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: copy.setUp })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/merchant/offers'),
+    );
+  });
+
+  it('the feature switched off hides the card', async () => {
+    const { container } = renderCard(
+      refused(403, 'DAILY_BAGS_UNAVAILABLE', 'Scheduled Surprise Bags are not available yet.'),
+    );
+    await waitFor(() => expect(container.querySelector('[aria-hidden="true"]')).toBeNull());
+    // Not asked again: switched off stays off until the page is read again.
+    expect(mockDays.todayBags).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toBe('');
+  });
+
+  it('the feature switched off is not polled every minute', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      renderCard(refused(403, 'DAILY_BAGS_UNAVAILABLE', 'Not available yet.'));
+      await waitFor(() => expect(mockDays.todayBags).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3 * 60_000);
+      });
+      expect(mockDays.todayBags).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('today is read again every minute while the feature is on', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      renderCard([BAG]);
+      await waitFor(() => expect(mockDays.todayBags).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(61_000);
+      });
+      expect(mockDays.todayBags).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a failed read says so with the reason and reference, and Retry reads again', async () => {
+    renderCard(refused(500, 'INTERNAL', 'Something went wrong on our side.'));
+
+    // A failure that may pass is asked once more first (about a second).
+    expect(await screen.findByText(copy.loadFailed, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(mockDays.todayBags).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Something went wrong on our side.')).toBeInTheDocument();
+    mockDays.todayBags.mockResolvedValue(envelope([BAG]));
+    fireEvent.click(screen.getByRole('button', { name: en.common.retry }));
+    expect(await screen.findByText('Panier du soir')).toBeInTheDocument();
+  });
+
+  it.each(['en', 'fr', 'ar'] as const)('every state is worded in %s', async locale => {
+    const states = Object.keys(copy.state) as DailyBag['state'][];
+    renderCard(
+      states.map((state, i) => ({ ...BAG, listingId: `l-${i}`, name: `Bag ${state}`, state })),
+      locale,
+    );
+    await screen.findByText('Bag planned');
+    for (const state of states) {
+      expect(screen.getByText(MESSAGES[locale].dashboard.dailyBags.state[state])).toBeVisible();
+    }
+  });
+});

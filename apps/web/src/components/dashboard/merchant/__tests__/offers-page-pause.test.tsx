@@ -44,6 +44,10 @@ const mockDashboard = (
 ).dashboardService;
 
 jest.mock('../surprise-bag-panel', () => ({ SurpriseBagPanel: () => null }));
+// Under test in daily-bags/__tests__/bag-listings-section.test.tsx; here, only that the page shows it.
+jest.mock('../daily-bags/bag-listings-section', () => ({
+  BagListingsSection: () => <section aria-label='Surprise Bags section' />,
+}));
 jest.mock('@/components/dashboard/organization/location-switcher', () => ({
   LocationSwitcher: () => null,
 }));
@@ -175,6 +179,17 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
       await waitFor(() => expect(tab(TAB_LABEL[status])).toHaveTextContent(`${COUNTS[status]}`));
     }
     await waitFor(() => expect(tab(t.tabAll)).toHaveTextContent(`${ALL}`));
+  });
+
+  it('shows the Surprise Bags section above the offer list', async () => {
+    await renderPage(locale);
+
+    const section = screen.getByRole('region', { name: 'Surprise Bags section' });
+    const firstCard = screen.getByRole('button', { name: 'card onPause' });
+    // DOCUMENT_POSITION_FOLLOWING: the list comes after the section.
+    expect(
+      section.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('the Paused tab lists the paused offers', async () => {

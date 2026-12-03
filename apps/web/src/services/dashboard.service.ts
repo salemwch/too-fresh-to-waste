@@ -255,6 +255,12 @@ export const dashboardService = {
         for (const [pk, pv] of Object.entries(pricing)) {
           formData.append(`pricing[${pk}]`, String(pv));
         }
+      } else if (key === 'items' && Array.isArray(value)) {
+        // items[i][id], items[i][name]: the nested form the API's multipart parser reads.
+        value.forEach((item: { id: string; name?: string }, i: number) => {
+          formData.append(`items[${i}][id]`, item.id);
+          if (item.name !== undefined) formData.append(`items[${i}][name]`, item.name);
+        });
       } else if (key === 'pickupTimeSlots' && Array.isArray(value)) {
         value.forEach((slot: Record<string, string>, i: number) => {
           formData.append(`pickupTimeSlots[${i}][startTime]`, slot.startTime);

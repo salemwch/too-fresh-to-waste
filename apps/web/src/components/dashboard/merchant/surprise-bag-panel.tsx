@@ -23,6 +23,7 @@ import type { CreateSurpriseBagPayload, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
 import { shopPublishBlock, type ShopPublishBlock } from './shop-publish-block';
 import { PriceGuidance } from './price-guidance';
+import { OfferItemPicker, type OfferItem } from './offer-item-picker';
 import { UNTIL_TIMES, availableFromTimes } from './reactivate-window';
 import { TUNIS_TIME_ZONE, clockTime, tunisNow, tunisWallTime } from '@/lib/tunis-clock';
 
@@ -186,6 +187,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
   // switching type or renaming would silently discard what they wrote.
   const [descriptionTouched, setDescriptionTouched] = useState(false);
   const [rawWeight, setRawWeight] = useState('');
+  const [items, setItems] = useState<OfferItem[]>([]);
   const [rawPrice, setRawPrice] = useState(DEFAULT_PRICE.toFixed(3));
   const [discount, setDiscount] = useState<number>(DEFAULT_DISCOUNT);
   const [pickupDay, setPickupDay] = useState<'today' | 'tomorrow'>('today');
@@ -351,6 +353,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
       setDescription(autoDescription(t, 'surprise_bag', defaultTitle, 1));
       setDescriptionTouched(false);
       setRawWeight('');
+      setItems([]);
       setRawPrice(DEFAULT_PRICE.toFixed(3));
       setDiscount(DEFAULT_DISCOUNT);
       setPickupDay('today');
@@ -474,6 +477,8 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
           discountedPrice: Number.parseFloat(discountedPrice.toFixed(3)),
         },
         totalQuantity: quantity,
+        // What it holds; none sent leaves the offer's categories as before.
+        ...(items.length > 0 ? { items } : {}),
         // "1.5 kg": the form the server's weight reader parses (number + unit).
         ...(weightKg === null ? {} : { estimatedWeight: formatOfferWeight(weightKg) }),
         availableFrom:
@@ -516,6 +521,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
       title,
       description,
       rawWeight,
+      items,
       quantity,
       bagType,
       pickupDay,
@@ -627,6 +633,9 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
               {t(`descriptionHelp`, { count: description.trim().length })}
             </p>
           </div>
+
+          {/* What it holds: categories, and the shop's own names */}
+          <OfferItemPicker value={items} onChange={setItems} />
 
           {/* Quantity + Offer Type */}
           <div className='flex items-end gap-md'>
