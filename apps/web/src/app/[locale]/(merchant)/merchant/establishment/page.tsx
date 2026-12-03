@@ -122,6 +122,9 @@ interface DayHours {
 
 const DEFAULT_DAY_HOURS: DayHours = { open: '09:00', close: '18:00', closed: false };
 
+/** The longest description the form takes, and the limit its hint states. */
+const DESCRIPTION_MAX_LENGTH = 280;
+
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -770,7 +773,7 @@ export default function MerchantEstablishmentPage() {
               className='flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-md py-1.5 text-xs font-medium text-white transition-colors'
             >
               <Eye className='h-3.5 w-3.5' />
-              Preview
+              {t('preview')}
             </button>
             <button
               type='button'
@@ -795,7 +798,7 @@ export default function MerchantEstablishmentPage() {
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
-              Rating
+              {t('statRating')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-accent/10 shrink-0'>
               <Star className='h-3.5 w-3.5 text-accent' />
@@ -805,9 +808,9 @@ export default function MerchantEstablishmentPage() {
             {(establishment.averageRating ?? 0).toFixed(1)}
           </p>
           <p className='text-xs text-primary mt-xs'>
-            {(establishment.totalReviews ?? 0) > 0
-              ? `${establishment.totalReviews} ${t('reviews', { count: establishment.totalReviews ?? 0 })}`
-              : 'No reviews yet'}
+            {establishment.totalReviews > 0
+              ? t('reviews', { count: establishment.totalReviews })
+              : t('noReviewsYet')}
           </p>
         </div>
 
@@ -815,7 +818,7 @@ export default function MerchantEstablishmentPage() {
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
-              Orders
+              {t('statOrders')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 shrink-0'>
               <ShoppingBag className='h-3.5 w-3.5 text-slate-500' />
@@ -824,14 +827,14 @@ export default function MerchantEstablishmentPage() {
           <p className='text-2xl font-bold text-slate-800 leading-tight'>
             {establishment.completedOrders ?? 0}
           </p>
-          <p className='text-xs text-primary mt-xs'>Last 30 days</p>
+          <p className='text-xs text-primary mt-xs'>{t('ordersAllTime')}</p>
         </div>
 
         {/* Location */}
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
-              Location
+              {t('statLocation')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 shrink-0'>
               <MapPin className='h-3.5 w-3.5 text-blue-500' />
@@ -849,9 +852,7 @@ export default function MerchantEstablishmentPage() {
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400 leading-tight'>
-              Profile
-              <br />
-              Completion
+              {t('statProfileCompletion')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-green-50 shrink-0'>
               <CircleCheck className='h-3.5 w-3.5 text-green-600' />
@@ -878,11 +879,11 @@ export default function MerchantEstablishmentPage() {
       <div className='inline-flex gap-xs rounded-full border border-slate-200 bg-white p-xs'>
         {(
           [
-            { id: 'profile', label: 'Profile' },
-            { id: 'hours', label: 'Hours' },
-            { id: 'documents', label: 'Documents' },
+            { id: 'profile', labelKey: 'tabProfile' },
+            { id: 'hours', labelKey: 'tabHours' },
+            { id: 'documents', labelKey: 'tabDocuments' },
           ] as const
-        ).map(({ id, label }) => (
+        ).map(({ id, labelKey }) => (
           <button
             key={id}
             type='button'
@@ -893,7 +894,7 @@ export default function MerchantEstablishmentPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {label}
+            {t(labelKey)}
           </button>
         ))}
       </div>
@@ -1003,8 +1004,8 @@ export default function MerchantEstablishmentPage() {
                   <Store className='h-5 w-5 text-primary' />
                 </div>
                 <div>
-                  <h2 className='text-sm font-semibold text-slate-800'>Basic information</h2>
-                  <p className='text-xs text-slate-400'>How your venue appears to customers</p>
+                  <h2 className='text-sm font-semibold text-slate-800'>{t('basicInfo')}</h2>
+                  <p className='text-xs text-slate-400'>{t('basicInfoHint')}</p>
                 </div>
               </div>
 
@@ -1013,7 +1014,7 @@ export default function MerchantEstablishmentPage() {
                   htmlFor='est-name'
                   className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                 >
-                  Establishment Name
+                  {t('name')}
                 </label>
                 <Input
                   id='est-name'
@@ -1032,7 +1033,7 @@ export default function MerchantEstablishmentPage() {
                     htmlFor='est-type'
                     className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                   >
-                    Type
+                    {t('type')}
                   </label>
                   <select
                     id='est-type'
@@ -1066,7 +1067,7 @@ export default function MerchantEstablishmentPage() {
                           type='button'
                           onClick={() => removeCuisineTag(tag)}
                           className='text-primary/50 hover:text-primary'
-                          aria-label={`Remove ${tag}`}
+                          aria-label={t('removeCuisineTag', { tag })}
                         >
                           <X className='h-3 w-3' />
                         </button>
@@ -1078,7 +1079,7 @@ export default function MerchantEstablishmentPage() {
                       onChange={e => setCuisineInput(e.target.value)}
                       onKeyDown={handleCuisineKeyDown}
                       onBlur={addCuisineTag}
-                      placeholder={cuisineTypes.length === 0 ? 'e.g. Italian' : ''}
+                      placeholder={cuisineTypes.length === 0 ? t('cuisinePlaceholder') : ''}
                       className='flex-1 min-w-[60px] text-sm bg-transparent outline-none placeholder:text-slate-400'
                     />
                   </div>
@@ -1090,18 +1091,20 @@ export default function MerchantEstablishmentPage() {
                   htmlFor='est-description'
                   className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                 >
-                  Description
+                  {t('description_field')}
                 </label>
                 <textarea
                   id='est-description'
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   minLength={10}
-                  maxLength={280}
+                  maxLength={DESCRIPTION_MAX_LENGTH}
                   rows={4}
                   className='w-full rounded-lg border border-slate-200 px-md py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none'
                 />
-                <p className='text-[10px] text-slate-400'>Up to 280 characters</p>
+                <p className='text-[10px] text-slate-400'>
+                  {t('descriptionLimit', { max: DESCRIPTION_MAX_LENGTH })}
+                </p>
               </div>
             </section>
 
@@ -1112,8 +1115,8 @@ export default function MerchantEstablishmentPage() {
                   <Phone className='h-5 w-5 text-accent' />
                 </div>
                 <div>
-                  <h2 className='text-sm font-semibold text-slate-800'>Contact &amp; location</h2>
-                  <p className='text-xs text-slate-400'>How customers reach you</p>
+                  <h2 className='text-sm font-semibold text-slate-800'>{t('contactLocation')}</h2>
+                  <p className='text-xs text-slate-400'>{t('contactHint')}</p>
                 </div>
               </div>
 
@@ -1123,7 +1126,7 @@ export default function MerchantEstablishmentPage() {
                     htmlFor='est-phone'
                     className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                   >
-                    Phone
+                    {t('phoneNumber')}
                   </label>
                   <div className='relative'>
                     <Phone className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
@@ -1142,7 +1145,7 @@ export default function MerchantEstablishmentPage() {
                     htmlFor='est-website'
                     className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                   >
-                    Website
+                    {t('website')}
                   </label>
                   <div className='relative'>
                     <Globe className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
@@ -1163,7 +1166,7 @@ export default function MerchantEstablishmentPage() {
                   htmlFor='est-email'
                   className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                 >
-                  Email
+                  {t('email')}
                 </label>
                 <div className='relative'>
                   <Mail className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
@@ -1184,7 +1187,7 @@ export default function MerchantEstablishmentPage() {
                         not a form control, so <label> would announce a control
                         that does not exist. */}
                     <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
-                      Address
+                      {t('address')}
                     </span>
                     <div className='relative'>
                       <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
@@ -1196,7 +1199,7 @@ export default function MerchantEstablishmentPage() {
                   <div className='grid grid-cols-2 gap-md'>
                     <div className='space-y-1.5'>
                       <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
-                        City
+                        {t('city')}
                       </span>
                       <div className='relative'>
                         <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
@@ -1207,7 +1210,7 @@ export default function MerchantEstablishmentPage() {
                     </div>
                     <div className='space-y-1.5'>
                       <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
-                        Postal Code
+                        {t('postalCode')}
                       </span>
                       <div className='relative'>
                         <Hash className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
@@ -1345,10 +1348,8 @@ export default function MerchantEstablishmentPage() {
               <FileText className='h-5 w-5 text-primary' />
             </div>
             <div>
-              <h2 className='text-sm font-semibold text-slate-800'>Documents</h2>
-              <p className='text-xs text-slate-400 mt-xxs'>
-                Upload required documents to keep your account verified
-              </p>
+              <h2 className='text-sm font-semibold text-slate-800'>{t('documentsTitle')}</h2>
+              <p className='text-xs text-slate-400 mt-xxs'>{t('documentsHint')}</p>
             </div>
           </div>
 
