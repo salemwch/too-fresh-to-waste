@@ -9845,6 +9845,23 @@ export interface components {
        *     ]
        */
       images?: string[];
+      /** @description The canonical categories customers filter by. Set from `items` when the offer lists them. */
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      /** @description What the offer holds; its `categories` are set from these */
+      items?: components['schemas']['OfferItemDto'][];
       /**
        * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
        * @example 1.5 kg
@@ -9909,6 +9926,10 @@ export interface components {
       totalQuantity: number;
       reservedQuantity: number;
       soldQuantity: number;
+      /** @description Canonical categories, set from `items` when sent */
+      categories: string[];
+      /** @description What the offer holds; absent when the shop listed none */
+      items?: components['schemas']['OfferItemDto'][];
       /** @description Uploaded image URLs; empty without images */
       images: string[];
       /** Format: date-time */
@@ -14339,6 +14360,31 @@ export interface components {
       /** @description Shown to customers; a pause does not change it */
       isActive: boolean;
       pause?: components['schemas']['OfferPauseDto'];
+    };
+    OfferItemDto: {
+      /**
+       * @example bakery
+       * @enum {string}
+       */
+      id:
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+        | 'other';
+      /**
+       * @description Required on an `other` item, refused on any other
+       * @example Makroudh
+       */
+      name?: string;
     };
   };
   responses: never;

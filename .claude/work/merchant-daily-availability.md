@@ -1056,6 +1056,27 @@ like effect only if needed".
   prints only the survivors of the files it mutated, and `STRYKER_DB_SPECS`
   names the one spec a DB mutation run uses.
 
+### 2026-12-03 (assistant, PR 1 T7: what an offer holds)
+
+- **Items are the canonical categories, plus `other`** (`OFFER_ITEM_IDS` in
+  `packages/shared`): the owner's brief says "canonical category IDs only (no
+  parallel system)", "multiple items", "custom item text", "stable IDs separate
+  from labels". An offer takes 1 to 20 `items`; only `other` carries a name
+  (2-60 characters, trimmed), and it must. Its `categories` are set from its
+  items (each once, in order, never `other`), on create and on PATCH; an offer
+  without items keeps its categories as sent. One rule, `OfferItemSchema`, read
+  by the backend validator and the forms.
+- **Client `categories` must be canonical** (400 otherwise). No current client
+  sends any (the web create form does not; mobile does not create offers), so
+  nothing that works today is refused.
+- **Shop type orders suggestions, it never refuses an item.** The brief says
+  "shop-type suggestions"; the plan's T7 line "an item outside the shop type
+  400" contradicts it, and the brief is the owner's. The suggestion order
+  belongs to the item picker (PR 3). Rejected: a hand-made table of which shop
+  types may sell which items, which no source defines.
+- **Not changed:** pricing rules; daily bags (their listing has its own
+  categories); reactivation keeps the same offer, so its items.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).

@@ -19,7 +19,7 @@ import {
   UpdateQuery,
 } from 'mongoose';
 
-import { UserRole } from '@foodwaste/shared';
+import { UserRole, categoriesOfItems } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
@@ -1048,6 +1048,11 @@ export class OffersService {
    */
   async create(createOfferDto: CreateOfferDto, actor: OfferViewer): Promise<OfferDocument> {
     const { publish, ...fields } = createOfferDto;
+    // What the offer holds decides where customers find it: its items set
+    // its categories (`OFFER_ITEM_IDS` are the canonical ones and `other`).
+    if (fields.items) {
+      fields.categories = categoriesOfItems(fields.items);
+    }
     const establishment = await this.validateEstablishmentOwnerOnly(
       fields.establishmentId,
       actor.userId,
@@ -2579,6 +2584,9 @@ export class OffersService {
     const publishingShop =
       updateOfferDto.status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
+    if (updateOfferDto.items) {
+      updateOfferDto.categories = categoriesOfItems(updateOfferDto.items);
+    }
     if (updateOfferDto.pricing) {
       // ✅ SECURITY: Calculate discount percentage and enforce TND currency
       updateOfferDto.pricing = validatedOfferPricing(updateOfferDto.pricing);

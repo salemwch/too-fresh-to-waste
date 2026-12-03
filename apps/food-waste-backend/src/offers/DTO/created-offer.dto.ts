@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { OfferStatus, OfferType } from '../schemas/offer.schema';
 
+import { OfferItemDto } from './create-offer.dto';
 import { OfferCardPricingDto } from './offer-list.dto';
 
 /** One pickup slot of a created offer, as stored. */
@@ -68,6 +69,15 @@ export class CreatedOfferDto {
 
   @ApiProperty({ type: Number, minimum: 0 })
   soldQuantity!: number;
+
+  @ApiProperty({ type: [String], description: 'Canonical categories, set from `items` when sent' })
+  categories!: string[];
+
+  @ApiPropertyOptional({
+    type: () => [OfferItemDto],
+    description: 'What the offer holds; absent when the shop listed none',
+  })
+  items?: OfferItemDto[];
 
   @ApiProperty({ type: [String], description: 'Uploaded image URLs; empty without images' })
   images!: string[];

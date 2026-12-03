@@ -14,11 +14,22 @@ import {
   MinLength,
   MaxLength,
   ArrayMinSize,
+  ArrayMaxSize,
+  IsIn,
   IsTimeZone,
 } from 'class-validator';
 
-import type { CreateOfferInput } from '@foodwaste/shared';
+import {
+  MAX_OFFER_ITEMS,
+  OFFER_CATEGORY_IDS,
+  OFFER_ITEM_IDS,
+  OFFER_ITEM_NAME_LENGTH,
+  type CreateOfferInput,
+  type OfferCategoryId,
+  type OfferItemId,
+} from '@foodwaste/shared';
 
+import { IsOfferItemName } from '../../common/validators/is-offer-item-name.validator';
 import { IsOfferWeight } from '../../common/validators/is-offer-weight.validator';
 import { OfferType } from '../schemas/offer.schema';
 
@@ -191,6 +202,29 @@ class RecurringDaysDto {
   sunday!: boolean;
 }
 
+/**
+ * One item an offer holds: a canonical category, or `other` with the shop's
+ * own name for it (`OfferItemSchema` in @foodwaste/shared).
+ */
+export class OfferItemDto {
+  @ApiProperty({ enum: OFFER_ITEM_IDS, example: 'bakery' })
+  @IsIn(OFFER_ITEM_IDS, { message: 'VALIDATION_FORMAT' })
+  id!: OfferItemId;
+
+  @ApiPropertyOptional({
+    type: String,
+    minLength: OFFER_ITEM_NAME_LENGTH.min,
+    maxLength: OFFER_ITEM_NAME_LENGTH.max,
+    example: 'Makroudh',
+    description: 'Required on an `other` item, refused on any other',
+  })
+  @Transform(({ value }: TransformFnParams): unknown =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsOfferItemName()
+  name?: string | undefined;
+}
+
 export class CreateOfferDto implements CreateOfferInput {
   @IsString()
   @MinLength(5)
@@ -233,11 +267,31 @@ export class CreateOfferDto implements CreateOfferInput {
   @IsString({ each: true })
   images?: string[] | undefined;
 
+  @ApiPropertyOptional({
+    type: [String],
+    enum: OFFER_CATEGORY_IDS,
+    description:
+      'The canonical categories customers filter by. Set from `items` when the offer lists them.',
+  })
   @IsArray()
-  @IsString({ each: true })
+  @IsIn(OFFER_CATEGORY_IDS, { each: true, message: 'VALIDATION_FORMAT' })
   @ArrayMinSize(1)
   @IsOptional()
-  categories?: string[] | undefined;
+  categories?: OfferCategoryId[] | undefined;
+
+  @ApiPropertyOptional({
+    type: () => [OfferItemDto],
+    minItems: 1,
+    maxItems: MAX_OFFER_ITEMS,
+    description: 'What the offer holds; its `categories` are set from these',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_OFFER_ITEMS)
+  @ValidateNested({ each: true })
+  @Type(() => OfferItemDto)
+  items?: OfferItemDto[] | undefined;
 
   @IsOptional()
   @ValidateNested()

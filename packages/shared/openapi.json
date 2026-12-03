@@ -23908,6 +23908,36 @@
             "maxItems": 5,
             "example": ["image1.jpg", "image2.jpg"]
           },
+          "categories": {
+            "type": "array",
+            "description": "The canonical categories customers filter by. Set from `items` when the offer lists them.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "What the offer holds; its `categories` are set from these",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItemDto"
+            }
+          },
           "estimatedWeight": {
             "type": "string",
             "example": "1.5 kg",
@@ -24012,6 +24042,20 @@
             "type": "number",
             "minimum": 0
           },
+          "categories": {
+            "description": "Canonical categories, set from `items` when sent",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "description": "What the offer holds; absent when the shop listed none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItemDto"
+            }
+          },
           "images": {
             "description": "Uploaded image URLs; empty without images",
             "type": "array",
@@ -24066,6 +24110,7 @@
           "totalQuantity",
           "reservedQuantity",
           "soldQuantity",
+          "categories",
           "images",
           "availableFrom",
           "availableUntil",
@@ -33135,6 +33180,38 @@
           }
         },
         "required": ["_id", "status", "isActive"]
+      },
+      "OfferItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "pizza",
+              "bakery",
+              "pasta",
+              "dessert",
+              "breakfast",
+              "lunch",
+              "dinner",
+              "sandwich",
+              "salad",
+              "soup",
+              "sushi",
+              "burger",
+              "other"
+            ],
+            "example": "bakery"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "example": "Makroudh",
+            "description": "Required on an `other` item, refused on any other"
+          }
+        },
+        "required": ["id"]
       }
     }
   }

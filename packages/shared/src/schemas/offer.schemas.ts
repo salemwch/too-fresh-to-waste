@@ -16,11 +16,36 @@ import {
   CtaState,
   OfferSortField,
 } from '../enums';
+import {
+  MAX_OFFER_ITEMS,
+  OFFER_CATEGORY_IDS,
+  OFFER_ITEM_IDS,
+  OFFER_ITEM_NAME_LENGTH,
+  OTHER_OFFER_ITEM,
+} from '../constants/offer.constants';
 import { isOfferWeight, OFFER_WEIGHT_KG } from '../utils/offer-weight';
 
 // ============================================================================
 // Nested schemas
 // ============================================================================
+
+/** One item an offer holds; only `other` carries a name, and it must. */
+export const OfferItemSchema = z
+  .object({
+    id: z.enum(OFFER_ITEM_IDS),
+    name: z
+      .string()
+      .trim()
+      .min(OFFER_ITEM_NAME_LENGTH.min)
+      .max(OFFER_ITEM_NAME_LENGTH.max)
+      .optional(),
+  })
+  .refine(item => (item.id === OTHER_OFFER_ITEM) === (item.name !== undefined), {
+    message: 'Only an "other" item has a name, and it needs one',
+    path: ['name'],
+  });
+
+export type OfferItemInput = z.infer<typeof OfferItemSchema>;
 
 const PriceInfoSchema = z.object({
   originalPrice: z.coerce.number().min(0.01, 'Original price must be at least 0.01'),
@@ -77,7 +102,8 @@ export const CreateOfferSchema = z.object({
     .min(1, 'Must have at least 1 item')
     .max(1000, 'Cannot exceed 1000 items'),
   images: z.array(z.string()).optional(),
-  categories: z.array(z.string()).min(1).optional(),
+  categories: z.array(z.enum(OFFER_CATEGORY_IDS)).min(1).optional(),
+  items: z.array(OfferItemSchema).min(1).max(MAX_OFFER_ITEMS).optional(),
   nutritionalInfo: NutritionalInfoSchema.optional(),
   availableFrom: z.string().datetime({ message: 'availableFrom must be a valid ISO 8601 date' }),
   availableUntil: z.string().datetime({ message: 'availableUntil must be a valid ISO 8601 date' }),

@@ -84,6 +84,18 @@ export class OfferPause {
 
 export const OfferPauseSchema = SchemaFactory.createForClass(OfferPause);
 
+/** One item an offer holds (`OFFER_ITEM_IDS`); `name` only on an `other` item. */
+@Schema({ _id: false })
+export class OfferItem {
+  @Prop({ type: String, required: true })
+  id!: string;
+
+  @Prop({ type: String })
+  name?: string;
+}
+
+export const OfferItemSchema = SchemaFactory.createForClass(OfferItem);
+
 @Schema({ timestamps: true })
 export class Offer {
   @Prop({ required: true, trim: true, minlength: 5, maxlength: 100 })
@@ -142,6 +154,10 @@ export class Offer {
 
   @Prop({ type: [String], default: [] })
   categories!: string[];
+
+  /** What the shop says the offer holds; absent on offers made before items existed. */
+  @Prop({ type: [OfferItemSchema], default: undefined })
+  items?: OfferItem[];
 
   @Prop({
     type: {

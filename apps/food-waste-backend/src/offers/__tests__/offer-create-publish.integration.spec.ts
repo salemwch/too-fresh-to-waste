@@ -628,4 +628,122 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
       },
     );
   });
+  // ─── What the offer holds (items) ─────────────────────────────────────────
+
+  describe('items: what the offer holds, its categories set from them', () => {
+    it('saves the items and sets the categories from them, each once, never "other"', async () => {
+      const r = await create(OWNER, {
+        items: [
+          { id: 'bakery' },
+          { id: 'other', name: '  Makroudh  ' },
+          { id: 'dessert' },
+          { id: 'bakery' },
+        ],
+        // Items decide: categories a client also sends do not override them.
+        categories: ['pizza'],
+      });
+
+      expect(r.status).toBe(201);
+      const stored = await onlyStored();
+      expect(stored['items']).toEqual([
+        { id: 'bakery' },
+        { id: 'other', name: 'Makroudh' },
+        { id: 'dessert' },
+        { id: 'bakery' },
+      ]);
+      expect(stored['categories']).toEqual(['bakery', 'dessert']);
+      expect(r.data['categories']).toEqual(['bakery', 'dessert']);
+    });
+
+    it('only "other" items: no category', async () => {
+      expect((await create(OWNER, { items: [{ id: 'other', name: 'Bsissa' }] })).status).toBe(201);
+
+      expect((await onlyStored())['categories']).toEqual([]);
+    });
+
+    it('an offer without items behaves as before: its categories as sent, no items stored', async () => {
+      expect((await create(OWNER, { categories: ['bakery', 'breakfast'] })).status).toBe(201);
+
+      const stored = await onlyStored();
+      expect(stored['categories']).toEqual(['bakery', 'breakfast']);
+      expect(stored).not.toHaveProperty('items');
+    });
+
+    it.each([
+      ['an "other" item without a name', { items: [{ id: 'other' }] }],
+      ['an "other" item with a one-letter name', { items: [{ id: 'other', name: ' x ' }] }],
+      ['a category item with a name', { items: [{ id: 'bakery', name: 'Croissants' }] }],
+      ['an item outside the list', { items: [{ id: 'croissant' }] }],
+      ['no item at all', { items: [] }],
+      ['21 items', { items: Array.from({ length: 21 }, () => ({ id: 'bakery' })) }],
+      ['a category outside the canonical list', { categories: ['viennoiserie'] }],
+    ])('refuses %s with 400, storing nothing', async (_why, extra) => {
+      const r = await create(OWNER, extra as Json);
+
+      expect(r.status).toBe(400);
+      expect(await storedOffers()).toHaveLength(0);
+    });
+
+    it('sent by the multipart form, as the web sends nested fields', async () => {
+      caller = OWNER;
+      const form = new FormData();
+      for (const [key, value] of Object.entries(createBody())) {
+        if (key === 'pricing') {
+          for (const [pk, pv] of Object.entries(value as Json)) {
+            form.append(`pricing[${pk}]`, String(pv));
+          }
+        } else if (key === 'pickupTimeSlots') {
+          (value as Record<string, string>[]).forEach((slot, i) => {
+            form.append(`pickupTimeSlots[${i}][startTime]`, String(slot['startTime']));
+            form.append(`pickupTimeSlots[${i}][endTime]`, String(slot['endTime']));
+          });
+        } else {
+          form.append(key, String(value));
+        }
+      }
+      form.append('items[0][id]', 'sandwich');
+      form.append('items[1][id]', 'other');
+      form.append('items[1][name]', 'Fricassé');
+      const res = await fetch(`${base}/offers`, { method: 'POST', body: form });
+
+      expect((await replyOf(res, true)).status).toBe(201);
+      const stored = await onlyStored();
+      expect(stored['items']).toEqual([{ id: 'sandwich' }, { id: 'other', name: 'Fricassé' }]);
+      expect(stored['categories']).toEqual(['sandwich']);
+    });
+
+    describe('changed later (PATCH /offers/:id), validated the same way', () => {
+      const draftId = async (): Promise<string> => {
+        const r = await create(OWNER, { items: [{ id: 'bakery' }] });
+        expect(r.status).toBe(201);
+        return String(r.data['id']);
+      };
+
+      it('new items set the categories again', async () => {
+        const id = await draftId();
+
+        const r = await send(OWNER, 'PATCH', `/offers/${id}`, {
+          items: [{ id: 'pizza' }, { id: 'other', name: 'Mlewi' }],
+        });
+
+        expect(r.status).toBe(200);
+        const stored = await onlyStored();
+        expect(stored['items']).toEqual([{ id: 'pizza' }, { id: 'other', name: 'Mlewi' }]);
+        expect(stored['categories']).toEqual(['pizza']);
+      });
+
+      it.each([
+        ['an "other" item without a name', { items: [{ id: 'other' }] }],
+        ['a category outside the canonical list', { categories: ['viennoiserie'] }],
+      ])('refuses %s with 400 and changes nothing', async (_why, body) => {
+        const id = await draftId();
+
+        expect((await send(OWNER, 'PATCH', `/offers/${id}`, body as Json)).status).toBe(400);
+
+        const stored = await onlyStored();
+        expect(stored['items']).toEqual([{ id: 'bakery' }]);
+        expect(stored['categories']).toEqual(['bakery']);
+      });
+    });
+  });
 });

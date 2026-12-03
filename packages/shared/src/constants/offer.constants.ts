@@ -44,3 +44,34 @@ export const OFFER_CATEGORY_IDS = Object.freeze([
 ] as const);
 
 export type OfferCategoryId = (typeof OFFER_CATEGORY_IDS)[number];
+
+/**
+ * What an offer holds, chosen by the shop: a canonical category
+ * (`OFFER_CATEGORY_IDS`, no second list), or `other` with the shop's own name
+ * for it. An offer may hold several. Its `categories` are set from them
+ * (`categoriesOfItems`), so the search chips find it by what it holds.
+ */
+export const OFFER_ITEM_IDS = Object.freeze([...OFFER_CATEGORY_IDS, 'other'] as const);
+
+export type OfferItemId = (typeof OFFER_ITEM_IDS)[number];
+
+/** The item that carries the shop's own name instead of a category's. */
+export const OTHER_OFFER_ITEM: OfferItemId = 'other';
+
+/** An `other` item's name, in characters after trimming. */
+export const OFFER_ITEM_NAME_LENGTH = Object.freeze({ min: 2, max: 60 } as const);
+
+/** At most this many items on one offer: one per id, plus named `other` ones. */
+export const MAX_OFFER_ITEMS = 20;
+
+/**
+ * The canonical categories an offer's items put it in: each item's id except
+ * `other`, once, in the order the shop listed them.
+ */
+export function categoriesOfItems(items: ReadonlyArray<{ id: string }>): OfferCategoryId[] {
+  const canonical: ReadonlySet<string> = new Set(OFFER_CATEGORY_IDS);
+  const categories = items
+    .map(item => item.id)
+    .filter((id): id is OfferCategoryId => canonical.has(id));
+  return [...new Set(categories)];
+}
