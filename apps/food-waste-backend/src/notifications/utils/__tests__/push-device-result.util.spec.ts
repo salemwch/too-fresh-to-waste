@@ -1,5 +1,5 @@
 /**
- * What one device's answer means. Codes are firebase-admin 13.10.0's
+ * What one device's answer means. Codes are firebase-admin 14.5.1's
  * MessagingClientErrorCode values. Anything without a messaging/ code (a
  * socket hang up, app/network-timeout) is ambiguous: the request may have
  * reached FCM and been delivered, so the engine never sends it again.
