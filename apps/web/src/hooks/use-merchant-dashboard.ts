@@ -78,6 +78,10 @@ export const dashboardKeys = {
   bagListings: (estId: string) => [...dashboardKeys.all, 'bag-listings', estId] as const,
   /** A shop's Surprise Bags today (`GET /establishments/:id/bag-listings/today`). */
   todayBags: (estId: string) => [...dashboardKeys.all, 'today-bags', estId] as const,
+  /** Mutation key of a decision on one of a shop's bags today (`useDayChange`). */
+  dayChange: (estId: string) => [...dashboardKeys.all, 'day-change', estId] as const,
+  /** Mutation key of an offer's pause or resume (`useOfferPause`). */
+  offerPause: () => [...dashboardKeys.all, 'offer-pause'] as const,
   esgTier: (estId?: string) => [...dashboardKeys.all, 'esg-tier', estId ?? 'all'] as const,
   monthlyGoal: (estId?: string) => [...dashboardKeys.all, 'monthly-goal', estId ?? 'all'] as const,
   carbonMetrics: (period?: SalesPeriod, since?: string, estId?: string) =>
@@ -328,6 +332,8 @@ export function useUpdateOfferStatus() {
 export function useOfferPause() {
   const queryClient = useQueryClient();
   return useMutation({
+    // Keyed, so a list can tell which offers still wait for their answer.
+    mutationKey: dashboardKeys.offerPause(),
     mutationFn: ({ offerId, action }: { offerId: string; action: 'pause' | 'resume' }) =>
       action === 'pause'
         ? dashboardService.pauseOffer(offerId)

@@ -12,12 +12,15 @@ import {
   isDailyBagsOff,
   useBagShop,
   useDayChange,
+  usePendingDayChanges,
+  usePendingOfferPauses,
   useTodayBags,
   type DayChange,
 } from '@/hooks/use-daily-bags';
 import { Link } from '@/i18n/routing';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
+import { tunisNow } from '@/lib/tunis-clock';
 import { useFormat } from '@/lib/use-format';
 import type { DailyBag } from '@/services/availability.service';
 
@@ -27,6 +30,7 @@ import {
   dayActions,
   dayFailureKey,
   minDayQuantity,
+  saleDue,
 } from './day-actions';
 
 const OFFERS_PATH = '/merchant/offers';
@@ -74,9 +78,10 @@ export function TodayBagsCard() {
     [changeOffer, callbacks],
   );
 
-  // The bag a request is running for: its buttons wait for the answer.
-  const busyListing = dayChange.isPending ? dayChange.variables?.listingId : undefined;
-  const busyOffer = offerPause.isPending ? offerPause.variables?.offerId : undefined;
+  // The bags and offers a request is running for: each one's buttons wait for
+  // its own answer, whatever was tapped after it.
+  const busyListings = usePendingDayChanges(shopId ?? '');
+  const busyOffers = usePendingOfferPauses();
 
   if (bagShop.isLoading || (shopId !== undefined && query.isLoading)) {
     return (
@@ -143,7 +148,10 @@ export function TodayBagsCard() {
             <TodayBagRow
               key={bag.listingId}
               bag={bag}
-              busy={busyListing === bag.listingId || (bag.offer?.id ?? null) === busyOffer}
+              busy={
+                busyListings.has(bag.listingId) ||
+                (bag.offer ? busyOffers.has(bag.offer.id) : false)
+              }
               onDay={onDay}
               onOffer={onOffer}
             />
@@ -298,14 +306,20 @@ const TodayBagRow = memo(function TodayBagRow({ bag, busy, onDay, onOffer }: Tod
 /** The one line under a bag that says what happens next, or why it is not on sale. */
 function DayLine({ bag }: { bag: DailyBag }) {
   const t = useTranslations('dashboard.dailyBags');
+  // Read on each render: the card reads today again every minute (`useTodayBags`).
+  const due = saleDue(bag, tunisNow());
   let line: string | null = null;
   switch (bag.state) {
     case 'planned':
     case 'adjusted':
-      line = bag.autoPublish && bag.saleTime ? t('autoLine', { time: bag.saleTime }) : t('askLine');
+      line = due
+        ? t('dueLine')
+        : bag.autoPublish && bag.saleTime
+          ? t('autoLine', { time: bag.saleTime })
+          : t('askLine');
       break;
     case 'not_scheduled':
-      line = t('notScheduledLine');
+      line = due ? t('notScheduledDueLine') : t('notScheduledLine');
       break;
     case 'failed':
       line = t(`failure.${dayFailureKey(bag.failure?.code)}`);
@@ -317,6 +331,8 @@ function DayLine({ bag }: { bag: DailyBag }) {
       line = t('endedLine');
       break;
     case 'paused':
+      line = due ? t('pausedDueLine') : null;
+      break;
     case 'published':
     case 'cancelled':
     case 'setup_needed':

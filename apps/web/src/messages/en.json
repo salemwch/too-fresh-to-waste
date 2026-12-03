@@ -1237,7 +1237,6 @@
       "drivers": "Drivers",
       "communityGoal": "Community Goal",
       "voting": "Voting",
-      "analyticsReports": "Analytics & Reports",
       "ordersDisputes": "Orders & Disputes",
       "paymentsPayouts": "Payments & Payouts",
       "auditLog": "Audit Log",
@@ -3183,7 +3182,10 @@
       },
       "askLine": "Nothing goes on sale without your Yes. Publish when the bags are ready.",
       "autoLine": "Goes on sale by itself at {time}. Change or pause before then.",
+      "dueLine": "Its sale time has passed: it goes on sale within a minute.",
       "notScheduledLine": "Your week leaves today off. Publish if you have bags today.",
+      "notScheduledDueLine": "Your week leaves today off, and its sale time has passed: give today a number and it goes on sale within a minute.",
+      "pausedDueLine": "Its sale time has passed: Resume puts it on sale within a minute.",
       "pickup": "Pickup {start} - {end}",
       "publish": "{count, plural, one {Publish # bag} other {Publish # bags}}",
       "retry": "Retry",
@@ -3218,8 +3220,32 @@
       "openHint": "Pause when you cannot take orders for now. Orders already placed continue.",
       "paused": "Paused",
       "pausedSince": "Paused since {time}. No new orders; your offers on sale are paused too.",
+      "pausedNoTime": "Paused. No new orders; your offers on sale are paused too.",
       "pause": "Pause orders",
       "resume": "Resume orders",
+      "publishingStopped": "An administrator cancelled one of your offers today: nothing new goes on sale until tomorrow. Orders still come in for what is on sale.",
+      "blocked": {
+        "pending": {
+          "label": "Awaiting approval",
+          "hint": "Your shop takes orders once our team has approved it."
+        },
+        "suspended": {
+          "label": "Suspended",
+          "hint": "Your shop is suspended, so it takes no orders. Contact support."
+        },
+        "rejected": {
+          "label": "Not approved",
+          "hint": "Your shop was not approved, so it takes no orders. Contact support."
+        },
+        "inactive": {
+          "label": "Inactive",
+          "hint": "Your shop is inactive, so it takes no orders. Reactivate it to take orders again."
+        },
+        "subscriptionEnded": {
+          "label": "Subscription ended",
+          "hint": "Your subscription has ended, so your shop takes no orders. Renew it to take orders again."
+        }
+      },
       "failed": "Your shop could not be changed. Try again.",
       "loadFailed": "Your shop could not be loaded."
     },
@@ -4029,8 +4055,8 @@
     }
   },
   "adminAnalytics": {
-    "title": "Analytics & Reports",
-    "subtitle": "Track platform impact, growth metrics, and generate stakeholder reports",
+    "title": "Analytics",
+    "subtitle": "Track the platform's impact and growth over the period",
     "tabs": {
       "impact": "Impact Dashboard",
       "growth": "Growth"

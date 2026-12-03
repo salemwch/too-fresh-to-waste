@@ -111,6 +111,16 @@ function renderCard(bags: DailyBag[] | Error | object, locale: Locale = 'en') {
   );
 }
 
+/** Runs `body` with the clock at `iso`, the clock still moving so the queries answer. */
+async function atTime(iso: string, body: () => Promise<void>) {
+  jest.useFakeTimers({ now: new Date(iso), advanceTimers: true });
+  try {
+    await body();
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
 const row = async () => (await screen.findByText('Panier du soir')).closest('li') as HTMLElement;
 
 describe("Today's Surprise Bags", () => {
@@ -134,12 +144,119 @@ describe("Today's Surprise Bags", () => {
   });
 
   it('an automatic bag says when it goes on sale by itself', async () => {
-    renderCard([{ ...BAG, autoPublish: true }]);
-    expect(
-      within(await row()).getByText(
-        'Goes on sale by itself at 18:30. Change or pause before then.',
-      ),
-    ).toBeInTheDocument();
+    // 10:00 UTC is 11:00 in Tunis, hours before the 18:30 sale.
+    await atTime('2026-12-03T10:00:00Z', async () => {
+      renderCard([{ ...BAG, autoPublish: true }]);
+      expect(
+        within(await row()).getByText(
+          'Goes on sale by itself at 18:30. Change or pause before then.',
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('an automatic bag past its sale time goes on sale at the next sweep, and says so', () => {
+    // 17:45 UTC is 18:45 in Tunis: past the 18:30 sale, before the 21:00 pickup end.
+    const PAST_SALE = '2026-12-03T17:45:00Z';
+    const auto = (over: Partial<DailyBag>): DailyBag => ({ ...BAG, autoPublish: true, ...over });
+
+    it.each([
+      ['planned', copy.dueLine],
+      ['adjusted', copy.dueLine],
+      // The first + makes the day `adjusted`; a resume makes it `planned` again.
+      ['not_scheduled', copy.notScheduledDueLine],
+      ['paused', copy.pausedDueLine],
+    ] as const)('%s', async (state, line) => {
+      await atTime(PAST_SALE, async () => {
+        renderCard([auto({ state })]);
+        expect(within(await row()).getByText(line)).toBeInTheDocument();
+      });
+    });
+
+    it('a bag that asks every day still waits for its Yes', async () => {
+      await atTime(PAST_SALE, async () => {
+        renderCard([BAG]);
+        expect(within(await row()).getByText(copy.askLine)).toBeInTheDocument();
+      });
+    });
+
+    it("a day that is not today's (the card read before midnight) is not due", async () => {
+      await atTime(PAST_SALE, async () => {
+        renderCard([auto({ date: '2026-12-02', state: 'paused' })]);
+        const bag = await row();
+        expect(within(bag).queryByText(copy.pausedDueLine)).toBeNull();
+      });
+    });
+
+    it.each(['fr', 'ar'] as const)('reads in %s', async locale => {
+      await atTime(PAST_SALE, async () => {
+        renderCard([auto({ state: 'paused' })], locale);
+        const words = MESSAGES[locale].dashboard.dailyBags;
+        expect(within(await row()).getByText(words.pausedDueLine)).toBeInTheDocument();
+      });
+    });
+  });
+
+  it("each sale waits for its own pause: a second bag's pause does not free the first", async () => {
+    const first = onSale({ reserved: 0, sold: 0 });
+    const second: DailyBag = {
+      ...first,
+      listingId: 'listing-2',
+      name: 'Panier du midi',
+      ...(first.offer ? { offer: { ...first.offer, id: 'offer-2' } } : {}),
+    };
+    renderCard([first, second]);
+    const answers = new Map<string, () => void>();
+    mockDashboard.pauseOffer.mockImplementation(
+      (offerId: string) =>
+        new Promise(resolve => {
+          answers.set(offerId, () => resolve(envelope({ _id: offerId, status: 'paused' })));
+        }),
+    );
+    const a = await row();
+    const b = (await screen.findByText('Panier du midi')).closest('li') as HTMLElement;
+    const pause = (bag: HTMLElement) => within(bag).getByRole('button', { name: copy.pauseSale });
+
+    fireEvent.click(pause(a));
+    await waitFor(() => expect(pause(a)).toBeDisabled());
+    fireEvent.click(pause(b));
+    await waitFor(() => expect(pause(b)).toBeDisabled());
+    expect(pause(a)).toBeDisabled();
+
+    await act(async () => answers.get('offer-2')?.());
+    await waitFor(() => expect(pause(b)).toBeEnabled());
+    expect(pause(a)).toBeDisabled();
+    await act(async () => answers.get('offer-1')?.());
+  });
+
+  it('each bag waits for its own answer: a second bag tapped meanwhile does not free the first', async () => {
+    const second: DailyBag = { ...BAG, listingId: 'listing-2', name: 'Panier du midi' };
+    renderCard([BAG, second]);
+    const answers = new Map<string, () => void>();
+    mockDays.setTodayQuantity.mockImplementation(
+      (listingId: string, quantity: number) =>
+        new Promise(resolve => {
+          const bag = listingId === BAG.listingId ? BAG : second;
+          answers.set(listingId, () => resolve(envelope({ ...bag, state: 'adjusted', quantity })));
+        }),
+    );
+    const first = await row();
+    const other = (await screen.findByText('Panier du midi')).closest('li') as HTMLElement;
+    const plus = (bag: HTMLElement) => within(bag).getByRole('button', { name: copy.increase });
+
+    fireEvent.click(plus(first));
+    await waitFor(() => expect(plus(first)).toBeDisabled());
+    fireEvent.click(plus(other));
+    await waitFor(() => expect(plus(other)).toBeDisabled());
+    // The first request still runs: its bag still waits.
+    expect(plus(first)).toBeDisabled();
+
+    await act(async () => answers.get('listing-2')?.());
+    await waitFor(() => expect(plus(other)).toBeEnabled());
+    expect(plus(first)).toBeDisabled();
+
+    await act(async () => answers.get('listing-1')?.());
+    await waitFor(() => expect(plus(first)).toBeEnabled());
   });
 
   it('minus and plus change the number by one', async () => {

@@ -345,6 +345,13 @@ export interface MyEstablishment {
    * no new orders, absent otherwise. Typed from the pause route's answer.
    */
   ordersPause?: ApiSchemas['ShopOrdersPauseDto'] | null;
+  /**
+   * An administrator's stop of the shop's publications
+   * (`Establishment.publishingStop`): it holds only on `date`, the shop's
+   * Tunis calendar day, and ends by itself the next day. Sent as stored by
+   * `my-establishment`, which has no response DTO to type it from.
+   */
+  publishingStop?: { date: string } | null;
   /** Trial / subscription lifecycle */
   subscriptionStatus?: 'trial' | 'paid' | 'suspended';
   trialEndsAt?: string;
@@ -430,11 +437,11 @@ export interface MerchantOffer {
   status: string;
   /**
    * The Surprise Bag listing this offer is a day of; absent for an offer made
-   * by hand. Read from the stored offer (`Offer.listingId`): `my-offers` does
-   * not send it yet (its `OfferCardDto` has no such field), so the marker
-   * shows once the backend card carries it.
+   * by hand. Typed from the generated card (`my-offers` sends
+   * `OfferCardDto.listingId`), so a renamed field fails to compile here
+   * instead of hiding the daily-bag marker.
    */
-  listingId?: string | null;
+  listingId?: NonNullable<ApiSchemas['OfferCardDto']['listingId']>;
   isActive?: boolean;
   isFeatured: boolean;
   establishment: {

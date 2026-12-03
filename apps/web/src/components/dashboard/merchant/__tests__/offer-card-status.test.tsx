@@ -144,3 +144,30 @@ it('every status has a tab and a badge of its own', () => {
   expect(new Set(tabs).size).toBe(STATUSES.length);
   expect(new Set(badges).size).toBe(STATUSES.length);
 });
+
+describe.each(['en', 'fr', 'ar'] as const)('the daily Surprise Bag marker in %s', locale => {
+  const marker = MESSAGES[locale].dashboard.merchantOffers.card.dailyBag;
+
+  function renderOffer(offer: MerchantOffer) {
+    render(
+      <NextIntlClientProvider
+        locale={locale}
+        messages={MESSAGES[locale]}
+        timeZone='Africa/Tunis'
+        onError={error => intlErrors.push(error)}
+      >
+        <OfferCard offer={offer} isEstablishmentApproved isPending={false} {...handlers} />
+      </NextIntlClientProvider>,
+    );
+  }
+
+  it("shows on a day of one of the shop's bags (`listingId`)", () => {
+    renderOffer({ ...offerIn(OfferStatus.ACTIVE), listingId: 'listing-1' });
+    expect(screen.getByText(marker)).toBeInTheDocument();
+  });
+
+  it('is absent from an offer made by hand', () => {
+    renderOffer(offerIn(OfferStatus.ACTIVE));
+    expect(screen.queryByText(marker)).toBeNull();
+  });
+});

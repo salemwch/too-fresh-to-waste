@@ -12,8 +12,25 @@ import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 
+import { shopOrdersState, type ShopOrdersBlock } from './shop-orders-state';
+
 /** One toast for a failed pause or resume, taken down by the next that goes through. */
 const shopPauseError = actionErrorToast('shop-pause-error');
+
+/** Each block's badge and line, as literal keys so the key checks can see them. */
+const BLOCK_COPY = {
+  pending: ['blocked.pending.label', 'blocked.pending.hint'],
+  suspended: ['blocked.suspended.label', 'blocked.suspended.hint'],
+  rejected: ['blocked.rejected.label', 'blocked.rejected.hint'],
+  inactive: ['blocked.inactive.label', 'blocked.inactive.hint'],
+  subscriptionEnded: ['blocked.subscriptionEnded.label', 'blocked.subscriptionEnded.hint'],
+} as const satisfies Record<ShopOrdersBlock, readonly [string, string]>;
+
+const BADGE = {
+  blocked: 'bg-amber-50 text-amber-700 border-amber-200',
+  paused: 'bg-primary/10 text-primary-500 border-primary-500/20',
+  open: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+} as const;
 
 /**
  * Whether the shop takes orders now, and the one switch the shop has over it
@@ -67,8 +84,21 @@ export function ShopStatusCard() {
   // No shop yet (a merchant still signing up): nothing to pause.
   if (!shop) return null;
 
+  const state = shopOrdersState(shop);
+  // Missing or unparseable (`null`): the line reads without a time.
   const pausedAt = shop.ordersPause ? fmt.dateShortTime(shop.ordersPause.at) : null;
-  const paused = Boolean(shop.ordersPause);
+  const badge = state.block
+    ? { tone: BADGE.blocked, label: t(BLOCK_COPY[state.block][0]) }
+    : state.paused
+      ? { tone: BADGE.paused, label: t('paused') }
+      : { tone: BADGE.open, label: t('open') };
+  const line = state.block
+    ? t(BLOCK_COPY[state.block][1])
+    : state.paused
+      ? pausedAt
+        ? t('pausedSince', { time: pausedAt })
+        : t('pausedNoTime')
+      : t('openHint');
 
   return (
     <section
@@ -85,27 +115,24 @@ export function ShopStatusCard() {
               {shop.name || t('title')}
             </h2>
             <span
-              className={cn(
-                'rounded-full border px-sm py-xxs text-xs font-semibold',
-                paused
-                  ? 'bg-primary/10 text-primary-500 border-primary-500/20'
-                  : 'bg-emerald-50 text-emerald-700 border-emerald-200',
-              )}
+              className={cn('rounded-full border px-sm py-xxs text-xs font-semibold', badge.tone)}
             >
-              {paused ? t('paused') : t('open')}
+              {badge.label}
             </span>
           </div>
-          <p className='text-xs text-primary-500/65 mt-xxs'>
-            {paused ? t('pausedSince', { time: pausedAt ?? '' }) : t('openHint')}
-          </p>
+          <p className='text-xs text-primary-500/65 mt-xxs'>{line}</p>
+          {state.publishingStopped && (
+            <p className='text-xs text-amber-700 mt-xxs'>{t('publishingStopped')}</p>
+          )}
         </div>
       </div>
-      {paused ? (
+      {state.action === 'resume' && (
         <Button size='sm' disabled={shopPause.isPending} onClick={() => change('resume')}>
           <Play aria-hidden='true' />
           {t('resume')}
         </Button>
-      ) : (
+      )}
+      {state.action === 'pause' && (
         <Button
           variant='outline'
           size='sm'

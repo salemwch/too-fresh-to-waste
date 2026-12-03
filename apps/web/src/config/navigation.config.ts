@@ -208,7 +208,7 @@ export const adminNavGroups: NavGroup[] = [
         roles: [UserRole.ADMIN, UserRole.MODERATOR],
       },
       {
-        titleKey: 'analyticsReports',
+        titleKey: 'analytics',
         href: '/admin/analytics',
         icon: ChartColumn,
         roles: [UserRole.ADMIN],

@@ -1,6 +1,14 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import {
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 
 import { dashboardKeys, useMyEstablishments } from '@/hooks/use-merchant-dashboard';
 import { useAuthStore } from '@/lib/auth';
@@ -123,6 +131,8 @@ function sendDayChange(change: DayChange) {
 export function useDayChange(establishmentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Keyed, so the card can tell which bags still wait (`usePendingDayChanges`).
+    mutationKey: dashboardKeys.dayChange(establishmentId),
     mutationFn: async (change: DayChange): Promise<DailyBag> => {
       const response = await sendDayChange(change);
       return response.data.data;
@@ -136,6 +146,44 @@ export function useDayChange(establishmentId: string) {
     onError: () =>
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.todayBags(establishmentId) }),
   });
+}
+
+/** The string `field` of a mutation's variables, or null when it has none. */
+function idOf(variables: unknown, field: 'listingId' | 'offerId'): string | null {
+  if (typeof variables !== 'object' || variables === null || !(field in variables)) return null;
+  const value: unknown = Reflect.get(variables, field);
+  return typeof value === 'string' ? value : null;
+}
+
+const NO_IDS: ReadonlySet<string> = Object.freeze(new Set<string>());
+
+/**
+ * The ids (`field` of each request) of every mutation under `mutationKey` still
+ * waiting for its answer. One mutation hook serves every row, and its own
+ * `variables` follow only the latest call: a row tapped second would free the
+ * first while its request still runs. The cache keeps each call, so each row
+ * waits for its own.
+ */
+function usePendingIds(mutationKey: QueryKey, field: 'listingId' | 'offerId'): ReadonlySet<string> {
+  // The same array while nothing changes (`useMutationState` keeps equal results).
+  const ids = useMutationState({
+    filters: { mutationKey, status: 'pending' },
+    select: mutation => idOf(mutation.state.variables, field),
+  });
+  return useMemo(() => {
+    const pending = ids.filter((id): id is string => id !== null);
+    return pending.length === 0 ? NO_IDS : new Set(pending);
+  }, [ids]);
+}
+
+/** The bags of `establishmentId` whose decision today is still on its way. */
+export function usePendingDayChanges(establishmentId: string): ReadonlySet<string> {
+  return usePendingIds(dashboardKeys.dayChange(establishmentId), 'listingId');
+}
+
+/** The offers whose pause or resume is still on its way (`useOfferPause`). */
+export function usePendingOfferPauses(): ReadonlySet<string> {
+  return usePendingIds(dashboardKeys.offerPause(), 'offerId');
 }
 
 /** The shop pausing or resuming its orders. */

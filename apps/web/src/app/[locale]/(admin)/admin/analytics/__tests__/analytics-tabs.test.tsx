@@ -4,6 +4,7 @@ import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
+import { adminNavGroups } from '@/config/navigation.config';
 import type { PlatformAnalytics } from '@/types/admin';
 
 import AdminAnalyticsPage from '../page';
@@ -87,7 +88,26 @@ function tabLinks() {
   return within(screen.getByRole('navigation')).getAllByRole('link');
 }
 
+/** Each locale's word for a report: the page lists none and exports none. */
+const REPORT_WORD = { en: /report/i, fr: /rapport/i, ar: /تقرير|تقارير/ } as const;
+
 describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
+  it('its title, its line and its sidebar entry promise no reports', () => {
+    const t = renderIn(locale);
+    const navKey = adminNavGroups
+      .flatMap(group => group.items)
+      .find(item => item.href === '/admin/analytics')?.titleKey;
+    const nav: Record<string, unknown> = MESSAGES[locale].dashboard.nav;
+    const sidebar = navKey === undefined ? undefined : nav[navKey];
+
+    expect(screen.getByText(t.title)).toBeInTheDocument();
+    expect(screen.getByText(t.subtitle)).toBeInTheDocument();
+    expect(sidebar).toEqual(expect.any(String));
+    for (const words of [t.title, t.subtitle, sidebar]) {
+      expect(words).not.toMatch(REPORT_WORD[locale]);
+    }
+  });
+
   it('offers the impact and growth tabs only, and no export', () => {
     const t = renderIn(locale);
 

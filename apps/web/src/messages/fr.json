@@ -1237,7 +1237,6 @@
       "payments": "Paiements",
       "loyalty": "Fidélité",
       "voting": "Votes",
-      "analyticsReports": "Analytique & Rapports",
       "ordersDisputes": "Commandes & Litiges",
       "paymentsPayouts": "Paiements & Versements",
       "auditLog": "Journal d'audit",
@@ -3183,7 +3182,10 @@
       },
       "askLine": "Rien ne part en vente sans votre oui. Publiez quand les paniers sont prêts.",
       "autoLine": "Mis en vente tout seul à {time}. Modifiez ou mettez en pause avant.",
+      "dueLine": "L'heure de vente est passée : il est mis en vente d'ici une minute.",
       "notScheduledLine": "Votre semaine ne prévoit rien aujourd'hui. Publiez si vous avez des paniers aujourd'hui.",
+      "notScheduledDueLine": "Votre semaine ne prévoit rien aujourd'hui, et l'heure de vente est passée : donnez un nombre pour aujourd'hui et il est mis en vente d'ici une minute.",
+      "pausedDueLine": "L'heure de vente est passée : Reprendre le met en vente d'ici une minute.",
       "pickup": "Retrait {start} - {end}",
       "publish": "{count, plural, one {Publier # panier} other {Publier # paniers}}",
       "retry": "Réessayer",
@@ -3218,8 +3220,32 @@
       "openHint": "Mettez en pause quand vous ne pouvez pas prendre de commandes. Les commandes déjà passées continuent.",
       "paused": "En pause",
       "pausedSince": "En pause depuis {time}. Aucune nouvelle commande ; vos offres en vente sont aussi en pause.",
+      "pausedNoTime": "En pause. Aucune nouvelle commande ; vos offres en vente sont aussi en pause.",
       "pause": "Mettre les commandes en pause",
       "resume": "Reprendre les commandes",
+      "publishingStopped": "Un administrateur a annulé une de vos offres aujourd'hui : rien de nouveau n'est mis en vente avant demain. Les commandes continuent pour ce qui est en vente.",
+      "blocked": {
+        "pending": {
+          "label": "En attente d'approbation",
+          "hint": "Votre commerce prend les commandes une fois approuvé par notre équipe."
+        },
+        "suspended": {
+          "label": "Suspendu",
+          "hint": "Votre commerce est suspendu, il ne prend donc aucune commande. Contactez le support."
+        },
+        "rejected": {
+          "label": "Non approuvé",
+          "hint": "Votre commerce n'a pas été approuvé, il ne prend donc aucune commande. Contactez le support."
+        },
+        "inactive": {
+          "label": "Inactif",
+          "hint": "Votre commerce est inactif, il ne prend donc aucune commande. Réactivez-le pour reprendre les commandes."
+        },
+        "subscriptionEnded": {
+          "label": "Abonnement terminé",
+          "hint": "Votre abonnement est terminé, votre commerce ne prend donc aucune commande. Renouvelez-le pour reprendre les commandes."
+        }
+      },
       "failed": "Votre commerce n'a pas pu être modifié. Réessayez.",
       "loadFailed": "Votre commerce n'a pas pu être chargé."
     },
@@ -4034,8 +4060,8 @@
     }
   },
   "adminAnalytics": {
-    "title": "Analytiques & Rapports",
-    "subtitle": "Suivre l'impact de la plateforme, les métriques de croissance et générer des rapports",
+    "title": "Analytique",
+    "subtitle": "Suivre l'impact de la plateforme et sa croissance sur la période",
     "tabs": {
       "impact": "Tableau d'impact",
       "growth": "Croissance"

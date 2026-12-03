@@ -1,6 +1,9 @@
 import { PUBLISH_GATE_ERROR_CODES, type PublishGateErrorCode } from '@foodwaste/shared';
 
+import type { TunisNow } from '@/lib/tunis-clock';
 import type { DailyBag } from '@/services/availability.service';
+
+import { minutesOf } from './bag-listing-form-state';
 
 /** Where one Surprise Bag stands today (`DAY_STATES` in the backend's `day-plan.util.ts`). */
 export type DayState = DailyBag['state'];
@@ -96,6 +99,23 @@ export function dayActions(bag: Pick<DailyBag, 'state' | 'autoPublish' | 'offer'
   // An automatic bag goes on sale by itself: Publish now stays, but small.
   const waiting = (bag.state === 'planned' || bag.state === 'adjusted') && !bag.autoPublish;
   return waiting ? { ...actions, prominent: true } : actions;
+}
+
+/**
+ * An automatic bag whose sale time has passed today (Tunis): the sweep, every
+ * minute, puts its day on sale as soon as it is `planned` or `adjusted`
+ * (`sweepStepAt` in the backend's `daily-bag-sweep.util.ts`, from the sale
+ * time until the pickup ends, when the day reads `ended`). So a + on a day off
+ * the week, or a resume of a paused day, puts it on sale within a minute, with
+ * no notice before. A day that is not today's (read before midnight) is not
+ * due, nor a sale time that does not parse.
+ */
+export function saleDue(
+  bag: Pick<DailyBag, 'autoPublish' | 'saleTime' | 'date'>,
+  now: TunisNow,
+): boolean {
+  if (!bag.autoPublish || !bag.saleTime || bag.date !== now.day) return false;
+  return now.minutes >= minutesOf(bag.saleTime);
 }
 
 /**

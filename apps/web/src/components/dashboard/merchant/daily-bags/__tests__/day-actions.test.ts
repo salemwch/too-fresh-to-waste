@@ -6,6 +6,7 @@ import {
   dayActions,
   dayFailureKey,
   minDayQuantity,
+  saleDue,
   type DayActions,
   type DayState,
 } from '../day-actions';
@@ -118,5 +119,23 @@ describe('dayFailureKey', () => {
 
   it.each([undefined, 'OFFER_PRICING_INVALID', ''])('%s reads as the general line', code => {
     expect(dayFailureKey(code)).toBe('other');
+  });
+});
+
+describe('saleDue', () => {
+  const TODAY = '2026-12-03';
+  const SALE = 18 * 60 + 30;
+  const auto = { autoPublish: true, saleTime: '18:30', date: TODAY };
+
+  it.each([
+    ['one minute before the sale time', auto, SALE - 1, false],
+    ['at the sale time', auto, SALE, true],
+    ['after the sale time', auto, SALE + 90, true],
+    ['a bag that asks every day', { ...auto, autoPublish: false }, SALE + 1, false],
+    ['no sale time', { autoPublish: true, date: TODAY }, SALE + 1, false],
+    ["a day that is not today's", { ...auto, date: '2026-12-02' }, SALE + 1, false],
+    ['a sale time that does not parse', { ...auto, saleTime: 'soon' }, SALE + 1, false],
+  ] as const)('%s', (_name, bag, minutes, due) => {
+    expect(saleDue(bag, { day: TODAY, minutes })).toBe(due);
   });
 });

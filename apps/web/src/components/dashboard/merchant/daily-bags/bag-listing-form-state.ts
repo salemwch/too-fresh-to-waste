@@ -99,7 +99,7 @@ function promiseHolds(listing: BagListing | null, originalPrice: number | undefi
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Minutes after midnight of "HH:mm"; an end of 00:00 is that night's midnight (24:00). */
-function minutesOf(time: string, isEnd = false): number {
+export function minutesOf(time: string, isEnd = false): number {
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
   const total = hours * 60 + minutes;
   return isEnd && total === 0 ? 24 * 60 : total;
