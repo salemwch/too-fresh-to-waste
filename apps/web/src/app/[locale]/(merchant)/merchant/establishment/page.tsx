@@ -3,7 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback, KeyboardEvent } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
-import { establishmentService, type LegalDocumentType } from '@/services/establishment.service';
+import { isEstablishmentType } from '@/components/dashboard/admin/establishment-type-label';
+import {
+  establishmentService,
+  type LegalDocumentType,
+  type UpdateEstablishmentData,
+} from '@/services/establishment.service';
 import type { MyEstablishment } from '@/types/dashboard';
 import type { ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
@@ -411,23 +416,22 @@ export default function MerchantEstablishmentPage() {
     setSaveError(null);
     setSaveSuccess(false);
 
-    // NOTE: address is intentionally omitted — it was set from Google Maps at signup
+    // NOTE: address is intentionally omitted - it was set from Google Maps at signup
     // and requires coordinates; updating it needs a dedicated geocoding flow.
-    const payload = {
+    const payload: UpdateEstablishmentData = {
       name: name.trim() || undefined,
       description: description.trim() || undefined,
-      type: type || undefined,
+      type: isEstablishmentType(type) ? type : undefined,
       phoneNumber: phoneNumber.trim() || undefined,
       email: email.trim() || undefined,
       website: website.trim() || undefined,
       cuisineTypes: cuisineTypes.length > 0 ? cuisineTypes : undefined,
       acceptsReservations,
-      businessHours: Object.fromEntries(DAYS.map(d => [d, businessHours[d]])),
+      businessHours,
     };
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const res = await establishmentService.updateEstablishment(establishment._id, payload as any);
+      const res = await establishmentService.updateEstablishment(establishment._id, payload);
       setEstablishment(res.data.data);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
@@ -834,7 +838,7 @@ export default function MerchantEstablishmentPage() {
             </div>
           </div>
           <p className='text-xl font-bold text-slate-800 leading-tight truncate'>
-            {establishment.address?.city ?? '—'}
+            {establishment.address?.city ?? MISSING_COUNT}
           </p>
           <p className='text-xs text-primary mt-xs truncate'>
             {establishment.address?.street ?? ''}
@@ -1176,7 +1180,7 @@ export default function MerchantEstablishmentPage() {
               {establishment.address && (
                 <>
                   <div className='space-y-1.5'>
-                    {/* Caption, not a label — the value below is read-only text,
+                    {/* Caption, not a label - the value below is read-only text,
                         not a form control, so <label> would announce a control
                         that does not exist. */}
                     <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
@@ -1185,7 +1189,7 @@ export default function MerchantEstablishmentPage() {
                     <div className='relative'>
                       <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                       <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600 truncate'>
-                        {establishment.address.street ?? '—'}
+                        {establishment.address.street ?? MISSING_COUNT}
                       </div>
                     </div>
                   </div>
@@ -1197,7 +1201,7 @@ export default function MerchantEstablishmentPage() {
                       <div className='relative'>
                         <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
-                          {establishment.address.city ?? '—'}
+                          {establishment.address.city ?? MISSING_COUNT}
                         </div>
                       </div>
                     </div>
@@ -1208,7 +1212,7 @@ export default function MerchantEstablishmentPage() {
                       <div className='relative'>
                         <Hash className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
-                          {establishment.address.postalCode ?? '—'}
+                          {establishment.address.postalCode ?? MISSING_COUNT}
                         </div>
                       </div>
                     </div>
@@ -1274,7 +1278,7 @@ export default function MerchantEstablishmentPage() {
                       {t(day)}
                     </span>
 
-                    {/* Time controls — always visible, disabled when closed */}
+                    {/* Time controls - always visible, disabled when closed */}
                     <span className='text-[10px] font-semibold uppercase tracking-wider text-slate-400 shrink-0'>
                       {t('open')}
                     </span>
@@ -1295,7 +1299,7 @@ export default function MerchantEstablishmentPage() {
                         />
                         <Clock className='h-3.5 w-3.5 shrink-0 text-slate-400' />
                       </label>
-                      <span className='text-slate-400 font-medium select-none'>—</span>
+                      <span className='text-slate-400 font-medium select-none'>-</span>
                       <label
                         htmlFor={`${day}-close`}
                         className={`flex items-center gap-sm rounded-xl border border-slate-200 bg-white px-md py-1.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ${isOpen ? 'cursor-text' : 'cursor-not-allowed'}`}

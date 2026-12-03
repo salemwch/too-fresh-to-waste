@@ -1,3 +1,4 @@
+import type { UpdateEstablishmentInput } from '@foodwaste/shared';
 import { apiClient } from '@/lib/api-client';
 import type { BackendEnvelope, MyEstablishment } from '@/types/dashboard';
 
@@ -22,23 +23,13 @@ export interface LegalDocumentUpload {
   establishment: { id: string; name: string; status: string };
 }
 
-interface UpdateEstablishmentData {
-  name?: string;
-  description?: string;
-  type?: string;
-  phoneNumber?: string;
-  email?: string;
-  website?: string;
-  cuisineTypes?: string[];
-  acceptsReservations?: boolean;
-  businessHours?: Record<string, { open: string; close: string; closed: boolean }>;
-  address?: {
-    street?: string;
-    city?: string;
-    postalCode?: string;
-    country?: string;
-  };
-}
+/**
+ * The body `PATCH /establishments/:id` accepts: the shared schema its
+ * `UpdateEstablishmentDto` implements (the API refuses any other field). Its
+ * OpenAPI entry lists no property, so the generated type cannot be used.
+ * `status` is left out: the server drops it unless an administrator sends it.
+ */
+export type UpdateEstablishmentData = Omit<UpdateEstablishmentInput, 'status'>;
 
 export const establishmentService = {
   /**

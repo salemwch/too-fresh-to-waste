@@ -3,14 +3,16 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
+import { dashboardService } from '@/services/dashboard.service';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 
 import { MerchantOffersView } from '../offers-page';
 
+import { apiResponse } from '@/test-support/api-response';
 import { myEstablishment } from '@/test-support/my-establishment-fixtures';
-import type { OfferShortcut, OfferShortcuts } from '@/types/dashboard';
+import type { MerchantOffer, OfferShortcut, OfferShortcuts } from '@/types/dashboard';
 
 /**
  * "Your usual offers" on the Offers page: what the server sends, as compact
@@ -29,14 +31,7 @@ jest.mock('@/services/dashboard.service', () => ({
     getOffer: jest.fn(),
   },
 }));
-const mockDashboard = (
-  jest.requireMock('@/services/dashboard.service') as {
-    dashboardService: Record<
-      'getMerchantOffers' | 'getMyEstablishment' | 'getOfferShortcuts' | 'reactivateOffer',
-      jest.Mock
-    >;
-  }
-).dashboardService;
+const mockDashboard = jest.mocked(dashboardService);
 
 jest.mock('../surprise-bag-panel', () => ({ SurpriseBagPanel: () => null }));
 jest.mock('@/components/dashboard/organization/location-switcher', () => ({
@@ -74,9 +69,25 @@ const SHORTCUTS: OfferShortcuts = {
   yesterday: [shortcut('y1', 'A')],
   truncated: false,
 };
-const answer = (data: OfferShortcuts) => ({ data: { data } });
+const answer = (data: OfferShortcuts) => apiResponse(data);
 const NO_ANSWER = { isAxiosError: true, message: 'Network Error' };
 const SHOP = myEstablishment({ _id: 'est-A', subscriptionStatus: 'paid' });
+
+/** The offer the reactivate route answers with, built from the card's shortcut. */
+const REACTIVATED: MerchantOffer = {
+  id: 'u2',
+  title: 'Panier u2',
+  type: 'surprise_bag',
+  pricing: { originalPrice: 20, discountedPrice: 8, discountPercentage: 60, currency: 'TND' },
+  totalQuantity: 1,
+  availableQuantity: 1,
+  availableFrom: '2026-03-10T11:00:00.000Z',
+  availableUntil: '2026-03-10T13:00:00.000Z',
+  status: 'active',
+  isFeatured: false,
+  establishment: { name: 'Boulangerie B' },
+  ctaState: 'available',
+};
 
 let intlErrors: IntlError[] = [];
 
@@ -84,13 +95,17 @@ beforeEach(() => {
   intlErrors = [];
   useAuthStore.setState({ activeEstablishmentId: null });
   for (const fn of Object.values(mockDashboard)) fn.mockReset();
-  mockDashboard.getMerchantOffers.mockResolvedValue({
-    data: {
-      data: [],
-      meta: { page: 1, limit: 10, total: 0, totalPages: 1, hasNext: false, hasPrev: false },
-    },
-  });
-  mockDashboard.getMyEstablishment.mockResolvedValue({ data: { data: [SHOP] } });
+  mockDashboard.getMerchantOffers.mockResolvedValue(
+    apiResponse([], {
+      page: 1,
+      limit: 10,
+      total: 0,
+      totalPages: 1,
+      hasNext: false,
+      hasPrev: false,
+    }),
+  );
+  mockDashboard.getMyEstablishment.mockResolvedValue(apiResponse([SHOP]));
   mockDashboard.getOfferShortcuts.mockResolvedValue(answer(SHORTCUTS));
 });
 
@@ -206,9 +221,9 @@ describe('your usual offers', () => {
   });
 
   it('a shop not approved: actions off, with the reason', async () => {
-    mockDashboard.getMyEstablishment.mockResolvedValue({
-      data: { data: [{ ...SHOP, status: 'pending' }] },
-    });
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      apiResponse([{ ...SHOP, status: 'pending' }]),
+    );
     mountPage();
 
     await within(section()).findByText(s.blockedApproval);
@@ -219,9 +234,9 @@ describe('your usual offers', () => {
   });
 
   it('a suspended subscription: actions off, with the reason', async () => {
-    mockDashboard.getMyEstablishment.mockResolvedValue({
-      data: { data: [{ ...SHOP, subscriptionStatus: 'suspended' }] },
-    });
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      apiResponse([{ ...SHOP, subscriptionStatus: 'suspended' }]),
+    );
     mountPage();
 
     await within(section()).findByText(s.blockedSuspended);
@@ -237,9 +252,9 @@ describe('your usual offers', () => {
   });
 
   it('several shops: each card names its own', async () => {
-    mockDashboard.getMyEstablishment.mockResolvedValue({
-      data: { data: [SHOP, { ...SHOP, _id: 'est-B' }] },
-    });
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      apiResponse([SHOP, { ...SHOP, _id: 'est-B' }]),
+    );
     mountPage();
 
     expect(await within(section()).findByText('Boulangerie A')).toBeInTheDocument();
@@ -257,7 +272,7 @@ describe('your usual offers', () => {
   });
 
   it('a reactivation refreshes the shortcuts (their key sits under the offer caches)', async () => {
-    mockDashboard.reactivateOffer.mockResolvedValue({ data: { data: {} } });
+    mockDashboard.reactivateOffer.mockResolvedValue(apiResponse(REACTIVATED));
     mountPage();
     await within(section()).findByText('Panier u1');
     expect(mockDashboard.getOfferShortcuts).toHaveBeenCalledTimes(1);

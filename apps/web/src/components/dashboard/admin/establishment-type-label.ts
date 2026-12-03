@@ -32,7 +32,8 @@ const LISTED: Record<EstablishmentType, true> = {
 // Safe: the keys of a complete `Record<EstablishmentType, true>` literal are exactly the types.
 export const ESTABLISHMENT_TYPES = Object.keys(LISTED) as EstablishmentType[];
 
-function isEstablishmentType(value: string): value is EstablishmentType {
+/** Whether `value` is a type the shared enum (and so the API) accepts. */
+export function isEstablishmentType(value: string): value is EstablishmentType {
   return Object.prototype.hasOwnProperty.call(LISTED, value);
 }
 
