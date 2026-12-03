@@ -1,3 +1,5 @@
+import { PUBLISH_GATE_ERROR_CODES, type PublishGateErrorCode } from '@foodwaste/shared';
+
 import type { DailyBag } from '@/services/availability.service';
 
 /** Where one Surprise Bag stands today (`DAY_STATES` in the backend's `day-plan.util.ts`). */
@@ -108,24 +110,14 @@ export function minDayQuantity(bag: Pick<DailyBag, 'offer'>): number {
 
 /**
  * The refusal codes the dashboard words itself, for a day the API recorded as
- * refused (`failure.code`): the publish gate's (`publish-gate.util.ts`). Any
- * other code reads as the general line.
+ * refused (`failure.code`): the publish gate's shared list, which the backend
+ * holds to what the gate throws. Any other code reads as the general line.
  */
-export const DAY_FAILURE_CODES = [
-  'ESTABLISHMENT_PENDING_APPROVAL',
-  'ESTABLISHMENT_SUSPENDED',
-  'ESTABLISHMENT_REJECTED',
-  'ESTABLISHMENT_INACTIVE',
-  'TRIAL_EXPIRED',
-  'SHOP_PAUSED',
-  'SHOP_PUBLISHING_STOPPED',
-] as const;
-
-export type DayFailureCode = (typeof DAY_FAILURE_CODES)[number] | 'other';
+export type DayFailureCode = PublishGateErrorCode | 'other';
 
 /** The key of the line that says why a day was refused. */
 export function dayFailureKey(code: string | undefined): DayFailureCode {
-  return DAY_FAILURE_CODES.find(known => known === code) ?? 'other';
+  return PUBLISH_GATE_ERROR_CODES.find(known => known === code) ?? 'other';
 }
 
 /**

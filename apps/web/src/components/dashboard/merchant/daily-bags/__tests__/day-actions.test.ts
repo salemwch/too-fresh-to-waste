@@ -1,7 +1,8 @@
+import { PUBLISH_GATE_ERROR_CODES } from '@foodwaste/shared';
+
 import type { DailyBag } from '@/services/availability.service';
 
 import {
-  DAY_FAILURE_CODES,
   dayActions,
   dayFailureKey,
   minDayQuantity,
@@ -111,7 +112,7 @@ describe('minDayQuantity', () => {
 });
 
 describe('dayFailureKey', () => {
-  it.each(DAY_FAILURE_CODES)('%s has its own line', code => {
+  it.each(PUBLISH_GATE_ERROR_CODES)('%s has its own line', code => {
     expect(dayFailureKey(code)).toBe(code);
   });
 
