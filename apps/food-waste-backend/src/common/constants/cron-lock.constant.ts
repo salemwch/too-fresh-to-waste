@@ -102,6 +102,8 @@ export const CronLockName = {
   LOYALTY_OWED_ORDER_SWEEP: 'loyalty.owed-order-points-sweep',
   NOTIFICATION_ENGINE_SWEEP: 'notifications.engine-sweep',
   FAVORITE_BACK_COMEBACKS: 'notifications.favorite-back-comebacks',
+  // Surprise Bags: alerts before the sale time, automatic publication at it
+  DAILY_BAGS_SWEEP: 'availability.daily-bags-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

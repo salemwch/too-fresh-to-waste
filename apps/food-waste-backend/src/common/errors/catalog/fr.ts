@@ -483,6 +483,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DAILY_BAG_CANCELLED: 'Les paniers d’aujourd’hui ont été annulés. Remettez-les d’abord en vente.',
   DAILY_BAG_ALREADY_PUBLISHED:
     'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
+  DAILY_BAG_PUBLISH_FAILED:
+    'Les paniers d’aujourd’hui n’ont pas pu être mis en vente automatiquement. Touchez Publier pour réessayer.',
   OFFER_FROM_DAILY_BAG:
     'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
   OFFER_RESTORE_DAILY_BAG:

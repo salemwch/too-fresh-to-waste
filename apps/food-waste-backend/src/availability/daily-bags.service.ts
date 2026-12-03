@@ -34,6 +34,7 @@ import {
   type DayPlan,
   type ShopMoment,
 } from './utils/day-plan.util';
+import { DAILY_BAG_MAX_ATTEMPTS } from './utils/daily-bag-sweep.util';
 
 /** A day's record as stored, read lean. */
 interface StoredDay {
@@ -54,6 +55,9 @@ interface DayOffer {
   reservedQuantity?: number;
   soldQuantity?: number;
 }
+
+/** The day's failure once the automatic publication's tries are spent on technical failures. */
+const PUBLISH_FAILED: ErrorCode = 'DAILY_BAG_PUBLISH_FAILED';
 
 const DAY_OFFER_FIELDS = 'status totalQuantity reservedQuantity soldQuantity';
 
@@ -243,6 +247,78 @@ export class DailyBagsService {
   }
 
   /**
+   * The sweep's automatic publication of an automatic bag at its sale time
+   * (`DailyBagsSweepService`), as the shop's owner: the same transaction as
+   * the shop's Publish (`publishInTransaction`), so the same checks, the same
+   * one offer per bag per day, and a refusal recorded on the day the same
+   * way (no automatic retry of a refusal: the day reads `failed`).
+   *
+   * A technical failure (anything but a refusal) is retried by the next
+   * sweeps, at most `DAILY_BAG_MAX_ATTEMPTS` tries in all, each claimed on
+   * the day (`autoAttempts`) before it runs; then the day is `failed` with
+   * DAILY_BAG_PUBLISH_FAILED, and the shop's Retry publishes it. A day whose
+   * tries are spent with no failure written (the last write failed too) is
+   * marked failed by the next sweep. True when the bags went on sale.
+   */
+  async publishOnSchedule(
+    listing: StoredBagListing,
+    now: ShopMoment,
+    owner: OfferViewer,
+  ): Promise<boolean> {
+    await this.ensureDay(listing, now.date);
+    const open = {
+      listingId: listing._id,
+      date: now.date,
+      offerId: null,
+      failure: null,
+      skipped: { $ne: true },
+    };
+    const claimed = await this.dayModel
+      .findOneAndUpdate(
+        { ...open, autoAttempts: { $not: { $gte: DAILY_BAG_MAX_ATTEMPTS } } },
+        { $inc: { autoAttempts: 1 } },
+        { new: true, projection: { autoAttempts: 1 } },
+      )
+      .lean<{ autoAttempts: number }>()
+      .exec();
+    if (!claimed) {
+      await this.markPublishFailed(open);
+      return false;
+    }
+    try {
+      const publication = await this.publishInTransaction(listing._id, now, owner);
+      if (publication) {
+        await this.offersService.afterListingPublished(publication);
+      }
+      return publication !== null;
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() < 500) {
+        // Refused: recorded on the day when the publication itself refused,
+        // or the day changed under the sweep (paused, published): nothing to retry.
+        return false;
+      }
+      if (claimed.autoAttempts >= DAILY_BAG_MAX_ATTEMPTS) {
+        await this.markPublishFailed(open);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The day off sale with its automatic tries spent: failed, for the shop to
+   * Retry. Written only to a day still off sale, with no failure, no pause
+   * and every try used, so a publication or a refusal recorded meanwhile wins.
+   */
+  private async markPublishFailed(open: Record<string, unknown>): Promise<void> {
+    await this.dayModel
+      .updateOne(
+        { ...open, autoAttempts: { $gte: DAILY_BAG_MAX_ATTEMPTS } },
+        { $set: { failure: { code: PUBLISH_FAILED, at: new Date() } } },
+      )
+      .exec();
+  }
+
+  /**
    * Puts the day's cancelled offer back on sale: the same offer, through the
    * offer's own status change (`OffersService.updateStatus`), which judges
    * its window, the bags left and the shop, claims the shop and records the
@@ -404,11 +480,14 @@ export class DailyBagsService {
   }
 
   /**
-   * The day's record, created empty the first time the shop acts on the
-   * day. Two first actions at once create one (the unique index, and the
-   * server retries the upsert that loses).
+   * The day's record, created empty the first time the shop (or the sweep)
+   * acts on the day. Two first actions at once create one (the unique index,
+   * and the server retries the upsert that loses).
    */
-  private async ensureDay(listing: StoredBagListing, date: string): Promise<void> {
+  async ensureDay(
+    listing: Pick<StoredBagListing, '_id' | 'establishmentId'>,
+    date: string,
+  ): Promise<void> {
     await this.dayModel
       .updateOne(
         { listingId: listing._id, date },

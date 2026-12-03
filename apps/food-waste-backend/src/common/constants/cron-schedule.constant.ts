@@ -41,8 +41,11 @@ export const CronSchedule = {
   ESTABLISHMENT_REACTIVATION: '45 2-59/5 * * * *',
   /** Every 5 minutes from minute 2, at :10. */
   SUPPORT_EMAIL_SWEEP: '10 2-59/5 * * * *',
-  /** Every 5 minutes from minute 0, at :35. */
-  REVIEW_OWNER_NOTICE_SWEEP: '35 0-59/5 * * * *',
+  /**
+   * Every 5 minutes from minute 0, at :10 (moved from :35 on 2026-12-03, so
+   * that second is free in every minute for DAILY_BAGS_SWEEP).
+   */
+  REVIEW_OWNER_NOTICE_SWEEP: '10 0-59/5 * * * *',
   /** Every 5 minutes from minute 3, at :50. */
   SEASON_WINNER_NOTICE_SWEEP: '50 3-59/5 * * * *',
   /** Every 5 minutes from minute 1, at :40. */
@@ -66,6 +69,13 @@ export const CronSchedule = {
    * episodes plan their next wave (plan 1C).
    */
   FAVORITE_BACK_COMEBACKS: '30 * * * * *',
+  /**
+   * Every minute at :35, 5 s from FAVORITE_BACK_COMEBACKS' :30 and from the
+   * :40 jobs. Surprise Bags: the alert 20 minutes and the notice 15 minutes
+   * before a bag goes on sale (a time chosen to the minute), and the
+   * automatic publication at that time.
+   */
+  DAILY_BAGS_SWEEP: '35 * * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
   /** Every 10 minutes from minute 6, at :15 (store stops: trial / paid period ends, unsettled stops). */
@@ -76,8 +86,8 @@ export const CronSchedule = {
   MODERATION_HOURLY: '40 37 * * * *',
   /** Hourly at :43:40. */
   PRIVATE_UPLOAD_SWEEP: '40 43 * * * *',
-  /** Hourly at :53:35. */
-  LOYALTY_OWED_ORDER_SWEEP: '35 53 * * * *',
+  /** Hourly at :53:40 (moved from :53:35 on 2026-12-03, for DAILY_BAGS_SWEEP). */
+  LOYALTY_OWED_ORDER_SWEEP: '40 53 * * * *',
   /** Hourly at :27:20. */
   SEASON_QUALIFY_REMINDER: '20 27 * * * *',
   /**

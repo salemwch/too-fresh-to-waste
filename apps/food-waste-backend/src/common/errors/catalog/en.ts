@@ -460,6 +460,8 @@ export const EN = {
   DAILY_BAG_CANCELLED: 'Today’s bags were cancelled. Put them back on sale first.',
   DAILY_BAG_ALREADY_PUBLISHED:
     'Today’s bags are already on sale. Pause or resume the offer itself.',
+  DAILY_BAG_PUBLISH_FAILED:
+    'Today’s bags could not be put on sale automatically. Tap Publish to try again.',
   OFFER_FROM_DAILY_BAG:
     'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
   OFFER_RESTORE_DAILY_BAG:

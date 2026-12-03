@@ -50,6 +50,10 @@ export enum NotificationTrigger {
   ESTABLISHMENT_TRIAL_EXTENDED = 'establishment_trial_extended',
   /** A paid period ended and the store stopped trading (TrialExpiryListener). */
   ESTABLISHMENT_SUBSCRIPTION_EXPIRED = 'establishment_subscription_expired',
+  /** 20 minutes before a Surprise Bag that asks every day goes on sale: publish it? (DailyBagAlertsService) */
+  DAILY_BAG_PUBLISH_PROMPT = 'daily_bag_publish_prompt',
+  /** 15 minutes before an automatic Surprise Bag goes on sale by itself (DailyBagAlertsService). */
+  DAILY_BAG_AUTO_NOTICE = 'daily_bag_auto_notice',
   ESTABLISHMENT_STATUS_CHANGED = 'establishment_status_changed',
   USER_STATUS_ACTIVE = 'user_status_active',
   USER_STATUS_PENDING = 'user_status_pending',

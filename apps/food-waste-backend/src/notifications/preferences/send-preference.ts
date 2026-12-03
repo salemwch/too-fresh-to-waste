@@ -121,6 +121,9 @@ export const TRIGGER_CHANNEL: Readonly<Record<NotificationTrigger, NotificationC
   [NotificationTrigger.ESTABLISHMENT_SUBSCRIPTION_EXPIRED]: NotificationChannel.ADMIN,
   [NotificationTrigger.ADMIN_BROADCAST]: NotificationChannel.ADMIN,
   [NotificationTrigger.NEW_REVIEW]: NotificationChannel.ADMIN,
+  // A shop's own Surprise Bags: merchant notices it can switch off, not account notices.
+  [NotificationTrigger.DAILY_BAG_PUBLISH_PROMPT]: NotificationChannel.ADMIN,
+  [NotificationTrigger.DAILY_BAG_AUTO_NOTICE]: NotificationChannel.ADMIN,
   [NotificationTrigger.LEADERBOARD_UNDER_ATTACK]: NotificationChannel.LEADERBOARD,
   [NotificationTrigger.LEADERBOARD_DETHRONED]: NotificationChannel.LEADERBOARD,
   [NotificationTrigger.SEASON_PRIZE_WON]: NotificationChannel.LEADERBOARD,

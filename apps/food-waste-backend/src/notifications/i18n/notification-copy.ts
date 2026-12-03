@@ -972,6 +972,64 @@ export function socialPostRefusedCopy(
   }
 }
 
+// ── Today's Surprise Bags (DailyBagAlertsService) ──────────────────────────
+
+/** One Surprise Bag today, as its alerts name it. */
+export interface DailyBagCopyFacts {
+  /** The bag's name, as the shop wrote it. */
+  name: string;
+  /** Today's number of bags: today's if set, otherwise the week's. */
+  quantity: number;
+  /** When the bags go on sale, `HH:mm` Tunis time. */
+  saleTime: string;
+}
+
+/**
+ * 20 minutes before a bag that asks every day goes on sale: one tap on the
+ * dashboard puts it on sale. French and Arabic name the bags without a
+ * counted noun, so one form reads right for every number.
+ */
+export function dailyBagPromptCopy(locale: AppLocale, p: DailyBagCopyFacts): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Publier vos paniers surprise ?',
+        body: `${p.name} : paniers prévus pour ${p.saleTime} : ${p.quantity}. Ouvrez votre tableau de bord et touchez Publier pour les mettre en vente.`,
+      };
+    case 'ar':
+      return {
+        title: 'هل تنشر سلالك المفاجئة؟',
+        body: `${p.name}: عدد السلال المخطط لها على الساعة ${p.saleTime}: ${p.quantity}. افتح لوحة التحكم واضغط «نشر» لعرضها للبيع.`,
+      };
+    default:
+      return {
+        title: 'Publish your Surprise Bags?',
+        body: `${p.name}: ${p.quantity} ${p.quantity === 1 ? 'bag' : 'bags'} planned for ${p.saleTime}. Open your dashboard and tap Publish to put them on sale.`,
+      };
+  }
+}
+
+/** 15 minutes before an automatic bag goes on sale by itself: still time to change or pause it. */
+export function dailyBagAutoNoticeCopy(locale: AppLocale, p: DailyBagCopyFacts): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Vos paniers surprise sont bientôt en vente',
+        body: `${p.name} : paniers mis en vente automatiquement à ${p.saleTime} : ${p.quantity}. Modifiez-les ou mettez-les en pause avant.`,
+      };
+    case 'ar':
+      return {
+        title: 'سلالك المفاجئة ستُعرض للبيع قريبًا',
+        body: `${p.name}: عدد السلال التي ستُعرض للبيع تلقائيًا على الساعة ${p.saleTime}: ${p.quantity}. عدّلها أو أوقفها مؤقتًا قبل ذلك.`,
+      };
+    default:
+      return {
+        title: 'Your Surprise Bags go on sale soon',
+        body: `${p.name}: ${p.quantity} ${p.quantity === 1 ? 'bag goes' : 'bags go'} on sale automatically at ${p.saleTime}. Change or pause them before then.`,
+      };
+  }
+}
+
 // ── The HTML wrapper around these notices ──────────────────────────────────
 
 export interface NoticeWrapperCopy {

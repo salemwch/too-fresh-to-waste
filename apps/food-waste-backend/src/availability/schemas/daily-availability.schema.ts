@@ -18,6 +18,31 @@ export class DayFailure {
 export const DayFailureSchema = SchemaFactory.createForClass(DayFailure);
 
 /**
+ * One alert of the day (the prompt to publish, or the automatic notice), at
+ * most once per bag per day (`DailyBagAlertsService`). No defaults: a day the
+ * sweep never alerted has none.
+ */
+@Schema({ _id: false })
+export class DayAlert {
+  /**
+   * Claimed before sending (compare-and-set from null), so two sweeps at once
+   * send one alert; set back to null only when a retry is owed.
+   */
+  @Prop({ type: Date })
+  sentAt?: Date | null;
+
+  /** Sends tried so far, at most `DAILY_BAG_MAX_ATTEMPTS`. */
+  @Prop({ type: Number })
+  attempts?: number;
+
+  /** Who it reached, or will never reach (no device, alerts off): a retry skips them. */
+  @Prop({ type: [Types.ObjectId], default: undefined })
+  reached?: Types.ObjectId[];
+}
+
+export const DayAlertSchema = SchemaFactory.createForClass(DayAlert);
+
+/**
  * What the shop decided for one Surprise Bag on one day
  * (`.claude/work/merchant-daily-availability.md`, One bag, one day). Absent
  * until the shop acts on that day: the day then follows the listing's week.
@@ -52,6 +77,18 @@ export class DailyAvailability {
   /** The last refused publication; cleared when the day goes on sale. */
   @Prop({ type: DayFailureSchema })
   failure?: DayFailure;
+
+  /** The alert 20 minutes before a bag that asks every day goes on sale. */
+  @Prop({ type: DayAlertSchema })
+  prompt?: DayAlert;
+
+  /** The notice 15 minutes before an automatic bag goes on sale. */
+  @Prop({ type: DayAlertSchema })
+  notice?: DayAlert;
+
+  /** The sweep's automatic publications tried today, at most `DAILY_BAG_MAX_ATTEMPTS`. */
+  @Prop({ type: Number })
+  autoAttempts?: number;
 
   createdAt?: Date;
   updatedAt?: Date;

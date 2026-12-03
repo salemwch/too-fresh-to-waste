@@ -1,4 +1,3 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
 import { InjectQueue } from '@nestjs/bull';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -26,6 +25,7 @@ import {
   NotificationTrigger,
 } from '../notifications/types/notification.types';
 import { User, UserDocument } from '../users/schemas/user.schema';
+import { activeShopStaffFilter } from '../users/utils/shop-staff.util';
 
 import { Review, ReviewDocument, ReviewStatus } from './schemas/review.schema';
 import { highlightsOf } from './utils/review-highlights';
@@ -203,14 +203,7 @@ export class ReviewOwnerNotifier {
     }
 
     const recipients = await this.userModel
-      .find({
-        status: UserStatus.ACTIVE,
-        _id: { $nin: review.ownerNoticeSentTo ?? [] },
-        $or: [
-          ...(establishment.ownerId ? [{ _id: establishment.ownerId }] : []),
-          { role: UserRole.LOCATION_MANAGER, assignedEstablishmentId: establishment._id },
-        ],
-      })
+      .find(activeShopStaffFilter(establishment, review.ownerNoticeSentTo ?? []))
       .select('preferences.language')
       .lean<Recipient[]>()
       .exec();

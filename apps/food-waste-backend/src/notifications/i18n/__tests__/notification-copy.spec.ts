@@ -11,6 +11,8 @@ import * as path from 'path';
 
 import type { ReviewHighlight } from '../../../reviews/utils/review-highlights';
 import {
+  dailyBagAutoNoticeCopy,
+  dailyBagPromptCopy,
   establishmentApprovedCopy,
   establishmentRejectedCopy,
   establishmentStatusCopy,
@@ -503,6 +505,58 @@ describe('season qualify reminder push', () => {
   it('pins the French body', () => {
     expect(seasonQualifyReminderCopy('fr', { rank: 4, bagsToQualify: 7 }).body).toBe(
       'Vous êtes n° 4. Sacs à sauver encore avant la fin de la saison pour vous qualifier : 7.',
+    );
+  });
+});
+
+describe("today's Surprise Bag alerts", () => {
+  const BAG = { name: 'Panier du soir', quantity: 8, saleTime: '18:30' };
+
+  it('English pins the prompt and the notice, plural and singular', () => {
+    expect(dailyBagPromptCopy('en', BAG)).toEqual({
+      title: 'Publish your Surprise Bags?',
+      body: 'Panier du soir: 8 bags planned for 18:30. Open your dashboard and tap Publish to put them on sale.',
+    });
+    expect(dailyBagPromptCopy('en', { ...BAG, quantity: 1 }).body).toBe(
+      'Panier du soir: 1 bag planned for 18:30. Open your dashboard and tap Publish to put them on sale.',
+    );
+    expect(dailyBagAutoNoticeCopy('en', BAG)).toEqual({
+      title: 'Your Surprise Bags go on sale soon',
+      body: 'Panier du soir: 8 bags go on sale automatically at 18:30. Change or pause them before then.',
+    });
+    expect(dailyBagAutoNoticeCopy('en', { ...BAG, quantity: 1 }).body).toBe(
+      'Panier du soir: 1 bag goes on sale automatically at 18:30. Change or pause them before then.',
+    );
+  });
+
+  it.each([
+    ['fr', 'prompt', dailyBagPromptCopy],
+    ['ar', 'prompt', dailyBagPromptCopy],
+    ['fr', 'notice', dailyBagAutoNoticeCopy],
+    ['ar', 'notice', dailyBagAutoNoticeCopy],
+  ] as const)(
+    '%s %s carries the bag, its number and its time, in that language',
+    (locale, _kind, copy) => {
+      const { title, body } = copy(locale, { ...BAG, quantity: 7 });
+
+      expect(body).toContain('Panier du soir');
+      expect(body).toContain(': 7.');
+      expect(body).toContain('18:30');
+      expect(title.trim()).not.toBe('');
+      expect(`${title} ${body}`).not.toMatch(/(Publish your|bags?|on sale|Change or pause)/);
+    },
+  );
+
+  it('pins the French and Arabic notice', () => {
+    expect(dailyBagAutoNoticeCopy('fr', BAG)).toEqual({
+      title: 'Vos paniers surprise sont bientôt en vente',
+      body: 'Panier du soir : paniers mis en vente automatiquement à 18:30 : 8. Modifiez-les ou mettez-les en pause avant.',
+    });
+    expect(dailyBagAutoNoticeCopy('ar', BAG).body).toBe(
+      'Panier du soir: عدد السلال التي ستُعرض للبيع تلقائيًا على الساعة 18:30: 8. عدّلها أو أوقفها مؤقتًا قبل ذلك.',
+    );
+    expect(dailyBagPromptCopy('ar', BAG).body).toBe(
+      'Panier du soir: عدد السلال المخطط لها على الساعة 18:30: 8. افتح لوحة التحكم واضغط «نشر» لعرضها للبيع.',
     );
   });
 });
