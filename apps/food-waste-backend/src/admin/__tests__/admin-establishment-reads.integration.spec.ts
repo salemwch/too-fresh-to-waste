@@ -94,6 +94,7 @@ describe('Admin establishment reads (real MongoDB, HTTP)', () => {
       undefined as never,
       undefined as never,
       undefined as never,
+      undefined as never, // defaultBag: reads only
     );
 
     const moduleRef = await Test.createTestingModule({

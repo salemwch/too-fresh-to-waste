@@ -14,6 +14,8 @@ import { dirname, join } from 'node:path';
 import { after, afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { survivorLines } from '../mutation-survivors.mjs';
+
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
 /**
  * Forward slashes: the paths are spliced into bash source.
@@ -397,6 +399,68 @@ describe('mutate-changed.sh', () => {
 
     assert.match(output, /1 changed range\(s\)/);
     assert.match(output, /npx stryker run --mutate src\/no-such-file-for-this-test\.ts( |$)/m);
+  });
+
+  /** A report as Stryker's incremental mode writes it: this run's file and an older run's. */
+  const mutant = (status, line, mutatorName = 'BooleanLiteral') => ({
+    status,
+    mutatorName,
+    replacement: 'false',
+    location: { start: { line, column: 1 }, end: { line, column: 5 } },
+  });
+  const REPORT = {
+    files: {
+      'src/no-such-file-for-this-test.ts': {
+        mutants: [mutant('Survived', 3), mutant('NoCoverage', 9), mutant('Killed', 4)],
+      },
+      'src/older-run-store-page-revalidation.ts': { mutants: [mutant('Survived', 7)] },
+    },
+  };
+
+  it('lists the survivors of the files this run mutated, not those an older run left in the report', () => {
+    const fixture = join(tempDir(), 'report.json');
+    writeFileSync(fixture, JSON.stringify(REPORT));
+    const dir = shims({
+      npx: 'mkdir -p "$(dirname "$STRYKER_REPORT")"; cp "$REPORT_FIXTURE" "$STRYKER_REPORT"; echo "wrote $STRYKER_REPORT"',
+    });
+
+    const { status, output } = bash(
+      `${withPath(dir, ['npx'])}bash "${SCRIPT}" src/no-such-file-for-this-test.ts`,
+      { MUTATE_BASE: 'HEAD', REPORT_FIXTURE: posix(fixture) },
+    );
+    const written = /wrote (\S+)/.exec(output)?.[1];
+    if (written) rmSync(join(SCRIPTS, '..', 'apps/food-waste-backend', written), { force: true });
+
+    assert.equal(status, 0, output);
+    assert.match(output, /^Survived src\/no-such-file-for-this-test\.ts:3 BooleanLiteral: false$/m);
+    assert.match(output, /^NoCoverage src\/no-such-file-for-this-test\.ts:9 /m);
+    assert.ok(!output.includes('older-run-store-page-revalidation'), output);
+    assert.ok(!output.includes(':4 '), output);
+  });
+
+  it('keeps only the survivors inside the changed lines of a file mutated by range', () => {
+    const lines = survivorLines(REPORT, [
+      'src/no-such-file-for-this-test.ts:1-3',
+      'src\\no-such-file-for-this-test.ts:20-30',
+    ]);
+
+    assert.deepEqual(lines, ['Survived src/no-such-file-for-this-test.ts:3 BooleanLiteral: false']);
+  });
+
+  it('says so when no mutant of the mutated files survived, and fails on a missing report', () => {
+    const { status, output } = bash(
+      `node "${posix(join(SCRIPTS, 'mutation-survivors.mjs'))}" "$F" src/older-run-x.ts`,
+      { F: posix(join(tempDir(), 'r.json')) },
+    );
+    assert.notEqual(status, 0, output);
+
+    const fixture = join(tempDir(), 'report.json');
+    writeFileSync(fixture, JSON.stringify(REPORT));
+    const empty = bash(
+      `node "${posix(join(SCRIPTS, 'mutation-survivors.mjs'))}" "${posix(fixture)}" src/not-in-report.ts`,
+    );
+    assert.equal(empty.status, 0, empty.output);
+    assert.equal(empty.output.trim(), 'No surviving mutants.');
   });
 
   // RG-6: without a merge base only the working tree would be compared.

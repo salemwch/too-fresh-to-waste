@@ -20,6 +20,7 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { UserRole, UserStatus } from '@foodwaste/shared';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import type { AdminAuditService } from '../../admin/services/admin-audit.service';
@@ -180,6 +181,7 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
           .mockResolvedValue({ offersWithdrawn: 0, cancelled: [], failed: [] }),
       } as never,
       storePageRevalidationStub(),
+      defaultBagListingStub(),
       notifications,
     );
     users = new UserManagementService(

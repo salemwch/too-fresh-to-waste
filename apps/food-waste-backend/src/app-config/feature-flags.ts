@@ -31,7 +31,15 @@ export type FeatureFlagKey = (typeof FeatureFlag)[keyof typeof FeatureFlag];
  * must not enable a payment path.
  */
 export function isFeatureEnabled(config: ConfigService, flag: FeatureFlagKey): boolean {
-  return config.get<string>(flag, 'false') === 'true';
+  return isFeatureOn(config.get<string>(flag, 'false'));
+}
+
+/**
+ * The same rule on a raw value, for code that runs without Nest's config
+ * (the release step reads `process.env`).
+ */
+export function isFeatureOn(value: string | undefined): boolean {
+  return value === 'true';
 }
 
 /**

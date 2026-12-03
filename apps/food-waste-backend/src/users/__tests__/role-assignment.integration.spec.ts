@@ -44,6 +44,8 @@ import cookieParser from 'cookie-parser';
 import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { Connection, Model } from 'mongoose';
 
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { AuthController } from '../../auth/auth.controller';
 import { AuthService } from '../../auth/auth.service';
 import {
@@ -328,6 +330,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
         MerchantAccountService,
         EstablishmentsService,
         { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
+        { provide: DefaultBagListingService, useValue: defaultBagListingStub() },
         {
           provide: CacheService,
           useValue: sideChannel({

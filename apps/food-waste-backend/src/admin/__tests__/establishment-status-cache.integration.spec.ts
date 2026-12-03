@@ -23,6 +23,7 @@ import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -118,6 +119,7 @@ describe('Admin changes to an establishment show on its detail read at once (rea
 
     const establishments = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
     Object.assign(establishments, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       cacheService,
       storePages: storePageRevalidationStub(),
@@ -130,6 +132,7 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       EstablishmentManagementService.prototype,
     ) as EstablishmentManagementService;
     Object.assign(admin, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       orderModel: connection.model('Order', OrderSchema),
       offerModel: connection.model('Offer', OfferSchema),

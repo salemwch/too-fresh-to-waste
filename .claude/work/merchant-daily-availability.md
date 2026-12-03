@@ -1016,6 +1016,46 @@ like effect only if needed".
 - **Not merged:** PR 1 still lacks T5 to T8 (plan file), and the merchant
   screens are PR 3.
 
+### 2026-12-02 (assistant, PR 1 T5: the default bag at every activation)
+
+- **Six activation writes, verified in the code:** `approveEstablishment`,
+  `updateEstablishmentStatus` (a status from the request), `reactivateOne` (the
+  sweep), `extendTrial` and `markAsPaid`
+  (`establishment-management.service.ts`), and an admin
+  `PATCH /establishments/:id` (`EstablishmentsService.update`, a status from the
+  request). `activation-paths.spec.ts` parses `src/` and fails on a write of the
+  literal `EstablishmentStatus.ACTIVE` outside the four literal writers, or a
+  listed writer that does not call `ensureDefaultBagListing`; the two dynamic
+  writers are listed by hand.
+- **One implementation, `ensureDefaultBag`** (native driver), used by
+  `DefaultBagListingService` and the release step `default-bag-listings`. Its
+  own `DefaultBagListingModule` (two collections, no other module) so the
+  establishments and admin modules import it without a cycle
+  (`AvailabilityModule` already imports `EstablishmentsModule`). Rejected: a
+  domain event (`EventBusService.emit` does not await listeners, so the bag
+  would be created after the response or lost on a crash).
+- **Called after the write, never failing it**
+  (`ensureDefaultBagListingSafely`): the activation is saved first; a failed bag
+  is logged and the release step creates it on the next deploy. Called whenever
+  the write leaves the shop ACTIVE (a trial extension of a shop already active
+  included): idempotent, the same as the release step.
+- **Most-used offer:** offers with no `listingId`, not deleted, past a draft,
+  grouped by title; most uses wins, a tie goes to the one used last; the newest
+  offer of that title gives name, description, price, first pickup slot and
+  canonical categories, each copied only when the listing's rules accept it. Any
+  offer type counts. Never the value promise, sale time or schedule, so the bag
+  stays `setup_needed`.
+- **Release step:** builds `bag_listings_one_default_per_shop` first (same
+  constant as the schema), walks ACTIVE, non-deleted shops with no default bag
+  by `_id` in batches of 200, logs only while the flag is off.
+- **Gaps closed in the same batch (2026-12-03):** the `daily-bags` file failed
+  as a whole (a frozen clock made Mongoose read its connection as disconnected
+  and buffer every command): its connection is unbuffered. `POST /offers`
+  documents its body (`CreatedOfferDto`) and its spec holds it to
+  `openapi.json`. `viewerOf` builds the offer actor once. `mutate:changed`
+  prints only the survivors of the files it mutated, and `STRYKER_DB_SPECS`
+  names the one spec a DB mutation run uses.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).

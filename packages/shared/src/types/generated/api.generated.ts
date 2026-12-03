@@ -9115,6 +9115,8 @@ export interface components {
         | 'establishment_trial_expired'
         | 'establishment_trial_extended'
         | 'establishment_subscription_expired'
+        | 'daily_bag_publish_prompt'
+        | 'daily_bag_auto_notice'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -9212,6 +9214,8 @@ export interface components {
         | 'establishment_trial_expired'
         | 'establishment_trial_extended'
         | 'establishment_subscription_expired'
+        | 'daily_bag_publish_prompt'
+        | 'daily_bag_auto_notice'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -9307,6 +9311,8 @@ export interface components {
         | 'establishment_trial_expired'
         | 'establishment_trial_extended'
         | 'establishment_subscription_expired'
+        | 'daily_bag_publish_prompt'
+        | 'daily_bag_auto_notice'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -9867,6 +9873,60 @@ export interface components {
        * @example false
        */
       publish?: boolean;
+    };
+    CreatedOfferPickupSlotDto: {
+      /** @example 18:00 */
+      startTime: string;
+      /** @example 19:30 */
+      endTime: string;
+      /** @description Orders the slot takes at most */
+      maxOrders?: number;
+      currentOrders: number;
+    };
+    CreatedOfferDto: {
+      /**
+       * @description The offer id (the schema sends `id`, never `_id`)
+       * @example 507f1f77bcf86cd799439011
+       */
+      id: string;
+      /** @example Fresh Bakery Surprise Bag */
+      title: string;
+      description: string;
+      /** @description The shop the offer belongs to */
+      establishmentId: string;
+      /** @description The shop owner */
+      merchantId: string;
+      /** @enum {string} */
+      type: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      /**
+       * @description `draft` when saved, `active` with `publish: true`
+       * @enum {string}
+       */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      /** @description Shown to customers: true once on sale */
+      isActive: boolean;
+      pricing: components['schemas']['OfferCardPricingDto'];
+      totalQuantity: number;
+      reservedQuantity: number;
+      soldQuantity: number;
+      /** @description Uploaded image URLs; empty without images */
+      images: string[];
+      /** Format: date-time */
+      availableFrom: string;
+      /** Format: date-time */
+      availableUntil: string;
+      pickupTimeSlots: components['schemas']['CreatedOfferPickupSlotDto'][];
+      isPickupToday: boolean;
+      isPickupTomorrow: boolean;
+      /**
+       * Format: date-time
+       * @description Set when on sale
+       */
+      publishedAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
     };
     OfferCardPricingDto: {
       /** @description Shown struck through (not sensitive) */
@@ -15992,6 +16052,8 @@ export interface operations {
           | 'establishment_trial_expired'
           | 'establishment_trial_extended'
           | 'establishment_subscription_expired'
+          | 'daily_bag_publish_prompt'
+          | 'daily_bag_auto_notice'
           | 'establishment_status_changed'
           | 'user_status_active'
           | 'user_status_pending'
@@ -17073,13 +17135,13 @@ export interface operations {
       };
     };
     responses: {
-      /** @description ✅ Offer created successfully */
+      /** @description ✅ Offer created successfully: the offer as saved, a draft or on sale */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['CreatedOfferDto'];
         };
       };
       /** @description ❌ Invalid offer data or image upload failed */

@@ -34,6 +34,7 @@ import {
   IEstablishmentListResponse,
   ITodayPublishingStop,
 } from '../../common/interfaces/establishment.interface';
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
 import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
 import { CacheService } from '../../common/services/cache.service';
 import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
@@ -448,6 +449,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     private readonly cacheService: CacheService,
     private readonly storeStop: StoreStopService,
     private readonly storePages: StorePageRevalidationService,
+    private readonly defaultBag: DefaultBagListingService,
     @Optional() private readonly notificationService?: NotificationService,
   ) {}
 
@@ -726,6 +728,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       if (approveDto.approved && establishment.verifiedAt) {
         await this.claimPublicIdentitySafely(establishment._id, establishment.verifiedAt);
       }
+      if (establishment.status === EstablishmentStatus.ACTIVE) {
+        await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
+      }
       await this.forgetCachedEstablishment(establishmentId);
 
       // Log the action
@@ -844,6 +849,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const updatedEstablishment = await establishment.save();
       if (updateDto.status === EstablishmentStatus.ACTIVE) {
         await this.claimPublicIdentitySafely(establishment._id, new Date());
+        await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
       }
       await this.forgetCachedEstablishment(establishmentId);
 
@@ -1909,6 +1915,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       return false;
     }
     await this.forgetCachedEstablishment(candidate._id.toString());
+    await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
 
     const schedule = establishment.metadata?.scheduledReactivation;
     const adminId = schedule?.scheduledByAdminId;
@@ -2154,6 +2161,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     const updatedEstablishment = await establishment.save();
     await this.forgetCachedEstablishment(establishmentId);
+    if (establishment.status === EstablishmentStatus.ACTIVE) {
+      await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
+    }
     if (settle) {
       // Still stopped: its stop is settled (the system audit lists what it cancels). Never throws.
       await this.storeStop.settleSafely(establishmentId);
@@ -2262,6 +2272,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     const updatedEstablishment = await establishment.save();
     await this.forgetCachedEstablishment(establishmentId);
+    if (establishment.status === EstablishmentStatus.ACTIVE) {
+      await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
+    }
     if (settle) {
       await this.storeStop.settleSafely(establishmentId);
     }

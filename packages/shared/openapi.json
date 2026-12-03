@@ -2204,6 +2204,8 @@
                 "establishment_trial_expired",
                 "establishment_trial_extended",
                 "establishment_subscription_expired",
+                "daily_bag_publish_prompt",
+                "daily_bag_auto_notice",
                 "establishment_status_changed",
                 "user_status_active",
                 "user_status_pending",
@@ -3703,29 +3705,11 @@
         },
         "responses": {
           "201": {
-            "description": "✅ Offer created successfully",
+            "description": "✅ Offer created successfully: the offer as saved, a draft or on sale",
             "content": {
               "application/json": {
                 "schema": {
-                  "example": {
-                    "status": 201,
-                    "message": "Offer created successfully",
-                    "data": {
-                      "id": "507f1f77bcf86cd799439011",
-                      "title": "Fresh Bakery Surprise Bag",
-                      "description": "Delicious pastries and bread from today's batch",
-                      "images": [
-                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg"
-                      ],
-                      "pricing": {
-                        "originalPrice": 15,
-                        "discountedPrice": 5.99,
-                        "discountPercentage": 60
-                      },
-                      "status": "draft"
-                    },
-                    "timestamp": "2026-10-25T10:00:00.000Z"
-                  }
+                  "$ref": "#/components/schemas/CreatedOfferDto"
                 }
               }
             }
@@ -22424,6 +22408,8 @@
               "establishment_trial_expired",
               "establishment_trial_extended",
               "establishment_subscription_expired",
+              "daily_bag_publish_prompt",
+              "daily_bag_auto_notice",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -22583,6 +22569,8 @@
               "establishment_trial_expired",
               "establishment_trial_extended",
               "establishment_subscription_expired",
+              "daily_bag_publish_prompt",
+              "daily_bag_auto_notice",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -22721,6 +22709,8 @@
               "establishment_trial_expired",
               "establishment_trial_extended",
               "establishment_subscription_expired",
+              "daily_bag_publish_prompt",
+              "daily_bag_auto_notice",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -23947,6 +23937,144 @@
             "example": false
           }
         }
+      },
+      "CreatedOfferPickupSlotDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "18:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "19:30"
+          },
+          "maxOrders": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Orders the slot takes at most"
+          },
+          "currentOrders": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["startTime", "endTime", "currentOrders"]
+      },
+      "CreatedOfferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "507f1f77bcf86cd799439011",
+            "description": "The offer id (the schema sends `id`, never `_id`)"
+          },
+          "title": {
+            "type": "string",
+            "example": "Fresh Bakery Surprise Bag"
+          },
+          "description": {
+            "type": "string"
+          },
+          "establishmentId": {
+            "type": "string",
+            "description": "The shop the offer belongs to"
+          },
+          "merchantId": {
+            "type": "string",
+            "description": "The shop owner"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"],
+            "description": "`draft` when saved, `active` with `publish: true`"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Shown to customers: true once on sale"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferCardPricingDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reservedQuantity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "soldQuantity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "images": {
+            "description": "Uploaded image URLs; empty without images",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatedOfferPickupSlotDto"
+            }
+          },
+          "isPickupToday": {
+            "type": "boolean"
+          },
+          "isPickupTomorrow": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Set when on sale"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "establishmentId",
+          "merchantId",
+          "type",
+          "status",
+          "isActive",
+          "pricing",
+          "totalQuantity",
+          "reservedQuantity",
+          "soldQuantity",
+          "images",
+          "availableFrom",
+          "availableUntil",
+          "pickupTimeSlots",
+          "isPickupToday",
+          "isPickupTomorrow",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "OfferCardPricingDto": {
         "type": "object",

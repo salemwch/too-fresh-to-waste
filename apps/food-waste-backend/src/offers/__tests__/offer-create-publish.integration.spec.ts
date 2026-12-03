@@ -19,6 +19,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { ShopPauseController } from '../../availability/shop-pause.controller';
@@ -230,7 +231,11 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
     ...extra,
   });
 
-  const replyOf = async (res: Response): Promise<Reply> => {
+  /** A created offer's body is held to `packages/shared/openapi.json` (`assertFetchContract`). */
+  const replyOf = async (res: Response, created = false): Promise<Reply> => {
+    if (created && res.ok) {
+      await assertFetchContract('POST', '/offers', res);
+    }
     const json = (await res.json().catch(() => ({}))) as Json;
     return { status: res.status, code: json['code'], data: (json['data'] ?? {}) as Json };
   };
@@ -247,7 +252,7 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
       headers: { 'Content-Type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const reply = await replyOf(res);
+    const reply = await replyOf(res, method === 'POST' && path === '/offers');
     return reply;
   }
 
@@ -276,7 +281,7 @@ describe('Creating an offer that goes on sale at once (real MongoDB, HTTP)', () 
       }
     }
     const res = await fetch(`${base}/offers`, { method: 'POST', body: form });
-    const reply = await replyOf(res);
+    const reply = await replyOf(res, true);
     return reply;
   }
 

@@ -182,6 +182,17 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     connection = mongoose.createConnection(MONGO_URI, {
       dbName: `daily_bags_${process.pid}_${Date.now()}`,
       serverSelectionTimeoutMS: 8000,
+      // No buffering: the connection is open before any test runs, and the
+      // tests move `Date`. Mongoose reads its connection as disconnected
+      // when `Date.now()` is two heartbeat intervals past the last heartbeat
+      // it stamped (the `readyState` getter), which a frozen clock on another
+      // day, or real time after a heartbeat stamped at the frozen time, always
+      // is. Buffered, every command then waited for a reconnect that never
+      // comes (no event fires) and failed after 10 s, from whichever test
+      // ran once the first heartbeat landed: the whole file failed, a block
+      // alone passed. Unbuffered, a command goes to the driver, whose own
+      // monitoring keeps real time.
+      bufferCommands: false,
     });
     await connection.asPromise();
     offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;

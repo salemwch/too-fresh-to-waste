@@ -17,6 +17,7 @@ import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { EstablishmentManagementController } from '../../admin/controllers/establishment-management.controller';
@@ -76,6 +77,7 @@ describe('an admin changes a store status through the admin route only (real Mon
     // Built from their prototypes, as the other HTTP specs here build them.
     const establishments = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
     Object.assign(establishments, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       cacheService,
       eventEmitter: { emit: jest.fn() },
@@ -86,6 +88,7 @@ describe('an admin changes a store status through the admin route only (real Mon
       EstablishmentManagementService.prototype,
     ) as EstablishmentManagementService;
     Object.assign(admin, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       orderModel: connection.model('Order', OrderSchema),
       offerModel: connection.model('Offer', OfferSchema),

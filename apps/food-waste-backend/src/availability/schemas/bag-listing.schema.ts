@@ -171,12 +171,18 @@ BagListingSchema.index(
   { name: 'bag_listings_establishment_created' },
 );
 
-/** One default bag per shop: two activations at once create it once (E11000 for the second). */
-BagListingSchema.index(
-  { establishmentId: 1 },
-  {
+/**
+ * One default bag per shop: two activations at once create it once (E11000
+ * for the second). Also built by the release step `default-bag-listings`
+ * before it writes, since release steps run before the schema indexes sync.
+ */
+export const ONE_DEFAULT_BAG_PER_SHOP_INDEX = {
+  key: { establishmentId: 1 },
+  options: {
     name: 'bag_listings_one_default_per_shop',
     unique: true,
     partialFilterExpression: { isDefault: true },
   },
-);
+} as const;
+
+BagListingSchema.index(ONE_DEFAULT_BAG_PER_SHOP_INDEX.key, ONE_DEFAULT_BAG_PER_SHOP_INDEX.options);

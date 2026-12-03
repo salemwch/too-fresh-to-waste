@@ -144,7 +144,9 @@ describe('API docs: every success example is the envelope a client receives', ()
     // 18 since 2026-11-11: DELETE /auth/me documents its body with a response
     // DTO (AccountDeletedResponseDto, held to real responses by its HTTP spec's
     // contract check) instead of a hand-written example.
-    expect(EXAMPLES.length).toBeGreaterThanOrEqual(18);
+    // 17 since 2026-12-02: POST /offers likewise (CreatedOfferDto, held by
+    // offer-create-publish.integration.spec.ts).
+    expect(EXAMPLES.length).toBeGreaterThanOrEqual(17);
   });
 
   it('tells a handler that sends its own response from one the interceptor wraps', () => {

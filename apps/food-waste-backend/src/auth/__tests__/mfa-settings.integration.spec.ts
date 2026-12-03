@@ -38,6 +38,8 @@ import { LoginTicket, OAuth2Client, type TokenPayload } from 'google-auth-librar
 import { Connection, Model, Types } from 'mongoose';
 import { Secret, TOTP } from 'otpauth';
 
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import {
   armMfaReader,
@@ -425,6 +427,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
         MerchantAccountService,
         EstablishmentsService,
         { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
+        { provide: DefaultBagListingService, useValue: defaultBagListingStub() },
         // Real: the settings, the code checks and the limit are under test.
         MfaService,
         MfaChallengeService,

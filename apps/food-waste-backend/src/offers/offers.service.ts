@@ -421,6 +421,22 @@ export interface OfferViewer {
   assignedEstablishmentId?: string | undefined;
 }
 
+/**
+ * The caller of a method that takes its parts one by one (`update`, `remove`,
+ * `reactivateOffer`, `toggleOfferActive`); an empty assigned point is none.
+ */
+function viewerOf(
+  userId: string,
+  role: UserRole | string,
+  assignedEstablishmentId?: string,
+): OfferViewer {
+  return {
+    userId,
+    role,
+    ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+  };
+}
+
 /** Administrators and moderators see every offer and every contact. */
 function isStaff(viewer: OfferViewer): boolean {
   return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
@@ -2544,11 +2560,7 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.loadOffer(id);
-    const actor: OfferViewer = {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    };
+    const actor = viewerOf(userId, userRole, assignedEstablishmentId);
     await this.assertMayManage(offer, actor);
     const window = this.assertMayUpdate(offer, updateOfferDto, actor);
 
@@ -3369,11 +3381,7 @@ export class OffersService {
     deletionReason?: string,
     assignedEstablishmentId?: string,
   ): Promise<void> {
-    const actor: OfferViewer = {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    };
+    const actor = viewerOf(userId, userRole, assignedEstablishmentId);
     await this.softDeleteOne(id, actor, deletionReason);
     // Purge from any cached lists — deleted offer must not reappear
     await this.purgeDiscoveryListsAfter('delete');
@@ -4605,11 +4613,7 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.loadOffer(offerId);
-    const actor: OfferViewer = {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    };
+    const actor = viewerOf(userId, userRole, assignedEstablishmentId);
     await this.assertMayManage(offer, actor);
     // A new window would keep the day its listing made it for; the listing
     // puts the next day on sale. Nothing writes `listingId` after creation.
@@ -4746,11 +4750,11 @@ export class OffersService {
     userRole: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    await this.writeVisibility(offerId, enable, {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    });
+    await this.writeVisibility(
+      offerId,
+      enable,
+      viewerOf(userId, userRole, assignedEstablishmentId),
+    );
     await this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
     return this.loadOffer(offerId);
   }

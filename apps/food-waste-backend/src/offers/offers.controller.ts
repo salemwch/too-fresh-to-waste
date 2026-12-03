@@ -31,6 +31,7 @@ import { SupabaseStorageService } from '../common/services/supabase-storage.serv
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
 
 import { CreateOfferDto } from './DTO/create-offer.dto';
+import { CreatedOfferDto } from './DTO/created-offer.dto';
 import { MyOffersQueryDto } from './DTO/my-offers-query.dto';
 import { ExpiringOffersPageDto, OfferCardDto } from './DTO/offer-list.dto';
 import { OfferPauseStateDto } from './DTO/offer-pause.dto';
@@ -68,30 +69,8 @@ export class OffersController {
   @ApiConsumes('multipart/form-data')
   @ApiResponse({
     status: 201,
-    description: '✅ Offer created successfully',
-    schema: {
-      // What the client receives after the global TransformInterceptor
-      // (api-response-examples.spec.ts checks every success example).
-      example: {
-        status: 201,
-        message: 'Offer created successfully',
-        data: {
-          id: '507f1f77bcf86cd799439011',
-          title: 'Fresh Bakery Surprise Bag',
-          description: "Delicious pastries and bread from today's batch",
-          images: [
-            'https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg',
-          ],
-          pricing: {
-            originalPrice: 15.0,
-            discountedPrice: 5.99,
-            discountPercentage: 60,
-          },
-          status: 'draft',
-        },
-        timestamp: '2026-10-25T10:00:00.000Z',
-      },
-    },
+    description: '✅ Offer created successfully: the offer as saved, a draft or on sale',
+    type: CreatedOfferDto,
   })
   @ApiResponse({ status: 400, description: '❌ Invalid offer data or image upload failed' })
   @ApiResponse({ status: 401, description: '❌ Unauthorized' })

@@ -25,6 +25,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Collection, Connection, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -206,6 +207,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
 
     const service = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
     Object.assign(service, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       regexUtil: new RegexSecurityUtil(),
       cacheService: {

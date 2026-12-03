@@ -19,6 +19,7 @@ import {
   EstablishmentDocumentDeletedEvent,
   EstablishmentStatsUpdatedEvent,
 } from '../common/events';
+import { DefaultBagListingService } from '../availability/default-bag-listing.service';
 import { CacheService } from '../common/services/cache.service';
 import { StorePageRevalidationService } from '../common/services/store-page-revalidation.service';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
@@ -137,6 +138,7 @@ export class EstablishmentsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly cacheService: CacheService,
     private readonly storePages: StorePageRevalidationService,
+    private readonly defaultBag: DefaultBagListingService,
   ) {}
 
   async create(
@@ -712,6 +714,12 @@ export class EstablishmentsService {
         },
       },
     );
+
+    // An administrator's PATCH to ACTIVE is one of the writes that activate
+    // a shop: it gets its default Surprise Bag (never throws).
+    if (saved && updateEstablishmentDto.status === EstablishmentStatus.ACTIVE) {
+      await this.defaultBag.ensureDefaultBagListingSafely(id);
+    }
 
     // Step 2: Fetch updated document with owner via $lookup (single round-trip)
     const updatedEstablishment = await this.findByIdWithOwner(id);

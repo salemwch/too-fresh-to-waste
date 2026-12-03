@@ -10,6 +10,7 @@
 import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import {
@@ -64,6 +65,7 @@ describe('Public identity at approval (real MongoDB replica set)', () => {
       cacheService: { del: jest.fn().mockResolvedValue(undefined) },
       logger: new Logger('PublicIdentityAtApprovalSpec'),
       storePages: storePageRevalidationStub(),
+      defaultBag: defaultBagListingStub(),
       storeStop: {
         settleSafely: jest
           .fn()
