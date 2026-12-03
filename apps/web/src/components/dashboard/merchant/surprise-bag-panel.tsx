@@ -19,7 +19,7 @@ import { cn } from '@foodwaste/ui';
 import { FailureReference } from '@/components/failure-reference';
 import { useMyEstablishment, useCreateSurpriseBag } from '@/hooks/use-merchant-dashboard';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import type { CreateSurpriseBagPayload, OfferBagType } from '@/types/dashboard';
+import type { CreateSurpriseBagPayload, MyEstablishment, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
 import { shopPublishBlock, type ShopPublishBlock } from './shop-publish-block';
 import { PriceGuidance } from './price-guidance';
@@ -132,7 +132,7 @@ function validatePublishForm({
   weightKg,
 }: {
   t: Translate;
-  establishment: { _id?: string } | null | undefined;
+  establishment: Pick<MyEstablishment, '_id'> | null | undefined;
   pickupFrom: string;
   pickupUntil: string;
   parsedPrice: number;

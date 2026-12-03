@@ -5,6 +5,7 @@ import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import { establishmentService } from '@/services/establishment.service';
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MyEstablishment } from '@/types/dashboard';
 
 import MerchantEstablishmentPage from '../page';
@@ -25,12 +26,11 @@ const getMine = jest.mocked(establishmentService.getMyEstablishment);
 const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;
 
-const SHOP: MyEstablishment = {
+const SHOP: MyEstablishment = myEstablishment({
   _id: '507f1f77bcf86cd799439011',
   name: 'Boulangerie du Lac',
-  status: 'active',
   legalDocuments: {},
-};
+});
 const envelope = (data: unknown) => ({ data: { status: 200, message: 'ok', data } }) as never;
 
 let intlErrors: IntlError[] = [];

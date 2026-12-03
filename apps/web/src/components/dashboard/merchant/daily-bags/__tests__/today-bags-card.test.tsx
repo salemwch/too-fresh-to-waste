@@ -7,6 +7,7 @@ import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import type { DailyBag } from '@/services/availability.service';
+import { OPEN_ORDERS_STATE, myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MyEstablishment, ShopOrdersState } from '@/types/dashboard';
 
 import { TodayBagsCard } from '../today-bags-card';
@@ -105,20 +106,9 @@ const onSale = (booked: { reserved: number; sold: number }, total = 5): DailyBag
 });
 
 /** The shop taking orders, as `my-establishment` says it (`ordersState`). */
-const OPEN_SHOP: ShopOrdersState = {
-  block: null,
-  paused: false,
-  pausedAt: null,
-  publishingStopped: false,
-  canPause: true,
-  canResume: false,
-};
-const shopWith = (ordersState: ShopOrdersState): MyEstablishment => ({
-  _id: 'shop-1',
-  name: 'Boulangerie A',
-  status: 'active',
-  ordersState,
-});
+const OPEN_SHOP = OPEN_ORDERS_STATE;
+const shopWith = (ordersState: ShopOrdersState): MyEstablishment =>
+  myEstablishment({ ordersState });
 
 let intlErrors: IntlError[] = [];
 

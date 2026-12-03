@@ -9,6 +9,7 @@ import fr from '@/messages/fr.json';
 
 import { MerchantOffersView } from '../offers-page';
 
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { OfferShortcut, OfferShortcuts } from '@/types/dashboard';
 
 /**
@@ -75,7 +76,7 @@ const SHORTCUTS: OfferShortcuts = {
 };
 const answer = (data: OfferShortcuts) => ({ data: { data } });
 const NO_ANSWER = { isAxiosError: true, message: 'Network Error' };
-const SHOP = { _id: 'est-A', status: 'active', subscriptionStatus: 'paid' };
+const SHOP = myEstablishment({ _id: 'est-A', subscriptionStatus: 'paid' });
 
 let intlErrors: IntlError[] = [];
 

@@ -9,6 +9,7 @@ import fr from '@/messages/fr.json';
 
 import { MerchantOffersView } from '../offers-page';
 
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MerchantOffer, UpdateOfferPayload } from '@/types/dashboard';
 
 /**
@@ -158,7 +159,7 @@ beforeEach(() => {
     },
   });
   mockDashboard.getMyEstablishment.mockResolvedValue({
-    data: { data: [{ _id: 'est-1', status: 'active', subscriptionStatus: 'paid' }] },
+    data: { data: [myEstablishment({ _id: 'est-1', subscriptionStatus: 'paid' })] },
   });
   mockDashboard.getOfferShortcuts.mockResolvedValue({
     data: { data: { usual: [], yesterday: [], truncated: false } },

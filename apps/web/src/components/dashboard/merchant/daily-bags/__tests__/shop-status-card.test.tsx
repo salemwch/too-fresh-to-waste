@@ -2,12 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import { Toaster } from 'sonner';
-import { SHOP_TRADING_BLOCK_CODES, type ApiSchemas } from '@foodwaste/shared';
+import { SHOP_TRADING_BLOCK_CODES } from '@foodwaste/shared';
 
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
-import type { MyEstablishment } from '@/types/dashboard';
+import { OPEN_ORDERS_STATE, myEstablishment } from '@/test-support/my-establishment-fixtures';
+import type { MyEstablishment, ShopOrdersState } from '@/types/dashboard';
 
 import { ShopStatusCard } from '../shop-status-card';
 
@@ -38,17 +39,9 @@ type Locale = keyof typeof MESSAGES;
 const copy = en.dashboard.shopStatus;
 
 const envelope = <T,>(data: T) => ({ data: { status: 200, data, timestamp: '' } });
-type OrdersState = ApiSchemas['ShopOrdersStateDto'];
+type OrdersState = ShopOrdersState;
 
-/** What the server says of a shop taking orders (`ordersState`). */
-const OPEN: OrdersState = {
-  block: null,
-  paused: false,
-  pausedAt: null,
-  publishingStopped: false,
-  canPause: true,
-  canResume: false,
-};
+const OPEN = OPEN_ORDERS_STATE;
 const PAUSED_STATE: OrdersState = {
   ...OPEN,
   paused: true,
@@ -56,12 +49,7 @@ const PAUSED_STATE: OrdersState = {
   canPause: false,
   canResume: true,
 };
-const shopWith = (ordersState: OrdersState): MyEstablishment => ({
-  _id: 'shop-1',
-  name: 'Boulangerie A',
-  status: 'active',
-  ordersState,
-});
+const shopWith = (ordersState: OrdersState): MyEstablishment => myEstablishment({ ordersState });
 const SHOP = shopWith(OPEN);
 const PAUSED = shopWith(PAUSED_STATE);
 
@@ -223,15 +211,6 @@ describe('the shop status card', () => {
     );
     renderCard();
     expect(await screen.findByText(copy.open)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('a shop read without its orders state (an older API) shows its name and no switch', async () => {
-    const { ordersState: _dropped, ...older } = SHOP;
-    mockDashboard.getMyEstablishment.mockResolvedValue(envelope([older]));
-    renderCard();
-    expect(await screen.findByRole('heading', { name: 'Boulangerie A' })).toBeInTheDocument();
-    expect(screen.queryByText(copy.open)).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });
 

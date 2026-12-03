@@ -5,6 +5,8 @@ import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
+import type { MyEstablishment } from '@/types/dashboard';
 
 import { MerchantOffersView } from '../offers-page';
 import { shopPublishBlock, shopStatusBlock } from '../shop-publish-block';
@@ -61,9 +63,9 @@ afterEach(() => {
   expect(intlErrors.map(e => e.message)).toEqual([]);
 });
 
-function renderPage(locale: Locale, shop: { status: string; subscriptionStatus?: string }) {
+function renderPage(locale: Locale, shop: Partial<MyEstablishment>) {
   mockDashboard.getMyEstablishment.mockResolvedValue({
-    data: { data: [{ _id: 'est-1', subscriptionStatus: 'paid', ...shop }] },
+    data: { data: [myEstablishment({ _id: 'est-1', subscriptionStatus: 'paid', ...shop })] },
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -115,22 +117,33 @@ describe('the offers page banner', () => {
   });
 });
 
+type ShopState = Pick<MyEstablishment, 'status' | 'subscriptionStatus'>;
+
 describe('shopPublishBlock', () => {
-  it.each([
+  it.each<[ShopState, ReturnType<typeof shopPublishBlock>]>([
     [{ status: 'active', subscriptionStatus: 'paid' }, null],
     [{ status: 'active', subscriptionStatus: 'trial' }, null],
-    [{ status: 'pending' }, 'pending'],
-    [{ status: 'suspended' }, 'suspended'],
-    [{ status: 'rejected' }, 'rejected'],
-    [{ status: 'inactive' }, 'inactive'],
+    [{ status: 'pending', subscriptionStatus: 'trial' }, 'pending'],
+    [{ status: 'suspended', subscriptionStatus: 'paid' }, 'suspended'],
+    [{ status: 'rejected', subscriptionStatus: 'trial' }, 'rejected'],
+    [{ status: 'inactive', subscriptionStatus: 'paid' }, 'inactive'],
     // The API checks the subscription first; so does the page.
     [{ status: 'pending', subscriptionStatus: 'suspended' }, 'subscriptionSuspended'],
     [{ status: 'active', subscriptionStatus: 'suspended' }, 'subscriptionSuspended'],
-    // A status the app does not know reads as awaiting approval, as before.
-    [{ status: 'archived' }, 'pending'],
-    [{}, 'pending'],
-  ] as const)('%j -> %s', (shop, expected) => {
+  ])('%j -> %s', (shop, expected) => {
     expect(shopPublishBlock(shop)).toBe(expected);
+  });
+
+  it('a status a newer API adds reads as awaiting approval, not as open', () => {
+    // The cast stands for a server that deployed a status before this page
+    // learned it: the generated type cannot hold a value it does not know yet.
+    const later = 'archived' as MyEstablishment['status'];
+    expect(shopPublishBlock({ status: later, subscriptionStatus: 'paid' })).toBe('pending');
+    expect(shopStatusBlock(later)).toBe('pending');
+  });
+
+  it('no shop status reads as awaiting approval', () => {
+    expect(shopStatusBlock(undefined)).toBe('pending');
   });
 
   it.each([null, undefined])('says nothing before the shop is known (%p)', shop => {

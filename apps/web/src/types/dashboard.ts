@@ -267,103 +267,19 @@ export interface MerchantWallet {
 
 // ─── My Establishment ────────────────────────────────────────────────────────
 
-export interface DocumentMetadata {
-  fileName: string;
-  fileSize: number;
-  mimeType: string;
-  uploadedAt: string;
-  uploadedBy?: string;
-  verified?: boolean;
-  verifiedAt?: string;
-  verifiedBy?: string;
-  expiryDate?: string;
-  notes?: string;
-}
-
-/** @public — used via inline import() type in establishment page */
-export interface LegalDocuments {
-  siret?: string;
-  license?: string;
-  vatNumber?: string;
-  businessLicenseUrl?: string;
-  businessLicenseMetadata?: DocumentMetadata;
-  foodSafetyLicenseUrl?: string;
-  foodSafetyLicenseMetadata?: DocumentMetadata;
-  insuranceDocumentUrl?: string;
-  insuranceDocumentMetadata?: DocumentMetadata;
-  taxCertificateUrl?: string;
-  taxCertificateMetadata?: DocumentMetadata;
-  ownerIdDocumentUrl?: string;
-  ownerIdDocumentMetadata?: DocumentMetadata;
-  /** `_id` names one in `GET /establishments/:id/documents/additional/url?documentId=`. */
-  additionalDocuments?: Array<{
-    _id?: string;
-    type: string;
-    url: string;
-    metadata: DocumentMetadata;
-  }>;
-}
-
-/** One shop of `GET /establishments/my-establishment`, as documented (`MyEstablishmentDto`). */
-type MyEstablishmentDto = ApiSchemas['MyEstablishmentDto'];
+/**
+ * One shop of `GET /establishments/my-establishment`, exactly as the route
+ * sends it (`MyEstablishmentDto`, the backend's `toMyEstablishment`): nothing
+ * hand-mirrored, so a field the route stops sending fails to compile here.
+ */
+export type MyEstablishment = ApiSchemas['MyEstablishmentDto'];
 
 /**
  * Where a shop stands for orders, worked out by the server
  * (`ShopOrdersStateDto`): its platform block, its own pause, a publishing stop
  * for today, and whether the pause and resume routes accept a request now.
  */
-export type ShopOrdersState = MyEstablishmentDto['ordersState'];
-
-/**
- * A shop of `my-establishment`: `_id`, `name`, `status` and `ordersState`
- * from the generated DTO; the rest is the stored document the route still
- * sends whole, hand-mirrored until the DTO documents it.
- */
-export interface MyEstablishment extends Omit<MyEstablishmentDto, 'ordersState'> {
-  /**
-   * Required by the DTO. Optional here only so a dashboard deployed before
-   * the API it talks to (web and API deploy separately) shows the shop with
-   * no switch instead of failing on it.
-   */
-  ordersState?: ShopOrdersState;
-  description?: string;
-  type?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    postalCode?: string;
-    country?: string;
-    coordinates?: {
-      type: string;
-      coordinates: [number, number];
-    };
-  };
-  phoneNumber?: string;
-  email?: string;
-  website?: string;
-  images?: string[];
-  cuisineTypes?: string[];
-  businessHours?: Record<string, { open: string; close: string; closed: boolean }>;
-  acceptsReservations?: boolean;
-  isVerified?: boolean;
-  isActive?: boolean;
-  averageRating?: number;
-  totalReviews?: number;
-  totalOffers?: number;
-  completedOrders?: number;
-  rejectionReason?: string;
-  googlePlaceId?: string;
-  profileImage?: string;
-  legalDocuments?: LegalDocuments;
-  createdAt?: string;
-  updatedAt?: string;
-  /** Trial / subscription lifecycle */
-  subscriptionStatus?: 'trial' | 'paid' | 'suspended';
-  trialEndsAt?: string;
-  subscriptionTier?: 'standard' | 'pro';
-  subscriptionCycle?: 'monthly' | 'yearly';
-  subscriptionExpiresAt?: string;
-}
+export type ShopOrdersState = MyEstablishment['ordersState'];
 
 // ─── Created offer (response from POST /offers) ──────────────────────────────
 

@@ -7,6 +7,7 @@ import en from '@/messages/en.json';
 
 import { MerchantOffersView } from '../offers-page';
 
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { OfferShortcut } from '@/types/dashboard';
 
 /**
@@ -101,7 +102,7 @@ beforeEach(() => {
     },
   });
   mockDashboard.getMyEstablishment.mockResolvedValue({
-    data: { data: [{ _id: 'est-1', status: 'active', subscriptionStatus: 'paid' }] },
+    data: { data: [myEstablishment({ _id: 'est-1', subscriptionStatus: 'paid' })] },
   });
 });
 

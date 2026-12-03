@@ -9,6 +9,8 @@
  * disagree about a shop's state.
  */
 
+import type { MyEstablishment } from '@/types/dashboard';
+
 /** Each reason the API refuses publishing for, in the order it checks them. */
 export type ShopPublishBlock =
   /** `subscriptionStatus: 'suspended'`: nothing is saved, not even a draft. */
@@ -24,16 +26,17 @@ export type ShopPublishBlock =
 
 export type ShopStatusBlock = Exclude<ShopPublishBlock, 'subscriptionSuspended'>;
 
-interface ShopState {
-  status?: string | undefined;
-  subscriptionStatus?: string | undefined;
-}
+/** The two fields of `MyEstablishmentDto` the rule reads. */
+type ShopState = Pick<MyEstablishment, 'status' | 'subscriptionStatus'>;
 
 /**
- * The establishment status's own block, or null for an active shop. A status
- * the app does not know (or none) reads as awaiting approval, as before.
+ * The establishment status's own block, or null for an active shop. No shop
+ * reads as awaiting approval, as does a status a newer API adds before this
+ * page knows it (the server and the web deploy apart).
  */
-export function shopStatusBlock(status: string | undefined): ShopStatusBlock | null {
+export function shopStatusBlock(
+  status: MyEstablishment['status'] | undefined,
+): ShopStatusBlock | null {
   switch (status) {
     case 'active':
       return null;

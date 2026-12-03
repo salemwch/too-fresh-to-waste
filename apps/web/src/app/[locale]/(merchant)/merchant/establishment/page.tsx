@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef, useCallback, KeyboardEvent } from '
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import { establishmentService, type LegalDocumentType } from '@/services/establishment.service';
-import type { MyEstablishment, DocumentMetadata } from '@/types/dashboard';
+import type { MyEstablishment } from '@/types/dashboard';
+import type { ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
 import { Input, Button } from '@foodwaste/ui';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
@@ -41,10 +42,16 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_TOTAL_IMAGES = 8;
 const MAX_DOC_BYTES = 10 * 1024 * 1024; // 10 MB
 
+/** The shop's legal documents as `my-establishment` sends them (`MyEstablishmentLegalDocumentsDto`). */
+type LegalDocuments = NonNullable<MyEstablishment['legalDocuments']>;
+/** What the page shows of one document: when it was uploaded, whether it was verified. */
+type DocumentMetadata = ApiSchemas['MyEstablishmentDocumentDto'];
+type LegalDocumentKey<Suffix extends string> = Extract<keyof LegalDocuments, `${string}${Suffix}`>;
+
 const LEGAL_DOCS: {
   type: LegalDocumentType;
-  urlKey: keyof import('@/types/dashboard').LegalDocuments;
-  metaKey: keyof import('@/types/dashboard').LegalDocuments;
+  urlKey: LegalDocumentKey<'Url'>;
+  metaKey: LegalDocumentKey<'Metadata'>;
   labelKey: string;
 }[] = [
   {
@@ -1368,11 +1375,8 @@ export default function MerchantEstablishmentPage() {
               <DocRow
                 key={type}
                 label={t(labelKey)}
-                url={establishment.legalDocuments?.[urlKey] as string | undefined}
-                meta={
-                  establishment.legalDocuments?.[metaKey] as
-                    import('@/types/dashboard').DocumentMetadata | undefined
-                }
+                url={establishment.legalDocuments?.[urlKey]}
+                meta={establishment.legalDocuments?.[metaKey]}
                 uploading={!!docUploading[type]}
                 onUpload={file => handleDocUpload(type, file)}
                 tPdfOnly={t('docPdfOnly')}

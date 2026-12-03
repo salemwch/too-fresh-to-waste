@@ -12,6 +12,7 @@ import en from '@/messages/en.json';
 
 import { MerchantOffersView } from '../offers-page';
 
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MerchantOffer } from '@/types/dashboard';
 
 /**
@@ -113,7 +114,7 @@ beforeEach(() => {
     Promise.resolve(page([offer(`o-${p}`, `Panier page ${p}`)], p, 3)),
   );
   mockDashboard.getMyEstablishment.mockResolvedValue({
-    data: { data: [{ _id: 'est-1', status: 'active', subscriptionStatus: 'paid' }] },
+    data: { data: [myEstablishment({ _id: 'est-1', subscriptionStatus: 'paid' })] },
   });
   mockDashboard.getOfferShortcuts.mockResolvedValue({
     data: { data: { usual: [], yesterday: [], truncated: false } },

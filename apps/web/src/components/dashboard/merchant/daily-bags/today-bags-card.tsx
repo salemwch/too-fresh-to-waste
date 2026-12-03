@@ -84,7 +84,8 @@ export function TodayBagsCard() {
   // its own answer, whatever was tapped after it.
   const busyListings = usePendingDayChanges(shopId ?? '');
   const busyOffers = usePendingOfferPauses();
-  const shopAllowsResume = shopMayResumeSale(bagShop.shop?.ordersState);
+  // No shop: the card shows no bag, so nothing reads it.
+  const shopAllowsResume = bagShop.shop ? shopMayResumeSale(bagShop.shop.ordersState) : false;
 
   if (bagShop.isLoading || (shopId !== undefined && query.isLoading)) {
     return (

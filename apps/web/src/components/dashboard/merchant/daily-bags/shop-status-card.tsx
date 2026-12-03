@@ -104,23 +104,19 @@ export function ShopStatusCard() {
 
   const state = shop.ordersState;
   // Missing or unparseable (`null`): the line reads without a time.
-  const pausedAt = state?.paused ? fmt.dateShortTime(state.pausedAt) : null;
-  const badge = !state
-    ? null
-    : state.block
-      ? { tone: BADGE.blocked, label: t(BLOCK_COPY[state.block][0]) }
-      : state.paused
-        ? { tone: BADGE.paused, label: t('paused') }
-        : { tone: BADGE.open, label: t('open') };
-  const line = !state
-    ? null
-    : state.block
-      ? t(BLOCK_COPY[state.block][1])
-      : state.paused
-        ? pausedAt
-          ? t('pausedSince', { time: pausedAt })
-          : t('pausedNoTime')
-        : t('openHint');
+  const pausedAt = state.paused ? fmt.dateShortTime(state.pausedAt) : null;
+  const badge = state.block
+    ? { tone: BADGE.blocked, label: t(BLOCK_COPY[state.block][0]) }
+    : state.paused
+      ? { tone: BADGE.paused, label: t('paused') }
+      : { tone: BADGE.open, label: t('open') };
+  const line = state.block
+    ? t(BLOCK_COPY[state.block][1])
+    : state.paused
+      ? pausedAt
+        ? t('pausedSince', { time: pausedAt })
+        : t('pausedNoTime')
+      : t('openHint');
 
   return (
     <section
@@ -136,27 +132,25 @@ export function ShopStatusCard() {
             <h2 id='shop-status-title' className='font-heading text-lg text-primary-500'>
               {shop.name || t('title')}
             </h2>
-            {badge && (
-              <span
-                className={cn('rounded-full border px-sm py-xxs text-xs font-semibold', badge.tone)}
-              >
-                {badge.label}
-              </span>
-            )}
+            <span
+              className={cn('rounded-full border px-sm py-xxs text-xs font-semibold', badge.tone)}
+            >
+              {badge.label}
+            </span>
           </div>
-          {line !== null && <p className='text-xs text-primary-500/65 mt-xxs'>{line}</p>}
-          {state?.publishingStopped && (
+          <p className='text-xs text-primary-500/65 mt-xxs'>{line}</p>
+          {state.publishingStopped && (
             <p className='text-xs text-amber-700 mt-xxs'>{t('publishingStopped')}</p>
           )}
         </div>
       </div>
-      {state?.canResume && (
+      {state.canResume && (
         <Button size='sm' disabled={shopPause.isPending} onClick={() => change('resume')}>
           <Play aria-hidden='true' />
           {t('resume')}
         </Button>
       )}
-      {state?.canPause && (
+      {state.canPause && (
         <Button
           variant='outline'
           size='sm'

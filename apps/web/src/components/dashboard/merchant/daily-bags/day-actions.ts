@@ -54,12 +54,10 @@ function publishKind(state: DayState): PublishKind {
  * Whether the shop's own check lets a paused sale resume
  * (`PATCH /offers/:id/resume` asks `assertCanPublish`: the platform lets the
  * shop trade, and the shop has not paused its orders). Not `canResume`, which
- * is about the shop's own pause and is false for a shop taking orders. A shop
- * read without its `ordersState` (an API older than the dashboard) leaves it
- * to the route, which still refuses with its reason.
+ * is about the shop's own pause and is false for a shop taking orders.
  */
-export function shopMayResumeSale(state: ShopOrdersState | undefined): boolean {
-  return state === undefined || (state.block === null && !state.paused);
+export function shopMayResumeSale(state: ShopOrdersState): boolean {
+  return state.block === null && !state.paused;
 }
 
 /** What `bag` shows today, in a shop whose own check allows a resumed sale or not. */

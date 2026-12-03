@@ -151,7 +151,6 @@ describe('shopMayResumeSale', () => {
     ['a shop paused by its staff', { ...OPEN, paused: true, canResume: true }, false],
     ['a shop stopped by the platform', { ...OPEN, block: 'ESTABLISHMENT_SUSPENDED' }, false],
     ['a shop whose trial ended', { ...OPEN, block: 'TRIAL_EXPIRED' }, false],
-    ['a shop read without its orders state', undefined, true],
   ] as const)('%s: %s', (_name, state, may) => {
     expect(shopMayResumeSale(state)).toBe(may);
   });
