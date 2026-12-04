@@ -1,12 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import en from '@/messages/en.json';
 import { establishmentService } from '@/services/establishment.service';
+import { renderEstablishmentPage } from '@/test-support/establishment-page';
 import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MyEstablishment } from '@/types/dashboard';
-
-import MerchantEstablishmentPage from '../page';
 
 /**
  * Saving the profile (`PATCH /establishments/:id`). The API refuses any field
@@ -52,12 +50,7 @@ beforeEach(() => {
   update.mockResolvedValue(envelope(SHOP));
 });
 
-const renderPage = () =>
-  render(
-    <NextIntlClientProvider locale='en' messages={en} timeZone='Africa/Tunis'>
-      <MerchantEstablishmentPage />
-    </NextIntlClientProvider>,
-  );
+const renderPage = () => renderEstablishmentPage();
 
 // The header and the form each carry a Save button; both run the same save.
 const clickSave = () => {
@@ -82,7 +75,8 @@ describe('saving the establishment profile', () => {
       type: 'bakery',
       phoneNumber: '+21620123456',
       email: 'lac@example.tn',
-      website: undefined,
+      // No website on the form: null, which the API reads as none.
+      website: null,
       cuisineTypes: ['pastry'],
       acceptsReservations: true,
       businessHours: WEEK,
@@ -100,5 +94,79 @@ describe('saving the establishment profile', () => {
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0]?.[1]).toHaveProperty('type', undefined);
+  });
+});
+
+describe('clearing a field of the profile', () => {
+  it('a cleared website is sent as null, so the API removes it', async () => {
+    getMine.mockResolvedValue(envelope([{ ...SHOP, website: 'https://lac.tn' }]));
+    renderPage();
+    const website = await screen.findByDisplayValue('https://lac.tn');
+
+    fireEvent.change(website, { target: { value: '   ' } });
+    clickSave();
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]?.[1]).toHaveProperty('website', null);
+  });
+
+  it('a website typed with spaces around it is sent trimmed', async () => {
+    renderPage();
+    await screen.findByDisplayValue(SHOP.name);
+
+    fireEvent.change(screen.getByLabelText(en.dashboard.merchantEstablishment.website), {
+      target: { value: '  https://lac.tn ' },
+    });
+    clickSave();
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]?.[1]).toHaveProperty('website', 'https://lac.tn');
+  });
+
+  // The API keeps a shop's description and phone and refuses an empty one: an
+  // emptied field stops the save on the field's own message, as the name does.
+  it.each([
+    ['description', SHOP.description ?? '', ''],
+    ['description', SHOP.description ?? '', '   '],
+    ['phone', SHOP.phoneNumber ?? '', ''],
+    ['phone', SHOP.phoneNumber ?? '', '  '],
+    ['name', SHOP.name, ' '],
+  ])(
+    'an emptied %s (%j to %j) stops the save before the request',
+    async (_field, stored, typed) => {
+      renderPage();
+      const field = await screen.findByDisplayValue(stored);
+      const invalid = jest.fn();
+      field.addEventListener('invalid', invalid);
+
+      fireEvent.change(field, { target: { value: typed } });
+      clickSave();
+
+      await waitFor(() => expect(invalid).toHaveBeenCalled());
+      expect(field).toHaveValue('');
+      expect(field).toBeRequired();
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('an emptied description stops a save started from the hours tab, on the profile tab', async () => {
+    renderPage();
+    const description = await screen.findByDisplayValue(SHOP.description ?? '');
+    fireEvent.change(description, { target: { value: '' } });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: en.dashboard.merchantEstablishment.tabHours }),
+    );
+    expect(
+      screen.queryByLabelText(en.dashboard.merchantEstablishment.description_field),
+    ).toBeNull();
+    clickSave();
+
+    const shown = await screen.findByLabelText(
+      en.dashboard.merchantEstablishment.description_field,
+    );
+    await waitFor(() => expect(shown).toBeInvalid());
+    expect(shown).toHaveValue('');
+    expect(update).not.toHaveBeenCalled();
   });
 });

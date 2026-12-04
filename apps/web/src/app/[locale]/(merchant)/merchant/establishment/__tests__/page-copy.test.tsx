@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { createTranslator, NextIntlClientProvider, type IntlError } from 'next-intl';
+import { fireEvent, screen } from '@testing-library/react';
+import { createTranslator, type IntlError } from 'next-intl';
 
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
@@ -7,10 +7,9 @@ import fr from '@/messages/fr.json';
 import { formatDecimal } from '@/lib/format';
 import { establishmentService } from '@/services/establishment.service';
 import { apiResponse } from '@/test-support/api-response';
+import { renderEstablishmentPage } from '@/test-support/establishment-page';
 import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MyEstablishment } from '@/types/dashboard';
-
-import MerchantEstablishmentPage from '../page';
 
 /**
  * The establishment page in each language. Its header, stat cards, tabs and
@@ -34,6 +33,7 @@ const SHOP: MyEstablishment = myEstablishment({
   completedOrders: 3,
   address: { street: 'Rue du Lac Biwa', city: 'Tunis', postalCode: '1053' },
   legalDocuments: {},
+  publicSlug: 'boulangerie-du-lac',
 });
 
 /** The literals the page used to render, whatever the language. */
@@ -60,16 +60,7 @@ afterEach(() => {
 });
 
 const renderPage = (locale: Locale) =>
-  render(
-    <NextIntlClientProvider
-      locale={locale}
-      messages={MESSAGES[locale]}
-      timeZone='Africa/Tunis'
-      onError={error => intlErrors.push(error)}
-    >
-      <MerchantEstablishmentPage />
-    </NextIntlClientProvider>,
-  );
+  renderEstablishmentPage({ locale, onError: error => intlErrors.push(error) });
 
 const translator = (locale: Locale) =>
   createTranslator({
@@ -85,7 +76,7 @@ describe.each(['en', 'fr', 'ar'] as const)('the establishment page in %s', local
     await screen.findByDisplayValue(SHOP.name);
     const t = translator(locale);
 
-    expect(screen.getByRole('button', { name: t('preview') })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: t('preview') })).toBeInTheDocument();
     for (const tab of ['tabProfile', 'tabHours', 'tabDocuments'] as const) {
       expect(screen.getByRole('button', { name: t(tab) })).toBeInTheDocument();
     }

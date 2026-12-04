@@ -1,5 +1,6 @@
 'use client';
 
+import { useCallback } from 'react';
 import {
   useQuery,
   useQueries,
@@ -74,6 +75,8 @@ export const dashboardKeys = {
   donationStats: () => [...dashboardKeys.all, 'donation-stats'] as const,
   monthlyBagGoal: () => [...dashboardKeys.all, 'community-goal'] as const,
   myEstablishment: () => [...dashboardKeys.all, 'my-establishment'] as const,
+  /** Every shop the merchant owns (`useMyEstablishments`), under `myEstablishment`. */
+  myEstablishments: () => [...dashboardKeys.myEstablishment(), 'all'] as const,
   /** A shop's Surprise Bags (`GET /establishments/:id/bag-listings`). */
   bagListings: (estId: string) => [...dashboardKeys.all, 'bag-listings', estId] as const,
   /** A shop's Surprise Bags today (`GET /establishments/:id/bag-listings/today`). */
@@ -179,7 +182,7 @@ export function useMyEstablishment() {
  */
 export function useMyEstablishments() {
   return useQuery({
-    queryKey: [...dashboardKeys.myEstablishment(), 'all'] as const,
+    queryKey: dashboardKeys.myEstablishments(),
     queryFn: async (): Promise<MyEstablishment[]> => {
       const response = await dashboardService.getMyEstablishment();
       const list = response.data.data;
@@ -187,6 +190,28 @@ export function useMyEstablishments() {
     },
     staleTime: 10 * 60 * 1000,
   });
+}
+
+/**
+ * Writes a shop the server just answered (a save or a photo upload on the shop
+ * page, `PATCH /establishments/:id`, which sends `MyEstablishmentDto` as
+ * `my-establishment` does) into both shop queries, so the dashboard's shop
+ * card and header show it without reading the list again. Only a shop already
+ * cached is replaced; nothing cached stays nothing, and the next read fetches.
+ */
+export function useStoreSavedEstablishment(): (saved: MyEstablishment) => void {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (saved: MyEstablishment) => {
+      queryClient.setQueryData<MyEstablishment | null>(dashboardKeys.myEstablishment(), cur =>
+        cur?._id === saved._id ? saved : cur,
+      );
+      queryClient.setQueryData<MyEstablishment[]>(dashboardKeys.myEstablishments(), list =>
+        list?.map(shop => (shop._id === saved._id ? saved : shop)),
+      );
+    },
+    [queryClient],
+  );
 }
 
 const NO_OFFER_FILTERS: MerchantOfferFilters = Object.freeze({});

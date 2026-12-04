@@ -143,3 +143,28 @@ describe('the welcome header sizes', () => {
     expect(arbitrary.sort()).toEqual(['bg-primary-500/[0.08]', 'min-w-[280px]', 'text-[11px]']);
   });
 });
+
+const HEADER_BUTTON_KEYS = ['headerSearch', 'headerNotifications', 'headerSwitchLanguage'] as const;
+const ENGLISH_BUTTON_LITERALS = ['Search', 'Notifications', 'Switch language'];
+
+describe.each(['en', 'fr', 'ar'] as const)('the welcome header buttons in %s', locale => {
+  it('name the search, notifications and language buttons in the language', () => {
+    useAuthStore.setState({ user: { firstName: 'Salma', lastName: 'Ben Ali' } } as never);
+    render(
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone='Africa/Tunis'>
+        <DashboardWelcomeHeader establishment={null} />
+      </NextIntlClientProvider>,
+    );
+    const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'dashboard' });
+
+    const own = HEADER_BUTTON_KEYS.map(key => t(key));
+    for (const name of own) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+    // The English literals the buttons carried, where the language words them
+    // otherwise (French also says Notifications).
+    for (const literal of ENGLISH_BUTTON_LITERALS.filter(word => !own.includes(word))) {
+      expect(screen.queryByRole('button', { name: literal })).toBeNull();
+    }
+  });
+});

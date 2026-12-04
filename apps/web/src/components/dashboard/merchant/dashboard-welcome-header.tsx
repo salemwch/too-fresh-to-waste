@@ -104,7 +104,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           {/* Search */}
           <button
             className='size-11 grid place-items-center rounded-full glass shadow-soft'
-            aria-label='Search'
+            aria-label={t('headerSearch')}
           >
             <Search size={17} className='text-primary-500' />
           </button>
@@ -112,7 +112,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           {/* Notifications */}
           <button
             className='relative size-11 grid place-items-center rounded-full glass shadow-soft'
-            aria-label='Notifications'
+            aria-label={t('headerNotifications')}
           >
             <Bell size={17} className='text-primary-500' />
             {unreadCount > 0 && (
@@ -125,7 +125,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
             <button
               onClick={() => setLangOpen(v => !v)}
               className='size-11 grid place-items-center rounded-full glass shadow-soft text-[11px] font-bold text-primary-500 tracking-wide'
-              aria-label='Switch language'
+              aria-label={t('headerSwitchLanguage')}
             >
               {currentLangLabel}
             </button>

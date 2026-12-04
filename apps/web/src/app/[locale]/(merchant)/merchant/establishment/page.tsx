@@ -12,6 +12,8 @@ import {
 import type { MyEstablishment } from '@/types/dashboard';
 import type { ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
+import { useStoreSavedEstablishment } from '@/hooks/use-merchant-dashboard';
+import { Link } from '@/i18n/routing';
 import { Input, Button } from '@foodwaste/ui';
 import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
@@ -321,6 +323,10 @@ export default function MerchantEstablishmentPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<FailureCopy | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const storeSavedEstablishment = useStoreSavedEstablishment();
+  const profileFormRef = useRef<HTMLFormElement>(null);
+  /** Bumped by a save stopped on a required field: the profile form then says which. */
+  const [profileCheck, setProfileCheck] = useState(0);
 
   // ── Photo state ──────────────────────────────────────────────────────────────
   const [failedImages, setFailedImages] = useState<Set<number>>(new Set());
@@ -413,9 +419,30 @@ export default function MerchantEstablishmentPage() {
     };
   }, [activeEstablishmentId, loadAttempt]);
 
+  // A save stopped on the profile: once the profile form shows (a save from the
+  // hours tab switches to it), the browser points at the field and says why.
+  useEffect(() => {
+    if (profileCheck > 0) profileFormRef.current?.reportValidity();
+  }, [profileCheck]);
+
   // ── Save handler ──────────────────────────────────────────────────────────────
   async function doSave() {
     if (!establishment) return;
+
+    // The name, description and phone are required: the API keeps a shop's
+    // own and refuses an empty one. A blank one (spaces only included) stops
+    // the save before the request, on the field's own message, from either
+    // tab; so does anything else the profile form refuses (the name or
+    // description too short, an email that is not one).
+    const blank = [name, description, phoneNumber].some(value => value.trim() === '');
+    if (blank || profileFormRef.current?.checkValidity() === false) {
+      if (name.trim() === '') setName('');
+      if (description.trim() === '') setDescription('');
+      if (phoneNumber.trim() === '') setPhoneNumber('');
+      setActiveTab('profile');
+      setProfileCheck(n => n + 1);
+      return;
+    }
 
     setIsSaving(true);
     setSaveError(null);
@@ -424,12 +451,13 @@ export default function MerchantEstablishmentPage() {
     // NOTE: address is intentionally omitted - it was set from Google Maps at signup
     // and requires coordinates; updating it needs a dedicated geocoding flow.
     const payload: UpdateEstablishmentData = {
-      name: name.trim() || undefined,
-      description: description.trim() || undefined,
+      name: name.trim(),
+      description: description.trim(),
       type: isEstablishmentType(type) ? type : undefined,
-      phoneNumber: phoneNumber.trim() || undefined,
+      phoneNumber: phoneNumber.trim(),
       email: email.trim() || undefined,
-      website: website.trim() || undefined,
+      // An emptied website is removed (null); the API keeps one left out.
+      website: website.trim() || null,
       cuisineTypes: cuisineTypes.length > 0 ? cuisineTypes : undefined,
       acceptsReservations,
       businessHours,
@@ -438,6 +466,7 @@ export default function MerchantEstablishmentPage() {
     try {
       const res = await establishmentService.updateEstablishment(establishment._id, payload);
       setEstablishment(res.data.data);
+      storeSavedEstablishment(res.data.data);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err) {
@@ -482,6 +511,7 @@ export default function MerchantEstablishmentPage() {
     try {
       const res = await establishmentService.uploadImages(establishment._id, files);
       setEstablishment(res.data.data);
+      storeSavedEstablishment(res.data.data);
       setPhotoSuccess(true);
       setTimeout(() => setPhotoSuccess(false), 4000);
     } catch (err) {
@@ -770,13 +800,19 @@ export default function MerchantEstablishmentPage() {
           </div>
           {/* Right: action buttons */}
           <div className='flex items-center gap-sm shrink-0'>
-            <button
-              type='button'
-              className='flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-md py-1.5 text-xs font-medium text-white transition-colors'
-            >
-              <Eye className='h-3.5 w-3.5' />
-              {t('preview')}
-            </button>
+            {/* The shop's public page, in the merchant's language. The server
+                sends its address only while that page shows. */}
+            {establishment.publicSlug && (
+              <Link
+                href={`/m/${encodeURIComponent(establishment.publicSlug)}`}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-md py-1.5 text-xs font-medium text-white transition-colors'
+              >
+                <Eye className='h-3.5 w-3.5' aria-hidden='true' />
+                {t('preview')}
+              </Link>
+            )}
             <button
               type='button'
               onClick={doSave}
@@ -905,7 +941,7 @@ export default function MerchantEstablishmentPage() {
       {/* TAB: PROFILE                                                      */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'profile' && (
-        <form onSubmit={handleSave} className='space-y-lg'>
+        <form ref={profileFormRef} onSubmit={handleSave} className='space-y-lg'>
           {/* Photos */}
           <section className='rounded-xl border bg-white p-md sm:p-lg shadow-sm'>
             <div className='flex items-center justify-between mb-md'>
@@ -1099,6 +1135,7 @@ export default function MerchantEstablishmentPage() {
                   id='est-description'
                   value={description}
                   onChange={e => setDescription(e.target.value)}
+                  required
                   minLength={10}
                   maxLength={DESCRIPTION_MAX_LENGTH}
                   rows={4}
@@ -1137,6 +1174,7 @@ export default function MerchantEstablishmentPage() {
                       type='tel'
                       value={phoneNumber}
                       onChange={e => setPhoneNumber(e.target.value)}
+                      required
                       placeholder='+216 XX XXX XXX'
                       className='h-7 rounded-lg ps-4xl text-xs'
                     />

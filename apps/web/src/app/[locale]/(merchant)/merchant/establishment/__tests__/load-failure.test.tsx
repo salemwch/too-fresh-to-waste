@@ -1,14 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { NextIntlClientProvider, type IntlError } from 'next-intl';
+import { fireEvent, screen } from '@testing-library/react';
+import type { IntlError } from 'next-intl';
 
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import { establishmentService } from '@/services/establishment.service';
+import { renderEstablishmentPage } from '@/test-support/establishment-page';
 import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MyEstablishment } from '@/types/dashboard';
-
-import MerchantEstablishmentPage from '../page';
 
 /**
  * Loading the merchant's establishment (`GET /establishments/my`). A failed
@@ -43,16 +42,7 @@ afterEach(() => {
 });
 
 const renderPage = (locale: Locale = 'en') =>
-  render(
-    <NextIntlClientProvider
-      locale={locale}
-      messages={MESSAGES[locale]}
-      timeZone='Africa/Tunis'
-      onError={error => intlErrors.push(error)}
-    >
-      <MerchantEstablishmentPage />
-    </NextIntlClientProvider>,
-  );
+  renderEstablishmentPage({ locale, onError: error => intlErrors.push(error) });
 
 describe('loading the establishment', () => {
   it("a failed load shows the server's reason and reference, not 'not found'", async () => {

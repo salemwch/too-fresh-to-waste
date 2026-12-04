@@ -3355,7 +3355,10 @@
     "rankLabel": "Rang",
     "monthlyGoalTitle": "Objectif vert du mois",
     "monthlyGoalBags": "{current} / {target, plural, one {# panier sauvé} other {# paniers sauvés}}",
-    "greetingFallbackName": "Commerçant"
+    "greetingFallbackName": "Commerçant",
+    "headerSearch": "Rechercher",
+    "headerNotifications": "Notifications",
+    "headerSwitchLanguage": "Changer de langue"
   },
   "merchantSignup": {
     "heroBadge": "Pour les entreprises engagées",

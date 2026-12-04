@@ -1,12 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { createTranslator, NextIntlClientProvider } from 'next-intl';
+import { fireEvent, screen } from '@testing-library/react';
+import { createTranslator } from 'next-intl';
 
 import ar from '@/messages/ar.json';
 import { establishmentService } from '@/services/establishment.service';
 import { apiResponse } from '@/test-support/api-response';
+import { renderEstablishmentPage } from '@/test-support/establishment-page';
 import { myEstablishment } from '@/test-support/my-establishment-fixtures';
-
-import MerchantEstablishmentPage from '../page';
 
 /**
  * The establishment page in Arabic (right to left). The field icons were
@@ -44,12 +43,7 @@ const SHOP = myEstablishment({
 const PHYSICAL =
   /(^|\s)-?(left|right|ml|mr|pl|pr|border-l|border-r|rounded-l|rounded-r)-|text-(left|right)\b|translate-x/u;
 
-const renderPage = () =>
-  render(
-    <NextIntlClientProvider locale='ar' messages={ar} timeZone='Africa/Tunis'>
-      <MerchantEstablishmentPage />
-    </NextIntlClientProvider>,
-  );
+const renderPage = () => renderEstablishmentPage({ locale: 'ar' });
 
 const classesUnder = (root: Element) =>
   [root, ...root.querySelectorAll('*')]
