@@ -1243,3 +1243,33 @@ said; PR 2a pins 14.5.1.
   https://developer.mozilla.org/en-US/docs/Web/API/Notification and
   https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/ (to
   read before PR 2).
+
+## Owner answers 2026-12-04 (follow-up wave)
+
+- **Q18:** description and phone stay required. Nothing to change.
+- **Less-work idea 3: build it.** When the same offer made by hand comes back
+  day after day, the dashboard suggests turning it into a daily bag (one tap,
+  prefilled).
+- **C16: do it now.** The Surprise Bags section exists, so the one-off form
+  drops Surprise Bag and opens on Specific items.
+- **Shop type only suggests:** confirmed, nothing to do.
+- **Q19 (shop save):** fix photos dropped, legal documents replaced, place id
+  editable without the sign-up check; red test first, best practice.
+- **Q20 (design debt):** no new values; map each onto the closest existing
+  DESIGN.md token.
+- **Q21:** sweep the em dash from the mobile app's on-screen text.
+- **Q22:** the shop contact email clears like the website (the login email is
+  separate and stays required); the header bell becomes a real notifications
+  list with an unread count; the header search is removed (Offers and Orders
+  have their own); the dashboard reads the shop the owner selected.
+
+### Tasks
+
+- [ ] Backend: Q19 three save bugs, red first on real MongoDB
+- [ ] Backend: shop email clearable (null removes it), like website
+- [ ] Backend: daily-bag suggestion (idea 3), server-computed, dismissible
+- [ ] Web: C16; idea 3 card; bell list; search removed; selected shop; email
+      clear; Q20 tokens
+- [ ] Mobile: em dash sweep (Q21), with a test that keeps it out
+- [ ] Gates: backend related + test:db:local, web full jest + check:design,
+      mobile test + type-check
