@@ -48,7 +48,18 @@ const DEFAULT_DISCOUNT = 50;
  */
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
-const BAG_TYPE_OPTIONS: OfferBagType[] = ['surprise_bag', 'specific_items', 'meal_deal'];
+/**
+ * What a one-off offer can be. Daily Surprise Bags have their own section with
+ * a weekly plan (owner, 2026-12-04, C16), so this form makes the other two and
+ * opens on the first.
+ */
+type OneOffOfferType = Exclude<OfferBagType, 'surprise_bag'>;
+const BAG_TYPE_OPTIONS: readonly OneOffOfferType[] = ['specific_items', 'meal_deal'];
+const DEFAULT_BAG_TYPE: OneOffOfferType = 'specific_items';
+
+function isOneOffOfferType(value: string): value is OneOffOfferType {
+  return (BAG_TYPE_OPTIONS as readonly string[]).includes(value);
+}
 
 /** The create form's two ways out: on sale at once, or kept as a draft. */
 type SubmitAction = 'publish' | 'draft';
@@ -113,9 +124,9 @@ function getAvailableUntilTimes(from: string): string[] {
  * Pre-filled, not imposed - the merchant edits it in the form below. Backend
  * requires 20 characters minimum; all three clear that comfortably.
  */
-function autoDescription(t: Translate, type: OfferBagType, title: string, qty: number): string {
-  // `autoDescription.*` carries one key per member of the `OfferBagType` union;
-  // the i18n suite asserts all three exist in all three locales.
+function autoDescription(t: Translate, type: OneOffOfferType, title: string, qty: number): string {
+  // `autoDescription.*` carries one key per type the form offers; the i18n
+  // suite asserts each exists in all three locales.
   return t(`autoDescription.${type}`, { title, qty });
 }
 
@@ -168,21 +179,21 @@ const PUBLISH_BLOCKED = {
 
 // ─── Panel ────────────────────────────────────────────────────────────────────
 
-interface SurpriseBagPanelProps {
+interface OneOffOfferPanelProps {
   open: boolean;
   onClose: () => void;
 }
 
-export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
+export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
   const t = useTranslations('dashboard.surpriseBag') as Translate;
   const defaultTitle = t('defaultTitle');
 
   // ── Form state ──────────────────────────────────────────────────────────
   const [title, setTitle] = useState(defaultTitle);
   const [quantity, setQuantity] = useState(1);
-  const [bagType, setBagType] = useState<OfferBagType>('surprise_bag');
+  const [bagType, setBagType] = useState<OneOffOfferType>(DEFAULT_BAG_TYPE);
   const [description, setDescription] = useState(() =>
-    autoDescription(t, 'surprise_bag', defaultTitle, 1),
+    autoDescription(t, DEFAULT_BAG_TYPE, defaultTitle, 1),
   );
   // Once the merchant edits the text we stop regenerating it. Without this,
   // switching type or renaming would silently discard what they wrote.
@@ -350,8 +361,8 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     if (open) {
       setTitle(defaultTitle);
       setQuantity(1);
-      setBagType('surprise_bag');
-      setDescription(autoDescription(t, 'surprise_bag', defaultTitle, 1));
+      setBagType(DEFAULT_BAG_TYPE);
+      setDescription(autoDescription(t, DEFAULT_BAG_TYPE, defaultTitle, 1));
       setDescriptionTouched(false);
       setRawWeight('');
       setItems([]);
@@ -540,7 +551,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
 
   // ── Render ───────────────────────────────────────────────────────────────
   return createPortal(
-    <React.Fragment key='surprise-bag-panel'>
+    <React.Fragment key='one-off-offer-panel'>
       {/* Backdrop */}
       <div
         aria-hidden='true'
@@ -692,7 +703,9 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
               <select
                 id='offer-type'
                 value={bagType}
-                onChange={e => setBagType(e.target.value as OfferBagType)}
+                onChange={e => {
+                  if (isOneOffOfferType(e.target.value)) setBagType(e.target.value);
+                }}
                 className='h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-sm text-[11px] text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors cursor-pointer'
               >
                 {BAG_TYPE_OPTIONS.map(value => (

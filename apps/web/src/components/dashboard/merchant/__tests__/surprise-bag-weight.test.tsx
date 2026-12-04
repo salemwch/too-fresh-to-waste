@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
-import { SurpriseBagPanel } from '../surprise-bag-panel';
+import { OneOffOfferPanel } from '../one-off-offer-panel';
 import type { CreateSurpriseBagPayload } from '@/types/dashboard';
 
 /**
@@ -42,7 +42,7 @@ afterEach(() => {
 function renderPanel() {
   render(
     <NextIntlClientProvider locale='en' messages={en} timeZone='Africa/Tunis'>
-      <SurpriseBagPanel open onClose={() => undefined} />
+      <OneOffOfferPanel open onClose={() => undefined} />
     </NextIntlClientProvider>,
   );
 }
@@ -130,7 +130,7 @@ describe('the weight per bag', () => {
   it('writes the limits the way the locale writes numbers (fr: 0,1)', () => {
     render(
       <NextIntlClientProvider locale='fr' messages={fr} timeZone='Africa/Tunis'>
-        <SurpriseBagPanel open onClose={() => undefined} />
+        <OneOffOfferPanel open onClose={() => undefined} />
       </NextIntlClientProvider>,
     );
     fireEvent.change(screen.getByRole('textbox', { name: /^Poids par panier \(kg\)/ }), {
@@ -146,7 +146,7 @@ describe('the weight per bag', () => {
   it('is cleared when the panel is opened again', () => {
     const { rerender } = render(
       <NextIntlClientProvider locale='en' messages={en} timeZone='Africa/Tunis'>
-        <SurpriseBagPanel open onClose={() => undefined} />
+        <OneOffOfferPanel open onClose={() => undefined} />
       </NextIntlClientProvider>,
     );
     typeWeight('3');
@@ -154,7 +154,7 @@ describe('the weight per bag', () => {
     for (const open of [false, true]) {
       rerender(
         <NextIntlClientProvider locale='en' messages={en} timeZone='Africa/Tunis'>
-          <SurpriseBagPanel open={open} onClose={() => undefined} />
+          <OneOffOfferPanel open={open} onClose={() => undefined} />
         </NextIntlClientProvider>,
       );
     }

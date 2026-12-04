@@ -33,7 +33,7 @@ jest.mock('@/services/dashboard.service', () => ({
 }));
 const mockDashboard = jest.mocked(dashboardService);
 
-jest.mock('../surprise-bag-panel', () => ({ SurpriseBagPanel: () => null }));
+jest.mock('../one-off-offer-panel', () => ({ OneOffOfferPanel: () => null }));
 jest.mock('@/components/dashboard/organization/location-switcher', () => ({
   LocationSwitcher: () => null,
 }));

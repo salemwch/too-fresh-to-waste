@@ -1356,8 +1356,8 @@
       "subtitle": "Mettez-le en vente maintenant, ou gardez un brouillon pour plus tard",
       "close": "Fermer le panneau",
       "itemName": "Nom de l'article",
-      "itemNamePlaceholder": "ex. Panier surprise gourmand",
-      "defaultTitle": "Panier surprise gourmand",
+      "itemNamePlaceholder": "ex. Couscous au poulet",
+      "defaultTitle": "La sélection du jour",
       "description": "Description",
       "resetSuggestion": "Revenir à la suggestion",
       "descriptionHelp": "C'est ce que vos clients lisent sur votre offre. {count}/500",
@@ -1371,7 +1371,6 @@
       "increaseQuantity": "Augmenter la quantité",
       "offerType": "Type d'offre",
       "types": {
-        "surprise_bag": "Panier surprise",
         "specific_items": "Article précis",
         "meal_deal": "Formule repas"
       },
@@ -1426,7 +1425,6 @@
         "createFailed": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez."
       },
       "autoDescription": {
-        "surprise_bag": "On aimerait vous dire exactement ce qu'il y a dedans - mais honnêtement, on ne le sait pas encore ! Ce qu'il reste en fin de journée n'est jamais deux fois pareil, et c'est tout le charme. Quoi qu'il arrive dans votre {title}, tout a été préparé aujourd'hui et c'est bien trop bon pour finir à la poubelle. {qty, plural, one {# panier vous attend} other {# paniers vous attendent}}.",
         "specific_items": "{title} - exactement ce que vous voyez, préparé aujourd'hui et tout aussi bon que ce matin. Seul le prix a changé. {qty, plural, one {# portion sauvée} other {# portions sauvées}} avant la fin de la journée. Venez en profiter.",
         "meal_deal": "Un vrai repas, prêt quand vous l'êtes - {title}. Tout ce qu'il faut pour une assiette complète, préparé aujourd'hui et sauvé de la poubelle au dernier moment. {qty, plural, one {# repas disponible} other {# repas disponibles}}, jusqu'à épuisement."
       },
@@ -3356,9 +3354,16 @@
     "monthlyGoalTitle": "Objectif vert du mois",
     "monthlyGoalBags": "{current} / {target, plural, one {# panier sauvé} other {# paniers sauvés}}",
     "greetingFallbackName": "Commerçant",
-    "headerSearch": "Rechercher",
-    "headerNotifications": "Notifications",
-    "headerSwitchLanguage": "Changer de langue"
+    "headerSwitchLanguage": "Changer de langue",
+    "notificationsBell": {
+      "title": "Notifications",
+      "buttonLabelUnread": "{count, plural, one {Notifications, # non lue} other {Notifications, # non lues}}",
+      "unread": "Non lue",
+      "markAllRead": "Tout marquer comme lu",
+      "emptyTitle": "Aucune notification pour l'instant",
+      "emptyHint": "Les alertes sur votre commerce s'afficheront ici.",
+      "loadFailed": "Vos notifications n'ont pas pu être chargées."
+    }
   },
   "merchantSignup": {
     "heroBadge": "Pour les entreprises engagées",

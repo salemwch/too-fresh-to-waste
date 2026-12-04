@@ -5,7 +5,7 @@ import en from '@/messages/en.json';
 import { browserIn } from '@/test-support/browser-zone';
 
 import { ReactivateModal } from '../reactivate-modal';
-import { SurpriseBagPanel } from '../surprise-bag-panel';
+import { OneOffOfferPanel } from '../one-off-offer-panel';
 
 import type { CreateSurpriseBagPayload, ReactivateOfferPayload } from '@/types/dashboard';
 
@@ -134,7 +134,7 @@ describe('the reactivate dialog', () => {
 
 describe('the create panel', () => {
   function renderPanel() {
-    renderWithIntl(<SurpriseBagPanel open onClose={() => undefined} />);
+    renderWithIntl(<OneOffOfferPanel open onClose={() => undefined} />);
   }
 
   it('publishes the lunch preset for the Tunisia day at 00:30 in Tunis', async () => {
@@ -231,7 +231,7 @@ describe.each([
   });
 
   it('the create panel offers the marks more than 10 minutes ahead in Tunis', () => {
-    renderWithIntl(<SurpriseBagPanel open onClose={() => undefined} />);
+    renderWithIntl(<OneOffOfferPanel open onClose={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: bag.customRange }));
 
     const marks = marksOf(screen.getByRole('combobox', { name: bag.fromLabel }));

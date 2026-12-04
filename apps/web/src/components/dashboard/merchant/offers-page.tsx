@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { OfferStatus } from '@foodwaste/shared';
 import { OfferCard } from './offer-card';
 import { MERCHANT_OFFER_STATUS, MERCHANT_OFFER_STATUS_TABS } from './offer-status';
-import { SurpriseBagPanel } from './surprise-bag-panel';
+import { OneOffOfferPanel } from './one-off-offer-panel';
 import {
   useMerchantOffersFiltered,
   useOfferStatusCounts,
@@ -352,7 +352,7 @@ export function MerchantOffersView() {
   return (
     <>
       {/* Create offer slide-in panel */}
-      <SurpriseBagPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
+      <OneOffOfferPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
 
       {/* Reactivate modal */}
       {reactivateTarget && (

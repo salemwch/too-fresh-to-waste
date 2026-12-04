@@ -148,11 +148,11 @@ export default function CommunityPage() {
           </div>
           <div className='ms-auto'>
             <span
-              className='text-[10px] px-2.5 py-xs rounded-full font-medium capitalize'
-              style={{
-                background: community?.status === 'completed' ? '#1e4448' : 'rgba(30,68,72,0.08)',
-                color: community?.status === 'completed' ? '#fff' : '#1e4448',
-              }}
+              className={`text-xs px-2.5 py-xs rounded-full font-medium capitalize ${
+                community?.status === 'completed'
+                  ? 'bg-primary-500 text-white'
+                  : 'bg-primary-500/10 text-primary-500'
+              }`}
             >
               {community?.status ?? t('active')}
             </span>

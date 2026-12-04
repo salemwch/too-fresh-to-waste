@@ -59,7 +59,6 @@ function renderWithCard() {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(dashboardKeys.myEstablishments(), [SHOP, OTHER]);
-  client.setQueryData(dashboardKeys.myEstablishment(), SHOP);
   return renderEstablishmentPage({ client, beside: <ShopStatusCard /> });
 }
 
@@ -90,9 +89,8 @@ describe('the shop card after a change on the shop page', () => {
     expect(screen.getByText(card.paused)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: card.resume })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: saved.name, level: 1 })).toBeInTheDocument();
-    // The other shop is left as it was; the single-shop query holds the answer.
+    // The other shop is left as it was.
     expect(client.getQueryData(dashboardKeys.myEstablishments())).toEqual([saved, OTHER]);
-    expect(client.getQueryData(dashboardKeys.myEstablishment())).toEqual(saved);
   });
 
   it('a photo upload shows the shop it answers on the card', async () => {
@@ -136,6 +134,5 @@ describe('the shop card after a change on the shop page', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     await screen.findByRole('heading', { name: 'Nouveau', level: 1 });
     expect(client.getQueryData(dashboardKeys.myEstablishments())).toBeUndefined();
-    expect(client.getQueryData(dashboardKeys.myEstablishment())).toBeUndefined();
   });
 });

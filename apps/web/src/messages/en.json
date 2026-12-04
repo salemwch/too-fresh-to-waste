@@ -1356,8 +1356,8 @@
       "subtitle": "Put it on sale now, or save a draft for later",
       "close": "Close panel",
       "itemName": "Item name",
-      "itemNamePlaceholder": "e.g. Delicious Surprise Bag",
-      "defaultTitle": "Delicious Surprise Bag",
+      "itemNamePlaceholder": "e.g. Chicken couscous",
+      "defaultTitle": "Today's selection",
       "description": "Description",
       "resetSuggestion": "Reset to suggestion",
       "descriptionHelp": "This is what customers read on your offer. {count}/500",
@@ -1371,7 +1371,6 @@
       "increaseQuantity": "Increase quantity",
       "offerType": "Offer type",
       "types": {
-        "surprise_bag": "Surprise Bag",
         "specific_items": "Specific Item",
         "meal_deal": "Meal Deal"
       },
@@ -1426,7 +1425,6 @@
         "createFailed": "We could not reach the server. Check your connection and try again."
       },
       "autoDescription": {
-        "surprise_bag": "We would love to tell you exactly what is inside - but honestly, we do not know yet! What is left at the end of the day is never the same twice, and that is the best part. Whatever lands in your {title}, it was made fresh today and it is far too good to waste. {qty, plural, one {# bag} other {# bags}} waiting for someone curious.",
         "specific_items": "{title} - exactly what you see, made fresh today and every bit as good as it was this morning. The only thing that changed is the price. {qty, plural, one {# portion} other {# portions}} rescued before the day ends. Come and enjoy.",
         "meal_deal": "A proper meal, ready when you are - {title}. Everything you need for a full plate, prepared fresh today and saved from the bin at the last minute. {qty, plural, one {# meal} other {# meals}} available while they last."
       },
@@ -3356,9 +3354,16 @@
     "monthlyGoalTitle": "Monthly green goal",
     "monthlyGoalBags": "{current} / {target, plural, one {# bag saved} other {# bags saved}}",
     "greetingFallbackName": "Merchant",
-    "headerSearch": "Search",
-    "headerNotifications": "Notifications",
-    "headerSwitchLanguage": "Switch language"
+    "headerSwitchLanguage": "Switch language",
+    "notificationsBell": {
+      "title": "Notifications",
+      "buttonLabelUnread": "{count, plural, one {Notifications, # unread} other {Notifications, # unread}}",
+      "unread": "Unread",
+      "markAllRead": "Mark all as read",
+      "emptyTitle": "No notifications yet",
+      "emptyHint": "Alerts about your shop will show here.",
+      "loadFailed": "Your notifications did not load."
+    }
   },
   "merchantSignup": {
     "heroBadge": "For businesses that care",

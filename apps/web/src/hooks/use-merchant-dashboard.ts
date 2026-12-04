@@ -158,20 +158,41 @@ export function useOrderStats(period?: SalesPeriod) {
   });
 }
 
+/** Stale for 10 min: a merchant's shops rarely change. */
+const MY_ESTABLISHMENTS_STALE_MS = 10 * 60 * 1000;
+
+async function fetchMyEstablishments(): Promise<MyEstablishment[]> {
+  const response = await dashboardService.getMyEstablishment();
+  const list = response.data.data;
+  return Array.isArray(list) ? list : [];
+}
+
 /**
- * The first establishment owned by the authenticated merchant.
+ * The shop the owner picked in the location switcher (`activeEstablishmentId`),
+ * or the first shop when none is picked ("All locations") or the pick is no
+ * longer one of theirs; `null` when they have no shop.
+ */
+export function selectedShop(
+  shops: readonly MyEstablishment[],
+  picked: string | null,
+): MyEstablishment | null {
+  return (picked ? shops.find(shop => shop._id === picked) : undefined) ?? shops[0] ?? null;
+}
+
+/**
+ * The shop the owner picked (`selectedShop`), for every merchant dashboard
+ * reader. It reads the same cached list as `useMyEstablishments`, so one
+ * request serves both and a new pick shows at once, without a request.
  * Backend: GET /establishments/my-establishment
- * Stale for 10 min — establishments rarely change.
  */
 export function useMyEstablishment() {
+  const picked = useAuthStore(s => s.activeEstablishmentId);
+  const pick = useCallback((shops: MyEstablishment[]) => selectedShop(shops, picked), [picked]);
   return useQuery({
-    queryKey: dashboardKeys.myEstablishment(),
-    queryFn: async (): Promise<MyEstablishment | null> => {
-      const response = await dashboardService.getMyEstablishment();
-      const list = response.data.data;
-      return Array.isArray(list) && list.length > 0 ? (list[0] ?? null) : null;
-    },
-    staleTime: 10 * 60 * 1000,
+    queryKey: dashboardKeys.myEstablishments(),
+    queryFn: fetchMyEstablishments,
+    select: pick,
+    staleTime: MY_ESTABLISHMENTS_STALE_MS,
   });
 }
 
@@ -183,29 +204,23 @@ export function useMyEstablishment() {
 export function useMyEstablishments() {
   return useQuery({
     queryKey: dashboardKeys.myEstablishments(),
-    queryFn: async (): Promise<MyEstablishment[]> => {
-      const response = await dashboardService.getMyEstablishment();
-      const list = response.data.data;
-      return Array.isArray(list) ? list : [];
-    },
-    staleTime: 10 * 60 * 1000,
+    queryFn: fetchMyEstablishments,
+    staleTime: MY_ESTABLISHMENTS_STALE_MS,
   });
 }
 
 /**
  * Writes a shop the server just answered (a save or a photo upload on the shop
  * page, `PATCH /establishments/:id`, which sends `MyEstablishmentDto` as
- * `my-establishment` does) into both shop queries, so the dashboard's shop
- * card and header show it without reading the list again. Only a shop already
- * cached is replaced; nothing cached stays nothing, and the next read fetches.
+ * `my-establishment` does) into the cached list both shop hooks read, so the
+ * dashboard's shop card and header show it without reading the list again.
+ * Only a shop already cached is replaced; nothing cached stays nothing, and the
+ * next read fetches.
  */
 export function useStoreSavedEstablishment(): (saved: MyEstablishment) => void {
   const queryClient = useQueryClient();
   return useCallback(
     (saved: MyEstablishment) => {
-      queryClient.setQueryData<MyEstablishment | null>(dashboardKeys.myEstablishment(), cur =>
-        cur?._id === saved._id ? saved : cur,
-      );
       queryClient.setQueryData<MyEstablishment[]>(dashboardKeys.myEstablishments(), list =>
         list?.map(shop => (shop._id === saved._id ? saved : shop)),
       );

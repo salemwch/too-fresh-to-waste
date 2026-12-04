@@ -58,8 +58,8 @@ jest.mock('@/i18n/routing', () => ({
   useRouter: () => ({ replace: jest.fn() }),
 }));
 
-jest.mock('@/components/dashboard/merchant/surprise-bag-panel', () => ({
-  SurpriseBagPanel: () => null,
+jest.mock('@/components/dashboard/merchant/one-off-offer-panel', () => ({
+  OneOffOfferPanel: () => null,
 }));
 jest.mock('@/components/dashboard/merchant/dashboard-welcome-header', () => ({
   DashboardWelcomeHeader: () => null,

@@ -4212,6 +4212,7 @@
       "mb:8": 2,
       "mt:16": 1,
       "gap:10": 1,
+      "mt:6": 1,
       "py:6": 2,
       "px:14": 1,
       "py:8": 1,
@@ -4220,16 +4221,15 @@
       "pe:16": 1
     },
     "B": {
-      "size:44": 3,
-      "size:8": 1,
+      "size:44": 1,
       "size:36": 2
     },
     "C": {
+      "min-w:288": 1,
+      "min-w:80": 1,
       "h:6": 1
     },
     "D": {
-      "top:10": 1,
-      "end:10": 1,
       "end:0": 1
     }
   },
@@ -4452,6 +4452,44 @@
       "size:48": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/notifications-bell.tsx": {
+    "A": {
+      "space-y:8": 1,
+      "px:16": 3,
+      "py:8": 3,
+      "py:16": 1,
+      "mt:4": 2,
+      "mt:8": 2,
+      "gap:8": 3,
+      "px:24": 1,
+      "py:32": 1,
+      "mt:6": 1,
+      "mt:2": 1,
+      "px:4": 1,
+      "ps:16": 1,
+      "pe:4": 1,
+      "gap:4": 1,
+      "px:8": 1
+    },
+    "B": {
+      "size:8": 1,
+      "size:44": 1
+    },
+    "C": {
+      "h:44": 1,
+      "max-h:384": 1,
+      "min-h:44": 2,
+      "min-w:0": 1,
+      "min-w:20": 1,
+      "h:20": 1,
+      "w:320": 1
+    },
+    "D": {
+      "top:2": 1,
+      "end:2": 1,
+      "end:0": 1
+    }
+  },
   "apps/web/src/components/dashboard/merchant/offer-card.tsx": {
     "A": {
       "gap:6": 3,
@@ -4571,6 +4609,70 @@
       "top:4": 2,
       "translate-y:4": 2,
       "right:10": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/one-off-offer-panel.tsx": {
+    "A": {
+      "px:32": 2,
+      "py:24": 3,
+      "mt:2": 4,
+      "p:6": 1,
+      "px:24": 1,
+      "space-y:24": 1,
+      "space-y:4": 12,
+      "px:16": 6,
+      "py:8": 4,
+      "gap:16": 1,
+      "gap:6": 7,
+      "px:8": 8,
+      "space-y:16": 1,
+      "gap:4": 3,
+      "space-y:10": 1,
+      "gap:8": 8,
+      "py:6": 2,
+      "px:4": 1,
+      "px:10": 1,
+      "p:4": 1,
+      "py:4": 1,
+      "py:10": 2,
+      "space-y:8": 1,
+      "py:16": 2
+    },
+    "B": {
+      "square:20": 2,
+      "square:12": 4,
+      "square:28": 1,
+      "square:14": 3,
+      "square:16": 5
+    },
+    "C": {
+      "h:20": 2,
+      "w:20": 2,
+      "h:48": 1,
+      "w:28": 2,
+      "h:12": 4,
+      "w:12": 4,
+      "h:28": 11,
+      "w:48": 1,
+      "h:14": 3,
+      "w:14": 3,
+      "h:112": 1,
+      "h:80": 1,
+      "h:16": 5,
+      "w:16": 5
+    },
+    "D": {
+      "inset:0": 1,
+      "right:0": 2,
+      "top:0": 1,
+      "translate-x:0": 1,
+      "top:8": 1,
+      "left:4": 1,
+      "translate-x:4": 1,
+      "top:6": 1,
+      "right:6": 1,
+      "bottom:0": 1,
+      "left:0": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/orders/orders-page.tsx": {
@@ -5116,70 +5218,6 @@
     "D": {
       "top:16": 1,
       "end:24": 1
-    }
-  },
-  "apps/web/src/components/dashboard/merchant/surprise-bag-panel.tsx": {
-    "A": {
-      "px:32": 2,
-      "py:24": 3,
-      "mt:2": 4,
-      "p:6": 1,
-      "px:24": 1,
-      "space-y:24": 1,
-      "space-y:4": 12,
-      "px:16": 6,
-      "py:8": 4,
-      "gap:16": 1,
-      "gap:6": 7,
-      "px:8": 8,
-      "space-y:16": 1,
-      "gap:4": 3,
-      "space-y:10": 1,
-      "gap:8": 8,
-      "py:6": 2,
-      "px:4": 1,
-      "px:10": 1,
-      "p:4": 1,
-      "py:4": 1,
-      "py:10": 2,
-      "space-y:8": 1,
-      "py:16": 2
-    },
-    "B": {
-      "square:20": 2,
-      "square:12": 4,
-      "square:28": 1,
-      "square:14": 3,
-      "square:16": 5
-    },
-    "C": {
-      "h:20": 2,
-      "w:20": 2,
-      "h:48": 1,
-      "w:28": 2,
-      "h:12": 4,
-      "w:12": 4,
-      "h:28": 11,
-      "w:48": 1,
-      "h:14": 3,
-      "w:14": 3,
-      "h:112": 1,
-      "h:80": 1,
-      "h:16": 5,
-      "w:16": 5
-    },
-    "D": {
-      "inset:0": 1,
-      "right:0": 2,
-      "top:0": 1,
-      "translate-x:0": 1,
-      "top:8": 1,
-      "left:4": 1,
-      "translate-x:4": 1,
-      "top:6": 1,
-      "right:6": 1,
-      "bottom:0": 1,
-      "left:0": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/trend-chart-plot.tsx": {

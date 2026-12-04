@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 
-import { SurpriseBagPanel } from '../surprise-bag-panel';
+import { OneOffOfferPanel } from '../one-off-offer-panel';
 
 import type { CreateSurpriseBagPayload } from '@/types/dashboard';
 
@@ -71,7 +71,7 @@ function renderPanel(locale: 'en' | 'ar' = 'en') {
       messages={locale === 'ar' ? ar : en}
       timeZone='Africa/Tunis'
     >
-      <SurpriseBagPanel open onClose={() => undefined} />
+      <OneOffOfferPanel open onClose={() => undefined} />
     </NextIntlClientProvider>,
   );
 }

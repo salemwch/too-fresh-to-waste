@@ -44,7 +44,7 @@ const mockDashboard = (
   }
 ).dashboardService;
 
-jest.mock('../surprise-bag-panel', () => ({ SurpriseBagPanel: () => null }));
+jest.mock('../one-off-offer-panel', () => ({ OneOffOfferPanel: () => null }));
 // Under test in daily-bags/__tests__/bag-listings-section.test.tsx; here, only that the page shows it.
 jest.mock('../daily-bags/bag-listings-section', () => ({
   BagListingsSection: () => <section aria-label='Surprise Bags section' />,

@@ -12,7 +12,7 @@ import {
 import type { MyEstablishment } from '@/types/dashboard';
 import type { ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
-import { useStoreSavedEstablishment } from '@/hooks/use-merchant-dashboard';
+import { selectedShop, useStoreSavedEstablishment } from '@/hooks/use-merchant-dashboard';
 import { Link } from '@/i18n/routing';
 import { Input, Button } from '@foodwaste/ui';
 import { useFormat, MISSING_VALUE } from '@/lib/use-format';
@@ -392,9 +392,8 @@ export default function MerchantEstablishmentPage() {
           setLoadError('notFound');
           return;
         }
-        const est = activeEstablishmentId
-          ? (list.find(e => e._id === activeEstablishmentId) ?? list[0] ?? null)
-          : (list[0] ?? null);
+        // The shop the owner picked, by the rule every dashboard reader uses.
+        const est = selectedShop(list, activeEstablishmentId);
         if (!est) {
           setLoadError('notFound');
           return;

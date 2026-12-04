@@ -57,7 +57,6 @@ const PLAIN_KEYS = [
   'decreaseQuantity',
   'increaseQuantity',
   'offerType',
-  'types.surprise_bag',
   'types.specific_items',
   'types.meal_deal',
   'pricing',
@@ -112,7 +111,8 @@ const PARAMETERISED: Array<[string, Record<string, string | number>]> = [
   ['errors.descriptionTooShort', { min: 20 }],
 ];
 
-const BAG_TYPES = ['surprise_bag', 'specific_items', 'meal_deal'];
+/** The types the one-off form offers; Surprise Bags have their own section. */
+const BAG_TYPES = ['specific_items', 'meal_deal'];
 
 describe.each(LOCALES)('create-offer panel messages — %s', (locale, messages) => {
   const t = translatorFor(locale, messages);

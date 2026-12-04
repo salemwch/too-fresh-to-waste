@@ -12,6 +12,7 @@ import {
 import { useTranslations } from 'next-intl';
 
 import { formatMoney } from '@/lib/format';
+import { tokenColor } from '@/lib/token-color';
 
 export interface ChartPoint {
   label: string;
@@ -67,21 +68,24 @@ function CustomTooltip({
  */
 export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPlotProps) {
   const t = useTranslations('dashboard.trendChart');
+  // Recharts takes colours as SVG props, not classes: the primary token, read
+  // from the page so the curve follows the theme the card around it does.
+  const line = tokenColor('primary');
 
   return (
     <ResponsiveContainer width='100%' height='100%'>
       <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id='areaFill' x1='0' y1='0' x2='0' y2='1'>
-            <stop offset='0%' stopColor='#1E4448' stopOpacity={0.45} />
-            <stop offset='100%' stopColor='#1E4448' stopOpacity={0} />
+            <stop offset='0%' stopColor={line} stopOpacity={0.45} />
+            <stop offset='100%' stopColor={line} stopOpacity={0} />
           </linearGradient>
         </defs>
         <XAxis
           dataKey='label'
           tickLine={false}
           axisLine={false}
-          tick={{ fill: 'rgba(30,68,72,0.6)', fontSize: 12 }}
+          tick={{ fill: tokenColor('primary', 0.6), fontSize: 12 }}
         />
         <YAxis hide />
         <Tooltip
@@ -93,12 +97,13 @@ export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPl
               isPeak={point => point === peak}
             />
           }
-          cursor={{ stroke: 'rgba(30,68,72,0.2)', strokeDasharray: '4 4' }}
+          cursor={{ stroke: tokenColor('primary', 0.2), strokeDasharray: '4 4' }}
         />
         <Area
           type='monotone'
           dataKey='earned'
-          stroke='#1E4448'
+          // No token yet (no document): Recharts keeps its own stroke.
+          {...(line === undefined ? {} : { stroke: line })}
           strokeWidth={2.5}
           fill='url(#areaFill)'
         />

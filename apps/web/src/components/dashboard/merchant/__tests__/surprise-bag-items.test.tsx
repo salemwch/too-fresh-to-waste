@@ -9,7 +9,7 @@ import { apiClient } from '@/lib/api-client';
 import { dashboardService } from '@/services/dashboard.service';
 import type { CreateSurpriseBagPayload } from '@/types/dashboard';
 
-import { SurpriseBagPanel } from '../surprise-bag-panel';
+import { OneOffOfferPanel } from '../one-off-offer-panel';
 
 /**
  * What an offer holds, chosen in the create form: any canonical category and
@@ -55,7 +55,7 @@ function renderPanel(locale: Locale = 'en') {
       timeZone='Africa/Tunis'
       onError={error => intlErrors.push(error)}
     >
-      <SurpriseBagPanel open onClose={() => undefined} />
+      <OneOffOfferPanel open onClose={() => undefined} />
     </NextIntlClientProvider>,
   );
 }

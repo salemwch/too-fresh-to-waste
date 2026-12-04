@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useLocale } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
-import { SurpriseBagPanel } from '@/components/dashboard/merchant/surprise-bag-panel';
+import { OneOffOfferPanel } from '@/components/dashboard/merchant/one-off-offer-panel';
 import { DashboardWelcomeHeader } from '@/components/dashboard/merchant/dashboard-welcome-header';
 import { ImpactCards, ImpactCardsSkeleton } from '@/components/dashboard/merchant/impact-cards';
 import {
@@ -44,7 +44,7 @@ function MerchantDashboardContent() {
   return (
     <div className='space-y-[32px]'>
       {/* Surprise bag creation panel (portal-rendered) */}
-      <SurpriseBagPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
+      <OneOffOfferPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
 
       {/* ── Welcome header: greeting + ESG badge + goal progress ── */}
       <DashboardWelcomeHeader establishment={myEstablishmentQuery.data} />

@@ -10,8 +10,7 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 
-import { dashboardKeys, useMyEstablishments } from '@/hooks/use-merchant-dashboard';
-import { useAuthStore } from '@/lib/auth';
+import { dashboardKeys, useMyEstablishment } from '@/hooks/use-merchant-dashboard';
 import { serverCode } from '@/lib/server-message';
 import {
   availabilityService,
@@ -49,15 +48,13 @@ export interface BagShop {
 /**
  * The shop the merchant picked in the switcher, or their first shop when
  * none is picked ("all"): bags belong to one shop, and a location manager has
- * only one. The same list the switcher reads, so it is one request.
+ * only one. The shop every dashboard reader shows (`useMyEstablishment`), from
+ * the same list the switcher reads, so it is one request.
  */
 export function useBagShop(): BagShop {
-  const picked = useAuthStore(s => s.activeEstablishmentId);
-  const query = useMyEstablishments();
-  const shops = query.data;
-  const shop = shops ? (shops.find(s => s._id === picked) ?? shops[0] ?? null) : null;
+  const query = useMyEstablishment();
   return {
-    shop,
+    shop: query.data ?? null,
     isLoading: query.isLoading,
     isError: query.isError,
     error: query.error,
@@ -198,7 +195,7 @@ export function useShopPause(establishmentId: string) {
       return response.data.data;
     },
     onSuccess: () => {
-      // Both shop queries (`useMyEstablishment`, `useMyEstablishments`) start with this key.
+      // The shops list both shop hooks read starts with this key.
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.myEstablishment() });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.todayBags(establishmentId) });
       invalidateOfferLists(queryClient);

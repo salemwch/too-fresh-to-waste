@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { createTranslator, NextIntlClientProvider } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
@@ -28,6 +28,10 @@ jest.mock('@/i18n/routing', () => ({
 }));
 jest.mock('@/components/dashboard/organization/location-switcher', () => ({
   LocationSwitcher: () => null,
+}));
+// The bell has its own suite (notifications-bell.test.tsx); here only where it sits.
+jest.mock('../notifications-bell', () => ({
+  NotificationsBell: () => <div data-testid='notifications-bell' />,
 }));
 
 const SUPABASE_PHOTO = 'https://abc.supabase.co/storage/v1/object/public/uploads/avatars/salma.jpg';
@@ -136,19 +140,21 @@ describe('the welcome header sizes', () => {
     expect(screen.getByText('#3').parentElement).toHaveClass('text-sm');
     expect(screen.getByRole('heading', { level: 1 }).className).not.toMatch(/leading-\[/u);
 
-    // The values DESIGN.md has a token or a numeric step for carry no arbitrary;
-    // these three have none (listed for a decision, not invented).
+    // Every value is a DESIGN.md token or an allowed step, the open language
+    // menu's included (owner, 2026-12-04: the closest existing one, no new values).
+    fireEvent.click(screen.getByRole('button', { name: en.dashboard.headerSwitchLanguage }));
+    expect(screen.getByRole('button', { name: 'FR' })).toBeInTheDocument();
     const classes = [...container.querySelectorAll('*')].map(n => n.getAttribute('class') ?? '');
     const arbitrary = classes.flatMap(name => name.match(/\S+?[-/]\[[^\]]+\]/gu) ?? []);
-    expect(arbitrary.sort()).toEqual(['bg-primary-500/[0.08]', 'min-w-[280px]', 'text-[11px]']);
+    expect(arbitrary).toEqual([]);
   });
 });
 
-const HEADER_BUTTON_KEYS = ['headerSearch', 'headerNotifications', 'headerSwitchLanguage'] as const;
-const ENGLISH_BUTTON_LITERALS = ['Search', 'Notifications', 'Switch language'];
+/** How each language named the search button the header no longer has. */
+const SEARCH = { en: 'Search', fr: 'Rechercher', ar: 'بحث' } as const;
 
 describe.each(['en', 'fr', 'ar'] as const)('the welcome header buttons in %s', locale => {
-  it('name the search, notifications and language buttons in the language', () => {
+  it('name the language button in the language, and hold the bell but no search', () => {
     useAuthStore.setState({ user: { firstName: 'Salma', lastName: 'Ben Ali' } } as never);
     render(
       <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone='Africa/Tunis'>
@@ -157,14 +163,13 @@ describe.each(['en', 'fr', 'ar'] as const)('the welcome header buttons in %s', l
     );
     const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'dashboard' });
 
-    const own = HEADER_BUTTON_KEYS.map(key => t(key));
-    for (const name of own) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('headerSwitchLanguage') })).toBeInTheDocument();
+    if (locale !== 'en')
+      expect(screen.queryByRole('button', { name: 'Switch language' })).toBeNull();
+    // The Offers and Orders pages have their own search boxes; this one did nothing.
+    for (const name of Object.values(SEARCH)) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    // The English literals the buttons carried, where the language words them
-    // otherwise (French also says Notifications).
-    for (const literal of ENGLISH_BUTTON_LITERALS.filter(word => !own.includes(word))) {
-      expect(screen.queryByRole('button', { name: literal })).toBeNull();
-    }
+    expect(screen.getByTestId('notifications-bell')).toBeInTheDocument();
   });
 });
