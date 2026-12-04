@@ -10,7 +10,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
 import { useNotificationStore } from '@/lib/notification-store';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import { resolveProfileImage } from '@/lib/media';
 import { isOptimisablePhoto } from '@/lib/photo';
 import { useMerchantRank, useMonthlyGoal } from '@/hooks/use-merchant-dashboard';
@@ -159,7 +159,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           </div>
 
           {/* ESG badge pill */}
-          <div className='flex items-center gap-[12px] ps-3 pe-[18px] py-[6px] rounded-full glass shadow-soft'>
+          <div className='flex items-center gap-3 ps-3 pe-md py-1.5 rounded-full glass shadow-soft'>
             {/* Avatar: optimised when the URL is on a host next/image may fetch,
                 the initials otherwise (as the sidebar avatar does). */}
             {isOptimisablePhoto(avatar) && !avatarError ? (
@@ -182,12 +182,14 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
             )}
 
             <div className='hidden sm:block leading-tight'>
-              <div className='text-[10px] uppercase tracking-wider text-primary-500/60'>Rank</div>
+              <div className='text-xs uppercase tracking-wider text-primary-500/60'>
+                {t('rankLabel')}
+              </div>
               <div className='text-[13px] font-semibold text-primary-500'>
                 {rank > 0 ? (
                   <span className='text-brand-green'>#{rank}</span>
                 ) : (
-                  <span className='text-primary-500/40'>{MISSING_COUNT}</span>
+                  <span className='text-primary-500/40'>{MISSING_VALUE}</span>
                 )}
               </div>
             </div>
@@ -199,9 +201,10 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
       <div>
         <div className='flex items-center justify-between text-xs mb-sm'>
           <span className='text-primary-500/70'>
-            Monthly Green Goal ·{' '}
+            {t('monthlyGoalTitle')}
+            <span aria-hidden='true'> · </span>
             <span className='font-medium text-primary-500'>
-              {currentMonthBags} / {targetBags} paniers sauvés
+              {t('monthlyGoalBags', { current: currentMonthBags, target: targetBags })}
             </span>
           </span>
           <span className='font-semibold text-primary-500'>{goalProgress}%</span>

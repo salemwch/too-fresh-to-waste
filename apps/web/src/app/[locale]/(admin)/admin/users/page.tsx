@@ -67,7 +67,7 @@ import { resolveProfileImage } from '@/lib/media';
 import type { AdminUser, UserSearchParams } from '@/types/admin';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -376,7 +376,7 @@ export default function AdminUsersPage() {
       render: user => {
         const count = user.noShowCount ?? 0;
         if (count === 0)
-          return <span className='text-xs text-muted-foreground/50'>{MISSING_COUNT}</span>;
+          return <span className='text-xs text-muted-foreground/50'>{MISSING_VALUE}</span>;
         return (
           <span
             className={`text-xs font-medium tabular-nums ${count >= 3 ? 'text-rose-600' : 'text-orange-500'}`}
@@ -639,7 +639,7 @@ export default function AdminUsersPage() {
                       <InfoRow
                         icon={Phone}
                         label={t('detail.phone')}
-                        value={selectedUser.phoneNumber ?? MISSING_COUNT}
+                        value={selectedUser.phoneNumber ?? MISSING_VALUE}
                         badge={
                           selectedUser.phoneNumber ? (
                             <VerifiedBadge ok={selectedUser.isPhoneVerified} />
@@ -679,7 +679,7 @@ export default function AdminUsersPage() {
                       <InfoRow
                         icon={Calendar}
                         label={t('detail.memberSince')}
-                        value={fmt.date(selectedUser.createdAt) ?? MISSING_COUNT}
+                        value={fmt.date(selectedUser.createdAt) ?? MISSING_VALUE}
                       />
                       <InfoRow
                         icon={LogIn}
@@ -692,7 +692,7 @@ export default function AdminUsersPage() {
                       <InfoRow
                         icon={Calendar}
                         label={t('detail.profileUpdated')}
-                        value={fmt.relative(selectedUser.updatedAt) ?? MISSING_COUNT}
+                        value={fmt.relative(selectedUser.updatedAt) ?? MISSING_VALUE}
                       />
                     </div>
                   </section>
@@ -832,7 +832,7 @@ export default function AdminUsersPage() {
                               {t('detail.lastActivity')}
                             </span>
                             <span className='font-medium'>
-                              {fmt.relative(userActivity.summary.lastActivity) ?? MISSING_COUNT}
+                              {fmt.relative(userActivity.summary.lastActivity) ?? MISSING_VALUE}
                             </span>
                           </div>
                         )}
@@ -897,7 +897,7 @@ export default function AdminUsersPage() {
                                     </p>
                                     <p className='mt-xxs text-[10px] text-muted-foreground'>
                                       {t(`detail.eventType.${ev.type}`)} ·{' '}
-                                      {fmt.relative(ev.timestamp) ?? MISSING_COUNT}
+                                      {fmt.relative(ev.timestamp) ?? MISSING_VALUE}
                                     </p>
                                   </div>
                                 </div>
@@ -921,7 +921,7 @@ export default function AdminUsersPage() {
                                     {ev.description}
                                   </p>
                                   <span className='shrink-0 text-[10px] text-muted-foreground'>
-                                    {fmt.relative(ev.timestamp) ?? MISSING_COUNT}
+                                    {fmt.relative(ev.timestamp) ?? MISSING_VALUE}
                                   </span>
                                 </div>
                                 {ev.adminEmail && (

@@ -35,7 +35,7 @@ import {
   HISTORY_STATUSES,
 } from '@/hooks/use-merchant-dashboard';
 import { useSalesSummary } from '@/hooks/use-merchant-sales';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { useNotificationStore } from '@/lib/notification-store';
 import { cn } from '@/lib/utils';
@@ -57,7 +57,7 @@ function formatRelativeTime(isoDate: string): string {
 }
 
 function getCustomerName(customer: PopulatedUser | string | undefined): string {
-  if (!customer || typeof customer === 'string') return MISSING_COUNT;
+  if (!customer || typeof customer === 'string') return MISSING_VALUE;
   return `${customer.firstName} ${customer.lastName}`.trim();
 }
 
@@ -992,7 +992,7 @@ export function OrdersPage() {
    * (loading, failed) it shows the missing-count mark, never 0.
    */
   const salesToday = useSalesSummary('today');
-  const completedToday = salesToday.data?.total.orders ?? MISSING_COUNT;
+  const completedToday = salesToday.data?.total.orders ?? MISSING_VALUE;
 
   const handleSelectOrder = useCallback(
     (order: MerchantOrder) => {

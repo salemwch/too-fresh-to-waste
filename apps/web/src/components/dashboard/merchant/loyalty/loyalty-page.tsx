@@ -42,7 +42,7 @@ import {
   useDonatePoints,
 } from '@/hooks/use-loyalty';
 import { TIER_CONFIG, toLoyaltyTier, type LoyaltyTier } from '@/types/loyalty';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { seasonBonusesUsedUp } from '@/lib/streak-season';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
@@ -242,7 +242,7 @@ function BadgesSection() {
             </div>
             <span className='text-xs font-medium text-center truncate w-full'>{badge.name}</span>
             <span className='text-[10px] text-muted-foreground'>
-              {fmt.date(badge.earnedAt) ?? MISSING_COUNT}
+              {fmt.date(badge.earnedAt) ?? MISSING_VALUE}
             </span>
           </motion.div>
         ))}
@@ -458,10 +458,10 @@ function DonationRow({ donation }: { donation: PointTransaction }) {
         </div>
         <div className='min-w-0'>
           <p className='text-sm font-medium'>
-            {points === null ? MISSING_COUNT : t('points', { count: points })}
+            {points === null ? MISSING_VALUE : t('points', { count: points })}
           </p>
           <p className='text-xs text-muted-foreground'>
-            {fmt.date(donation.createdAt) ?? MISSING_COUNT}
+            {fmt.date(donation.createdAt) ?? MISSING_VALUE}
           </p>
         </div>
       </div>

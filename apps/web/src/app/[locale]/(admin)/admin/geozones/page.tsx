@@ -32,7 +32,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import {
   useGeozones,
   useGeozoneStats,
@@ -83,14 +83,14 @@ export default function GeozonesPage() {
         <AdminStatCard
           icon={MapPin}
           label={t('totalZones')}
-          value={stats?.totalZones ?? MISSING_COUNT}
+          value={stats?.totalZones ?? MISSING_VALUE}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           icon={MapPin}
           label={t('activeZones')}
-          value={stats?.activeZones ?? MISSING_COUNT}
+          value={stats?.activeZones ?? MISSING_VALUE}
           loading={loadingStats}
           stale={statsStale}
         />
@@ -98,7 +98,7 @@ export default function GeozonesPage() {
           icon={Building2}
           label={t('totalEstablishments')}
           value={
-            stats ? stats.zones.reduce((sum, z) => sum + z.establishmentCount, 0) : MISSING_COUNT
+            stats ? stats.zones.reduce((sum, z) => sum + z.establishmentCount, 0) : MISSING_VALUE
           }
           loading={loadingStats}
           stale={statsStale}

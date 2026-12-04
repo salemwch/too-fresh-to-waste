@@ -26,7 +26,7 @@ import type { OrganizationStatus, OrganizationQuery, OrganizationRow } from '@/t
 import { toast } from 'sonner';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 /**
  * A stable identity for "no organizations yet".
@@ -91,7 +91,7 @@ function OrgDetailDrawer({
                 </div>
                 <div className='rounded-lg bg-background/60 border border-border/40 px-md py-sm text-center'>
                   <p className='text-lg font-bold tabular-nums'>
-                    {fmt.date(org.createdAt) ?? MISSING_COUNT}
+                    {fmt.date(org.createdAt) ?? MISSING_VALUE}
                   </p>
                   <p className='text-[10px] text-muted-foreground'>{t('columns.created')}</p>
                 </div>
@@ -128,7 +128,7 @@ function OrgDetailDrawer({
                       <span className='text-xs'>{t('detail.lastUpdated')}</span>
                     </div>
                     <span className='text-xs font-medium'>
-                      {fmt.dateTime(org.updatedAt) ?? MISSING_COUNT}
+                      {fmt.dateTime(org.updatedAt) ?? MISSING_VALUE}
                     </span>
                   </div>
                 </div>

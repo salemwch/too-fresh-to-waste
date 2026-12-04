@@ -4,14 +4,14 @@ import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
 import { LOW_PICKUP_THRESHOLD, PRICE_VIOLATION_MIN_DISCOUNT } from '@/lib/admin-thresholds';
 import { apiClient } from '@/lib/api-client';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import en from '@/messages/en.json';
 
 import AdminOffersPage from '../page';
 
 /**
  * The "Price violations" and "Low pickup" cards, read through the real hooks
- * with only the API client mocked. Both were hard-coded to `MISSING_COUNT`
+ * with only the API client mocked. Both were hard-coded to `MISSING_VALUE`
  * while the page's own tabs listed the offers behind them.
  *
  * The list bodies are the backend's: rows in `data`, the count in `meta`
@@ -143,7 +143,7 @@ describe('Price violations and Low pickup cards', () => {
       const found = await card(label);
       // `Skeleton` is the one `animate-pulse` element a card can hold.
       expect(found.querySelector('.animate-pulse')).not.toBeNull();
-      expect(within(found).queryByText(MISSING_COUNT)).toBeNull();
+      expect(within(found).queryByText(MISSING_VALUE)).toBeNull();
     }
   });
 
@@ -161,7 +161,7 @@ describe('Price violations and Low pickup cards', () => {
 
     expect(await within(await card(t.lowPickup)).findByText('12')).toBeInTheDocument();
     const violations = await card(t.priceViolations);
-    await waitFor(() => expect(within(violations).getByText(MISSING_COUNT)).toBeInTheDocument());
+    await waitFor(() => expect(within(violations).getByText(MISSING_VALUE)).toBeInTheDocument());
     // A first-load failure has no old figure to call stale.
     expect(screen.queryByText(stale)).toBeNull();
   });

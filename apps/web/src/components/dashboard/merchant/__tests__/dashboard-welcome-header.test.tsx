@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
+import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
+import fr from '@/messages/fr.json';
 
 import { DashboardWelcomeHeader } from '../dashboard-welcome-header';
 
@@ -15,9 +17,10 @@ import { DashboardWelcomeHeader } from '../dashboard-welcome-header';
  * so its photo hugged the wrong edge in Arabic.
  */
 
+let mockGoal: unknown;
 jest.mock('@/hooks/use-merchant-dashboard', () => ({
   useMerchantRank: () => ({ data: { rank: 3 } }),
-  useMonthlyGoal: () => ({ data: undefined }),
+  useMonthlyGoal: () => ({ data: mockGoal }),
 }));
 jest.mock('@/i18n/routing', () => ({
   useRouter: () => ({ replace: jest.fn() }),
@@ -42,6 +45,7 @@ function renderWithPhoto(profileImage: string | null) {
 
 afterEach(() => {
   useAuthStore.setState({ user: null } as never);
+  mockGoal = undefined;
 });
 
 describe('the welcome header avatar', () => {
@@ -73,6 +77,34 @@ describe('the welcome header avatar', () => {
     const pill = screen.getByText('#3').closest('.rounded-full.glass');
     expect(pill).not.toBeNull();
     expect(pill?.className).toMatch(/\bps-3\b/u);
-    expect(pill?.className).not.toMatch(/(^|\s)(pl|pr)-/u);
+    expect(pill?.className).toMatch(/\bpe-md\b/u);
+    // Spacing from DESIGN.md tokens or numeric steps, no arbitrary pixels.
+    expect(pill?.className).not.toMatch(/(^|\s)(pl|pr)-|-\[\d+px\]/u);
+  });
+});
+
+const MESSAGES = { en, fr, ar } as const;
+
+describe.each(['en', 'fr', 'ar'] as const)('the welcome header in %s', locale => {
+  it('words the rank and the monthly goal in the language', () => {
+    mockGoal = { currentMonthBags: 12, targetBagsPerMonth: 300, progressPercentage: 4 };
+    useAuthStore.setState({ user: { firstName: 'Salma', lastName: 'Ben Ali' } } as never);
+    render(
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone='Africa/Tunis'>
+        <DashboardWelcomeHeader establishment={null} />
+      </NextIntlClientProvider>,
+    );
+    const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'dashboard' });
+
+    expect(screen.getByText(t('rankLabel'))).toBeInTheDocument();
+    expect(screen.getByText(t('monthlyGoalTitle'))).toBeInTheDocument();
+    expect(
+      screen.getByText(t('monthlyGoalBags', { current: 12, target: 300 })),
+    ).toBeInTheDocument();
+    if (locale !== 'en') {
+      expect(screen.queryByText('Rank')).toBeNull();
+      expect(screen.queryByText(/Monthly Green Goal/u)).toBeNull();
+    }
+    if (locale !== 'fr') expect(screen.queryByText(/paniers sauvés/u)).toBeNull();
   });
 });

@@ -38,7 +38,7 @@ import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import { SocialPostsPanel } from '@/components/dashboard/admin/social-posts-panel';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import {
   useModerationStats,
   useReports,
@@ -190,7 +190,7 @@ function AdminModerationContent() {
       header: t('columns.reported'),
       render: report => (
         <span className='text-xs text-muted-foreground tabular-nums'>
-          {fmt.date(report.createdAt) ?? MISSING_COUNT}
+          {fmt.date(report.createdAt) ?? MISSING_VALUE}
         </span>
       ),
     },
@@ -272,7 +272,7 @@ function AdminModerationContent() {
           <div className='grid grid-cols-2 gap-md sm:grid-cols-4'>
             <AdminStatCard
               label={t('stats.totalReports')}
-              value={stats?.total ?? MISSING_COUNT}
+              value={stats?.total ?? MISSING_VALUE}
               icon={Flag}
               iconBg='bg-slate-100'
               iconColor='text-slate-600'
@@ -281,7 +281,7 @@ function AdminModerationContent() {
             />
             <AdminStatCard
               label={t('stats.pending')}
-              value={stats?.pending ?? MISSING_COUNT}
+              value={stats?.pending ?? MISSING_VALUE}
               icon={TriangleAlert}
               iconBg='bg-amber-50'
               iconColor='text-amber-600'
@@ -291,7 +291,7 @@ function AdminModerationContent() {
             />
             <AdminStatCard
               label={t('stats.inReview')}
-              value={stats?.inReview ?? MISSING_COUNT}
+              value={stats?.inReview ?? MISSING_VALUE}
               icon={Eye}
               iconBg='bg-blue-50'
               iconColor='text-blue-600'
@@ -300,7 +300,7 @@ function AdminModerationContent() {
             />
             <AdminStatCard
               label={t('stats.resolved')}
-              value={stats?.resolved ?? MISSING_COUNT}
+              value={stats?.resolved ?? MISSING_VALUE}
               icon={Flag}
               iconBg='bg-emerald-50'
               iconColor='text-emerald-600'
@@ -405,7 +405,7 @@ function AdminModerationContent() {
                       },
                       {
                         label: 'Reported at',
-                        value: fmt.date(reportDetail.createdAt) ?? MISSING_COUNT,
+                        value: fmt.date(reportDetail.createdAt) ?? MISSING_VALUE,
                       },
                       ...(reportDetail.assignedToModerator
                         ? [{ label: 'Assigned to', value: reportDetail.assignedToModerator }]

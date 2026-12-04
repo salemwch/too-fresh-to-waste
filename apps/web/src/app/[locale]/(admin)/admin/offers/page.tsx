@@ -76,7 +76,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LOW_PICKUP_THRESHOLD, PRICE_VIOLATION_MIN_DISCOUNT } from '@/lib/admin-thresholds';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useOfferTypeLabel } from '@/components/dashboard/use-offer-type-label';
 import {
   ADMIN_OFFER_STATUS,
@@ -353,7 +353,7 @@ function AllOffersTable({
         className: 'hidden md:table-cell',
         render: offer => (
           <p className='max-w-[160px] truncate text-xs text-muted-foreground'>
-            {offer.establishment?.name ?? MISSING_COUNT}
+            {offer.establishment?.name ?? MISSING_VALUE}
           </p>
         ),
       },
@@ -365,7 +365,7 @@ function AllOffersTable({
           return (
             <Badge variant={view?.variant ?? 'secondary'} className='text-[10px]'>
               {/* Was {offer.status} under a `capitalize` class - the raw enum. */}
-              {view ? t(view.labelKey) : MISSING_COUNT}
+              {view ? t(view.labelKey) : MISSING_VALUE}
             </Badge>
           );
         },
@@ -479,7 +479,7 @@ function LowPickupTab({ t }: { t: ReturnType<typeof useTranslations> }) {
               <div className='flex-1 min-w-0'>
                 <p className='truncate text-sm font-medium'>{item.title}</p>
                 <p className='text-xs text-muted-foreground'>
-                  {item.establishment?.name ?? MISSING_COUNT}
+                  {item.establishment?.name ?? MISSING_VALUE}
                 </p>
               </div>
               <div className='text-end shrink-0'>
@@ -557,8 +557,8 @@ function PriceViolationsTab({ t }: { t: ReturnType<typeof useTranslations> }) {
               <div className='flex-1 min-w-0'>
                 <p className='truncate text-sm font-medium'>{item.title}</p>
                 <p className='text-xs text-muted-foreground'>
-                  {item.establishment?.name ?? MISSING_COUNT} ·{' '}
-                  {item.merchant?.email ?? MISSING_COUNT}
+                  {item.establishment?.name ?? MISSING_VALUE} ·{' '}
+                  {item.merchant?.email ?? MISSING_VALUE}
                 </p>
               </div>
               <div className='text-end shrink-0'>
@@ -636,12 +636,12 @@ function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
               <div className='flex-1 min-w-0'>
                 <p className='truncate text-sm font-medium'>{item.title}</p>
                 <p className='text-xs text-muted-foreground'>
-                  {item.establishment?.name ?? MISSING_COUNT} ·{' '}
+                  {item.establishment?.name ?? MISSING_VALUE} ·{' '}
                   {item.deletionReason ?? t('deletedNoReason')}
                 </p>
               </div>
               <p className='text-[10px] text-muted-foreground shrink-0'>
-                {fmt.date(item.deletedAt) ?? MISSING_COUNT}
+                {fmt.date(item.deletedAt) ?? MISSING_VALUE}
               </p>
               <Button
                 size='sm'
@@ -726,7 +726,7 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                   <SheetTitle className='text-base leading-tight'>{offer.title}</SheetTitle>
                   <div className='mt-1.5 flex flex-wrap gap-1.5'>
                     <Badge variant={statusView?.variant ?? 'secondary'} className='text-[10px]'>
-                      {statusView ? t(statusView.labelKey) : MISSING_COUNT}
+                      {statusView ? t(statusView.labelKey) : MISSING_VALUE}
                     </Badge>
                     {offer.isFeaturedManual && (
                       <Badge className='border-amber-200 bg-amber-50 text-amber-700 text-[10px]'>
@@ -811,30 +811,30 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                 {
                   icon: Building2,
                   label: t('detail.establishment'),
-                  value: offer.establishment?.name ?? MISSING_COUNT,
+                  value: offer.establishment?.name ?? MISSING_VALUE,
                 },
                 {
                   icon: User,
                   label: t('detail.merchant'),
-                  value: offer.merchant?.email ?? MISSING_COUNT,
+                  value: offer.merchant?.email ?? MISSING_VALUE,
                 },
                 {
                   icon: Package,
                   label: t('detail.type'),
-                  value: offerTypeLabel(offer.type) || MISSING_COUNT,
+                  value: offerTypeLabel(offer.type) || MISSING_VALUE,
                 },
                 {
                   icon: Calendar,
                   label: t('detail.available'),
                   value: t('detail.availableRange', {
-                    from: fmt.date(offer.availableFrom) ?? MISSING_COUNT,
-                    until: fmt.date(offer.availableUntil) ?? MISSING_COUNT,
+                    from: fmt.date(offer.availableFrom) ?? MISSING_VALUE,
+                    until: fmt.date(offer.availableUntil) ?? MISSING_VALUE,
                   }),
                 },
                 {
                   icon: Calendar,
                   label: t('detail.created'),
-                  value: fmt.date(offer.createdAt) ?? MISSING_COUNT,
+                  value: fmt.date(offer.createdAt) ?? MISSING_VALUE,
                 },
               ].map(({ icon: Icon, label, value }) => (
                 <div key={label} className='flex items-start gap-md'>
@@ -979,7 +979,7 @@ function ExpiringTab({ t }: { t: ReturnType<typeof useTranslations> }) {
                 <div className='flex-1 min-w-0'>
                   <p className='truncate text-sm font-medium'>{item.title}</p>
                   <p className='text-xs text-muted-foreground'>
-                    {item.establishment?.name ?? MISSING_COUNT}
+                    {item.establishment?.name ?? MISSING_VALUE}
                   </p>
                 </div>
                 <div className='text-end shrink-0'>
@@ -1165,49 +1165,49 @@ export default function AdminOffersPage() {
       <div className='grid grid-cols-2 gap-md sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7'>
         <AdminStatCard
           label={t('stats.totalActive')}
-          value={stats ? fmt.count(stats.countByStatus?.['active'] ?? 0) : MISSING_COUNT}
+          value={stats ? fmt.count(stats.countByStatus?.['active'] ?? 0) : MISSING_VALUE}
           icon={Tag}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.totalBagsSold')}
-          value={stats ? fmt.count(stats.totalSoldBags) : MISSING_COUNT}
+          value={stats ? fmt.count(stats.totalSoldBags) : MISSING_VALUE}
           icon={ShoppingBag}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.avgDiscount')}
-          value={stats ? `${stats.avgDiscountPercentage}%` : MISSING_COUNT}
+          value={stats ? `${stats.avgDiscountPercentage}%` : MISSING_VALUE}
           icon={Percent}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.pickupRate')}
-          value={stats ? fmtPct(stats.platformPickupRate) : MISSING_COUNT}
+          value={stats ? fmtPct(stats.platformPickupRate) : MISSING_VALUE}
           icon={TrendingUp}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.featured')}
-          value={stats ? fmt.count(stats.featuredCount) : MISSING_COUNT}
+          value={stats ? fmt.count(stats.featuredCount) : MISSING_VALUE}
           icon={Star}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.priceViolations')}
-          value={violations.data ? fmt.count(violations.data.total) : MISSING_COUNT}
+          value={violations.data ? fmt.count(violations.data.total) : MISSING_VALUE}
           icon={TriangleAlert}
           loading={violations.isLoading}
           stale={violations.isRefetchError}
         />
         <AdminStatCard
           label={t('stats.lowPickup')}
-          value={lowPickup.data ? fmt.count(lowPickup.data.total) : MISSING_COUNT}
+          value={lowPickup.data ? fmt.count(lowPickup.data.total) : MISSING_VALUE}
           icon={TrendingDown}
           loading={lowPickup.isLoading}
           stale={lowPickup.isRefetchError}

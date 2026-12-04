@@ -1,5 +1,5 @@
 import {
-  MISSING_COUNT,
+  MISSING_VALUE,
   formatCompact,
   formatCount,
   formatDate,
@@ -263,17 +263,17 @@ describe('formatCount', () => {
   ])('renders the missing marker for %s', (_label, value) => {
     // An em dash, not "0": zero claims a real count of nothing, which is a
     // different statement from "we do not know".
-    expect(formatCount(EN, value as number)).toBe(MISSING_COUNT);
+    expect(formatCount(EN, value as number)).toBe(MISSING_VALUE);
   });
 
   it('renders zero as zero, not as missing', () => {
     expect(formatCount(EN, 0)).toBe('0');
-    expect(formatCount(EN, 0)).not.toBe(MISSING_COUNT);
+    expect(formatCount(EN, 0)).not.toBe(MISSING_VALUE);
   });
 
   it('handles negatives', () => {
     expect(formatCount(EN, -42)).toContain('42');
-    expect(formatCount(EN, -42)).not.toBe(MISSING_COUNT);
+    expect(formatCount(EN, -42)).not.toBe(MISSING_VALUE);
   });
 });
 
@@ -283,7 +283,7 @@ describe('formatCompact', () => {
     ['undefined', undefined],
     ['NaN', Number.NaN],
   ])('renders the missing marker for %s', (_label, value) => {
-    expect(formatCompact(EN, value as number)).toBe(MISSING_COUNT);
+    expect(formatCompact(EN, value as number)).toBe(MISSING_VALUE);
   });
 
   it('abbreviates at thousands and millions', () => {
@@ -485,7 +485,7 @@ describe('formatImpact', () => {
   it.each([undefined, null, Number.NaN, Number.POSITIVE_INFINITY])(
     'an absent figure (%p) reads as unknown, never 0',
     value => {
-      expect(formatImpact('en', 'co2Kg', value)).toBe(MISSING_COUNT);
+      expect(formatImpact('en', 'co2Kg', value)).toBe(MISSING_VALUE);
     },
   );
 

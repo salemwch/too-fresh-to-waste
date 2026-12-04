@@ -8,7 +8,7 @@ import { MS_PER_DAY, useToday } from '@/hooks/useClock';
 import { useAuthStore } from '@/lib/auth';
 import { UserRole } from '@foodwaste/shared';
 import { SubscriptionModal } from './subscription-modal';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 const WARNING_THRESHOLD_DAYS = 7;
 
@@ -75,7 +75,7 @@ export function TrialStatusBanner() {
     const daysRemaining = Math.ceil(msRemaining / MS_PER_DAY);
     if (daysRemaining > WARNING_THRESHOLD_DAYS) return null;
 
-    const formattedDate = fmt.date(expiresAt) ?? MISSING_COUNT;
+    const formattedDate = fmt.date(expiresAt) ?? MISSING_VALUE;
 
     return (
       <>
@@ -106,7 +106,7 @@ export function TrialStatusBanner() {
   const daysRemaining = Math.ceil(msRemaining / MS_PER_DAY);
   if (daysRemaining > WARNING_THRESHOLD_DAYS) return null;
 
-  const formattedDate = fmt.date(trialEndsAt) ?? MISSING_COUNT;
+  const formattedDate = fmt.date(trialEndsAt) ?? MISSING_VALUE;
 
   return (
     <>

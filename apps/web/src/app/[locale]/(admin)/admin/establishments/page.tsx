@@ -77,7 +77,7 @@ import type {
   EstablishmentSearchParams,
   ExtendTrialPayload,
 } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { responseStatus } from '@/lib/http-failure';
@@ -357,7 +357,7 @@ export default function AdminEstablishmentsPage() {
       key: 'city',
       header: t('columns.city'),
       render: est => (
-        <span className='text-xs text-muted-foreground'>{est.address.city || MISSING_COUNT}</span>
+        <span className='text-xs text-muted-foreground'>{est.address.city || MISSING_VALUE}</span>
       ),
     },
     {
@@ -370,7 +370,7 @@ export default function AdminEstablishmentsPage() {
             <span className='text-xs tabular-nums'>{fmt.decimal(est.averageRating, 1)}</span>
           </div>
         ) : (
-          <span className='text-xs text-muted-foreground'>{MISSING_COUNT}</span>
+          <span className='text-xs text-muted-foreground'>{MISSING_VALUE}</span>
         ),
     },
     {
@@ -528,7 +528,7 @@ export default function AdminEstablishmentsPage() {
                                 {est.address.city ? ` · ${est.address.city}` : ''}
                               </p>
                               <p className='mt-xxs text-[10px] text-muted-foreground/70'>
-                                {fmt.relative(est.createdAt) ?? MISSING_COUNT}
+                                {fmt.relative(est.createdAt) ?? MISSING_VALUE}
                               </p>
                               <div className='mt-xs empty:hidden'>
                                 <LocationSourceBadge source={est.locationSource} />
@@ -674,12 +674,12 @@ export default function AdminEstablishmentsPage() {
                     {[
                       {
                         label: t('detail.contact'),
-                        value: detail.email || MISSING_COUNT,
+                        value: detail.email || MISSING_VALUE,
                         ...(detail.email ? { href: `mailto:${detail.email}` } : {}),
                       },
                       {
                         label: t('detail.phone'),
-                        value: detail.phone || MISSING_COUNT,
+                        value: detail.phone || MISSING_VALUE,
                         ...(detail.phone ? { href: telHref(detail.phone) } : {}),
                       },
                       {
@@ -687,7 +687,7 @@ export default function AdminEstablishmentsPage() {
                         value:
                           [detail.address.street, detail.address.city, detail.address.country]
                             .filter(Boolean)
-                            .join(', ') || MISSING_COUNT,
+                            .join(', ') || MISSING_VALUE,
                       },
                       ...(detail.totalReviews > 0
                         ? [
@@ -702,7 +702,7 @@ export default function AdminEstablishmentsPage() {
                         : []),
                       {
                         label: t('columns.created'),
-                        value: fmt.date(detail.createdAt) ?? MISSING_COUNT,
+                        value: fmt.date(detail.createdAt) ?? MISSING_VALUE,
                       },
                       ...(detail.owner
                         ? [
@@ -789,7 +789,7 @@ export default function AdminEstablishmentsPage() {
                         {detail.trialEndsAt && (
                           <span className='text-[10px] tabular-nums text-muted-foreground'>
                             {t('detail.trialEnds', {
-                              date: fmt.date(detail.trialEndsAt) ?? MISSING_COUNT,
+                              date: fmt.date(detail.trialEndsAt) ?? MISSING_VALUE,
                             })}
                           </span>
                         )}
@@ -914,12 +914,12 @@ export default function AdminEstablishmentsPage() {
                           <div className='min-w-0 flex-1'>
                             <p className='text-xs font-medium'>{actionLabel(entry.action)}</p>
                             <p className='text-[10px] text-muted-foreground'>
-                              {entry.adminEmail || MISSING_COUNT}
+                              {entry.adminEmail || MISSING_VALUE}
                               {entry.reason ? ` · ${entry.reason}` : ''}
                             </p>
                           </div>
                           <span className='shrink-0 text-[10px] tabular-nums text-muted-foreground/70'>
-                            {fmt.relative(entry.timestamp) ?? MISSING_COUNT}
+                            {fmt.relative(entry.timestamp) ?? MISSING_VALUE}
                           </span>
                         </div>
                       ))}

@@ -42,7 +42,7 @@ import {
   useValidateConfigImport,
 } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
@@ -621,7 +621,7 @@ export default function AdminSettingsPage() {
                       </td>
                       <td className='px-md py-sm text-muted-foreground'>{ver.lastModifiedBy}</td>
                       <td className='px-md py-sm text-muted-foreground tabular-nums'>
-                        {fmt.dateTime(ver.createdAt) ?? MISSING_COUNT}
+                        {fmt.dateTime(ver.createdAt) ?? MISSING_VALUE}
                       </td>
                       <td className='px-md py-sm'>
                         {!ver.isActive && (

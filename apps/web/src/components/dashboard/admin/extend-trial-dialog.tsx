@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { ExtendTrialPayload } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 interface ExtendTrialDialogProps {
   open: boolean;
@@ -88,7 +88,7 @@ export function ExtendTrialDialog({
 
   const isValid = mode === 'days' ? days >= 1 && days <= 365 : dateValue.length > 0;
 
-  const currentLabel = fmt.date(currentTrialEndsAt) ?? MISSING_COUNT;
+  const currentLabel = fmt.date(currentTrialEndsAt) ?? MISSING_VALUE;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

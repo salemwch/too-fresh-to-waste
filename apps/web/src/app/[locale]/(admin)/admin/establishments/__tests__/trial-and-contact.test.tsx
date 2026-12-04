@@ -16,7 +16,7 @@ import AdminEstablishmentsPage from '@/app/[locale]/(admin)/admin/establishments
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import { adminEstablishmentDetail } from '@/test-support/admin-establishment-fixtures';
 import type { AdminEstablishmentDetail, ExtendTrialPayload } from '@/types/admin';
 
@@ -215,6 +215,6 @@ describe('Contact links', () => {
 
     expect(sheet.queryByRole('link', { name: /@boulangerie-lac/ })).toBeNull();
     expect(sheet.queryByRole('link', { name: /98 111/ })).toBeNull();
-    expect(sheet.queryAllByRole('link', { name: MISSING_COUNT })).toHaveLength(0);
+    expect(sheet.queryAllByRole('link', { name: MISSING_VALUE })).toHaveLength(0);
   });
 });

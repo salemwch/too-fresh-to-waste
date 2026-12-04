@@ -26,7 +26,7 @@ import { PriceGuidance } from './price-guidance';
 import { OfferItemPicker, type OfferItem } from './offer-item-picker';
 import { UNTIL_TIMES, availableFromTimes } from './reactivate-window';
 import { TUNIS_TIME_ZONE, clockTime, tunisNow, tunisWallTime } from '@/lib/tunis-clock';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -800,7 +800,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
                       discountedPrice > 0 ? 'text-emerald-700' : 'text-slate-400',
                     )}
                   >
-                    {discountedPrice > 0 ? discountedPrice.toFixed(3) : MISSING_COUNT}
+                    {discountedPrice > 0 ? discountedPrice.toFixed(3) : MISSING_VALUE}
                   </span>
                 </div>
                 <span className='flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 px-sm text-[11px] font-semibold text-slate-500 shrink-0 select-none'>

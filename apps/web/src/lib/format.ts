@@ -27,8 +27,8 @@ export function formatMoney(locale: string, value: number, currency = 'TND'): st
 
 const countFormatters = new Map<string, Intl.NumberFormat>();
 
-/** What a count renders as when the API did not send one. */
-export const MISSING_COUNT = '-';
+/** What any empty value renders as: a count, date, name or amount the API did not send. */
+export const MISSING_VALUE = '-';
 
 /**
  * Group-separated integer for counts - bags, points, votes.
@@ -46,7 +46,7 @@ export const MISSING_COUNT = '-';
  * apart.
  */
 export function formatCount(locale: string, value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_VALUE;
 
   let formatter = countFormatters.get(locale);
   if (!formatter) {
@@ -283,7 +283,7 @@ const decimalFormatters = new Map<string, Intl.NumberFormat>();
  * A number with a decimal cap - `1 234,5`.
  *
  * Distinct from `formatCount`, which is for whole counts and renders
- * `MISSING_COUNT` when the value is absent. This one is for measured
+ * `MISSING_VALUE` when the value is absent. This one is for measured
  * quantities (kg saved, CO2, percentages) where a fractional part is
  * meaningful, and it takes a non-nullable number because a measurement with no
  * value should not reach a formatter at all.
@@ -347,11 +347,11 @@ const compactFormatters = new Map<string, Intl.NumberFormat>();
  * same value is `1,2 M` in French and `١٫٢ مليون` in Arabic, and the decimal
  * separator moves too.
  *
- * Returns `MISSING_COUNT` for an absent value, matching `formatCount` - a
+ * Returns `MISSING_VALUE` for an absent value, matching `formatCount` - a
  * dashboard tile with no number should say so rather than claim zero.
  */
 export function formatCompact(locale: string, value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_VALUE;
 
   let formatter = compactFormatters.get(locale);
   if (!formatter) {
@@ -386,13 +386,13 @@ const IMPACT_FRACTION_DIGITS = {
 
 export type ImpactFigure = keyof typeof IMPACT_FRACTION_DIGITS;
 
-/** An impact figure at its display precision, or `MISSING_COUNT` when it is absent. */
+/** An impact figure at its display precision, or `MISSING_VALUE` when it is absent. */
 export function formatImpact(
   locale: string,
   figure: ImpactFigure,
   value: number | null | undefined,
 ): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_VALUE;
   return formatDecimal(locale, value, IMPACT_FRACTION_DIGITS[figure]);
 }
 

@@ -8,7 +8,7 @@ import { HandNote } from '@/components/handdrawn';
 import { usePublicImpact, usePublicZones, useJoinWaitlist } from '@/hooks/use-public';
 import { cn } from '@/lib/utils';
 import type { PublicZone } from '@/types/public';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
 
@@ -38,7 +38,7 @@ function StatChip({
         className='font-heading text-xl leading-none tabular-nums text-white md:text-2xl'
         dir='ltr'
       >
-        {value === undefined ? MISSING_COUNT : fmt.count(value)}
+        {value === undefined ? MISSING_VALUE : fmt.count(value)}
       </span>
     </div>
   );

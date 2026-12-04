@@ -13,7 +13,7 @@ import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallb
 import { cn } from '@/lib/utils';
 import { useAdminPaymentStats, useAdminPayouts } from '@/hooks/use-admin';
 import type { AdminPayoutSummary } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ function PaymentsContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalAmount) : MISSING_COUNT,
+      value: stats ? formatCurrency(stats.totalAmount) : MISSING_VALUE,
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -141,7 +141,7 @@ function PaymentsContent() {
     {
       key: 'establishment',
       header: t('columns.establishment'),
-      render: p => <span className='text-xs'>{p.establishmentName ?? MISSING_COUNT}</span>,
+      render: p => <span className='text-xs'>{p.establishmentName ?? MISSING_VALUE}</span>,
     },
     {
       key: 'available',
@@ -200,15 +200,15 @@ function PaymentsContent() {
                         },
                         {
                           label: t('overview.totalRefunded'),
-                          value: stats ? formatCurrency(stats.totalRefunded) : MISSING_COUNT,
+                          value: stats ? formatCurrency(stats.totalRefunded) : MISSING_VALUE,
                         },
                         {
                           label: t('overview.averageAmount'),
-                          value: stats ? formatCurrency(stats.averageAmount) : MISSING_COUNT,
+                          value: stats ? formatCurrency(stats.averageAmount) : MISSING_VALUE,
                         },
                         {
                           label: t('overview.processingFees'),
-                          value: stats ? formatCurrency(stats.totalProcessingFees) : MISSING_COUNT,
+                          value: stats ? formatCurrency(stats.totalProcessingFees) : MISSING_VALUE,
                         },
                         {
                           label: t('overview.refundedCount'),

@@ -14,7 +14,7 @@ import { votingAdminService } from '@/services/voting.service';
 import { toast } from 'sonner';
 import type { CycleStatsData, VotingCycleRow } from '@/types/voting';
 import { formatCount, seasonProgressPercent } from '@/lib/format';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { AutoNextSeasonSwitch } from './AutoNextSeasonSwitch';
@@ -234,7 +234,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
               {formatCount(locale, cycle.seasonBagTarget)} {t('bagsSaved')}
             </span>
             <span className='font-semibold tabular-nums'>
-              {goalPercent === null ? MISSING_COUNT : `${goalPercent.toFixed(0)}%`}
+              {goalPercent === null ? MISSING_VALUE : `${goalPercent.toFixed(0)}%`}
             </span>
           </div>
         </CardContent>

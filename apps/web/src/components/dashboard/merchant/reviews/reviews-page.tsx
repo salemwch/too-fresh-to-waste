@@ -54,7 +54,7 @@ import type {
   TrendingKeyword,
 } from '@/types/reviews';
 import { REPORT_REASONS } from '@/types/reviews';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { MerchantErrorBanner } from '@/components/dashboard/merchant/merchant-error-state';
@@ -304,7 +304,7 @@ function ReviewCard({
               )}
             </div>
             <div className='text-xs text-primary-500/50'>
-              {fmt.date(review.createdAt) ?? MISSING_COUNT}
+              {fmt.date(review.createdAt) ?? MISSING_VALUE}
             </div>
           </div>
 

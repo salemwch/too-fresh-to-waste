@@ -4,7 +4,7 @@ import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import type { ReactElement } from 'react';
 
 import { apiClient } from '@/lib/api-client';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import en from '@/messages/en.json';
 
 import AdminMonthlyBagGoalPage from '../community-goal/page';
@@ -12,7 +12,7 @@ import AdminDonationPoolPage from '../donations/page';
 
 /**
  * With their request failed, the community goal and donation pool cards show
- * `MISSING_COUNT`: they used to show 0 bags, 0 TND and, for the goal, "Target
+ * `MISSING_VALUE`: they used to show 0 bags, 0 TND and, for the goal, "Target
  * reached", none of it true.
  */
 
@@ -78,7 +78,7 @@ describe('stat cards when the request failed', () => {
     renderPage(<AdminMonthlyBagGoalPage />);
 
     for (const label of [t.currentBags, t.targetBags, t.cycle, t.participants]) {
-      expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
+      expect(within(await card(label)).getByText(MISSING_VALUE)).toBeInTheDocument();
     }
     expect(screen.queryByText('Target reached')).toBeNull();
   });
@@ -88,7 +88,7 @@ describe('stat cards when the request failed', () => {
     renderPage(<AdminDonationPoolPage />);
 
     for (const label of [t.raised, t.target, t.meals, t.contributors]) {
-      expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
+      expect(within(await card(label)).getByText(MISSING_VALUE)).toBeInTheDocument();
     }
   });
 });
@@ -123,7 +123,7 @@ describe('no donation pool yet', () => {
 
     expect(await screen.findByText(poolCopy.noPoolDescription)).toBeInTheDocument();
     for (const label of [poolCopy.raised, poolCopy.target, poolCopy.meals, poolCopy.contributors]) {
-      expect(within(await card(label)).getByText(MISSING_COUNT)).toBeInTheDocument();
+      expect(within(await card(label)).getByText(MISSING_VALUE)).toBeInTheDocument();
     }
     expect(buttonNames()).toEqual(ALWAYS);
   });

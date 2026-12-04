@@ -67,7 +67,7 @@ import type { KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import type { AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useOrderCancellationLabel } from '@/lib/order-cancellation';
 import type {
   AdminOrderItem,
@@ -97,7 +97,7 @@ function DeliveryStep({
     <div className='flex items-center justify-between'>
       <span className='text-xs text-muted-foreground'>{label}</span>
       <span className={cn('text-xs', at ? 'font-medium' : 'text-muted-foreground')}>
-        {at ? (fmt.dateShortTime(at) ?? MISSING_COUNT) : pending}
+        {at ? (fmt.dateShortTime(at) ?? MISSING_VALUE) : pending}
       </span>
     </div>
   );
@@ -258,7 +258,7 @@ function OrderDetailDrawer({
               <div>
                 <p className='text-base font-semibold'>{order.orderNumber}</p>
                 <p className='mt-xxs text-xs text-muted-foreground'>
-                  {fmt.dateTime(order.createdAt) ?? MISSING_COUNT}
+                  {fmt.dateTime(order.createdAt) ?? MISSING_VALUE}
                 </p>
               </div>
               <div className='flex flex-col items-end gap-xs'>
@@ -354,7 +354,7 @@ function OrderDetailDrawer({
                         {order.driver?.name ?? tDelivery('unassigned')}
                       </p>
                       <p className='text-xs text-muted-foreground'>
-                        {order.deliveryAddress?.city ?? MISSING_COUNT}
+                        {order.deliveryAddress?.city ?? MISSING_VALUE}
                         {order.estimatedDistanceKm != null &&
                           ` · ${order.estimatedDistanceKm.toFixed(1)} km`}
                       </p>
@@ -430,7 +430,7 @@ function OrderDetailDrawer({
                     <span className='text-xs'>{t('sheet.created')}</span>
                   </div>
                   <span className='text-xs font-medium'>
-                    {fmt.dateTime(order.createdAt) ?? MISSING_COUNT}
+                    {fmt.dateTime(order.createdAt) ?? MISSING_VALUE}
                   </span>
                 </div>
                 {order.expiresAt && (
@@ -440,7 +440,7 @@ function OrderDetailDrawer({
                       <span className='text-xs'>{t('sheet.pickupBefore')}</span>
                     </div>
                     <span className='text-xs font-medium'>
-                      {fmt.time(order.expiresAt) ?? MISSING_COUNT}
+                      {fmt.time(order.expiresAt) ?? MISSING_VALUE}
                     </span>
                   </div>
                 )}
@@ -629,21 +629,21 @@ function OrdersContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalOrders'),
-      value: stats?.totalOrders.toString() ?? MISSING_COUNT,
+      value: stats?.totalOrders.toString() ?? MISSING_VALUE,
       icon: ShoppingBag,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
     },
     {
       label: t('kpi.activeOrders'),
-      value: stats?.activeOrders.toString() ?? MISSING_COUNT,
+      value: stats?.activeOrders.toString() ?? MISSING_VALUE,
       icon: Clock,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
     },
     {
       label: t('kpi.disputeRate'),
-      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : MISSING_COUNT,
+      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : MISSING_VALUE,
       icon: TriangleAlert,
       iconBg: 'bg-orange-50',
       iconColor: 'text-orange-600',
@@ -651,7 +651,7 @@ function OrdersContent() {
     },
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalRevenue) : MISSING_COUNT,
+      value: stats ? formatCurrency(stats.totalRevenue) : MISSING_VALUE,
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -701,7 +701,7 @@ function OrdersContent() {
         <div>
           <p className='text-xs font-semibold tabular-nums'>{order.orderNumber}</p>
           <p className='text-[10px] text-muted-foreground'>
-            {fmt.relative(order.createdAt) ?? MISSING_COUNT}
+            {fmt.relative(order.createdAt) ?? MISSING_VALUE}
           </p>
         </div>
       ),

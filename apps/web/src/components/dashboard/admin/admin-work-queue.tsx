@@ -2,7 +2,7 @@
 
 import type { LucideIcon } from 'lucide-react';
 
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 
 import { AdminStatCard } from './admin-stat-card';
 
@@ -66,7 +66,7 @@ export function queueHint(
  * "7 waiting". Treating every `undefined` as loading did the opposite: a field
  * the response did not carry left the tile a skeleton forever (open reports
  * read `pendingReports`, the backend sends `pending`). So the page says which
- * state each count is in, and a failed one shows `MISSING_COUNT`, not a skeleton.
+ * state each count is in, and a failed one shows `MISSING_VALUE`, not a skeleton.
  */
 export function AdminWorkQueue({ items }: AdminWorkQueueProps) {
   return (
@@ -77,7 +77,7 @@ export function AdminWorkQueue({ items }: AdminWorkQueueProps) {
           <AdminStatCard
             key={item.id}
             label={item.label}
-            value={item.count ?? MISSING_COUNT}
+            value={item.count ?? MISSING_VALUE}
             icon={item.icon}
             href={item.href}
             hint={item.hint}

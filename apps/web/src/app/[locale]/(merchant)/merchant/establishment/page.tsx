@@ -13,7 +13,7 @@ import type { MyEstablishment } from '@/types/dashboard';
 import type { ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
 import { Input, Button } from '@foodwaste/ui';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
 import { Switch } from '@/components/ui/switch';
@@ -209,7 +209,7 @@ function DocRow({
 
   const isUploaded = !!url;
   const isVerified = isUploaded && !!meta?.verified;
-  const uploadDate = meta?.uploadedAt ? (fmt.date(meta.uploadedAt) ?? MISSING_COUNT) : null;
+  const uploadDate = meta?.uploadedAt ? (fmt.date(meta.uploadedAt) ?? MISSING_VALUE) : null;
 
   return (
     <div className='flex flex-col'>
@@ -843,7 +843,7 @@ export default function MerchantEstablishmentPage() {
             </div>
           </div>
           <p className='text-xl font-bold text-slate-800 leading-tight truncate'>
-            {establishment.address?.city ?? MISSING_COUNT}
+            {establishment.address?.city ?? MISSING_VALUE}
           </p>
           <p className='text-xs text-primary mt-xs truncate'>
             {establishment.address?.street ?? ''}
@@ -1194,7 +1194,7 @@ export default function MerchantEstablishmentPage() {
                     <div className='relative'>
                       <MapPin className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                       <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600 truncate'>
-                        {establishment.address.street ?? MISSING_COUNT}
+                        {establishment.address.street ?? MISSING_VALUE}
                       </div>
                     </div>
                   </div>
@@ -1206,7 +1206,7 @@ export default function MerchantEstablishmentPage() {
                       <div className='relative'>
                         <MapPin className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
-                          {establishment.address.city ?? MISSING_COUNT}
+                          {establishment.address.city ?? MISSING_VALUE}
                         </div>
                       </div>
                     </div>
@@ -1217,7 +1217,7 @@ export default function MerchantEstablishmentPage() {
                       <div className='relative'>
                         <Hash className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
-                          {establishment.address.postalCode ?? MISSING_COUNT}
+                          {establishment.address.postalCode ?? MISSING_VALUE}
                         </div>
                       </div>
                     </div>

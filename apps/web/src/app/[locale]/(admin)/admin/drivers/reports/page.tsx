@@ -14,7 +14,7 @@ import {
   usePrefetchDriverReport,
 } from '@/hooks/use-driver-reports';
 import { Link } from '@/i18n/routing';
-import { formatDateTime, formatDistance, formatRelative, MISSING_COUNT } from '@/lib/format';
+import { formatDateTime, formatDistance, formatRelative, MISSING_VALUE } from '@/lib/format';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import type {
   DriverReportKindValue,
@@ -142,7 +142,7 @@ export default function DriverReportsPage() {
             title={formatDateTime(locale, row.createdAt) ?? undefined}
             className='text-xs text-muted-foreground'
           >
-            {formatRelative(locale, row.createdAt) ?? MISSING_COUNT}
+            {formatRelative(locale, row.createdAt) ?? MISSING_VALUE}
           </time>
         ),
       },

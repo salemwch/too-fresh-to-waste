@@ -38,7 +38,7 @@ import {
 import { toast } from 'sonner';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 const PERIOD_OPTIONS = [
   { value: '7', label: '7d' },
@@ -123,7 +123,7 @@ function UnlockDialog({
                     {t('lockedAccounts.columns.lockedUntil')}
                   </span>
                   <span className='font-medium tabular-nums'>
-                    {fmt.dateTime(loginInfo.accountLockedUntil) ?? MISSING_COUNT}
+                    {fmt.dateTime(loginInfo.accountLockedUntil) ?? MISSING_VALUE}
                   </span>
                 </div>
               )}
@@ -192,14 +192,14 @@ export default function SecurityPage() {
     },
     {
       label: t('stats.successRate'),
-      value: stats?.summary?.successRate ? `${stats.summary.successRate}%` : MISSING_COUNT,
+      value: stats?.summary?.successRate ? `${stats.summary.successRate}%` : MISSING_VALUE,
       icon: CircleCheckBig,
       iconBg: 'bg-green-500/10',
       iconColor: 'text-green-600',
     },
     {
       label: t('stats.lockedAccounts'),
-      value: stats?.lockedAccounts?.toString() ?? MISSING_COUNT,
+      value: stats?.lockedAccounts?.toString() ?? MISSING_VALUE,
       icon: Lock,
       iconBg: 'bg-destructive/10',
       iconColor: 'text-destructive',

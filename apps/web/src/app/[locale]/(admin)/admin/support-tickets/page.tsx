@@ -16,7 +16,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import {
   useTickets,
   useTicketStats,
@@ -166,14 +166,14 @@ export default function SupportTicketsPage() {
         <AdminStatCard
           icon={Ticket}
           label={t('totalTickets')}
-          value={stats?.total ?? MISSING_COUNT}
+          value={stats?.total ?? MISSING_VALUE}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           icon={TriangleAlert}
           label={t('openTickets')}
-          value={stats?.open ?? MISSING_COUNT}
+          value={stats?.open ?? MISSING_VALUE}
           highlight={(stats?.open ?? 0) > 0}
           loading={loadingStats}
           stale={statsStale}
@@ -181,14 +181,14 @@ export default function SupportTicketsPage() {
         <AdminStatCard
           icon={Clock}
           label={t('urgentCount')}
-          value={stats ? (stats.byPriority['urgent'] ?? 0) : MISSING_COUNT}
+          value={stats ? (stats.byPriority['urgent'] ?? 0) : MISSING_VALUE}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           icon={CircleCheck}
           label={t('resolvedTickets')}
-          value={stats?.resolved ?? MISSING_COUNT}
+          value={stats?.resolved ?? MISSING_VALUE}
           loading={loadingStats}
           stale={statsStale}
         />

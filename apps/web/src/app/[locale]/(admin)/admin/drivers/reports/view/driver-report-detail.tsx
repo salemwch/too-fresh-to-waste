@@ -32,7 +32,7 @@ import {
   formatDistance,
   formatMoney,
   formatRelative,
-  MISSING_COUNT,
+  MISSING_VALUE,
 } from '@/lib/format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import type { DriverReport, DriverReportDetail } from '@/types/admin';
@@ -262,7 +262,7 @@ function ReportFacts({ report }: { report: DriverReport }) {
           </span>
         </Fact>
         <Fact label={t('detail.report.reportedAt')}>
-          {formatDateTime(locale, report.createdAt) ?? MISSING_COUNT}
+          {formatDateTime(locale, report.createdAt) ?? MISSING_VALUE}
         </Fact>
       </dl>
     </Card>
@@ -282,7 +282,7 @@ function ReviewCard({ report }: { report: DriverReport }) {
       <Card id='report-review' title={t('heading')}>
         <p className='flex items-center gap-xs text-sm text-foreground'>
           <CircleCheck aria-hidden='true' className='size-4 shrink-0 text-success' />
-          {t('reviewedOn', { when: formatRelative(locale, report.reviewedAt) ?? MISSING_COUNT })}
+          {t('reviewedOn', { when: formatRelative(locale, report.reviewedAt) ?? MISSING_VALUE })}
         </p>
         {report.adminNote && (
           <div className='mt-sm'>
@@ -360,7 +360,7 @@ function OrderCard({ order }: { order: DriverReportDetail['order'] }) {
         {times.map(([key, at]) =>
           at ? (
             <Fact key={key} label={t(`detail.order.${key}`)}>
-              {formatDateTime(locale, at) ?? MISSING_COUNT}
+              {formatDateTime(locale, at) ?? MISSING_VALUE}
             </Fact>
           ) : null,
         )}

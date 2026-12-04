@@ -43,7 +43,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import type { AdminLeaderboardEntry } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -296,21 +296,21 @@ function LeaderboardsContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalParticipants'),
-      value: stats ? fmt.compact(stats.totalParticipants) : MISSING_COUNT,
+      value: stats ? fmt.compact(stats.totalParticipants) : MISSING_VALUE,
       icon: Users,
       iconBg: 'bg-indigo-50',
       iconColor: 'text-indigo-600',
     },
     {
       label: t('kpi.totalPoints'),
-      value: stats ? fmt.compact(stats.totalPointsDistributed) : MISSING_COUNT,
+      value: stats ? fmt.compact(stats.totalPointsDistributed) : MISSING_VALUE,
       icon: Star,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
     },
     {
       label: t('kpi.averagePoints'),
-      value: stats ? fmt.compact(stats.averagePoints) : MISSING_COUNT,
+      value: stats ? fmt.compact(stats.averagePoints) : MISSING_VALUE,
       icon: TrendingUp,
       iconBg: 'bg-violet-50',
       iconColor: 'text-violet-600',
@@ -319,7 +319,7 @@ function LeaderboardsContent() {
       label: t('kpi.topTier'),
       value: stats?.topTier
         ? stats.topTier.charAt(0).toUpperCase() + stats.topTier.slice(1)
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Trophy,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',

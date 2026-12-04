@@ -45,7 +45,7 @@ import {
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import {
   useTeamMembers,
   useInviteTeamMember,
@@ -198,7 +198,7 @@ function MemberRow({ member }: { member: TeamMemberRow }) {
 
         {/* Last login */}
         <div className='text-xs text-muted-foreground'>
-          {member.lastLoginAt ? (fmt.date(member.lastLoginAt) ?? MISSING_COUNT) : t('never')}
+          {member.lastLoginAt ? (fmt.date(member.lastLoginAt) ?? MISSING_VALUE) : t('never')}
         </div>
 
         {/* Actions */}

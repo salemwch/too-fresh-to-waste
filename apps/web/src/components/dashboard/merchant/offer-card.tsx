@@ -16,7 +16,7 @@ import {
 import { OfferStatus } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import type { MerchantOffer } from '@/types/dashboard';
-import { MISSING_COUNT, useFormat } from '@/lib/use-format';
+import { MISSING_VALUE, useFormat } from '@/lib/use-format';
 
 import { useOfferTypeLabel } from '../use-offer-type-label';
 
@@ -299,7 +299,7 @@ export function OfferCard({
               )}
             >
               <span className='h-1.5 w-1.5 rounded-full bg-current' />
-              {view ? t(view.badgeKey) : MISSING_COUNT}
+              {view ? t(view.badgeKey) : MISSING_VALUE}
             </span>
           </div>
 

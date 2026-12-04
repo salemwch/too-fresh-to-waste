@@ -3351,7 +3351,10 @@
       "sushi": "Sushi",
       "burger": "Burger",
       "other": "Other"
-    }
+    },
+    "rankLabel": "Rank",
+    "monthlyGoalTitle": "Monthly green goal",
+    "monthlyGoalBags": "{current} / {target, plural, one {# bag saved} other {# bags saved}}"
   },
   "merchantSignup": {
     "heroBadge": "For businesses that care",

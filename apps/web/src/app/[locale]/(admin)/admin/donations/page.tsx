@@ -45,7 +45,7 @@ import {
 import { Link } from '@/i18n/routing';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import type {
   DonationPoolStatus,
   DonationGoalCategory,
@@ -275,13 +275,13 @@ export default function AdminDonationPoolPage() {
       <div className='grid gap-md sm:grid-cols-2 lg:grid-cols-4'>
         <AdminStatCard
           label={t('raised')}
-          value={pool ? fmt.money(pool.totalDonations) : MISSING_COUNT}
+          value={pool ? fmt.money(pool.totalDonations) : MISSING_VALUE}
           icon={TrendingUp}
           stale={poolStale}
         />
         <AdminStatCard
           label={t('target')}
-          value={pool ? fmt.money(pool.targetAmount) : MISSING_COUNT}
+          value={pool ? fmt.money(pool.targetAmount) : MISSING_VALUE}
           icon={Target}
           stale={poolStale}
           {...(pool ? { hint: `${progressPct.toFixed(1)}% ${t('progress')}` } : {})}
@@ -324,7 +324,7 @@ export default function AdminDonationPoolPage() {
           )}
           {pool?.targetDate && (
             <p className='mt-xs text-xs text-muted-foreground'>
-              Deadline: {fmt.date(pool.targetDate) ?? MISSING_COUNT}
+              Deadline: {fmt.date(pool.targetDate) ?? MISSING_VALUE}
             </p>
           )}
         </CardContent>

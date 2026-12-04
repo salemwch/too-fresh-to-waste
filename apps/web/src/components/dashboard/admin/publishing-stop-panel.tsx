@@ -10,7 +10,7 @@ import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action
 import { useLiftPublishingStop } from '@/hooks/use-admin';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import type { AdminPublishingStop } from '@/types/admin';
 
 /** One toast for a lift the API refused, taken down by the next lift that goes through. */
@@ -35,7 +35,7 @@ export function PublishingStopPanel({ establishmentId, stop }: PublishingStopPan
   const failureCopy = useFailureCopy();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const titleId = useId();
-  const time = fmt.time(stop.at) ?? MISSING_COUNT;
+  const time = fmt.time(stop.at) ?? MISSING_VALUE;
 
   const confirmLift = () => {
     lift.mutate(establishmentId, {

@@ -5,7 +5,7 @@ import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import { adminNavGroups, isNavPathAllowedForRole } from '@/config/navigation.config';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
@@ -232,7 +232,7 @@ describe("A moderator's dashboard", () => {
     serve({ '/reviews/moderation/pending': answer });
     renderPage();
 
-    const failed = await tile('/admin/reviews', MISSING_COUNT);
+    const failed = await tile('/admin/reviews', MISSING_VALUE);
     expect(within(failed).getByText(q.unavailable)).toBeInTheDocument();
     // The others still answer.
     await tile('/admin/reviews?tab=flagged', '3');

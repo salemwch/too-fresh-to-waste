@@ -12,7 +12,7 @@ import {
 } from '@/components/dashboard/merchant/reactivate-window';
 import { TUNIS_TIME_ZONE, clockTime, tunisNow, tunisWallTime } from '@/lib/tunis-clock';
 import type { ReactivateOfferPayload, MerchantOffer } from '@/types/dashboard';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 
 /**
  * The single-offer reactivate dialog: a new window, price and quantity for an
@@ -368,7 +368,7 @@ export function ReactivateModal({ offer, isPending, onClose, onConfirm }: Reacti
                         discountedPrice > 0 ? 'text-emerald-700' : 'text-slate-400',
                       )}
                     >
-                      {discountedPrice > 0 ? discountedPrice.toFixed(3) : MISSING_COUNT}
+                      {discountedPrice > 0 ? discountedPrice.toFixed(3) : MISSING_VALUE}
                     </span>
                   </div>
                   <span className='flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 px-sm text-[11px] font-semibold text-slate-500 shrink-0 select-none'>

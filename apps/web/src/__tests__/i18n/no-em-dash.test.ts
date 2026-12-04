@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import ts from 'typescript';
 
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
@@ -71,7 +71,7 @@ describe('no em dash on screen', () => {
   });
 
   it('an empty value reads "-"', () => {
-    expect(MISSING_COUNT).toBe('-');
+    expect(MISSING_VALUE).toBe('-');
   });
 
   it('no string or JSX text in the app source holds an em dash', () => {

@@ -27,7 +27,7 @@ import { adminService } from '@/services/admin.service';
 import { AUDIT_EXPORT_MAX_DAYS, type AuditLogItem, type AuditLogSearchParams } from '@/types/admin';
 import { saveFile } from '@/lib/save-file';
 import { MS_PER_DAY } from '@/hooks/useClock';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { actionErrorToast } from '@/lib/action-error-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import {
@@ -105,7 +105,7 @@ function AuditDetailDrawer({
               <div>
                 <p className='text-base font-semibold'>{actionLabel(entry.action)}</p>
                 <p className='mt-xxs text-xs text-muted-foreground'>
-                  {fmt.dateTime(entry.timestamp) ?? MISSING_COUNT}
+                  {fmt.dateTime(entry.timestamp) ?? MISSING_VALUE}
                 </p>
               </div>
             </div>
@@ -238,7 +238,7 @@ function AuditLogContent() {
   const topActionKey = stats?.actionsByType
     ? Object.entries(stats.actionsByType).sort(([, a], [, b]) => b - a)[0]?.[0]
     : undefined;
-  const topAction = topActionKey !== undefined ? actionLabel(topActionKey) : MISSING_COUNT;
+  const topAction = topActionKey !== undefined ? actionLabel(topActionKey) : MISSING_VALUE;
 
   const activeAdmins = stats?.actionsByAdmin?.length ?? 0;
 
@@ -305,9 +305,9 @@ function AuditLogContent() {
       header: t('columns.time'),
       render: e => (
         <div>
-          <p className='text-xs tabular-nums'>{fmt.relative(e.timestamp) ?? MISSING_COUNT}</p>
+          <p className='text-xs tabular-nums'>{fmt.relative(e.timestamp) ?? MISSING_VALUE}</p>
           <p className='text-[10px] text-muted-foreground'>
-            {fmt.time(e.timestamp) ?? MISSING_COUNT}
+            {fmt.time(e.timestamp) ?? MISSING_VALUE}
           </p>
         </div>
       ),
@@ -337,7 +337,7 @@ function AuditLogContent() {
       header: t('columns.target'),
       render: e => (
         <div>
-          <p className='text-xs font-medium'>{e.targetId ?? MISSING_COUNT}</p>
+          <p className='text-xs font-medium'>{e.targetId ?? MISSING_VALUE}</p>
           <p className='text-[10px] text-muted-foreground'>{targetTypeLabel(e.targetType)}</p>
         </div>
       ),

@@ -14,7 +14,7 @@ import {
   useCommissionMerchants,
   useCommissionSummary,
 } from '@/hooks/use-commission';
-import { formatMoney, formatRelative, MISSING_COUNT } from '@/lib/format';
+import { formatMoney, formatRelative, MISSING_VALUE } from '@/lib/format';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { CommissionMerchantRow, CommissionQuery, CommissionSortKey } from '@/types/admin';
@@ -127,7 +127,7 @@ export default function AdminCommissionPage() {
     return [
       {
         label: t('kpi.outstanding'),
-        value: summary ? formatMoney(locale, summary.totalDue) : MISSING_COUNT,
+        value: summary ? formatMoney(locale, summary.totalDue) : MISSING_VALUE,
         icon: Wallet,
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
@@ -135,14 +135,14 @@ export default function AdminCommissionPage() {
       },
       {
         label: t('kpi.collected'),
-        value: summary ? formatMoney(locale, summary.totalCollected) : MISSING_COUNT,
+        value: summary ? formatMoney(locale, summary.totalCollected) : MISSING_VALUE,
         icon: Scale,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
       },
       {
         label: t('kpi.effectiveRate'),
-        value: rate != null ? `${(rate * 100).toFixed(1)}%` : MISSING_COUNT,
+        value: rate != null ? `${(rate * 100).toFixed(1)}%` : MISSING_VALUE,
         icon: Percent,
         // The whole model depends on this landing on 19%. Colour it by whether
         // it did, so the failure is visible without reading the number.
@@ -157,7 +157,7 @@ export default function AdminCommissionPage() {
       },
       {
         label: t('kpi.merchantsWithBalance'),
-        value: summary ? String(summary.merchantsWithBalance) : MISSING_COUNT,
+        value: summary ? String(summary.merchantsWithBalance) : MISSING_VALUE,
         icon: Store,
         iconBg: 'bg-secondary/10',
         iconColor: 'text-secondary',
@@ -234,7 +234,7 @@ export default function AdminCommissionPage() {
         className: 'text-end',
         render: row => {
           if (row.effectiveRate == null) {
-            return <span className='text-muted-foreground'>{MISSING_COUNT}</span>;
+            return <span className='text-muted-foreground'>{MISSING_VALUE}</span>;
           }
 
           const drifted = Math.abs(row.effectiveRate - TARGET_RATE) > RATE_TOLERANCE;

@@ -27,7 +27,7 @@ import {
   type StatsRangeDays,
 } from '@/lib/notification-engine';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import { useFormat } from '@/lib/use-format';
 import type { EngineStatRow, EngineStatTotal } from '@/types/notification-engine';
 
@@ -102,7 +102,7 @@ export function EnginePerformanceTab() {
   const sent = total?.counts.sent ?? 0;
   const rate = (value: number | undefined): string => {
     const shown = value === undefined ? null : shownRate(value, sent);
-    return shown === null ? MISSING_COUNT : fmt.percent(shown);
+    return shown === null ? MISSING_VALUE : fmt.percent(shown);
   };
   const rows = useMemo(
     () => [...(stats.data?.rows ?? NO_ROWS)].sort((a, b) => b.day.localeCompare(a.day)),
@@ -224,11 +224,11 @@ export function EnginePerformanceTab() {
                                 {fmt.dateShort(`${row.day}T12:00:00Z`) ?? row.day}
                               </td>
                               <td className='px-md py-sm'>
-                                {locale ? localeConfig[locale].nativeName : MISSING_COUNT}
+                                {locale ? localeConfig[locale].nativeName : MISSING_VALUE}
                               </td>
                               <td className='px-md py-sm tabular-nums'>
                                 {row.copyVersion === null
-                                  ? MISSING_COUNT
+                                  ? MISSING_VALUE
                                   : t('table.version', { version: row.copyVersion })}
                               </td>
                               <td className='px-md py-sm tabular-nums'>{fmt.count(c.sent)}</td>

@@ -4,7 +4,7 @@ import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import en from '@/messages/en.json';
 
 import AdminDashboardPage from '../page';
@@ -197,7 +197,7 @@ describe('Needs your attention', () => {
     serve({ ...QUEUES, '/admin/support-tickets/stats': new Error('503') });
     renderPage();
 
-    const failed = await tile('/admin/support-tickets', MISSING_COUNT);
+    const failed = await tile('/admin/support-tickets', MISSING_VALUE);
     expect(within(failed).getByText(q.unavailable)).toBeInTheDocument();
     // The others still answer.
     await tile('/admin/moderation', '0');

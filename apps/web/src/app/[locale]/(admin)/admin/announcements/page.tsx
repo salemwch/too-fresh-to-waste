@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import {
   useAnnouncements,
   useCreateAnnouncement,
@@ -151,12 +151,12 @@ function AnnouncementCard({ item }: { item: AnnouncementRow }) {
             </span>
             {item.startsAt && (
               <span>
-                {t('starts')}: {fmt.date(item.startsAt) ?? MISSING_COUNT}
+                {t('starts')}: {fmt.date(item.startsAt) ?? MISSING_VALUE}
               </span>
             )}
             {item.expiresAt && (
               <span>
-                {t('expires')}: {fmt.date(item.expiresAt) ?? MISSING_COUNT}
+                {t('expires')}: {fmt.date(item.expiresAt) ?? MISSING_VALUE}
               </span>
             )}
           </div>

@@ -13,7 +13,7 @@ import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/adm
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { FailureReference } from '@/components/failure-reference';
 import { useCreateDriver, useDrivers } from '@/hooks/use-drivers';
-import { formatDate, formatMoney, formatRelative, MISSING_COUNT } from '@/lib/format';
+import { formatDate, formatMoney, formatRelative, MISSING_VALUE } from '@/lib/format';
 import { Link } from '@/i18n/routing';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
@@ -198,9 +198,9 @@ export default function DriversPage() {
         header: t('columns.contact'),
         render: d => (
           <div className='min-w-0'>
-            <p className='truncate text-xs'>{d.phoneNumber ?? MISSING_COUNT}</p>
+            <p className='truncate text-xs'>{d.phoneNumber ?? MISSING_VALUE}</p>
             <p className='truncate text-[11px] text-muted-foreground'>
-              {d.driverProfile?.address ?? MISSING_COUNT}
+              {d.driverProfile?.address ?? MISSING_VALUE}
             </p>
           </div>
         ),
@@ -210,7 +210,7 @@ export default function DriversPage() {
         header: t('columns.cin'),
         render: d => (
           <span className='font-mono text-xs'>
-            {d.driverProfile?.idCardNumber ?? MISSING_COUNT}
+            {d.driverProfile?.idCardNumber ?? MISSING_VALUE}
           </span>
         ),
       },
@@ -302,7 +302,7 @@ export default function DriversPage() {
         header: t('columns.joined'),
         render: d => (
           <span className='text-xs text-muted-foreground'>
-            {formatDate(locale, d.createdAt) ?? MISSING_COUNT}
+            {formatDate(locale, d.createdAt) ?? MISSING_VALUE}
           </span>
         ),
       },

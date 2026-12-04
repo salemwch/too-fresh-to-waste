@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import type { AuditLogItem, AdminAction } from '@/types/admin';
 import { AdminTableSkeleton } from './admin-skeletons';
 import { useAdminActionLabel } from './admin-action-label';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Config maps ──────────────────────────────────────────────────────────────
 
@@ -141,7 +141,7 @@ function DetailCell({ item }: { item: AuditLogItem }) {
   if (item.reason) {
     parts.push(item.reason);
   }
-  if (parts.length === 0) return <span className='text-muted-foreground/50'>{MISSING_COUNT}</span>;
+  if (parts.length === 0) return <span className='text-muted-foreground/50'>{MISSING_VALUE}</span>;
 
   return (
     <span className='text-[11px] text-muted-foreground'>
@@ -313,10 +313,10 @@ export function ActivityFeed({
                     {/* Date - fixed-width, never wraps */}
                     <td className='whitespace-nowrap px-sm py-sm'>
                       <p className='text-[11px] font-medium tabular-nums text-foreground'>
-                        {fmt.dateShort(item.timestamp) ?? MISSING_COUNT}
+                        {fmt.dateShort(item.timestamp) ?? MISSING_VALUE}
                       </p>
                       <p className='text-[10px] tabular-nums text-muted-foreground'>
-                        {fmt.time(item.timestamp) ?? MISSING_COUNT}
+                        {fmt.time(item.timestamp) ?? MISSING_VALUE}
                       </p>
                     </td>
 

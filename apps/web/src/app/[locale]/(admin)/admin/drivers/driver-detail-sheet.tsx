@@ -25,7 +25,7 @@ import {
   formatDateTime,
   formatMoney,
   formatRelative,
-  MISSING_COUNT,
+  MISSING_VALUE,
 } from '@/lib/format';
 import { orderStatusColor } from '@/lib/order-status';
 import { useFailureCopy } from '@/lib/use-failure-copy';
@@ -180,7 +180,7 @@ const OrderHistoryRow = memo(function OrderHistoryRow({
       <td className='py-sm pe-sm'>
         <p className='font-mono text-[11px] font-medium'>{order.orderNumber}</p>
         <p className='text-[10px] text-muted-foreground'>
-          {formatDate(locale, order.createdAt) ?? MISSING_COUNT}
+          {formatDate(locale, order.createdAt) ?? MISSING_VALUE}
         </p>
       </td>
       <td className='px-sm py-sm'>
@@ -194,17 +194,17 @@ const OrderHistoryRow = memo(function OrderHistoryRow({
         </span>
       </td>
       <td className='px-sm py-sm text-[11px] text-muted-foreground'>
-        {order.deliveryCity ?? MISSING_COUNT}
+        {order.deliveryCity ?? MISSING_VALUE}
       </td>
       <td className='px-sm py-sm text-[11px] tabular-nums text-muted-foreground'>
         {order.estimatedDistanceKm !== null
           ? `${order.estimatedDistanceKm.toFixed(1)} km`
-          : MISSING_COUNT}
+          : MISSING_VALUE}
       </td>
       <td className='ps-sm py-sm text-end text-[11px] font-medium tabular-nums'>
         {order.driverEarnings !== null
           ? formatMoney(locale, order.driverEarnings, order.currency)
-          : MISSING_COUNT}
+          : MISSING_VALUE}
       </td>
       <td className='ps-sm py-sm text-end text-[10px] text-muted-foreground'>
         {formatRelative(locale, order.deliveredAt) ?? t('detail.notProvided')}
@@ -343,7 +343,7 @@ const ReleaseRow = memo(function ReleaseRow({
         </p>
       </div>
       <span className='shrink-0 text-[10px] text-muted-foreground'>
-        {formatRelative(locale, release.at) ?? MISSING_COUNT}
+        {formatRelative(locale, release.at) ?? MISSING_VALUE}
       </span>
     </li>
   );
@@ -416,7 +416,7 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
             value={
               stats.avgDeliveryMinutes !== null
                 ? t('detail.stats.minutes', { count: stats.avgDeliveryMinutes })
-                : MISSING_COUNT
+                : MISSING_VALUE
             }
           />
           <StatTile
@@ -473,7 +473,7 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
           />
           <InfoRow
             label={t('detail.joined')}
-            value={formatDate(locale, driver.createdAt) ?? MISSING_COUNT}
+            value={formatDate(locale, driver.createdAt) ?? MISSING_VALUE}
           />
           <InfoRow
             label={t('detail.lastLogin')}

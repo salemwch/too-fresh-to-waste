@@ -37,7 +37,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { MerchantErrorState } from '@/components/dashboard/merchant/merchant-error-state';
@@ -272,7 +272,7 @@ function InventoryItemCard({
               </span>
             )}
             <span>
-              {t('item.expiresAt')}: {fmt.date(item.expiryDate) ?? MISSING_COUNT}
+              {t('item.expiresAt')}: {fmt.date(item.expiryDate) ?? MISSING_VALUE}
             </span>
           </div>
           <div className='flex items-center gap-sm mt-sm'>
@@ -494,7 +494,7 @@ function AlertsTab() {
                 <p className='text-sm font-medium'>{alert.itemName}</p>
                 <p className='text-xs text-muted-foreground mt-xxs'>{alert.message}</p>
                 <p className='text-xs text-muted-foreground mt-xs'>
-                  {fmt.date(alert.createdAt) ?? MISSING_COUNT}
+                  {fmt.date(alert.createdAt) ?? MISSING_VALUE}
                 </p>
               </div>
               <Badge

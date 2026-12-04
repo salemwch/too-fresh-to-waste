@@ -22,7 +22,7 @@ import { HeldBalanceCard } from './held-balance-card';
 import { SettlementBalanceCard } from './settlement-balance-card';
 import { useSalesPeriod } from '@/hooks/use-sales-period';
 import { usePaymentStats, useMerchantEarningsRows } from '@/hooks/use-payments';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
 import { MerchantErrorState } from '@/components/dashboard/merchant/merchant-error-state';
@@ -209,7 +209,7 @@ function EarningsRowCard({ row, tab }: { row: EarningsRow; tab: EarningsTab }) {
                 </span>
               )}
               <span>{tLines(row.line)}</span>
-              <span>{fmt.dateShort(row.commissionMoment) ?? MISSING_COUNT}</span>
+              <span>{fmt.dateShort(row.commissionMoment) ?? MISSING_VALUE}</span>
             </div>
           </div>
         </div>

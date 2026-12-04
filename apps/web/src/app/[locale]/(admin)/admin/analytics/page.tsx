@@ -13,7 +13,7 @@ import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallb
 import { cn } from '@/lib/utils';
 import { usePlatformAnalytics } from '@/hooks/use-admin';
 import type { AnalyticsPeriod } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Bar Chart (CSS-based) ──────────────────────────────────────────────────
 
@@ -98,7 +98,7 @@ function AnalyticsContent() {
       // fmt.impact is the dashboard card's rule too, so both pages read one figure.
       value: wasteMetrics
         ? t('kpi.valueKg', { value: fmt.impact('foodKg', wasteMetrics.totalKgSaved) })
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Leaf,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -107,7 +107,7 @@ function AnalyticsContent() {
       label: t('kpi.co2Reduced'),
       value: wasteMetrics
         ? t('kpi.valueKg', { value: fmt.impact('co2Kg', wasteMetrics.co2ReductionKg) })
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Wind,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
@@ -123,7 +123,7 @@ function AnalyticsContent() {
       label: t('kpi.waterSaved'),
       value: wasteMetrics
         ? t('kpi.valueLitres', { value: fmt.impact('waterLitres', wasteMetrics.waterLitersSaved) })
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Droplets,
       iconBg: 'bg-primary/10',
       iconColor: 'text-primary',
@@ -183,7 +183,7 @@ function AnalyticsContent() {
                     <CardContent>
                       <MiniBarChart
                         data={orderTrends.slice(-7).map(tr => ({
-                          date: fmt.dateShort(tr.date) ?? MISSING_COUNT,
+                          date: fmt.dateShort(tr.date) ?? MISSING_VALUE,
                           revenue: tr.revenue,
                         }))}
                         labelKey='date'
@@ -251,17 +251,17 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('impact.completionRate'),
-                          value: orderData ? `${orderData.orderCompletionRate}%` : MISSING_COUNT,
+                          value: orderData ? `${orderData.orderCompletionRate}%` : MISSING_VALUE,
                         },
                         {
                           label: t('impact.avgOrderValue'),
                           value: orderData
                             ? `${orderData.averageOrderValue.toFixed(2)} TND`
-                            : MISSING_COUNT,
+                            : MISSING_VALUE,
                         },
                         {
                           label: t('impact.repeatRate'),
-                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : MISSING_COUNT,
+                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : MISSING_VALUE,
                         },
                       ].map(stat => (
                         <div
@@ -313,7 +313,7 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('growth.retentionRate'),
-                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : MISSING_COUNT,
+                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : MISSING_VALUE,
                         },
                       ].map(item => (
                         <div key={item.label} className='flex items-center justify-between'>
@@ -350,7 +350,7 @@ function AnalyticsContent() {
                           label: t('growth.averageRating'),
                           value: estAnalytics
                             ? estAnalytics.averageRating.toFixed(1)
-                            : MISSING_COUNT,
+                            : MISSING_VALUE,
                         },
                       ].map(item => (
                         <div key={item.label} className='flex items-center justify-between'>

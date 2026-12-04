@@ -40,7 +40,7 @@ import {
 } from '@/components/dashboard/admin/notification-engine/engine-tab-skeletons';
 import { useAdminNotificationStats, useAdminBroadcast } from '@/hooks/use-admin';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Engine tabs: their own chunks ──────────────────────────────────────────
 
@@ -319,7 +319,7 @@ function NotificationsContent() {
     },
     {
       label: t('kpi.deliveryRate'),
-      value: stats ? `${stats.deliveryRate}%` : MISSING_COUNT,
+      value: stats ? `${stats.deliveryRate}%` : MISSING_VALUE,
       icon: CircleCheck,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -388,7 +388,7 @@ function NotificationsContent() {
                         },
                         {
                           label: t('overview.deliveryRate'),
-                          value: stats ? `${stats.deliveryRate}%` : MISSING_COUNT,
+                          value: stats ? `${stats.deliveryRate}%` : MISSING_VALUE,
                         },
                       ].map(row => (
                         <div key={row.label} className='flex items-center justify-between'>
