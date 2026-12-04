@@ -16,6 +16,7 @@ import { Input, Button } from '@foodwaste/ui';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
+import { Switch } from '@/components/ui/switch';
 import { responseStatus } from '@/lib/http-failure';
 import {
   Store,
@@ -1254,31 +1255,18 @@ export default function MerchantEstablishmentPage() {
                 const isOpen = !hours.closed;
                 return (
                   <div key={day} className='flex items-center gap-lg px-lg sm:px-2xl py-3.5'>
-                    {/* Toggle switch */}
-                    <button
-                      type='button'
-                      role='switch'
-                      aria-checked={isOpen}
-                      aria-label={t(day)}
-                      onClick={() => updateHour(day, 'closed', isOpen)}
-                      style={{
-                        width: '44px',
-                        height: '24px',
-                        minWidth: '44px',
-                        minHeight: '24px',
-                        padding: '2px',
-                        flexShrink: 0,
-                      }}
-                      className={`inline-flex cursor-pointer items-center rounded-full overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isOpen ? 'justify-end bg-primary' : 'justify-start bg-slate-200'}`}
-                    >
-                      <span
-                        style={{ width: '20px', height: '20px', minWidth: '20px', flexShrink: 0 }}
-                        className='pointer-events-none rounded-full bg-white shadow-md'
-                      />
-                    </button>
+                    {/* Open or closed: the shared Switch (DESIGN.md §13.17), named by the day */}
+                    <Switch
+                      checked={isOpen}
+                      onCheckedChange={open => updateHour(day, 'closed', !open)}
+                      aria-labelledby={`${day}-name`}
+                    />
 
                     {/* Day name */}
-                    <span className='w-24 shrink-0 text-sm font-semibold text-slate-800'>
+                    <span
+                      id={`${day}-name`}
+                      className='w-24 shrink-0 text-sm font-semibold text-slate-800'
+                    >
                       {t(day)}
                     </span>
 

@@ -82,8 +82,6 @@ function formatCurrency(v: number) {
   return `${v.toFixed(2)} TND`;
 }
 
-const EM_DASH = '-';
-
 /** One timestamp in the delivery leg, or the pending placeholder. */
 function DeliveryStep({
   label,
@@ -356,7 +354,7 @@ function OrderDetailDrawer({
                         {order.driver?.name ?? tDelivery('unassigned')}
                       </p>
                       <p className='text-xs text-muted-foreground'>
-                        {order.deliveryAddress?.city ?? EM_DASH}
+                        {order.deliveryAddress?.city ?? MISSING_COUNT}
                         {order.estimatedDistanceKm != null &&
                           ` · ${order.estimatedDistanceKm.toFixed(1)} km`}
                       </p>
@@ -631,21 +629,21 @@ function OrdersContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalOrders'),
-      value: stats?.totalOrders.toString() ?? '-',
+      value: stats?.totalOrders.toString() ?? MISSING_COUNT,
       icon: ShoppingBag,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
     },
     {
       label: t('kpi.activeOrders'),
-      value: stats?.activeOrders.toString() ?? '-',
+      value: stats?.activeOrders.toString() ?? MISSING_COUNT,
       icon: Clock,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
     },
     {
       label: t('kpi.disputeRate'),
-      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : '-',
+      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : MISSING_COUNT,
       icon: TriangleAlert,
       iconBg: 'bg-orange-50',
       iconColor: 'text-orange-600',
@@ -653,7 +651,7 @@ function OrdersContent() {
     },
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalRevenue) : '-',
+      value: stats ? formatCurrency(stats.totalRevenue) : MISSING_COUNT,
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',

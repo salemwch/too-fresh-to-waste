@@ -13,7 +13,7 @@ import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/adm
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { FailureReference } from '@/components/failure-reference';
 import { useCreateDriver, useDrivers } from '@/hooks/use-drivers';
-import { formatDate, formatMoney, formatRelative } from '@/lib/format';
+import { formatDate, formatMoney, formatRelative, MISSING_COUNT } from '@/lib/format';
 import { Link } from '@/i18n/routing';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
@@ -26,7 +26,6 @@ const NOOP = () => {};
 const preventDefault = (e: Event) => e.preventDefault();
 
 const PAGE_SIZE = 10;
-const EM_DASH = '-';
 
 /** Frozen so the table never receives a fresh array identity per render. */
 const NO_DRIVERS: readonly DriverRow[] = Object.freeze([]) as readonly DriverRow[];
@@ -199,9 +198,9 @@ export default function DriversPage() {
         header: t('columns.contact'),
         render: d => (
           <div className='min-w-0'>
-            <p className='truncate text-xs'>{d.phoneNumber ?? EM_DASH}</p>
+            <p className='truncate text-xs'>{d.phoneNumber ?? MISSING_COUNT}</p>
             <p className='truncate text-[11px] text-muted-foreground'>
-              {d.driverProfile?.address ?? EM_DASH}
+              {d.driverProfile?.address ?? MISSING_COUNT}
             </p>
           </div>
         ),
@@ -210,7 +209,9 @@ export default function DriversPage() {
         key: 'cin',
         header: t('columns.cin'),
         render: d => (
-          <span className='font-mono text-xs'>{d.driverProfile?.idCardNumber ?? EM_DASH}</span>
+          <span className='font-mono text-xs'>
+            {d.driverProfile?.idCardNumber ?? MISSING_COUNT}
+          </span>
         ),
       },
       {
@@ -301,7 +302,7 @@ export default function DriversPage() {
         header: t('columns.joined'),
         render: d => (
           <span className='text-xs text-muted-foreground'>
-            {formatDate(locale, d.createdAt) ?? EM_DASH}
+            {formatDate(locale, d.createdAt) ?? MISSING_COUNT}
           </span>
         ),
       },

@@ -20,7 +20,13 @@ import { Avatar, AvatarFallback, Badge, Button, Separator, Skeleton } from '@foo
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { FailureReference } from '@/components/failure-reference';
 import { useDriverDetail, useDriverOrders } from '@/hooks/use-drivers';
-import { formatDate, formatDateTime, formatMoney, formatRelative } from '@/lib/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatRelative,
+  MISSING_COUNT,
+} from '@/lib/format';
 import { orderStatusColor } from '@/lib/order-status';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
@@ -33,7 +39,6 @@ const SKELETON_ROWS = Object.freeze([0, 1, 2, 3, 4]);
 const SKELETON_BLOCKS = Object.freeze([0, 1, 2, 3]);
 
 const ORDERS_PAGE_SIZE = 8;
-const EM_DASH = '-';
 
 interface DriverDetailSheetProps {
   driverId: string | null;
@@ -175,7 +180,7 @@ const OrderHistoryRow = memo(function OrderHistoryRow({
       <td className='py-sm pe-sm'>
         <p className='font-mono text-[11px] font-medium'>{order.orderNumber}</p>
         <p className='text-[10px] text-muted-foreground'>
-          {formatDate(locale, order.createdAt) ?? EM_DASH}
+          {formatDate(locale, order.createdAt) ?? MISSING_COUNT}
         </p>
       </td>
       <td className='px-sm py-sm'>
@@ -189,17 +194,17 @@ const OrderHistoryRow = memo(function OrderHistoryRow({
         </span>
       </td>
       <td className='px-sm py-sm text-[11px] text-muted-foreground'>
-        {order.deliveryCity ?? EM_DASH}
+        {order.deliveryCity ?? MISSING_COUNT}
       </td>
       <td className='px-sm py-sm text-[11px] tabular-nums text-muted-foreground'>
         {order.estimatedDistanceKm !== null
           ? `${order.estimatedDistanceKm.toFixed(1)} km`
-          : EM_DASH}
+          : MISSING_COUNT}
       </td>
       <td className='ps-sm py-sm text-end text-[11px] font-medium tabular-nums'>
         {order.driverEarnings !== null
           ? formatMoney(locale, order.driverEarnings, order.currency)
-          : EM_DASH}
+          : MISSING_COUNT}
       </td>
       <td className='ps-sm py-sm text-end text-[10px] text-muted-foreground'>
         {formatRelative(locale, order.deliveredAt) ?? t('detail.notProvided')}
@@ -338,7 +343,7 @@ const ReleaseRow = memo(function ReleaseRow({
         </p>
       </div>
       <span className='shrink-0 text-[10px] text-muted-foreground'>
-        {formatRelative(locale, release.at) ?? EM_DASH}
+        {formatRelative(locale, release.at) ?? MISSING_COUNT}
       </span>
     </li>
   );
@@ -411,7 +416,7 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
             value={
               stats.avgDeliveryMinutes !== null
                 ? t('detail.stats.minutes', { count: stats.avgDeliveryMinutes })
-                : EM_DASH
+                : MISSING_COUNT
             }
           />
           <StatTile
@@ -468,7 +473,7 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
           />
           <InfoRow
             label={t('detail.joined')}
-            value={formatDate(locale, driver.createdAt) ?? EM_DASH}
+            value={formatDate(locale, driver.createdAt) ?? MISSING_COUNT}
           />
           <InfoRow
             label={t('detail.lastLogin')}

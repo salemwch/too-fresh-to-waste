@@ -27,13 +27,18 @@ import {
   useReviewDriverReport,
 } from '@/hooks/use-driver-reports';
 import { Link } from '@/i18n/routing';
-import { formatDateTime, formatDistance, formatMoney, formatRelative } from '@/lib/format';
+import {
+  formatDateTime,
+  formatDistance,
+  formatMoney,
+  formatRelative,
+  MISSING_COUNT,
+} from '@/lib/format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import type { DriverReport, DriverReportDetail } from '@/types/admin';
 
 /** `DRIVER_REPORT_ADMIN_NOTE_MAX` on the backend; the API refuses a longer note. */
 const ADMIN_NOTE_MAX = 1000;
-const PLACEHOLDER = '-';
 
 /** The API's answer for an id no report has: retrying cannot find it. */
 const NOT_FOUND_CODE = 'DRIVER_REPORT_NOT_FOUND';
@@ -257,7 +262,7 @@ function ReportFacts({ report }: { report: DriverReport }) {
           </span>
         </Fact>
         <Fact label={t('detail.report.reportedAt')}>
-          {formatDateTime(locale, report.createdAt) ?? PLACEHOLDER}
+          {formatDateTime(locale, report.createdAt) ?? MISSING_COUNT}
         </Fact>
       </dl>
     </Card>
@@ -277,7 +282,7 @@ function ReviewCard({ report }: { report: DriverReport }) {
       <Card id='report-review' title={t('heading')}>
         <p className='flex items-center gap-xs text-sm text-foreground'>
           <CircleCheck aria-hidden='true' className='size-4 shrink-0 text-success' />
-          {t('reviewedOn', { when: formatRelative(locale, report.reviewedAt) ?? PLACEHOLDER })}
+          {t('reviewedOn', { when: formatRelative(locale, report.reviewedAt) ?? MISSING_COUNT })}
         </p>
         {report.adminNote && (
           <div className='mt-sm'>
@@ -355,7 +360,7 @@ function OrderCard({ order }: { order: DriverReportDetail['order'] }) {
         {times.map(([key, at]) =>
           at ? (
             <Fact key={key} label={t(`detail.order.${key}`)}>
-              {formatDateTime(locale, at) ?? PLACEHOLDER}
+              {formatDateTime(locale, at) ?? MISSING_COUNT}
             </Fact>
           ) : null,
         )}

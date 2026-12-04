@@ -375,7 +375,8 @@ export default function AdminUsersPage() {
       header: t('columns.noShows'),
       render: user => {
         const count = user.noShowCount ?? 0;
-        if (count === 0) return <span className='text-xs text-muted-foreground/50'>-</span>;
+        if (count === 0)
+          return <span className='text-xs text-muted-foreground/50'>{MISSING_COUNT}</span>;
         return (
           <span
             className={`text-xs font-medium tabular-nums ${count >= 3 ? 'text-rose-600' : 'text-orange-500'}`}
@@ -638,7 +639,7 @@ export default function AdminUsersPage() {
                       <InfoRow
                         icon={Phone}
                         label={t('detail.phone')}
-                        value={selectedUser.phoneNumber ?? '-'}
+                        value={selectedUser.phoneNumber ?? MISSING_COUNT}
                         badge={
                           selectedUser.phoneNumber ? (
                             <VerifiedBadge ok={selectedUser.isPhoneVerified} />

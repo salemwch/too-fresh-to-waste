@@ -5,7 +5,7 @@ import { RolloutMap } from '@/components/sections';
 import { Link } from '@/i18n/routing';
 import { InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
 import { usePublicImpact } from '@/hooks/use-public';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
 /** The three numbers that make the ambition concrete rather than rhetorical. */
 const PROOF = ['bags', 'meals', 'carbon'] as const;
@@ -27,7 +27,7 @@ function ProofRow() {
   const { data } = usePublicImpact();
 
   const value = (key: (typeof PROOF)[number]): string => {
-    if (!data) return '-';
+    if (!data) return MISSING_COUNT;
     if (key === 'bags') return fmt.count(data.bagsRescued);
     if (key === 'meals') return fmt.impact('meals', data.mealsRescued);
     return `${fmt.impact('co2Kg', data.carbonAvoidedKg)} kg`;

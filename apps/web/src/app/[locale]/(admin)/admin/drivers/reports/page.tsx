@@ -14,7 +14,7 @@ import {
   usePrefetchDriverReport,
 } from '@/hooks/use-driver-reports';
 import { Link } from '@/i18n/routing';
-import { formatDateTime, formatDistance, formatRelative } from '@/lib/format';
+import { formatDateTime, formatDistance, formatRelative, MISSING_COUNT } from '@/lib/format';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import type {
   DriverReportKindValue,
@@ -31,7 +31,6 @@ import type {
  */
 
 const PAGE_SIZE = 20;
-const PLACEHOLDER = '-';
 
 /** Frozen so the table never receives a fresh array identity per render. */
 const NO_ROWS: readonly DriverReportListItem[] = Object.freeze([]);
@@ -143,7 +142,7 @@ export default function DriverReportsPage() {
             title={formatDateTime(locale, row.createdAt) ?? undefined}
             className='text-xs text-muted-foreground'
           >
-            {formatRelative(locale, row.createdAt) ?? PLACEHOLDER}
+            {formatRelative(locale, row.createdAt) ?? MISSING_COUNT}
           </time>
         ),
       },

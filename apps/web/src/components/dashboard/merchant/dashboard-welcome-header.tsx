@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { Bell, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
@@ -9,7 +10,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
 import { useNotificationStore } from '@/lib/notification-store';
+import { MISSING_COUNT } from '@/lib/format';
 import { resolveProfileImage } from '@/lib/media';
+import { isOptimisablePhoto } from '@/lib/photo';
 import { useMerchantRank, useMonthlyGoal } from '@/hooks/use-merchant-dashboard';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import type { MyEstablishment } from '@/types/dashboard';
@@ -73,7 +76,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
   const goalProgress = goalQuery.data?.progressPercentage ?? 0;
 
   const avatar = user
-    ? resolveProfileImage(user.profileImage ?? undefined, user.avatar ?? undefined)
+    ? (resolveProfileImage(user.profileImage ?? undefined, user.avatar ?? undefined) ?? null)
     : null;
 
   const currentLangLabel = LOCALES.find(l => l.code === locale)?.label ?? 'EN';
@@ -156,14 +159,16 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           </div>
 
           {/* ESG badge pill */}
-          <div className='flex items-center gap-[12px] pl-[12px] pr-[18px] py-[6px] rounded-full glass shadow-soft'>
-            {/* Avatar */}
-            {avatar && !avatarError ? (
-              <img
+          <div className='flex items-center gap-[12px] ps-3 pe-[18px] py-[6px] rounded-full glass shadow-soft'>
+            {/* Avatar: optimised when the URL is on a host next/image may fetch,
+                the initials otherwise (as the sidebar avatar does). */}
+            {isOptimisablePhoto(avatar) && !avatarError ? (
+              <Image
                 src={avatar}
                 alt={user?.firstName ?? ''}
-                className='shrink-0 rounded-full object-cover'
-                style={{ width: 36, height: 36 }}
+                width={36}
+                height={36}
+                className='size-9 shrink-0 rounded-full object-cover'
                 onError={() => setAvatarError(true)}
               />
             ) : (
@@ -182,7 +187,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
                 {rank > 0 ? (
                   <span className='text-brand-green'>#{rank}</span>
                 ) : (
-                  <span className='text-primary-500/40'>-</span>
+                  <span className='text-primary-500/40'>{MISSING_COUNT}</span>
                 )}
               </div>
             </div>

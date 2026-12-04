@@ -4208,7 +4208,11 @@
   "apps/web/src/components/dashboard/merchant/dashboard-welcome-header.tsx": {
     "A": {
       "mb:8": 2,
-      "mt:16": 1
+      "mt:16": 1,
+      "ps:12": 1
+    },
+    "B": {
+      "size:36": 1
     },
     "D": {
       "right:0": 1

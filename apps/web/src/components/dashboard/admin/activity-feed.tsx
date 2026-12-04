@@ -141,7 +141,7 @@ function DetailCell({ item }: { item: AuditLogItem }) {
   if (item.reason) {
     parts.push(item.reason);
   }
-  if (parts.length === 0) return <span className='text-muted-foreground/50'>-</span>;
+  if (parts.length === 0) return <span className='text-muted-foreground/50'>{MISSING_COUNT}</span>;
 
   return (
     <span className='text-[11px] text-muted-foreground'>

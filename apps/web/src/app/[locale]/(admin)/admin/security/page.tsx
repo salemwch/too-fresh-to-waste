@@ -192,14 +192,14 @@ export default function SecurityPage() {
     },
     {
       label: t('stats.successRate'),
-      value: stats?.summary?.successRate ? `${stats.summary.successRate}%` : '-',
+      value: stats?.summary?.successRate ? `${stats.summary.successRate}%` : MISSING_COUNT,
       icon: CircleCheckBig,
       iconBg: 'bg-green-500/10',
       iconColor: 'text-green-600',
     },
     {
       label: t('stats.lockedAccounts'),
-      value: stats?.lockedAccounts?.toString() ?? '-',
+      value: stats?.lockedAccounts?.toString() ?? MISSING_COUNT,
       icon: Lock,
       iconBg: 'bg-destructive/10',
       iconColor: 'text-destructive',

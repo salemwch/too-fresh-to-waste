@@ -14,14 +14,13 @@ import {
   useCommissionMerchants,
   useCommissionSummary,
 } from '@/hooks/use-commission';
-import { formatMoney, formatRelative } from '@/lib/format';
+import { formatMoney, formatRelative, MISSING_COUNT } from '@/lib/format';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { CommissionMerchantRow, CommissionQuery, CommissionSortKey } from '@/types/admin';
 import { CommissionLedgerSheet } from './commission-ledger-sheet';
 
 const PAGE_SIZE = 20;
-const PLACEHOLDER = '-';
 
 /** The take rate the platform charges. Rows are measured against this. */
 const TARGET_RATE = 0.19;
@@ -128,7 +127,7 @@ export default function AdminCommissionPage() {
     return [
       {
         label: t('kpi.outstanding'),
-        value: summary ? formatMoney(locale, summary.totalDue) : PLACEHOLDER,
+        value: summary ? formatMoney(locale, summary.totalDue) : MISSING_COUNT,
         icon: Wallet,
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
@@ -136,14 +135,14 @@ export default function AdminCommissionPage() {
       },
       {
         label: t('kpi.collected'),
-        value: summary ? formatMoney(locale, summary.totalCollected) : PLACEHOLDER,
+        value: summary ? formatMoney(locale, summary.totalCollected) : MISSING_COUNT,
         icon: Scale,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
       },
       {
         label: t('kpi.effectiveRate'),
-        value: rate != null ? `${(rate * 100).toFixed(1)}%` : PLACEHOLDER,
+        value: rate != null ? `${(rate * 100).toFixed(1)}%` : MISSING_COUNT,
         icon: Percent,
         // The whole model depends on this landing on 19%. Colour it by whether
         // it did, so the failure is visible without reading the number.
@@ -158,7 +157,7 @@ export default function AdminCommissionPage() {
       },
       {
         label: t('kpi.merchantsWithBalance'),
-        value: summary ? String(summary.merchantsWithBalance) : PLACEHOLDER,
+        value: summary ? String(summary.merchantsWithBalance) : MISSING_COUNT,
         icon: Store,
         iconBg: 'bg-secondary/10',
         iconColor: 'text-secondary',
@@ -235,7 +234,7 @@ export default function AdminCommissionPage() {
         className: 'text-end',
         render: row => {
           if (row.effectiveRate == null) {
-            return <span className='text-muted-foreground'>{PLACEHOLDER}</span>;
+            return <span className='text-muted-foreground'>{MISSING_COUNT}</span>;
           }
 
           const drifted = Math.abs(row.effectiveRate - TARGET_RATE) > RATE_TOLERANCE;

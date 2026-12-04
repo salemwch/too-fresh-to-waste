@@ -11,7 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 
-import { formatMoney } from '@/lib/format';
+import { formatMoney, MISSING_COUNT } from '@/lib/format';
 
 import type { Series, TrendPoint } from './admin-trend-chart';
 
@@ -97,7 +97,10 @@ export default function AdminTrendChartPlot({
                 })
               : ''
           }
-          formatter={value => [typeof value === 'number' ? formatValue(value) : '-', title]}
+          formatter={value => [
+            typeof value === 'number' ? formatValue(value) : MISSING_COUNT,
+            title,
+          ]}
         />
 
         <Area

@@ -89,4 +89,20 @@ describe('the establishment page in Arabic', () => {
       expect(classesUnder(container)).toEqual([]);
     },
   );
+
+  it("the day's switch is the shared Switch at its DESIGN.md size, and turns the day over", async () => {
+    renderPage();
+    await screen.findByDisplayValue(SHOP.name);
+    fireEvent.click(screen.getByRole('button', { name: t('tabHours') }));
+
+    const monday = screen.getByRole('switch', { name: t('monday') });
+    // 36 x 20 track, 16px knob (DESIGN.md §13.17), no inline pixel size.
+    expect(monday).toHaveClass('h-5', 'w-9');
+    expect(monday).not.toHaveAttribute('style');
+    expect(monday.firstElementChild).toHaveClass('size-4');
+
+    fireEvent.click(monday);
+    expect(monday).toHaveAttribute('aria-checked', 'false');
+    expect(monday).toHaveClass('justify-start');
+  });
 });

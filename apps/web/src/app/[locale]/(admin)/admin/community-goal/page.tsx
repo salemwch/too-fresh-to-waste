@@ -214,7 +214,7 @@ export default function AdminMonthlyBagGoalPage() {
             <span>
               {goal?.currentCount ?? 0} / {goal?.targetCount ?? 0} bags
             </span>
-            <span>{goal?.seasonName ?? '-'}</span>
+            <span>{goal?.seasonName ?? MISSING_COUNT}</span>
           </div>
           {goal?.endDate && (
             <p className='mt-xs text-xs text-muted-foreground'>

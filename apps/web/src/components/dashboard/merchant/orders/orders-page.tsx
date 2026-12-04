@@ -57,7 +57,7 @@ function formatRelativeTime(isoDate: string): string {
 }
 
 function getCustomerName(customer: PopulatedUser | string | undefined): string {
-  if (!customer || typeof customer === 'string') return '-';
+  if (!customer || typeof customer === 'string') return MISSING_COUNT;
   return `${customer.firstName} ${customer.lastName}`.trim();
 }
 

@@ -44,7 +44,7 @@ import { adminNavGroups, isNavPathAllowedForRole } from '@/config/navigation.con
 import { useCommissionSummary } from '@/hooks/use-commission';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { useAuthStore } from '@/lib/auth';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, MISSING_COUNT } from '@/lib/format';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { AnalyticsPeriod, EstablishmentSearchParams } from '@/types/admin';
 
@@ -331,7 +331,7 @@ function AdminOverview() {
     return [
       {
         label: t('metrics.gmv'),
-        value: a ? formatMoney(locale, a.revenue.totalRevenue) : '-',
+        value: a ? formatMoney(locale, a.revenue.totalRevenue) : MISSING_COUNT,
         icon: TrendingUp,
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
@@ -340,7 +340,7 @@ function AdminOverview() {
       },
       {
         label: t('metrics.orders'),
-        value: a ? new Intl.NumberFormat(locale).format(a.orders.totalOrders) : '-',
+        value: a ? new Intl.NumberFormat(locale).format(a.orders.totalOrders) : MISSING_COUNT,
         icon: ShoppingBag,
         iconBg: 'bg-secondary/15',
         iconColor: 'text-secondary',
@@ -349,7 +349,7 @@ function AdminOverview() {
       {
         // Previously computed by the backend and never rendered anywhere.
         label: t('metrics.commission'),
-        value: a ? formatMoney(locale, a.revenue.platformCommission) : '-',
+        value: a ? formatMoney(locale, a.revenue.platformCommission) : MISSING_COUNT,
         icon: Receipt,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
@@ -360,7 +360,7 @@ function AdminOverview() {
         label: t('metrics.merchants'),
         value: activeMerchants.data
           ? new Intl.NumberFormat(locale).format(activeMerchants.data.total)
-          : '-',
+          : MISSING_COUNT,
         icon: Building2,
         iconBg: 'bg-muted',
         iconColor: 'text-muted-foreground',

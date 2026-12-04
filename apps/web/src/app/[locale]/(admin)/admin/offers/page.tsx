@@ -353,7 +353,7 @@ function AllOffersTable({
         className: 'hidden md:table-cell',
         render: offer => (
           <p className='max-w-[160px] truncate text-xs text-muted-foreground'>
-            {offer.establishment?.name ?? '-'}
+            {offer.establishment?.name ?? MISSING_COUNT}
           </p>
         ),
       },

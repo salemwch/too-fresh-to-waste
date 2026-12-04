@@ -201,7 +201,7 @@ export default function AdminHealthPage() {
 
   const lastChecked = dataUpdatedAt
     ? (fmt.time(dataUpdatedAt, { seconds: true }) ?? MISSING_COUNT)
-    : '-';
+    : MISSING_COUNT;
 
   return (
     <div className='space-y-2xl'>
@@ -256,13 +256,13 @@ export default function AdminHealthPage() {
                     label={t('liveness.environment')}
                     value={
                       <Badge variant='secondary' className='capitalize'>
-                        {liveness?.environment ?? '-'}
+                        {liveness?.environment ?? MISSING_COUNT}
                       </Badge>
                     }
                   />
                   <InfoRow
                     label={t('liveness.uptime')}
-                    value={liveness ? formatUptime(liveness.uptime) : '-'}
+                    value={liveness ? formatUptime(liveness.uptime) : MISSING_COUNT}
                   />
                   <InfoRow
                     label={t('liveness.checkedAt')}
@@ -271,7 +271,7 @@ export default function AdminHealthPage() {
                         <Clock className='size-3 text-muted-foreground' />
                         {liveness
                           ? (fmt.time(liveness.timestamp, { seconds: true }) ?? MISSING_COUNT)
-                          : '-'}
+                          : MISSING_COUNT}
                       </span>
                     }
                   />

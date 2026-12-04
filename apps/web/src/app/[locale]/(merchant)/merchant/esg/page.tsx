@@ -26,7 +26,7 @@ import {
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { dashboardService } from '@/services/dashboard.service';
 import { ProGate } from '@/components/dashboard/merchant/pro-gate';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import { toastFailure } from '@/lib/failure-toast';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { saveFile } from '@/lib/save-file';
@@ -129,7 +129,7 @@ function EsgContent() {
                 ? tier.currentBadge
                   ? `${tier.currentLabel} ${tier.currentBadge}`
                   : tier.currentLabel
-                : '-'}
+                : MISSING_COUNT}
             </div>
           </div>
           <div className='ms-auto text-end'>

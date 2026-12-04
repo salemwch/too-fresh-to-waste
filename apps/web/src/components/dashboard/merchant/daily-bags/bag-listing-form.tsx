@@ -17,7 +17,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { useBagListingChange } from '@/hooks/use-daily-bags';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import type { BagListing } from '@/services/availability.service';
 
 import {
@@ -181,7 +181,7 @@ export function BagListingForm({ establishmentId, listing, onClose }: BagListing
             />
             <span className='text-xs text-slate-700'>
               {t('valuePromise', {
-                price: promisedPrice === null ? '-' : fmt.money(promisedPrice, 'TND'),
+                price: promisedPrice === null ? MISSING_COUNT : fmt.money(promisedPrice, 'TND'),
               })}
             </span>
           </label>

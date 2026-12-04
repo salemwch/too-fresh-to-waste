@@ -8,7 +8,7 @@ import { dashboardService } from '@/services/dashboard.service';
 import { dashboardKeys, useSocialImpact } from '@/hooks/use-merchant-dashboard';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import type { MonthlyBagGoalStats, DonationStats } from '@/types/dashboard';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -143,7 +143,7 @@ export default function CommunityPage() {
               {t('communityGoal')}
             </div>
             <div className='font-semibold text-primary-500'>
-              Cycle #{community?.cycleNumber ?? '-'}
+              Cycle #{community?.cycleNumber ?? MISSING_COUNT}
             </div>
           </div>
           <div className='ms-auto'>
