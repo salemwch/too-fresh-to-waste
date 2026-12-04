@@ -146,7 +146,9 @@ describe('API docs: every success example is the envelope a client receives', ()
     // contract check) instead of a hand-written example.
     // 17 since 2026-12-02: POST /offers likewise (CreatedOfferDto, held by
     // offer-create-publish.integration.spec.ts).
-    expect(EXAMPLES.length).toBeGreaterThanOrEqual(17);
+    // 16 since 2026-12-04: PATCH /establishments/:id likewise (MyEstablishmentDto,
+    // held by establishment-write-oracle.integration.spec.ts).
+    expect(EXAMPLES.length).toBeGreaterThanOrEqual(16);
   });
 
   it('tells a handler that sends its own response from one the interceptor wraps', () => {

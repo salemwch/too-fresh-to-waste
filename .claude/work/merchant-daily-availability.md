@@ -1077,6 +1077,43 @@ like effect only if needed".
 - **Not changed:** pricing rules; daily bags (their listing has its own
   categories); reactivation keeps the same offer, so its items.
 
+### 2026-12-04 (assistant, T8: the four review lenses and one fix wave)
+
+The four lenses (`.claude/rules/adversarial-review.md`) ran as separate agents
+over `c440b74a^..feat/merchant-availability-backend` and the dashboard branch:
+15 edge cases, 2 deletion findings, 6 falsified claims, 6 verification gaps. All
+were fixed, then every "noticed" item the fixers reported, in commits
+`b5c3cca8`, `050c69eb`, `e6afc999`, `c27e512c` (backend) and the dashboard
+branch commits after `16a2c9f3`.
+
+- **The server says what may be done; the web never re-derives it.**
+  `DailyBagDto.actions` (publish, quantity, pause, resume, pauseSale,
+  resumeSale) is worked out by the same functions as each route;
+  `MyEstablishmentDto.ordersState` (block, paused, pausedAt, publishingStopped,
+  canPause, canResume) by the pause and resume routes' own rules. Rejected:
+  keeping the web's copies of `dayRefusal`, `assertMayPause` and
+  `storeStopCode`, which the claims lens found had already drifted (buttons
+  shown after the pickup ended).
+- **An automatic sale needs an ACTIVE owner** (`DAILY_BAG_OWNER_INACTIVE`, no
+  try spent); **an alert nobody can receive is not counted as sent** (claim
+  kept, `reached: []`, warning logged); **a pickup end is judged at write
+  time**; **a deleted offer lets go of its day** (decision 11 made true).
+- **A day's failure code is one of `DAY_FAILURE_CODES`** (`packages/shared`),
+  enforced by the schema enum on every failure write (`runValidators`).
+- **my-establishment and PATCH answer a documented shape**
+  (`toMyEstablishment`), never the raw document; `publicSlug` is sent only when
+  the shop has a public page. An owner's shop list is no longer cut at 20 (only
+  a merchant without an organization is held to one shop).
+- **Whole-API contract:** `test/contract/openapi-document-sync.spec.ts` builds
+  the document from every controller and fails on any difference from
+  `openapi.json`; a nullable enum must list null. Round 2's "3 drifted
+  operations" was wrong (a partial build); recorded as corrected.
+- **Owner 2026-12-04:** no em dash on screen; the empty-value mark is `-`
+  (`MISSING_VALUE`, a test holds it). The shop description limit stays as it is:
+  500 on the server, 280 on the page.
+- **Clearing a field:** a cleared website is sent as null and removed;
+  description and phone stay required.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -1171,6 +1208,28 @@ said; PR 2a pins 14.5.1.
     offer as a Draft with no buttons. Needs a product call: publish on create
     (through `publishGate`) or say "saved as a draft". **Answered (owner
     2026-12-02, sixth round):** both; see that round's decisions.
+18. **Owner call:** should description and phone number be clearable? Both are
+    `required: true` on the schema, so today they refuse null and ''.
+19. **Noticed, not in scope (code read, not reproduced; next session, red test
+    first):** PATCH with photos sets `images = body.images + new`, so existing
+    photos are dropped unless resent; PATCH `legalDocuments` replaces the whole
+    subdocument; `googlePlaceId` is editable through PATCH without create's
+    `LOCATION_ALREADY_REGISTERED` check; `UpdateUserDto` and `UpdateOfferDto`
+    use the mapped-types `PartialType`, so their bodies may be undocumented.
+20. **Design debt (DESIGN.md §20 governance, owner):** values with no token,
+    left as they are: welcome header `min-w-[280px]`, `text-[11px]` (language
+    button), tints `/[0.04]` `/[0.06]` `/[0.08]`, dropdown `min-w-[72px]`
+    `top-[50px]`; `rgba(30,68,72,x)` literals in `community/page.tsx`,
+    `trend-chart-plot.tsx` and the partner-kit `PrintButton`.
+21. **Mobile:** sweep the em dash from the app's on-screen text, as the web did.
+22. **Noticed, not in scope (web, code read):** a cleared email is sent as
+    undefined, so the server keeps the old one; the header Search and
+    Notifications buttons do nothing (no onClick, no `type="button"`);
+    `useMyEstablishment` caches the first shop and ignores
+    `activeEstablishmentId`.
+23. **Still to do:** PR 2b browser alerts (needs the Firebase web config and
+    VAPID key), the real-phone push test, mobile `check:release-bundle` in the
+    main checkout, merge and deploy approval, `FEATURE_DAILY_AVAILABILITY` on.
 
 ## Sources
 
