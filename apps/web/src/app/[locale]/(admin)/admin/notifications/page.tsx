@@ -319,7 +319,7 @@ function NotificationsContent() {
     },
     {
       label: t('kpi.deliveryRate'),
-      value: stats ? `${stats.deliveryRate}%` : '—',
+      value: stats ? `${stats.deliveryRate}%` : '-',
       icon: CircleCheck,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -388,7 +388,7 @@ function NotificationsContent() {
                         },
                         {
                           label: t('overview.deliveryRate'),
-                          value: stats ? `${stats.deliveryRate}%` : '—',
+                          value: stats ? `${stats.deliveryRate}%` : '-',
                         },
                       ].map(row => (
                         <div key={row.label} className='flex items-center justify-between'>

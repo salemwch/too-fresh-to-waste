@@ -109,7 +109,7 @@ function getAvailableUntilTimes(from: string): string[] {
  * description that glosses over it reads as vague rather than exciting. Each
  * type gets copy that says what that type actually offers.
  *
- * Pre-filled, not imposed — the merchant edits it in the form below. Backend
+ * Pre-filled, not imposed - the merchant edits it in the form below. Backend
  * requires 20 characters minimum; all three clear that comfortably.
  */
 function autoDescription(t: Translate, type: OfferBagType, title: string, qty: number): string {
@@ -314,7 +314,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open, customOpen, onClose]);
 
-  // Keep the suggestion in step with the type, title and quantity — until the
+  // Keep the suggestion in step with the type, title and quantity - until the
   // merchant writes their own, at which point it is theirs and we leave it be.
   /*
    * The suggestion follows type/title/quantity until the merchant edits it,
@@ -599,7 +599,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
             />
           </div>
 
-          {/* Description — pre-written per type, the merchant's to change */}
+          {/* Description - pre-written per type, the merchant's to change */}
           <div className='space-y-xs'>
             <div className='flex items-center justify-between'>
               <label
@@ -799,7 +799,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
                       discountedPrice > 0 ? 'text-emerald-700' : 'text-slate-400',
                     )}
                   >
-                    {discountedPrice > 0 ? discountedPrice.toFixed(3) : '—'}
+                    {discountedPrice > 0 ? discountedPrice.toFixed(3) : '-'}
                   </span>
                 </div>
                 <span className='flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 px-sm text-[11px] font-semibold text-slate-500 shrink-0 select-none'>
@@ -813,7 +813,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
               )}
             </div>
 
-            {/* What comparable bags go for — shown while the price can still change */}
+            {/* What comparable bags go for - shown while the price can still change */}
             {open && <PriceGuidance discountedPrice={discountedPrice} />}
           </div>
 
@@ -948,7 +948,7 @@ export function SurpriseBagPanel({ open, onClose }: SurpriseBagPanelProps) {
               </p>
             )}
 
-            {/* Today warning if chosen time is in the past — not shown for 'now' */}
+            {/* Today warning if chosen time is in the past - not shown for 'now' */}
             {pickupDay === 'today' &&
               pickupFrom !== 'now' &&
               (() => {

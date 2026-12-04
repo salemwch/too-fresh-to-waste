@@ -4,6 +4,7 @@ import { createTranslator, NextIntlClientProvider, type IntlError } from 'next-i
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
+import { formatDecimal } from '@/lib/format';
 import { establishmentService } from '@/services/establishment.service';
 import { apiResponse } from '@/test-support/api-response';
 import { myEstablishment } from '@/test-support/my-establishment-fixtures';
@@ -129,6 +130,16 @@ describe.each(['en', 'fr', 'ar'] as const)('the establishment page in %s', local
         name: translator(locale)('removeCuisineTag', { tag: 'pastry' }),
       }),
     ).toBeInTheDocument();
+  });
+
+  it("writes the rating in the language's number format", async () => {
+    getMine.mockResolvedValue(apiResponse([{ ...SHOP, averageRating: 4.5 }]));
+    renderPage(locale);
+    await screen.findByDisplayValue(SHOP.name);
+
+    // The shared web number format: "4.5" in English, "4,5" in French.
+    expect(screen.getByText(formatDecimal(locale, 4.5, 1))).toBeInTheDocument();
+    if (locale === 'fr') expect(screen.queryByText('4.5')).toBeNull();
   });
 
   it('titles the documents tab in the language', async () => {

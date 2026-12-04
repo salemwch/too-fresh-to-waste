@@ -26,14 +26,14 @@ import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { DriverDetail, DriverOrderRow, DriverStats, DriverUnassignment } from '@/types/admin';
 
-// Frozen module-level constants — a fresh `[]` or `[1,2,3]` in render would
+// Frozen module-level constants - a fresh `[]` or `[1,2,3]` in render would
 // give every memoised child a new prop identity on every pass.
 const EMPTY_ORDERS: readonly DriverOrderRow[] = Object.freeze([]) as readonly DriverOrderRow[];
 const SKELETON_ROWS = Object.freeze([0, 1, 2, 3, 4]);
 const SKELETON_BLOCKS = Object.freeze([0, 1, 2, 3]);
 
 const ORDERS_PAGE_SIZE = 8;
-const EM_DASH = '—';
+const EM_DASH = '-';
 
 interface DriverDetailSheetProps {
   driverId: string | null;
@@ -137,7 +137,7 @@ const AvailabilityPanel = memo(function AvailabilityPanel({
               )}
             </div>
             <Button asChild variant='outline' size='sm' className='shrink-0 text-xs'>
-              {/* Coordinates only — no API key, no map bundle, opens in the
+              {/* Coordinates only - no API key, no map bundle, opens in the
                   admin's own maps app. */}
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`}

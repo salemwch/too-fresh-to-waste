@@ -129,7 +129,7 @@ function EsgContent() {
                 ? tier.currentBadge
                   ? `${tier.currentLabel} ${tier.currentBadge}`
                   : tier.currentLabel
-                : '—'}
+                : '-'}
             </div>
           </div>
           <div className='ms-auto text-end'>

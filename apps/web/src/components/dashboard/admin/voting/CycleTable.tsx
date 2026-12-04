@@ -190,7 +190,7 @@ export function CycleTable({
             cycle.status !== CycleStatus.ACTIVE &&
             cycle.status !== CycleStatus.COMPLETED &&
             cycle.status !== CycleStatus.EXPIRED && (
-              <span className='text-[10px] text-muted-foreground/50'>—</span>
+              <span className='text-[10px] text-muted-foreground/50'>-</span>
             )}
         </div>
       ),

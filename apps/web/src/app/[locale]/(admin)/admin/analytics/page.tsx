@@ -251,15 +251,15 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('impact.completionRate'),
-                          value: orderData ? `${orderData.orderCompletionRate}%` : '—',
+                          value: orderData ? `${orderData.orderCompletionRate}%` : '-',
                         },
                         {
                           label: t('impact.avgOrderValue'),
-                          value: orderData ? `${orderData.averageOrderValue.toFixed(2)} TND` : '—',
+                          value: orderData ? `${orderData.averageOrderValue.toFixed(2)} TND` : '-',
                         },
                         {
                           label: t('impact.repeatRate'),
-                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : '—',
+                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : '-',
                         },
                       ].map(stat => (
                         <div
@@ -311,7 +311,7 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('growth.retentionRate'),
-                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : '—',
+                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : '-',
                         },
                       ].map(item => (
                         <div key={item.label} className='flex items-center justify-between'>
@@ -346,7 +346,7 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('growth.averageRating'),
-                          value: estAnalytics ? estAnalytics.averageRating.toFixed(1) : '—',
+                          value: estAnalytics ? estAnalytics.averageRating.toFixed(1) : '-',
                         },
                       ].map(item => (
                         <div key={item.label} className='flex items-center justify-between'>

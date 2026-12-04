@@ -97,7 +97,7 @@ function PaymentsContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalAmount) : '—',
+      value: stats ? formatCurrency(stats.totalAmount) : '-',
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -141,7 +141,7 @@ function PaymentsContent() {
     {
       key: 'establishment',
       header: t('columns.establishment'),
-      render: p => <span className='text-xs'>{p.establishmentName ?? '—'}</span>,
+      render: p => <span className='text-xs'>{p.establishmentName ?? '-'}</span>,
     },
     {
       key: 'available',
@@ -200,15 +200,15 @@ function PaymentsContent() {
                         },
                         {
                           label: t('overview.totalRefunded'),
-                          value: stats ? formatCurrency(stats.totalRefunded) : '—',
+                          value: stats ? formatCurrency(stats.totalRefunded) : '-',
                         },
                         {
                           label: t('overview.averageAmount'),
-                          value: stats ? formatCurrency(stats.averageAmount) : '—',
+                          value: stats ? formatCurrency(stats.averageAmount) : '-',
                         },
                         {
                           label: t('overview.processingFees'),
-                          value: stats ? formatCurrency(stats.totalProcessingFees) : '—',
+                          value: stats ? formatCurrency(stats.totalProcessingFees) : '-',
                         },
                         {
                           label: t('overview.refundedCount'),

@@ -86,7 +86,7 @@ const ACTION_COLOR: Partial<Record<AdminAction, string>> = {
   logout: 'bg-slate-100 text-slate-500',
 };
 
-// Avatar color palette — deterministic from email
+// Avatar color palette - deterministic from email
 const AVATAR_COLORS = [
   'bg-indigo-500',
   'bg-violet-500',
@@ -141,7 +141,7 @@ function DetailCell({ item }: { item: AuditLogItem }) {
   if (item.reason) {
     parts.push(item.reason);
   }
-  if (parts.length === 0) return <span className='text-muted-foreground/50'>—</span>;
+  if (parts.length === 0) return <span className='text-muted-foreground/50'>-</span>;
 
   return (
     <span className='text-[11px] text-muted-foreground'>
@@ -310,7 +310,7 @@ export function ActivityFeed({
 
                 return (
                   <tr key={item.id ?? idx} className='transition-colors hover:bg-muted/20'>
-                    {/* Date — fixed-width, never wraps */}
+                    {/* Date - fixed-width, never wraps */}
                     <td className='whitespace-nowrap px-sm py-sm'>
                       <p className='text-[11px] font-medium tabular-nums text-foreground'>
                         {fmt.dateShort(item.timestamp) ?? MISSING_COUNT}
@@ -340,7 +340,7 @@ export function ActivityFeed({
                       </div>
                     </td>
 
-                    {/* Details — takes all remaining width */}
+                    {/* Details - takes all remaining width */}
                     <td className='px-sm py-sm'>
                       <DetailCell item={item} />
                     </td>

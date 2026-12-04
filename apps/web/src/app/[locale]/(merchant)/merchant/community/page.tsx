@@ -143,7 +143,7 @@ export default function CommunityPage() {
               {t('communityGoal')}
             </div>
             <div className='font-semibold text-primary-500'>
-              Cycle #{community?.cycleNumber ?? '—'}
+              Cycle #{community?.cycleNumber ?? '-'}
             </div>
           </div>
           <div className='ms-auto'>

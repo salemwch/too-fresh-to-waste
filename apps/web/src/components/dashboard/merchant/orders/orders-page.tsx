@@ -57,7 +57,7 @@ function formatRelativeTime(isoDate: string): string {
 }
 
 function getCustomerName(customer: PopulatedUser | string | undefined): string {
-  if (!customer || typeof customer === 'string') return '—';
+  if (!customer || typeof customer === 'string') return '-';
   return `${customer.firstName} ${customer.lastName}`.trim();
 }
 
@@ -114,7 +114,7 @@ const STATUS_STYLE: Record<OrderStatus, { bg: string; text: string; icon: React.
   confirmed: { bg: 'bg-blue-100', text: 'text-blue-700', icon: CircleCheck },
   ready_for_pickup: { bg: 'bg-purple-100', text: 'text-purple-700', icon: Package },
   picked_up: { bg: 'bg-green-100', text: 'text-green-700', icon: CircleCheck },
-  // Delivery in progress reads as motion, not completion — blue like confirmed,
+  // Delivery in progress reads as motion, not completion - blue like confirmed,
   // so a merchant does not mistake 'a driver has it' for 'the customer has it'.
   driver_assigned: { bg: 'bg-blue-100', text: 'text-blue-700', icon: Bike },
   out_for_delivery: { bg: 'bg-blue-100', text: 'text-blue-700', icon: Bike },

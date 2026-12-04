@@ -166,7 +166,7 @@ function StockUpdateDialog({
         <DialogHeader>
           <DialogTitle>
             {t('title')}
-            {item ? ` — ${item.name}` : ''}
+            {item ? ` - ${item.name}` : ''}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className='space-y-lg'>

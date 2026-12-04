@@ -2826,10 +2826,9 @@
     },
     "D": {
       "inset:0": 1,
-      "left:10": 6,
+      "start:10": 6,
       "top:4": 6,
-      "translate-y:4": 6,
-      "translate-x:0": 1
+      "translate-y:4": 6
     }
   },
   "apps/web/src/app/[locale]/(merchant)/merchant/gifts/page.tsx": {

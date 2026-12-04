@@ -182,7 +182,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
                 {rank > 0 ? (
                   <span className='text-brand-green'>#{rank}</span>
                 ) : (
-                  <span className='text-primary-500/40'>—</span>
+                  <span className='text-primary-500/40'>-</span>
                 )}
               </div>
             </div>

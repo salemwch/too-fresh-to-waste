@@ -285,6 +285,7 @@ function DocRow({
 export default function MerchantEstablishmentPage() {
   const t = useTranslations('dashboard.merchantEstablishment');
   const tCommon = useTranslations('common');
+  const fmt = useFormat();
   const failureCopy = useFailureCopy();
   const activeEstablishmentId = useAuthStore(s => s.activeEstablishmentId);
 
@@ -805,7 +806,7 @@ export default function MerchantEstablishmentPage() {
             </div>
           </div>
           <p className='text-2xl font-bold text-slate-800 leading-tight'>
-            {(establishment.averageRating ?? 0).toFixed(1)}
+            {fmt.decimal(establishment.averageRating, 1)}
           </p>
           <p className='text-xs text-primary mt-xs'>
             {establishment.totalReviews > 0
@@ -1129,7 +1130,7 @@ export default function MerchantEstablishmentPage() {
                     {t('phoneNumber')}
                   </label>
                   <div className='relative'>
-                    <Phone className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                    <Phone className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                     <Input
                       id='est-phone'
                       type='tel'
@@ -1148,7 +1149,7 @@ export default function MerchantEstablishmentPage() {
                     {t('website')}
                   </label>
                   <div className='relative'>
-                    <Globe className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                    <Globe className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                     <Input
                       id='est-website'
                       type='url'
@@ -1169,7 +1170,7 @@ export default function MerchantEstablishmentPage() {
                   {t('email')}
                 </label>
                 <div className='relative'>
-                  <Mail className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                  <Mail className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                   <Input
                     id='est-email'
                     type='email'
@@ -1190,7 +1191,7 @@ export default function MerchantEstablishmentPage() {
                       {t('address')}
                     </span>
                     <div className='relative'>
-                      <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                      <MapPin className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                       <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600 truncate'>
                         {establishment.address.street ?? MISSING_COUNT}
                       </div>
@@ -1202,7 +1203,7 @@ export default function MerchantEstablishmentPage() {
                         {t('city')}
                       </span>
                       <div className='relative'>
-                        <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                        <MapPin className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
                           {establishment.address.city ?? MISSING_COUNT}
                         </div>
@@ -1213,7 +1214,7 @@ export default function MerchantEstablishmentPage() {
                         {t('postalCode')}
                       </span>
                       <div className='relative'>
-                        <Hash className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                        <Hash className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
                           {establishment.address.postalCode ?? MISSING_COUNT}
                         </div>
@@ -1268,11 +1269,11 @@ export default function MerchantEstablishmentPage() {
                         padding: '2px',
                         flexShrink: 0,
                       }}
-                      className={`inline-flex cursor-pointer items-center rounded-full overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isOpen ? 'bg-primary' : 'bg-slate-200'}`}
+                      className={`inline-flex cursor-pointer items-center rounded-full overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isOpen ? 'justify-end bg-primary' : 'justify-start bg-slate-200'}`}
                     >
                       <span
                         style={{ width: '20px', height: '20px', minWidth: '20px', flexShrink: 0 }}
-                        className={`pointer-events-none rounded-full bg-white shadow-md transition-transform duration-200 ${isOpen ? 'translate-x-[20px]' : 'translate-x-0'}`}
+                        className='pointer-events-none rounded-full bg-white shadow-md'
                       />
                     </button>
 

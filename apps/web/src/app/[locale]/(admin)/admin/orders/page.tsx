@@ -82,7 +82,7 @@ function formatCurrency(v: number) {
   return `${v.toFixed(2)} TND`;
 }
 
-const EM_DASH = '—';
+const EM_DASH = '-';
 
 /** One timestamp in the delivery leg, or the pending placeholder. */
 function DeliveryStep({
@@ -338,7 +338,7 @@ function OrderDetailDrawer({
               </div>
             </section>
 
-            {/* Delivery — only rendered for delivery orders; pickup is the
+            {/* Delivery - only rendered for delivery orders; pickup is the
                 default mode and has no driver leg to show. */}
             {order.deliveryMode === 'delivery' && (
               <>
@@ -631,21 +631,21 @@ function OrdersContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalOrders'),
-      value: stats?.totalOrders.toString() ?? '—',
+      value: stats?.totalOrders.toString() ?? '-',
       icon: ShoppingBag,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
     },
     {
       label: t('kpi.activeOrders'),
-      value: stats?.activeOrders.toString() ?? '—',
+      value: stats?.activeOrders.toString() ?? '-',
       icon: Clock,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
     },
     {
       label: t('kpi.disputeRate'),
-      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : '—',
+      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : '-',
       icon: TriangleAlert,
       iconBg: 'bg-orange-50',
       iconColor: 'text-orange-600',
@@ -653,7 +653,7 @@ function OrdersContent() {
     },
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalRevenue) : '—',
+      value: stats ? formatCurrency(stats.totalRevenue) : '-',
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',

@@ -26,7 +26,7 @@ const NOOP = () => {};
 const preventDefault = (e: Event) => e.preventDefault();
 
 const PAGE_SIZE = 10;
-const EM_DASH = '—';
+const EM_DASH = '-';
 
 /** Frozen so the table never receives a fresh array identity per render. */
 const NO_DRIVERS: readonly DriverRow[] = Object.freeze([]) as readonly DriverRow[];
@@ -46,7 +46,7 @@ const EMPTY_FORM: Record<FormFields, string> = {
 
 /**
  * Field layout, three per row. Labels and placeholders are i18n keys resolved
- * at render — the shape itself is static so it lives outside the component.
+ * at render - the shape itself is static so it lives outside the component.
  */
 const FORM_ROWS: { name: FormFields; labelKey: string; placeholderKey: string }[][] = [
   [
@@ -66,7 +66,7 @@ const FORM_ROWS: { name: FormFields; labelKey: string; placeholderKey: string }[
 ];
 
 /**
- * Validation messages are i18n keys, not sentences — the component resolves
+ * Validation messages are i18n keys, not sentences - the component resolves
  * them so the same schema serves all three locales.
  */
 const schema = z.object({
@@ -152,7 +152,7 @@ export default function DriversPage() {
   }, [drivers, locale, t]);
 
   // The whole fleet arrives in one request, so search and paging stay on the
-  // client — no round trip per keystroke.
+  // client - no round trip per keystroke.
   const filtered = useMemo(() => {
     if (!search.trim()) return drivers;
     // Each value on its own, so a word never spans two of them; the e-mail
@@ -463,7 +463,7 @@ export default function DriversPage() {
 
       <DriverDetailSheet driverId={selectedId} open={!!selectedId} onClose={handleSheetClose} />
 
-      {/* Temporary password — shown once, non-dismissible by outside click */}
+      {/* Temporary password - shown once, non-dismissible by outside click */}
       <Dialog open={!!created} onOpenChange={NOOP}>
         <DialogContent onInteractOutside={preventDefault} onEscapeKeyDown={preventDefault}>
           <DialogHeader>

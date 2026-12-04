@@ -5,14 +5,14 @@ import { TUNIS_TIME_ZONE } from './tunis-clock';
  * Locale-aware formatters with cached `Intl` instances.
  *
  * Constructing an `Intl.NumberFormat` is expensive relative to formatting with
- * one, and these run per row in admin tables — so instances are created once
+ * one, and these run per row in admin tables - so instances are created once
  * per (locale, currency) pair and reused.
  */
 const moneyFormatters = new Map<string, Intl.NumberFormat>();
 
 /**
  * Formats an amount in its own currency. TND renders with three decimals
- * (millimes) because that is what the currency actually has — the backend
+ * (millimes) because that is what the currency actually has - the backend
  * rounds to the same precision.
  */
 export function formatMoney(locale: string, value: number, currency = 'TND'): string {
@@ -28,17 +28,17 @@ export function formatMoney(locale: string, value: number, currency = 'TND'): st
 const countFormatters = new Map<string, Intl.NumberFormat>();
 
 /** What a count renders as when the API did not send one. */
-export const MISSING_COUNT = '—';
+export const MISSING_COUNT = '-';
 
 /**
- * Group-separated integer for counts — bags, points, votes.
+ * Group-separated integer for counts - bags, points, votes.
  *
  * Tolerates a missing value on purpose. Admin tables read fields that older
  * documents predate: `seasonBagTarget`, for one, is `required` on the schema
  * with no default, so every voting cycle written before it was introduced comes
  * back without it. Calling `.toLocaleString()` on that threw
  * "Cannot read properties of undefined" and took down the whole admin voting
- * page — one legacy row, and nobody could reach the screen.
+ * page - one legacy row, and nobody could reach the screen.
  *
  * Renders an em dash rather than `0`, because they say different things: `0` is
  * a claim that nothing was counted, the dash admits the number is unknown. An
@@ -93,7 +93,7 @@ function toDate(value: DateInput): Date | null {
 
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Short absolute date — `12 Mar 2026`. */
+/** Short absolute date - `12 Mar 2026`. */
 export function formatDate(locale: string, iso: DateInput): string | null {
   const date = toDate(iso);
   if (!date) return null;
@@ -112,7 +112,7 @@ export function formatDate(locale: string, iso: DateInput): string | null {
 
 const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Absolute date and time — `12 Mar 2026, 14:05`. */
+/** Absolute date and time - `12 Mar 2026, 14:05`. */
 export function formatDateTime(locale: string, iso: DateInput): string | null {
   const date = toDate(iso);
   if (!date) return null;

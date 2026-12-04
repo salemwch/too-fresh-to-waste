@@ -375,7 +375,7 @@ export default function AdminUsersPage() {
       header: t('columns.noShows'),
       render: user => {
         const count = user.noShowCount ?? 0;
-        if (count === 0) return <span className='text-xs text-muted-foreground/50'>—</span>;
+        if (count === 0) return <span className='text-xs text-muted-foreground/50'>-</span>;
         return (
           <span
             className={`text-xs font-medium tabular-nums ${count >= 3 ? 'text-rose-600' : 'text-orange-500'}`}
@@ -561,7 +561,7 @@ export default function AdminUsersPage() {
           ) : (
             /* ── Main content ── */
             <div className='space-y-0'>
-              {/* Header — bleeds to sheet edges via negative margins */}
+              {/* Header - bleeds to sheet edges via negative margins */}
               <div className='-mx-2xl -mt-2xl mb-0 border-b border-border/60 bg-muted/20 px-2xl pb-xl pt-xl pe-14'>
                 <div className='flex items-start gap-lg'>
                   <Avatar className='size-16 shrink-0'>
@@ -598,7 +598,7 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
-              {/* Tabs — also bleed to edges */}
+              {/* Tabs - also bleed to edges */}
               <Tabs defaultValue='overview' className='-mx-2xl'>
                 <TabsList className='h-9 w-full rounded-none border-b border-border/60 bg-transparent px-0'>
                   <TabsTrigger
@@ -638,7 +638,7 @@ export default function AdminUsersPage() {
                       <InfoRow
                         icon={Phone}
                         label={t('detail.phone')}
-                        value={selectedUser.phoneNumber ?? '—'}
+                        value={selectedUser.phoneNumber ?? '-'}
                         badge={
                           selectedUser.phoneNumber ? (
                             <VerifiedBadge ok={selectedUser.isPhoneVerified} />

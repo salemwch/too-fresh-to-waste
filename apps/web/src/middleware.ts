@@ -47,7 +47,7 @@ import { PROTECTED_PATH_PATTERNS, SESSION_HINT_COOKIE } from './lib/session-hint
 const ACCESS_TOKEN_COOKIE =
   process.env.NODE_ENV === 'production' ? '__Host-access_token' : 'access_token';
 
-// In production the __Host- prefix forces path=/ — the refresh token is visible
+// In production the __Host- prefix forces path=/ - the refresh token is visible
 // to every route, including /api/auth/silent-refresh. In dev the cookie is scoped
 // to /api/v1/auth/refresh, so the silent-refresh route won't receive it and the
 // fallback login redirect is used instead (acceptable for local dev).
@@ -153,7 +153,7 @@ async function verificationKey(
  *
  * The access_token cookie is set by the NestJS backend with HttpOnly + SameSite=Lax.
  * Next.js middleware runs server-side, so it CAN read HttpOnly cookies from the
- * incoming request — no client-side JavaScript is involved.
+ * incoming request - no client-side JavaScript is involved.
  */
 async function verifySession(
   request: NextRequest,
@@ -164,7 +164,7 @@ async function verifySession(
   if (!process.env['JWT_ACCESS_PUBLIC_KEY'] && !process.env['JWT_SECRET']) {
     if (process.env.NODE_ENV === 'development') {
       console.warn(
-        '[middleware] Neither JWT_ACCESS_PUBLIC_KEY nor JWT_SECRET is set — falling back to ' +
+        '[middleware] Neither JWT_ACCESS_PUBLIC_KEY nor JWT_SECRET is set - falling back to ' +
           'unauthenticated. Add JWT_ACCESS_PUBLIC_KEY (or, for legacy HS256, JWT_SECRET) to ' +
           'apps/web/.env.local, matching the backend.',
       );
@@ -257,9 +257,9 @@ export default async function middleware(request: NextRequest) {
 
   // ── Verify JWT from HttpOnly cookie (server-side, jose) ──────────────────
   // Only run the crypto work when the result can actually change routing:
-  //   • root path  — authenticated users are redirected to their dashboard
-  //   • auth pages — authenticated users are redirected away from login/register
-  //   • protected routes — unauthenticated users are redirected to login
+  //   • root path  - authenticated users are redirected to their dashboard
+  //   • auth pages - authenticated users are redirected away from login/register
+  //   • protected routes - unauthenticated users are redirected to login
   // All other pages (marketing, reset-password, etc.) skip verification entirely,
   // removing unnecessary Edge crypto latency from every public page request.
   const needsAuthCheck = isRootPath || isAuthPage || isProtectedRoute;
@@ -301,7 +301,7 @@ export default async function middleware(request: NextRequest) {
     // If a refresh token cookie exists, attempt a transparent token refresh before
     // forcing the user to re-enter credentials. The Route Handler at
     // /api/auth/silent-refresh forwards the cookie to the backend, gets new tokens,
-    // and redirects back to the original destination — the user never sees /login.
+    // and redirects back to the original destination - the user never sees /login.
     // Falls back to the login redirect if the refresh token is absent or rejected.
     //
     // Once only: if a silent refresh just ran and the new token still fails

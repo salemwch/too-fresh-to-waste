@@ -2320,7 +2320,6 @@
       "basicInfo": "Informations générales",
       "name": "Nom de l'établissement",
       "description_field": "Description",
-      "descriptionHint": "10 – 500 caractères",
       "type": "Type",
       "website": "Site web",
       "websitePlaceholder": "https://exemple.com",

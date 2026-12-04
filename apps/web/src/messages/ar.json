@@ -2320,7 +2320,6 @@
       "basicInfo": "المعلومات الأساسية",
       "name": "اسم المؤسسة",
       "description_field": "الوصف",
-      "descriptionHint": "من 10 إلى 500 حرف",
       "type": "النوع",
       "website": "الموقع الإلكتروني",
       "websitePlaceholder": "https://example.com",

@@ -127,7 +127,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
         <PrintButton />
 
         {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            PAGE 1 — COVER (white background, dark text)
+            PAGE 1 - COVER (white background, dark text)
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
         <div className='page' style={{ background: 'white' }}>
           {/* Left brand stripe */}
@@ -307,7 +307,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
         </div>
 
         {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            PAGE 2 — THE PROBLEM + THE SOLUTION
+            PAGE 2 - THE PROBLEM + THE SOLUTION
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
         <div className='page'>
           <KitPageHeader title={t('pages.problemSolution')} page={2} brand={t('footer.short')} />
@@ -333,7 +333,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
                 <strong style={{ opacity: 1, color: '#1E4448' }}>
                   10–20% of their daily production
                 </strong>{' '}
-                every evening — not because the food has gone bad, but because the shelf ran out of
+                every evening - not because the food has gone bad, but because the shelf ran out of
                 time.{' '}
                 <SourceRef
                   href='https://wrap.org.uk/taking-action/food-drink/hospitality-food-service'
@@ -358,7 +358,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
                   href='https://www.unep.org/resources/publication/food-waste-index-report-2024'
                   label='UNEP 2024'
                 />{' '}
-                — above the global average. Food waste costs{' '}
+                - above the global average. Food waste costs{' '}
                 <strong style={{ opacity: 1, color: '#1E4448' }}>$1 trillion per year</strong>{' '}
                 <SourceRef href='https://www.fao.org/3/i3991e/i3991e.pdf' label='FAO 2014' /> and
                 drives{' '}
@@ -369,7 +369,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
                   href='https://www.unep.org/resources/report/unep-food-waste-index-report-2021'
                   label='UNEP'
                 />
-                . Decomposing food emits methane —{' '}
+                . Decomposing food emits methane -{' '}
                 <strong style={{ opacity: 1, color: '#1E4448' }}>80× more potent than CO₂</strong>{' '}
                 <SourceRef href='https://www.epa.gov/gmi/importance-methane' label='US EPA' />.
               </p>
@@ -433,7 +433,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
                 <strong style={{ color: '#1E4448', opacity: 1 }}>
                   &ldquo;Surprise Bags&rdquo;
                 </strong>{' '}
-                — discovered and reserved by local consumers in real time, picked up before closing.
+                - discovered and reserved by local consumers in real time, picked up before closing.
               </p>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
@@ -466,7 +466,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
         </div>
 
         {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            PAGE 3 — BENEFITS + WHY NOW + WHY TFTW
+            PAGE 3 - BENEFITS + WHY NOW + WHY TFTW
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
         <div className='page'>
           <KitPageHeader title={t('pages.benefits')} page={3} brand={t('footer.short')} />
@@ -590,7 +590,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
         </div>
 
         {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            PAGE 4 — FOUNDING PARTNERS + NEXT STEPS
+            PAGE 4 - FOUNDING PARTNERS + NEXT STEPS
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
         <div className='page'>
           <KitPageHeader title={t('pages.partnersNextSteps')} page={4} brand={t('footer.short')} />
@@ -700,7 +700,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
               </div>
             </div>
 
-            {/* Contact block — white bg, bordered */}
+            {/* Contact block - white bg, bordered */}
             <div
               style={{
                 border: '2px solid #1E4448',

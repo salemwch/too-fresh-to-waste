@@ -5,6 +5,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
+import { MISSING_COUNT } from '@/lib/format';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
@@ -76,5 +77,5 @@ it('shows the current end date', () => {
 
 it('with no current end date, the date reads as missing, not as the key', () => {
   renderDialog('en');
-  expect(screen.getByRole('dialog')).toHaveTextContent('Current trial ends: —');
+  expect(screen.getByRole('dialog')).toHaveTextContent(`Current trial ends: ${MISSING_COUNT}`);
 });
