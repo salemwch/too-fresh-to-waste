@@ -3472,6 +3472,11 @@
         "requestBody": {
           "required": true,
           "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEstablishmentDto"
+              }
+            },
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateEstablishmentDto"
@@ -3481,23 +3486,11 @@
         },
         "responses": {
           "200": {
-            "description": "✅ Establishment updated successfully",
+            "description": "The shop after the edit, as GET /establishments/my-establishment lists it: the fields the merchant dashboard reads, never the stored document.",
             "content": {
               "application/json": {
                 "schema": {
-                  "example": {
-                    "status": 200,
-                    "message": "Establishment updated successfully",
-                    "data": {
-                      "id": "507f1f77bcf86cd799439011",
-                      "name": "Updated Bakery Name",
-                      "images": [
-                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg",
-                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg"
-                      ]
-                    },
-                    "timestamp": "2026-10-25T10:00:00.000Z"
-                  }
+                  "$ref": "#/components/schemas/MyEstablishmentDto"
                 }
               }
             }
@@ -23866,6 +23859,58 @@
       "CreateEstablishmentDto": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/EstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000",
+            "description": "International format"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "googlePlaceId": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string",
+            "example": "https://boulangerie.tn"
+          },
           "images": {
             "type": "array",
             "items": {
@@ -23875,12 +23920,113 @@
             "description": "Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)",
             "maxItems": 8,
             "example": ["storefront.jpg", "interior.jpg", "menu.jpg"]
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/EstablishmentLegalDocumentsDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
           }
-        }
+        },
+        "required": ["name", "description", "type", "address", "phoneNumber", "email"]
       },
       "UpdateEstablishmentDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/EstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000",
+            "description": "International format"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "googlePlaceId": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)",
+            "maxItems": 8,
+            "example": ["storefront.jpg", "interior.jpg", "menu.jpg"]
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/EstablishmentLegalDocumentsDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
+          },
+          "website": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://boulangerie.tn",
+            "description": "The shop's website. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "rejected", "inactive"],
+            "description": "Set by an administrator only: ignored from anyone else."
+          }
+        }
       },
       "VerifyDocumentDto": {
         "type": "object",
@@ -33410,6 +33556,11 @@
           "subscriptionExpiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "publicSlug": {
+            "type": "string",
+            "example": "boulangerie-el-menzah-ariana",
+            "description": "The address of the shop's public page, `/m/{publicSlug}` (served by GET /public/merchants/{slug}). Sent only while that page shows: an ACTIVE shop (a lapsed subscription included) or one suspended for its subscription. Left out for a shop that is pending, rejected, closed, deleted or suspended for cause, and for one not yet given an address (it gets one when first approved)."
           }
         },
         "required": [
@@ -33532,6 +33683,188 @@
           },
           "ownerIdDocumentMetadata": {
             "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          }
+        }
+      },
+      "EstablishmentAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 200
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50
+          },
+          "postalCode": {
+            "type": "string",
+            "pattern": "^[0-9]{4,5}$",
+            "example": "1000"
+          },
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50
+          },
+          "coordinates": {
+            "type": "object",
+            "description": "A GeoJSON point: `type` \"Point\", `coordinates` [longitude, latitude].",
+            "properties": {
+              "type": {
+                "type": "string",
+                "example": "Point"
+              },
+              "coordinates": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        "required": ["street", "city", "postalCode", "country", "coordinates"]
+      },
+      "EstablishmentBusinessHoursDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tuesday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "wednesday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "thursday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "friday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "saturday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "sunday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+      },
+      "EstablishmentLegalDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "siret": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "vatNumber": {
+            "type": "string"
+          },
+          "businessLicense": {
+            "type": "string"
+          },
+          "foodSafetyLicense": {
+            "type": "string"
           }
         }
       }

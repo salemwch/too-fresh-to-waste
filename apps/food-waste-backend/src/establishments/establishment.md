@@ -454,8 +454,14 @@ documented as `MyEstablishmentDto`: `_id`, `name`, `status`, `ordersState`
 `businessHours`, `acceptsReservations`, `isVerified`, `averageRating`,
 `totalReviews`, `completedOrders`, `rejectionReason`, `legalDocuments` (each
 document's object path, upload time and verification), `subscriptionStatus`,
-`trialEndsAt`, `subscriptionTier`, `subscriptionExpiresAt`. An optional field
-the shop never set is left out; a counter or a flag reads its default.
+`trialEndsAt`, `subscriptionTier`, `subscriptionExpiresAt`, `publicSlug`. An
+optional field the shop never set is left out; a counter or a flag reads its
+default. `publicSlug` is the public page's address (`/m/{publicSlug}`), sent
+only while that page shows (`publicPageState`, the rule
+`GET /public/merchants/{slug}` answers by): an ACTIVE shop, a lapsed
+subscription included, or one suspended for its subscription. The owner's list
+is every shop, oldest first, unpaged (an organization owner has no maximum),
+each read with only `MY_ESTABLISHMENT_FIELDS`.
 
 #### Response (200 OK)
 
@@ -646,17 +652,23 @@ Non-owners and non-admins receive:
 
 **Endpoint:** `PATCH /establishments/:id` **Roles:** OWNER (of establishment),
 ADMIN, the location manager assigned to it (whose `legalDocuments` are ignored:
-the legal identity is the owner's) **Content-Type:** `multipart/form-data`
+the legal identity is the owner's) **Content-Type:** `application/json`, or
+`multipart/form-data` with photos
 
-#### Request Body (Partial Update)
+#### Request Body (Partial Update, `UpdateEstablishmentDto`)
 
 ```json
 {
   "name": "Updated Bakery Name",
   "description": "New description",
-  "images": [/* New file objects */]
+  "website": null
 }
 ```
+
+A field left out is kept. `website: null`, `""` or blank text removes the
+website. A field every shop must have (`name`, `description`, `type`, `address`,
+`phoneNumber`, `email`) refuses `null` and an empty value with 400
+`VALIDATION_FAILED`: it is changed, never cleared.
 
 #### Image Handling
 
@@ -666,13 +678,17 @@ the legal identity is the owner's) **Content-Type:** `multipart/form-data`
 
 #### Response (200 OK)
 
+The shop after the edit as `GET /establishments/my-establishment` lists it
+(`MyEstablishmentDto`, through `toMyEstablishment`), never the stored document.
+
 ```json
 {
   "message": "Establishment updated successfully",
   "data": {
     "_id": "507f1f77bcf86cd799439011",
-    "name": "Updated Bakery Name"
-    /* Full updated establishment */
+    "name": "Updated Bakery Name",
+    "status": "active",
+    "ordersState": { "block": null, "paused": false, "pausedAt": null }
   }
 }
 ```

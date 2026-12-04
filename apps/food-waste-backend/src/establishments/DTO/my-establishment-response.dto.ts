@@ -228,4 +228,12 @@ export class MyEstablishmentDto {
 
   @ApiPropertyOptional({ type: String, format: 'date-time' })
   subscriptionExpiresAt?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'boulangerie-el-menzah-ariana',
+    description:
+      "The address of the shop's public page, `/m/{publicSlug}` (served by GET /public/merchants/{slug}). Sent only while that page shows: an ACTIVE shop (a lapsed subscription included) or one suspended for its subscription. Left out for a shop that is pending, rejected, closed, deleted or suspended for cause, and for one not yet given an address (it gets one when first approved).",
+  })
+  publicSlug?: string;
 }

@@ -9810,6 +9810,39 @@ export interface components {
       createdAt: string;
     };
     CreateEstablishmentDto: {
+      name: string;
+      description: string;
+      /** @enum {string} */
+      type:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address: components['schemas']['EstablishmentAddressDto'];
+      /**
+       * @description International format
+       * @example +21671000000
+       */
+      phoneNumber: string;
+      /** Format: email */
+      email: string;
+      googlePlaceId?: string;
+      /** @example https://boulangerie.tn */
+      website?: string;
       /**
        * @description Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)
        * @example [
@@ -9819,8 +9852,67 @@ export interface components {
        *     ]
        */
       images?: string[];
+      cuisineTypes?: string[];
+      businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
+      legalDocuments?: components['schemas']['EstablishmentLegalDocumentsDto'];
+      acceptsReservations?: boolean;
     };
-    UpdateEstablishmentDto: Record<string, never>;
+    UpdateEstablishmentDto: {
+      name?: string;
+      description?: string;
+      /** @enum {string} */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address?: components['schemas']['EstablishmentAddressDto'];
+      /**
+       * @description International format
+       * @example +21671000000
+       */
+      phoneNumber?: string;
+      /** Format: email */
+      email?: string;
+      googlePlaceId?: string;
+      /**
+       * @description Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)
+       * @example [
+       *       "storefront.jpg",
+       *       "interior.jpg",
+       *       "menu.jpg"
+       *     ]
+       */
+      images?: string[];
+      cuisineTypes?: string[];
+      businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
+      legalDocuments?: components['schemas']['EstablishmentLegalDocumentsDto'];
+      acceptsReservations?: boolean;
+      /**
+       * @description The shop's website. null, or an empty or blank text, removes it; left out, it is kept.
+       * @example https://boulangerie.tn
+       */
+      website?: string | null;
+      /**
+       * @description Set by an administrator only: ignored from anyone else.
+       * @enum {string}
+       */
+      status?: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+    };
     VerifyDocumentDto: {
       /**
        * @description Type of document to verify
@@ -14495,6 +14587,11 @@ export interface components {
       subscriptionTier?: 'standard' | 'pro';
       /** Format: date-time */
       subscriptionExpiresAt?: string;
+      /**
+       * @description The address of the shop's public page, `/m/{publicSlug}` (served by GET /public/merchants/{slug}). Sent only while that page shows: an ACTIVE shop (a lapsed subscription included) or one suspended for its subscription. Left out for a shop that is pending, rejected, closed, deleted or suspended for cause, and for one not yet given an address (it gets one when first approved).
+       * @example boulangerie-el-menzah-ariana
+       */
+      publicSlug?: string;
     };
     MyEstablishmentAddressDto: {
       /** @example 1 Rue de Marseille */
@@ -14537,6 +14634,77 @@ export interface components {
       taxCertificateMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
       ownerIdDocumentUrl?: string;
       ownerIdDocumentMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+    };
+    EstablishmentAddressDto: {
+      street: string;
+      city: string;
+      /** @example 1000 */
+      postalCode: string;
+      country: string;
+      /** @description A GeoJSON point: `type` "Point", `coordinates` [longitude, latitude]. */
+      coordinates: {
+        /** @example Point */
+        type?: string;
+        coordinates?: number[];
+      };
+    };
+    EstablishmentBusinessHoursDto: {
+      monday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      tuesday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      wednesday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      thursday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      friday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      saturday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      sunday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+    };
+    EstablishmentLegalDocumentsDto: {
+      siret?: string;
+      license?: string;
+      vatNumber?: string;
+      businessLicense?: string;
+      foodSafetyLicense?: string;
     };
   };
   responses: never;
@@ -17128,17 +17296,18 @@ export interface operations {
     };
     requestBody: {
       content: {
+        'application/json': components['schemas']['UpdateEstablishmentDto'];
         'multipart/form-data': components['schemas']['UpdateEstablishmentDto'];
       };
     };
     responses: {
-      /** @description ✅ Establishment updated successfully */
+      /** @description The shop after the edit, as GET /establishments/my-establishment lists it: the fields the merchant dashboard reads, never the stored document. */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['MyEstablishmentDto'];
         };
       };
       /** @description ❌ Invalid update data */

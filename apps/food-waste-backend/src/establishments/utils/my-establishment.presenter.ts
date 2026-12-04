@@ -1,3 +1,5 @@
+import { isPublicSlug } from '@foodwaste/shared';
+
 import type {
   MyEstablishmentAddressDto,
   MyEstablishmentBusinessHoursDto,
@@ -8,10 +10,52 @@ import type {
 } from '../DTO/my-establishment-response.dto';
 import { WEEKDAYS } from '../../availability/utils/bag-listing-setup.util';
 import type { PublishGateInput } from '../../offers/utils/publish-gate.util';
+import {
+  publicPageState,
+  type PublicPageInput,
+} from '../../public/public-merchant-visibility.util';
 import { DOCUMENT_METADATA_FIELDS } from './establishment-document-path.util';
 import { shopOrdersState } from './shop-orders-state.util';
 
-/** The stored fields `toMyEstablishment` reads, from a document or an aggregate row. */
+/**
+ * The stored fields `toMyEstablishment` reads, as a projection: what an
+ * owner's list loads of each shop (`EstablishmentsService.findOwnShops`), so
+ * the list reads no more than its answer needs. The fields it sends, plus the
+ * stops and the pause `ordersState` is computed from (`PublishGateInput`) and
+ * the address of the public page. Not `isDeleted`: a deleted shop is never
+ * read (the schema's find middleware). Not `isActive`: it only tells a
+ * trading page from a lapsed one, and both show.
+ */
+export const MY_ESTABLISHMENT_FIELDS = [
+  'name',
+  'status',
+  'description',
+  'type',
+  'address',
+  'phoneNumber',
+  'email',
+  'website',
+  'images',
+  'cuisineTypes',
+  'businessHours',
+  'acceptsReservations',
+  'isVerified',
+  'averageRating',
+  'totalReviews',
+  'completedOrders',
+  'rejectionReason',
+  'legalDocuments',
+  'subscriptionStatus',
+  'trialEndsAt',
+  'subscriptionTier',
+  'subscriptionExpiresAt',
+  'tradingStop',
+  'ordersPause',
+  'publishingStop',
+  'publicSlug',
+].join(' ');
+
+/** The stored fields `toMyEstablishment` reads, from a document or a lean row. */
 type StoredShop = Record<string, unknown>;
 
 /** The stored establishment as plain values: a document's own object, or the row as read. */
@@ -99,6 +143,20 @@ function legalDocumentsOf(stored: unknown): MyEstablishmentLegalDocumentsDto | u
   );
 }
 
+/**
+ * The public page's address, while the page shows (`publicPageState`, the
+ * rule GET /public/merchants/{slug} answers by) and the address is one that
+ * route accepts (`isPublicSlug`); otherwise nothing.
+ */
+function publicSlugOf(stored: StoredShop, now: Date): string | undefined {
+  const slug = stored['publicSlug'];
+  if (typeof slug !== 'string' || !isPublicSlug(slug)) {
+    return undefined;
+  }
+  // A stored establishment: the schema gives it every field the rule reads.
+  return publicPageState(stored as unknown as PublicPageInput, now) === 'hidden' ? undefined : slug;
+}
+
 /** The shop's orders state as sent: `pausedAt` as an ISO string. */
 function ordersStateOf(stored: StoredShop, now: Date): MyEstablishmentDto['ordersState'] {
   // A stored establishment: the schema gives it every field the gate reads.
@@ -135,6 +193,7 @@ export function toMyEstablishment(establishment: object, now: Date): MyEstablish
       ['trialEndsAt', isoDate(stored['trialEndsAt'])],
       ['subscriptionTier', tier === 'standard' || tier === 'pro' ? tier : undefined],
       ['subscriptionExpiresAt', isoDate(stored['subscriptionExpiresAt'])],
+      ['publicSlug', publicSlugOf(stored, now)],
     ]),
     _id: String(stored['_id']),
     name: text(stored['name']) ?? '',

@@ -1,14 +1,11 @@
 /**
- * The offer body schemas `packages/shared/openapi.json` documents (what an
- * offer holds, its categories, the created offer) are the ones the DTOs
- * declare. The web and mobile types are generated from that file, so a field
- * added to a DTO and not to the file would compile on both sides and never be
- * sent. Built from the controller, with no database (`openapi-document.ts`).
+ * The offers controller documents the offer bodies (what an offer holds, its
+ * categories, the created offer, the list card) under the names the web and
+ * mobile types are generated from, and the items an offer holds. Built from
+ * the controller, with no database (`openapi-document.ts`). That openapi.json
+ * carries each schema as built is `test/contract/openapi-document-sync.spec.ts`.
  */
-import {
-  buildOpenApiDocument,
-  committedOpenApiDocument,
-} from '../../../test/helpers/openapi-document';
+import { buildOpenApiDocument } from '../../../test/helpers/openapi-document';
 import { OffersController } from '../offers.controller';
 
 const SCHEMAS = [
@@ -20,17 +17,15 @@ const SCHEMAS = [
   'OfferCardDto',
 ] as const;
 
-describe('openapi.json documents the offer bodies the DTOs declare', () => {
+describe('the offers controller documents the offer bodies', () => {
   let built: Record<string, unknown>;
-  const committed = committedOpenApiDocument().components?.schemas ?? {};
 
   beforeAll(async () => {
     built = (await buildOpenApiDocument([OffersController])).components?.schemas ?? {};
   });
 
-  it.each(SCHEMAS)('%s is the same in the file as in the code', name => {
+  it.each(SCHEMAS)('%s is documented under that name', name => {
     expect(built[name]).toBeDefined();
-    expect(committed[name]).toEqual(built[name]);
   });
 
   it('documents the items and the canonical categories', () => {

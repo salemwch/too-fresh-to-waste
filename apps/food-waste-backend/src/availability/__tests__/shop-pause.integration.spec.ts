@@ -912,6 +912,7 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
       trialEndsAt: TRIAL_ENDS,
       subscriptionTier: 'pro',
       subscriptionExpiresAt: EXPIRES,
+      publicSlug: 'boulangerie-marseille-tunis',
       // Never sent: the dashboard reads none of these.
       googlePlaceId: 'internal-place',
       organizationId: new Types.ObjectId(),
@@ -961,6 +962,7 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
       trialEndsAt: TRIAL_ENDS.toISOString(),
       subscriptionTier: 'pro',
       subscriptionExpiresAt: EXPIRES.toISOString(),
+      publicSlug: 'boulangerie-marseille-tunis',
     });
 
     it.each<[string, Caller]>([
@@ -1004,6 +1006,82 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
         });
       },
     );
+
+    it("the owner's row is the manager's: the owner's read projects every field the answer needs", async () => {
+      await establishmentModel.collection.deleteOne({ _id: shop });
+      await establishmentModel.collection.insertOne(
+        tradingShop(shop, owner, {
+          ...FULL,
+          trialEndsAt: new Date(Date.now() - HOUR_MS),
+          publishingStop: { date: publishingDayOf(new Date()), at: new Date() },
+        }) as never,
+      );
+
+      const ownerRow = await rowOf(OWNER);
+
+      expect(ownerRow?.['ordersState']).toMatchObject({
+        block: expect.any(String),
+        paused: true,
+        publishingStopped: true,
+      });
+      expect(ownerRow).toEqual(await rowOf(MANAGER));
+    });
+
+    it("a shop suspended for its subscription keeps its page's address, for its owner and its manager", async () => {
+      await establishmentModel.collection.deleteOne({ _id: shop });
+      await establishmentModel.collection.insertOne(
+        tradingShop(shop, owner, {
+          status: EstablishmentStatus.SUSPENDED,
+          tradingStop: { kind: 'subscription', code: 'SUBSCRIPTION_EXPIRED', at: new Date() },
+          publicSlug: 'boulangerie-marseille-tunis',
+        }) as never,
+      );
+
+      const ownerRow = await rowOf(OWNER);
+
+      expect(ownerRow?.['publicSlug']).toBe('boulangerie-marseille-tunis');
+      expect(ownerRow).toEqual(await rowOf(MANAGER));
+    });
+
+    it('an owner with 21 shops gets all 21, oldest first', async () => {
+      const t0 = Date.now() - 1000 * HOUR_MS;
+      await establishmentModel.collection.deleteOne({ _id: shop });
+      const shops = Array.from({ length: 21 }, (_, i) => (i === 0 ? shop : new Types.ObjectId()));
+      // Stored newest first, so only the read's own order puts them oldest first.
+      await establishmentModel.collection.insertMany(
+        shops
+          .map((id, i) => tradingShop(id, owner, { createdAt: new Date(t0 + i * HOUR_MS) }))
+          .reverse() as never[],
+      );
+
+      caller = OWNER;
+      const path = '/establishments/my-establishment';
+      const res = await fetch(`${base}${path}`);
+      expect(res.status).toBe(200);
+      await assertFetchContract('GET', path, res);
+      const rows = ((await res.json()) as Json)['data'] as Json[];
+
+      expect(rows.map(r => r['_id'])).toEqual(shops.map(id => id.toHexString()));
+    });
+
+    it("the owner's list reads only the fields the answer is built from", async () => {
+      await establishmentModel.collection.deleteOne({ _id: shop });
+      await establishmentModel.collection.insertOne(tradingShop(shop, owner, FULL) as never);
+      const service = Object.assign(Object.create(EstablishmentsService.prototype), {
+        establishmentModel,
+      }) as EstablishmentsService;
+
+      const [read] = await service.findOwnShops(owner.toHexString());
+
+      expect(read).toMatchObject({
+        _id: shop,
+        name: expect.any(String),
+        ordersPause: expect.any(Object),
+      });
+      for (const internal of ['googlePlaceId', 'totalOffers', 'subscriptionCycle', 'ownerId']) {
+        expect(read).not.toHaveProperty(internal);
+      }
+    });
   });
 
   // ─── Races ────────────────────────────────────────────────────────────────

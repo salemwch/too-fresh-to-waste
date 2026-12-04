@@ -244,10 +244,10 @@ export class EstablishmentsController {
       };
     }
 
-    const result = await this.establishmentsService.findByOwnerId(req.user.userId);
+    const shops = await this.establishmentsService.findOwnShops(req.user.userId);
     return {
       message: 'Your establishments retrieved successfully',
-      data: result.establishments.map(establishment => toMyEstablishment(establishment, now)),
+      data: shops.map(establishment => toMyEstablishment(establishment, now)),
     };
   }
 
@@ -321,25 +321,12 @@ export class EstablishmentsController {
     description:
       'Update an existing establishment with optional new images. New images will be added to existing ones.',
   })
-  @ApiConsumes('multipart/form-data')
+  @ApiConsumes('application/json', 'multipart/form-data')
   @ApiResponse({
     status: 200,
-    description: '✅ Establishment updated successfully',
-    schema: {
-      example: {
-        status: 200,
-        message: 'Establishment updated successfully',
-        data: {
-          id: '507f1f77bcf86cd799439011',
-          name: 'Updated Bakery Name',
-          images: [
-            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg',
-            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg',
-          ],
-        },
-        timestamp: '2026-10-25T10:00:00.000Z',
-      },
-    },
+    description:
+      'The shop after the edit, as GET /establishments/my-establishment lists it: the fields the merchant dashboard reads, never the stored document.',
+    type: MyEstablishmentDto,
   })
   @ApiResponse({ status: 400, description: '❌ Invalid update data' })
   @ApiResponse({ status: 403, description: '❌ Not authorized to update this establishment' })
@@ -387,7 +374,7 @@ export class EstablishmentsController {
 
       return {
         message: 'Establishment updated successfully',
-        data: updatedEstablishment,
+        data: toMyEstablishment(updatedEstablishment, new Date()),
       };
     } catch (error) {
       throw error;

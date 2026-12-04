@@ -29,6 +29,7 @@ import {
   establishmentPlaceCacheKey,
 } from './utils/establishment-cache-key.util';
 import { forgetStoreReads } from './utils/forget-store-reads.util';
+import { MY_ESTABLISHMENT_FIELDS } from './utils/my-establishment.presenter';
 import { newTradingStop } from './utils/store-trading.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
@@ -642,6 +643,24 @@ export class EstablishmentsService {
     return { establishments, total };
   }
 
+  /**
+   * Every shop of `ownerId`, oldest first, each read with only the fields
+   * `toMyEstablishment` uses (`MY_ESTABLISHMENT_FIELDS`): the owner's list
+   * of `GET /establishments/my-establishment`. Not paged: an organization
+   * owner has no maximum number of shops (only a merchant without one is held
+   * to one, at creation), and a page would hide the shops after it from the
+   * dashboard, which shows them all.
+   */
+  async findOwnShops(ownerId: string): Promise<Array<Record<string, unknown>>> {
+    const rows = await this.establishmentModel
+      .find({ ownerId: new Types.ObjectId(ownerId) })
+      .select(MY_ESTABLISHMENT_FIELDS)
+      .sort({ createdAt: 1, _id: 1 })
+      .lean<Array<Record<string, unknown>>>()
+      .exec();
+    return rows;
+  }
+
   async update(
     id: string,
     updateEstablishmentDto: UpdateEstablishmentDto,
@@ -694,9 +713,15 @@ export class EstablishmentsService {
       changedData['typeChanged'] = true;
     }
 
-    // Step 1: Perform mutation
+    // Step 1: Perform mutation. A website sent empty or null is removed
+    // (the one field a shop may clear: UpdateEstablishmentDto.website).
+    const { website, ...fields } = updateEstablishmentDto;
+    const update =
+      website === null || website === ''
+        ? { ...fields, $unset: { website: 1 } }
+        : { ...fields, ...(website === undefined ? {} : { website }) };
     const saved = await this.establishmentModel
-      .findByIdAndUpdate(id, updateEstablishmentDto, { new: true })
+      .findByIdAndUpdate(id, update, { new: true })
       .select('googlePlaceId publicSlug')
       .lean<{ googlePlaceId?: string; publicSlug?: string }>()
       .exec();

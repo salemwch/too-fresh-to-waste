@@ -1,9 +1,11 @@
 /**
  * A user who never saved preferences reads the defaults with null timestamps:
  * `GET /notifications/preferences` stopped creating the row (owner,
- * 2026-11-14). This holds the DTO the controller documents to the committed
- * `openapi.json`, so a timestamp that lost `nullable` fails here instead of at
- * the next `pnpm generate`.
+ * 2026-11-14). This holds the DTO the controller documents to it, so a
+ * timestamp that lost `nullable` fails here. That openapi.json carries what
+ * the controller builds is `test/contract/openapi-document-sync.spec.ts`, for
+ * every route and schema: the checks below hold the build to the backend's
+ * own rules and enums.
  */
 import {
   buildOpenApiDocument,
@@ -22,25 +24,22 @@ const property = (document: OpenAPIObject, field: string): unknown =>
 
 describe('openapi.json documents the null preference timestamps', () => {
   let built: OpenAPIObject;
-  const committed = committedOpenApiDocument();
 
   beforeAll(async () => {
     built = await buildOpenApiDocument([NotificationsController]);
   });
 
-  it.each(['createdAt', 'updatedAt'])('%s is nullable, in the DTO and openapi.json', field => {
+  it.each(['createdAt', 'updatedAt'])('%s is nullable', field => {
     expect(property(built, field)).toMatchObject({ type: 'string', nullable: true });
-    expect(property(committed, field)).toEqual(property(built, field));
   });
 });
 
 /**
- * Every channel (`NotificationChannel`) is in the committed document, which the
- * web admin's channel labels are typed over: a channel added without
- * `pnpm generate` fails here.
+ * Every channel (`NotificationChannel`) is in the documented enum, which the
+ * web admin's channel labels are typed over.
  */
 describe('openapi.json lists every notification channel', () => {
-  it('the notification channel enum is the backend enum, in the DTO and openapi.json', async () => {
+  it('the notification channel enum is the backend enum', async () => {
     const built = await buildOpenApiDocument([NotificationsController]);
     const channelEnum = (document: OpenAPIObject): unknown =>
       (
@@ -49,7 +48,6 @@ describe('openapi.json lists every notification channel', () => {
       )?.properties?.['channel']?.enum;
 
     expect(channelEnum(built)).toEqual(Object.values(NotificationChannel));
-    expect(channelEnum(committedOpenApiDocument())).toEqual(Object.values(NotificationChannel));
   });
 
   it('the trigger route documents its 400 for an unknown trigger', () => {
@@ -59,10 +57,9 @@ describe('openapi.json lists every notification channel', () => {
 });
 
 /**
- * Every trigger (`NotificationTrigger`) is in each place the committed document
- * lists them: the trigger route's parameter, the send DTOs and the stored
- * notification. A trigger added without `pnpm generate` fails here, so the
- * generated client types never miss one the API sends.
+ * Every trigger (`NotificationTrigger`) is in each place the document lists
+ * them: the trigger route's parameter, the send DTOs and the stored
+ * notification, so the generated client types never miss one the API sends.
  */
 describe('openapi.json lists every notification trigger', () => {
   /** Every enum in the document that lists triggers (a known one is in it). */
@@ -86,14 +83,12 @@ describe('openapi.json lists every notification trigger', () => {
     return found;
   };
 
-  it('each trigger list is the backend enum, in the controller and in openapi.json', async () => {
+  it('each trigger list is the backend enum', async () => {
     const built = triggerEnums(await buildOpenApiDocument([NotificationsController]));
-    const committed = triggerEnums(committedOpenApiDocument());
     const all = Object.values(NotificationTrigger);
 
     expect(built.length).toBeGreaterThan(0);
-    expect(committed).toHaveLength(built.length);
-    for (const values of [...built, ...committed]) {
+    for (const values of built) {
       expect(values).toEqual(all);
     }
   });

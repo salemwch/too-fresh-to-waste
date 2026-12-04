@@ -94,6 +94,8 @@ export type CreateEstablishmentInput = z.infer<typeof CreateEstablishmentSchema>
 // ============================================================================
 
 export const UpdateEstablishmentSchema = CreateEstablishmentSchema.partial().extend({
+  /** null, or an empty or blank text, removes the website; left out, it is kept. */
+  website: z.string().trim().nullable().optional(),
   status: z.nativeEnum(EstablishmentStatus).optional(),
 });
 

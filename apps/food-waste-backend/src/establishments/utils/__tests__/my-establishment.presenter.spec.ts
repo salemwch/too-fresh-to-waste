@@ -228,4 +228,36 @@ describe('toMyEstablishment', () => {
       ).legalDocuments,
     ).toEqual({ taxCertificateMetadata: {} });
   });
+
+  describe("the public page's address (publicSlug)", () => {
+    const SLUG = 'boulangerie-el-menzah-tunis';
+
+    it.each<[string, Record<string, unknown>]>([
+      ['a trading shop', {}],
+      ['a shop whose subscription lapsed', { subscriptionExpiresAt: new Date('2026-01-01') }],
+      [
+        'a shop suspended for its subscription',
+        { status: EstablishmentStatus.SUSPENDED, tradingStop: { kind: 'subscription' } },
+      ],
+    ])('is sent for %s: its public page shows', (_what, extra) => {
+      expect(toMyEstablishment(base({ publicSlug: SLUG, ...extra }), NOW).publicSlug).toBe(SLUG);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['a pending shop', { status: EstablishmentStatus.PENDING }],
+      ['a rejected shop', { status: EstablishmentStatus.REJECTED }],
+      ['a closed shop', { status: EstablishmentStatus.INACTIVE }],
+      ['a deleted shop', { isDeleted: true }],
+      [
+        'a shop suspended for cause',
+        { status: EstablishmentStatus.SUSPENDED, tradingStop: { kind: 'administrative' } },
+      ],
+      ['an address the page would refuse', { publicSlug: 'Not A Slug' }],
+      ['a shop not yet given one', { publicSlug: undefined }],
+    ])('is not sent for %s: it has no public page there', (_what, extra) => {
+      expect(toMyEstablishment(base({ publicSlug: SLUG, ...extra }), NOW)).not.toHaveProperty(
+        'publicSlug',
+      );
+    });
+  });
 });

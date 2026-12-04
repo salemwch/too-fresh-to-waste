@@ -25,6 +25,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Collection, Connection, Types } from 'mongoose';
 
+import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -369,6 +370,98 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       const a = await call(route, pending, who);
       expect(a.code).toBeUndefined();
       expect(a.status).toBeLessThan(300);
+    });
+  });
+
+  // Clearing a field (PATCH /:id): left out keeps it; the website is removed
+  // with null or ''; a field every shop must have refuses both.
+  describe('PATCH /:id clearing a field', () => {
+    const patch = async (body: Json): Promise<{ status: number; body: Json }> => {
+      caller = OWNER;
+      const res = await fetch(`${base}/establishments/${active.toHexString()}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json' },
+      });
+      return { status: res.status, body: (await res.json()) as Json };
+    };
+
+    beforeEach(async () => {
+      await establishments.updateOne(
+        { _id: active },
+        { $set: { website: 'https://boulangerie.tn' } },
+      );
+    });
+
+    it.each<[string, unknown]>([
+      ['null', null],
+      ['an empty string', ''],
+      ['blank text', '   '],
+    ])('website %s removes the website, and the answer has none', async (_what, website) => {
+      const answer = await patch({ website });
+
+      expect(answer.status).toBe(200);
+      expect(answer.body['data']).not.toHaveProperty('website');
+      expect(await stored(active)).not.toHaveProperty('website');
+    });
+
+    it('a website left out is kept, and a new one replaces it', async () => {
+      expect((await patch({ description: 'Pain au levain chaque matin.' })).status).toBe(200);
+      expect((await stored(active))['website']).toBe('https://boulangerie.tn');
+
+      expect((await patch({ website: ' https://pain.tn ' })).status).toBe(200);
+      expect((await stored(active))['website']).toBe('https://pain.tn');
+    });
+
+    it.each<[string, unknown]>([
+      ['description', null],
+      ['description', ''],
+      ['phoneNumber', null],
+      ['phoneNumber', ''],
+      ['name', null],
+      ['email', null],
+    ])('%s %p is refused with 400, and the shop keeps its value', async (field, value) => {
+      const before = (await stored(active))[field];
+
+      const answer = await patch({ [field]: value });
+
+      expect(answer.status).toBe(400);
+      expect(answer.body['code']).toBe('VALIDATION_FAILED');
+      expect((await stored(active))[field]).toEqual(before);
+    });
+  });
+
+  // The web puts the answer of an edit in place as the merchant's shop.
+  describe('PATCH /:id answers the shop as GET /establishments/my-establishment sends it', () => {
+    const INTERNAL = ['ownerId', 'owner', 'isActive', 'isDeleted', 'totalOffers', 'createdAt'];
+
+    it.each<[string, () => Json | FormData]>([
+      ['an edit of its settings', () => ({ description: 'Pain au levain.' })],
+      ['new photos', image],
+    ])('%s: the documented shop, the same row the dashboard lists', async (_what, body) => {
+      const path = `/establishments/${active.toHexString()}`;
+      caller = OWNER;
+      const sent = body();
+      const res = await fetch(`${base}${path}`, {
+        method: 'PATCH',
+        body: sent instanceof FormData ? sent : JSON.stringify(sent),
+        ...(sent instanceof FormData ? {} : { headers: { 'content-type': 'application/json' } }),
+      });
+      expect(res.status).toBe(200);
+      await assertFetchContract('PATCH', path, res);
+      const answered = ((await res.json()) as Json)['data'] as Json;
+
+      const listed = (
+        ((await (await fetch(`${base}/establishments/my-establishment`)).json()) as Json)[
+          'data'
+        ] as Json[]
+      ).find(row => row['_id'] === active.toHexString());
+
+      expect(answered).toEqual(listed);
+      expect(answered['ordersState']).toMatchObject({ paused: false, canPause: true });
+      for (const field of INTERNAL) {
+        expect(answered).not.toHaveProperty(field);
+      }
     });
   });
 });
