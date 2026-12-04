@@ -82,15 +82,15 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
   const currentLangLabel = LOCALES.find(l => l.code === locale)?.label ?? 'EN';
 
   return (
-    <header className='space-y-[24px]'>
-      <div className='flex items-start justify-between gap-[24px] flex-wrap'>
+    <header className='space-y-lg'>
+      <div className='flex items-start justify-between gap-lg flex-wrap'>
         {/* Greeting */}
         <div className='flex-1 min-w-[280px]'>
-          <div className='text-xs uppercase tracking-[0.18em] text-primary-500/60 mb-sm'>
+          <div className='text-xs uppercase tracking-wider text-primary-500/60 mb-sm'>
             {dateLabel}
           </div>
-          <h1 className='font-display text-3xl md:text-4xl lg:text-5xl text-primary-500 leading-[1.05]'>
-            {t('greeting', { name: user?.firstName ?? 'Merchant' })}
+          <h1 className='font-display text-3xl md:text-4xl lg:text-5xl text-primary-500'>
+            {t('greeting', { name: user?.firstName ?? t('greetingFallbackName') })}
           </h1>
           <p className='mt-md text-primary-500/70 text-base md:text-lg max-w-2xl'>
             {t('impactStatement', { trees: treesEquivalent })}
@@ -98,12 +98,12 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
         </div>
 
         {/* Action circles + ESG badge */}
-        <div className='flex items-center gap-[10px]'>
+        <div className='flex items-center gap-2.5'>
           <LocationSwitcher />
 
           {/* Search */}
           <button
-            className='h-[44px] w-[44px] grid place-items-center rounded-full glass shadow-soft'
+            className='size-11 grid place-items-center rounded-full glass shadow-soft'
             aria-label='Search'
           >
             <Search size={17} className='text-primary-500' />
@@ -111,12 +111,12 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
 
           {/* Notifications */}
           <button
-            className='relative h-[44px] w-[44px] grid place-items-center rounded-full glass shadow-soft'
+            className='relative size-11 grid place-items-center rounded-full glass shadow-soft'
             aria-label='Notifications'
           >
             <Bell size={17} className='text-primary-500' />
             {unreadCount > 0 && (
-              <span className='absolute top-[10px] right-[10px] h-[8px] w-[8px] rounded-full bg-brand-coral' />
+              <span className='absolute top-2.5 end-2.5 size-2 rounded-full bg-brand-coral' />
             )}
           </button>
 
@@ -124,7 +124,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           <div ref={langRef} className='relative'>
             <button
               onClick={() => setLangOpen(v => !v)}
-              className='h-[44px] w-[44px] grid place-items-center rounded-full glass shadow-soft text-[11px] font-bold text-primary-500 tracking-wide'
+              className='size-11 grid place-items-center rounded-full glass shadow-soft text-[11px] font-bold text-primary-500 tracking-wide'
               aria-label='Switch language'
             >
               {currentLangLabel}
@@ -137,13 +137,13 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -4 }}
                   transition={{ duration: 0.15 }}
-                  className='absolute right-0 top-[50px] z-50 glass rounded-xl shadow-soft py-[6px] min-w-[72px] overflow-hidden'
+                  className='absolute end-0 top-[50px] z-50 glass rounded-xl shadow-soft py-1.5 min-w-[72px] overflow-hidden'
                 >
                   {LOCALES.map(l => (
                     <button
                       key={l.code}
                       onClick={() => switchLocale(l.code)}
-                      className={`w-full px-[14px] py-[8px] text-[12px] font-medium text-left transition-colors
+                      className={`w-full px-3.5 py-sm text-sm font-medium text-start transition-colors
                         ${
                           locale === l.code
                             ? 'text-primary-500 font-bold bg-primary-500/[0.06]'
@@ -172,10 +172,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
                 onError={() => setAvatarError(true)}
               />
             ) : (
-              <div
-                className='shrink-0 rounded-full flex items-center justify-center text-[11px] font-semibold text-primary-500'
-                style={{ width: 36, height: 36, background: 'rgba(30,68,72,0.12)' }}
-              >
+              <div className='size-9 shrink-0 rounded-full flex items-center justify-center bg-primary/10 text-xs font-semibold text-primary-500'>
                 {user?.firstName?.[0]}
                 {user?.lastName?.[0]}
               </div>
@@ -185,7 +182,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
               <div className='text-xs uppercase tracking-wider text-primary-500/60'>
                 {t('rankLabel')}
               </div>
-              <div className='text-[13px] font-semibold text-primary-500'>
+              <div className='text-sm font-semibold text-primary-500'>
                 {rank > 0 ? (
                   <span className='text-brand-green'>#{rank}</span>
                 ) : (
@@ -209,7 +206,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           </span>
           <span className='font-semibold text-primary-500'>{goalProgress}%</span>
         </div>
-        <div className='h-[6px] w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
+        <div className='h-1.5 w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
           <motion.div
             className='h-full rounded-full bg-brand-coral'
             initial={{ width: 0 }}

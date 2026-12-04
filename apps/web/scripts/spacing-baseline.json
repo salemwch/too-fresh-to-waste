@@ -4207,18 +4207,30 @@
   },
   "apps/web/src/components/dashboard/merchant/dashboard-welcome-header.tsx": {
     "A": {
+      "space-y:24": 1,
+      "gap:24": 1,
       "mb:8": 2,
       "mt:16": 1,
+      "gap:10": 1,
+      "py:6": 2,
+      "px:14": 1,
+      "py:8": 1,
       "gap:12": 1,
       "ps:12": 1,
-      "pe:16": 1,
-      "py:6": 1
+      "pe:16": 1
     },
     "B": {
-      "size:36": 1
+      "size:44": 3,
+      "size:8": 1,
+      "size:36": 2
+    },
+    "C": {
+      "h:6": 1
     },
     "D": {
-      "right:0": 1
+      "top:10": 1,
+      "end:10": 1,
+      "end:0": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/earnings-card.tsx": {

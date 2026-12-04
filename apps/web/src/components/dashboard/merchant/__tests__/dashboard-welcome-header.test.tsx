@@ -108,3 +108,38 @@ describe.each(['en', 'fr', 'ar'] as const)('the welcome header in %s', locale =>
     if (locale !== 'fr') expect(screen.queryByText(/paniers sauvés/u)).toBeNull();
   });
 });
+
+describe.each(['en', 'fr', 'ar'] as const)('the welcome greeting in %s', locale => {
+  it('greets a merchant with no first name in the language', () => {
+    useAuthStore.setState({ user: { firstName: null, lastName: null } } as never);
+    render(
+      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone='Africa/Tunis'>
+        <DashboardWelcomeHeader establishment={null} />
+      </NextIntlClientProvider>,
+    );
+    const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'dashboard' });
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent(t('greeting', { name: t('greetingFallbackName') }));
+    if (locale !== 'en') expect(heading).not.toHaveTextContent('Merchant');
+  });
+});
+
+describe('the welcome header sizes', () => {
+  it('uses DESIGN.md type sizes and tokens, not invented values', () => {
+    mockGoal = { currentMonthBags: 12, targetBagsPerMonth: 300, progressPercentage: 4 };
+    const { container } = renderWithPhoto(null);
+
+    const initials = screen.getByText('SB');
+    expect(initials).toHaveClass('size-9', 'bg-primary/10', 'text-xs');
+    expect(initials).not.toHaveAttribute('style');
+    expect(screen.getByText('#3').parentElement).toHaveClass('text-sm');
+    expect(screen.getByRole('heading', { level: 1 }).className).not.toMatch(/leading-\[/u);
+
+    // The values DESIGN.md has a token or a numeric step for carry no arbitrary;
+    // these three have none (listed for a decision, not invented).
+    const classes = [...container.querySelectorAll('*')].map(n => n.getAttribute('class') ?? '');
+    const arbitrary = classes.flatMap(name => name.match(/\S+?[-/]\[[^\]]+\]/gu) ?? []);
+    expect(arbitrary.sort()).toEqual(['bg-primary-500/[0.08]', 'min-w-[280px]', 'text-[11px]']);
+  });
+});

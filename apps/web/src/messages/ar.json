@@ -3354,7 +3354,8 @@
     },
     "rankLabel": "الترتيب",
     "monthlyGoalTitle": "الهدف الأخضر للشهر",
-    "monthlyGoalBags": "{current} / {target, plural, zero {# كيس تم إنقاذه} one {كيس واحد تم إنقاذه} two {كيسان تم إنقاذهما} few {# أكياس تم إنقاذها} many {# كيسًا تم إنقاذه} other {# كيس تم إنقاذه}}"
+    "monthlyGoalBags": "{current} / {target, plural, zero {# كيس تم إنقاذه} one {كيس واحد تم إنقاذه} two {كيسان تم إنقاذهما} few {# أكياس تم إنقاذها} many {# كيسًا تم إنقاذه} other {# كيس تم إنقاذه}}",
+    "greetingFallbackName": "أيها التاجر"
   },
   "merchantSignup": {
     "heroBadge": "للشركات المسؤولة",
