@@ -15,7 +15,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { STORE_PAGE_REVALIDATE_PATH, UserRole } from '@foodwaste/shared';
+import { STORE_PAGE_REVALIDATE_PATH, UserRole, subscriptionPrice } from '@foodwaste/shared';
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import mongoose, { Connection, Model, Types } from 'mongoose';
@@ -483,9 +483,13 @@ describe('A store whose public page changes is taken down on the website at once
       establishmentModel,
       userModel: userModel(),
       konnectService: {
-        getPaymentDetails: jest
-          .fn()
-          .mockResolvedValue({ payment: { status: 'completed', amount: 15_500 } }),
+        // The grid's price for what was started: the webhook grants nothing on another amount.
+        getPaymentDetails: jest.fn().mockResolvedValue({
+          payment: {
+            status: 'completed',
+            amount: subscriptionPrice('standard', 'monthly').ttcMillimes,
+          },
+        }),
       },
       eventBus: { emit: jest.fn().mockResolvedValue(undefined) },
       cacheService,

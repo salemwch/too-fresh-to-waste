@@ -352,6 +352,8 @@ describe('mutate-changed.sh', () => {
         ...FIXTURE,
         STRYKER_SUITE: 'db',
         MUTATE_WHOLE_FILE: '1',
+        // Its own base: CI checks out two commits, with no origin/master to diff against.
+        MUTATE_BASE: 'HEAD',
         LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
         REDIS_HOST: '127.0.0.1',
         REDIS_PORT: await fakeRedis(REDIS_OK),
@@ -373,6 +375,8 @@ describe('mutate-changed.sh', () => {
       {
         STRYKER_SUITE: 'db',
         MUTATE_WHOLE_FILE: '1',
+        // Its own base: CI checks out two commits, with no origin/master to diff against.
+        MUTATE_BASE: 'HEAD',
         LOCAL_DB_ENV_FILE: envFile('', PASSWORD),
       },
     );
