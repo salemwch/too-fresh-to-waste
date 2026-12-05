@@ -59,14 +59,12 @@ export const newOrderPayloadSchema = z.object({
     .object({
       orderId: z.string().min(1),
       orderNumber: z.string(),
-      customerName: z.string().optional(),
       pricing: newOrderPricingSchema,
     })
     .optional(),
   // Fallback — direct fields when payload arrives unwrapped
   orderId: z.string().optional(),
   orderNumber: z.string().optional(),
-  customerName: z.string().optional(),
   pricing: newOrderPricingSchema,
 });
 
@@ -286,7 +284,6 @@ export function useMerchantOrdersSocket() {
       const data = parsed.data.data ?? parsed.data;
       const orderId = data.orderId ?? '';
       const orderNumber = data.orderNumber ?? '';
-      const customerName = data.customerName ?? 'Customer';
       // Food price only - never the customer's total (food + delivery).
       // `null`, not `0`, when the field is absent - a `0` here would render
       // as a fabricated "0.000 TND" price on the notification bell.
@@ -305,7 +302,6 @@ export function useMerchantOrdersSocket() {
         useNotificationStore.getState().addNewOrder({
           id: orderId,
           orderNumber,
-          customerName,
           foodPrice,
           createdAt: new Date().toISOString(),
         });
