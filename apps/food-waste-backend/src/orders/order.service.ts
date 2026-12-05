@@ -35,6 +35,7 @@ import { invalidateOrderStatsCaches } from './utils/order-stats-cache.util';
 import { DELIVERY_CODE_PROJECTION } from './utils/consumer-order-view';
 import { announceOrderCreated } from './utils/order-created-event.util';
 import { pickupReminderAt } from './services/pickup-reminder.service';
+import { ORDER_PREPARABLE_EVENT, OrderPreparableEvent } from '../common/events/order.events';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { AppLoggerService } from '../common/services/logger.service';
 import { CacheService } from '../common/services/cache.service';
@@ -62,10 +63,6 @@ import {
 } from '../common/utils/query-optimization.util';
 import { RegexSecurityUtil, type WordCondition } from '../common/utils/regex-security.util';
 import {
-  DELIVERY_ORDER_CREATED,
-  DeliveryOrderCreatedEvent,
-} from '../drivers/listeners/delivery-order.events';
-import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
@@ -75,8 +72,6 @@ import {
   type EstablishmentScope,
 } from '../establishments/utils/establishment-scope.util';
 import { storeStopCode } from '../establishments/utils/store-trading.util';
-import { NotificationService } from '../notifications/services/notification.service';
-import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
 import { syncSoldOutStatus } from '../offers/utils/offer-stock-status.util';
 import { Payment, PaymentDocument, PaymentStatus } from '../payments/schemas/payment.schema';
@@ -94,7 +89,6 @@ import { PayoutService } from '../payments/services/payout.service';
 import { RefundService } from '../payments/services/refund.service';
 import { PaymentAttempt } from '../payments/schemas/payment-attempt.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
-import { WebSocketService } from '../websocket/websocket.service';
 
 import {
   CreateOrderDto,
@@ -269,9 +263,6 @@ export class OrdersService {
     private readonly eventBus: EventBusService,
     private readonly eventEmitter: EventEmitter2,
     private readonly configService: ConfigService,
-    @Inject(forwardRef(() => WebSocketService)) private readonly webSocketService: WebSocketService,
-    @Inject(forwardRef(() => NotificationService))
-    private readonly notificationService: NotificationService,
     @InjectQueue('pickup-reminders') private readonly pickupReminderQueue: Queue,
     @Inject(forwardRef(() => KonnectOrderService))
     private readonly konnectOrderService: KonnectOrderService,
@@ -759,15 +750,6 @@ export class OrdersService {
         );
       });
 
-      // Delivery orders enter the driver pool immediately (they are created as
-      // CONFIRMED). Announce them so nearby online drivers get a push instead of
-      // having to wait for their next 30s poll.
-      if (createdOrder.deliveryMode === 'delivery') {
-        this.eventEmitter.emit(DELIVERY_ORDER_CREATED, {
-          order: createdOrder,
-        } satisfies DeliveryOrderCreatedEvent);
-      }
-
       // Every order placed, cash or still waiting for its online payment, is
       // an attributed order (owner ruling R2); whether it became a successful
       // purchase is read on `order.completed`. After the commit: the order
@@ -869,109 +851,23 @@ export class OrdersService {
   }
 
   /**
-   * Sends WebSocket event + push notification to the merchant when a new order
-   * is placed.  pickupCode is included — merchants need it on their dashboard.
-   * Wrapped in try/catch so a failure here never propagates to the caller.
+   * Tells the shop about a new order once it can be prepared
+   * (`ORDER_PREPARABLE_EVENT`, heard by `MerchantOrderAlertService`, and by
+   * `DeliveryOrderListener`, which puts a delivery order before the nearby
+   * drivers at the same moment): a cash
+   * order now; an online order still waiting for its payment is told when the
+   * payment is confirmed (`KonnectOrderService.handleOrderWebhook`), never
+   * here, so each order is announced once. Decided on the status the order
+   * was created with: read later, the webhook could already have moved it.
    */
   private async notifyMerchantNewOrder(order: OrderDocument): Promise<void> {
-    const merchantId =
-      order.merchantId._id !== null && order.merchantId._id !== undefined
-        ? order.merchantId._id.toString()
-        : order.merchantId.toString();
-
-    const customer = order.customerId as unknown as { firstName?: string; lastName?: string };
-    // Either name alone is still a name; a last name is optional at sign-up.
-    const customerName =
-      [customer.firstName, customer.lastName].filter(Boolean).join(' ') || 'Customer';
-
-    this.appLogger.log(
-      `[notifyMerchantNewOrder] order="${order.orderNumber}" merchantId="${merchantId}" customer="${customerName}"`,
-      'OrderService',
+    if (order.status === OrderStatus.PENDING_PAYMENT) {
+      return;
+    }
+    await this.eventBus.emit(
+      ORDER_PREPARABLE_EVENT,
+      new OrderPreparableEvent(order._id.toString()),
     );
-
-    const payload = {
-      orderId: order._id.toString(),
-      orderNumber: order.orderNumber,
-      status: order.status,
-      items: order.items.map(item => ({
-        title: item.offerTitle,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-      })),
-      pickupDetails: {
-        timeSlot: order.pickupDetails.timeSlot,
-        scheduledDate: order.pickupDetails.scheduledDate,
-        pickupCode: order.pickupDetails.pickupCode,
-      },
-      customerName,
-      // Food price only - a merchant never sees delivery money (see
-      // orders/utils/merchant-order-view.ts). `pricing.total` includes the
-      // delivery fee and must never reach this payload.
-      pricing: { subtotal: order.pricing.subtotal },
-    };
-
-    // Build the full set of user IDs that should receive this notification.
-    // Always includes the offer creator (merchantId on the order).
-    // Also includes the assigned location manager for this establishment (if any)
-    // and the establishment's merchant owner (if different from the creator).
-    const recipientIds = new Set<string>([merchantId]);
-
-    if (order.establishmentId) {
-      // order.establishmentId may be a hydrated object after creation (lines 388-394).
-      const estRaw: unknown = order.establishmentId;
-      const estId =
-        estRaw && typeof estRaw === 'object' && '_id' in estRaw
-          ? String((estRaw as { _id: unknown })._id)
-          : String(order.establishmentId);
-
-      // Find any LM assigned to this establishment
-      const lm = await this.userModel
-        .findOne(
-          { assignedEstablishmentId: new Types.ObjectId(estId), role: UserRole.LOCATION_MANAGER },
-          { _id: 1 },
-        )
-        .lean()
-        .exec();
-      if (lm) {
-        recipientIds.add((lm._id as Types.ObjectId).toString());
-      }
-
-      // Find the establishment's merchant owner to cover LM-created offers
-      const est = await this.establishmentModel.findById(estId, { ownerId: 1 }).lean().exec();
-      if (est?.ownerId) {
-        recipientIds.add(est.ownerId.toString());
-      }
-    }
-
-    // 1. WebSocket — real-time dashboard update for all recipients
-    for (const uid of recipientIds) {
-      this.appLogger.log(
-        `[notifyMerchantNewOrder] sendToUser(userId="${uid}", event="order:new")`,
-        'OrderService',
-      );
-      this.webSocketService.sendToUser(uid, 'order:new', payload);
-    }
-
-    // 2. Push notification — visible even when app is in background.
-    //
-    // Queued rather than sent inline: this runs on the order-creation path, and
-    // an inline FCM call put a third party's latency in front of the merchant
-    // hearing about a new order — and lost the notification outright if that
-    // call failed. Bull retries with backoff and survives a restart.
-    await this.notificationService.queueNotification({
-      type: 'push',
-      trigger: NotificationTrigger.ORDER_CONFIRMED,
-      target: { userId: merchantId },
-      payload: {
-        title: `New Order #${order.orderNumber}`,
-        body: `Pickup code: ${order.pickupDetails.pickupCode}`,
-        data: {
-          orderId: order._id.toString(),
-          pickupCode: order.pickupDetails.pickupCode,
-        },
-      },
-      priority: 'high',
-    });
   }
 
   private async schedulePickupReminder(order: OrderDocument): Promise<void> {

@@ -42,9 +42,15 @@ export interface PushDispatchOptions {
   timeoutMs?: number;
 }
 
-/** Tokens FCM says are dead (https://firebase.google.com/docs/cloud-messaging/manage-tokens). */
+/**
+ * Devices FCM says are dead (https://firebase.google.com/docs/cloud-messaging/manage-tokens).
+ * A web browser's Installation ID that FCM no longer knows answers
+ * `installation-id-not-registered`: firebase-admin 14.5.1 turns FCM's
+ * UNREGISTERED for a `fid` message into it (messaging-errors-internal.js).
+ */
 const INVALID = new Set([
   'messaging/registration-token-not-registered',
+  'messaging/installation-id-not-registered',
   'messaging/invalid-registration-token',
   'messaging/mismatched-credential',
 ]);

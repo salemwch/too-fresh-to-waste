@@ -34,9 +34,11 @@
  *   `order_confirmed` template interpolates no money field (grepped).
  */
 import { UserRole } from '@foodwaste/shared';
+import { Types } from 'mongoose';
 
 import { OrdersController } from '../../src/orders/order.controller';
-import { OrdersService } from '../../src/orders/order.service';
+import { OrderPreparableEvent } from '../../src/common/events/order.events';
+import { MerchantOrderAlertService } from '../../src/orders/services/merchant-order-alert.service';
 import type { AuthenticatedRequest } from '../../src/common/decorators/get-user.decorator';
 import { ROLES_KEY } from '../../src/common/decorators/roles.decorator';
 import {
@@ -467,25 +469,49 @@ describe('GET /orders/:id - commission opt-in wiring', () => {
   });
 });
 
-describe('socket: order.service.ts notifyMerchantNewOrder', () => {
+describe('socket and push: the new-order alert (MerchantOrderAlertService)', () => {
   it('sends the food price, never the delivery fee or the customer total', async () => {
-    // Constructed directly (bypassing Nest DI) - `notifyMerchantNewOrder` only
-    // reads `appLogger`, `userModel`, `establishmentModel` and
-    // `webSocketService`/`notificationService` off `this`.
-    const service = Object.create(OrdersService.prototype) as Record<string, unknown>;
+    // Constructed directly (bypassing Nest DI): the alert reads its models,
+    // the websocket, the queue and the config off `this`. Each model answers
+    // `find...().select().lean().exec()` with the fixture.
+    const answer = (value: unknown) => () => ({
+      select: () => ({
+        lean: () => ({
+          exec: async () => {
+            const found = await Promise.resolve(value);
+            return found;
+          },
+        }),
+      }),
+    });
+    const service = Object.create(MerchantOrderAlertService.prototype) as Record<string, unknown>;
     const sendToUser = jest.fn();
-    service['appLogger'] = noop;
-    service['userModel'] = { findOne: () => ({ lean: () => ({ exec: () => null }) }) };
+    const queueNotification = jest.fn().mockResolvedValue(undefined);
+    service['logger'] = noop;
+    service['orderModel'] = {
+      findById: answer({
+        ...buildOrder(),
+        _id: new Types.ObjectId(ORDER_ID),
+        establishmentId: new Types.ObjectId(ESTABLISHMENT_ID),
+      }),
+    };
     service['establishmentModel'] = {
-      findById: () => ({ lean: () => ({ exec: () => null }) }),
+      findById: answer({
+        _id: new Types.ObjectId(ESTABLISHMENT_ID),
+        ownerId: new Types.ObjectId(MERCHANT_ID),
+      }),
+    };
+    service['userModel'] = {
+      find: answer([{ _id: new Types.ObjectId(MERCHANT_ID) }]),
+      findById: answer({ firstName: 'Cust', lastName: 'Omer' }),
     };
     service['webSocketService'] = { sendToUser };
-    service['notificationService'] = { queueNotification: jest.fn().mockResolvedValue(undefined) };
+    service['notificationService'] = { queueNotification };
+    service['configService'] = { get: () => undefined };
 
-    const order = buildOrder();
     await (
-      service as { notifyMerchantNewOrder: (o: unknown) => Promise<void> }
-    ).notifyMerchantNewOrder(order);
+      service as { onOrderPreparable: (e: OrderPreparableEvent) => Promise<void> }
+    ).onOrderPreparable(new OrderPreparableEvent(ORDER_ID));
 
     expect(sendToUser).toHaveBeenCalledTimes(1);
     const [, event, payload] = sendToUser.mock.calls[0] as [
@@ -498,5 +524,9 @@ describe('socket: order.service.ts notifyMerchantNewOrder', () => {
     expect(json).not.toContain(String(DELIVERY_FEE));
     expect(json).not.toContain(String(CUSTOMER_TOTAL));
     expect(json).toContain('"subtotal":10');
+    expect(queueNotification).toHaveBeenCalledTimes(1);
+    const pushed = JSON.stringify(queueNotification.mock.calls[0]);
+    expect(pushed).not.toContain(String(DELIVERY_FEE));
+    expect(pushed).not.toContain(String(CUSTOMER_TOTAL));
   });
 });

@@ -35,6 +35,9 @@ describe('classifyFcmError', () => {
     'messaging/registration-token-not-registered',
     'messaging/invalid-registration-token',
     'messaging/mismatched-credential',
+    // A web browser's Installation ID (FID) FCM no longer knows (firebase-admin
+    // maps FCM's UNREGISTERED for a `fid` message to this code).
+    'messaging/installation-id-not-registered',
   ])('%s is a dead token', code => {
     expect(classifyFcmError(fcm(code))).toBe('invalid');
   });
@@ -57,6 +60,7 @@ describe('classifyFcmError', () => {
 
   it.each([
     ['UNREGISTERED', 'invalid'],
+    ['UNREGISTERED_FID', 'invalid'],
     ['INVALID_ARGUMENT', 'error'],
     ['UNAVAILABLE', 'transient'],
     ['QUOTA_EXCEEDED', 'transient'],

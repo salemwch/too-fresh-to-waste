@@ -18,6 +18,7 @@ import {
   establishmentRejectedCopy,
   establishmentStatusCopy,
   formatNoticeDate,
+  merchantNewOrderCopy,
   newReviewCopy,
   reviewSentence,
   noticeLocale,
@@ -721,4 +722,60 @@ describe('order cancelled because the store stopped trading (to the driver)', ()
     expect(copy.body).toContain('ORD-9');
     expect(copy.body).toContain(NAME);
   });
+});
+
+describe('a new order for the shop', () => {
+  const ORDER = {
+    orderNumber: 'ORD-42',
+    itemCount: 3,
+    deliveryMode: 'pickup' as const,
+    pickupWindow: { start: '19:00', end: '21:00' },
+  };
+
+  it('English pins pickup, delivery, one item and an order with no window', () => {
+    expect(merchantNewOrderCopy('en', ORDER)).toEqual({
+      title: 'New order #ORD-42',
+      body: '3 items to prepare, pickup 19:00 - 21:00.',
+    });
+    expect(merchantNewOrderCopy('en', { ...ORDER, itemCount: 1 }).body).toBe(
+      '1 item to prepare, pickup 19:00 - 21:00.',
+    );
+    expect(merchantNewOrderCopy('en', { ...ORDER, deliveryMode: 'delivery' }).body).toBe(
+      '3 items to prepare for delivery.',
+    );
+    expect(merchantNewOrderCopy('en', { ...ORDER, pickupWindow: undefined }).body).toBe(
+      '3 items to prepare.',
+    );
+  });
+
+  it('pins French and Arabic, pickup, delivery and no window', () => {
+    expect(merchantNewOrderCopy('fr', ORDER)).toEqual({
+      title: 'Nouvelle commande n° ORD-42',
+      body: 'Articles à préparer : 3. Retrait de 19:00 à 21:00.',
+    });
+    expect(merchantNewOrderCopy('fr', { ...ORDER, deliveryMode: 'delivery' }).body).toBe(
+      'Articles à préparer pour la livraison : 3.',
+    );
+    expect(merchantNewOrderCopy('fr', { ...ORDER, pickupWindow: undefined }).body).toBe(
+      'Articles à préparer : 3.',
+    );
+    expect(merchantNewOrderCopy('ar', ORDER)).toEqual({
+      title: 'طلب جديد رقم ORD-42',
+      body: 'عدد المنتجات المطلوب تحضيرها: 3. الاستلام من 19:00 إلى 21:00.',
+    });
+    expect(merchantNewOrderCopy('ar', { ...ORDER, deliveryMode: 'delivery' }).body).toBe(
+      'عدد المنتجات المطلوب تحضيرها للتوصيل: 3.',
+    );
+    expect(merchantNewOrderCopy('ar', { ...ORDER, pickupWindow: undefined }).body).toBe(
+      'عدد المنتجات المطلوب تحضيرها: 3.',
+    );
+  });
+
+  it.each(['en', 'fr', 'ar'] as const)(
+    '%s: a delivery names no pickup window, even when the order carries one',
+    locale => {
+      const { body } = merchantNewOrderCopy(locale, { ...ORDER, deliveryMode: 'delivery' });
+      expect(body).not.toContain('19:00');
+    },
+  );
 });

@@ -1031,6 +1031,53 @@ export function dailyBagAutoNoticeCopy(locale: AppLocale, p: DailyBagCopyFacts):
   }
 }
 
+// ── A new order for the shop (MerchantOrderAlertService) ───────────────────
+
+/** A new order, as the shop's alert names it. Never the pickup code: the alert shows on a lock screen. */
+export interface MerchantNewOrderCopyFacts {
+  orderNumber: string;
+  /** Items to prepare: every line's quantity added up. */
+  itemCount: number;
+  deliveryMode: 'pickup' | 'delivery';
+  /** The pickup window, `HH:mm` Tunis time, when the order has one. */
+  pickupWindow?: { start: string; end: string } | undefined;
+}
+
+/**
+ * The alert a shop gets when an order can be prepared. French and Arabic give
+ * the count after a colon, so one form reads right for every number, as the
+ * Surprise Bag alerts do.
+ */
+export function merchantNewOrderCopy(locale: AppLocale, p: MerchantNewOrderCopyFacts): NoticeCopy {
+  const window = p.deliveryMode === 'pickup' ? p.pickupWindow : undefined;
+  const delivery = p.deliveryMode === 'delivery';
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `Nouvelle commande n° ${p.orderNumber}`,
+        body: delivery
+          ? `Articles à préparer pour la livraison : ${p.itemCount}.`
+          : `Articles à préparer : ${p.itemCount}.${window ? ` Retrait de ${window.start} à ${window.end}.` : ''}`,
+      };
+    case 'ar':
+      return {
+        title: `طلب جديد رقم ${p.orderNumber}`,
+        body: delivery
+          ? `عدد المنتجات المطلوب تحضيرها للتوصيل: ${p.itemCount}.`
+          : `عدد المنتجات المطلوب تحضيرها: ${p.itemCount}.${window ? ` الاستلام من ${window.start} إلى ${window.end}.` : ''}`,
+      };
+    default: {
+      const items = `${p.itemCount} ${p.itemCount === 1 ? 'item' : 'items'} to prepare`;
+      return {
+        title: `New order #${p.orderNumber}`,
+        body: delivery
+          ? `${items} for delivery.`
+          : `${items}${window ? `, pickup ${window.start} - ${window.end}` : ''}.`,
+      };
+    }
+  }
+}
+
 // ── The HTML wrapper around these notices ──────────────────────────────────
 
 export interface NoticeWrapperCopy {

@@ -7,7 +7,7 @@ import { FilterQuery, Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../common/i18n/request-locale';
 import { nextSweepAt } from '../common/utils/sweep-backoff.util';
-import { websiteLink } from '../common/utils/website-link';
+import { configuredWebsiteLink } from '../common/utils/website-link';
 
 import {
   Establishment,
@@ -395,7 +395,6 @@ export class ReviewOwnerNotifier {
    * language; no button when the web URL is not configured.
    */
   private reviewsPageUrl(locale: AppLocale): string | undefined {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
-    return base ? websiteLink(base, locale, '/merchant/reviews') : undefined;
+    return configuredWebsiteLink(this.configService, locale, '/merchant/reviews');
   }
 }

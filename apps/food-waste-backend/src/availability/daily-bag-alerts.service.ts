@@ -4,7 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../common/i18n/request-locale';
-import { websiteLink } from '../common/utils/website-link';
+import { configuredWebsiteLink } from '../common/utils/website-link';
 import {
   dailyBagAutoNoticeCopy,
   dailyBagPromptCopy,
@@ -187,6 +187,10 @@ export class DailyBagAlertsService {
         title: words.title,
         body: words.body,
         ...(clickAction !== undefined && { clickAction }),
+        // One notification per bag, day and alert: a second bag's alert never
+        // replaces the first, and a retry replaces its own.
+        tag: `daily-bag-${alert.listingId.toHexString()}-${alert.date}-${alert.kind}`,
+        urgent: true,
         data: {
           trigger,
           listingId: alert.listingId.toHexString(),
@@ -211,7 +215,6 @@ export class DailyBagAlertsService {
    * push link must be one); none when the website's address is not configured.
    */
   private dashboardLink(locale: AppLocale): string | undefined {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
-    return base ? websiteLink(base, locale, '/merchant/dashboard') : undefined;
+    return configuredWebsiteLink(this.configService, locale, '/merchant/dashboard');
   }
 }

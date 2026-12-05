@@ -72,6 +72,25 @@ export class OrderCreatedEvent {
   ) {}
 }
 
+export const ORDER_PREPARABLE_EVENT = 'order.preparable';
+
+/**
+ * The shop can start preparing an order: a cash order when it is created
+ * (`OrdersService.create`, after its commit), an online order when its
+ * payment is confirmed (`KonnectOrderService.handleOrderWebhook`, after the
+ * commit of the write that moves it off PENDING_PAYMENT). Once per order: an
+ * online order is never announced at creation, and only the webhook whose
+ * conditional write took the order from PENDING_PAYMENT announces its
+ * payment. Listeners: `MerchantOrderAlertService` (the shop's alert and its
+ * dashboard's live update) and `DeliveryOrderListener` (a delivery order's
+ * push to the nearby online drivers). Each reads the order again and acts only
+ * while its status is still preparable (`PREPARABLE_ORDER_STATUSES`). In
+ * process: a lost event costs those alerts, never the order.
+ */
+export class OrderPreparableEvent {
+  constructor(public readonly orderId: string) {}
+}
+
 /**
  * Emitted when an order is cancelled
  * Listeners: Inventory (release items), Payments (refund), Notifications

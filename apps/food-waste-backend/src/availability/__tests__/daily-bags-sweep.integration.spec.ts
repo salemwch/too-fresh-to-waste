@@ -62,6 +62,7 @@ import {
 import type { EmailNotificationService } from '../../notifications/services/email-notification.service';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { PushNotificationService } from '../../notifications/services/push-notification.service';
+import { hashToken } from '../../notifications/utils/push-device-result.util';
 import type { SmsNotificationService } from '../../notifications/services/sms-notification.service';
 import type { TemplateService } from '../../notifications/services/template.service';
 import { NotificationTrigger } from '../../notifications/types/notification.types';
@@ -90,7 +91,7 @@ import {
 } from '../schemas/daily-availability.schema';
 import { WEEKDAYS } from '../utils/bag-listing-setup.util';
 
-import type { TokenMessage } from 'firebase-admin/messaging';
+import type { FidMessage, Message, TokenMessage } from 'firebase-admin/messaging';
 import type { Queue } from 'bull';
 
 const mockFcmSend = jest.fn<Promise<string>, [TokenMessage]>();
@@ -725,6 +726,53 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       expect(await offers()).toHaveLength(1);
       expect(mockFcmSend).toHaveBeenCalledTimes(2);
     });
+
+    it.each([
+      ['prompt', {}, '18:10'],
+      ['notice', { autoPublish: true }, '18:15'],
+    ] as const)(
+      "a browser's %s is urgent and tagged per bag, day and alert, so two bags never replace each other",
+      async (kind, extra, at) => {
+        // The manager allowed alerts in a browser: the laptop is an Installation ID.
+        await preferencesModel.collection.updateOne({ userId: manager }, {
+          $set: {
+            deviceState: [
+              {
+                tokenHash: hashToken('manager-laptop'),
+                osPermission: 'granted',
+                platform: 'web',
+                updatedAt: new Date(),
+              },
+            ],
+          },
+        } as never);
+        const first = await bag(extra);
+        const second = await bag(extra);
+
+        await sweepAt(at);
+
+        const toBrowser = mockFcmSend.mock.calls
+          .map(([message]) => message as Message)
+          .filter((message): message is FidMessage => 'fid' in message);
+        expect(toBrowser.map(message => message.fid)).toEqual(['manager-laptop', 'manager-laptop']);
+        expect(toBrowser.map(message => message.webpush?.notification?.['tag']).sort()).toEqual(
+          [
+            `daily-bag-${first.toHexString()}-${TODAY}-${kind}`,
+            `daily-bag-${second.toHexString()}-${TODAY}-${kind}`,
+          ].sort(),
+        );
+        for (const message of toBrowser) {
+          expect(message.webpush?.notification).toMatchObject({
+            requireInteraction: true,
+            vibrate: expect.any(Array),
+          });
+          expect(message.webpush?.headers).toEqual({ Urgency: 'high' });
+          expect(message.webpush?.fcmOptions?.link).toBe(`${WEB}/ar/merchant/dashboard`);
+        }
+        // The owner's phone keeps its token message.
+        expect(tokensSent().filter(token => token === 'owner-phone')).toHaveLength(2);
+      },
+    );
 
     it('the notice says when it goes on sale, in each reader’s language', async () => {
       await bag({ autoPublish: true });

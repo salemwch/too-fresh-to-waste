@@ -96,6 +96,8 @@ export const TRIGGER_CHANNEL: Readonly<Record<NotificationTrigger, NotificationC
   [NotificationTrigger.ORDER_DRIVER_ASSIGNED]: NotificationChannel.ORDER_UPDATES,
   [NotificationTrigger.ORDER_PICKED_UP_BY_DRIVER]: NotificationChannel.ORDER_UPDATES,
   [NotificationTrigger.ORDER_DELIVERED]: NotificationChannel.ORDER_UPDATES,
+  // The shop's side of an order: the switch its new-order push always had (it was sent as ORDER_CONFIRMED).
+  [NotificationTrigger.MERCHANT_NEW_ORDER]: NotificationChannel.ORDER_UPDATES,
   // The answer to something the customer sent, about their order: never muted with marketing.
   [NotificationTrigger.SOCIAL_POST_DECIDED]: NotificationChannel.ORDER_UPDATES,
   // A delivery the driver accepted is off: an order update, not a new job.

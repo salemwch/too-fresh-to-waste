@@ -72,7 +72,7 @@ import {
   noticeLocale,
 } from '../../notifications/i18n/notification-copy';
 import type { AppLocale } from '../../common/i18n/request-locale';
-import { websiteLink } from '../../common/utils/website-link';
+import { configuredWebsiteLink } from '../../common/utils/website-link';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
@@ -1534,8 +1534,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   private merchantDashboardAction(
     locale: AppLocale,
   ): { clickAction: string } | Record<string, never> {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
-    return base ? { clickAction: websiteLink(base, locale, '/merchant/dashboard') } : {};
+    const clickAction = configuredWebsiteLink(this.configService, locale, '/merchant/dashboard');
+    return clickAction ? { clickAction } : {};
   }
 
   private async sendApprovalNotification(

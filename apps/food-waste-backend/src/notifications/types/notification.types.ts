@@ -54,6 +54,8 @@ export enum NotificationTrigger {
   DAILY_BAG_PUBLISH_PROMPT = 'daily_bag_publish_prompt',
   /** 15 minutes before an automatic Surprise Bag goes on sale by itself (DailyBagAlertsService). */
   DAILY_BAG_AUTO_NOTICE = 'daily_bag_auto_notice',
+  /** A new order the shop can prepare, to its owner and location managers (MerchantOrderAlertService). */
+  MERCHANT_NEW_ORDER = 'merchant_new_order',
   ESTABLISHMENT_STATUS_CHANGED = 'establishment_status_changed',
   USER_STATUS_ACTIVE = 'user_status_active',
   USER_STATUS_PENDING = 'user_status_pending',
@@ -94,6 +96,18 @@ export interface NotificationPayload {
   sound?: string;
   badge?: number;
   clickAction?: string;
+  /**
+   * A browser's notification tag (the web block only): a later notice with the
+   * same tag replaces this one instead of stacking. Absent: the caller's
+   * `PushDispatchOptions.tag`, or none.
+   */
+  tag?: string;
+  /**
+   * An alert someone must act on now (a new order, a bag to publish): a
+   * browser keeps it on screen, vibrates strongly and delivers it at once.
+   * Phones' messages are unchanged.
+   */
+  urgent?: boolean;
 }
 
 export interface NotificationTarget {
