@@ -8911,8 +8911,24 @@ export interface components {
       backupCodes: string[];
     };
     CreateUserDto: Record<string, never>;
-    UpdateUserDto: Record<string, never>;
-    UpdateProfileDto: Record<string, never>;
+    UpdateUserDto: {
+      /** @enum {string} */
+      role?: 'consumer' | 'merchant' | 'admin' | 'moderator' | 'driver' | 'location_manager';
+      /** @enum {string} */
+      status?: 'pending' | 'active' | 'suspended' | 'blocked' | 'deleted' | 'anonymized';
+      /** @description Saved as phoneNumber; blank is ignored. */
+      phone?: string;
+      avatar?: string;
+      /** Format: uri */
+      profileImage?: string;
+    };
+    UpdateProfileDto: {
+      /** @description Saved as phoneNumber; blank is ignored. */
+      phone?: string;
+      avatar?: string;
+      /** Format: uri */
+      profileImage?: string;
+    };
     UpdatePasswordDto: {
       /**
        * @description Current password for verification
@@ -10255,7 +10271,63 @@ export interface components {
        */
       pricing?: components['schemas']['ReactivatePricingDto'];
     };
-    UpdateOfferDto: Record<string, never>;
+    UpdateOfferDto: {
+      /**
+       * @description Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)
+       * @example [
+       *       "image1.jpg",
+       *       "image2.jpg"
+       *     ]
+       */
+      images?: string[];
+      /** @description The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent. */
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      /** @description What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept. */
+      items?: components['schemas']['OfferItemDto'][];
+      /**
+       * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
+       * @example 1.5 kg
+       */
+      estimatedWeight?: string;
+      /**
+       * @description IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.
+       * @default Africa/Tunis
+       * @example Africa/Tunis
+       */
+      timezone: string;
+      /**
+       * @description Show offer in "Pickup Today" section on mobile app
+       * @default false
+       * @example false
+       */
+      isPickupToday: boolean;
+      /**
+       * @description Show offer in "Pickup Tomorrow" section on mobile app
+       * @default false
+       * @example false
+       */
+      isPickupTomorrow: boolean;
+      /**
+       * @description Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.
+       * @example false
+       */
+      publish?: boolean;
+      /** @enum {string} */
+      status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+    };
     UpdateMonthlyGoalDto: Record<string, never>;
     ShopOrdersPauseDto: {
       /** Format: date-time */

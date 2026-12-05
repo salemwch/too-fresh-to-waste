@@ -1,4 +1,4 @@
-import { PartialType, OmitType } from '@nestjs/mapped-types';
+import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional, IsString, IsUrl } from 'class-validator';
 
@@ -18,6 +18,7 @@ export class UpdateUserDto
   extends PartialType(OmitType(CreateUserDto, ['password', 'email', 'role'] as const))
   implements UpdateUserInput
 {
+  @ApiPropertyOptional({ enum: UserRole })
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole | undefined;
@@ -26,6 +27,7 @@ export class UpdateUserDto
   @IsString()
   isEmailVerified?: boolean | undefined;
 
+  @ApiPropertyOptional({ enum: UserStatus })
   @IsOptional()
   @IsString()
   status?: UserStatus | undefined;
@@ -36,6 +38,7 @@ export class UpdateUserDto
    * calling the service, so both names are valid at the API boundary.
    * Empty strings are converted to undefined and skipped.
    */
+  @ApiPropertyOptional({ type: String, description: 'Saved as phoneNumber; blank is ignored.' })
   @IsOptional()
   @IsString()
   @Transform(({ value }: { value: unknown }) =>
@@ -43,6 +46,7 @@ export class UpdateUserDto
   )
   phone?: string | undefined;
 
+  @ApiPropertyOptional({ type: String })
   @IsOptional()
   @IsString()
   avatar?: string | undefined;
@@ -51,6 +55,7 @@ export class UpdateUserDto
    * Profile image URL
    * Can be a Supabase Storage URL or any valid image URL
    */
+  @ApiPropertyOptional({ type: String, format: 'uri' })
   @IsOptional()
   @IsString()
   @IsUrl({}, { message: 'profileImage must be a valid URL' })

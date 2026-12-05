@@ -22122,11 +22122,43 @@
       },
       "UpdateUserDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["consumer", "merchant", "admin", "moderator", "driver", "location_manager"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "blocked", "deleted", "anonymized"]
+          },
+          "phone": {
+            "type": "string",
+            "description": "Saved as phoneNumber; blank is ignored."
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "profileImage": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
       },
       "UpdateProfileDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Saved as phoneNumber; blank is ignored."
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "profileImage": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
       },
       "UpdatePasswordDto": {
         "type": "object",
@@ -24761,7 +24793,80 @@
       },
       "UpdateOfferDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)",
+            "maxItems": 5,
+            "example": ["image1.jpg", "image2.jpg"]
+          },
+          "categories": {
+            "type": "array",
+            "description": "The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItemDto"
+            }
+          },
+          "estimatedWeight": {
+            "type": "string",
+            "example": "1.5 kg",
+            "description": "Weight of one unit (one bag), \"<kg> kg\" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone (e.g., \"Africa/Tunis\", \"Europe/Paris\"). If not provided, defaults to Africa/Tunis.",
+            "example": "Africa/Tunis",
+            "default": "Africa/Tunis"
+          },
+          "isPickupToday": {
+            "type": "boolean",
+            "description": "Show offer in \"Pickup Today\" section on mobile app",
+            "example": false,
+            "default": false
+          },
+          "isPickupTomorrow": {
+            "type": "boolean",
+            "description": "Show offer in \"Pickup Tomorrow\" section on mobile app",
+            "example": false,
+            "default": false
+          },
+          "publish": {
+            "type": "boolean",
+            "description": "Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.",
+            "example": false
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
+          }
+        }
       },
       "UpdateMonthlyGoalDto": {
         "type": "object",
