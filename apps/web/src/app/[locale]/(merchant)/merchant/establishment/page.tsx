@@ -10,11 +10,11 @@ import {
   type UpdateEstablishmentData,
 } from '@/services/establishment.service';
 import type { MyEstablishment } from '@/types/dashboard';
-import type { ApiSchemas } from '@foodwaste/shared';
+import { ESTABLISHMENT_IMAGES_MAX, type ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
 import { selectedShop, useStoreSavedEstablishment } from '@/hooks/use-merchant-dashboard';
 import { Link } from '@/i18n/routing';
-import { Input, Button } from '@foodwaste/ui';
+import { Input, Button, cn } from '@foodwaste/ui';
 import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
@@ -47,7 +47,6 @@ import {
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-const MAX_TOTAL_IMAGES = 8;
 const MAX_DOC_BYTES = 10 * 1024 * 1024; // 10 MB
 
 /** The shop's legal documents as `my-establishment` sends them (`MyEstablishmentLegalDocumentsDto`). */
@@ -329,8 +328,11 @@ export default function MerchantEstablishmentPage() {
   const [profileCheck, setProfileCheck] = useState(0);
 
   // ── Photo state ──────────────────────────────────────────────────────────────
-  const [failedImages, setFailedImages] = useState<Set<number>>(new Set());
+  /** Photos whose file did not load, by URL (an index moves when one is removed). */
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(new Set());
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  /** The photo being removed; every remove button waits for it. */
+  const [removingPhoto, setRemovingPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<FailureCopy | null>(null);
   const [photoSuccess, setPhotoSuccess] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -454,8 +456,8 @@ export default function MerchantEstablishmentPage() {
       description: description.trim(),
       type: isEstablishmentType(type) ? type : undefined,
       phoneNumber: phoneNumber.trim(),
-      email: email.trim() || undefined,
-      // An emptied website is removed (null); the API keeps one left out.
+      // An emptied email or website is removed (null); the API keeps one left out.
+      email: email.trim() || null,
       website: website.trim() || null,
       cuisineTypes: cuisineTypes.length > 0 ? cuisineTypes : undefined,
       acceptsReservations,
@@ -490,8 +492,11 @@ export default function MerchantEstablishmentPage() {
     setPhotoSuccess(false);
 
     const currentCount = establishment.images?.length ?? 0;
-    if (currentCount + files.length > MAX_TOTAL_IMAGES) {
-      setPhotoError({ message: t('photosLimitError'), reference: null });
+    if (currentCount + files.length > ESTABLISHMENT_IMAGES_MAX) {
+      setPhotoError({
+        message: t('photosLimitError', { max: ESTABLISHMENT_IMAGES_MAX }),
+        reference: null,
+      });
       return;
     }
 
@@ -517,6 +522,23 @@ export default function MerchantEstablishmentPage() {
       setPhotoError(failureCopy(err, t('photosError')));
     } finally {
       setIsUploadingPhotos(false);
+    }
+  }
+
+  // ── Photo removal ─────────────────────────────────────────────────────────────
+  async function handlePhotoRemove(url: string) {
+    if (!establishment || removingPhoto !== null) return;
+    setRemovingPhoto(url);
+    setPhotoError(null);
+    setPhotoSuccess(false);
+    try {
+      const res = await establishmentService.removeImage(establishment._id, url);
+      setEstablishment(res.data.data);
+      storeSavedEstablishment(res.data.data);
+    } catch (err) {
+      setPhotoError(failureCopy(err, t('photoRemoveError')));
+    } finally {
+      setRemovingPhoto(null);
     }
   }
 
@@ -949,10 +971,12 @@ export default function MerchantEstablishmentPage() {
                   <Camera className='h-3.5 w-3.5 text-primary-500' />
                   {t('photos')}
                   <span className='text-slate-400'>
-                    ({images.length}/{MAX_TOTAL_IMAGES})
+                    ({images.length}/{ESTABLISHMENT_IMAGES_MAX})
                   </span>
                 </h2>
-                <p className='mt-xxs text-[10px] text-slate-400'>{t('photosHint')}</p>
+                <p className='mt-xxs text-xs text-slate-400'>
+                  {t('photosHint', { max: ESTABLISHMENT_IMAGES_MAX })}
+                </p>
               </div>
               <input
                 ref={photoInputRef}
@@ -967,7 +991,7 @@ export default function MerchantEstablishmentPage() {
                 variant='outline'
                 size='sm'
                 className='text-xs px-2.5'
-                disabled={isUploadingPhotos || images.length >= MAX_TOTAL_IMAGES}
+                disabled={isUploadingPhotos || images.length >= ESTABLISHMENT_IMAGES_MAX}
                 onClick={() => photoInputRef.current?.click()}
               >
                 {isUploadingPhotos ? (
@@ -1000,12 +1024,15 @@ export default function MerchantEstablishmentPage() {
             )}
             {images.length > 0 ? (
               <div className='grid grid-cols-4 sm:grid-cols-5 gap-sm'>
-                {images.map((url, idx) => (
+                {images.map(url => (
                   <div
-                    key={idx}
-                    className='relative aspect-square rounded-lg overflow-hidden border bg-slate-50'
+                    key={url}
+                    className={cn(
+                      'relative aspect-square rounded-lg overflow-hidden border bg-slate-50',
+                      removingPhoto === url && 'opacity-50',
+                    )}
                   >
-                    {failedImages.has(idx) ? (
+                    {failedImages.has(url) ? (
                       <div className='w-full h-full flex items-center justify-center bg-primary/10'>
                         <span className='text-lg font-bold text-primary'>
                           {establishment.name.charAt(0).toUpperCase()}
@@ -1018,9 +1045,21 @@ export default function MerchantEstablishmentPage() {
                         fill
                         sizes='20vw'
                         className='object-cover'
-                        onError={() => setFailedImages(prev => new Set(prev).add(idx))}
+                        onError={() => setFailedImages(prev => new Set(prev).add(url))}
                       />
                     )}
+                    {/* 44px to tap; the visible mark is the small circle inside. */}
+                    <button
+                      type='button'
+                      onClick={() => void handlePhotoRemove(url)}
+                      disabled={removingPhoto !== null}
+                      aria-label={t('photoRemove')}
+                      className='absolute top-0 end-0 size-11 grid place-items-center disabled:cursor-not-allowed'
+                    >
+                      <span className='size-6 grid place-items-center rounded-full bg-black/60 text-white'>
+                        <X className='size-3.5' aria-hidden='true' />
+                      </span>
+                    </button>
                   </div>
                 ))}
               </div>

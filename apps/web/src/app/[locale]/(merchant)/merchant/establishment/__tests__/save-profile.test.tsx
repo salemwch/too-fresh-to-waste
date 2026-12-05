@@ -110,6 +110,27 @@ describe('clearing a field of the profile', () => {
     expect(update.mock.calls[0]?.[1]).toHaveProperty('website', null);
   });
 
+  it('a cleared email is sent as null, so the API removes it', async () => {
+    renderPage();
+    const email = await screen.findByDisplayValue(SHOP.email ?? '');
+
+    fireEvent.change(email, { target: { value: '  ' } });
+    clickSave();
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]?.[1]).toHaveProperty('email', null);
+  });
+
+  it('an email left as it was is sent as it is', async () => {
+    renderPage();
+    await screen.findByDisplayValue(SHOP.name);
+
+    clickSave();
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]?.[1]).toHaveProperty('email', 'lac@example.tn');
+  });
+
   it('a website typed with spaces around it is sent trimmed', async () => {
     renderPage();
     await screen.findByDisplayValue(SHOP.name);

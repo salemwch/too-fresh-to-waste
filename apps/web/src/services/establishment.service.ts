@@ -51,14 +51,25 @@ export const establishmentService = {
 
   /**
    * PATCH /establishments/:id (multipart/form-data)
-   * Upload additional photos. Max 8 images total (enforced server-side).
-   * Field name must match FilesInterceptor('images', 8) in the controller.
+   * Adds photos (field `images`), up to `ESTABLISHMENT_IMAGES_MAX` in all: a
+   * shop that would hold more is refused whole (409
+   * ESTABLISHMENT_PHOTOS_LIMIT_REACHED). Answers the shop.
    */
   uploadImages(id: string, files: File[]) {
     const formData = new FormData();
     files.forEach(f => formData.append('images', f));
     return apiClient.patch<BackendEnvelope<MyEstablishment>>(`${BASE}/${id}`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+
+  /**
+   * DELETE /establishments/:id/images?url=
+   * Removes one photo, named by its URL. Answers the shop.
+   */
+  removeImage(id: string, url: string) {
+    return apiClient.delete<BackendEnvelope<MyEstablishment>>(`${BASE}/${id}/images`, {
+      params: { url },
     });
   },
 
