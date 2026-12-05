@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import { locales, type Locale, getLocaleConfig } from '@/i18n/config';
 import { themeInitScript } from '@/lib/theme-script';
+import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
 import { buildFontStacks } from '@/lib/font-stacks';
 import { seoConfig, getLocaleSeoMetadata } from '@/config/seo.config';
 import { Analytics } from '@vercel/analytics/next';
@@ -99,7 +100,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
-  themeColor: '#1E4448',
+  // A meta tag: no stylesheet reaches it (DESIGN.md §19-E11).
+  themeColor: BRAND_PRIMARY_HEX,
   interactiveWidget: 'resizes-content',
 };
 

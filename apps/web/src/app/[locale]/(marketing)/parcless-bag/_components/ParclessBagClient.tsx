@@ -449,7 +449,7 @@ const BENEFIT_STYLES: Record<BenefitType, { bg: string; title: string; body: str
     body: 'text-[hsl(var(--pb-ink))]',
   },
   light: {
-    bg: 'bg-[hsl(var(--pb-surface-2))] border border-[rgba(30,68,72,0.1)]',
+    bg: 'bg-[hsl(var(--pb-surface-2))] border border-primary-500/10',
     title: 'text-[hsl(var(--pb-ink))]',
     body: 'text-[hsl(var(--pb-ink))]',
   },

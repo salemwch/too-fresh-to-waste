@@ -5,7 +5,9 @@ import { createTranslator, NextIntlClientProvider, type IntlError } from 'next-i
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
+import { useAuthStore } from '@/lib/auth';
 import type { InboxNotification } from '@/services/notifications.service';
+import { UserRole } from '@foodwaste/shared';
 
 import { NotificationsBell } from '../notifications-bell';
 import { ORDERS_HREF, TODAY_BAGS_HREF, notificationHref } from '../notification-target';
@@ -104,6 +106,7 @@ const readWhere = (which: (item: InboxNotification) => boolean) => {
 
 beforeEach(() => {
   intlErrors = [];
+  useAuthStore.setState({ user: { role: UserRole.MERCHANT } } as never);
   for (const fn of Object.values(service)) fn.mockReset();
   mockPush.mockReset();
   serve(LIST);
@@ -115,6 +118,7 @@ beforeEach(() => {
   service.markAllRead.mockImplementation(async () => readWhere(() => true));
 });
 afterEach(() => {
+  useAuthStore.setState({ user: null } as never);
   expect(intlErrors).toEqual([]);
 });
 
@@ -341,7 +345,12 @@ describe('the rest of the list', () => {
   });
 });
 
-describe('notificationHref', () => {
+/** The shops' roles: the merchant shell lets in these two. */
+const SHOP_ROLES = [UserRole.MERCHANT, UserRole.LOCATION_MANAGER] as const;
+/** The bell sits in the admin shell too; its routes are not the shop's. */
+const OTHER_ROLES = [UserRole.ADMIN, UserRole.MODERATOR, undefined] as const;
+
+describe.each(SHOP_ROLES)('notificationHref for %s', role => {
   it.each([
     ['daily_bag_publish_prompt', undefined, TODAY_BAGS_HREF],
     ['daily_bag_auto_notice', undefined, TODAY_BAGS_HREF],
@@ -353,6 +362,31 @@ describe('notificationHref', () => {
     ['new_review', undefined, null],
     ['admin_broadcast', { anything: 'x' }, null],
   ] as const)('%s with %j goes to %s', (trigger, data, href) => {
-    expect(notificationHref({ trigger, ...(data ? { data } : {}) })).toBe(href);
+    expect(notificationHref({ trigger, ...(data ? { data } : {}) }, role)).toBe(href);
+  });
+});
+
+describe.each(OTHER_ROLES)('notificationHref for %s', role => {
+  it.each([
+    ['daily_bag_publish_prompt', undefined],
+    ['daily_bag_auto_notice', undefined],
+    ['order_confirmed', { orderId: '507f1f77bcf86cd799439011' }],
+  ] as const)('%s with %j goes nowhere: the shop pages are not theirs', (trigger, data) => {
+    expect(notificationHref({ trigger, ...(data ? { data } : {}) }, role)).toBeNull();
+  });
+});
+
+describe('the bell in the admin header', () => {
+  it('marks an order notification read and stays open, never opening a shop page', async () => {
+    useAuthStore.setState({ user: { role: UserRole.ADMIN } } as never);
+    const t = renderBell();
+    const bell = await openBell(t);
+
+    const item = await screen.findByRole('button', { name: new RegExp(ORDER.title, 'u') });
+    fireEvent.click(item);
+
+    await waitFor(() => expect(service.markRead).toHaveBeenCalledWith(ORDER.id));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(bell).toHaveAttribute('aria-expanded', 'true');
   });
 });

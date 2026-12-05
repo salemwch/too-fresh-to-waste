@@ -4452,44 +4452,6 @@
       "size:48": 1
     }
   },
-  "apps/web/src/components/dashboard/merchant/notifications-bell.tsx": {
-    "A": {
-      "space-y:8": 1,
-      "px:16": 3,
-      "py:8": 3,
-      "py:16": 1,
-      "mt:4": 2,
-      "mt:8": 2,
-      "gap:8": 3,
-      "px:24": 1,
-      "py:32": 1,
-      "mt:6": 1,
-      "mt:2": 1,
-      "px:4": 1,
-      "ps:16": 1,
-      "pe:4": 1,
-      "gap:4": 1,
-      "px:8": 1
-    },
-    "B": {
-      "size:8": 1,
-      "size:44": 1
-    },
-    "C": {
-      "h:44": 1,
-      "max-h:384": 1,
-      "min-h:44": 2,
-      "min-w:0": 1,
-      "min-w:20": 1,
-      "h:20": 1,
-      "w:320": 1
-    },
-    "D": {
-      "top:2": 1,
-      "end:2": 1,
-      "end:0": 1
-    }
-  },
   "apps/web/src/components/dashboard/merchant/offer-card.tsx": {
     "A": {
       "gap:6": 3,
@@ -5222,6 +5184,7 @@
   },
   "apps/web/src/components/dashboard/merchant/trend-chart-plot.tsx": {
     "A": {
+      "px:16": 1,
       "py:16": 1,
       "mt:2": 1,
       "mt:4": 1
@@ -5360,44 +5323,42 @@
       "h:28": 1
     }
   },
-  "apps/web/src/components/dashboard/notification-panel.tsx": {
+  "apps/web/src/components/dashboard/notifications-bell.tsx": {
     "A": {
-      "mt:8": 1,
-      "px:16": 2,
-      "py:10": 3,
-      "gap:8": 2,
-      "px:6": 1,
-      "py:2": 1,
-      "gap:2": 1,
-      "py:64": 1,
+      "space-y:8": 1,
+      "px:16": 3,
+      "py:8": 3,
+      "py:16": 1,
+      "mt:4": 2,
+      "mt:8": 2,
+      "gap:8": 3,
       "px:24": 1,
-      "mb:8": 1,
-      "gap:16": 1,
-      "mt:2": 3
+      "py:32": 1,
+      "mt:6": 1,
+      "mt:2": 1,
+      "px:4": 1,
+      "ps:16": 1,
+      "pe:4": 1,
+      "gap:4": 1,
+      "px:8": 1
     },
     "B": {
-      "square:28": 3,
-      "square:14": 2,
-      "square:12": 1,
-      "square:6": 1
+      "size:8": 1,
+      "size:44": 1
     },
     "C": {
-      "w:28": 3,
-      "h:28": 3,
-      "w:14": 2,
-      "h:14": 3,
-      "w:320": 1,
-      "w:12": 1,
-      "h:12": 1,
-      "max-h:288": 1,
+      "h:44": 1,
+      "max-h:384": 1,
+      "min-h:44": 2,
       "min-w:0": 1,
-      "w:6": 1,
-      "h:6": 1
+      "min-w:20": 1,
+      "h:20": 1,
+      "w:320": 1
     },
     "D": {
       "top:2": 1,
-      "right:2": 1,
-      "right:0": 1
+      "end:2": 1,
+      "end:0": 1
     }
   },
   "apps/web/src/components/dashboard/organization/add-location-dialog.tsx": {

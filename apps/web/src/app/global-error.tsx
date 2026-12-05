@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { defaultLocale, localeConfig, type Locale } from '@/i18n/config';
+import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
 import { localeOfPath } from '@/lib/request-locale';
 
 /**
@@ -76,7 +77,7 @@ export default function GlobalError({
             style={{
               minHeight: '44px',
               padding: '0.625rem 1.5rem',
-              backgroundColor: '#1E4448',
+              backgroundColor: BRAND_PRIMARY_HEX,
               color: '#fff',
               borderRadius: '0.5rem',
               border: 'none',
@@ -94,8 +95,8 @@ export default function GlobalError({
               alignItems: 'center',
               minHeight: '44px',
               padding: '0 1.5rem',
-              color: '#1E4448',
-              border: '1px solid #1E4448',
+              color: BRAND_PRIMARY_HEX,
+              border: `1px solid ${BRAND_PRIMARY_HEX}`,
               borderRadius: '0.5rem',
               textDecoration: 'none',
               fontSize: '1rem',

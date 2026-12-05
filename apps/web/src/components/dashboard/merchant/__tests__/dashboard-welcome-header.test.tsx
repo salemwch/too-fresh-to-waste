@@ -30,7 +30,7 @@ jest.mock('@/components/dashboard/organization/location-switcher', () => ({
   LocationSwitcher: () => null,
 }));
 // The bell has its own suite (notifications-bell.test.tsx); here only where it sits.
-jest.mock('../notifications-bell', () => ({
+jest.mock('@/components/dashboard/notifications-bell', () => ({
   NotificationsBell: () => <div data-testid='notifications-bell' />,
 }));
 
@@ -144,6 +144,9 @@ describe('the welcome header sizes', () => {
     // menu's included (owner, 2026-12-04: the closest existing one, no new values).
     fireEvent.click(screen.getByRole('button', { name: en.dashboard.headerSwitchLanguage }));
     expect(screen.getByRole('button', { name: 'FR' })).toBeInTheDocument();
+    // A dropdown sits at z-20 (DESIGN.md §7.6); modals keep z-50 above it.
+    expect(screen.getByRole('button', { name: 'FR' }).parentElement).toHaveClass('z-20');
+    expect(screen.getByRole('button', { name: 'FR' }).parentElement).not.toHaveClass('z-50');
     const classes = [...container.querySelectorAll('*')].map(n => n.getAttribute('class') ?? '');
     const arbitrary = classes.flatMap(name => name.match(/\S+?[-/]\[[^\]]+\]/gu) ?? []);
     expect(arbitrary).toEqual([]);

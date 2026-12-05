@@ -7,7 +7,7 @@ import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import { apiClient } from '@/lib/api-client';
 import { dashboardService } from '@/services/dashboard.service';
-import type { CreateSurpriseBagPayload } from '@/types/dashboard';
+import type { CreateOneOffOfferPayload } from '@/types/dashboard';
 
 import { OneOffOfferPanel } from '../one-off-offer-panel';
 
@@ -26,7 +26,7 @@ jest.mock('@/hooks/use-merchant-dashboard', () => ({
     data: { _id: 'est-1', name: 'Boulangerie A', status: 'active', subscriptionStatus: 'paid' },
     isLoading: false,
   }),
-  useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
+  useCreateOneOffOffer: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 jest.mock('../price-guidance', () => ({ PriceGuidance: () => null }));
 jest.mock('@/lib/api-client', () => ({ apiClient: { post: jest.fn() } }));
@@ -74,10 +74,10 @@ function addOther(name: string) {
   );
 }
 
-async function publishedPayload(): Promise<CreateSurpriseBagPayload> {
+async function publishedPayload(): Promise<CreateOneOffOfferPayload> {
   fireEvent.click(screen.getByRole('button', { name: en.dashboard.surpriseBag.publishNow }));
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-  return (mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload }).payload;
+  return (mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload }).payload;
 }
 
 describe('the item picker', () => {
@@ -156,16 +156,16 @@ describe('the item picker', () => {
   });
 });
 
-describe('createSurpriseBag with a photo', () => {
+describe('createOneOffOffer with a photo', () => {
   it('sends each item as items[i][id] and items[i][name]', () => {
     const post = apiClient.post as jest.Mock;
     post.mockResolvedValue({ data: {} });
     const payload = {
       title: 'Panier',
       items: [{ id: 'bakery' }, { id: 'other', name: 'Makroudh' }],
-    } as unknown as CreateSurpriseBagPayload;
+    } as unknown as CreateOneOffOfferPayload;
 
-    void dashboardService.createSurpriseBag(payload, new File(['x'], 'bag.png'));
+    void dashboardService.createOneOffOffer(payload, new File(['x'], 'bag.png'));
 
     const body = post.mock.calls[0]?.[1] as FormData;
     expect([...body.entries()].filter(([key]) => key.startsWith('items'))).toEqual([

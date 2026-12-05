@@ -12,7 +12,7 @@ import type {
   OfferShortcuts,
   OfferWindowReadback,
   MyEstablishment,
-  CreateSurpriseBagPayload,
+  CreateOneOffOfferPayload,
   CreatedOfferResponse,
   ReactivateOfferPayload,
   UpdateOfferPayload,
@@ -242,7 +242,7 @@ export const dashboardService = {
    * Sends offer data + image in a single request so the offer is created
    * with its image atomically — no second upload step needed.
    */
-  createSurpriseBag(payload: CreateSurpriseBagPayload, imageFile?: File | null) {
+  createOneOffOffer(payload: CreateOneOffOfferPayload, imageFile?: File | null) {
     if (!imageFile) {
       return apiClient.post<BackendEnvelope<CreatedOfferResponse>>(`${OFFERS_BASE}`, payload);
     }

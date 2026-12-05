@@ -17,9 +17,9 @@ import {
 import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import { FailureReference } from '@/components/failure-reference';
-import { useMyEstablishment, useCreateSurpriseBag } from '@/hooks/use-merchant-dashboard';
+import { useMyEstablishment, useCreateOneOffOffer } from '@/hooks/use-merchant-dashboard';
 import { useFailureCopy } from '@/lib/use-failure-copy';
-import type { CreateSurpriseBagPayload, MyEstablishment, OfferBagType } from '@/types/dashboard';
+import type { CreateOneOffOfferPayload, MyEstablishment, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
 import { shopPublishBlock, type ShopPublishBlock } from './shop-publish-block';
 import { PriceGuidance } from './price-guidance';
@@ -222,7 +222,7 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
 
   // ── Data ────────────────────────────────────────────────────────────────
   const { data: establishment, isLoading: estLoading } = useMyEstablishment();
-  const mutation = useCreateSurpriseBag();
+  const mutation = useCreateOneOffOffer();
   const failureCopy = useFailureCopy();
 
   // ── Computed ─────────────────────────────────────────────────────────────
@@ -479,7 +479,7 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
       const untilOverflow = untilH === 0 && untilM === 0; // midnight rolls to next day
       const resolvedFromLabel = pickupFrom === 'now' ? tunisClockTime(nowSnapshot) : pickupFrom;
 
-      const payload: CreateSurpriseBagPayload = {
+      const payload: CreateOneOffOfferPayload = {
         title: title.trim(),
         description: description.trim(),
         establishmentId: establishment?._id ?? '',

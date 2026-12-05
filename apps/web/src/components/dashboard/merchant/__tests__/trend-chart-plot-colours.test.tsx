@@ -40,7 +40,22 @@ jest.mock('recharts', () => {
     Area: part('area'),
     XAxis: part('x-axis'),
     YAxis: () => null,
-    Tooltip: part('tooltip'),
+    // Draws the tooltip it is given, as hovering the peak would.
+    Tooltip: ({
+      content,
+      ...props
+    }: Record<string, unknown> & { content: React.ReactElement<Record<string, unknown>> }) => {
+      const Tip = part('tooltip');
+      return (
+        <Tip {...props}>
+          <foreignObject>
+            {jest
+              .requireActual<typeof import('react')>('react')
+              .cloneElement(content, { active: true, payload: [{ payload: mockPeak }] })}
+          </foreignObject>
+        </Tip>
+      );
+    },
     ReferenceDot: part('peak'),
   };
 });
@@ -50,9 +65,15 @@ const POINTS: ChartPoint[] = [
   { label: 'Tue', earned: 30, bags: 6 },
 ];
 const PEAK = POINTS[1] as ChartPoint;
+const mockPeak = PEAK;
+/** A Tailwind class with an arbitrary value, `px-[16px]` or `bg-x/[0.08]`. */
+const ARBITRARY = /\S+?[-/]\[[^\]]+\]/gu;
 
 const root = document.documentElement;
-afterEach(() => root.style.removeProperty('--primary'));
+afterEach(() => {
+  root.style.removeProperty('--primary');
+  root.style.removeProperty('--accent');
+});
 
 function renderPlot() {
   const { container } = render(
@@ -93,10 +114,27 @@ describe('the sales curve colours', () => {
     expect(colours('area')['stroke']).toBe('hsl(186, 40%, 52%)');
   });
 
-  it('carries no copy of the brand teal', () => {
+  it('marks the peak in the accent token, the coral DESIGN.md keeps for marks', () => {
+    root.style.setProperty('--accent', '4 90% 62%');
+    renderPlot();
+
+    expect(colours('peak')['fill']).toBe('hsl(4, 90%, 62%)');
+  });
+
+  it('sizes the tooltip with DESIGN.md tokens, no arbitrary values', () => {
+    const container = renderPlot();
+
+    expect(screen.getByText('Tue')).toBeInTheDocument();
+    const classes = [...container.querySelectorAll('[class]')].map(
+      n => n.getAttribute('class') ?? '',
+    );
+    expect(classes.flatMap(name => name.match(ARBITRARY) ?? [])).toEqual([]);
+  });
+
+  it('carries no copy of the brand teal or coral', () => {
     root.style.setProperty('--primary', '186 41% 20%');
     const container = renderPlot();
 
-    expect(container.innerHTML).not.toMatch(/1e4448|30,\s*68,\s*72/iu);
+    expect(container.innerHTML).not.toMatch(/1e4448|30,\s*68,\s*72|ff7973/iu);
   });
 });

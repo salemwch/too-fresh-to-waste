@@ -6,7 +6,7 @@ import en from '@/messages/en.json';
 
 import { OneOffOfferPanel } from '../one-off-offer-panel';
 
-import type { CreateSurpriseBagPayload } from '@/types/dashboard';
+import type { CreateOneOffOfferPayload } from '@/types/dashboard';
 
 /**
  * The create panel's two ways out (owner, 2026-12-02): "Publish now" puts the
@@ -37,7 +37,7 @@ let mockShopLoading = false;
 
 jest.mock('@/hooks/use-merchant-dashboard', () => ({
   useMyEstablishment: () => ({ data: mockShop, isLoading: mockShopLoading }),
-  useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
+  useCreateOneOffOffer: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 jest.mock('../price-guidance', () => ({ PriceGuidance: () => null }));
 
@@ -79,9 +79,9 @@ function renderPanel(locale: 'en' | 'ar' = 'en') {
 const publishNowButton = () => screen.getByRole('button', { name: bag.publishNow });
 const saveDraftButton = () => screen.getByRole('button', { name: bag.saveDraft });
 
-async function sentPayload(): Promise<CreateSurpriseBagPayload> {
+async function sentPayload(): Promise<CreateOneOffOfferPayload> {
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-  return (mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload }).payload;
+  return (mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload }).payload;
 }
 
 describe('the two buttons', () => {

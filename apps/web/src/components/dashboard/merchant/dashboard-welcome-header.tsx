@@ -14,7 +14,7 @@ import { isOptimisablePhoto } from '@/lib/photo';
 import { useMerchantRank, useMonthlyGoal } from '@/hooks/use-merchant-dashboard';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import type { MyEstablishment } from '@/types/dashboard';
-import { NotificationsBell } from './notifications-bell';
+import { NotificationsBell } from '@/components/dashboard/notifications-bell';
 
 interface DashboardWelcomeHeaderProps {
   establishment: MyEstablishment | null | undefined;
@@ -118,7 +118,7 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -4 }}
                   transition={{ duration: 0.15 }}
-                  className='absolute end-0 top-full mt-1.5 z-50 glass rounded-xl shadow-soft py-1.5 min-w-20 overflow-hidden'
+                  className='absolute end-0 top-full mt-1.5 z-20 glass rounded-xl shadow-soft py-1.5 min-w-20 overflow-hidden'
                 >
                   {LOCALES.map(l => (
                     <button

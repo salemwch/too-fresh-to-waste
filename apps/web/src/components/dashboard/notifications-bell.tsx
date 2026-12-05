@@ -16,6 +16,7 @@ import {
 } from '@/hooks/use-notifications';
 import { useShowAfterDelay } from '@/hooks/use-show-after-delay';
 import { useRouter } from '@/i18n/routing';
+import { useAuthStore } from '@/lib/auth';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 import type { InboxNotification } from '@/services/notifications.service';
@@ -28,7 +29,8 @@ const SKELETON_ROWS = [0, 1, 2] as const;
 const BADGE_MAX = 99;
 
 /**
- * The bell in the dashboard header: the unread count on it, and under it, in
+ * The one bell of every dashboard header (merchant welcome header, merchant and
+ * admin shells): the unread count on it, and under it, in
  * place (owner: no new page), the newest notifications in the reader's own
  * language as the server wrote them. Tapping one marks it read and goes where
  * it points (`notificationHref`); "Mark all as read" clears the count.
@@ -39,6 +41,7 @@ export function NotificationsBell() {
   const fmt = useFormat();
   const failureCopy = useFailureCopy();
   const router = useRouter();
+  const role = useAuthStore(s => s.user?.role);
 
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -79,12 +82,12 @@ export function NotificationsBell() {
   const choose = useCallback(
     (notification: InboxNotification) => {
       if (!notification.isRead) markOneRead(notification.id);
-      const href = notificationHref(notification);
+      const href = notificationHref(notification, role);
       if (href === null) return;
       close(false);
       router.push(href);
     },
-    [markOneRead, close, router],
+    [markOneRead, close, router, role],
   );
 
   const notifications = latest.data?.notifications ?? [];

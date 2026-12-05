@@ -21,7 +21,7 @@ import type {
   OfferShortcuts,
   PaginationMeta,
   MyEstablishment,
-  CreateSurpriseBagPayload,
+  CreateOneOffOfferPayload,
   ReactivateOfferPayload,
   UpdateOfferPayload,
   EsgTierResponse,
@@ -327,20 +327,20 @@ export function useOfferStatusCounts(): Readonly<Record<OfferStatus, number>> {
 }
 
 /**
- * Create a new surprise bag offer.
+ * Create a one-off offer (specific items or a meal deal), made by hand.
  * On success, invalidates offers and active-offer-count caches.
  * Backend: POST /offers
  */
-export function useCreateSurpriseBag() {
+export function useCreateOneOffOffer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       payload,
       imageFile,
     }: {
-      payload: CreateSurpriseBagPayload;
+      payload: CreateOneOffOfferPayload;
       imageFile?: File | null;
-    }) => dashboardService.createSurpriseBag(payload, imageFile),
+    }) => dashboardService.createOneOffOffer(payload, imageFile),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     },

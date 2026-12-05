@@ -5,7 +5,7 @@ import { useState } from 'react';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
-import type { CreateSurpriseBagPayload } from '@/types/dashboard';
+import type { CreateOneOffOfferPayload } from '@/types/dashboard';
 
 import { OneOffOfferPanel } from '../one-off-offer-panel';
 
@@ -23,7 +23,7 @@ jest.mock('@/hooks/use-merchant-dashboard', () => ({
     data: { _id: 'est-1', name: 'Boulangerie A', status: 'active', subscriptionStatus: 'paid' },
     isLoading: false,
   }),
-  useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
+  useCreateOneOffOffer: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 jest.mock('../price-guidance', () => ({ PriceGuidance: () => null }));
 
@@ -123,7 +123,7 @@ describe('what the one-off form sends', () => {
     });
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    const sent = mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload };
+    const sent = mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload };
     expect(sent.payload.type).toBe(type);
   });
 });

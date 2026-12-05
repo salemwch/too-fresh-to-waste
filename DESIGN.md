@@ -2371,6 +2371,14 @@ not a divergence to fix.
 _is_ the content). Everywhere else, 221 raw hex occurrences and 92 arbitrary
 colour classes remain `OPEN` - see `DESIGN_AUDIT_REPORT.md` V5-V7.
 
+The brand primary (`#1E4448`) is narrower still, as of 2026-12-05: code paints
+it with a class or reads `--primary` (`tokenColor`), and its value is written
+out only where no stylesheet reaches - the `themeColor` viewport meta, the root
+`global-error.tsx` and `not-found.tsx`, the silent-refresh retry page and the
+`ChunkErrorBoundary` fallback - each through `BRAND_PRIMARY_HEX`
+(`lib/brand-colors.ts`). `brand-primary-literal.test.ts` holds that value to
+`primary-500` and `--primary` and fails on any other copy.
+
 **E12. `font-display` and `font-playfair` are aliases.** `ACCEPTED` Both resolve
 to `font-heading` (Comfortaa) so the ~58 existing dashboard usages keep working.
 Deliberately pointed at the heading face so no screen gets a display font of its

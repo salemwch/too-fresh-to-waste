@@ -2,6 +2,8 @@
 
 import React from 'react';
 
+import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
+
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 function isChunkLoadError(error: unknown): boolean {
@@ -103,7 +105,7 @@ export class ChunkErrorBoundary extends React.Component<{ children: React.ReactN
           style={{
             marginTop: '0.5rem',
             padding: '0.625rem 1.75rem',
-            backgroundColor: '#1E4448',
+            backgroundColor: BRAND_PRIMARY_HEX,
             color: '#fff',
             borderRadius: '9999px',
             border: 'none',

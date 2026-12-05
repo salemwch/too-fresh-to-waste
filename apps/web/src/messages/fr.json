@@ -2732,7 +2732,11 @@
       "weightRescued": "Poids rescapé",
       "wasteAvoided": "de gaspillage évité",
       "communityGoal": "Objectif Communautaire",
-      "active": "actif",
+      "cycleStatus": {
+        "active": "Actif",
+        "completed": "Terminé",
+        "archived": "Archivé"
+      },
       "bags": "paniers",
       "remainingGoal": "Plus que {count} paniers pour compléter cet objectif communautaire !",
       "solidarityFund": "Cagnotte Solidaire",

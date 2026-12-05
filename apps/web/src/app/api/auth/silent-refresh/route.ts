@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
 import { defaultLocale, isValidLocale } from '@/i18n/config';
+import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
 import { safeCallbackPath } from '@/lib/login-callback';
 import { SERVER_API_BASE_URL } from '@/lib/server-api-base-url';
 
@@ -94,7 +95,7 @@ export async function GET(request: NextRequest) {
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Reconnecting…</title>
 <style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8f9fa;color:#333}
-.c{text-align:center}.sp{width:28px;height:28px;border:3px solid #e0e0e0;border-top-color:#1E4448;border-radius:50%;animation:s .8s linear infinite;margin:0 auto 16px}
+.c{text-align:center}.sp{width:28px;height:28px;border:3px solid #e0e0e0;border-top-color:${BRAND_PRIMARY_HEX};border-radius:50%;animation:s .8s linear infinite;margin:0 auto 16px}
 @keyframes s{to{transform:rotate(360deg)}}</style>
 <meta http-equiv="refresh" content="3;url=${encodeURI(request.url)}">
 </head><body><div class="c"><div class="sp"></div><p>Reconnecting to server…</p></div></body></html>`,

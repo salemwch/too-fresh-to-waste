@@ -10,7 +10,7 @@ import { AdminMobileNav } from '@/components/dashboard/admin/admin-mobile-nav';
 import { LanguageSwitcherCompact } from '@/components/LanguageSwitcher';
 import { Breadcrumbs } from '@/components/dashboard/breadcrumbs';
 import { UserNav } from '@/components/dashboard/user-nav';
-import { NotificationBell } from '@/components/dashboard/notification-panel';
+import { NotificationsBell } from '@/components/dashboard/notifications-bell';
 import {
   adminNavGroups,
   filterNavGroupsByRole,
@@ -51,7 +51,7 @@ function AdminHeader({ navGroups }: { navGroups: NavGroup[] }) {
 
       <div className='flex items-center gap-1.5'>
         <LanguageSwitcherCompact className='w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-100 transition-colors text-slate-600' />
-        <NotificationBell />
+        <NotificationsBell />
         <div className='hidden sm:flex items-center ps-sm border-l border-slate-200'>
           <UserNav />
         </div>

@@ -46,16 +46,16 @@ function CustomTooltip({
   if (!point) return null;
 
   return (
-    <div className='glass rounded-xl px-[16px] py-md shadow-elegant'>
-      <div className='text-[10px] uppercase tracking-wider text-primary-500/60'>{point.label}</div>
+    <div className='glass rounded-xl px-md py-md shadow-elegant'>
+      <div className='text-xs uppercase tracking-wider text-primary-500/60'>{point.label}</div>
       <div className='font-display text-xl text-primary-500'>
         {formatMoney(locale, point.earned, 'TND')}
       </div>
-      <div className='mt-xxs text-[11px] text-primary-500/60'>
+      <div className='mt-xxs text-sm text-primary-500/60'>
         {point.bags} {bagsUnit}
       </div>
       {isPeak(point) && point.earned > 0 && (
-        <div className='mt-xs text-[11px] font-medium text-brand-green'>{peakLabel}</div>
+        <div className='mt-xs text-sm font-medium text-brand-green'>{peakLabel}</div>
       )}
     </div>
   );
@@ -71,6 +71,7 @@ export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPl
   // Recharts takes colours as SVG props, not classes: the primary token, read
   // from the page so the curve follows the theme the card around it does.
   const line = tokenColor('primary');
+  const peakMark = tokenColor('accent');
 
   return (
     <ResponsiveContainer width='100%' height='100%'>
@@ -112,7 +113,8 @@ export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPl
             x={peak.label}
             y={peak.earned}
             r={6}
-            fill='#FF7973'
+            // The accent token: DESIGN.md keeps coral for marks like this one.
+            {...(peakMark === undefined ? {} : { fill: peakMark })}
             stroke='white'
             strokeWidth={2}
           />

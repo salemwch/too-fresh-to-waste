@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { WebSocketEvents } from '@foodwaste/shared';
 
 import { useMerchantOrdersSocket } from '../use-merchant-orders-socket';
+import { notificationKeys, useUnreadNotificationCount } from '@/hooks/use-notifications';
 import { useAuthStore } from '@/lib/auth';
 
 import type { ReactNode } from 'react';
@@ -18,6 +19,11 @@ import type { ReactNode } from 'react';
  */
 
 jest.mock('sonner', () => ({ toast: { success: jest.fn() } }));
+
+const mockUnreadCount = jest.fn();
+jest.mock('@/services/notifications.service', () => ({
+  notificationsService: { unreadCount: () => mockUnreadCount() },
+}));
 
 const handlers = new Map<string, (payload: unknown) => void>();
 const fakeSocket = {
@@ -77,5 +83,66 @@ describe('useMerchantOrdersSocket - order:status_updated invalidation', () => {
     onStatusUpdated?.({ data: { orderId: 'order-1', status: 'not-a-real-status' } });
 
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The header bell reads `GET /notifications/unread/count`; a new order is
+ * news the bell must show without waiting for its minute of staleTime, so the
+ * `order:new` event refreshes the bell's queries. Driven through the real
+ * handler and a real QueryClient: the count on screen is what is checked.
+ */
+describe('useMerchantOrdersSocket - order:new refreshes the bell', () => {
+  it('reads the unread count again, so the bell is live', async () => {
+    handlers.clear();
+    useAuthStore.setState({ isAuthenticated: true });
+    let unread = 0;
+    mockUnreadCount.mockImplementation(async () => ({ data: { data: { count: unread } } }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(
+      () => {
+        useMerchantOrdersSocket();
+        return useUnreadNotificationCount();
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.data).toBe(0));
+
+    unread = 1;
+    act(() => {
+      handlers.get(WebSocketEvents.ORDER_NEW)?.({
+        data: { orderId: 'order-9', orderNumber: 'ORD-9', customerName: 'Hela' },
+      });
+    });
+
+    await waitFor(() => expect(result.current.data).toBe(1));
+  });
+
+  it('a malformed order:new leaves the bell as it was', async () => {
+    handlers.clear();
+    useAuthStore.setState({ isAuthenticated: true });
+    mockUnreadCount.mockResolvedValue({ data: { data: { count: 0 } } });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    renderHook(
+      () => {
+        useMerchantOrdersSocket();
+        return useUnreadNotificationCount();
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(mockUnreadCount).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      handlers.get(WebSocketEvents.ORDER_NEW)?.({ data: { orderId: '' } });
+    });
+
+    expect(queryClient.getQueryState(notificationKeys.unreadCount())?.isInvalidated).toBe(false);
   });
 });

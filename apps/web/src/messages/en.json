@@ -2732,7 +2732,11 @@
       "weightRescued": "Weight rescued",
       "wasteAvoided": "of waste avoided",
       "communityGoal": "Community Goal",
-      "active": "active",
+      "cycleStatus": {
+        "active": "Active",
+        "completed": "Completed",
+        "archived": "Archived"
+      },
       "bags": "bags",
       "remainingGoal": "Only {count} bags left to complete this community goal!",
       "solidarityFund": "Solidarity Fund",

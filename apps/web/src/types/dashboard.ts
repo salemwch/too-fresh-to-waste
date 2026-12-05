@@ -296,7 +296,7 @@ interface SurpriseBagPickupSlot {
 
 export type OfferBagType = 'surprise_bag' | 'specific_items' | 'meal_deal';
 
-export interface CreateSurpriseBagPayload {
+export interface CreateOneOffOfferPayload {
   title: string;
   description: string;
   establishmentId: string;

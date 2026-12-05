@@ -7,10 +7,24 @@ import { useTranslations } from 'next-intl';
 import { dashboardService } from '@/services/dashboard.service';
 import { dashboardKeys, useSocialImpact } from '@/hooks/use-merchant-dashboard';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
-import type { MonthlyBagGoalStats, DonationStats } from '@/types/dashboard';
+import type { MonthlyBagGoalStats, DonationStats, MonthlyGoalStatus } from '@/types/dashboard';
 import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** The words for each cycle status the server sends (`dashboard.merchantCommunity.cycleStatus`). */
+const CYCLE_STATUS_KEY = {
+  active: 'cycleStatus.active',
+  completed: 'cycleStatus.completed',
+  archived: 'cycleStatus.archived',
+} as const satisfies Record<MonthlyGoalStatus, string>;
+
+/** The status's words, or null for a word the enum does not have (never shown raw). */
+function cycleStatusKey(status: string | undefined) {
+  return status !== undefined && Object.hasOwn(CYCLE_STATUS_KEY, status)
+    ? CYCLE_STATUS_KEY[status as MonthlyGoalStatus]
+    : null;
+}
 
 function StatCard({
   title,
@@ -71,6 +85,7 @@ export default function CommunityPage() {
   const socialQuery = useSocialImpact();
 
   const community = communityQuery.data;
+  const statusKey = cycleStatusKey(community?.status);
   const donations = donationQuery.data;
   const social = socialQuery.data;
 
@@ -147,15 +162,18 @@ export default function CommunityPage() {
             </div>
           </div>
           <div className='ms-auto'>
-            <span
-              className={`text-xs px-2.5 py-xs rounded-full font-medium capitalize ${
-                community?.status === 'completed'
-                  ? 'bg-primary-500 text-white'
-                  : 'bg-primary-500/10 text-primary-500'
-              }`}
-            >
-              {community?.status ?? t('active')}
-            </span>
+            {/* Only once the status is known: a guessed word would be a fact. */}
+            {statusKey !== null && (
+              <span
+                className={`text-xs px-2.5 py-xs rounded-full font-medium ${
+                  community?.status === 'completed'
+                    ? 'bg-primary-500 text-white'
+                    : 'bg-primary-500/10 text-primary-500'
+                }`}
+              >
+                {t(statusKey)}
+              </span>
+            )}
           </div>
         </div>
 

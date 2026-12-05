@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
 import { OneOffOfferPanel } from '../one-off-offer-panel';
-import type { CreateSurpriseBagPayload } from '@/types/dashboard';
+import type { CreateOneOffOfferPayload } from '@/types/dashboard';
 
 /**
  * The create panel's optional weight per bag. The offer has carried
@@ -21,7 +21,7 @@ jest.mock('@/hooks/use-merchant-dashboard', () => ({
     data: { _id: 'est-1', name: 'Boulangerie A', status: 'active', subscriptionStatus: 'paid' },
     isLoading: false,
   }),
-  useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
+  useCreateOneOffOffer: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 
 jest.mock('../price-guidance', () => ({ PriceGuidance: () => null }));
@@ -56,10 +56,10 @@ function typeWeight(value: string) {
   fireEvent.change(weightBox(), { target: { value } });
 }
 
-async function publishedPayload(): Promise<CreateSurpriseBagPayload> {
+async function publishedPayload(): Promise<CreateOneOffOfferPayload> {
   fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-  return (mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload }).payload;
+  return (mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload }).payload;
 }
 
 function publishRefused() {

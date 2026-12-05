@@ -14,6 +14,7 @@ import {
 import { performRefreshOnce } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
 import { dashboardKeys } from './use-merchant-dashboard';
+import { notificationKeys } from './use-notifications';
 import { paymentKeys } from './use-payments';
 import { useNotificationStore } from '@/lib/notification-store';
 import type { MerchantOrder } from '@/types/dashboard';
@@ -288,7 +289,10 @@ export function useMerchantOrdersSocket() {
         queryKey: dashboardKeys.merchantOrders(),
       });
 
-      // 2. Add to the in-app notification store (bell badge + dropdown entry).
+      // 2. The header bell reads the server's inbox: read its count and list again.
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+
+      // 3. Add to the in-app order store (the sidebar's and the Orders page's new-order marks).
       if (orderId) {
         useNotificationStore.getState().addNewOrder({
           id: orderId,
@@ -299,7 +303,7 @@ export function useMerchantOrdersSocket() {
         });
       }
 
-      // 3. Show a Sonner toast visible from any merchant page.
+      // 4. Show a Sonner toast visible from any merchant page.
       toast.success(`New order #${orderNumber}!`, {
         description: 'New order created! Check it.',
         duration: 6000,

@@ -7,7 +7,7 @@ import { browserIn } from '@/test-support/browser-zone';
 import { ReactivateModal } from '../reactivate-modal';
 import { OneOffOfferPanel } from '../one-off-offer-panel';
 
-import type { CreateSurpriseBagPayload, ReactivateOfferPayload } from '@/types/dashboard';
+import type { CreateOneOffOfferPayload, ReactivateOfferPayload } from '@/types/dashboard';
 
 /**
  * The reactivate dialog and the create panel send Tunisia wall times with
@@ -27,7 +27,7 @@ jest.mock('@/hooks/use-merchant-dashboard', () => ({
     data: { _id: 'est-1', name: 'Boulangerie A', status: 'active', subscriptionStatus: 'paid' },
     isLoading: false,
   }),
-  useCreateSurpriseBag: () => ({ mutateAsync: mockCreate, isPending: false }),
+  useCreateOneOffOffer: () => ({ mutateAsync: mockCreate, isPending: false }),
 }));
 jest.mock('../price-guidance', () => ({ PriceGuidance: () => null }));
 
@@ -144,7 +144,7 @@ describe('the create panel', () => {
     fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    const { payload } = mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload };
+    const { payload } = mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload };
     expect(payload.availableFrom).toBe('2026-03-11T12:00:00');
     expect(payload.availableUntil).toBe('2026-03-11T14:00:00');
     expect(payload.timezone).toBe('Africa/Tunis');
@@ -164,7 +164,7 @@ describe('the create panel', () => {
     fireEvent.click(screen.getByRole('button', { name: bag.publishNow }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    const { payload } = mockCreate.mock.calls[0]?.[0] as { payload: CreateSurpriseBagPayload };
+    const { payload } = mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload };
     expect(payload.availableFrom).toBe('2026-03-10T09:05:00.000Z');
     expect(payload.availableUntil).toBe('2026-03-11T00:00:00'); // midnight closes the next day
     expect(payload.pickupTimeSlots).toEqual([{ startTime: '10:05', endTime: '00:00' }]);

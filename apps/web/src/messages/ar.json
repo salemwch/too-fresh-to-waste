@@ -2732,7 +2732,11 @@
       "weightRescued": "الوزن المُنقَذ",
       "wasteAvoided": "من الهدر المتجنَّب",
       "communityGoal": "الهدف المجتمعي",
-      "active": "نشط",
+      "cycleStatus": {
+        "active": "نشط",
+        "completed": "مكتمل",
+        "archived": "مؤرشف"
+      },
       "bags": "أكياس",
       "remainingGoal": "بقي {count} كيس فقط لإتمام هذا الهدف المجتمعي!",
       "solidarityFund": "صندوق التضامن",
