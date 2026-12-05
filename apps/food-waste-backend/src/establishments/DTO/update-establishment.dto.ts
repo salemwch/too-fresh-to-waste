@@ -1,4 +1,4 @@
-import type { UpdateEstablishmentInput } from '@foodwaste/shared';
+import { ESTABLISHMENT_IMAGES_MAX, type UpdateEstablishmentInput } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -119,6 +119,22 @@ export class UpdateEstablishmentDto
   @IsOptional()
   @IsEnum(EstablishmentStatus)
   status?: EstablishmentStatus | undefined;
+}
+
+/**
+ * The same edit sent as `multipart/form-data`: every field of
+ * `UpdateEstablishmentDto`, plus photos to add. Documentation only
+ * (`ApiFormBody`): the files are read by the upload interceptor, the fields
+ * validated as `UpdateEstablishmentDto`.
+ */
+export class UpdateEstablishmentFormDto extends UpdateEstablishmentDto {
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'string', format: 'binary' },
+    maxItems: ESTABLISHMENT_IMAGES_MAX,
+    description: `Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most ${ESTABLISHMENT_IMAGES_MAX}; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored.`,
+  })
+  images?: unknown[];
 }
 
 /** `DELETE /establishments/:id/images`: the photo to remove, by its address. */

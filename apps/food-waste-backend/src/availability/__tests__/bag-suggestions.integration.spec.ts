@@ -489,6 +489,19 @@ describe('Daily bag suggestions (real MongoDB, HTTP)', () => {
     expect(await dismissalModel.countDocuments({})).toBe(0);
   });
 
+  it('dismissing a key that is not suggested, while one is, stores nothing and keeps it', async () => {
+    for (const n of [2, 1, 0]) {
+      await handOffer(daysAgo(n));
+    }
+    const shown = await suggested();
+
+    const answer = await dismiss('0123456789abcdef01234567');
+
+    expect(answer.status).toBe(200);
+    expect(answer.data).toEqual(shown);
+    expect(await dismissalModel.countDocuments({})).toBe(0);
+  });
+
   it.each<[string, unknown]>([
     ['missing', undefined],
     ['not a key', 'Panier viennoiseries'],

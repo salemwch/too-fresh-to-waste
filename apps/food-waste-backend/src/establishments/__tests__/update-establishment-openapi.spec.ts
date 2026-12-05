@@ -7,6 +7,7 @@
  * metadata. That openapi.json carries this document is
  * `test/contract/openapi-document-sync.spec.ts`.
  */
+import { ESTABLISHMENT_IMAGES_MAX } from '@foodwaste/shared';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { getMetadataStorage } from 'class-validator';
 
@@ -49,14 +50,32 @@ describe('PATCH /establishments/:id documents its body', () => {
     expect(body.properties?.['website']).toMatchObject({ type: 'string', nullable: true });
   });
 
-  it('takes the body as JSON or as a form with photos', () => {
-    const content = document.paths['/api/v1/establishments/{id}']?.patch?.requestBody as {
-      content: Record<string, { schema: unknown }>;
-    };
-    const ref = { $ref: '#/components/schemas/UpdateEstablishmentDto' };
-    expect(content.content).toEqual({
-      'application/json': { schema: ref },
-      'multipart/form-data': { schema: ref },
+  it('takes the fields as JSON, or the same fields and photos as a form', () => {
+    const operation = document.paths['/api/v1/establishments/{id}']?.patch as unknown as {
+      requestBody: { content: Record<string, { schema: unknown }> };
+    } & Record<string, unknown>;
+    expect(operation.requestBody.content).toEqual({
+      'application/json': { schema: { $ref: '#/components/schemas/UpdateEstablishmentDto' } },
+      'multipart/form-data': {
+        schema: { $ref: '#/components/schemas/UpdateEstablishmentFormDto' },
+      },
     });
+    expect(Object.keys(operation).filter(key => key.startsWith('x-'))).toEqual([]);
+  });
+
+  it('the form holds every JSON field, and the photos as files', () => {
+    const form = document.components?.schemas?.['UpdateEstablishmentFormDto'] as {
+      allOf?: unknown[];
+      properties?: Record<string, unknown>;
+    };
+    const fields = form.properties ?? {};
+    expect(form.allOf ?? []).toEqual([]);
+    expect(Object.keys(fields).sort()).toEqual([...validatedProperties(), 'images'].sort());
+    expect(fields['images']).toMatchObject({
+      type: 'array',
+      items: { type: 'string', format: 'binary' },
+      maxItems: ESTABLISHMENT_IMAGES_MAX,
+    });
+    expect(body.properties).not.toHaveProperty('images');
   });
 });

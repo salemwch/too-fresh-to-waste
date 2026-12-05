@@ -19,6 +19,8 @@ import { MODULE_METADATA } from '@nestjs/common/constants';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 
+import { applyFormBodies } from '../../src/common/decorators/api-form-body.decorator';
+
 // Resolved through the workspace package, as `api-contract.ts` does: a path
 // counted up from `__dirname` points elsewhere from a copy of the sources
 // (StrykerJS runs them from `.stryker-tmp`).
@@ -49,7 +51,9 @@ export async function buildOpenApiDocument(controllers: Type<unknown>[]): Promis
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1', prefix: 'api/v' });
-  const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+  const document = applyFormBodies(
+    SwaggerModule.createDocument(app, new DocumentBuilder().build()),
+  );
   await app.close();
   return document;
 }

@@ -3457,7 +3457,7 @@
         "tags": ["🏪 Establishments Management"]
       },
       "patch": {
-        "description": "Changes the fields sent and keeps the others (`UpdateEstablishmentDto`). Sent as multipart/form-data, the files of the form field `images` (JPEG/PNG/WebP, at most 5 MB each) are added after the shop's own photos; a photo is removed with DELETE /establishments/{id}/images.",
+        "description": "Changes the fields sent and keeps the others: as JSON (`UpdateEstablishmentDto`), or as a form with photos (`UpdateEstablishmentFormDto`), whose `images` files are added after the shop's own. A photo is removed with DELETE /establishments/{id}/images.",
         "operationId": "EstablishmentsController_update_api/v1",
         "parameters": [
           {
@@ -3479,7 +3479,7 @@
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateEstablishmentDto"
+                "$ref": "#/components/schemas/UpdateEstablishmentFormDto"
               }
             }
           }
@@ -34126,6 +34126,93 @@
           }
         },
         "required": ["key"]
+      },
+      "UpdateEstablishmentFormDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/EstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000",
+            "description": "International format"
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
+          },
+          "website": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://boulangerie.tn",
+            "description": "The shop's website. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "format": "email",
+            "description": "The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/UpdateEstablishmentLegalDocumentsDto"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "rejected", "inactive"],
+            "description": "Set by an administrator only: ignored from anyone else."
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "maxItems": 8,
+            "description": "Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most 8; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored."
+          }
+        }
       }
     }
   }

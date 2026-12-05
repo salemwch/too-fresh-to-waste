@@ -690,7 +690,10 @@ removal route below) and `googlePlaceId` (fixed at sign-up, where
   meanwhile, the files just stored are deleted and the same 409 is answered.
 - `DELETE /establishments/:id/images?url=<photo address>` removes one photo
   (same roles as the edit) and answers the shop like the edit. A photo the shop
-  does not hold changes nothing; no `url` is 400. The stored file is kept.
+  does not hold changes nothing; no `url` is 400. Its stored file is then
+  deleted, best effort: a storage failure is logged with the correlation id and
+  the answer is still 200 (the database is the truth). Only a photo this shop
+  held is deleted. A soft-deleted shop keeps its photos (it can be restored).
 
 #### Response (200 OK)
 

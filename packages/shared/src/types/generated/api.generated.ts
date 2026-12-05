@@ -1580,7 +1580,7 @@ export interface paths {
     head?: never;
     /**
      * ✏️ Update Establishment
-     * @description Changes the fields sent and keeps the others (`UpdateEstablishmentDto`). Sent as multipart/form-data, the files of the form field `images` (JPEG/PNG/WebP, at most 5 MB each) are added after the shop's own photos; a photo is removed with DELETE /establishments/{id}/images.
+     * @description Changes the fields sent and keeps the others: as JSON (`UpdateEstablishmentDto`), or as a form with photos (`UpdateEstablishmentFormDto`), whose `images` files are added after the shop's own. A photo is removed with DELETE /establishments/{id}/images.
      */
     patch: operations['EstablishmentsController_update_api/v1'];
     trace?: never;
@@ -14808,6 +14808,57 @@ export interface components {
     DismissBagSuggestionDto: {
       key: string;
     };
+    UpdateEstablishmentFormDto: {
+      name?: string;
+      description?: string;
+      /** @enum {string} */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address?: components['schemas']['EstablishmentAddressDto'];
+      /**
+       * @description International format
+       * @example +21671000000
+       */
+      phoneNumber?: string;
+      cuisineTypes?: string[];
+      businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
+      acceptsReservations?: boolean;
+      /**
+       * @description The shop's website. null, or an empty or blank text, removes it; left out, it is kept.
+       * @example https://boulangerie.tn
+       */
+      website?: string | null;
+      /**
+       * Format: email
+       * @description The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept.
+       */
+      email?: string | null;
+      legalDocuments?: components['schemas']['UpdateEstablishmentLegalDocumentsDto'];
+      /**
+       * @description Set by an administrator only: ignored from anyone else.
+       * @enum {string}
+       */
+      status?: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+      /** @description Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most 8; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored. */
+      images?: string[];
+    };
   };
   responses: never;
   parameters: never;
@@ -17399,7 +17450,7 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['UpdateEstablishmentDto'];
-        'multipart/form-data': components['schemas']['UpdateEstablishmentDto'];
+        'multipart/form-data': components['schemas']['UpdateEstablishmentFormDto'];
       };
     };
     responses: {

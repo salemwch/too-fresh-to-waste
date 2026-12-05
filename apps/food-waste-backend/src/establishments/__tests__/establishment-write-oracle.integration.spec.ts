@@ -69,6 +69,8 @@ describe('Establishment writes do not reveal what the caller may not see (real M
   const uploadFiles = jest.fn();
   /** Releases photos uploaded for a shop that filled up meanwhile. */
   const deleteFiles = jest.fn();
+  /** Deletes the stored file of a photo the shop removed. */
+  const deleteFile = jest.fn();
   const uploadFile = jest.fn();
   /** Legal documents go to the private bucket. */
   const uploadPrivateFile = jest.fn();
@@ -243,7 +245,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
         { provide: EstablishmentsService, useValue: service },
         {
           provide: SupabaseStorageService,
-          useValue: { uploadFiles, uploadFile, uploadPrivateFile, deleteFiles },
+          useValue: { uploadFiles, uploadFile, uploadPrivateFile, deleteFiles, deleteFile },
         },
       ],
     })
@@ -268,6 +270,8 @@ describe('Establishment writes do not reveal what the caller may not see (real M
     uploadFiles.mockResolvedValue([{ downloadURL: 'https://cdn.test/new.jpg' }]);
     deleteFiles.mockReset();
     deleteFiles.mockResolvedValue(undefined);
+    deleteFile.mockReset();
+    deleteFile.mockResolvedValue(undefined);
     uploadFile.mockReset();
     uploadFile.mockResolvedValue({
       downloadURL: 'https://storage.test/new-licence.pdf',
@@ -569,6 +573,50 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       const kept = [photos(3)[0], photos(3)[2]];
       expect((await stored(active))['images']).toEqual(kept);
       expect(answer['images']).toEqual(kept);
+      expect(deleteFile).toHaveBeenCalledTimes(1);
+      expect(deleteFile).toHaveBeenCalledWith(photos(3)[1]);
+    });
+
+    it('DELETE /:id/images still answers 200 when the stored file cannot be deleted', async () => {
+      deleteFile.mockRejectedValueOnce(new Error('storage down'));
+
+      const answer = await send('DELETE', `${shopPath}/images?url=${encodeURIComponent(PHOTO)}`);
+
+      expect(answer.status).toBe(200);
+      expect((answer.body['data'] as Json)['images']).toEqual([]);
+      expect((await stored(active))['images']).toEqual([]);
+      expect(deleteFile).toHaveBeenCalledWith(PHOTO);
+    });
+
+    it.each<[string, Caller, number]>([
+      ['another merchant', as(UserRole.MERCHANT, otherMerchant), 403],
+      ["another shop's location manager", as(UserRole.LOCATION_MANAGER, undefined, theirs), 403],
+      ['a consumer', as(UserRole.CONSUMER), 403],
+    ])('DELETE /:id/images refused to %s deletes no stored file', async (_who, who, status) => {
+      caller = who;
+      const res = await fetch(`${base}${shopPath}/images?url=${encodeURIComponent(PHOTO)}`, {
+        method: 'DELETE',
+      });
+
+      expect(res.status).toBe(status);
+      expect((await stored(active))['images']).toEqual([PHOTO]);
+      expect(deleteFile).not.toHaveBeenCalled();
+    });
+
+    it('DELETE /:id/images for a photo of another shop deletes no stored file', async () => {
+      await establishments.updateOne(
+        { _id: theirs },
+        { $set: { images: ['https://cdn.test/theirs.jpg'] } },
+      );
+
+      const answer = await send(
+        'DELETE',
+        `${shopPath}/images?url=${encodeURIComponent('https://cdn.test/theirs.jpg')}`,
+      );
+
+      expect(answer.status).toBe(200);
+      expect(deleteFile).not.toHaveBeenCalled();
+      expect((await stored(theirs))['images']).toEqual(['https://cdn.test/theirs.jpg']);
     });
 
     it('DELETE /:id/images for a photo the shop does not have changes nothing', async () => {
@@ -579,6 +627,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
 
       expect(answer.status).toBe(200);
       expect((await stored(active))['images']).toEqual([PHOTO]);
+      expect(deleteFile).not.toHaveBeenCalled();
     });
 
     it('DELETE /:id/images without a photo address is refused', async () => {
@@ -586,6 +635,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
 
       expect(answer.status).toBe(400);
       expect((await stored(active))['images']).toEqual([PHOTO]);
+      expect(deleteFile).not.toHaveBeenCalled();
     });
 
     it('legal details sent replace only themselves: the documents and the other details stay', async () => {

@@ -815,25 +815,30 @@ export class EstablishmentsService {
 
   /**
    * Removes one photo from the shop, by its address, for anyone who may edit
-   * it (`update`'s check). A photo it does not hold changes nothing. The
-   * stored file is kept.
+   * it (`update`'s check). A photo it does not hold changes nothing.
+   * `removed` says whether this write took it out, so the caller deletes the
+   * stored file only of a photo this shop held.
    */
   async removePhoto(
     id: string,
     url: string,
-    viewer: { userId: string; role: string; assignedEstablishmentId?: string | undefined },
-  ): Promise<EstablishmentLean> {
+    viewer: EstablishmentViewer,
+  ): Promise<{ shop: EstablishmentLean; removed: boolean }> {
     const establishment = await this.findById(id);
     this.assertMayManage(establishment, viewer, 'point');
 
-    await this.establishmentModel.updateOne({ _id: establishment._id }, { $pull: { images: url } });
+    const pulled = await this.establishmentModel
+      // Matched only while the shop holds it: the schema's timestamps make
+      // every matched update "modified", so the filter is what says it was here.
+      .updateOne({ _id: establishment._id, images: url }, { $pull: { images: url } })
+      .exec();
     await forgetStoreReads(
       { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
       { id, googlePlaceId: establishment.googlePlaceId, publicSlug: establishment.publicSlug },
     );
 
-    const updated = await this.findByIdWithOwner(id);
-    return updated;
+    const shop = await this.findByIdWithOwner(id);
+    return { shop, removed: pulled.matchedCount > 0 };
   }
 
   async updateStats(

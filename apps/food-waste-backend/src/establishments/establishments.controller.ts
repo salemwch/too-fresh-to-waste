@@ -41,7 +41,9 @@ import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
 import {
   RemoveEstablishmentPhotoQueryDto,
   UpdateEstablishmentDto,
+  UpdateEstablishmentFormDto,
 } from './DTO/update-establishment.dto';
+import { ApiFormBody } from '../common/decorators/api-form-body.decorator';
 import { DocumentType, VerifyDocumentDto } from './DTO/upload-documents.dto';
 import { EstablishmentsService, type LegalDocumentWrite } from './establishments.service';
 import { ParseFloatPipe } from './float/parse-float.pipe';
@@ -58,6 +60,10 @@ import { strictValidation } from '../common/pipes/validation-pipes';
 import { appError, toHttpException } from '../common/errors';
 import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+/** The request's correlation id (`CorrelationIdMiddleware`), for a log line. */
+const correlationIdOf = (req: AuthenticatedRequest): string =>
+  String((req as AuthenticatedRequest & { correlationId?: unknown }).correlationId ?? 'none');
+
 @ApiTags('🏪 Establishments Management')
 @Controller('establishments')
 @UseGuards(JwtAuthGuard)
@@ -323,9 +329,9 @@ export class EstablishmentsController {
   @ApiOperation({
     summary: '✏️ Update Establishment',
     description:
-      "Changes the fields sent and keeps the others (`UpdateEstablishmentDto`). Sent as multipart/form-data, the files of the form field `images` (JPEG/PNG/WebP, at most 5 MB each) are added after the shop's own photos; a photo is removed with DELETE /establishments/{id}/images.",
+      "Changes the fields sent and keeps the others: as JSON (`UpdateEstablishmentDto`), or as a form with photos (`UpdateEstablishmentFormDto`), whose `images` files are added after the shop's own. A photo is removed with DELETE /establishments/{id}/images.",
   })
-  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiFormBody(UpdateEstablishmentFormDto)
   @ApiResponse({
     status: 200,
     description:
@@ -368,7 +374,7 @@ export class EstablishmentsController {
         // Filled meanwhile by another upload: the files just stored are nobody's.
         await this.supabaseStorageService.deleteFiles(urls).catch((cause: unknown) => {
           new Logger(EstablishmentsController.name).warn(
-            `Could not release unrecorded shop photos: ${String(cause)}`,
+            `Could not release unrecorded shop photos (correlationId ${correlationIdOf(req)}): ${String(cause)}`,
           );
         });
         throw error;
@@ -408,10 +414,19 @@ export class EstablishmentsController {
     @Query(strictValidation()) query: RemoveEstablishmentPhotoQueryDto,
     @Request() req: AuthenticatedRequest,
   ) {
-    const updated = await this.establishmentsService.removePhoto(id, query.url, req.user);
+    const { shop, removed } = await this.establishmentsService.removePhoto(id, query.url, req.user);
+    // The database is the truth: the photo is gone from the shop. Its stored
+    // file goes too, best effort, and only for a photo this shop held.
+    if (removed) {
+      await this.supabaseStorageService.deleteFile(query.url).catch((cause: unknown) => {
+        new Logger(EstablishmentsController.name).warn(
+          `Could not delete the file of a removed shop photo (correlationId ${correlationIdOf(req)}): ${String(cause)}`,
+        );
+      });
+    }
     return {
       message: 'Photo removed',
-      data: toMyEstablishment(updated, new Date()),
+      data: toMyEstablishment(shop, new Date()),
     };
   }
 
