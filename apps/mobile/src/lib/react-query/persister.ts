@@ -112,7 +112,7 @@ export const queryPersister: Persister = createSyncStoragePersister({
     try {
       return JSON.stringify(client);
     } catch (error) {
-      Logger.warn('[QueryPersist] Failed to serialize cache — skipping persist', {
+      Logger.warn('[QueryPersist] Failed to serialize cache - skipping persist', {
         error: (error as Error).message,
       });
       return '';

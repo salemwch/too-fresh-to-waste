@@ -119,7 +119,7 @@ export default function ForceChangePasswordScreen() {
           await SecureStorage.setSessionMetadata(expiresAt.toISOString(), new Date().toISOString());
         });
 
-        Logger.info('[ForceChangePassword] Password changed — transitioning to AUTHENTICATED');
+        Logger.info('[ForceChangePassword] Password changed - transitioning to AUTHENTICATED');
 
         // STATE-DRIVEN NAVIGATION: RootNavigator renders MainStack on AUTHENTICATED
         dispatch(setFlowState(AuthFlowState.AUTHENTICATED));

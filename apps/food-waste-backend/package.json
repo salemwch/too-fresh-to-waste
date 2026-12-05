@@ -42,6 +42,7 @@
     "maintenance:device-session-keys:execute": "ts-node -r tsconfig-paths/register scripts/maintenance/delete-device-session-keys.ts --execute",
     "maintenance:dead-queue-keys": "ts-node -r tsconfig-paths/register scripts/maintenance/delete-dead-queue-keys.ts",
     "maintenance:dead-queue-keys:execute": "ts-node -r tsconfig-paths/register scripts/maintenance/delete-dead-queue-keys.ts --execute",
+    "storage:orphans": "ts-node -r tsconfig-paths/register scripts/maintenance/shop-photo-orphans.ts",
     "migration:backfill-season-target": "ts-node -r tsconfig-paths/register scripts/migrations/backfill-season-bag-target.ts",
     "migration:backfill-season-target:execute": "ts-node -r tsconfig-paths/register scripts/migrations/backfill-season-bag-target.ts --execute",
     "migration:unset-refresh-tokens": "ts-node -r tsconfig-paths/register scripts/migrations/unset-legacy-refresh-tokens.ts",

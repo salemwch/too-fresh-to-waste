@@ -21,6 +21,7 @@ import { useDriverEarnings, useDriverOrderHistory } from '../hooks/useDriverOrde
 import type { DriverAvailableOrder, DriverEarningsSummary } from '../services/driver.service';
 
 import { useTheme } from '@/design-system/providers';
+import { MISSING_VALUE } from '@/utils/strings';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 
@@ -35,7 +36,7 @@ const { base: sp, radius } = spacingTokens;
 // ---------------------------------------------------------------------------
 
 function formatDate(iso: string | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return MISSING_VALUE;
   try {
     return new Date(iso).toLocaleDateString([], {
       day: '2-digit',
@@ -44,7 +45,7 @@ function formatDate(iso: string | undefined): string {
       minute: '2-digit',
     });
   } catch {
-    return '—';
+    return MISSING_VALUE;
   }
 }
 

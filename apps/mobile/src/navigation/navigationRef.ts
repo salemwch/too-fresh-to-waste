@@ -42,7 +42,7 @@ function resetTo(routes: any[]): void {
  */
 export function navigateFromNotification(data: NotificationNavData): void {
   if (!navigationRef.isReady()) {
-    Logger.warn('[navigationRef] Nav not ready — skipping notification navigation');
+    Logger.warn('[navigationRef] Nav not ready - skipping notification navigation');
     return;
   }
 

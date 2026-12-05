@@ -415,7 +415,7 @@ const authSlice = createSlice({
           state.isAuthenticated = false;
           state.flowState = AuthFlowState.UNAUTHENTICATED;
 
-          Logger.warn('[STATE-DRIVEN NAV] Tokens found but user data is null — clearing session', {
+          Logger.warn('[STATE-DRIVEN NAV] Tokens found but user data is null - clearing session', {
             flowState: AuthFlowState.UNAUTHENTICATED,
           });
           return;
@@ -466,7 +466,7 @@ const authSlice = createSlice({
         state.isAuthenticated = false;
         state.flowState = AuthFlowState.UNAUTHENTICATED;
         state.error = 'auth.errorMobileRoleBlocked';
-        Logger.warn('[AUTH] Role changed to non-mobile role — forcing logout', {
+        Logger.warn('[AUTH] Role changed to non-mobile role - forcing logout', {
           role: action.payload.role,
         });
         return;
