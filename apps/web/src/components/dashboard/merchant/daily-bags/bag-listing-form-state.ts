@@ -26,7 +26,7 @@ export const DESCRIPTION_LENGTH = { min: 20, max: 1000 } as const;
 const DISCOUNT_PERCENT = { min: 40, max: 90 } as const;
 
 /** A day of the form, as typed: the number stays text until it is sent. */
-export interface FormDay {
+interface FormDay {
   enabled: boolean;
   quantity: string;
 }

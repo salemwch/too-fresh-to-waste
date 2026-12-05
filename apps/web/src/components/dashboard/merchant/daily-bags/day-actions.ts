@@ -13,10 +13,10 @@ export type DayState = DailyBag['state'];
 export const MAX_DAY_QUANTITY = 1000;
 
 /** How the Publish button reads: first time, after a refusal, or a cancelled day back on sale. */
-export type PublishKind = 'publish' | 'retry' | 'reopen';
+type PublishKind = 'publish' | 'retry' | 'reopen';
 
 /** One action the server accepts on a bag today (`DailyBagDto.actions`, `DAILY_BAG_ACTIONS`). */
-export type DayAction = DailyBag['actions'][number];
+type DayAction = DailyBag['actions'][number];
 
 /**
  * The buttons a bag shows today: the server's `actions`, worked out by the

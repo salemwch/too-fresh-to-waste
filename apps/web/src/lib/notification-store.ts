@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export interface NewOrderNotification {
+interface NewOrderNotification {
   id: string; // orderId — used as unique key
   orderNumber: string;
   /** Food price only - a merchant never sees delivery money. `null` when the backend omitted it - never faked as 0. */

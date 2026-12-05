@@ -9,7 +9,7 @@ import {
 } from '@/services/notifications.service';
 
 /** How many of the newest notifications the bell lists. */
-export const LATEST_NOTIFICATIONS = 10;
+const LATEST_NOTIFICATIONS = 10;
 const ONE_MINUTE = 60 * 1000;
 
 /** The notification queries' keys, under one root so a change refreshes them together. */
