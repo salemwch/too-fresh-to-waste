@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   PR 0 check:lockfile + API image build; PR 1 pnpm --filter @foodwaste/backend
@@ -1114,6 +1114,44 @@ branch commits after `16a2c9f3`.
 - **Clearing a field:** a cleared website is sent as null and removed;
   description and phone stay required.
 
+### 2026-12-05 (PR 2b, browser alerts)
+
+- **One device list, not a second one for browsers.** A browser's Firebase
+  Installation ID is stored in `deviceTokens` like a phone token, and the sender
+  reads `deviceState.platform`: `web` is sent as `fid`, everything else as
+  `token`. This replaces "stores web Installation IDs apart from FCM tokens"
+  (2026-12-01): a second list would repeat the cap, the move to the latest
+  owner, the pruning of dead devices and the engine's device targeting, and no
+  browser was ever registered before, so nothing stored needs telling apart.
+- **The service worker loads the Firebase SDK from gstatic at 13.4.0**, the same
+  version as the page's package, with the config in its own URL: a static file
+  in `public/` cannot read build-time variables, and a bundled worker needs a
+  build step the web app does not have. CSP allows exactly that path.
+- **No badge icon** until a monochrome one exists: the old paths did not exist,
+  and a colour icon shows as a white square on Android.
+- **Lockfile (pnpm 10.17):** both dependency commits keep master's 80 `libc`
+  lines and its eslint and babel peer contexts; the firebase commit lets jest
+  and webpack see ts-node and `@swc/core` as optional peers, which any pnpm
+  10.17 install resolves (frozen install and audit pass).
+- **The merchant new-order alert left `notifyMerchantNewOrder`** (the
+  reconciliation of 2026-12-01 describes the old one).
+  `MerchantOrderAlertService` listens to `order.preparable`: emitted at creation
+  unless the order waits for payment, and by the webhook that wins the paid
+  transaction, after it commits. It tells the owner and every active location
+  manager (the old code found one), by websocket and by a queued push under its
+  own trigger `merchant_new_order` (the ORDER_UPDATES preference), each in their
+  language, tag `order-<id>`, link to `/{locale}/merchant/orders/<id>`. The push
+  no longer carries the pickup code (a lock screen shows it); the websocket
+  keeps it for the dashboard, and still sends `pricing.subtotal` only
+  (merchant-earnings). The websocket event now also waits for payment.
+- **Foreground alerts are shown by the service worker,** not by `onMessage`: the
+  SDK's foreground message drops tag, requireInteraction and vibrate, and runs
+  only in a tab that loaded Firebase. A click opens the alert's link in a new
+  tab, or focuses a tab already on it; it never navigates another tab away from
+  unsaved work.
+- **Owner 2026-12-05:** once everything is done, merge the branches and delete
+  each after its merge succeeds; dynamic pricing comes next.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -1230,6 +1268,19 @@ said; PR 2a pins 14.5.1.
 23. **Still to do:** PR 2b browser alerts (needs the Firebase web config and
     VAPID key), the real-phone push test, mobile `check:release-bundle` in the
     main checkout, merge and deploy approval, `FEATURE_DAILY_AVAILABILITY` on.
+    2026-12-05: PR 2b is built (`331a4d48`, `e19407fc`); the rest stands.
+24. **Noticed, not in scope (2026-12-05, code read):** every push in
+    `driver-notifications.service.ts` (the nearby-driver one and the customer's
+    delivery updates) is written in English whatever the reader's language.
+    Needs en / fr / ar copy through `notification-copy.ts`, like the merchant
+    alerts.
+25. **Lighter merchant pages (2026-12-05, bundle report):** `SubscriptionModal`
+    (8.9 KB) loads on every merchant page through `TrialStatusBanner` but opens
+    only on a tap; `use-merchant-dashboard.ts` (13.9 KB) is in the merchant
+    shell for `useMyEstablishment` alone. Both could leave the shell; the modal
+    needs a read-ahead so its first open does not wait.
+26. **Web env template:** `apps/web/.env.example` does not list the six
+    `NEXT_PUBLIC_FIREBASE_*` names (left alone: the owner's rule on .env files).
 
 ## Sources
 
@@ -1268,7 +1319,7 @@ said; PR 2a pins 14.5.1.
 - [x] Backend: Q19 three save bugs, red first on real MongoDB
 - [x] Backend: shop email clearable (null removes it), like website
 - [x] Backend: daily-bag suggestion (idea 3), server-computed, dismissible
-- [ ] Web: C16; idea 3 card; bell list; search removed; selected shop; email
+- [x] Web: C16; idea 3 card; bell list; search removed; selected shop; email
       clear; Q20 tokens
 - [x] Mobile: em dash sweep (Q21), with a test that keeps it out
 - [ ] Gates: backend related + test:db:local, web full jest + check:design,
