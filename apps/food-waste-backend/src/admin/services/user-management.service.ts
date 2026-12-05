@@ -17,6 +17,7 @@ import {
   AdminUserSuspendedEvent,
   AdminUserBlockedEvent,
   AdminBulkUserActionEvent,
+  type SessionsEndedInWrite,
 } from '../../common/events/admin-user.events';
 import { IUser } from '../../common/interfaces/user.interface';
 import { UserMapper } from '../../common/mappers/user.mapper';
@@ -443,14 +444,20 @@ export class UserManagementService {
       // Written only while the account is still open: a close that lands
       // after the read above is never undone by this write. A status that
       // refuses the account's tokens ends its sessions in the same write.
+      const writtenAt = new Date();
       const updatedUser = await this.userModel.findOneAndUpdate(
         { _id: user._id, ...statusWriteGuard(updateDto.status) },
-        statusWriteUpdate(updateDto.status, alsoSet),
+        statusWriteUpdate(updateDto.status, alsoSet, writtenAt),
         { new: true },
       );
       if (!updatedUser) {
         throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
       }
+      // What the write ended (statusWriteUpdate bumps for every status but ACTIVE).
+      const sessionsEnded: SessionsEndedInWrite | undefined =
+        updateDto.status === UserStatus.ACTIVE
+          ? undefined
+          : { version: updatedUser.tokenRevocationVersion, at: writtenAt };
 
       // Log the action
       await this.auditService.logUserAction({
@@ -475,7 +482,14 @@ export class UserManagementService {
       );
 
       // Emit domain event for cross-module reactions
-      await this.emitUserStatusEvent(userId, adminId, adminEmail, previousStatus, updateDto);
+      await this.emitUserStatusEvent(
+        userId,
+        adminId,
+        adminEmail,
+        previousStatus,
+        updateDto,
+        sessionsEnded,
+      );
 
       if (updateDto.sendNotification === true) {
         await this.sendStatusChangeNotification(user, updateDto, previousStatus);
@@ -1282,6 +1296,7 @@ export class UserManagementService {
     adminEmail: string,
     previousStatus: UserStatus,
     updateDto: UpdateUserStatusDto,
+    sessionsEnded: SessionsEndedInWrite | undefined,
   ): Promise<void> {
     try {
       // Emit generic status changed event
@@ -1294,6 +1309,8 @@ export class UserManagementService {
           previousStatus,
           updateDto.status,
           updateDto.reason,
+          undefined,
+          sessionsEnded,
         ),
       );
 
@@ -1317,6 +1334,8 @@ export class UserManagementService {
               adminEmail,
               eventReason,
               updateDto.adminNotes,
+              undefined,
+              sessionsEnded,
             ),
           );
           break;
@@ -1330,6 +1349,8 @@ export class UserManagementService {
               adminEmail,
               eventReason,
               updateDto.adminNotes,
+              undefined,
+              sessionsEnded,
             ),
           );
           break;

@@ -8,6 +8,7 @@ import {
   AdminUserDeletedEvent,
   AdminUserActivatedEvent,
   AdminUserStatusChangedEvent,
+  type SessionsEndedInWrite,
 } from '../../common/events/admin-user.events';
 import { UsersService } from '../../users/user.service';
 import { TokenService } from '../services/token.service';
@@ -50,7 +51,20 @@ export class AdminUserEventsListener {
    * certain (no token issued before it is accepted), so its failure is thrown:
    * the caller must not report the account as revoked.
    */
-  private async endAllSessions(userId: string, reason: string): Promise<void> {
+  private async endAllSessions(
+    userId: string,
+    reason: string,
+    sessionsEnded?: SessionsEndedInWrite,
+  ): Promise<void> {
+    if (sessionsEnded !== undefined) {
+      // The status write already bumped the version: every token issued
+      // before it is refused. Bumping again here, or revoking every refresh
+      // token, would also end a session signed in since (the account set back
+      // to ACTIVE before this listener ran). Only the older families end.
+      const ended = await this.tokenService.revokeTokensBefore(userId, sessionsEnded, reason);
+      this.logger.log(`Ended the sessions of ${userId} older than its status change (${ended})`);
+      return;
+    }
     const revoked = await this.tokenService.revokeAllUserTokens(userId, reason);
     try {
       await this.usersService.incrementTokenRevocationVersion(userId);
@@ -74,7 +88,7 @@ export class AdminUserEventsListener {
    */
   @OnEvent('admin.user.suspended')
   async handleUserSuspendedLegacy(event: AdminUserSuspendedEvent): Promise<void> {
-    await this.revokeUserSessions(event.userId, event.adminEmail, 'suspended');
+    await this.revokeUserSessions(event.userId, event.adminEmail, 'suspended', event.sessionsEnded);
   }
 
   /**
@@ -84,11 +98,12 @@ export class AdminUserEventsListener {
     userId: string,
     adminEmail: string,
     reason: 'suspended' | 'blocked' | 'deleted',
+    sessionsEnded?: SessionsEndedInWrite,
   ): Promise<void> {
     try {
       this.logger.log(`User ${userId} ${reason} by admin ${adminEmail}. Revoking all sessions.`);
 
-      await this.endAllSessions(userId, `Account ${reason} by an administrator`);
+      await this.endAllSessions(userId, `Account ${reason} by an administrator`, sessionsEnded);
 
       this.logger.log(`Successfully revoked all sessions for ${reason} user ${userId}`);
     } catch (error) {
@@ -108,7 +123,7 @@ export class AdminUserEventsListener {
    */
   @OnEvent('admin.user.blocked')
   async handleUserBlockedLegacy(event: AdminUserBlockedEvent): Promise<void> {
-    await this.revokeUserSessions(event.userId, event.adminEmail, 'blocked');
+    await this.revokeUserSessions(event.userId, event.adminEmail, 'blocked', event.sessionsEnded);
     this.logger.warn(
       `SECURITY: All sessions revoked for blocked user ${event.userId}. Reason: ${event.blockReason}`,
     );
@@ -198,6 +213,7 @@ export class AdminUserEventsListener {
     await this.endAllSessions(
       event.userId,
       `Account set to ${event.newStatus} by an administrator`,
+      event.sessionsEnded,
     );
   }
 }

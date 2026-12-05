@@ -210,7 +210,12 @@ export class OrganizationsService {
         {
           role: UserRole.LOCATION_MANAGER,
           assignedEstablishmentId: new Types.ObjectId(establishmentId),
-          $and: [{ status: { $ne: UserStatus.SUSPENDED } }, statusWriteGuard(UserStatus.SUSPENDED)],
+          // Only ACTIVE or PENDING: a stricter status (BLOCKED, or already
+          // SUSPENDED) is never softened, and a closed account never reopened.
+          $and: [
+            { status: { $in: [UserStatus.ACTIVE, UserStatus.PENDING] } },
+            statusWriteGuard(UserStatus.SUSPENDED),
+          ],
         },
         statusWriteUpdate(UserStatus.SUSPENDED),
       );

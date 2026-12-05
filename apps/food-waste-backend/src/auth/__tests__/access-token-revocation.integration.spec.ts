@@ -656,8 +656,9 @@ describe.each(ACCESS_TOKEN_MODES)(
           });
           const manager = await aConsumer();
           const closed = await aConsumer();
+          const blocked = await aConsumer();
           await userModel.updateMany(
-            { _id: { $in: [manager.id, closed.id] } },
+            { _id: { $in: [manager.id, closed.id, blocked.id] } },
             { $set: { role: UserRole.LOCATION_MANAGER, assignedEstablishmentId: removedPoint } },
           );
           // A manager whose account was already closed stays closed.
@@ -665,7 +666,10 @@ describe.each(ACCESS_TOKEN_MODES)(
             { _id: closed.id },
             { $set: { status: UserStatus.DELETED, deletedAt: new Date() } },
           );
+          // A blocked manager is not softened to suspended.
+          await userModel.updateOne({ _id: blocked.id }, { $set: { status: UserStatus.BLOCKED } });
           const versionBefore = (await stored(manager.email))?.tokenRevocationVersion ?? 0;
+          const blockedVersion = (await stored(blocked.email))?.tokenRevocationVersion ?? 0;
 
           const removed = await call(
             'DELETE',
@@ -678,6 +682,9 @@ describe.each(ACCESS_TOKEN_MODES)(
           expect(doc?.status).toBe(UserStatus.SUSPENDED);
           expect(doc?.tokenRevocationVersion ?? 0).toBe(versionBefore + 1);
           expect((await stored(closed.email))?.status).toBe(UserStatus.DELETED);
+          const blockedDoc = await stored(blocked.email);
+          expect(blockedDoc?.status).toBe(UserStatus.BLOCKED);
+          expect(blockedDoc?.tokenRevocationVersion ?? 0).toBe(blockedVersion);
 
           await reopen(admin.session.accessToken, manager.id);
           await expectEnded(manager.session);

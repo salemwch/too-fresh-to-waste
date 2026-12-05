@@ -154,6 +154,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
   let authService: AuthService;
   let tokenService: TokenService;
   let usersController: UsersController;
+  let listener: AdminUserEventsListener;
 
   /** Verification tokens captured from the outgoing email, by address. */
   const mailed = new Map<string, string>();
@@ -375,6 +376,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
       getModelToken(RefreshToken.name),
     );
     auditLogModel = moduleRef.get<Model<AdminAuditLogDocument>>(getModelToken(AdminAuditLog.name));
+    listener = moduleRef.get(AdminUserEventsListener);
     usersService = moduleRef.get(UsersService);
     authService = moduleRef.get(AuthService);
     tokenService = moduleRef.get(TokenService);
@@ -837,12 +839,13 @@ describe('Role assignment - public registration and self-service cannot grant pr
     const aSignedInConsumer = async (): Promise<{
       id: string;
       email: string;
+      accessToken: string;
       refreshToken: string;
     }> => {
       const { status, email } = await register({});
       expect(status).toBe(201);
-      const { refreshToken } = await verify(email);
-      return { id: String((await stored(email))?._id), email, refreshToken };
+      const { accessToken, refreshToken } = await verify(email);
+      return { id: String((await stored(email))?._id), email, accessToken, refreshToken };
     };
 
     const revocationVersion = async (id: string): Promise<number> => {
@@ -851,13 +854,13 @@ describe('Role assignment - public registration and self-service cannot grant pr
     };
 
     /**
-     * Waits for the account's revocation version to pass `before`: sessions
-     * are ended by the listener of the status event, after the reply.
+     * Waits until the account has no unrevoked refresh token left: the
+     * listener of the status event ends the old families, after the reply.
      */
-    const revokedPast = async (id: string, before: number, ms = 3_000): Promise<boolean> => {
+    const familiesEnded = async (id: string, ms = 3_000): Promise<boolean> => {
       const deadline = Date.now() + ms;
       while (Date.now() < deadline) {
-        if ((await revocationVersion(id)) > before) {
+        if ((await refreshTokenModel.countDocuments({ userId: id, isRevoked: false })) === 0) {
           return true;
         }
         await new Promise(resolve => setTimeout(resolve, 25));
@@ -882,9 +885,10 @@ describe('Role assignment - public registration and self-service cannot grant pr
           admin.accessToken,
         );
         expect(set.status).toBe(200);
-        // Two bumps: the status write's own, then the listener's after the reply.
-        expect(await revocationVersion(target.id)).toBeGreaterThan(before);
-        expect(await revokedPast(target.id, before + 1)).toBe(true);
+        // One bump, the status write's own; the listener then ends the old
+        // refresh families without bumping again.
+        expect(await familiesEnded(target.id)).toBe(true);
+        expect(await revocationVersion(target.id)).toBe(before + 1);
         // Reopened: a session from before must not come back with it.
         const reopened = await call(
           'PATCH',
@@ -898,7 +902,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
           refreshToken: target.refreshToken,
         });
         expect(refreshed.status).toBe(401);
-        // The second bump strands nothing new: a sign-in after it works.
+        // A sign-in after the listener has run works.
         const login = await call('POST', '/auth/login', {
           email: target.email,
           password: PASSWORD,
@@ -918,6 +922,69 @@ describe('Role assignment - public registration and self-service cannot grant pr
           [action, REASON, admin.id],
           ['user_activated', REASON, admin.id],
         ]);
+      },
+    );
+
+    // The listener runs after the reply. Held back here until the account is
+    // set back to ACTIVE and signed in again, it must end only the sessions the
+    // status write ended: the new one keeps working, the old ones stay ended.
+    it.each([
+      [UserStatus.SUSPENDED, 'handleUserSuspendedLegacy'],
+      [UserStatus.BLOCKED, 'handleUserBlockedLegacy'],
+      [UserStatus.PENDING, 'handleUserStatusChangedLegacy'],
+    ] as const)(
+      'set to %s, reopened and signed in before the listener runs: the new session survives it',
+      async (status, handler) => {
+        const admin = await bootstrapAdmin();
+        const target = await aSignedInConsumer();
+
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        const late: Array<Promise<void>> = [];
+        const original = listener[handler].bind(listener);
+        const held = jest.spyOn(listener, handler).mockImplementation(async event => {
+          const run = (async (): Promise<void> => {
+            await gate;
+            await original(event as never);
+          })();
+          late.push(run);
+          await run;
+        });
+        try {
+          for (const next of [status, UserStatus.ACTIVE]) {
+            const set = await call(
+              'PATCH',
+              `/users/${target.id}/status`,
+              { status: next, reason: REASON },
+              admin.accessToken,
+            );
+            expect(set.status).toBe(200);
+          }
+          const login = await call('POST', '/auth/login', {
+            email: target.email,
+            password: PASSWORD,
+          });
+          expect(login.status).toBe(200);
+          const fresh = login.body['tokens'] as { accessToken: string; refreshToken: string };
+
+          release();
+          expect(late.length).toBeGreaterThan(0);
+          await Promise.all(late);
+
+          expect((await call('GET', '/auth/me', undefined, fresh.accessToken)).status).toBe(200);
+          expect(
+            (await call('POST', '/auth/refresh', { refreshToken: fresh.refreshToken })).status,
+          ).toBe(200);
+          expect((await call('GET', '/auth/me', undefined, target.accessToken)).status).toBe(401);
+          expect(
+            (await call('POST', '/auth/refresh', { refreshToken: target.refreshToken })).status,
+          ).toBe(401);
+        } finally {
+          release();
+          held.mockRestore();
+        }
       },
     );
 
