@@ -148,7 +148,7 @@
       "prismjs": "^1.30.0",
       "fast-xml-builder": "^1.1.7",
       "uuid": "^14.0.3",
-      "ws": "^8.20.1",
+      "ws": "^8.23.0",
       "qs": "^6.16.1",
       "shell-quote": "^1.11.0",
       "@grpc/grpc-js": "^1.14.5",
@@ -158,11 +158,11 @@
       "@stryker-mutator/instrumenter>@babel/core": "~8.0.9",
       "js-yaml@^4": "^4.3.2",
       "js-yaml@^3": "^3.15.2",
-      "websocket-driver": "^0.7.5",
+      "websocket-driver": "^0.8.3",
       "joi": "^18.3.1",
       "@opentelemetry/core": "^2.8.0",
       "esbuild": "^0.28.1",
-      "engine.io": "^6.6.10",
+      "engine.io": "^6.6.13",
       "body-parser@^1": "^1.20.6",
       "body-parser@^2": "^2.4.0",
       "sharp": "^0.35.5",
@@ -188,7 +188,8 @@
       "undici@^6": "^6.29.1",
       "zod@^4": "^4.6.6",
       "seroval@^1": "~1.6.11",
-      "glob@^13": "^13.0.7"
+      "glob@^13": "^13.0.7",
+      "cross-spawn@^7": "^7.1.1"
     },
     "peerDependencyRules": {
       "allowedVersions": {
