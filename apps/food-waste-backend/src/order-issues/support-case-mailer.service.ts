@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL, UserStatus } from '@foodwaste/shared';
+import { SUPPORT_EMAIL } from '@foodwaste/shared';
 import { BeforeApplicationShutdown, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -12,6 +12,7 @@ import { EmailService } from '../email/email.service';
 import { Establishment } from '../establishments/schemas/establishment.schema';
 import { Order } from '../orders/schemas/order.schema';
 import { RefundRequest } from '../payments/schemas/refund-request.schema';
+import { isClosedAccountStatus } from '../users/constants/closed-account-statuses.constant';
 import { User } from '../users/schemas/user.schema';
 
 import { REFUND_CASE_OPENED, type RefundCaseOpenedEvent } from './order-issues.events';
@@ -97,12 +98,6 @@ const PHOTO_LINK_SECONDS = 7 * 24 * 60 * 60;
  * support through the sweep (they emit no event).
  */
 export const MAILED_REFUND_REASONS: readonly string[] = ['consumer_cancel', 'merchant_cancel'];
-
-/** An account in these states has no one behind it to answer. */
-const UNREACHABLE_STATUSES: ReadonlySet<string> = new Set<string>([
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
-]);
 
 const SWEEP_BATCH = 50;
 
@@ -654,7 +649,7 @@ export class SupportCaseMailerService implements BeforeApplicationShutdown {
     // A reply must reach a person: not a deleted or anonymised account (its
     // address is a placeholder, or the owner asked to be forgotten), and a
     // syntactically valid address.
-    const accountClosed = consumer !== null && UNREACHABLE_STATUSES.has(String(consumer.status));
+    const accountClosed = consumer !== null && isClosedAccountStatus(String(consumer.status));
     const consumerEmail =
       consumer !== null &&
       !accountClosed &&

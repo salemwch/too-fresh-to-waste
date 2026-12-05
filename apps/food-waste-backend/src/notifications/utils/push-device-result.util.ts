@@ -24,7 +24,11 @@ export interface DeviceDispatchResult {
 }
 
 export interface PushDispatchOptions {
-  /** Android `notification.tag` and APNs `apns-collapse-id`: a repeat replaces, never stacks. */
+  /**
+   * Android `notification.tag` and APNs `apns-collapse-id`: a repeat replaces,
+   * never stacks. Wins over `NotificationPayload.tag` on a phone; a browser
+   * reads the payload's first.
+   */
   tag?: string;
   /** Android channel; the legacy one when absent. */
   channelId?: string;

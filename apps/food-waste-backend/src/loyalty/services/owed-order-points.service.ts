@@ -1,4 +1,3 @@
-import { UserStatus } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -6,6 +5,7 @@ import { Model, Types } from 'mongoose';
 import { CacheService } from '../../common/services/cache.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import { buildOrderCompletedEvent } from '../../orders/utils/order-completed-event.util';
+import { CLOSED_ACCOUNT_STATUSES } from '../../users/constants/closed-account-statuses.constant';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { OrderEventsListener } from '../listeners/order-events.listener';
 import { LoyaltyAccount, LoyaltyAccountDocument } from '../schemas/loyalty-account.schema';
@@ -47,9 +47,6 @@ const CURSOR_TTL_SECONDS = OWED_ORDER_LOOKBACK_MS / 1000;
 /** Orders read per page, and pages per kind per run: at most 2 x 5 x 200 orders a run. */
 const PAGE_SIZE = 200;
 const MAX_PAGES = 5;
-
-/** The accounts whose orders are never paid: closed, or anonymised. */
-const CLOSED_ACCOUNT_STATUSES = [UserStatus.DELETED, UserStatus.ANONYMIZED];
 
 /**
  * The completed orders that earn points, by where their completion time is:
@@ -229,7 +226,7 @@ export class OwedOrderPointsService {
   /** The customers whose account is not closed or anonymised (a missing user is neither). */
   private async openCustomers(customerIds: readonly Types.ObjectId[]): Promise<Set<string>> {
     const open = await this.userModel
-      .find({ _id: { $in: customerIds }, status: { $nin: CLOSED_ACCOUNT_STATUSES } })
+      .find({ _id: { $in: customerIds }, status: { $nin: [...CLOSED_ACCOUNT_STATUSES] } })
       .select({ _id: 1 })
       .lean<Array<{ _id: Types.ObjectId }>>();
     return new Set(open.map(user => user._id.toHexString()));

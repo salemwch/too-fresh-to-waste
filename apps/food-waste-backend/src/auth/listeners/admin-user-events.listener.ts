@@ -10,6 +10,7 @@ import {
   AdminUserStatusChangedEvent,
   type SessionsEndedInWrite,
 } from '../../common/events/admin-user.events';
+import { CLOSED_ACCOUNT_STATUSES } from '../../users/constants/closed-account-statuses.constant';
 import { UsersService } from '../../users/user.service';
 import { TokenService } from '../services/token.service';
 
@@ -19,8 +20,7 @@ import { TokenService } from '../services/token.service';
  */
 const STATUSES_ENDING_SESSIONS: ReadonlySet<UserStatus> = new Set([
   UserStatus.PENDING,
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
+  ...CLOSED_ACCOUNT_STATUSES,
 ]);
 
 /**

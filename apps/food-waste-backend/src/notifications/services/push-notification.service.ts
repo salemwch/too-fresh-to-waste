@@ -28,7 +28,6 @@ import type {
   MulticastMessage,
   SendResponse,
   TokenMessage,
-  TopicMessage,
   WebpushConfig,
 } from 'firebase-admin/messaging';
 
@@ -266,55 +265,6 @@ export class PushNotificationService implements INotificationProvider {
     }
   }
 
-  async sendToTopic(payload: NotificationPayload, topic: string): Promise<NotificationResult> {
-    try {
-      this.ensureFirebaseInitialized();
-      const message = this.buildTopicMessage(payload, topic);
-      const messageId = await this.sendFirebaseMessage(message);
-
-      return {
-        success: true,
-        messageId,
-        deliveryStatus: 'sent',
-      };
-    } catch (error) {
-      this.logger.error(
-        `Topic push notification failed: ${(error as Error).message}`,
-        (error as Error).stack,
-      );
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
-  }
-
-  async subscribeToTopic(deviceTokens: string[], topic: string): Promise<void> {
-    try {
-      this.ensureFirebaseInitialized();
-      await getMessaging().subscribeToTopic(deviceTokens, topic);
-      this.logger.log(`Subscribed ${deviceTokens.length} devices to topic: ${topic}`);
-    } catch (error) {
-      this.logger.error(
-        `Failed to subscribe to topic: ${(error as Error).message}`,
-        (error as Error).stack,
-      );
-    }
-  }
-
-  async unsubscribeFromTopic(deviceTokens: string[], topic: string): Promise<void> {
-    try {
-      this.ensureFirebaseInitialized();
-      await getMessaging().unsubscribeFromTopic(deviceTokens, topic);
-      this.logger.log(`Unsubscribed ${deviceTokens.length} devices from topic: ${topic}`);
-    } catch (error) {
-      this.logger.error(
-        `Failed to unsubscribe from topic: ${(error as Error).message}`,
-        (error as Error).stack,
-      );
-    }
-  }
-
   /**
    * The user's registered devices, and which are browsers: the platform each
    * one reported is kept in `deviceState` under its token's hash.
@@ -402,6 +352,9 @@ export class PushNotificationService implements INotificationProvider {
     token: string,
     options: PushDispatchOptions = {},
   ): TokenMessage {
+    // The caller's tag (the engine's send id) first, then the payload's (one
+    // per order or daily bag), so a repeat replaces on a phone too.
+    const tag = options.tag ?? payload.tag;
     return {
       token,
       notification: {
@@ -414,7 +367,7 @@ export class PushNotificationService implements INotificationProvider {
         notification: {
           sound: payload.sound ?? 'default',
           channelId: options.channelId ?? 'food_waste_notifications',
-          ...(options.tag !== undefined ? { tag: options.tag } : {}),
+          ...(tag !== undefined ? { tag } : {}),
           priority: 'high',
           defaultSound: true,
           defaultVibrateTimings: true,
@@ -423,7 +376,7 @@ export class PushNotificationService implements INotificationProvider {
         data: this.sanitizeData(payload.data ?? {}),
       },
       apns: {
-        ...(options.tag !== undefined ? { headers: { 'apns-collapse-id': options.tag } } : {}),
+        ...(tag !== undefined ? { headers: { 'apns-collapse-id': tag } } : {}),
         payload: {
           aps: {
             alert: {
@@ -432,25 +385,10 @@ export class PushNotificationService implements INotificationProvider {
             },
             sound: payload.sound ?? 'default',
             ...(payload.badge !== undefined ? { badge: payload.badge } : {}),
-            ...(payload.clickAction !== undefined ? { category: payload.clickAction } : {}),
           },
         },
         fcmOptions: {
           ...(payload.image !== undefined ? { imageUrl: payload.image } : {}),
-        },
-      },
-      webpush: {
-        notification: {
-          title: payload.title,
-          body: payload.body,
-          icon: '/icon-192x192.png',
-          ...(payload.image !== undefined ? { image: payload.image } : {}),
-          badge: '/badge-72x72.png',
-          tag: 'food-waste-notification',
-          requireInteraction: false,
-        },
-        fcmOptions: {
-          ...(payload.clickAction !== undefined ? { link: payload.clickAction } : {}),
         },
       },
     };
@@ -459,11 +397,6 @@ export class PushNotificationService implements INotificationProvider {
   private buildMulticastMessage(payload: NotificationPayload, tokens: string[]): MulticastMessage {
     const { token: _, ...base } = this.buildFirebaseMessage(payload, '');
     return { ...base, tokens };
-  }
-
-  private buildTopicMessage(payload: NotificationPayload, topic: string): TopicMessage {
-    const { token: _, ...base } = this.buildFirebaseMessage(payload, '');
-    return { ...base, topic };
   }
 
   private async sendFirebaseMessage(message: Message): Promise<string> {

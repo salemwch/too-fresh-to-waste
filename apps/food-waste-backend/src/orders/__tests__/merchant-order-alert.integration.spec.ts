@@ -43,16 +43,19 @@ import {
   type NotificationPayload,
 } from '../../notifications/types/notification.types';
 import { hashToken } from '../../notifications/utils/push-device-result.util';
+import { OfferSchema, OfferStatus } from '../../offers/schemas/offer.schema';
 import { PaymentAttemptSchema } from '../../payments/schemas/payment-attempt.schema';
 import { RefundRequestSchema } from '../../payments/schemas/refund-request.schema';
 import { KonnectOrderService } from '../../payments/services/konnect-order.service';
 import { User, UserSchema } from '../../users/schemas/user.schema';
 import { WebSocketService } from '../../websocket/websocket.service';
 import { OrdersService } from '../order.service';
+import { isShopAlertStatus } from '../constants/shop-alert-order-statuses.constant';
 import { Order, OrderSchema, OrderStatus, type OrderDocument } from '../schemas/order.schema';
 import { MerchantOrderAlertService } from '../services/merchant-order-alert.service';
 
 import type { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
+import type { CreateOrderDto } from '../DTO/create-order.dto';
 import type { Job } from 'bull';
 import type { Message } from 'firebase-admin/messaging';
 
@@ -76,6 +79,7 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
   let preferencesModel: Model<unknown>;
   let notificationModel: Model<unknown>;
   let attemptModel: Model<unknown>;
+  let offerModel: Model<unknown>;
   let emitter: EventEmitter2;
   let orders: OrdersService;
   let konnect: KonnectOrderService;
@@ -131,8 +135,10 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
       PaymentAttemptSchema,
     ) as unknown as Model<unknown>;
     const refundModel = connection.model('RefundRequest', RefundRequestSchema);
+    offerModel = connection.model('Offer', OfferSchema) as unknown as Model<unknown>;
     for (const m of [
       orderModel,
+      offerModel,
       attemptModel,
       refundModel,
       notificationModel,
@@ -241,6 +247,7 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
       preferencesModel,
       notificationModel,
       attemptModel,
+      offerModel,
     ]) {
       await (m as unknown as Model<never>).collection.deleteMany({});
     }
@@ -450,7 +457,7 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
       expect(websocket.sendToUser).toHaveBeenCalledTimes(3);
     });
 
-    it('the queued job, run as Bull runs it, reaches the browser urgent and tagged, and each phone', async () => {
+    it('the queued job, run as Bull runs it, reaches the browser urgent and tagged, and each phone tagged', async () => {
       const order = await placeOrder();
       const id = order._id.toHexString();
 
@@ -478,12 +485,24 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
           .map(message => ('token' in message ? message.token : ''))
           .sort(),
       ).toEqual(['manager-ar-phone', 'manager-en-phone']);
+      // A phone shows one notification per order: a retry replaces it, never stacks.
+      for (const phone of sent.filter(message => 'token' in message)) {
+        expect(phone).toMatchObject({
+          android: { notification: { tag: `order-${id}`, priority: 'high' } },
+          apns: { headers: { 'apns-collapse-id': `order-${id}` } },
+        });
+        expect(phone).not.toHaveProperty('webpush');
+      }
       expect(await notificationModel.countDocuments({ trigger: 'merchant_new_order' })).toBe(3);
     });
 
-    it('a shop with nobody active to tell queues nothing and says so', async () => {
+    it('a shop with nobody to tell (owner closed, no active manager) queues nothing and says so', async () => {
+      await userModel.collection.updateOne(
+        { _id: owner },
+        { $set: { status: UserStatus.DELETED } },
+      );
       await userModel.collection.updateMany(
-        { _id: { $in: [owner, managerAr, managerEn] } },
+        { _id: { $in: [managerAr, managerEn] } },
         { $set: { status: UserStatus.SUSPENDED } },
       );
       const order = await placeOrder();
@@ -496,10 +515,130 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
     });
   });
 
-  describe('an order closed before the alert is sent', () => {
+  /**
+   * The whole path, from the customer's tap: a pickup cash order placed by
+   * the real `OrdersService.create` (its transaction, its reservation, its
+   * creation hooks), heard by the listener, queued, run as Bull runs it, and
+   * sent to every device of the shop's people.
+   */
+  describe('a pickup cash order placed through OrdersService.create', () => {
+    const HOUR = 3_600_000;
+    const SLOT = { startTime: '17:00', endTime: '18:00' };
+
+    it('reaches the owner and both active managers, each in their own language, and their dashboards', async () => {
+      await establishmentModel.collection.updateOne({ _id: shop }, {
+        $set: {
+          phoneNumber: '+21671000000',
+          type: 'bakery',
+          address: {
+            street: '1 Rue de Test',
+            city: 'Tunis',
+            coordinates: { type: 'Point', coordinates: [10.18, 36.8] },
+          },
+        },
+      } as never);
+      await userModel.collection.updateOne(
+        { _id: customer },
+        { $set: { phoneNumber: '+21620123456' } },
+      );
+      const offerId = new Types.ObjectId();
+      await offerModel.collection.insertOne({
+        _id: offerId,
+        establishmentId: shop,
+        title: 'Panier du soir',
+        status: OfferStatus.ACTIVE,
+        isActive: true,
+        totalQuantity: 5,
+        reservedQuantity: 0,
+        soldQuantity: 0,
+        pricing: { originalPrice: 30, discountedPrice: 12 },
+        availableFrom: new Date(Date.now() - HOUR),
+        availableUntil: new Date(Date.now() + 6 * HOUR),
+        pickupTimeSlots: [{ ...SLOT, currentOrders: 0 }],
+      } as never);
+      const realOrders = Object.create(OrdersService.prototype) as OrdersService;
+      Object.assign(realOrders, {
+        orderModel,
+        offerModel,
+        userModel,
+        establishmentModel,
+        configService: { get: (_key: string, fallback?: unknown) => fallback },
+        appLogger: noop(),
+        logger: noop(),
+        cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+        eventEmitter: emitter,
+        eventBus: new EventBusService(emitter),
+        schedulePickupReminder: jest.fn().mockResolvedValue(undefined),
+      });
+
+      const order = await realOrders.create(
+        {
+          items: [{ offerId: offerId.toHexString(), quantity: 1 }],
+          establishmentId: shop.toHexString(),
+          pickupTimeSlot: SLOT,
+          pickupDate: new Date(Date.now() + 2 * HOUR).toISOString(),
+          paymentMethod: 'cash_on_pickup',
+        } as CreateOrderDto,
+        customer.toHexString(),
+      );
+      const id = String(order._id);
+      const number = order.orderNumber;
+      expect(order.status).toBe(OrderStatus.RESERVED);
+
+      expect(recipientsOf(await queuedAfter(3))).toEqual(STAFF);
+      expect(
+        websocket.sendToUser.mock.calls
+          .map(([userId, event]) => `${String(userId)} ${event}`)
+          .sort(),
+      ).toEqual(STAFF.map(userId => `${userId} order:new`));
+      for (const [, , data] of websocket.sendToUser.mock.calls) {
+        expect(data).toMatchObject({ orderId: id, orderNumber: number, customerName: 'Amira B.' });
+      }
+
+      await deliverQueued();
+
+      const sent = mockFcmSend.mock.calls.map(([message]) => message);
+      expect(sent).toHaveLength(3);
+      expect(sent.find(message => 'fid' in message)).toMatchObject({
+        fid: 'owner-browser',
+        webpush: {
+          notification: { title: `Nouvelle commande n° ${number}`, tag: `order-${id}` },
+          fcmOptions: { link: `${WEB}/fr/merchant/orders/${id}` },
+        },
+      });
+      const phone = (token: string) =>
+        sent.find(message => 'token' in message && message.token === token);
+      expect(phone('manager-ar-phone')).toMatchObject({
+        notification: { title: `طلب جديد رقم ${number}` },
+        android: { notification: { tag: `order-${id}` } },
+      });
+      expect(phone('manager-en-phone')).toMatchObject({
+        notification: { title: `New order #${number}` },
+        android: { notification: { tag: `order-${id}` } },
+      });
+    });
+  });
+
+  describe('the order as the alert reads it', () => {
     // The event was emitted while the order could be prepared; by the time the
-    // listener reads it, it was cancelled, expired, or never left PENDING_PAYMENT.
-    it.each([OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.PENDING_PAYMENT])(
+    // listener reads it, it may have been cancelled or expired, never have left
+    // PENDING_PAYMENT, or moved on (a driver took it, it is ready). The shop is
+    // told of every order it still has to see through.
+    const STATUSES = Object.values(OrderStatus);
+
+    it.each(STATUSES.filter(status => isShopAlertStatus(status)))(
+      'an order now %s is still told to the shop',
+      async status => {
+        const order = await placeOrder({ status });
+
+        emitter.emit(ORDER_PREPARABLE_EVENT, new OrderPreparableEvent(order._id.toHexString()));
+
+        expect(recipientsOf(await queuedAfter(3))).toEqual(STAFF);
+        expect(websocket.sendToUser).toHaveBeenCalledTimes(3);
+      },
+    );
+
+    it.each(STATUSES.filter(status => !isShopAlertStatus(status)))(
       'an order now %s tells nobody',
       async status => {
         const order = await placeOrder({ status });
@@ -512,16 +651,88 @@ describe('the new-order alert to the shop (real MongoDB)', () => {
       },
     );
 
-    it.each([OrderStatus.RESERVED, OrderStatus.CONFIRMED])(
-      'an order still %s is told',
+    it('a cash delivery order a driver took before the read is still told, as one for delivery', async () => {
+      const order = await placeOrder({
+        deliveryMode: 'delivery',
+        status: OrderStatus.DRIVER_ASSIGNED,
+      });
+
+      emitter.emit(ORDER_PREPARABLE_EVENT, new OrderPreparableEvent(order._id.toHexString()));
+
+      expect(recipientsOf(await queuedAfter(3))).toEqual(STAFF);
+      expect(payloadFor(managerEn)?.body).toBe('3 items to prepare for delivery.');
+    });
+  });
+
+  describe('who is told, by account status', () => {
+    const managerIds = [managerAr, managerEn].map(id => id.toHexString());
+    const ownerId = owner.toHexString();
+
+    /**
+     * The owner is told unless their account is closed: an owner who has not
+     * verified their email yet, or whom an administrator suspended or
+     * blocked, still has a shop that takes orders, and someone has to hear of
+     * them. A closed account (DELETED, ANONYMIZED) is nobody's to tell.
+     */
+    it.each([
+      [UserStatus.ACTIVE, true],
+      [UserStatus.PENDING, true],
+      [UserStatus.SUSPENDED, true],
+      [UserStatus.BLOCKED, true],
+      [UserStatus.DELETED, false],
+      [UserStatus.ANONYMIZED, false],
+    ] as const)('an owner whose account is %s is told: %p', async (status, told) => {
+      await userModel.collection.updateOne({ _id: owner }, { $set: { status } });
+      const order = await placeOrder();
+
+      await afterCreation(order);
+
+      const expected = (told ? [ownerId, ...managerIds] : managerIds).sort();
+      expect(recipientsOf(await queuedAfter(expected.length))).toEqual(expected);
+      expect(websocket.sendToUser.mock.calls.map(([id]) => String(id)).sort()).toEqual(expected);
+    });
+
+    it('names every account status in the owner table', () => {
+      expect(Object.values(UserStatus).sort()).toEqual(
+        [
+          UserStatus.ACTIVE,
+          UserStatus.PENDING,
+          UserStatus.SUSPENDED,
+          UserStatus.BLOCKED,
+          UserStatus.DELETED,
+          UserStatus.ANONYMIZED,
+        ].sort(),
+      );
+    });
+
+    /** A location manager speaks for the shop only while their account is active. */
+    it.each(Object.values(UserStatus))(
+      'a location manager whose account is %s is told only if active',
       async status => {
-        const order = await placeOrder({ status });
+        await userModel.collection.updateOne({ _id: managerEn }, { $set: { status } });
+        const order = await placeOrder();
 
-        emitter.emit(ORDER_PREPARABLE_EVENT, new OrderPreparableEvent(order._id.toHexString()));
+        await afterCreation(order);
 
-        expect(recipientsOf(await queuedAfter(3))).toEqual(STAFF);
+        const expected = [
+          ownerId,
+          managerAr.toHexString(),
+          ...(status === UserStatus.ACTIVE ? [managerEn.toHexString()] : []),
+        ].sort();
+        expect(recipientsOf(await queuedAfter(expected.length))).toEqual(expected);
       },
     );
+
+    it('a manager of another shop, or a merchant who owns another shop, is never told', async () => {
+      await userModel.collection.insertOne(
+        person(new Types.ObjectId(), UserRole.MERCHANT, 'en') as never,
+      );
+      const order = await placeOrder();
+
+      await afterCreation(order);
+
+      expect(recipientsOf(await queuedAfter(3))).toEqual(STAFF);
+    });
   });
 
   describe('an online order', () => {

@@ -38,8 +38,8 @@ import {
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import { isClosedAccountStatus } from '../../users/constants/closed-account-statuses.constant';
 import {
-  CLOSING_STATUSES,
   refuseClosingStatus,
   statusWriteGuard,
   statusWriteUpdate,
@@ -431,7 +431,7 @@ export class UserManagementService {
       // the token revocation, the 30-day clock and the anonymisation.
       refuseClosingStatus(updateDto.status);
       // A closed account is reopened by restore, which enforces the 30-day window.
-      if (user.deletedAt || CLOSING_STATUSES.has(user.status)) {
+      if (user.deletedAt || isClosedAccountStatus(user.status)) {
         throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
       }
 

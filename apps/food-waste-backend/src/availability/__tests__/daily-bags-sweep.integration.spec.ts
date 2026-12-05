@@ -523,7 +523,11 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     return summary;
   };
 
-  /** Every push sent so far: to which device, what it said and where it opens. */
+  /**
+   * Every push sent so far: to which device (a phone's token or a browser's
+   * Installation ID), what it said and, for a browser, where it opens (a
+   * phone's message carries no link: the app opens the dashboard from `data`).
+   */
   const pushes = (): Array<{
     token: string;
     title: string | undefined;
@@ -532,14 +536,35 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     trigger: string | undefined;
     listingId: string | undefined;
   }> =>
-    mockFcmSend.mock.calls.map(([message]) => ({
-      token: message.token,
-      title: message.notification?.title,
-      body: message.notification?.body,
-      link: message.webpush?.fcmOptions?.link,
-      trigger: message.data?.['trigger'],
-      listingId: message.data?.['listingId'],
-    }));
+    mockFcmSend.mock.calls.map(([sent]) => {
+      const message = sent as Message;
+      const browser = 'fid' in message ? message : undefined;
+      const phone = 'token' in message ? message : undefined;
+      return {
+        token: browser?.fid ?? phone?.token ?? '',
+        title: phone?.notification?.title ?? browser?.webpush?.notification?.title,
+        body: phone?.notification?.body ?? browser?.webpush?.notification?.body,
+        link: browser?.webpush?.fcmOptions?.link,
+        trigger: message.data?.['trigger'],
+        listingId: message.data?.['listingId'],
+      };
+    });
+
+  /** The person allowed alerts in a browser: their one device is an Installation ID. */
+  const inBrowser = async (userId: Types.ObjectId): Promise<void> => {
+    await preferencesModel.collection.updateOne({ userId }, {
+      $set: {
+        deviceState: [
+          {
+            tokenHash: hashToken(PHONE[userId.toHexString()] ?? ''),
+            osPermission: 'granted',
+            platform: 'web',
+            updatedAt: new Date(),
+          },
+        ],
+      },
+    } as never);
+  };
 
   const tokensSent = (): string[] =>
     pushes()
@@ -606,6 +631,7 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     });
 
     it('the owner and the location manager each get it in their own language, opening the dashboard', async () => {
+      await inBrowser(manager);
       await bag();
 
       await sweepAt('18:10');
@@ -613,9 +639,10 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       const sent = pushes();
       const toOwner = sent.find(p => p.token === 'owner-phone');
       const toManager = sent.find(p => p.token === 'manager-laptop');
+      // A phone opens the dashboard from the message's data, not from a link.
       expect(toOwner).toMatchObject({
         title: 'Publier vos paniers surprise ?',
-        link: `${WEB}/fr/merchant/dashboard`,
+        link: undefined,
       });
       expect(toOwner?.body).toContain('Panier du soir');
       expect(toOwner?.body).toContain('18:30');
@@ -638,15 +665,19 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     });
 
     it('an English reader gets the English alert', async () => {
-      await userModel.collection.updateOne(
-        { _id: owner },
+      await userModel.collection.updateMany(
+        { _id: { $in: [owner, manager] } },
         { $set: { 'preferences.language': 'xx' } },
       );
+      await inBrowser(manager);
       await bag();
 
       await sweepAt('18:10');
 
-      expect(pushes().find(p => p.token === 'owner-phone')).toMatchObject({
+      expect(pushes().find(p => p.token === 'owner-phone')?.title).toBe(
+        'Publish your Surprise Bags?',
+      );
+      expect(pushes().find(p => p.token === 'manager-laptop')).toMatchObject({
         title: 'Publish your Surprise Bags?',
         link: `${WEB}/en/merchant/dashboard`,
       });
@@ -733,19 +764,7 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     ] as const)(
       "a browser's %s is urgent and tagged per bag, day and alert, so two bags never replace each other",
       async (kind, extra, at) => {
-        // The manager allowed alerts in a browser: the laptop is an Installation ID.
-        await preferencesModel.collection.updateOne({ userId: manager }, {
-          $set: {
-            deviceState: [
-              {
-                tokenHash: hashToken('manager-laptop'),
-                osPermission: 'granted',
-                platform: 'web',
-                updatedAt: new Date(),
-              },
-            ],
-          },
-        } as never);
+        await inBrowser(manager);
         const first = await bag(extra);
         const second = await bag(extra);
 
@@ -775,18 +794,20 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     );
 
     it('the notice says when it goes on sale, in each reader’s language', async () => {
+      await inBrowser(manager);
       await bag({ autoPublish: true });
 
       await sweepAt('18:15');
 
-      expect(pushes().find(p => p.token === 'owner-phone')).toMatchObject({
-        title: 'Vos paniers surprise sont bientôt en vente',
-        link: `${WEB}/fr/merchant/dashboard`,
-      });
-      expect(pushes().find(p => p.token === 'owner-phone')?.body).toContain('18:30');
-      expect(pushes().find(p => p.token === 'manager-laptop')?.title).toBe(
-        'أكياسك المفاجئة ستُعرض للبيع قريبًا',
+      expect(pushes().find(p => p.token === 'owner-phone')?.title).toBe(
+        'Vos paniers surprise sont bientôt en vente',
       );
+      expect(pushes().find(p => p.token === 'owner-phone')?.body).toContain('18:30');
+      expect(pushes().find(p => p.token === 'manager-laptop')).toMatchObject({
+        title: 'أكياسك المفاجئة ستُعرض للبيع قريبًا',
+        link: `${WEB}/ar/merchant/dashboard`,
+      });
+      expect(pushes().find(p => p.token === 'manager-laptop')?.body).toContain('18:30');
     });
 
     it('the record each alert leaves is a merchant notice, filed under the shop and its owner', async () => {

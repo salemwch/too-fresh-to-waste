@@ -493,64 +493,87 @@ describe('a push to every device', () => {
       expect(sent()[0]?.webpush).not.toHaveProperty('fcmOptions');
     });
 
-    it.each([
+    /**
+     * The exact token message a phone gets, pinned whole: the only changes a
+     * browser's work made to it are the tag (a notice tagged once per order
+     * replaces itself on a phone too), the webpush block, gone (a phone never
+     * reads it, and browsers get their own message), and the APNs category,
+     * gone (it carried the web link, and no app registers a category: the app
+     * opens a notice from `data`). `tag` absent: the message as it was before
+     * those changes, less that block and that category.
+     */
+    const tokenMessage = (tag?: string): TokenMessage => ({
+      token: 't1',
+      notification: { title: PAYLOAD.title, body: PAYLOAD.body },
+      data: { orderId: 'o1' },
+      android: {
+        notification: {
+          sound: 'default',
+          channelId: 'food_waste_notifications',
+          ...(tag !== undefined && { tag }),
+          priority: 'high',
+          defaultSound: true,
+          defaultVibrateTimings: true,
+          defaultLightSettings: true,
+        },
+        data: { orderId: 'o1' },
+      },
+      apns: {
+        ...(tag !== undefined && { headers: { 'apns-collapse-id': tag } }),
+        payload: {
+          aps: {
+            alert: { title: PAYLOAD.title, body: PAYLOAD.body },
+            sound: 'default',
+          },
+        },
+        fcmOptions: {},
+      },
+    });
+
+    describe.each([
       ['an Android phone', 'android'],
       ['an iPhone', 'ios'],
       ['a device that never said', undefined],
       ['a platform we do not know', 'tizen'],
-    ])(
-      '%s keeps the token message it got before, whatever the payload asks of a browser',
-      async (_c, platform) => {
+    ])('%s gets the token message', (_c, platform) => {
+      const phone = async (): Promise<string> => {
         const userId = await userWithDevices([
           { token: 't1', ...(platform !== undefined && { platform }) },
         ]);
         mockFcmSend.mockResolvedValue('m');
+        return userId;
+      };
+      const ORDER = { ...PAYLOAD, urgent: true, clickAction: LINK, data: { orderId: 'o1' } };
 
-        await push.dispatch(
-          { userId },
-          { ...PAYLOAD, tag: 'order-o1', urgent: true, clickAction: LINK, data: { orderId: 'o1' } },
-        );
+      it('untagged: the message it got before, with no webpush block', async () => {
+        const userId = await phone();
 
-        const expected: TokenMessage = {
-          token: 't1',
-          notification: { title: PAYLOAD.title, body: PAYLOAD.body },
-          data: { orderId: 'o1' },
-          android: {
-            notification: {
-              sound: 'default',
-              channelId: 'food_waste_notifications',
-              priority: 'high',
-              defaultSound: true,
-              defaultVibrateTimings: true,
-              defaultLightSettings: true,
-            },
-            data: { orderId: 'o1' },
-          },
-          apns: {
-            payload: {
-              aps: {
-                alert: { title: PAYLOAD.title, body: PAYLOAD.body },
-                sound: 'default',
-                category: LINK,
-              },
-            },
-            fcmOptions: {},
-          },
-          webpush: {
-            notification: {
-              title: PAYLOAD.title,
-              body: PAYLOAD.body,
-              icon: '/icon-192x192.png',
-              badge: '/badge-72x72.png',
-              tag: 'food-waste-notification',
-              requireInteraction: false,
-            },
-            fcmOptions: { link: LINK },
-          },
-        };
-        expect(sent()).toEqual([expected]);
-      },
-    );
+        await push.dispatch({ userId }, ORDER);
+
+        expect(sent()).toEqual([tokenMessage()]);
+        // Key for key, in order: what FCM receives is unchanged.
+        expect(JSON.stringify(sent()[0])).toBe(JSON.stringify(tokenMessage()));
+        // The web link is not an APNs category; the app opens it from `data`.
+        expect(sent()[0]?.apns?.payload?.aps).not.toHaveProperty('category');
+        expect(sent()[0]?.data).toEqual({ orderId: 'o1' });
+      });
+
+      it('tagged by the payload: the same message, with the Android tag and APNs collapse id', async () => {
+        const userId = await phone();
+
+        await push.dispatch({ userId }, { ...ORDER, tag: 'order-o1' });
+
+        expect(sent()).toEqual([tokenMessage('order-o1')]);
+      });
+
+      it("tagged by both: the caller's tag wins on a phone", async () => {
+        const userId = await phone();
+
+        await push.dispatch({ userId }, { ...ORDER, tag: 'order-o1' }, { tag: 'send-1' });
+
+        expect(sent()).toEqual([tokenMessage('send-1')]);
+      });
+    });
 
     it('a phone and a browser of one user each get their own message', async () => {
       const userId = await userWithDevices([

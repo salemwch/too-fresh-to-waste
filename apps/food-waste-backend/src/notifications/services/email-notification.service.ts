@@ -14,20 +14,10 @@ import { escapeHtml } from '../../common/utils/escape-html.util';
 import { isObjectIdHex } from '../../common/utils/mongo.utils';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
-import { User, UserDocument, UserStatus } from '../../users/schemas/user.schema';
+import { isClosedAccountStatus } from '../../users/constants/closed-account-statuses.constant';
+import { User, UserDocument } from '../../users/schemas/user.schema';
 
 import type Mail from 'nodemailer/lib/mailer';
-
-/**
- * Accounts that no longer belong to a reachable person. Every other status is
- * mailed: a "your account was suspended" notice has to reach a suspended user,
- * so the auth rule (ACTIVE and PENDING only, in auth.service.ts) is not the
- * rule here.
- */
-const UNREACHABLE_STATUSES: ReadonlySet<string> = new Set([
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
-]);
 
 /** Who to mail, and in which language. */
 interface Recipient {
@@ -339,7 +329,11 @@ export class EmailNotificationService implements INotificationProvider {
       this.logger.warn(`Email skipped: user ${target.userId} not found`);
       return null;
     }
-    if (user.status !== undefined && UNREACHABLE_STATUSES.has(user.status)) {
+    // A closed account no longer belongs to a reachable person. Every other
+    // status is mailed: a "your account was suspended" notice has to reach a
+    // suspended user, so the auth rule (ACTIVE and PENDING only, in
+    // auth.service.ts) is not the rule here.
+    if (isClosedAccountStatus(user.status)) {
       this.logger.log(`Email skipped: user ${target.userId} is ${user.status}`);
       return null;
     }

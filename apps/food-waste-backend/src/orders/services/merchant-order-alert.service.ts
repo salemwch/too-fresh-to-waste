@@ -23,9 +23,9 @@ import {
   NotificationType,
 } from '../../notifications/types/notification.types';
 import { User, type UserDocument } from '../../users/schemas/user.schema';
-import { activeShopStaffFilter } from '../../users/utils/shop-staff.util';
+import { newOrderStaffFilter } from '../../users/utils/shop-staff.util';
 import { WebSocketService } from '../../websocket/websocket.service';
-import { isPreparableStatus } from '../constants/preparable-order-statuses.constant';
+import { isShopAlertStatus } from '../constants/shop-alert-order-statuses.constant';
 import { Order, type OrderDocument } from '../schemas/order.schema';
 
 /** What the alert reads of the order. */
@@ -55,15 +55,18 @@ interface Recipient {
 
 /**
  * A new order the shop can prepare (`ORDER_PREPARABLE_EVENT`): the live
- * update of the dashboard and an urgent push, to the shop's owner and every
- * active location manager (`activeShopStaffFilter`), each in their own
- * language, opening the order on the merchant dashboard. When it is sent, and
- * that it is sent once per order, is the emitters' part (see the event).
+ * update of the dashboard and an urgent push, to the shop's owner (unless
+ * their account is closed) and every active location manager
+ * (`newOrderStaffFilter`), each in their own language, opening the order on
+ * the merchant dashboard. When it is sent, and that it is sent once per order,
+ * is the emitters' part (see the event).
  *
  * The push never names the pickup code: it shows on a lock screen. The
  * dashboard's live update carries it, as before. The push is queued (Bull
- * retries a provider's bad minute); one tag per order (`order-<id>`), so a
- * retry replaces the notification rather than adding one.
+ * retries a provider's bad minute); one tag per order (`order-<id>`: the
+ * browser's notification tag, Android's `notification.tag`, the APNs collapse
+ * id), so a retry replaces the notification on every device rather than
+ * adding one.
  */
 @Injectable()
 export class MerchantOrderAlertService {
@@ -104,11 +107,12 @@ export class MerchantOrderAlertService {
       return;
     }
     // The event was emitted while the order could be prepared; it may have
-    // been cancelled or expired since. This read can only drop an alert, never
-    // add one: it runs once per event, and the event is emitted once per order
-    // (see `OrderPreparableEvent`), so an order whose status changes again
-    // later is never read here a second time.
-    if (!isPreparableStatus(order.status)) {
+    // been cancelled or expired since, or moved on (a driver took a cash
+    // delivery order, which the shop still has to hand over: still told). This
+    // read can only drop an alert, never add one: it runs once per event, and
+    // the event is emitted once per order (see `OrderPreparableEvent`), so an
+    // order whose status changes again later is never read here a second time.
+    if (!isShopAlertStatus(order.status)) {
       this.logger.log(
         `New-order alert for order ${order.orderNumber} not sent: it is ${order.status} now`,
       );
@@ -121,14 +125,14 @@ export class MerchantOrderAlertService {
       .exec();
     const recipients = shop
       ? await this.userModel
-          .find(activeShopStaffFilter({ _id: shop._id, ownerId: shop.ownerId ?? null }))
+          .find(newOrderStaffFilter({ _id: shop._id, ownerId: shop.ownerId ?? null }))
           .select('preferences.language')
           .lean<Recipient[]>()
           .exec()
       : [];
     if (!shop || recipients.length === 0) {
       this.logger.warn(
-        `New-order alert for order ${order.orderNumber} not sent: nobody to tell (no active owner or location manager)`,
+        `New-order alert for order ${order.orderNumber} not sent: nobody to tell (owner's account closed or missing, no active location manager)`,
       );
       return;
     }

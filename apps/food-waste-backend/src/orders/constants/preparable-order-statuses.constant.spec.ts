@@ -7,7 +7,7 @@ import {
 
 /**
  * Asserted across the whole enum, so a status added later is decided here
- * rather than silently announced (or silently dropped) by the new-order alerts.
+ * rather than silently offered to (or silently kept from) the nearby drivers.
  */
 describe('PREPARABLE_ORDER_STATUSES', () => {
   const PREPARABLE = [OrderStatus.RESERVED, OrderStatus.CONFIRMED];

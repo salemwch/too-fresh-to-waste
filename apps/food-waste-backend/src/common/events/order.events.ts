@@ -83,9 +83,12 @@ export const ORDER_PREPARABLE_EVENT = 'order.preparable';
  * conditional write took the order from PENDING_PAYMENT announces its
  * payment. Listeners: `MerchantOrderAlertService` (the shop's alert and its
  * dashboard's live update) and `DeliveryOrderListener` (a delivery order's
- * push to the nearby online drivers). Each reads the order again and acts only
- * while its status is still preparable (`PREPARABLE_ORDER_STATUSES`). In
- * process: a lost event costs those alerts, never the order.
+ * push to the nearby online drivers). Each reads the order again: the shop is
+ * told while the order is still one it has to see through
+ * (`SHOP_ALERT_ORDER_STATUSES`, which includes an order a driver already
+ * took), the drivers only while it is still preparable
+ * (`PREPARABLE_ORDER_STATUSES`). In process: a lost event costs those alerts,
+ * never the order.
  */
 export class OrderPreparableEvent {
   constructor(public readonly orderId: string) {}

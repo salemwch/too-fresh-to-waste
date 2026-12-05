@@ -95,11 +95,19 @@ export interface NotificationPayload {
   image?: string;
   sound?: string;
   badge?: number;
+  /**
+   * Where a browser opens the notice (its `webpush.fcmOptions.link`, an
+   * absolute https URL). Phones never get it: the app opens a notice from
+   * `data` (trigger and ids), and no app registers an APNs category.
+   */
   clickAction?: string;
   /**
-   * A browser's notification tag (the web block only): a later notice with the
-   * same tag replaces this one instead of stacking. Absent: the caller's
-   * `PushDispatchOptions.tag`, or none.
+   * The notice's tag on every device: a later notice with the same tag
+   * replaces this one instead of stacking. A browser reads it as its
+   * notification tag (this first, then `PushDispatchOptions.tag`); a phone as
+   * Android's `notification.tag` and the APNs `apns-collapse-id` (the
+   * caller's `PushDispatchOptions.tag` first, then this). Absent from both:
+   * no tag, and each notice stacks.
    */
   tag?: string;
   /**

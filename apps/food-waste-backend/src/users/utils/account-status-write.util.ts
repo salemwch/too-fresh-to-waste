@@ -1,24 +1,23 @@
 import { BadRequestException } from '@nestjs/common';
 
 import { appError } from '../../common/errors/app-error';
+import {
+  CLOSED_ACCOUNT_STATUSES,
+  isClosedAccountStatus,
+} from '../constants/closed-account-statuses.constant';
 import { UserStatus } from '../schemas/user.schema';
 
 /**
- * Statuses only closing and erasing set (`UsersService.softDelete` /
- * `eraseAccount`) and only restore leaves (`account-anonymization.util.ts`).
+ * Refuses a status write that would close or erase the account (400
+ * `USER_STATUS_USE_DELETE`). The closed statuses (`CLOSED_ACCOUNT_STATUSES`)
+ * are set only by closing and erasing (`UsersService.softDelete` /
+ * `eraseAccount`) and left only by restore (`account-anonymization.util.ts`).
  * A bare status write would skip the token revocation, the 30-day clock and
- * the anonymisation, so every route that writes a status refuses them
- * (`USER_STATUS_USE_DELETE`) and refuses any status on an account already
- * closed (`USER_ACCOUNT_CLOSED`).
+ * the anonymisation, so every route that writes a status refuses them, and
+ * refuses any status on an account already closed (`USER_ACCOUNT_CLOSED`).
  */
-export const CLOSING_STATUSES: ReadonlySet<UserStatus> = new Set([
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
-]);
-
-/** Refuses a status write that would close or erase the account (400 `USER_STATUS_USE_DELETE`). */
 export function refuseClosingStatus(status: UserStatus | undefined): void {
-  if (status !== undefined && CLOSING_STATUSES.has(status)) {
+  if (isClosedAccountStatus(status)) {
     throw new BadRequestException(appError('USER_STATUS_USE_DELETE'));
   }
 }
@@ -29,7 +28,9 @@ export function refuseClosingStatus(status: UserStatus | undefined): void {
  * the request runs is never reopened by it. No filter when no status is named.
  */
 export function statusWriteGuard(status: UserStatus | undefined): Record<string, unknown> {
-  return status === undefined ? {} : { status: { $nin: [...CLOSING_STATUSES] }, deletedAt: null };
+  return status === undefined
+    ? {}
+    : { status: { $nin: [...CLOSED_ACCOUNT_STATUSES] }, deletedAt: null };
 }
 
 /**

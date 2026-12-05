@@ -29,7 +29,8 @@ import {
   IPrivacySettings,
   ISystemComplianceOverview,
 } from '../interfaces/privacy-consent.interface';
-import { User, UserDocument, UserStatus } from '../schemas/user.schema';
+import { CLOSED_ACCOUNT_STATUSES } from '../constants/closed-account-statuses.constant';
+import { User, UserDocument } from '../schemas/user.schema';
 import { UsersService } from '../user.service';
 
 import { appError } from '../../common/errors';
@@ -1132,7 +1133,7 @@ export class PrivacyComplianceService {
 
   private async getTotalActiveUsersCount(): Promise<number> {
     const count = await this.userModel.countDocuments({
-      status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+      status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
     });
     return count;
   }
@@ -1151,21 +1152,21 @@ export class PrivacyComplianceService {
       missingCommunicationConsent,
     ] = await Promise.all([
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.tunisianCompliance.dataProcessingConsent': true,
         'privacySettings.tunisianCompliance.communicationConsent': true,
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.tunisianCompliance.dataProcessingConsent': { $ne: true },
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'locationPreferences.shareLocation': true,
         'privacySettings.tunisianCompliance.locationTrackingConsent': { $ne: true },
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.tunisianCompliance.communicationConsent': { $ne: true },
       }),
     ]);
@@ -1199,27 +1200,27 @@ export class PrivacyComplianceService {
       pendingRequests,
     ] = await Promise.all([
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.internationalCompliance.gdprConsentGiven': true,
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.internationalCompliance.ccpaOptOutRequested': false,
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.internationalCompliance.marketingOptIn': true,
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.internationalCompliance.analyticsOptIn': true,
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.internationalCompliance.thirdPartySharing': true,
       }),
       this.userModel.countDocuments({
-        status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         'privacySettings.dataSubjectRights.pendingRequests.0': { $exists: true },
       }),
     ]);
@@ -1292,7 +1293,7 @@ export class PrivacyComplianceService {
 
   private async getConsentRecordsStats(): Promise<{ totalRecords: number }> {
     const result = await this.userModel.aggregate<IConsentRecordsStatsResult>([
-      { $match: { status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] } } },
+      { $match: { status: { $nin: [...CLOSED_ACCOUNT_STATUSES] } } },
       {
         $project: {
           consentRecordsCount: { $size: { $ifNull: ['$privacySettings.consentRecords', []] } },
