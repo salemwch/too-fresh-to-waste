@@ -834,11 +834,15 @@ describe('Role assignment - public registration and self-service cannot grant pr
     };
 
     /** A verified consumer and the session it signed in with. */
-    const aSignedInConsumer = async (): Promise<{ id: string; refreshToken: string }> => {
+    const aSignedInConsumer = async (): Promise<{
+      id: string;
+      email: string;
+      refreshToken: string;
+    }> => {
       const { status, email } = await register({});
       expect(status).toBe(201);
       const { refreshToken } = await verify(email);
-      return { id: String((await stored(email))?._id), refreshToken };
+      return { id: String((await stored(email))?._id), email, refreshToken };
     };
 
     const revocationVersion = async (id: string): Promise<number> => {
@@ -878,7 +882,9 @@ describe('Role assignment - public registration and self-service cannot grant pr
           admin.accessToken,
         );
         expect(set.status).toBe(200);
-        expect(await revokedPast(target.id, before)).toBe(true);
+        // Two bumps: the status write's own, then the listener's after the reply.
+        expect(await revocationVersion(target.id)).toBeGreaterThan(before);
+        expect(await revokedPast(target.id, before + 1)).toBe(true);
         // Reopened: a session from before must not come back with it.
         const reopened = await call(
           'PATCH',
@@ -892,6 +898,17 @@ describe('Role assignment - public registration and self-service cannot grant pr
           refreshToken: target.refreshToken,
         });
         expect(refreshed.status).toBe(401);
+        // The second bump strands nothing new: a sign-in after it works.
+        const login = await call('POST', '/auth/login', {
+          email: target.email,
+          password: PASSWORD,
+        });
+        expect(login.status).toBe(200);
+        const fresh = login.body['tokens'] as { accessToken: string; refreshToken: string };
+        expect((await call('GET', '/auth/me', undefined, fresh.accessToken)).status).toBe(200);
+        expect(
+          (await call('POST', '/auth/refresh', { refreshToken: fresh.refreshToken })).status,
+        ).toBe(200);
         const audit = await auditLogModel
           .find({ targetType: 'user', targetId: target.id })
           .sort({ timestamp: 1 })

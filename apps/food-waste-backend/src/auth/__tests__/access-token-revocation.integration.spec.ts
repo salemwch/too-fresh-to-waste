@@ -491,7 +491,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         });
 
         it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED])(
-          'a %s account is refused on the very next request, before any session is ended',
+          'a %s account is refused on the very next request, with no listener',
           async status => {
             const admin = await anAdmin();
             const consumer = await aConsumer();
@@ -504,10 +504,12 @@ describe.each(ACCESS_TOKEN_MODES)(
             });
             expect(change.status).toBe(200);
 
-            // Nothing listens to the status event here, so no session has been
-            // ended: the reply follows the status write, and both tokens are
-            // refused by the account read every request makes.
-            expect((await stored(consumer.email))?.tokenRevocationVersion ?? 0).toBe(versionBefore);
+            // Nothing listens to the status event here: the one bump is the
+            // status write's own. The reply follows that write, and both
+            // tokens are refused by the account read every request makes.
+            expect((await stored(consumer.email))?.tokenRevocationVersion ?? 0).toBe(
+              versionBefore + 1,
+            );
             const access = await profile(consumer.session.accessToken);
             expect(access.status).toBe(401);
             expect(readApiError(access.body).code).toBe('ACCOUNT_INACTIVE');
@@ -517,6 +519,45 @@ describe.each(ACCESS_TOKEN_MODES)(
             // 403, not 401: the client shows the suspended screen, not sign-in.
             expect(refresh.status).toBe(403);
             expect(readApiError(refresh.body).code).toBe('ACCOUNT_INACTIVE');
+          },
+        );
+
+        // The listener that ends the sessions runs after the reply and only
+        // logs a failure. The status write itself must end them, or setting
+        // the account back to ACTIVE would bring every old token back.
+        it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED, UserStatus.PENDING])(
+          'set to %s and back to ACTIVE with no listener: the old tokens stay refused',
+          async status => {
+            const admin = await anAdmin();
+            const consumer = await aConsumer();
+            const versionBefore = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+
+            for (const next of [status, UserStatus.ACTIVE]) {
+              const change = await call('PATCH', `/users/${consumer.id}/status`, {
+                body: { status: next, reason: 'Support ticket 4411' },
+                bearer: admin.session.accessToken,
+              });
+              expect(change.status).toBe(200);
+            }
+
+            const doc = await stored(consumer.email);
+            expect(doc?.status).toBe(UserStatus.ACTIVE);
+            // One bump: the reopening ends nothing.
+            expect(doc?.tokenRevocationVersion ?? 0).toBe(versionBefore + 1);
+            const access = await profile(consumer.session.accessToken);
+            expect(access.status).toBe(401);
+            expect(readApiError(access.body).code).toBe('SESSION_EXPIRED');
+            const refresh = await call('POST', '/auth/refresh', {
+              body: { refreshToken: consumer.session.refreshToken },
+            });
+            expect(refresh.status).toBe(401);
+            // A new sign-in is issued at the bumped version and works.
+            const login = await call('POST', '/auth/login', {
+              body: { email: consumer.email, password: PASSWORD },
+            });
+            expect(login.status).toBe(200);
+            const fresh = login.body['tokens'] as Session;
+            expect((await profile(fresh.accessToken)).status).toBe(200);
           },
         );
 

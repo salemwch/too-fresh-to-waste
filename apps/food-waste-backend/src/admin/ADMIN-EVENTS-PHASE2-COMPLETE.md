@@ -122,17 +122,24 @@
 ### Flow 1: Admin Suspends User
 
 ```
-POST /admin/users/{userId}/status { status: "SUSPENDED" }
+PATCH /admin/users/{userId}/status { status: "SUSPENDED", reason: "..." }
+  (PATCH /users/{id}/status is the same handler, admin only)
   ↓
 1. UserManagementService.updateUserStatus()
-   - Updates user.status = SUSPENDED in database
+   - Refuses DELETED / ANONYMIZED (USER_STATUS_USE_DELETE: closing goes
+     through DELETE /users/{id}) and an account already closed
+     (USER_ACCOUNT_CLOSED)
+   - One compare-and-set write, only while the account is still open:
+     status = SUSPENDED, tokenRevocationVersion + 1, lastTokenInvalidation
+     → every token issued before it is refused, even after a later ACTIVE
    - Creates audit log entry
-   - Emits admin.user.suspended event
+   - Emits admin.user.status_changed and admin.user.suspended
   ↓
 2. Event listeners react (parallel):
    ├─ AuthModule: AdminUserEventsListener
-   │  └─ Calls SessionManagementService.revokeAllUserSessions()
-   │     → User logged out from all devices immediately
+   │  └─ Calls TokenService.revokeAllUserTokens() and
+   │     UsersService.incrementTokenRevocationVersion()
+   │     → Refresh-token families ended (a second version bump)
    │
    ├─ OrdersModule: AdminUserEventsListener
    │  └─ Calls OrderService.cancelUserPendingOrders()
@@ -317,7 +324,7 @@ POST /orders { offerId: "...", ... }
 → Save orderId
 
 # 3. Admin suspends user
-POST /admin/users/{userId}/status {
+PATCH /admin/users/{userId}/status {
   status: "SUSPENDED",
   reason: "Testing event flow"
 }
@@ -458,7 +465,7 @@ describe('Admin User Suspension E2E', () => {
 
     // Act: Admin suspends user
     const response = await request(app.getHttpServer())
-      .post(`/admin/users/${user.id}/status`)
+      .patch(`/admin/users/${user.id}/status`)
       .send({ status: 'SUSPENDED', reason: 'Testing' })
       .expect(200);
 

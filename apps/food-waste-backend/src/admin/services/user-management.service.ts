@@ -41,6 +41,7 @@ import {
   CLOSING_STATUSES,
   refuseClosingStatus,
   statusWriteGuard,
+  statusWriteUpdate,
 } from '../../users/utils/account-status-write.util';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
@@ -438,10 +439,11 @@ export class UserManagementService {
       };
 
       // Written only while the account is still open: a close that lands
-      // after the read above is never undone by this write.
+      // after the read above is never undone by this write. A status that
+      // refuses the account's tokens ends its sessions in the same write.
       const updatedUser = await this.userModel.findOneAndUpdate(
         { _id: user._id, ...statusWriteGuard(updateDto.status) },
-        { $set: { status: updateDto.status } },
+        statusWriteUpdate(updateDto.status),
         { new: true },
       );
       if (!updatedUser) {

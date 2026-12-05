@@ -31,3 +31,21 @@ export function refuseClosingStatus(status: UserStatus | undefined): void {
 export function statusWriteGuard(status: UserStatus | undefined): Record<string, unknown> {
   return status === undefined ? {} : { status: { $nin: [...CLOSING_STATUSES] }, deletedAt: null };
 }
+
+/**
+ * The update a status write applies. Any status but ACTIVE refuses the
+ * account's tokens, and the same write ends its sessions: it bumps the
+ * revocation version and stamps the invalidation time, so no token issued
+ * before it works again, even once the account is set back to ACTIVE.
+ * The admin-event listener still ends the sessions after the reply (refresh
+ * families, a second bump); it is no longer the only thing that does.
+ */
+export function statusWriteUpdate(
+  status: UserStatus,
+  now: Date = new Date(),
+): { $set: Record<string, unknown>; $inc?: Record<string, number> } {
+  if (status === UserStatus.ACTIVE) {
+    return { $set: { status } };
+  }
+  return { $set: { status, lastTokenInvalidation: now }, $inc: { tokenRevocationVersion: 1 } };
+}
