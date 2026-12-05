@@ -185,6 +185,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   LOCATION_ALREADY_REGISTERED: 'موقع هذا النشاط مسجّل بالفعل. إذا كان لك، تواصل مع الدعم.',
   LOCATION_OUTSIDE_TUNISIA: 'ضع العلامة على نشاطك التجاري داخل تونس، ثم حاول مرة أخرى.',
   ESTABLISHMENT_LIMIT_REACHED: 'لديك محل بالفعل. أنشئ مؤسسة لإضافة مواقع أخرى.',
+  ESTABLISHMENT_PHOTOS_LIMIT_REACHED: 'محلك يضم كل الصور الممكنة. احذف صورة ثم أضف الجديدة.',
   INVALID_NUMBER: 'أدخل رقمًا صالحًا.',
   ESTABLISHMENT_NOT_YOURS: 'لا يمكنك إدارة إلا محلك الخاص.',
   FAVORITE_LIST_NAME_TAKEN: 'لديك قائمة بهذا الاسم بالفعل.',

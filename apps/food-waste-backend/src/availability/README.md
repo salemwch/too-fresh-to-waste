@@ -99,24 +99,42 @@ All under `/api/v1`, `JwtAuthGuard` + `RolesGuard`, roles `merchant` and
 `location_manager` (their own shop only: `ESTABLISHMENT_NOT_YOURS`). The bag and
 day routes answer `DAILY_BAGS_UNAVAILABLE` (403) while the feature is off.
 
-| Route                                           | Purpose                                                   |
-| ----------------------------------------------- | --------------------------------------------------------- |
-| `PATCH /establishments/:id/orders/pause`        | Pause the shop's orders (offers on sale pause with it)    |
-| `PATCH /establishments/:id/orders/resume`       | Take orders again                                         |
-| `GET /establishments/:id/bag-listings`          | The shop's bags, default first                            |
-| `POST /establishments/:id/bag-listings`         | A complete bag, active at once                            |
-| `PATCH /bag-listings/:id`                       | Edit a bag                                                |
-| `PATCH /bag-listings/:id/deactivate`/`activate` | Switch a bag off or on                                    |
-| `PUT /bag-listings/:id/image`                   | The bag's photo                                           |
-| `GET /establishments/:id/bag-listings/today`    | Each bag today: `state`, `actions`, number, offer         |
-| `PATCH /bag-listings/:id/today`                 | Today's number (before sale: the day's; on sale: offer's) |
-| `PATCH /bag-listings/:id/today/pause`/`resume`  | Pause today, or take the pause back                       |
-| `POST /bag-listings/:id/today/publish`          | Yes / Publish / Retry: on sale now                        |
+| Route                                                       | Purpose                                                   |
+| ----------------------------------------------------------- | --------------------------------------------------------- |
+| `PATCH /establishments/:id/orders/pause`                    | Pause the shop's orders (offers on sale pause with it)    |
+| `PATCH /establishments/:id/orders/resume`                   | Take orders again                                         |
+| `GET /establishments/:id/bag-listings`                      | The shop's bags, default first                            |
+| `POST /establishments/:id/bag-listings`                     | A complete bag, active at once                            |
+| `PATCH /bag-listings/:id`                                   | Edit a bag                                                |
+| `PATCH /bag-listings/:id/deactivate`/`activate`             | Switch a bag off or on                                    |
+| `PUT /bag-listings/:id/image`                               | The bag's photo                                           |
+| `GET /establishments/:id/bag-listings/today`                | Each bag today: `state`, `actions`, number, offer         |
+| `PATCH /bag-listings/:id/today`                             | Today's number (before sale: the day's; on sale: offer's) |
+| `PATCH /bag-listings/:id/today/pause`/`resume`              | Pause today, or take the pause back                       |
+| `POST /bag-listings/:id/today/publish`                      | Yes / Publish / Retry: on sale now                        |
+| `GET /establishments/:id/bag-listings/suggestions`          | Offers made by hand that came back, as daily bags         |
+| `POST /establishments/:id/bag-listings/suggestions/dismiss` | "Not now" (`{ key }`), 14 days, every device              |
 
 Every 2xx body is documented (`packages/shared/openapi.json`) and held to it by
 the HTTP specs (`assertFetchContract`).
 
 ---
+
+### Daily bag suggestions
+
+Less-work idea 3 (owner answers 2026-12-04), `BagSuggestionsService`, rule in
+`utils/bag-suggestion.util.ts`. A Surprise Bag offer made by hand (no
+`listingId`), put on sale at least once (`publishedAt`, not a draft), counts the
+Tunis day of its `availableFrom`. The same offer is the same title (case and
+spacing aside) and the same items in any order (`bagSuggestionKey`): offers keep
+no link to the one they repeat. On at least 3 consecutive days, the last today
+or yesterday, it is suggested, unless an **active** bag of the same name exists
+or the shop said "Not now". `listing` holds the fields of
+`POST /establishments/:id/bag-listings` from the latest offer, so accepting is
+that route. "Not now" is stored per shop and suggestion
+(`bag_suggestion_dismissals`, TTL on `until`) for 14 days, then the suggestion
+comes back if the offer still does. A reactivated offer is one document, so it
+counts only the day of its last sale.
 
 ## Key Services
 

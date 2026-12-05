@@ -193,8 +193,10 @@ export class Establishment {
   })
   phoneNumber!: string;
 
+  // The shop's public contact email: given at sign-up, and a shop may remove
+  // it (owner, 2026-12-04; PATCH /establishments/:id). The sign-in email is
+  // the user's, and stays required there.
   @Prop({
-    required: true,
     lowercase: true,
     // The check @IsEmail runs on the user's email (class-validator, validator.js
     // defaults): a merchant sign-up writes the signed-up email here inside its
@@ -205,7 +207,7 @@ export class Establishment {
       message: 'Please enter a valid email',
     },
   })
-  email!: string;
+  email?: string;
 
   @Prop()
   googlePlaceId?: string;

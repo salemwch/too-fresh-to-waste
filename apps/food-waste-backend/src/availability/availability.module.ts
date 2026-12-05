@@ -10,12 +10,18 @@ import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { BagListingsController } from './bag-listings.controller';
 import { BagListingsService } from './bag-listings.service';
+import { BagSuggestionsController } from './bag-suggestions.controller';
+import { BagSuggestionsService } from './bag-suggestions.service';
 import { DailyBagAlertsService } from './daily-bag-alerts.service';
 import { DailyBagsController } from './daily-bags.controller';
 import { DailyBagsService } from './daily-bags.service';
 import { DailyBagsSweepService } from './daily-bags-sweep.service';
 import { DailyBagsSweepTask } from './daily-bags-sweep.task';
 import { BagListing, BagListingSchema } from './schemas/bag-listing.schema';
+import {
+  BagSuggestionDismissal,
+  BagSuggestionDismissalSchema,
+} from './schemas/bag-suggestion-dismissal.schema';
 import { DailyAvailability, DailyAvailabilitySchema } from './schemas/daily-availability.schema';
 import { ShopPauseController } from './shop-pause.controller';
 import { ShopPauseService } from './shop-pause.service';
@@ -36,16 +42,23 @@ import { ShopPauseService } from './shop-pause.service';
     MongooseModule.forFeature([
       { name: BagListing.name, schema: BagListingSchema },
       { name: DailyAvailability.name, schema: DailyAvailabilitySchema },
+      { name: BagSuggestionDismissal.name, schema: BagSuggestionDismissalSchema },
       { name: Offer.name, schema: OfferSchema },
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: User.name, schema: UserSchema },
     ]),
   ],
-  controllers: [ShopPauseController, BagListingsController, DailyBagsController],
+  controllers: [
+    ShopPauseController,
+    BagListingsController,
+    DailyBagsController,
+    BagSuggestionsController,
+  ],
   providers: [
     ShopPauseService,
     BagListingsService,
     DailyBagsService,
+    BagSuggestionsService,
     DailyBagAlertsService,
     DailyBagsSweepService,
     DailyBagsSweepTask,

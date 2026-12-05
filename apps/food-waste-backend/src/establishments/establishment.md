@@ -665,16 +665,32 @@ the legal identity is the owner's) **Content-Type:** `application/json`, or
 }
 ```
 
-A field left out is kept. `website: null`, `""` or blank text removes the
-website. A field every shop must have (`name`, `description`, `type`, `address`,
-`phoneNumber`, `email`) refuses `null` and an empty value with 400
+A field left out is kept. `website` and `email` (the shop's public contact
+email, not the sign-in email) are removed by `null`, `""` or blank text (owner,
+2026-12-04). A field every shop must have (`name`, `description`, `type`,
+`address`, `phoneNumber`) refuses `null` and an empty value with 400
 `VALIDATION_FAILED`: it is changed, never cleared.
 
-#### Image Handling
+`legalDocuments` changes each detail on its own (`siret`, `license`,
+`vatNumber`, `businessLicense`, `foodSafetyLicense`): a detail sent replaces it,
+`null` removes it, one left out is kept, and the documents' files and
+verification are never touched. `legalDocuments: null` is refused (400).
 
-- New images are **appended** to existing images (not replaced)
-- To replace images, delete establishment and recreate (or implement image
-  removal endpoint)
+Not part of an edit (400 if sent): `images` (photos change by upload and by the
+removal route below) and `googlePlaceId` (fixed at sign-up, where
+`LOCATION_ALREADY_REGISTERED` is checked; an administrator changes it).
+
+#### Photos
+
+- Files sent as `multipart/form-data` in the field `images` are **added after**
+  the shop's own photos, in one write that holds the cap
+  (`ESTABLISHMENT_IMAGES_MAX`, 8, in `@foodwaste/shared`).
+- More than the shop has room for: 409 `ESTABLISHMENT_PHOTOS_LIMIT_REACHED`,
+  checked before anything is uploaded; if another upload filled the shop
+  meanwhile, the files just stored are deleted and the same 409 is answered.
+- `DELETE /establishments/:id/images?url=<photo address>` removes one photo
+  (same roles as the edit) and answers the shop like the edit. A photo the shop
+  does not hold changes nothing; no `url` is 400. The stored file is kept.
 
 #### Response (200 OK)
 
@@ -697,7 +713,7 @@ The shop after the edit as `GET /establishments/my-establishment` lists it
 
 1. **Owner verification** - Only owner or admin can update
 2. **Status protection** - Merchants cannot change status (admin only)
-3. **Image merging** - New images added to existing array
+3. **Photos** - Uploads are appended up to the cap; removal is its own route
 
 ---
 

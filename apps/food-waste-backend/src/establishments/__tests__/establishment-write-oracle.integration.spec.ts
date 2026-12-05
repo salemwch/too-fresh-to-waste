@@ -25,6 +25,8 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Collection, Connection, Types } from 'mongoose';
 
+import { ESTABLISHMENT_IMAGES_MAX } from '@foodwaste/shared';
+
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -65,6 +67,8 @@ describe('Establishment writes do not reveal what the caller may not see (real M
   let caller: Caller;
   let establishments: Collection;
   const uploadFiles = jest.fn();
+  /** Releases photos uploaded for a shop that filled up meanwhile. */
+  const deleteFiles = jest.fn();
   const uploadFile = jest.fn();
   /** Legal documents go to the private bucket. */
   const uploadPrivateFile = jest.fn();
@@ -143,8 +147,11 @@ describe('Establishment writes do not reveal what the caller may not see (real M
     pointWork?: true;
   }
 
+  const PHOTO = 'https://cdn.test/storefront.jpg';
+
   const untouched = (doc: Json) => {
     expect(doc['description']).toBe('Pain et viennoiseries du jour.');
+    expect(doc['images']).toEqual([PHOTO]);
     expect(doc['isDeleted']).toBe(false);
     expect((doc['legalDocuments'] as Json)['businessLicenseUrl']).toBe(
       'https://storage.test/licence.pdf',
@@ -165,6 +172,13 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       method: 'PATCH',
       path: id => `/establishments/${id.toHexString()}`,
       body: image,
+      unchanged: untouched,
+      pointWork: true,
+    },
+    {
+      name: 'DELETE /:id/images',
+      method: 'DELETE',
+      path: id => `/establishments/${id.toHexString()}/images?url=${encodeURIComponent(PHOTO)}`,
       unchanged: untouched,
       pointWork: true,
     },
@@ -229,7 +243,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
         { provide: EstablishmentsService, useValue: service },
         {
           provide: SupabaseStorageService,
-          useValue: { uploadFiles, uploadFile, uploadPrivateFile },
+          useValue: { uploadFiles, uploadFile, uploadPrivateFile, deleteFiles },
         },
       ],
     })
@@ -252,6 +266,8 @@ describe('Establishment writes do not reveal what the caller may not see (real M
   beforeEach(async () => {
     uploadFiles.mockReset();
     uploadFiles.mockResolvedValue([{ downloadURL: 'https://cdn.test/new.jpg' }]);
+    deleteFiles.mockReset();
+    deleteFiles.mockResolvedValue(undefined);
     uploadFile.mockReset();
     uploadFile.mockResolvedValue({
       downloadURL: 'https://storage.test/new-licence.pdf',
@@ -277,7 +293,7 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       isDeleted: false,
       phoneNumber: '+21670000001',
       email: 'shop@test.tn',
-      images: [],
+      images: [PHOTO],
       address: {
         street: '1 Rue de Marseille',
         city: 'Tunis',
@@ -393,16 +409,34 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       );
     });
 
-    it.each<[string, unknown]>([
-      ['null', null],
-      ['an empty string', ''],
-      ['blank text', '   '],
-    ])('website %s removes the website, and the answer has none', async (_what, website) => {
-      const answer = await patch({ website });
+    it.each<[string, string, unknown]>([
+      ['website', 'null', null],
+      ['website', 'an empty string', ''],
+      ['website', 'blank text', '   '],
+      ['email', 'null', null],
+      ['email', 'an empty string', ''],
+      ['email', 'blank text', '   '],
+    ])('%s %s removes it, and the answer has none', async (field, _what, value) => {
+      const answer = await patch({ [field]: value });
 
       expect(answer.status).toBe(200);
-      expect(answer.body['data']).not.toHaveProperty('website');
-      expect(await stored(active)).not.toHaveProperty('website');
+      expect(answer.body['data']).not.toHaveProperty(field);
+      expect(await stored(active)).not.toHaveProperty(field);
+    });
+
+    it('an email left out is kept, and a new one replaces it', async () => {
+      expect((await patch({ website: null })).status).toBe(200);
+      expect((await stored(active))['email']).toBe('shop@test.tn');
+
+      expect((await patch({ email: ' Contact@Pain.TN ' })).status).toBe(200);
+      expect((await stored(active))['email']).toBe('contact@pain.tn');
+    });
+
+    it('an email that is not one is refused, and the shop keeps its own', async () => {
+      const answer = await patch({ email: 'not-an-email' });
+
+      expect(answer.status).toBe(400);
+      expect((await stored(active))['email']).toBe('shop@test.tn');
     });
 
     it('a website left out is kept, and a new one replaces it', async () => {
@@ -419,7 +453,6 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       ['phoneNumber', null],
       ['phoneNumber', ''],
       ['name', null],
-      ['email', null],
     ])('%s %p is refused with 400, and the shop keeps its value', async (field, value) => {
       const before = (await stored(active))[field];
 
@@ -428,6 +461,182 @@ describe('Establishment writes do not reveal what the caller may not see (real M
       expect(answer.status).toBe(400);
       expect(answer.body['code']).toBe('VALIDATION_FAILED');
       expect((await stored(active))[field]).toEqual(before);
+    });
+  });
+
+  // The shop profile save (owner answers 2026-12-04, Q19).
+  describe('PATCH /:id keeps what it was not asked to change', () => {
+    const send = async (
+      method: string,
+      path: string,
+      body?: Json | FormData,
+    ): Promise<{ status: number; body: Json }> => {
+      caller = OWNER;
+      const res = await fetch(`${base}${path}`, {
+        method,
+        ...(body instanceof FormData
+          ? { body }
+          : body
+            ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
+            : {}),
+      });
+      const text = await res.text();
+      return { status: res.status, body: (text ? JSON.parse(text) : {}) as Json };
+    };
+    const shopPath = `/establishments/${active.toHexString()}`;
+    const photos = (n: number): string[] =>
+      Array.from({ length: n }, (_, i) => `https://cdn.test/photo-${i}.jpg`);
+
+    it('new photos are added after the stored ones, never in their place', async () => {
+      const answer = await send('PATCH', shopPath, image());
+
+      expect(answer.status).toBe(200);
+      expect((await stored(active))['images']).toEqual([PHOTO, 'https://cdn.test/new.jpg']);
+      expect((answer.body['data'] as Json)['images']).toEqual([PHOTO, 'https://cdn.test/new.jpg']);
+      expect(uploadFiles).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.objectContaining({ folder: 'establishments', makePublic: true }),
+      );
+    });
+
+    it('a shop with room for exactly the photos sent takes them, up to the cap', async () => {
+      const held = photos(ESTABLISHMENT_IMAGES_MAX - 1);
+      await establishments.updateOne({ _id: active }, { $set: { images: held } });
+
+      const answer = await send('PATCH', shopPath, image());
+
+      expect(answer.status).toBe(200);
+      expect((await stored(active))['images']).toEqual([...held, 'https://cdn.test/new.jpg']);
+    });
+
+    it('a shop filled by another upload meanwhile refuses, keeps its photos and releases the new files', async () => {
+      const filled = photos(ESTABLISHMENT_IMAGES_MAX);
+      uploadFiles.mockImplementationOnce(async () => {
+        // The other upload lands between the room check and this write.
+        await establishments.updateOne({ _id: active }, { $set: { images: filled } });
+        return [{ downloadURL: 'https://cdn.test/new.jpg' }];
+      });
+
+      const answer = await send('PATCH', shopPath, image());
+
+      expect(answer.status).toBe(409);
+      expect(answer.body['code']).toBe('ESTABLISHMENT_PHOTOS_LIMIT_REACHED');
+      expect((await stored(active))['images']).toEqual(filled);
+      expect(deleteFiles).toHaveBeenCalledWith(['https://cdn.test/new.jpg']);
+    });
+
+    it('a field sent is stored and answered, the others kept', async () => {
+      const answer = await send('PATCH', shopPath, { name: 'Boulangerie du Lac' });
+
+      expect(answer.status).toBe(200);
+      expect((answer.body['data'] as Json)['name']).toBe('Boulangerie du Lac');
+      const doc = await stored(active);
+      expect(doc['name']).toBe('Boulangerie du Lac');
+      untouched(doc);
+    });
+
+    it(`photos past ${ESTABLISHMENT_IMAGES_MAX} are refused before any upload, and the shop keeps its own`, async () => {
+      await establishments.updateOne(
+        { _id: active },
+        { $set: { images: photos(ESTABLISHMENT_IMAGES_MAX) } },
+      );
+
+      const answer = await send('PATCH', shopPath, image());
+
+      expect(answer.status).toBe(409);
+      expect(answer.body['code']).toBe('ESTABLISHMENT_PHOTOS_LIMIT_REACHED');
+      expect(uploadFiles).not.toHaveBeenCalled();
+      expect((await stored(active))['images']).toEqual(photos(ESTABLISHMENT_IMAGES_MAX));
+    });
+
+    it('a list of photos sent as text is refused: photos change only by upload or removal', async () => {
+      const answer = await send('PATCH', shopPath, { images: ['https://elsewhere.test/x.jpg'] });
+
+      expect(answer.status).toBe(400);
+      expect((await stored(active))['images']).toEqual([PHOTO]);
+    });
+
+    it('DELETE /:id/images removes the one photo named, and answers the shop', async () => {
+      await establishments.updateOne({ _id: active }, { $set: { images: photos(3) } });
+      const path = `${shopPath}/images?url=${encodeURIComponent(photos(3)[1] ?? '')}`;
+
+      caller = OWNER;
+      const res = await fetch(`${base}${path}`, { method: 'DELETE' });
+      expect(res.status).toBe(200);
+      await assertFetchContract('DELETE', `${shopPath}/images`, res);
+      const answer = ((await res.json()) as Json)['data'] as Json;
+
+      const kept = [photos(3)[0], photos(3)[2]];
+      expect((await stored(active))['images']).toEqual(kept);
+      expect(answer['images']).toEqual(kept);
+    });
+
+    it('DELETE /:id/images for a photo the shop does not have changes nothing', async () => {
+      const answer = await send(
+        'DELETE',
+        `${shopPath}/images?url=${encodeURIComponent('https://cdn.test/other.jpg')}`,
+      );
+
+      expect(answer.status).toBe(200);
+      expect((await stored(active))['images']).toEqual([PHOTO]);
+    });
+
+    it('DELETE /:id/images without a photo address is refused', async () => {
+      const answer = await send('DELETE', `${shopPath}/images`);
+
+      expect(answer.status).toBe(400);
+      expect((await stored(active))['images']).toEqual([PHOTO]);
+    });
+
+    it('legal details sent replace only themselves: the documents and the other details stay', async () => {
+      await establishments.updateOne(
+        { _id: active },
+        {
+          $set: {
+            'legalDocuments.siret': 'SIRET-1',
+            'legalDocuments.vatNumber': 'TN-OLD',
+            'legalDocuments.businessLicenseMetadata': { verified: true },
+          },
+        },
+      );
+
+      const answer = await send('PATCH', shopPath, {
+        legalDocuments: { vatNumber: 'TN-NEW', license: null },
+      });
+
+      expect(answer.status).toBe(200);
+      expect((await stored(active))['legalDocuments']).toEqual({
+        businessLicenseUrl: 'https://storage.test/licence.pdf',
+        businessLicenseMetadata: { verified: true },
+        siret: 'SIRET-1',
+        vatNumber: 'TN-NEW',
+      });
+    });
+
+    it('a legal detail sent as null removes that one detail', async () => {
+      await establishments.updateOne({ _id: active }, { $set: { 'legalDocuments.siret': 'X' } });
+
+      expect((await send('PATCH', shopPath, { legalDocuments: { siret: null } })).status).toBe(200);
+
+      const legal = (await stored(active))['legalDocuments'] as Json;
+      expect(legal).not.toHaveProperty('siret');
+      expect(legal['businessLicenseUrl']).toBe('https://storage.test/licence.pdf');
+    });
+
+    it('legalDocuments: null is refused, and the documents stay', async () => {
+      const answer = await send('PATCH', shopPath, { legalDocuments: null });
+
+      expect(answer.status).toBe(400);
+      untouched(await stored(active));
+    });
+
+    it('the place id is not part of a shop edit: refused, and the stored one stays', async () => {
+      await establishments.updateOne({ _id: active }, { $set: { googlePlaceId: 'ChIJ-own' } });
+
+      const answer = await send('PATCH', shopPath, { googlePlaceId: 'ChIJ-someone-else' });
+
+      expect(answer.status).toBe(400);
+      expect((await stored(active))['googlePlaceId']).toBe('ChIJ-own');
     });
   });
 

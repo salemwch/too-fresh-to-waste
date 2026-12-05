@@ -17,6 +17,7 @@ export * from './types';
 
 // Constants — domain constants shared across apps
 export * from './constants/order.constants';
+export * from './constants/establishment-images.constants';
 export * from './constants/establishment-suspension.constants';
 export * from './constants/order-issue.constants';
 export * from './constants/review.constants';

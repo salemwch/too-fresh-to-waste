@@ -205,6 +205,8 @@ export const EN = {
   LOCATION_OUTSIDE_TUNISIA: 'Place the pin on your business in Tunisia, then try again.',
   ESTABLISHMENT_LIMIT_REACHED:
     'You already have an establishment. Create an organization to add more locations.',
+  ESTABLISHMENT_PHOTOS_LIMIT_REACHED:
+    'Your shop already has all the photos it can hold. Remove one, then add the new one.',
   INVALID_NUMBER: 'Enter a valid number.',
   ESTABLISHMENT_NOT_YOURS: 'You can only manage your own establishment.',
   FAVORITE_LIST_NAME_TAKEN: 'You already have a list with this name.',

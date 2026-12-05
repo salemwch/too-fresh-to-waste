@@ -28,6 +28,7 @@ import {
   establishmentDetailCacheKey,
   establishmentPlaceCacheKey,
 } from './utils/establishment-cache-key.util';
+import { establishmentUpdateOf } from './utils/establishment-update.util';
 import { forgetStoreReads } from './utils/forget-store-reads.util';
 import { MY_ESTABLISHMENT_FIELDS } from './utils/my-establishment.presenter';
 import { newTradingStop } from './utils/store-trading.util';
@@ -60,7 +61,7 @@ import {
   type PublishingStop,
 } from './schemas/establishment.schema';
 
-import { UserRole, type BusinessInfo } from '@foodwaste/shared';
+import { ESTABLISHMENT_IMAGES_MAX, UserRole, type BusinessInfo } from '@foodwaste/shared';
 
 import { appError } from '../common/errors';
 // ESTABLISHMENT_LIST_FIELDS import removed - not currently used
@@ -199,7 +200,9 @@ export class EstablishmentsService {
         saved.name,
         saved.type,
         saved.status,
-        saved.email,
+        // Created with its contact email (CreateEstablishmentDto requires
+        // one); only a later edit may remove it.
+        saved.email ?? '',
         {
           street: saved.address.street,
           city: saved.address.city,
@@ -713,13 +716,9 @@ export class EstablishmentsService {
       changedData['typeChanged'] = true;
     }
 
-    // Step 1: Perform mutation. A website sent empty or null is removed
-    // (the one field a shop may clear: UpdateEstablishmentDto.website).
-    const { website, ...fields } = updateEstablishmentDto;
-    const update =
-      website === null || website === ''
-        ? { ...fields, $unset: { website: 1 } }
-        : { ...fields, ...(website === undefined ? {} : { website }) };
+    // Step 1: Perform mutation (`establishmentUpdateOf`: the fields sent,
+    // the website or contact email cleared, each legal detail on its own).
+    const update = establishmentUpdateOf(updateEstablishmentDto);
     const saved = await this.establishmentModel
       .findByIdAndUpdate(id, update, { new: true })
       .select('googlePlaceId publicSlug')
@@ -771,6 +770,70 @@ export class EstablishmentsService {
     }
 
     return updatedEstablishment;
+  }
+
+  /**
+   * How many photos the shop may still add (`ESTABLISHMENT_IMAGES_MAX` less
+   * the ones it holds): asked before an upload, so nothing is stored for a
+   * shop that is full. `addPhotos` holds the cap again at the write.
+   */
+  async photoRoom(id: string): Promise<number> {
+    const shop = await this.establishmentModel
+      .findById(id)
+      .select('images')
+      .lean<{ images?: unknown[] } | null>()
+      .exec();
+    return ESTABLISHMENT_IMAGES_MAX - (shop?.images?.length ?? 0);
+  }
+
+  /**
+   * Adds uploaded photos after the shop's own, in one write that holds the
+   * cap: it matches only while the shop has room for all of them, so two
+   * uploads at once never take it past `ESTABLISHMENT_IMAGES_MAX`.
+   *
+   * @throws ConflictException ESTABLISHMENT_PHOTOS_LIMIT_REACHED, nothing added
+   */
+  async addPhotos(id: string, urls: readonly string[]): Promise<void> {
+    if (urls.length === 0) {
+      return;
+    }
+    const added = await this.establishmentModel
+      .updateOne(
+        {
+          _id: new Types.ObjectId(id),
+          $expr: {
+            $lte: [{ $size: { $ifNull: ['$images', []] } }, ESTABLISHMENT_IMAGES_MAX - urls.length],
+          },
+        },
+        { $push: { images: { $each: [...urls] } } },
+      )
+      .exec();
+    if (added.matchedCount === 0) {
+      throw new ConflictException(appError('ESTABLISHMENT_PHOTOS_LIMIT_REACHED'));
+    }
+  }
+
+  /**
+   * Removes one photo from the shop, by its address, for anyone who may edit
+   * it (`update`'s check). A photo it does not hold changes nothing. The
+   * stored file is kept.
+   */
+  async removePhoto(
+    id: string,
+    url: string,
+    viewer: { userId: string; role: string; assignedEstablishmentId?: string | undefined },
+  ): Promise<EstablishmentLean> {
+    const establishment = await this.findById(id);
+    this.assertMayManage(establishment, viewer, 'point');
+
+    await this.establishmentModel.updateOne({ _id: establishment._id }, { $pull: { images: url } });
+    await forgetStoreReads(
+      { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+      { id, googlePlaceId: establishment.googlePlaceId, publicSlug: establishment.publicSlug },
+    );
+
+    const updated = await this.findByIdWithOwner(id);
+    return updated;
   }
 
   async updateStats(

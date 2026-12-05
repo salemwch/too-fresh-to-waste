@@ -3457,7 +3457,7 @@
         "tags": ["🏪 Establishments Management"]
       },
       "patch": {
-        "description": "Update an existing establishment with optional new images. New images will be added to existing ones.",
+        "description": "Changes the fields sent and keeps the others (`UpdateEstablishmentDto`). Sent as multipart/form-data, the files of the form field `images` (JPEG/PNG/WebP, at most 5 MB each) are added after the shop's own photos; a photo is removed with DELETE /establishments/{id}/images.",
         "operationId": "EstablishmentsController_update_api/v1",
         "parameters": [
           {
@@ -3503,6 +3503,9 @@
           },
           "404": {
             "description": "❌ Establishment not found"
+          },
+          "409": {
+            "description": "ESTABLISHMENT_PHOTOS_LIMIT_REACHED: the shop would hold more than 8 photos; nothing is uploaded or changed"
           }
         },
         "summary": "✏️ Update Establishment",
@@ -21115,6 +21118,145 @@
         "summary": "Prize picture settings",
         "tags": ["Voting Admin"]
       }
+    },
+    "/api/v1/establishments/{id}/images": {
+      "delete": {
+        "description": "Removes the photo at `url` from the shop, for whoever may edit it (its owner, its location manager, an administrator). A photo the shop does not hold changes nothing.",
+        "operationId": "EstablishmentsController_removePhoto_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": true,
+            "in": "query",
+            "description": "The address of one of the shop photos, as `images` lists it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop after the removal, as GET /establishments/my-establishment lists it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyEstablishmentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: no photo address"
+          },
+          "403": {
+            "description": "ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Remove one of the shop's photos",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/bag-listings/suggestions": {
+      "get": {
+        "description": "Each Surprise Bag offer made by hand (no bag listing) that went on sale on at least 3 consecutive Tunis days, the last today or yesterday, as the same offer (the same title, whatever the case and spacing, and the same items), with no active bag of that name and no \"Not now\" in the last 14 days. `listing` holds the fields of POST /establishments/{id}/bag-listings, from the latest offer. Reading changes nothing.",
+        "operationId": "BagSuggestionsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Most recent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BagSuggestionDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Daily bags the shop could set up",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/bag-listings/suggestions/dismiss": {
+      "post": {
+        "description": "Hides the suggestion for the shop, on every device, for 14 days; then it comes back if the offer still does. A key the shop is not shown changes nothing.",
+        "operationId": "BagSuggestionsController_dismiss_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissBagSuggestionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestions left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BagSuggestionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: not a suggestion key"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Not now, for a daily bag suggestion",
+        "tags": ["🏪 Establishments Management"]
+      }
     }
   },
   "info": {
@@ -23983,23 +24125,6 @@
             "example": "+21671000000",
             "description": "International format"
           },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "googlePlaceId": {
-            "type": "string"
-          },
-          "images": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "binary"
-            },
-            "description": "Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)",
-            "maxItems": 8,
-            "example": ["storefront.jpg", "interior.jpg", "menu.jpg"]
-          },
           "cuisineTypes": {
             "type": "array",
             "items": {
@@ -24009,9 +24134,6 @@
           "businessHours": {
             "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
           },
-          "legalDocuments": {
-            "$ref": "#/components/schemas/EstablishmentLegalDocumentsDto"
-          },
           "acceptsReservations": {
             "type": "boolean"
           },
@@ -24020,6 +24142,15 @@
             "nullable": true,
             "example": "https://boulangerie.tn",
             "description": "The shop's website. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "format": "email",
+            "description": "The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/UpdateEstablishmentLegalDocumentsDto"
           },
           "status": {
             "type": "string",
@@ -33867,6 +33998,134 @@
             "type": "string"
           }
         }
+      },
+      "UpdateEstablishmentLegalDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "siret": {
+            "type": "string",
+            "nullable": true
+          },
+          "license": {
+            "type": "string",
+            "nullable": true
+          },
+          "vatNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "businessLicense": {
+            "type": "string",
+            "nullable": true
+          },
+          "foodSafetyLicense": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "BagSuggestionItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id"]
+      },
+      "BagSuggestionListingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The offer title, as the bag name"
+          },
+          "description": {
+            "type": "string",
+            "description": "The offer description (a bag needs 20 to 1000 characters: the shop may edit it)"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagPriceDto"
+          },
+          "pickupWindow": {
+            "description": "The pickup window the offer's slots span",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BagPickupWindowDto"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Bags a day: the latest offer’s total, for each day of the week"
+          }
+        },
+        "required": ["name", "description", "categories", "pricing", "pickupWindow", "quantity"]
+      },
+      "BagSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "description": "Names the suggestion, for \"Not now\""
+          },
+          "days": {
+            "description": "The consecutive Tunis days it was on sale, oldest first; the last is today or yesterday",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "offerId": {
+            "type": "string",
+            "description": "The latest of those offers, the one it is filled from"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BagSuggestionItemDto"
+            }
+          },
+          "listing": {
+            "$ref": "#/components/schemas/BagSuggestionListingDto"
+          }
+        },
+        "required": ["key", "days", "offerId", "items", "listing"]
+      },
+      "DismissBagSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          }
+        },
+        "required": ["key"]
       }
     }
   }

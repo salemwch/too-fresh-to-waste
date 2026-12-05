@@ -1580,7 +1580,7 @@ export interface paths {
     head?: never;
     /**
      * ✏️ Update Establishment
-     * @description Update an existing establishment with optional new images. New images will be added to existing ones.
+     * @description Changes the fields sent and keeps the others (`UpdateEstablishmentDto`). Sent as multipart/form-data, the files of the form field `images` (JPEG/PNG/WebP, at most 5 MB each) are added after the shop's own photos; a photo is removed with DELETE /establishments/{id}/images.
      */
     patch: operations['EstablishmentsController_update_api/v1'];
     trace?: never;
@@ -8403,6 +8403,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/establishments/{id}/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove one of the shop's photos
+     * @description Removes the photo at `url` from the shop, for whoever may edit it (its owner, its location manager, an administrator). A photo the shop does not hold changes nothing.
+     */
+    delete: operations['EstablishmentsController_removePhoto_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/bag-listings/suggestions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Daily bags the shop could set up
+     * @description Each Surprise Bag offer made by hand (no bag listing) that went on sale on at least 3 consecutive Tunis days, the last today or yesterday, as the same offer (the same title, whatever the case and spacing, and the same items), with no active bag of that name and no "Not now" in the last 14 days. `listing` holds the fields of POST /establishments/{id}/bag-listings, from the latest offer. Reading changes nothing.
+     */
+    get: operations['BagSuggestionsController_list_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/bag-listings/suggestions/dismiss': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Not now, for a daily bag suggestion
+     * @description Hides the suggestion for the shop, on every device, for 14 days; then it comes back if the offer still does. A key the shop is not shown changes nothing.
+     */
+    post: operations['BagSuggestionsController_dismiss_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9886,27 +9946,20 @@ export interface components {
        * @example +21671000000
        */
       phoneNumber?: string;
-      /** Format: email */
-      email?: string;
-      googlePlaceId?: string;
-      /**
-       * @description Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)
-       * @example [
-       *       "storefront.jpg",
-       *       "interior.jpg",
-       *       "menu.jpg"
-       *     ]
-       */
-      images?: string[];
       cuisineTypes?: string[];
       businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
-      legalDocuments?: components['schemas']['EstablishmentLegalDocumentsDto'];
       acceptsReservations?: boolean;
       /**
        * @description The shop's website. null, or an empty or blank text, removes it; left out, it is kept.
        * @example https://boulangerie.tn
        */
       website?: string | null;
+      /**
+       * Format: email
+       * @description The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept.
+       */
+      email?: string | null;
+      legalDocuments?: components['schemas']['UpdateEstablishmentLegalDocumentsDto'];
       /**
        * @description Set by an administrator only: ignored from anyone else.
        * @enum {string}
@@ -14706,6 +14759,55 @@ export interface components {
       businessLicense?: string;
       foodSafetyLicense?: string;
     };
+    UpdateEstablishmentLegalDocumentsDto: {
+      siret?: string | null;
+      license?: string | null;
+      vatNumber?: string | null;
+      businessLicense?: string | null;
+      foodSafetyLicense?: string | null;
+    };
+    BagSuggestionItemDto: {
+      id: string;
+      name?: string;
+    };
+    BagSuggestionListingDto: {
+      /** @description The offer title, as the bag name */
+      name: string;
+      /** @description The offer description (a bag needs 20 to 1000 characters: the shop may edit it) */
+      description: string;
+      categories: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing: components['schemas']['BagPriceDto'];
+      /** @description The pickup window the offer's slots span */
+      pickupWindow: components['schemas']['BagPickupWindowDto'];
+      /** @description Bags a day: the latest offer’s total, for each day of the week */
+      quantity: number;
+    };
+    BagSuggestionDto: {
+      /** @description Names the suggestion, for "Not now" */
+      key: string;
+      /** @description The consecutive Tunis days it was on sale, oldest first; the last is today or yesterday */
+      days: string[];
+      /** @description The latest of those offers, the one it is filled from */
+      offerId: string;
+      items: components['schemas']['BagSuggestionItemDto'][];
+      listing: components['schemas']['BagSuggestionListingDto'];
+    };
+    DismissBagSuggestionDto: {
+      key: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -17326,6 +17428,13 @@ export interface operations {
       };
       /** @description ❌ Establishment not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_PHOTOS_LIMIT_REACHED: the shop would hold more than 8 photos; nothing is uploaded or changed */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -29917,6 +30026,135 @@ export interface operations {
         content: {
           'application/json': components['schemas']['PrizeImageSettingsResponseDto'];
         };
+      };
+    };
+  };
+  'EstablishmentsController_removePhoto_api/v1': {
+    parameters: {
+      query: {
+        /** @description The address of one of the shop photos, as `images` lists it. */
+        url: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The shop after the removal, as GET /establishments/my-establishment lists it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyEstablishmentDto'];
+        };
+      };
+      /** @description VALIDATION_FAILED: no photo address */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagSuggestionsController_list_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Most recent first */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagSuggestionDto'][];
+        };
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagSuggestionsController_dismiss_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DismissBagSuggestionDto'];
+      };
+    };
+    responses: {
+      /** @description The suggestions left */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagSuggestionDto'][];
+        };
+      };
+      /** @description VALIDATION_FAILED: not a suggestion key */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

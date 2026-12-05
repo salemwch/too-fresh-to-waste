@@ -210,6 +210,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   LOCATION_OUTSIDE_TUNISIA: 'Placez le repère sur votre commerce, en Tunisie, puis réessayez.',
   ESTABLISHMENT_LIMIT_REACHED:
     'Vous avez déjà un établissement. Créez une organisation pour ajouter d’autres adresses.',
+  ESTABLISHMENT_PHOTOS_LIMIT_REACHED:
+    'Votre commerce a déjà toutes les photos qu’il peut avoir. Retirez-en une, puis ajoutez la nouvelle.',
   INVALID_NUMBER: 'Saisissez un nombre valide.',
   ESTABLISHMENT_NOT_YOURS: 'Vous ne pouvez gérer que votre propre établissement.',
   FAVORITE_LIST_NAME_TAKEN: 'Vous avez déjà une liste portant ce nom.',

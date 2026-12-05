@@ -22,7 +22,7 @@ export function trimTransform({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
 }
 
-function normalizedEmailTransform({ value }: { value: unknown }): unknown {
+export function normalizedEmailTransform({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.toLowerCase().trim() : value;
 }
 
