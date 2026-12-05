@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   PR 0 check:lockfile + API image build; PR 1 pnpm --filter @foodwaste/backend
@@ -277,13 +277,13 @@ gates the routes, the sweep, the alerts and the default-bag release step.
 
 One PR per session. Tests first, against real MongoDB (HTTP + replica set).
 
-- [ ] **PR 0, chore.** Node 24.22.3 everywhere. Accept: `check:lockfile` green;
+- [x] **PR 0, chore.** Node 24.22.3 everywhere. Accept: `check:lockfile` green;
       the API image builds; backend unit suite green on 24.22.3.
 - [ ] **Spike S (never merged).** A real web push on the owner's Android phone
       and a computer: vibration, stays on screen, tap opens the dashboard;
       records the service-worker approach and the CSP hosts. Needs P3, P4 of the
       plan.
-- [ ] **PR 1, backend.** Listings and day records; routes (listings CRUD, today,
+- [x] **PR 1, backend.** Listings and day records; routes (listings CRUD, today,
       publish, change quantity, pause, resume, retry); publication method; the
       one-minute sweep (alerts + automatic publication); `PAUSED`; C15 guard;
       default bag at approval + release step; two triggers en / fr / ar; feature
@@ -323,6 +323,8 @@ One PR per session. Tests first, against real MongoDB (HTTP + replica set).
       `check:design`, `registration-chains`, `used-keys`, CSP test,
       `check:bundle` green; an alert received on an Android phone and on a
       computer by hand (both modes); the create form still saves a draft.
+      2026-12-05: built and gated; the alert by hand on a phone and a computer
+      (this line and Spike S) is the owner's, after the deploy.
 
 ## Decisions
 
@@ -1354,5 +1356,5 @@ said; PR 2a pins 14.5.1.
 - [x] Web: C16; idea 3 card; bell list; search removed; selected shop; email
       clear; Q20 tokens
 - [x] Mobile: em dash sweep (Q21), with a test that keeps it out
-- [ ] Gates: backend related + test:db:local, web full jest + check:design,
+- [x] Gates: backend related + test:db:local, web full jest + check:design,
       mobile test + type-check
