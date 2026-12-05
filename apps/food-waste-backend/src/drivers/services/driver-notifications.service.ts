@@ -70,7 +70,7 @@ export class DriverNotificationsService {
         return;
       }
 
-      const earnings = order.driverEarnings?.toFixed(3) ?? '—';
+      const earnings = order.driverEarnings?.toFixed(3) ?? '-';
       const city = order.establishmentAddress?.city ?? 'a nearby store';
 
       await this.notificationService.sendBulkNotification(
@@ -125,7 +125,7 @@ export class DriverNotificationsService {
       order,
       NotificationTrigger.ORDER_DELIVERED,
       'Order delivered',
-      'Your order has been delivered. Enjoy — and thanks for saving food!',
+      'Your order has been delivered. Enjoy, and thanks for saving food!',
     );
   }
 

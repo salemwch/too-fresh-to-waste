@@ -2617,7 +2617,7 @@ export class OrdersService {
       ) {
         validationDetails.push({
           offerId: offer._id,
-          reason: `This pickup slot is full — the restaurant allows a maximum of ${selectedSlot.maxOrders} order${selectedSlot.maxOrders === 1 ? '' : 's'} per slot.`,
+          reason: `This pickup slot is full: the restaurant allows a maximum of ${selectedSlot.maxOrders} order${selectedSlot.maxOrders === 1 ? '' : 's'} per slot.`,
         });
         continue;
       }

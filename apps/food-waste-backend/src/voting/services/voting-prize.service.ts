@@ -261,7 +261,7 @@ export class VotingPrizeService {
     for (const email of emails) {
       await this.emailService.sendTemplateEmail(
         {
-          subject: `[Prize Claim] ${prizeName} claimed — Rank #${rank} (Cycle ${cycleNumber})`,
+          subject: `[Prize Claim] ${prizeName} claimed - Rank #${rank} (Cycle ${cycleNumber})`,
           htmlBody: `
             <h2>Grand Prize Claimed</h2>
             <p>A user has claimed <strong>${prizeName}</strong> and needs verification.</p>
@@ -275,7 +275,7 @@ export class VotingPrizeService {
             </table>
             <p>Please verify this claim in the admin dashboard before shipping.</p>
           `,
-          textBody: `${prizeName} claimed — Rank #${rank}, User ${userId}, Cycle ${cycleNumber}. Status: PENDING VERIFICATION.`,
+          textBody: `${prizeName} claimed - Rank #${rank}, User ${userId}, Cycle ${cycleNumber}. Status: PENDING VERIFICATION.`,
         },
         { email },
       );
