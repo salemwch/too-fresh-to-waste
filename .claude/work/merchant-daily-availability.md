@@ -1265,11 +1265,11 @@ said; PR 2a pins 14.5.1.
 
 ### Tasks
 
-- [ ] Backend: Q19 three save bugs, red first on real MongoDB
-- [ ] Backend: shop email clearable (null removes it), like website
-- [ ] Backend: daily-bag suggestion (idea 3), server-computed, dismissible
+- [x] Backend: Q19 three save bugs, red first on real MongoDB
+- [x] Backend: shop email clearable (null removes it), like website
+- [x] Backend: daily-bag suggestion (idea 3), server-computed, dismissible
 - [ ] Web: C16; idea 3 card; bell list; search removed; selected shop; email
       clear; Q20 tokens
-- [ ] Mobile: em dash sweep (Q21), with a test that keeps it out
+- [x] Mobile: em dash sweep (Q21), with a test that keeps it out
 - [ ] Gates: backend related + test:db:local, web full jest + check:design,
       mobile test + type-check
