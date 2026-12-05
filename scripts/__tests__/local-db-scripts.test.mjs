@@ -447,6 +447,42 @@ describe('mutate-changed.sh', () => {
     assert.deepEqual(lines, ['Survived src/no-such-file-for-this-test.ts:3 BooleanLiteral: false']);
   });
 
+  // Several mutants share a line: "65 ConditionalExpression: true" named the
+  // whole condition or the comparison inside its callback, and a hand check
+  // of the wrong one read as Stryker being wrong (2026-12-05).
+  it('names the exact code a survivor replaced when the report holds the source', () => {
+    const source = ['const a = 1;', 'if (list.some(x => x.key === key)) {', ''].join('\n');
+    const lines = survivorLines(
+      {
+        files: {
+          'src/with-source.ts': {
+            source,
+            mutants: [
+              {
+                status: 'Survived',
+                mutatorName: 'ConditionalExpression',
+                replacement: 'true',
+                location: { start: { line: 2, column: 20 }, end: { line: 2, column: 33 } },
+              },
+              {
+                status: 'NoCoverage',
+                mutatorName: 'BlockStatement',
+                replacement: '{}',
+                location: { start: { line: 1, column: 1 }, end: { line: 2, column: 4 } },
+              },
+            ],
+          },
+        },
+      },
+      ['src/with-source.ts'],
+    );
+
+    assert.deepEqual(lines, [
+      'Survived src/with-source.ts:2:20 ConditionalExpression: x.key === key -> true',
+      'NoCoverage src/with-source.ts:1:1 BlockStatement: const a = 1; if -> {}',
+    ]);
+  });
+
   it('says so when no mutant of the mutated files survived, and fails on a missing report', () => {
     const { status, output } = bash(
       `node "${posix(join(SCRIPTS, 'mutation-survivors.mjs'))}" "$F" src/older-run-x.ts`,

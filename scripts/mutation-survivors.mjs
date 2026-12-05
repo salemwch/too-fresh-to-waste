@@ -12,6 +12,13 @@
 //
 // PATTERN is what the run handed `stryker run --mutate`: `file` (every line)
 // or `file:start-end` (Stryker's line range), relative to the backend app.
+//
+// Each survivor reads `STATUS file:line:column Mutator: replaced -> replacement`
+// (the column and the replaced code when the report carries the source, which
+// Stryker's JSON reporter does). Check a survivor by hand with exactly that
+// replacement: a line often holds several mutants, and breaking a bigger one
+// (a whole condition instead of the comparison inside its callback) kills a
+// test the real survivor does not, which reads as Stryker being wrong.
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -48,7 +55,27 @@ export function parsePatterns(patterns) {
 }
 
 /**
- * @param {{ files: Record<string, { mutants: Array<{ status: string, mutatorName: string, replacement?: string, location: { start: { line: number } } }> }> }} report
+ * The code a mutant replaced, on one line, from the report's copy of the
+ * file. Report positions are 1-based; the end column is exclusive.
+ * @param {string} source
+ * @param {{ start: { line: number, column: number }, end: { line: number, column: number } }} location
+ * @returns {string}
+ */
+export function replacedCode(source, { start, end }) {
+  const lines = source.split('\n');
+  const span =
+    start.line === end.line
+      ? (lines[start.line - 1] ?? '').slice(start.column - 1, end.column - 1)
+      : [
+          (lines[start.line - 1] ?? '').slice(start.column - 1),
+          ...lines.slice(start.line, end.line - 1),
+          (lines[end.line - 1] ?? '').slice(0, end.column - 1),
+        ].join('\n');
+  return span.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * @param {{ files: Record<string, { source?: string, mutants: Array<{ status: string, mutatorName: string, replacement?: string, location: { start: { line: number, column: number }, end: { line: number, column: number } } }> }> }} report
  * @param {string[]} patterns
  * @returns {string[]}
  */
@@ -64,8 +91,13 @@ export function survivorLines(report, patterns) {
       if (m.status !== 'Survived' && m.status !== 'NoCoverage') continue;
       const line = m.location.start.line;
       if (ranges && !ranges.some(([start, end]) => line >= start && line <= end)) continue;
+      const replacement = (m.replacement ?? '').slice(0, 80);
+      // With the source, the exact place and what was replaced: several
+      // mutants share a line, and checking the wrong one by hand misleads.
       out.push(
-        `${m.status} ${name}:${line} ${m.mutatorName}: ${(m.replacement ?? '').slice(0, 80)}`,
+        file.source === undefined
+          ? `${m.status} ${name}:${line} ${m.mutatorName}: ${replacement}`
+          : `${m.status} ${name}:${line}:${m.location.start.column} ${m.mutatorName}: ${replacedCode(file.source, m.location).slice(0, 80)} -> ${replacement}`,
       );
     }
   }
