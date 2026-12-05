@@ -106,12 +106,19 @@ function parseBooleanValue(params: TransformFnParams): boolean | undefined {
   return Boolean(rawValue);
 }
 
-class PriceInfoDto {
+class OfferPriceDto {
+  @ApiProperty({
+    type: Number,
+    minimum: 0.01,
+    example: 30,
+    description: 'Price before the discount, TND.',
+  })
   @IsNumber()
   @Min(0.01)
   @Transform(parseFloatValue)
   originalPrice!: number;
 
+  @ApiProperty({ type: Number, minimum: 0.01, example: 12, description: 'Price paid, TND.' })
   @IsNumber()
   @Min(0.01)
   @Transform(parseFloatValue)
@@ -121,15 +128,18 @@ class PriceInfoDto {
   // SECURITY: Currency is system-enforced (TND).
 }
 
-class PickupTimeSlotDto {
+class OfferPickupTimeSlotDto {
+  @ApiProperty({ type: String, example: '18:00', description: 'Trimmed.' })
   @IsString()
   @Transform(trimMultipartStringValue)
   startTime!: string;
 
+  @ApiProperty({ type: String, example: '20:00', description: 'Trimmed.' })
   @IsString()
   @Transform(trimMultipartStringValue)
   endTime!: string;
 
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 100 })
   @IsOptional()
   @IsNumber()
   @Min(1)
@@ -137,6 +147,7 @@ class PickupTimeSlotDto {
   @Transform(parseIntegerValue)
   maxOrders?: number | undefined;
 
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -144,61 +155,74 @@ class PickupTimeSlotDto {
   currentOrders?: number | undefined;
 }
 
-class NutritionalInfoDto {
+class OfferNutritionDto {
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
   @Transform(parseFloatValue)
   calories?: number | undefined;
 
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
   @Transform(parseFloatValue)
   protein?: number | undefined;
 
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
   @Transform(parseFloatValue)
   carbs?: number | undefined;
 
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
   @Transform(parseFloatValue)
   fat?: number | undefined;
 
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   allergens?: string[] | undefined;
 
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   dietaryInfo?: string[] | undefined;
 }
 
-class RecurringDaysDto {
+class OfferRecurringDaysDto {
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   monday!: boolean;
 
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   tuesday!: boolean;
 
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   wednesday!: boolean;
 
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   thursday!: boolean;
 
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   friday!: boolean;
 
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   saturday!: boolean;
 
+  @ApiProperty({ type: Boolean })
   @IsBoolean()
   sunday!: boolean;
 }
@@ -227,28 +251,37 @@ export class OfferItemDto {
 }
 
 export class CreateOfferDto implements CreateOfferInput {
+  @ApiProperty({ type: String, minLength: 5, maxLength: 100, description: 'Trimmed.' })
   @IsString()
   @MinLength(5)
   @MaxLength(100)
   @Transform(trimMultipartStringValue)
   title!: string;
 
+  @ApiProperty({ type: String, minLength: 20, maxLength: 1000, description: 'Trimmed.' })
   @IsString()
   @MinLength(20)
   @MaxLength(1000)
   @Transform(trimMultipartStringValue)
   description!: string;
 
+  @ApiProperty({
+    type: String,
+    description: 'The shop the offer is sold from; never changed by an update.',
+  })
   @IsString()
   establishmentId!: string;
 
+  @ApiProperty({ enum: OfferType })
   @IsEnum(OfferType)
   type!: OfferType;
 
+  @ApiProperty({ type: () => OfferPriceDto })
   @ValidateNested()
-  @Type(() => PriceInfoDto)
-  pricing!: PriceInfoDto;
+  @Type(() => OfferPriceDto)
+  pricing!: OfferPriceDto;
 
+  @ApiProperty({ type: Number, minimum: 1, maximum: 1000, description: 'Whole units.' })
   @IsNumber()
   @Min(1)
   @Max(1000)
@@ -296,22 +329,27 @@ export class CreateOfferDto implements CreateOfferInput {
   @Type(() => OfferItemDto)
   items?: OfferItemDto[] | undefined;
 
+  @ApiPropertyOptional({ type: () => OfferNutritionDto })
   @IsOptional()
   @ValidateNested()
-  @Type(() => NutritionalInfoDto)
-  nutritionalInfo?: NutritionalInfoDto | undefined;
+  @Type(() => OfferNutritionDto)
+  nutritionalInfo?: OfferNutritionDto | undefined;
 
+  @ApiProperty({ type: String, format: 'date-time' })
   @IsDateString()
   availableFrom!: string;
 
+  @ApiProperty({ type: String, format: 'date-time' })
   @IsDateString()
   availableUntil!: string;
 
+  @ApiProperty({ type: () => [OfferPickupTimeSlotDto], minItems: 1 })
   @ValidateNested({ each: true })
-  @Type(() => PickupTimeSlotDto)
+  @Type(() => OfferPickupTimeSlotDto)
   @ArrayMinSize(1)
-  pickupTimeSlots!: PickupTimeSlotDto[];
+  pickupTimeSlots!: OfferPickupTimeSlotDto[];
 
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
@@ -330,20 +368,24 @@ export class CreateOfferDto implements CreateOfferInput {
   @IsOfferWeight()
   estimatedWeight?: string | undefined;
 
+  @ApiPropertyOptional({ type: Boolean })
   @IsOptional()
   @IsBoolean()
   isRecurring?: boolean | undefined;
 
+  @ApiPropertyOptional({ type: () => OfferRecurringDaysDto })
   @IsOptional()
   @ValidateNested()
-  @Type(() => RecurringDaysDto)
-  recurringDays?: RecurringDaysDto | undefined;
+  @Type(() => OfferRecurringDaysDto)
+  recurringDays?: OfferRecurringDaysDto | undefined;
 
+  @ApiPropertyOptional({ type: String, maxLength: 500 })
   @IsOptional()
   @IsString()
   @MaxLength(500)
   specialInstructions?: string | undefined;
 
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
   @IsOptional()
   @IsDateString()
   cancellationDeadline?: string | undefined;

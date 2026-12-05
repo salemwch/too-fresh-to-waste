@@ -8487,7 +8487,7 @@ export interface components {
        * @default google_places
        * @enum {string}
        */
-      locationSource: 'google_places' | 'manual';
+      locationSource?: 'google_places' | 'manual';
       /**
        * @description Business name from Google Places
        * @example Cafe De Tunis
@@ -8587,7 +8587,7 @@ export interface components {
        * @example consumer
        * @enum {string}
        */
-      role: 'consumer' | 'merchant';
+      role?: 'consumer' | 'merchant';
       /**
        * @description Referral code from an existing user (for friend/business referral rewards)
        * @example JOHN1234
@@ -8615,7 +8615,7 @@ export interface components {
        * @default false
        * @example false
        */
-      rememberMe: boolean;
+      rememberMe?: boolean;
       /**
        * @description CAPTCHA verification token (required after 3 failed login attempts)
        * @example captcha_token_abc123xyz
@@ -8801,7 +8801,7 @@ export interface components {
        * @description Length of the generated password.
        * @default 16
        */
-      length: number;
+      length?: number;
     };
     ForcePasswordChangeDto: Record<string, never>;
     MfaSetupDto: {
@@ -8910,10 +8910,45 @@ export interface components {
        */
       backupCodes: string[];
     };
-    CreateUserDto: Record<string, never>;
+    CreateUserDto: {
+      /**
+       * Format: email
+       * @example amira@example.com
+       */
+      email: string;
+      /**
+       * Format: password
+       * @description The shared password policy (buildPasswordRegex).
+       */
+      password: string;
+      /** @description Trimmed. */
+      firstName?: string;
+      /** @description Trimmed. */
+      lastName?: string;
+      /**
+       * @description International (+...) or Tunisian national format; stored as E.164.
+       * @example +21620123456
+       */
+      phoneNumber?: string;
+      /**
+       * @description consumer when absent.
+       * @enum {string}
+       */
+      role?: 'consumer' | 'merchant';
+    };
     UpdateUserDto: {
+      /** @description Trimmed. */
+      firstName?: string;
+      /** @description Trimmed. */
+      lastName?: string;
+      /**
+       * @description International (+...) or Tunisian national format; stored as E.164.
+       * @example +21620123456
+       */
+      phoneNumber?: string;
       /** @enum {string} */
       role?: 'consumer' | 'merchant' | 'admin' | 'moderator' | 'driver' | 'location_manager';
+      isEmailVerified?: boolean;
       /** @enum {string} */
       status?: 'pending' | 'active' | 'suspended' | 'blocked' | 'deleted' | 'anonymized';
       /** @description Saved as phoneNumber; blank is ignored. */
@@ -8923,6 +8958,15 @@ export interface components {
       profileImage?: string;
     };
     UpdateProfileDto: {
+      /** @description Trimmed. */
+      firstName?: string;
+      /** @description Trimmed. */
+      lastName?: string;
+      /**
+       * @description International (+...) or Tunisian national format; stored as E.164.
+       * @example +21620123456
+       */
+      phoneNumber?: string;
       /** @description Saved as phoneNumber; blank is ignored. */
       phone?: string;
       avatar?: string;
@@ -8975,7 +9019,7 @@ export interface components {
        * @default sms
        * @enum {string}
        */
-      method: 'sms' | 'voice';
+      method?: 'sms' | 'voice';
     };
     VerifyPhoneDto: {
       /**
@@ -9086,7 +9130,7 @@ export interface components {
        * @description Stop all related processing immediately
        * @default true
        */
-      stopProcessingImmediately: boolean;
+      stopProcessingImmediately?: boolean;
     };
     DataExportRequestDto: {
       /**
@@ -9099,12 +9143,12 @@ export interface components {
        * @description Include activity data (location history, login logs)
        * @default true
        */
-      includeActivityData: boolean;
+      includeActivityData?: boolean;
       /**
        * @description Include application data (orders, favorites, reviews)
        * @default true
        */
-      includeApplicationData: boolean;
+      includeApplicationData?: boolean;
       /**
        * @description Legal basis for export request
        * @enum {string}
@@ -9123,12 +9167,12 @@ export interface components {
        * @description Keep minimal data for legal obligations (Tunisia Law)
        * @default true
        */
-      retainLegalData: boolean;
+      retainLegalData?: boolean;
       /**
        * @description Immediate processing (affects retention periods)
        * @default false
        */
-      immediateProcessing: boolean;
+      immediateProcessing?: boolean;
     };
     NotificationTargetDto: {
       /** @description Single user ID to target */
@@ -10002,6 +10046,17 @@ export interface components {
       notes?: string;
     };
     CreateOfferDto: {
+      /** @description Trimmed. */
+      title: string;
+      /** @description Trimmed. */
+      description: string;
+      /** @description The shop the offer is sold from; never changed by an update. */
+      establishmentId: string;
+      /** @enum {string} */
+      type: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      pricing: components['schemas']['OfferPriceDto'];
+      /** @description Whole units. */
+      totalQuantity: number;
       /**
        * @description Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)
        * @example [
@@ -10027,29 +10082,41 @@ export interface components {
       )[];
       /** @description What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept. */
       items?: components['schemas']['OfferItemDto'][];
+      nutritionalInfo?: components['schemas']['OfferNutritionDto'];
+      /** Format: date-time */
+      availableFrom: string;
+      /** Format: date-time */
+      availableUntil: string;
+      pickupTimeSlots: components['schemas']['OfferPickupTimeSlotDto'][];
+      tags?: string[];
       /**
        * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
        * @example 1.5 kg
        */
       estimatedWeight?: string;
+      isRecurring?: boolean;
+      recurringDays?: components['schemas']['OfferRecurringDaysDto'];
+      specialInstructions?: string;
+      /** Format: date-time */
+      cancellationDeadline?: string;
       /**
        * @description IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.
        * @default Africa/Tunis
        * @example Africa/Tunis
        */
-      timezone: string;
+      timezone?: string;
       /**
        * @description Show offer in "Pickup Today" section on mobile app
        * @default false
        * @example false
        */
-      isPickupToday: boolean;
+      isPickupToday?: boolean;
       /**
        * @description Show offer in "Pickup Tomorrow" section on mobile app
        * @default false
        * @example false
        */
-      isPickupTomorrow: boolean;
+      isPickupTomorrow?: boolean;
       /**
        * @description Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.
        * @example false
@@ -10251,17 +10318,17 @@ export interface components {
        * @default Africa/Tunis
        * @example Africa/Tunis
        */
-      timezone: string;
+      timezone?: string;
       /**
        * @description True if the merchant scheduled this offer for today
        * @default false
        */
-      isPickupToday: boolean;
+      isPickupToday?: boolean;
       /**
        * @description True if the merchant scheduled this offer for tomorrow
        * @default false
        */
-      isPickupTomorrow: boolean;
+      isPickupTomorrow?: boolean;
       /**
        * @description Updated pricing (optional — keeps original pricing if not provided)
        * @example {
@@ -10272,6 +10339,15 @@ export interface components {
       pricing?: components['schemas']['ReactivatePricingDto'];
     };
     UpdateOfferDto: {
+      /** @description Trimmed. */
+      title?: string;
+      /** @description Trimmed. */
+      description?: string;
+      /** @enum {string} */
+      type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      pricing?: components['schemas']['OfferPriceDto'];
+      /** @description Whole units. */
+      totalQuantity?: number;
       /**
        * @description Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)
        * @example [
@@ -10297,29 +10373,41 @@ export interface components {
       )[];
       /** @description What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept. */
       items?: components['schemas']['OfferItemDto'][];
+      nutritionalInfo?: components['schemas']['OfferNutritionDto'];
+      /** Format: date-time */
+      availableFrom?: string;
+      /** Format: date-time */
+      availableUntil?: string;
+      pickupTimeSlots?: components['schemas']['OfferPickupTimeSlotDto'][];
+      tags?: string[];
       /**
        * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
        * @example 1.5 kg
        */
       estimatedWeight?: string;
+      isRecurring?: boolean;
+      recurringDays?: components['schemas']['OfferRecurringDaysDto'];
+      specialInstructions?: string;
+      /** Format: date-time */
+      cancellationDeadline?: string;
       /**
        * @description IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.
        * @default Africa/Tunis
        * @example Africa/Tunis
        */
-      timezone: string;
+      timezone?: string;
       /**
        * @description Show offer in "Pickup Today" section on mobile app
        * @default false
        * @example false
        */
-      isPickupToday: boolean;
+      isPickupToday?: boolean;
       /**
        * @description Show offer in "Pickup Tomorrow" section on mobile app
        * @default false
        * @example false
        */
-      isPickupTomorrow: boolean;
+      isPickupTomorrow?: boolean;
       /**
        * @description Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.
        * @example false
@@ -10471,7 +10559,7 @@ export interface components {
       saleTime: string;
       weekly: components['schemas']['BagWeekDto'];
       /** @default false */
-      autoPublish: boolean;
+      autoPublish?: boolean;
     };
     UpdateBagListingDto: {
       /** @example Panier du soir */
@@ -10502,7 +10590,7 @@ export interface components {
       saleTime?: string;
       weekly?: components['schemas']['BagWeekDto'];
       /** @default false */
-      autoPublish: boolean;
+      autoPublish?: boolean;
     };
     DailyBagFailureDto: {
       /**
@@ -10850,7 +10938,7 @@ export interface components {
        * @description When true, skip the tier multiplier and award the exact amount. Use for gamification points (login streak, purchase streak, referrals, reviews).
        * @default false
        */
-      bypassMultiplier: boolean;
+      bypassMultiplier?: boolean;
     };
     DonatePointsDto: {
       /** @description Whole number of points to donate */
@@ -10859,7 +10947,7 @@ export interface components {
        * @description Optional: Make donation anonymous
        * @default false
        */
-      isAnonymous: boolean;
+      isAnonymous?: boolean;
       /** @description Optional: Custom message for the donation */
       message?: string;
     };
@@ -11326,17 +11414,17 @@ export interface components {
        * @default 18
        * @example 18
        */
-      minimumBags: number;
+      minimumBags?: number;
       /** @example 5 */
       recipientCount: number;
       /**
        * @default 10
        * @example 10
        */
-      discountPercent: number;
+      discountPercent?: number;
       prizes: components['schemas']['CreatePrizeOptionDto'][];
       /** @default true */
-      autoNextSeason: boolean;
+      autoNextSeason?: boolean;
     };
     UpdateCycleDto: {
       name?: string;
@@ -13985,7 +14073,7 @@ export interface components {
       description?: string;
       initialStock: number;
       /** @default 5 */
-      lowStockThreshold: number;
+      lowStockThreshold?: number;
       expiryDate: string;
       batchNumber?: string;
       originalPrice: number;
@@ -13995,7 +14083,7 @@ export interface components {
       location?: string;
       storageConditions?: string;
       /** @default true */
-      autoUpdateStatus: boolean;
+      autoUpdateStatus?: boolean;
     };
     UpdateInventoryItemDto: {
       name?: string;
@@ -14071,15 +14159,15 @@ export interface components {
     };
     FavoritePreferenceDto: {
       /** @default true */
-      notifications: boolean;
+      notifications?: boolean;
       /** @default true */
-      emailAlerts: boolean;
+      emailAlerts?: boolean;
       /** @default true */
-      pushNotifications: boolean;
+      pushNotifications?: boolean;
       preferredTimes?: string[];
       preferredDays?: number[];
       /** @default 5 */
-      maxDistance: number;
+      maxDistance?: number;
     };
     AddFavoriteDto: {
       /** @enum {string} */
@@ -14151,7 +14239,7 @@ export interface components {
        * @default private
        * @enum {string}
        */
-      visibility: 'private' | 'public' | 'shared';
+      visibility?: 'private' | 'public' | 'shared';
       iconEmoji?: string;
       coverImage?: string;
       tags?: string[];
@@ -14363,7 +14451,7 @@ export interface components {
        * @default consumer
        * @enum {string}
        */
-      audience: 'consumer' | 'merchant';
+      audience?: 'consumer' | 'merchant';
     };
     PublicFundItemDto: {
       /** @enum {string} */
@@ -14472,7 +14560,7 @@ export interface components {
        * @default en
        * @enum {string}
        */
-      locale: 'en' | 'fr' | 'ar';
+      locale?: 'en' | 'fr' | 'ar';
       /** @description Leave empty. */
       website?: string;
     };
@@ -14930,6 +15018,49 @@ export interface components {
       status?: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
       /** @description Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most 8; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored. */
       images?: string[];
+    };
+    OfferPriceDto: {
+      /**
+       * @description Price before the discount, TND.
+       * @example 30
+       */
+      originalPrice: number;
+      /**
+       * @description Price paid, TND.
+       * @example 12
+       */
+      discountedPrice: number;
+    };
+    OfferNutritionDto: {
+      calories?: number;
+      protein?: number;
+      carbs?: number;
+      fat?: number;
+      allergens?: string[];
+      dietaryInfo?: string[];
+    };
+    OfferPickupTimeSlotDto: {
+      /**
+       * @description Trimmed.
+       * @example 18:00
+       */
+      startTime: string;
+      /**
+       * @description Trimmed.
+       * @example 20:00
+       */
+      endTime: string;
+      maxOrders?: number;
+      currentOrders?: number;
+    };
+    OfferRecurringDaysDto: {
+      monday: boolean;
+      tuesday: boolean;
+      wednesday: boolean;
+      thursday: boolean;
+      friday: boolean;
+      saturday: boolean;
+      sunday: boolean;
     };
   };
   responses: never;

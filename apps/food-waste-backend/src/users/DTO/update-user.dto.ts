@@ -1,6 +1,6 @@
 import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, IsUrl } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional, IsString, IsUrl } from 'class-validator';
 
 import type { UpdateUserInput } from '@foodwaste/shared';
 
@@ -23,13 +23,14 @@ export class UpdateUserDto
   @IsEnum(UserRole)
   role?: UserRole | undefined;
 
+  @ApiPropertyOptional({ type: Boolean })
   @IsOptional()
-  @IsString()
+  @IsBoolean()
   isEmailVerified?: boolean | undefined;
 
   @ApiPropertyOptional({ enum: UserStatus })
   @IsOptional()
-  @IsString()
+  @IsEnum(UserStatus)
   status?: UserStatus | undefined;
 
   /**

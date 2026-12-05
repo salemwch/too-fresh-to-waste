@@ -37,6 +37,7 @@ import {
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import { CLOSING_STATUSES } from '../../users/utils/account-status-write.util';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
 import { UpdateUserStatusDto, BulkUserActionDto, UserSearchDto } from '../dto/user-management.dto';
@@ -186,12 +187,6 @@ const CRITICAL_STATUS_TRIGGERS: Readonly<Record<UserStatus, NotificationTrigger 
   [UserStatus.DELETED]: null,
   [UserStatus.ANONYMIZED]: null,
 };
-
-/** Statuses only deleteUser / restore may set or leave (`account-anonymization.util.ts`). */
-const CLOSING_STATUSES: ReadonlySet<UserStatus> = new Set([
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
-]);
 
 @Injectable()
 export class UserManagementService {

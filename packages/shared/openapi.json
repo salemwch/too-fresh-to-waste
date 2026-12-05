@@ -22118,14 +22118,67 @@
       },
       "CreateUserDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 255,
+            "example": "amira@example.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128,
+            "description": "The shared password policy (buildPasswordRegex)."
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21620123456",
+            "description": "International (+...) or Tunisian national format; stored as E.164."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["consumer", "merchant"],
+            "description": "consumer when absent."
+          }
+        },
+        "required": ["email", "password"]
       },
       "UpdateUserDto": {
         "type": "object",
         "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21620123456",
+            "description": "International (+...) or Tunisian national format; stored as E.164."
+          },
           "role": {
             "type": "string",
             "enum": ["consumer", "merchant", "admin", "moderator", "driver", "location_manager"]
+          },
+          "isEmailVerified": {
+            "type": "boolean"
           },
           "status": {
             "type": "string",
@@ -22147,6 +22200,21 @@
       "UpdateProfileDto": {
         "type": "object",
         "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21620123456",
+            "description": "International (+...) or Tunisian national format; stored as E.164."
+          },
           "phone": {
             "type": "string",
             "description": "Saved as phoneNumber; blank is ignored."
@@ -24219,6 +24287,35 @@
       "CreateOfferDto": {
         "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000,
+            "description": "Trimmed."
+          },
+          "establishmentId": {
+            "type": "string",
+            "description": "The shop the offer is sold from; never changed by an update."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferPriceDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Whole units."
+          },
           "images": {
             "type": "array",
             "items": {
@@ -24259,10 +24356,48 @@
               "$ref": "#/components/schemas/OfferItemDto"
             }
           },
+          "nutritionalInfo": {
+            "$ref": "#/components/schemas/OfferNutritionDto"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferPickupTimeSlotDto"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "estimatedWeight": {
             "type": "string",
             "example": "1.5 kg",
             "description": "Weight of one unit (one bag), \"<kg> kg\" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures."
+          },
+          "isRecurring": {
+            "type": "boolean"
+          },
+          "recurringDays": {
+            "$ref": "#/components/schemas/OfferRecurringDaysDto"
+          },
+          "specialInstructions": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "cancellationDeadline": {
+            "type": "string",
+            "format": "date-time"
           },
           "timezone": {
             "type": "string",
@@ -24287,7 +24422,18 @@
             "description": "Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.",
             "example": false
           }
-        }
+        },
+        "required": [
+          "title",
+          "description",
+          "establishmentId",
+          "type",
+          "pricing",
+          "totalQuantity",
+          "availableFrom",
+          "availableUntil",
+          "pickupTimeSlots"
+        ]
       },
       "CreatedOfferPickupSlotDto": {
         "type": "object",
@@ -24794,6 +24940,31 @@
       "UpdateOfferDto": {
         "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000,
+            "description": "Trimmed."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferPriceDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Whole units."
+          },
           "images": {
             "type": "array",
             "items": {
@@ -24834,10 +25005,48 @@
               "$ref": "#/components/schemas/OfferItemDto"
             }
           },
+          "nutritionalInfo": {
+            "$ref": "#/components/schemas/OfferNutritionDto"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferPickupTimeSlotDto"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "estimatedWeight": {
             "type": "string",
             "example": "1.5 kg",
             "description": "Weight of one unit (one bag), \"<kg> kg\" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures."
+          },
+          "isRecurring": {
+            "type": "boolean"
+          },
+          "recurringDays": {
+            "$ref": "#/components/schemas/OfferRecurringDaysDto"
+          },
+          "specialInstructions": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "cancellationDeadline": {
+            "type": "string",
+            "format": "date-time"
           },
           "timezone": {
             "type": "string",
@@ -34318,6 +34527,109 @@
             "description": "Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most 8; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored."
           }
         }
+      },
+      "OfferPriceDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "example": 30,
+            "description": "Price before the discount, TND."
+          },
+          "discountedPrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "example": 12,
+            "description": "Price paid, TND."
+          }
+        },
+        "required": ["originalPrice", "discountedPrice"]
+      },
+      "OfferNutritionDto": {
+        "type": "object",
+        "properties": {
+          "calories": {
+            "type": "number",
+            "minimum": 0
+          },
+          "protein": {
+            "type": "number",
+            "minimum": 0
+          },
+          "carbs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fat": {
+            "type": "number",
+            "minimum": 0
+          },
+          "allergens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dietaryInfo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OfferPickupTimeSlotDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "18:00",
+            "description": "Trimmed."
+          },
+          "endTime": {
+            "type": "string",
+            "example": "20:00",
+            "description": "Trimmed."
+          },
+          "maxOrders": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "currentOrders": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["startTime", "endTime"]
+      },
+      "OfferRecurringDaysDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "type": "boolean"
+          },
+          "tuesday": {
+            "type": "boolean"
+          },
+          "wednesday": {
+            "type": "boolean"
+          },
+          "thursday": {
+            "type": "boolean"
+          },
+          "friday": {
+            "type": "boolean"
+          },
+          "saturday": {
+            "type": "boolean"
+          },
+          "sunday": {
+            "type": "boolean"
+          }
+        },
+        "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
       }
     }
   }

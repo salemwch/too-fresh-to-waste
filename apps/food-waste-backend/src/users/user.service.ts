@@ -6,6 +6,7 @@ import {
   ConflictException,
   Logger,
   BadRequestException,
+  HttpException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -44,6 +45,7 @@ import {
   ACCOUNT_RESTORE_WINDOW_MS,
   anonymizedAccountUpdate,
 } from './utils/account-anonymization.util';
+import { refuseClosingStatus, statusWriteGuard } from './utils/account-status-write.util';
 
 import { appError } from '../common/errors';
 import { USER_PASSWORD_HASH_OPTIONS } from '../auth/utils/password-hash';
@@ -1134,6 +1136,7 @@ export class UsersService implements IUsersService {
   }
 
   async update(id: string, updateUserDto: UpdateUserDto): Promise<User> {
+    refuseClosingStatus(updateUserDto.status);
     // Flatten nested `address` into dot-notation so MongoDB only
     // updates the provided fields and preserves existing ones
     // (e.g. address.coordinates kept intact when only street/city change).
@@ -1175,7 +1178,9 @@ export class UsersService implements IUsersService {
     let user: UserDocument | null;
     try {
       user = await this.userModel
-        .findByIdAndUpdate(id, updateOps, { new: true })
+        .findOneAndUpdate({ _id: id, ...statusWriteGuard(updateUserDto.status) }, updateOps, {
+          new: true,
+        })
         .select(PROFILE_RESPONSE_FIELDS)
         .exec();
     } catch (error) {
@@ -1187,7 +1192,7 @@ export class UsersService implements IUsersService {
     }
 
     if (!user) {
-      throw new NotFoundException(appError('USER_NOT_FOUND'));
+      throw await this.statusWriteMiss(id);
     }
 
     return user;
@@ -1391,16 +1396,28 @@ export class UsersService implements IUsersService {
   }
 
   async updateStatus(id: string, status: UserStatus): Promise<User> {
+    refuseClosingStatus(status);
     const user = await this.userModel
-      .findByIdAndUpdate(id, { status }, { new: true })
+      .findOneAndUpdate({ _id: id, ...statusWriteGuard(status) }, { status }, { new: true })
       .select(USER_EXCLUDED_FIELDS)
       .exec();
 
     if (!user) {
-      throw new NotFoundException(appError('USER_NOT_FOUND'));
+      throw await this.statusWriteMiss(id);
     }
 
     return user;
+  }
+
+  /**
+   * Why a status write matched no account: there is none, or it is closed
+   * (the guard's filter refused it, so nothing was written).
+   */
+  private async statusWriteMiss(id: string): Promise<HttpException> {
+    const exists = await this.userModel.exists({ _id: id }).exec();
+    return exists
+      ? new BadRequestException(appError('USER_ACCOUNT_CLOSED'))
+      : new NotFoundException(appError('USER_NOT_FOUND'));
   }
 
   // REMOVED: addRefreshToken / removeRefreshToken / clearAllRefreshTokens.

@@ -796,6 +796,119 @@ describe('Role assignment - public registration and self-service cannot grant pr
     });
   });
 
+  // ─── PATCH /users/:id: account state ────────────────────────────────────────
+  //
+  // Closing and erasing go only through UsersService.softDelete / eraseAccount
+  // (token revocation, the 30-day clock, the anonymisation), and a closed
+  // account reopens only through restore. The admin status endpoint refuses
+  // both; the users routes that write a status refuse them with the same codes.
+
+  describe('PATCH /users/:id account state', () => {
+    /** Closes the account as softDelete leaves it, without its side effects. */
+    const closeDirectly = async (id: string): Promise<void> => {
+      await userModel
+        .updateOne({ _id: id }, { $set: { status: UserStatus.DELETED, deletedAt: new Date() } })
+        .exec();
+    };
+
+    it.each([UserStatus.DELETED, UserStatus.ANONYMIZED])(
+      'refuses status %s (USER_STATUS_USE_DELETE) on both routes, and the account is unchanged',
+      async status => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+
+        for (const path of [`/users/${target.id}`, `/users/${target.id}/status`]) {
+          const reply = await call('PATCH', path, { status }, admin.accessToken);
+          expect({ path, status: reply.status, code: reply.body['code'] }).toEqual({
+            path,
+            status: 400,
+            code: 'USER_STATUS_USE_DELETE',
+          });
+        }
+        const doc = await stored(target.email);
+        expect(doc?.status).toBe(UserStatus.ACTIVE);
+        expect(doc?.deletedAt ?? null).toBeNull();
+      },
+    );
+
+    it('refuses a status change on a closed account (USER_ACCOUNT_CLOSED) on both routes', async () => {
+      const admin = await bootstrapAdmin();
+      const target = await aConsumer();
+      await closeDirectly(target.id);
+
+      for (const path of [`/users/${target.id}`, `/users/${target.id}/status`]) {
+        const reply = await call('PATCH', path, { status: UserStatus.ACTIVE }, admin.accessToken);
+        expect({ path, status: reply.status, code: reply.body['code'] }).toEqual({
+          path,
+          status: 400,
+          code: 'USER_ACCOUNT_CLOSED',
+        });
+      }
+      expect((await stored(target.email))?.status).toBe(UserStatus.DELETED);
+    });
+
+    it.each(['superuser', 'ACTIVE', 7, ['active']])(
+      'refuses the status %p that is not a status, and stores nothing',
+      async status => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+
+        const reply = await call('PATCH', `/users/${target.id}`, { status }, admin.accessToken);
+
+        expect(reply.status).toBe(400);
+        expect((await stored(target.email))?.status).toBe(UserStatus.ACTIVE);
+      },
+    );
+
+    it('still suspends an active account', async () => {
+      const admin = await bootstrapAdmin();
+      const target = await aConsumer();
+
+      const reply = await call(
+        'PATCH',
+        `/users/${target.id}`,
+        { status: UserStatus.SUSPENDED },
+        admin.accessToken,
+      );
+
+      expect(reply.status).toBe(200);
+      expect((await stored(target.email))?.status).toBe(UserStatus.SUSPENDED);
+    });
+
+    it.each([false, true])('sets isEmailVerified to the boolean %p', async value => {
+      const admin = await bootstrapAdmin();
+      const target = await aConsumer();
+
+      const reply = await call(
+        'PATCH',
+        `/users/${target.id}`,
+        { isEmailVerified: value },
+        admin.accessToken,
+      );
+
+      expect(reply.status).toBe(200);
+      expect((await stored(target.email))?.isEmailVerified).toBe(value);
+    });
+
+    it.each(['false', 'true', 0])(
+      'refuses isEmailVerified %p, which is not a boolean, and stores nothing',
+      async value => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+
+        const reply = await call(
+          'PATCH',
+          `/users/${target.id}`,
+          { isEmailVerified: value },
+          admin.accessToken,
+        );
+
+        expect(reply.status).toBe(400);
+        expect((await stored(target.email))?.isEmailVerified).toBe(true);
+      },
+    );
+  });
+
   // ─── Privileged accounts stored before the fix ──────────────────────────────
   //
   // The routes above no longer create privileged accounts, but the database can
