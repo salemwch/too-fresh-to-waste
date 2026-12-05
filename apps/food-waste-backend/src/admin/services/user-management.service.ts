@@ -417,6 +417,8 @@ export class UserManagementService {
     adminEmail: string,
     ipAddress: string,
     userAgent: string,
+    /** Fields written with the status, in the same write (team removal clears permissions). */
+    alsoSet: Pick<Partial<User>, 'permissions'> = {},
   ): Promise<IUser> {
     try {
       const user = await this.userModel.findById(userId);
@@ -443,7 +445,7 @@ export class UserManagementService {
       // refuses the account's tokens ends its sessions in the same write.
       const updatedUser = await this.userModel.findOneAndUpdate(
         { _id: user._id, ...statusWriteGuard(updateDto.status) },
-        statusWriteUpdate(updateDto.status),
+        statusWriteUpdate(updateDto.status, alsoSet),
         { new: true },
       );
       if (!updatedUser) {

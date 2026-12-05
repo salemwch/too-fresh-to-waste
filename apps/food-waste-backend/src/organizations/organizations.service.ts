@@ -9,13 +9,14 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { OrganizationStatus } from '@foodwaste/shared';
+import { OrganizationStatus, UserRole, UserStatus } from '@foodwaste/shared';
 
 import { Organization, OrganizationDocument } from './schemas/organization.schema';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
 
 import { appError } from '../common/errors';
+import { statusWriteGuard, statusWriteUpdate } from '../users/utils/account-status-write.util';
 export interface OrganizationLean {
   _id: unknown;
   name: string;
@@ -202,13 +203,16 @@ export class OrganizationsService {
 
     // CASCADE: suspend location managers assigned to the removed establishment
     try {
+      // The id as an ObjectId: this model does not cast a string here, and
+      // a string matched no one. Same write as the admin status path: the
+      // sessions end with it, and a closed account is never reopened by it.
       const suspendResult = await this.userModel.updateMany(
         {
-          role: 'location_manager',
-          assignedEstablishmentId: establishmentId,
-          status: { $ne: 'suspended' },
+          role: UserRole.LOCATION_MANAGER,
+          assignedEstablishmentId: new Types.ObjectId(establishmentId),
+          $and: [{ status: { $ne: UserStatus.SUSPENDED } }, statusWriteGuard(UserStatus.SUSPENDED)],
         },
-        { $set: { status: 'suspended' } },
+        statusWriteUpdate(UserStatus.SUSPENDED),
       );
       if (suspendResult.modifiedCount > 0) {
         this.logger.log(

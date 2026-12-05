@@ -13,6 +13,7 @@ import {
   TeamSearchDto,
 } from '../dto/team-management.dto';
 import { TeamManagementService } from '../services/team-management.service';
+import { IpAddress, UserAgent } from '../decorators';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Team Management')
@@ -94,8 +95,14 @@ export class TeamManagementController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'Remove team member (blocks account)' })
-  async removeTeamMember(@ObjectIdParam('id') id: string, @GetUser('userId') adminId: string) {
-    await this.teamService.removeTeamMember(id, adminId);
+  async removeTeamMember(
+    @ObjectIdParam('id') id: string,
+    @GetUser('userId') adminId: string,
+    @GetUser('email') adminEmail: string,
+    @IpAddress() ipAddress: string,
+    @UserAgent() userAgent: string,
+  ) {
+    await this.teamService.removeTeamMember(id, { adminId, adminEmail, ipAddress, userAgent });
     return {
       status: 'success',
       message: 'Team member removed',

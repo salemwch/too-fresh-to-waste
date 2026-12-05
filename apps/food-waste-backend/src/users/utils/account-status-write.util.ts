@@ -42,10 +42,14 @@ export function statusWriteGuard(status: UserStatus | undefined): Record<string,
  */
 export function statusWriteUpdate(
   status: UserStatus,
+  alsoSet: Record<string, unknown> = {},
   now: Date = new Date(),
 ): { $set: Record<string, unknown>; $inc?: Record<string, number> } {
   if (status === UserStatus.ACTIVE) {
-    return { $set: { status } };
+    return { $set: { ...alsoSet, status } };
   }
-  return { $set: { status, lastTokenInvalidation: now }, $inc: { tokenRevocationVersion: 1 } };
+  return {
+    $set: { ...alsoSet, status, lastTokenInvalidation: now },
+    $inc: { tokenRevocationVersion: 1 },
+  };
 }
