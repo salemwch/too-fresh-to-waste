@@ -211,7 +211,7 @@ describe('tapping a notification', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: new RegExp(ORDER.title, 'u') }));
 
-    expect(mockPush).toHaveBeenCalledWith(ORDERS_HREF);
+    expect(mockPush).toHaveBeenCalledWith(`${ORDERS_HREF}/507f1f77bcf86cd799439011`);
     expect(bell).toHaveAttribute('aria-expanded', 'false');
     await waitFor(() => expect(service.markRead).toHaveBeenCalledWith(ORDER.id));
     expect(await screen.findByRole('button', { name: t('buttonLabelUnread', { count: 1 }) })).toBe(
@@ -354,9 +354,23 @@ describe.each(SHOP_ROLES)('notificationHref for %s', role => {
   it.each([
     ['daily_bag_publish_prompt', undefined, TODAY_BAGS_HREF],
     ['daily_bag_auto_notice', undefined, TODAY_BAGS_HREF],
-    ['order_confirmed', { orderId: '507f1f77bcf86cd799439011' }, ORDERS_HREF],
-    ['order_cancelled', { orderId: '507f1f77bcf86cd799439011' }, ORDERS_HREF],
+    [
+      'order_confirmed',
+      { orderId: '507f1f77bcf86cd799439011' },
+      `${ORDERS_HREF}/507f1f77bcf86cd799439011`,
+    ],
+    [
+      'order_cancelled',
+      { orderId: '507f1f77bcf86cd799439011' },
+      `${ORDERS_HREF}/507f1f77bcf86cd799439011`,
+    ],
+    [
+      'merchant_new_order',
+      { orderId: '507f1f77bcf86cd799439011' },
+      `${ORDERS_HREF}/507f1f77bcf86cd799439011`,
+    ],
     ['order_confirmed', { orderId: '' }, null],
+    ['order_confirmed', { orderId: '../admin' }, null],
     ['order_confirmed', { orderId: 42 }, null],
     ['order_confirmed', undefined, null],
     ['new_review', undefined, null],

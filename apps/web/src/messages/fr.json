@@ -2487,7 +2487,9 @@
       "paginationInfo": "Page {current} sur {total}",
       "statusDriverAssigned": "Livreur assigné",
       "statusOutForDelivery": "En cours de livraison",
-      "statusDelivered": "Livrée"
+      "statusDelivered": "Livrée",
+      "orderUnavailable": "Cette commande ne peut pas être ouverte. Elle n'existe peut-être pas, ou elle appartient à une autre boutique.",
+      "backToOrders": "Retour aux commandes"
     },
     "merchantOffers": {
       "title": "Offres",
@@ -3277,6 +3279,22 @@
       },
       "failed": "Votre commerce n'a pas pu être modifié. Réessayez.",
       "loadFailed": "Votre commerce n'a pas pu être chargé."
+    },
+    "browserAlerts": {
+      "title": "Recevez des alertes sur cet appareil",
+      "promptBody": "Soyez prévenu tout de suite de chaque nouvelle commande et quand vos Paniers Surprise sont prêts à publier, même onglet fermé.",
+      "allow": "Autoriser les alertes",
+      "registering": "Activation des alertes...",
+      "iphoneTitle": "Ajoutez le tableau de bord à l'écran d'accueil",
+      "iphoneBody": "Sur iPhone et iPad, les alertes ne fonctionnent que dans le tableau de bord ouvert depuis l'écran d'accueil.",
+      "iphoneStepShare": "Dans Safari, touchez Partager",
+      "iphoneStepAdd": "Choisissez Sur l'écran d'accueil.",
+      "iphoneStepOpen": "Ouvrez le tableau de bord depuis la nouvelle icône, puis touchez Autoriser les alertes.",
+      "unsupportedTitle": "Ce navigateur ne peut pas afficher les alertes",
+      "unsupportedBody": "Ouvrez le tableau de bord dans une version récente de Chrome, Edge, Firefox ou Safari pour recevoir les alertes de nouvelles commandes et de vos Paniers Surprise.",
+      "deniedTitle": "Les alertes sont bloquées dans ce navigateur",
+      "deniedBody": "Ouvrez les paramètres du site (l'icône à côté de l'adresse), mettez Notifications sur Autoriser, puis rechargez cette page.",
+      "failed": "Les alertes n'ont pas pu être activées. Vérifiez votre connexion et réessayez."
     },
     "bagListings": {
       "title": "Paniers surprise",

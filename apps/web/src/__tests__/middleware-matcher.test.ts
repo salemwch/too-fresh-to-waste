@@ -105,6 +105,9 @@ describe('middleware matcher', () => {
     '/fonts/caveat.woff2',
     // The Sentry tunnel: a POST per event, nothing to route or check.
     '/monitoring',
+    // The browser-alerts worker, with its Firebase config in the query.
+    '/firebase-messaging-sw.js',
+    '/firebase-messaging-sw.js?apiKey=k&projectId=p&messagingSenderId=1&appId=a',
   ])('skips %s', url => {
     expect(matches(url)).toBe(false);
   });
@@ -115,6 +118,25 @@ describe('middleware matcher', () => {
       expect(matches(url)).toBe(true);
     },
   );
+
+  // The dashboards' own matcher entry spells the locales out (Next reads the
+  // matcher statically): a locale added to routing must be added there too.
+  it('matches a dotted dashboard path in every locale routing knows, and only those', () => {
+    for (const locale of routing.locales) {
+      expect(matches(`/${locale}/merchant/orders/a.b`)).toBe(true);
+      expect(matches(`/${locale}/admin/users/jane.doe`)).toBe(true);
+    }
+    expect(matches('/merchant/orders/a.b')).toBe(true);
+    expect(matches('/de/merchant/orders/a.b')).toBe(false);
+    expect(matches('/en/images/logo.png')).toBe(false);
+    const entry = config.matcher.find(m => m.includes(':area('));
+    expect(
+      entry
+        ?.match(/:locale\(([^)]*)\)/)?.[1]
+        ?.split('|')
+        .sort(),
+    ).toEqual([...routing.locales].sort());
+  });
 
   it('runs on API calls, which the proxy forwards with the visitor address', () => {
     expect(matches('/api/v1/auth/me')).toBe(true);

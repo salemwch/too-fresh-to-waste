@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { FailureReference } from '@/components/failure-reference';
 import { useOrderCancellationLabel } from '@/lib/order-cancellation';
+import { Link } from '@/i18n/routing';
 import type { MerchantOrder, OrderStatus, PopulatedUser } from '@/types/dashboard';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -634,12 +635,15 @@ interface OrderDrawerProps {
   orderId: string | null;
   open: boolean;
   onClose: () => void;
+  /** The error state's link back to the list: it navigates itself, so only the drawer's state is reset. */
+  onLeave: () => void;
   t: (key: string, values?: Record<string, string | number>) => string;
 }
 
-function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
-  const { data: order, isLoading } = useOrderDetail(orderId);
+function OrderDrawer({ orderId, open, onClose, onLeave, t }: OrderDrawerProps) {
+  const { data: order, isLoading, error } = useOrderDetail(orderId);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const failureCopy = useFailureCopy();
 
   if (!open) return null;
 
@@ -674,12 +678,9 @@ function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
                 <LoaderCircle className='h-6 w-6 animate-spin text-muted-foreground' />
               </div>
             ) : !order ? (
-              <div className='flex items-center justify-center h-48 p-4xl text-center'>
-                <div>
-                  <CircleAlert className='h-8 w-8 text-muted-foreground mx-auto mb-sm' />
-                  <p className='text-sm text-muted-foreground'>{t('orderNotFound')}</p>
-                </div>
-              </div>
+              // Not found, not this shop's (the server checks access), or the
+              // request failed: one state, the server's reason when it gave one.
+              <OrderUnavailable error={error} onLeave={onLeave} failureCopy={failureCopy} t={t} />
             ) : (
               <OrderDetailContent order={order} onCancel={() => setShowCancelDialog(true)} />
             )}
@@ -698,6 +699,40 @@ function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+function OrderUnavailable({
+  error,
+  onLeave,
+  failureCopy,
+  t,
+}: {
+  error: unknown;
+  onLeave: () => void;
+  failureCopy: ReturnType<typeof useFailureCopy>;
+  t: OrderDrawerProps['t'];
+}) {
+  const failure = error ? failureCopy(error, t('orderUnavailable')) : null;
+  return (
+    <div role='alert' className='flex items-center justify-center min-h-48 p-4xl text-center'>
+      <div>
+        <CircleAlert className='h-8 w-8 text-muted-foreground mx-auto mb-sm' aria-hidden='true' />
+        <p className='text-sm font-medium text-foreground'>{t('orderNotFound')}</p>
+        <p className='text-xs text-muted-foreground mt-xs'>
+          {failure?.message ?? t('orderUnavailable')}
+        </p>
+        <FailureReference reference={failure?.reference ?? null} className='mt-xs' />
+        <Link
+          href='/merchant/orders'
+          replace
+          onClick={onLeave}
+          className='inline-flex mt-md text-sm font-medium text-primary underline-offset-4 hover:underline'
+        >
+          {t('backToOrders')}
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -926,12 +961,22 @@ export function OrderDetailContent({
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
-export function OrdersPage() {
+interface OrdersPageProps {
+  /**
+   * `/merchant/orders/<orderId>`, the link a new-order alert opens: the page
+   * opens with that order's drawer, read through `GET /orders/:id`.
+   */
+  initialOrderId?: string;
+  /** Called when that drawer is closed (X, overlay, Escape), to put the address back on the list. */
+  onInitialOrderClosed?: () => void;
+}
+
+export function OrdersPage({ initialOrderId, onInitialOrderClosed }: OrdersPageProps = {}) {
   const t = useTranslations('dashboard.merchantOrders');
   const [search, setSearch] = useState('');
   const [showHistory, setShowHistory] = useState(false);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(initialOrderId ?? null);
+  const [drawerOpen, setDrawerOpen] = useState(initialOrderId !== undefined);
 
   const { data, isLoading } = useMerchantOrders();
   const allOrders = useMemo(() => data?.orders ?? [], [data]);
@@ -941,6 +986,10 @@ export function OrdersPage() {
   useEffect(() => {
     markAllRead();
   }, [markAllRead]);
+
+  useEffect(() => {
+    if (initialOrderId !== undefined) markRead(initialOrderId);
+  }, [initialOrderId, markRead]);
 
   // Apply search filter
   const searchedOrders = useMemo(() => {
@@ -1003,10 +1052,15 @@ export function OrdersPage() {
     [markRead],
   );
 
-  const handleCloseDrawer = useCallback(() => {
+  const handleLeaveDrawer = useCallback(() => {
     setDrawerOpen(false);
     setSelectedOrderId(null);
   }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    handleLeaveDrawer();
+    onInitialOrderClosed?.();
+  }, [handleLeaveDrawer, onInitialOrderClosed]);
 
   return (
     <div className='h-full flex flex-col gap-lg'>
@@ -1099,7 +1153,13 @@ export function OrdersPage() {
       </div>
 
       {/* Detail drawer */}
-      <OrderDrawer orderId={selectedOrderId} open={drawerOpen} onClose={handleCloseDrawer} t={t} />
+      <OrderDrawer
+        orderId={selectedOrderId}
+        open={drawerOpen}
+        onClose={handleCloseDrawer}
+        onLeave={handleLeaveDrawer}
+        t={t}
+      />
     </div>
   );
 }

@@ -362,9 +362,16 @@ export const config = {
   // - API routes (matched separately below, for the proxy headers only)
   // - Static files (anything with a file extension, including favicon.svg)
   // - Internal Next.js paths
+  // The dashboards are matched again on their own: the static-file exclusion
+  // skips any path with a dot, and a dynamic dashboard route
+  // (/merchant/orders/<orderId>) given a dotted value must still be checked
+  // here. No file is served under these paths. The locales are written out
+  // because Next reads the matcher statically.
   matcher: [
     '/((?!api|_next|_vercel|monitoring|favicon\\.ico|favicon\\.svg|favicon\\.png|apple-touch-icon\\.png|site\\.webmanifest|robots\\.txt|.*\\..*).*)',
     '/',
+    '/:locale(en|fr|ar)/:area(admin|merchant)/:path*',
+    '/:area(admin|merchant)/:path*',
     '/api/:path*',
   ],
 };

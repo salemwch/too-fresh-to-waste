@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useCallback } from 'react';
 
 import { adminKeys } from '@/hooks/use-admin';
+import { isObjectIdString } from '@/lib/object-id';
 import { adminService } from '@/services/admin.service';
 
 import type { DriverReportDetail, DriverReportQuery } from '@/types/admin';
@@ -25,7 +26,7 @@ export function driverReportHref(reportId: string): string {
  * would turn `GET /admin/driver-reports/:id` into the list route.
  */
 export function isDriverReportId(value: string): boolean {
-  return /^[a-f\d]{24}$/i.test(value);
+  return isObjectIdString(value);
 }
 
 export function useDriverReports(params: DriverReportQuery) {

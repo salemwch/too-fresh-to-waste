@@ -58,6 +58,13 @@ export function useAuth() {
     // clears the cookies (the back-in-view check, a poll) is this sign-out, and
     // endSession then neither reports it as expired nor tells the other tabs so.
     store.logout();
+    // While the session still exists: this browser stops getting the user's
+    // alerts (Firebase unregister + DELETE /notifications/device-token). Best
+    // effort and time-boxed; it never holds the sign-out. Loaded here, not
+    // imported, so it stays out of every page's first load.
+    await import('@/lib/browser-alerts')
+      .then(alerts => alerts.releaseBrowserAlerts())
+      .catch(() => undefined);
     try {
       await authService.logout();
     } catch {

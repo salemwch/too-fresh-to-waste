@@ -72,6 +72,9 @@ jest.mock('@/components/dashboard/merchant/daily-bags/shop-status-card', () => (
 jest.mock('@/components/dashboard/merchant/daily-bags/today-bags-card', () => ({
   TodayBagsCard: () => <section aria-label='Today bags card' />,
 }));
+jest.mock('@/components/dashboard/merchant/browser-alerts-card', () => ({
+  BrowserAlertsCard: () => <section aria-label='Browser alerts card' />,
+}));
 jest.mock('@/components/dashboard/merchant/fund-ledger-card', () => ({
   FundLedgerCard: () => null,
 }));
@@ -127,6 +130,11 @@ describe('MerchantDashboardPage - period wiring', () => {
     renderPage();
     expect(screen.getByRole('region', { name: 'Shop status card' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Today bags card' })).toBeInTheDocument();
+  });
+
+  it('offers browser alerts on the dashboard home', () => {
+    renderPage();
+    expect(screen.getByRole('region', { name: 'Browser alerts card' })).toBeInTheDocument();
   });
 
   it('never renders the held balance on the Dashboard at all', () => {

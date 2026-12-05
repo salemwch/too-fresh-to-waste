@@ -4070,6 +4070,27 @@
       "right:96": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/browser-alerts-card.tsx": {
+    "A": {
+      "p:24": 1,
+      "gap:8": 1,
+      "mt:2": 6,
+      "mt:16": 2,
+      "mt:8": 1,
+      "space-y:4": 1,
+      "ps:24": 1,
+      "gap:4": 1,
+      "mt:4": 1
+    },
+    "B": {
+      "square:40": 1
+    },
+    "C": {
+      "h:40": 1,
+      "w:40": 1,
+      "min-w:0": 1
+    }
+  },
   "apps/web/src/components/dashboard/merchant/campaign-side-panel.tsx": {
     "A": {
       "gap:8": 1,
@@ -4671,11 +4692,11 @@
       "px:4": 1,
       "p:16": 4,
       "mb:8": 6,
-      "mt:4": 3,
+      "mt:4": 5,
       "space-y:10": 2,
       "gap:16": 6,
       "my:24": 1,
-      "mt:16": 2,
+      "mt:16": 3,
       "pt:16": 1,
       "px:10": 2,
       "space-y:8": 1,
@@ -4734,8 +4755,9 @@
       "h:36": 5,
       "w:36": 2,
       "h:44": 1,
-      "h:192": 2,
+      "h:192": 1,
       "w:24": 1,
+      "min-h:192": 1,
       "h:6": 2,
       "w:6": 2,
       "min-h:0": 1

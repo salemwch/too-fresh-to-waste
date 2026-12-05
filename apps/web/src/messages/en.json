@@ -2487,7 +2487,9 @@
       "paginationInfo": "Page {current} of {total}",
       "statusDriverAssigned": "Driver assigned",
       "statusOutForDelivery": "Out for delivery",
-      "statusDelivered": "Delivered"
+      "statusDelivered": "Delivered",
+      "orderUnavailable": "This order cannot be opened. It may not exist, or it belongs to another shop.",
+      "backToOrders": "Back to Orders"
     },
     "merchantOffers": {
       "title": "Offers",
@@ -3277,6 +3279,22 @@
       },
       "failed": "Your shop could not be changed. Try again.",
       "loadFailed": "Your shop could not be loaded."
+    },
+    "browserAlerts": {
+      "title": "Get alerts on this device",
+      "promptBody": "Know at once about each new order and when your Surprise Bags are ready to publish, even with this tab closed.",
+      "allow": "Allow alerts",
+      "registering": "Turning on alerts...",
+      "iphoneTitle": "Add the dashboard to your Home Screen",
+      "iphoneBody": "On iPhone and iPad, alerts work only in the dashboard opened from your Home Screen.",
+      "iphoneStepShare": "In Safari, tap Share",
+      "iphoneStepAdd": "Choose Add to Home Screen.",
+      "iphoneStepOpen": "Open the dashboard from the new icon, then tap Allow alerts.",
+      "unsupportedTitle": "This browser cannot show alerts",
+      "unsupportedBody": "Open the dashboard in a recent Chrome, Edge, Firefox or Safari to get alerts for new orders and your Surprise Bags.",
+      "deniedTitle": "Alerts are blocked in this browser",
+      "deniedBody": "Open this site's settings (the icon next to the address), set Notifications to Allow, then reload this page.",
+      "failed": "Alerts could not be turned on. Check your connection and try again."
     },
     "bagListings": {
       "title": "Surprise Bags",
