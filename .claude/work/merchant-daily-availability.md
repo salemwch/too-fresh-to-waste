@@ -192,7 +192,8 @@ match.
   while the alert is still useful; a permanent one (no device allowed, alerts
   turned off) is not retried. The dashboard shows the same question either way.
 - **Triggers:** `DAILY_BAG_PUBLISH_PROMPT`, `DAILY_BAG_AUTO_NOTICE`, translated
-  en / fr / ar, in the owner's language.
+  en / fr / ar, each recipient in their own language (corrected 2026-12-05: it
+  said the owner's; the code and "Who receives it" were right).
 - **Sweep:** every minute (alerts are 20 and 15 minutes before a time chosen to
   the minute), its own cron slot and lock name; the same sweep publishes the
   automatic bags.
@@ -1152,6 +1153,31 @@ branch commits after `16a2c9f3`.
 - **Owner 2026-12-05:** once everything is done, merge the branches and delete
   each after its merge succeeds; dynamic pricing comes next.
 
+### 2026-12-05 (assistant, review wave on PR 2b)
+
+- **The shop hears of every open order except one waiting for payment**
+  (`SHOP_ALERT_ORDER_STATUSES`, derived from `OPEN_ORDER_STATUSES`): a driver
+  can take a delivery order between the emit and the read, and the alert must
+  still go. Drivers keep the narrow `PREPARABLE_ORDER_STATUSES`.
+- **Who hears of a new order:** the owner unless the account is closed
+  (`DELETED`, `ANONYMIZED`; users start `PENDING`), managers only while `ACTIVE`
+  (`newOrderStaffFilter`). `activeShopStaffFilter` stays for the daily-bag and
+  review alerts. Rejected: changing the shared filter.
+- **Phone tag:** `options.tag ?? payload.tag` (Android tag and APNs collapse
+  id), so a retried alert replaces itself instead of stacking. The fixed webpush
+  block on phone messages (icons that did not exist) is removed.
+- **firebase-admin wire spec:** the real 14.5.1 `validateMessage` and the
+  `installation-id-not-registered` mapping run over a stubbed request, so a
+  version bump that changes either fails a test.
+- **Browser sign-out:** the release no longer depends on `onUnregistered`; the
+  post cache is keyed by user, FID and permission and cleared when the session
+  ends; a permission blocked on load, at the prompt or while open is reported,
+  and a late registration never has the last word. A full reload re-posts a
+  blocked browser once (idempotent upsert); rejected: a cookie marker holding
+  the FID.
+- **Metro worktree block list** (`5c6d2788`): only this checkout's own worktree
+  folders are blocked, so Metro and its tests run inside a worktree.
+
 ## Open questions
 
 **Blocking:** none for PR 0 and PR 1 (authorized 2026-12-01).
@@ -1281,6 +1307,12 @@ said; PR 2a pins 14.5.1.
     needs a read-ahead so its first open does not wait.
 26. **Web env template:** `apps/web/.env.example` does not list the six
     `NEXT_PUBLIC_FIREBASE_*` names (left alone: the owner's rule on .env files).
+27. **Owner decision (2026-12-05, code read):** a shop whose owner is `PENDING`,
+    `SUSPENDED` or `BLOCKED` stays on sale: `OrdersService.create` never reads
+    the owner's status, and suspend / block cancels only the user's own orders
+    as a customer. The new-order alert still reaches such an owner (and the
+    active managers) so booked food is not lost. Should a suspended or blocked
+    owner's shop stop taking orders?
 
 ## Sources
 
