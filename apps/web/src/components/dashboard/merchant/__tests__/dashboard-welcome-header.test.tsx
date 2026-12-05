@@ -176,3 +176,14 @@ describe.each(['en', 'fr', 'ar'] as const)('the welcome header buttons in %s', l
     expect(screen.getByTestId('notifications-bell')).toBeInTheDocument();
   });
 });
+
+describe('the bell in the welcome header', () => {
+  // Below xl the shell's mobile header (`xl:hidden`) carries the bell: one
+  // bell per width, never two side by side.
+  it('shows from the xl width only, where the mobile header is gone', () => {
+    renderWithPhoto(null);
+
+    const wrapper = screen.getByTestId('notifications-bell').parentElement as HTMLElement;
+    expect(wrapper).toHaveClass('hidden', 'xl:block');
+  });
+});

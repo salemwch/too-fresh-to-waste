@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Aref_Ruqaa, Caveat, Comfortaa, Noto_Sans_Arabic, Quicksand } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { NextIntlClientProvider } from 'next-intl';
-import { setRequestLocale } from 'next-intl/server';
+import { getMessages, setRequestLocale } from 'next-intl/server';
 import { locales, type Locale, getLocaleConfig } from '@/i18n/config';
 import { themeInitScript } from '@/lib/theme-script';
 import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
@@ -13,6 +13,8 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { GoogleAnalytics } from '@/components/GoogleAnalytics';
 import { AppProviders } from '@/components/providers/app-providers';
 import { ChunkErrorBoundary } from '@/components/providers/chunk-error-boundary';
+import { ROOT_NAMESPACES } from '@/i18n/root-namespaces';
+import { pickMessages } from '@/lib/pick-messages';
 import { CookieConsentWrapper } from '@/components/CookieConsentWrapper';
 import '../globals.css';
 
@@ -221,10 +223,12 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   setRequestLocale(locale);
 
   // Each route-group layout provides its own filtered NextIntlClientProvider.
-  // The root provider intentionally carries no messages — it only supplies
-  // locale / timezone / formats to AppProviders (none of which use translations).
-  // This eliminates the 38 KB JSON payload that was previously embedded in
-  // every page's HTML regardless of which namespaces that page actually needed.
+  // The root provider carries only ROOT_NAMESPACES (the failure page of
+  // ChunkErrorBoundary, which sits above the route groups) and otherwise
+  // supplies locale / timezone / formats to AppProviders. This keeps out the
+  // 38 KB JSON payload that was previously embedded in every page's HTML
+  // regardless of which namespaces that page actually needed.
+  const rootMessages = pickMessages(await getMessages(), ROOT_NAMESPACES);
 
   // Get locale configuration for RTL support
   const currentLocaleConfig = getLocaleConfig(locale as Locale);
@@ -308,7 +312,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
           />
         )}
 
-        <NextIntlClientProvider messages={{}}>
+        <NextIntlClientProvider messages={rootMessages}>
           <ChunkErrorBoundary>
             <AppProviders dir={currentLocaleConfig.direction}>{children}</AppProviders>
           </ChunkErrorBoundary>

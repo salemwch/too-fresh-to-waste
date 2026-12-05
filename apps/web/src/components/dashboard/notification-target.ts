@@ -11,6 +11,22 @@ const TODAY_BAGS_TRIGGERS: ReadonlySet<InboxNotification['trigger']> = new Set([
 /** The roles the merchant shell lets in: the targets below are their pages. */
 const SHOP_ROLES: ReadonlySet<string> = new Set([UserRole.MERCHANT, UserRole.LOCATION_MANAGER]);
 
+/** A shop's staff: their pages are the merchant shell's. */
+function isShopRole(role: string | undefined): boolean {
+  return role !== undefined && SHOP_ROLES.has(role);
+}
+
+/**
+ * The roles something is sent to, so the bell shows for them only. Nothing
+ * reaches an administrator's or a moderator's inbox yet: a bell there would
+ * do nothing. Once it does, add the role here (and its targets below).
+ */
+const INBOX_ROLES: ReadonlySet<string> = SHOP_ROLES;
+
+export function hasNotificationInbox(role: string | undefined): boolean {
+  return role !== undefined && INBOX_ROLES.has(role);
+}
+
 /** Today's bags card on the dashboard (`today-bags-card.tsx`, its title's id). */
 export const TODAY_BAGS_HREF = '/merchant/dashboard#today-bags-title';
 export const ORDERS_HREF = '/merchant/orders';
@@ -25,7 +41,7 @@ export function notificationHref(
   notification: Pick<InboxNotification, 'trigger' | 'data'>,
   role: string | undefined,
 ): string | null {
-  if (role === undefined || !SHOP_ROLES.has(role)) return null;
+  if (!isShopRole(role)) return null;
   if (TODAY_BAGS_TRIGGERS.has(notification.trigger)) return TODAY_BAGS_HREF;
   const orderId = notification.data?.['orderId'];
   if (typeof orderId === 'string' && orderId !== '') return ORDERS_HREF;

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -110,6 +111,13 @@ export function useMerchantOrdersSocket() {
   const queryClient = useQueryClient();
   const socketRef = useRef<Socket | null>(null);
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  // The toast's words, in the page's language. Read through a ref so a
+  // language change does not reconnect the socket.
+  const t = useTranslations('dashboard.newOrderToast');
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -304,10 +312,11 @@ export function useMerchantOrdersSocket() {
       }
 
       // 4. Show a Sonner toast visible from any merchant page.
-      toast.success(`New order #${orderNumber}!`, {
-        description: 'New order created! Check it.',
-        duration: 6000,
-      });
+      const say = tRef.current;
+      toast.success(
+        orderNumber === '' ? say('titleNoNumber') : say('title', { number: orderNumber }),
+        { description: say('description'), duration: 6000 },
+      );
     });
 
     socket.on('connect_error', err => {

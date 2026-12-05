@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { WebSocketEvents } from '@foodwaste/shared';
+import { NextIntlClientProvider } from 'next-intl';
 
 import { useMerchantOrdersSocket } from '../use-merchant-orders-socket';
 import { notificationKeys, useUnreadNotificationCount } from '@/hooks/use-notifications';
 import { useAuthStore } from '@/lib/auth';
+import en from '@/messages/en.json';
 
 import type { ReactNode } from 'react';
 
@@ -50,7 +52,11 @@ describe('useMerchantOrdersSocket - order:status_updated invalidation', () => {
   });
 
   function wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    return (
+      <NextIntlClientProvider locale='en' messages={en}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </NextIntlClientProvider>
+    );
   }
 
   it('invalidates sales summary/chart, order stats, business metrics, My wins and payment stats/rows', () => {
@@ -100,7 +106,9 @@ describe('useMerchantOrdersSocket - order:new refreshes the bell', () => {
     mockUnreadCount.mockImplementation(async () => ({ data: { data: { count: unread } } }));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <NextIntlClientProvider locale='en' messages={en}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </NextIntlClientProvider>
     );
 
     const { result } = renderHook(
@@ -128,7 +136,9 @@ describe('useMerchantOrdersSocket - order:new refreshes the bell', () => {
     mockUnreadCount.mockResolvedValue({ data: { data: { count: 0 } } });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <NextIntlClientProvider locale='en' messages={en}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </NextIntlClientProvider>
     );
     renderHook(
       () => {

@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
 import { SOCKET_CLOSE_CODES, WebSocketEvents } from '@foodwaste/shared';
+import { NextIntlClientProvider } from 'next-intl';
 
 import { useMerchantOrdersSocket } from '../use-merchant-orders-socket';
 import { performRefreshOnce } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
+import en from '@/messages/en.json';
 
 import type { ReactNode } from 'react';
 
@@ -64,7 +66,11 @@ describe('useMerchantOrdersSocket - recovery after the server closes the socket'
   });
 
   function wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    return (
+      <NextIntlClientProvider locale='en' messages={en}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </NextIntlClientProvider>
+    );
   }
 
   it.each([

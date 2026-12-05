@@ -376,17 +376,38 @@ describe.each(OTHER_ROLES)('notificationHref for %s', role => {
   });
 });
 
-describe('the bell in the admin header', () => {
-  it('marks an order notification read and stays open, never opening a shop page', async () => {
-    useAuthStore.setState({ user: { role: UserRole.ADMIN } } as never);
+/**
+ * Nothing is sent to an administrator's or a moderator's inbox yet, so a bell
+ * in the admin shell would be a control that does nothing (owner: no feature
+ * that does not work). It shows only for the roles an inbox exists for, and
+ * reads nothing for the others.
+ */
+describe('who has a bell', () => {
+  it.each([UserRole.ADMIN, UserRole.MODERATOR, undefined])(
+    'no bell for %s, and nothing is read',
+    async role => {
+      useAuthStore.setState({ user: role === undefined ? null : { role } } as never);
+      const { container } = render(
+        <NextIntlClientProvider locale='en' messages={en} timeZone='Africa/Tunis'>
+          <QueryClientProvider client={new QueryClient()}>
+            <NotificationsBell />
+          </QueryClientProvider>
+        </NextIntlClientProvider>,
+      );
+
+      expect(container).toBeEmptyDOMElement();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(service.unreadCount).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(SHOP_ROLES)('%s has the bell, with its unread count', async role => {
+    useAuthStore.setState({ user: { role } } as never);
     const t = renderBell();
-    const bell = await openBell(t);
 
-    const item = await screen.findByRole('button', { name: new RegExp(ORDER.title, 'u') });
-    fireEvent.click(item);
-
-    await waitFor(() => expect(service.markRead).toHaveBeenCalledWith(ORDER.id));
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(bell).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      await screen.findByRole('button', { name: t('buttonLabelUnread', { count: 2 }) }),
+    ).toBeInTheDocument();
+    expect(service.unreadCount).toHaveBeenCalled();
   });
 });

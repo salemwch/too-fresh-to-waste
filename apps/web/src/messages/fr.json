@@ -3374,6 +3374,11 @@
       "emptyTitle": "Aucune notification pour l'instant",
       "emptyHint": "Les alertes sur votre commerce s'afficheront ici.",
       "loadFailed": "Vos notifications n'ont pas pu être chargées."
+    },
+    "newOrderToast": {
+      "title": "Nouvelle commande n° {number}",
+      "titleNoNumber": "Nouvelle commande",
+      "description": "Retrouvez-la dans Commandes."
     }
   },
   "merchantSignup": {
@@ -8134,5 +8139,16 @@
   },
   "dialog": {
     "close": "Fermer"
+  },
+  "chunkError": {
+    "updateTitle": "Nouvelle version disponible",
+    "updateBody": "La page n'a pas pu charger ses fichiers à jour. Actualisez pour obtenir la dernière version.",
+    "errorTitle": "Un problème est survenu",
+    "errorBody": "La page s'est arrêtée de façon inattendue. Actualisez pour réessayer.",
+    "refresh": "Actualiser la page"
+  },
+  "silentRefresh": {
+    "title": "Reconnexion…",
+    "body": "Reconnexion au serveur…"
   }
 }

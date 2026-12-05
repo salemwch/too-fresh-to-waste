@@ -3374,6 +3374,11 @@
       "emptyTitle": "No notifications yet",
       "emptyHint": "Alerts about your shop will show here.",
       "loadFailed": "Your notifications did not load."
+    },
+    "newOrderToast": {
+      "title": "New order #{number}",
+      "titleNoNumber": "New order",
+      "description": "See it in Orders."
     }
   },
   "merchantSignup": {
@@ -8125,5 +8130,16 @@
   },
   "dialog": {
     "close": "Close"
+  },
+  "chunkError": {
+    "updateTitle": "New version available",
+    "updateBody": "The page could not load its updated files. Refresh to get the latest version.",
+    "errorTitle": "Something went wrong",
+    "errorBody": "The page stopped unexpectedly. Refresh to try again.",
+    "refresh": "Refresh page"
+  },
+  "silentRefresh": {
+    "title": "Reconnecting…",
+    "body": "Reconnecting to the server…"
   }
 }

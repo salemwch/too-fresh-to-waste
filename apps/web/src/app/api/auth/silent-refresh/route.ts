@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { createTranslator } from 'next-intl';
 
-import { defaultLocale, isValidLocale } from '@/i18n/config';
+import { defaultLocale, getLocaleConfig, isValidLocale, type Locale } from '@/i18n/config';
 import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
 import { safeCallbackPath } from '@/lib/login-callback';
 import { SERVER_API_BASE_URL } from '@/lib/server-api-base-url';
@@ -24,6 +25,20 @@ const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
  * - Any failure (expired refresh, network error) falls back to a login redirect
  *   with the original destination preserved as callbackUrl.
  */
+/** Text for an HTML page: the copy is ours, escaped all the same. */
+const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/gu, char => `&#${char.charCodeAt(0)};`);
+
+/**
+ * The reconnecting page's words, from the message files: this page is served
+ * by a route, outside every intl provider, so it reads them itself.
+ */
+async function reconnectingCopy(locale: Locale) {
+  const messages = (await import(`../../../../messages/${locale}.json`)).default;
+  const t = createTranslator({ locale, messages, namespace: 'silentRefresh' });
+  return { title: escapeHtml(t('title')), body: escapeHtml(t('body')) };
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
 
@@ -90,15 +105,16 @@ export async function GET(request: NextRequest) {
     // implies their session is dead), serve a minimal retry page that
     // auto-reloads after 3 seconds. Once the backend recovers, the redirect
     // will succeed transparently — the user never sees a login form.
+    const copy = await reconnectingCopy(locale);
     return new NextResponse(
       `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reconnecting…</title>
+<html lang="${locale}" dir="${getLocaleConfig(locale).direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${copy.title}</title>
 <style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8f9fa;color:#333}
 .c{text-align:center}.sp{width:28px;height:28px;border:3px solid #e0e0e0;border-top-color:${BRAND_PRIMARY_HEX};border-radius:50%;animation:s .8s linear infinite;margin:0 auto 16px}
 @keyframes s{to{transform:rotate(360deg)}}</style>
 <meta http-equiv="refresh" content="3;url=${encodeURI(request.url)}">
-</head><body><div class="c"><div class="sp"></div><p>Reconnecting to server…</p></div></body></html>`,
+</head><body><div class="c"><div class="sp"></div><p>${copy.body}</p></div></body></html>`,
       {
         status: 503,
         headers: {

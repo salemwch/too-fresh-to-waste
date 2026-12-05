@@ -99,7 +99,10 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
         <div className='flex items-center gap-2.5'>
           <LocationSwitcher />
 
-          <NotificationsBell />
+          {/* Below xl the shell's mobile header carries the bell: one bell per width. */}
+          <div className='hidden xl:block'>
+            <NotificationsBell />
+          </div>
 
           {/* Language switcher */}
           <div ref={langRef} className='relative'>

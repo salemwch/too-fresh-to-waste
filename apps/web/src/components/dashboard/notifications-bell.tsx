@@ -21,7 +21,7 @@ import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 import type { InboxNotification } from '@/services/notifications.service';
 
-import { notificationHref } from './notification-target';
+import { hasNotificationInbox, notificationHref } from './notification-target';
 
 /** Skeleton rows while the list loads: the height of three notifications. */
 const SKELETON_ROWS = [0, 1, 2] as const;
@@ -34,14 +34,21 @@ const BADGE_MAX = 99;
  * place (owner: no new page), the newest notifications in the reader's own
  * language as the server wrote them. Tapping one marks it read and goes where
  * it points (`notificationHref`); "Mark all as read" clears the count.
+ * Shown only to the roles something is sent to (`hasNotificationInbox`): in
+ * the admin shell, nobody yet.
  */
 export function NotificationsBell() {
+  const role = useAuthStore(s => s.user?.role);
+  // Nothing is sent to the other roles' inboxes yet: no bell, nothing read.
+  return hasNotificationInbox(role) ? <InboxBell role={role} /> : null;
+}
+
+function InboxBell({ role }: { role: string | undefined }) {
   const t = useTranslations('dashboard.notificationsBell');
   const tCommon = useTranslations('common');
   const fmt = useFormat();
   const failureCopy = useFailureCopy();
   const router = useRouter();
-  const role = useAuthStore(s => s.user?.role);
 
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -49,6 +56,7 @@ export function NotificationsBell() {
   const panelId = useId();
   const titleId = useId();
 
+  // The shop's shell refreshes it on its socket's events.
   const unread = useUnreadNotificationCount().data ?? 0;
   const latest = useLatestNotifications(open);
   const markRead = useMarkNotificationRead();
