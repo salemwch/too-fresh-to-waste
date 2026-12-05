@@ -964,9 +964,11 @@ export function OrderDetailContent({
 interface OrdersPageProps {
   /**
    * `/merchant/orders/<orderId>`, the link a new-order alert opens: the page
-   * opens with that order's drawer, read through `GET /orders/:id`.
+   * opens with that order's drawer, read through `GET /orders/:id`. `null`
+   * when the address names no order: the drawer opens on its unavailable
+   * state, and nothing is requested or marked read.
    */
-  initialOrderId?: string;
+  initialOrderId?: string | null;
   /** Called when that drawer is closed (X, overlay, Escape), to put the address back on the list. */
   onInitialOrderClosed?: () => void;
 }
@@ -988,7 +990,7 @@ export function OrdersPage({ initialOrderId, onInitialOrderClosed }: OrdersPageP
   }, [markAllRead]);
 
   useEffect(() => {
-    if (initialOrderId !== undefined) markRead(initialOrderId);
+    if (typeof initialOrderId === 'string') markRead(initialOrderId);
   }, [initialOrderId, markRead]);
 
   // Apply search filter

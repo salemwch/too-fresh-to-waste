@@ -48,7 +48,7 @@ const referenceLine = (locale: Locale, id: string): string =>
   )('errorReference', { id });
 
 const order = (overrides: Partial<MerchantOrder> = {}): MerchantOrder => ({
-  _id: 'order-1',
+  _id: '665f1c2e9b3e4a00123456a1',
   orderNumber: 'ORD-1',
   status: 'confirmed',
   paymentStatus: 'pending',
@@ -182,7 +182,7 @@ describe('unlocking', () => {
     fireEvent.click(unlockButton()!);
 
     await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1));
-    expect(mockPatch).toHaveBeenCalledWith('/orders/order-1/unlock-pickup');
+    expect(mockPatch).toHaveBeenCalledWith('/orders/665f1c2e9b3e4a00123456a1/unlock-pickup');
   });
 
   it('holds the button while the request runs, so a second tap sends nothing', async () => {
@@ -203,7 +203,7 @@ describe('unlocking', () => {
     let locked = true;
     mockGet.mockImplementation((url: string) =>
       Promise.resolve(
-        url === '/orders/order-1'
+        url === '/orders/665f1c2e9b3e4a00123456a1'
           ? envelope(order({ pickupLocked: locked }))
           : envelope([order({ pickupLocked: locked })]),
       ),
@@ -215,7 +215,7 @@ describe('unlocking', () => {
 
     function Drawer() {
       useMerchantOrders();
-      const { data } = useOrderDetail('order-1');
+      const { data } = useOrderDetail('665f1c2e9b3e4a00123456a1');
       return data ? <OrderDetailContent order={data} onCancel={jest.fn()} /> : null;
     }
     renderIn('en', <Drawer />);
@@ -280,7 +280,7 @@ describe('unlocking', () => {
     });
 
     function Drawer() {
-      const { data } = useOrderDetail('order-1');
+      const { data } = useOrderDetail('665f1c2e9b3e4a00123456a1');
       return data ? <OrderDetailContent order={data} onCancel={jest.fn()} /> : null;
     }
     renderIn('en', <Drawer />);

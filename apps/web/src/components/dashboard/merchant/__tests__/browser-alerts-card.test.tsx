@@ -15,13 +15,19 @@ import { BrowserAlertsCard } from '../browser-alerts-card';
  * The permission is asked only by the tap, as its first step; a permission
  * already granted registers on load without asking.
  *
- * The module under it (`lib/browser-alerts`) has its own suite; here its four
- * entry points are stand-ins and the hook and card are real.
+ * The permission can also change while the card is on screen (site settings,
+ * the browser's own prompt): blocked or reset, the card follows and the
+ * server is told; allowed again, it registers as usual.
+ *
+ * The module under it (`lib/browser-alerts`) has its own suite; here its entry
+ * points are stand-ins, except the permission watch, which is the real one over
+ * a stubbed `navigator.permissions`. The hook and card are real.
  */
 
 const mockAvailability = jest.fn<AlertsAvailability, []>();
 const mockRegister = jest.fn<Promise<void>, [unknown]>();
 const mockRequest = jest.fn<Promise<NotificationPermission>, []>();
+const mockReport = jest.fn<Promise<void>, [unknown]>();
 const mockConfig = jest.fn();
 
 jest.mock('@/lib/browser-alerts', () => {
@@ -31,7 +37,14 @@ jest.mock('@/lib/browser-alerts', () => {
     alertsAvailability: () => mockAvailability(),
     browserAlertsConfig: () => mockConfig(),
     registerBrowserAlerts: (config: unknown) => mockRegister(config),
-    requestAlertsPermission: () => mockRequest(),
+    reportAlertsDenied: (config: unknown) => mockReport(config),
+    // The browser's answer is also what Notification.permission reads after.
+    requestAlertsPermission: () =>
+      mockRequest().then(permission => {
+        mockBrowserPermission(permission);
+        return permission;
+      }),
+    watchAlertsPermission: actual.watchAlertsPermission,
   };
 });
 
@@ -41,6 +54,10 @@ const copy = en.dashboard.browserAlerts;
 const CONFIG = { firebase: { apiKey: 'k' }, vapidKey: 'v' };
 
 let intlErrors: IntlError[] = [];
+
+function mockBrowserPermission(permission: NotificationPermission) {
+  setPermission(permission);
+}
 
 function setPermission(permission: NotificationPermission) {
   Object.defineProperty(window, 'Notification', {
@@ -78,11 +95,13 @@ beforeEach(() => {
   mockConfig.mockReturnValue(CONFIG);
   mockAvailability.mockReturnValue('available');
   mockRegister.mockResolvedValue(undefined);
+  mockReport.mockResolvedValue(undefined);
   setPermission('default');
 });
 
 afterEach(() => {
   expect(intlErrors).toEqual([]);
+  delete (navigator as unknown as Record<string, unknown>).permissions;
 });
 
 describe('the Allow alerts card', () => {
@@ -251,5 +270,209 @@ describe('the Allow alerts card', () => {
       expect(await screen.findByText(text)).toBeInTheDocument();
       unmount();
     }
+  });
+});
+
+describe('the permission changing while the card is on screen', () => {
+  type Status = EventTarget & { state: PermissionState };
+  let status: Status;
+
+  /** What the browser reports on load, both through Notification and the Permissions API. */
+  function loadWith(state: PermissionState) {
+    status = Object.assign(new EventTarget(), { state });
+    setPermission(state === 'prompt' ? 'default' : state);
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: { query: jest.fn(async () => status) },
+    });
+  }
+
+  /** The site settings (or the browser's prompt) change it. */
+  async function change(state: PermissionState) {
+    status.state = state;
+    setPermission(state === 'prompt' ? 'default' : state);
+    await act(async () => {
+      status.dispatchEvent(new Event('change'));
+    });
+  }
+
+  /** The hook has asked the Permissions API and listens. */
+  async function listening() {
+    await waitFor(() => expect(navigator.permissions.query).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+  }
+
+  it('blocked: shows how to turn alerts back on, and tells the server', async () => {
+    loadWith('granted');
+    const { container } = renderCard();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    await listening();
+
+    await change('denied');
+
+    expect(await screen.findByText(copy.deniedTitle)).toBeInTheDocument();
+    expect(mockReport).toHaveBeenCalledTimes(1);
+    expect(mockReport).toHaveBeenCalledWith(CONFIG);
+  });
+
+  it('reset to ask: brings the button back, and tells the server alerts are off, as the phones do', async () => {
+    loadWith('granted');
+    renderCard();
+    await listening();
+
+    await change('prompt');
+
+    expect(await screen.findByRole('button', { name: copy.allow })).toBeInTheDocument();
+    expect(mockReport).toHaveBeenCalledWith(CONFIG);
+  });
+
+  it('allowed again: registers as usual and hides the card, asking nothing', async () => {
+    loadWith('denied');
+    const { container } = renderCard();
+    expect(await screen.findByText(copy.deniedTitle)).toBeInTheDocument();
+    await listening();
+
+    await change('granted');
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(mockRegister).toHaveBeenCalledTimes(1);
+    expect(mockRegister).toHaveBeenCalledWith(CONFIG);
+    expect(mockRequest).not.toHaveBeenCalled();
+    // Once on load (already blocked), not again for the grant.
+    expect(mockReport).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['before', ['change', 'answer']],
+    ['after', ['answer', 'change']],
+  ] as const)(
+    "the tap's own prompt, whose change event comes %s its answer, registers once",
+    async (_label, order) => {
+      loadWith('prompt');
+      const answer = deferred<NotificationPermission>();
+      mockRequest.mockReturnValue(answer.promise);
+      const saving = deferred<void>();
+      mockRegister.mockReturnValue(saving.promise);
+      const { container } = renderCard();
+      await listening();
+
+      fireEvent.click(await screen.findByRole('button', { name: copy.allow }));
+      for (const step of order) {
+        if (step === 'change') await change('granted');
+        else await act(async () => answer.resolve('granted'));
+      }
+      await act(async () => saving.resolve());
+
+      expect(mockRegister).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(container).toBeEmptyDOMElement());
+    },
+  );
+
+  it('stops listening when the card goes away', async () => {
+    loadWith('granted');
+    const { unmount } = renderCard();
+    await listening();
+    await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1));
+    unmount();
+
+    await change('denied');
+    await change('granted');
+
+    expect(mockReport).not.toHaveBeenCalled();
+    expect(mockRegister).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows nothing where alerts cannot run', async () => {
+    loadWith('granted');
+    mockAvailability.mockReturnValue('unsupported');
+    renderCard();
+
+    expect(await screen.findByText(copy.unsupportedTitle)).toBeInTheDocument();
+    await act(async () => undefined);
+    expect(navigator.permissions.query).not.toHaveBeenCalled();
+  });
+});
+
+describe('the server hears it when alerts cannot be shown', () => {
+  it.each([
+    ['blocked', 'denied'],
+    ['not allowed (reset to ask, or never asked)', 'default'],
+  ] as const)('already %s on load: tells the server once', async (_label, permission) => {
+    setPermission(permission);
+    renderCard();
+
+    await waitFor(() => expect(mockReport).toHaveBeenCalledTimes(1));
+    expect(mockReport).toHaveBeenCalledWith(CONFIG);
+  });
+
+  it('a refusal at the prompt tells the server too (a browser with no Permissions API)', async () => {
+    mockRequest.mockResolvedValue('denied');
+    renderCard();
+    await waitFor(() => expect(mockReport).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(await screen.findByRole('button', { name: copy.allow }));
+
+    expect(await screen.findByText(copy.deniedTitle)).toBeInTheDocument();
+    expect(mockReport).toHaveBeenCalledTimes(2);
+  });
+
+  it('allowed on load: tells the server nothing of the kind', async () => {
+    setPermission('granted');
+    const { container } = renderCard();
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(mockReport).not.toHaveBeenCalled();
+  });
+
+  it.each(['unsupported', 'install-on-iphone', 'unconfigured'] as const)(
+    'reports nothing where alerts cannot run (%s)',
+    async availability => {
+      setPermission('denied');
+      mockAvailability.mockReturnValue(availability);
+      renderCard();
+
+      await act(async () => undefined);
+      expect(mockReport).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('blocked while this browser is being registered', () => {
+  it.each([
+    ['succeeds anyway', 'resolve'],
+    ['fails', 'reject'],
+  ] as const)(
+    'when the registration %s, shows blocked, and the denied report comes after it',
+    async (_label, outcome) => {
+      const steps: string[] = [];
+      const saving = deferred<void>();
+      mockRegister.mockReturnValue(saving.promise);
+      mockReport.mockImplementation(async () => {
+        steps.push('report denied');
+      });
+      setPermission('granted');
+      renderCard();
+      expect(await screen.findByRole('status')).toHaveTextContent(copy.registering);
+
+      // Blocked in the site settings while it runs (no Permissions API here).
+      setPermission('denied');
+      await act(async () => {
+        steps.push('registration settles');
+        if (outcome === 'resolve') saving.resolve();
+        else saving.reject(new Error('permission-blocked'));
+      });
+
+      expect(await screen.findByText(copy.deniedTitle)).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(steps).toEqual(['registration settles', 'report denied']);
+    },
+  );
+
+  it('still granted when it settles: on, and nothing reported', async () => {
+    setPermission('granted');
+    const { container } = renderCard();
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(mockReport).not.toHaveBeenCalled();
   });
 });

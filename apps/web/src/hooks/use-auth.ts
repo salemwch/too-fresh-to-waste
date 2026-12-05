@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { useLocale } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/lib/auth';
+import { releaseBrowserAlertsOnSignOut } from '@/lib/browser-alerts-sign-out';
 import { mfaChallengeOf } from '@/lib/mfa-challenge';
 import { announceSession } from '@/lib/session-channel';
 import { unsavedChanges } from '@/lib/unsaved-changes';
@@ -42,7 +43,7 @@ export function useAuth() {
     async (data: RegisterRequest) => {
       store.setLoading(true);
       try {
-        // Registration does NOT return tokens — user must verify email first.
+        // Registration does NOT return tokens - user must verify email first.
         // Tokens are issued at POST /auth/verify-email (auto-login after verification).
         const response = await authService.register(data);
         return response.data.data;
@@ -59,12 +60,10 @@ export function useAuth() {
     // endSession then neither reports it as expired nor tells the other tabs so.
     store.logout();
     // While the session still exists: this browser stops getting the user's
-    // alerts (Firebase unregister + DELETE /notifications/device-token). Best
-    // effort and time-boxed; it never holds the sign-out. Loaded here, not
-    // imported, so it stays out of every page's first load.
-    await import('@/lib/browser-alerts')
-      .then(alerts => alerts.releaseBrowserAlerts())
-      .catch(() => undefined);
+    // alerts (DELETE /notifications/device-token, then Firebase unregister).
+    // Best effort and never throws; loading lib/browser-alerts on demand and
+    // the release share one time box, so neither holds the sign-out.
+    await releaseBrowserAlertsOnSignOut();
     try {
       await authService.logout();
     } catch {
@@ -73,7 +72,7 @@ export function useAuth() {
       queryClient.clear();
       // The other tabs lost these cookies too: they drop protected data now.
       announceSession({ type: 'ended', reason: 'signed-out' });
-      // Hard navigation — guarantees cookies are fully settled before the
+      // Hard navigation - guarantees cookies are fully settled before the
       // next page request hits middleware. router.replace() is an RSC fetch
       // that can race with Set-Cookie processing and get redirected back.
       window.location.replace(`/${locale}/login`);

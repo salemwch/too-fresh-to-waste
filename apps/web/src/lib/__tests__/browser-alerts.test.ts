@@ -1,15 +1,22 @@
 /**
  * Browser alerts, the module under the "Allow alerts" card and the sign-out:
  * when the feature hides itself, which browsers can get alerts, registering
- * (worker, Firebase `register`, the FID posted once), every failure leaving
- * nothing saved, and the release on sign-out (Firebase unregister + DELETE,
- * best effort, time-boxed).
+ * (worker, Firebase `register`, the FID posted once per signed-in user and
+ * forgotten when the session ends), every failure leaving nothing saved, the
+ * release on sign-out (DELETE for the installation's FID, then Firebase
+ * unregister, whatever the permission; best effort), the permission taken
+ * back while the page is open (reported as `denied`), and watching it.
  *
  * Firebase is mocked at its module boundary with the behaviour this code relies
- * on, read from @firebase/messaging 13.4.0: `register` calls the `onRegistered`
- * handler with the FID before it resolves, and `unregister` calls the
- * `onUnregistered` handler after the FCM delete succeeded.
+ * on, read from firebase 13.4.0 (@firebase/messaging 0.13.3): `register` calls
+ * the `onRegistered` handler with the FID before it resolves; `unregister`
+ * calls the `onUnregistered` handler only after its own FCM delete succeeded,
+ * so the server's DELETE does not wait for it.
  */
+import type { UserResponse } from '@foodwaste/shared';
+
+import { useAuthStore } from '@/lib/auth';
+
 import {
   alertsAvailability,
   alertsWorkerUrl,
@@ -17,8 +24,9 @@ import {
   browserAlertsConfig,
   registerBrowserAlerts,
   releaseBrowserAlerts,
-  RELEASE_TIMEOUT_MS,
+  reportAlertsDenied,
   resetBrowserAlertsForTests,
+  watchAlertsPermission,
   type BrowserAlertsConfig,
 } from '../browser-alerts';
 
@@ -149,10 +157,21 @@ const config = (): BrowserAlertsConfig => {
   return value;
 };
 
+/** Signed in as this user, the way AuthProvider and the sign-in leave the store. */
+function signIn(userId: string) {
+  useAuthStore.setState({ user: { userId } as UserResponse, isAuthenticated: true });
+}
+
+/** The FIDs posted to `POST /notifications/device-token`, in order. */
+const postedFids = () =>
+  mockAdd.mock.calls.map(([body]) => (body as { deviceToken: string }).deviceToken);
+
 beforeEach(() => {
   process.env = { ...originalEnv, ...ENV };
   resetBrowserAlertsForTests();
   jest.clearAllMocks();
+  useAuthStore.setState({ isLoggingOut: false, sessionEndReason: null });
+  signIn('user-a');
   mockFb.fid = 'fid-1';
   mockFb.onRegistered = null;
   mockFb.onUnregistered = null;
@@ -164,7 +183,7 @@ beforeEach(() => {
     mockFb.onUnregistered?.(mockFb.fid);
   });
   mockFb.getApps.mockReturnValue([]);
-  mockFb.getId.mockResolvedValue('fid-from-installations');
+  mockFb.getId.mockImplementation(async () => mockFb.fid);
   mockAdd.mockResolvedValue({ data: { data: { success: true } } });
   mockRemove.mockResolvedValue({ data: { data: { success: true } } });
   swRegister.mockResolvedValue(workerRegistration('/firebase-messaging-sw.js'));
@@ -175,6 +194,7 @@ beforeEach(() => {
 afterEach(() => {
   process.env = originalEnv;
   jest.useRealTimers();
+  delete (navigator as unknown as Record<string, unknown>).permissions;
 });
 
 describe('the config', () => {
@@ -399,8 +419,70 @@ describe('registering this browser', () => {
   });
 });
 
+describe('the next user signed in, in the same tab', () => {
+  it.each(['expired', 'suspended', 'signed-out'] as const)(
+    'gets the FID posted for them after a session that ended %s, with no sign-out here',
+    async reason => {
+      await registerBrowserAlerts(config());
+      // AuthProvider's check, the refresh, or another tab's sign-out.
+      useAuthStore.getState().endSession(reason, { fromAnotherTab: reason === 'signed-out' });
+      signIn('user-b');
+      await registerBrowserAlerts(config());
+
+      expect(postedFids()).toEqual(['fid-1', 'fid-1']);
+    },
+  );
+
+  it('the same user signing back in posts it again: meanwhile the server may have moved it', async () => {
+    await registerBrowserAlerts(config());
+    useAuthStore.getState().endSession('signed-out', { fromAnotherTab: true });
+    signIn('user-a');
+    await registerBrowserAlerts(config());
+
+    expect(postedFids()).toEqual(['fid-1', 'fid-1']);
+  });
+
+  it('a sign-out in this tab forgets the post as well', async () => {
+    await registerBrowserAlerts(config());
+    useAuthStore.getState().logout();
+    signIn('user-a');
+    await registerBrowserAlerts(config());
+
+    expect(mockAdd).toHaveBeenCalledTimes(2);
+  });
+
+  it('another user taking the tab over, with no end seen in between, gets it posted', async () => {
+    await registerBrowserAlerts(config());
+    signIn('user-b');
+    await registerBrowserAlerts(config());
+
+    expect(mockAdd).toHaveBeenCalledTimes(2);
+  });
+
+  it('the session end itself sends nothing: the next post moves the FID', async () => {
+    await registerBrowserAlerts(config());
+    mockAdd.mockClear();
+
+    useAuthStore.getState().endSession('expired');
+
+    expect(mockAdd).not.toHaveBeenCalled();
+    expect(mockRemove).not.toHaveBeenCalled();
+    expect(mockFb.unregister).not.toHaveBeenCalled();
+  });
+
+  it('posts nothing while no one is signed in (Firebase renewing the FID after the session ended)', async () => {
+    await registerBrowserAlerts(config());
+    useAuthStore.getState().endSession('expired');
+
+    mockFb.onRegistered?.('fid-2');
+    await Promise.resolve();
+
+    expect(postedFids()).toEqual(['fid-1']);
+  });
+});
+
 describe('releasing this browser on sign-out', () => {
-  it('unregisters from Firebase and deletes the FID on the server', async () => {
+  it('deletes the FID on the server and unregisters from Firebase', async () => {
     await registerBrowserAlerts(config());
     await releaseBrowserAlerts();
 
@@ -408,6 +490,45 @@ describe('releasing this browser on sign-out', () => {
     expect(mockRemove).toHaveBeenCalledTimes(1);
     expect(mockRemove).toHaveBeenCalledWith('fid-1');
   });
+
+  it("sends the DELETE for the installation's FID first, then unregisters", async () => {
+    const steps: string[] = [];
+    mockFb.getId.mockImplementation(async () => {
+      steps.push('read the FID');
+      return 'fid-1';
+    });
+    mockRemove.mockImplementation(async () => {
+      steps.push('DELETE');
+    });
+    mockFb.unregister.mockImplementation(async () => {
+      steps.push('unregister');
+    });
+
+    await releaseBrowserAlerts();
+
+    expect(steps).toEqual(['read the FID', 'DELETE', 'unregister']);
+  });
+
+  it('sends the DELETE even when Firebase reports nothing back (its handler runs only on its own success)', async () => {
+    mockFb.unregister.mockResolvedValue(undefined);
+    await releaseBrowserAlerts();
+
+    expect(mockRemove).toHaveBeenCalledWith('fid-1');
+  });
+
+  it.each([
+    ['reset to ask', 'default'],
+    ['blocked', 'denied'],
+  ] as const)(
+    'releases it whatever the permission: alerts %s after they were on',
+    async (_label, permission) => {
+      setBrowser({ permission });
+      await releaseBrowserAlerts();
+
+      expect(mockRemove).toHaveBeenCalledWith('fid-1');
+      expect(mockFb.unregister).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('works after a reload too: the worker, not memory, says alerts were on', async () => {
     await releaseBrowserAlerts();
@@ -429,14 +550,27 @@ describe('releasing this browser on sign-out', () => {
     mockFb.unregister.mockRejectedValue(new Error('offline'));
     await releaseBrowserAlerts();
 
-    expect(mockRemove).toHaveBeenCalledWith('fid-from-installations');
+    expect(mockRemove).toHaveBeenCalledWith('fid-1');
+  });
+
+  it('still unregisters when the server refuses the DELETE', async () => {
+    mockRemove.mockRejectedValue(new Error('401'));
+    await releaseBrowserAlerts();
+
+    expect(mockFb.unregister).toHaveBeenCalledTimes(1);
+  });
+
+  it('still unregisters when the FID cannot be read, and sends no DELETE', async () => {
+    mockFb.getId.mockRejectedValue(new Error('IndexedDB unavailable'));
+    await releaseBrowserAlerts();
+
+    expect(mockFb.unregister).toHaveBeenCalledTimes(1);
+    expect(mockRemove).not.toHaveBeenCalled();
   });
 
   it.each([
     ['the feature is not configured', () => delete process.env.NEXT_PUBLIC_FIREBASE_APP_ID],
     ['the browser cannot get alerts', () => setBrowser({ pushManager: false })],
-    ['alerts were never allowed', () => setBrowser({ permission: 'default' })],
-    ['alerts are blocked', () => setBrowser({ permission: 'denied' })],
     ['no worker is registered', () => swGetRegistration.mockResolvedValue(undefined)],
     [
       'the root worker is not the alerts worker',
@@ -458,22 +592,7 @@ describe('releasing this browser on sign-out', () => {
     expect(mockRemove).toHaveBeenCalledTimes(1);
   });
 
-  it('gives up after the time box so a slow network never holds the sign-out', async () => {
-    jest.useFakeTimers();
-    mockRemove.mockReturnValue(new Promise(() => undefined));
-
-    let settled = false;
-    const done = releaseBrowserAlerts().then(() => {
-      settled = true;
-    });
-    await jest.advanceTimersByTimeAsync(RELEASE_TIMEOUT_MS - 1);
-    expect(settled).toBe(false);
-    await jest.advanceTimersByTimeAsync(1);
-    await done;
-    expect(settled).toBe(true);
-  });
-
-  it('sends one delete per FID when Firebase reports it twice', async () => {
+  it("sends one DELETE, even when Firebase's own unregister handler reports the FID", async () => {
     mockFb.unregister.mockImplementation(async () => {
       mockFb.onUnregistered?.('fid-1');
       mockFb.onUnregistered?.('fid-1');
@@ -481,5 +600,153 @@ describe('releasing this browser on sign-out', () => {
     await releaseBrowserAlerts();
 
     expect(mockRemove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('alerts taken back while the dashboard is open', () => {
+  it('tells the server with the FID and the permission denied, the way the phones do', async () => {
+    setBrowser({ permission: 'denied' });
+    await reportAlertsDenied(config());
+
+    expect(mockAdd).toHaveBeenCalledTimes(1);
+    expect(mockAdd).toHaveBeenCalledWith({
+      deviceToken: 'fid-1',
+      platform: 'web',
+      osPermission: 'denied',
+    });
+  });
+
+  it('allowed again, the next registration posts granted again', async () => {
+    await registerBrowserAlerts(config());
+    await reportAlertsDenied(config());
+    await registerBrowserAlerts(config());
+
+    expect(
+      mockAdd.mock.calls.map(([body]) => (body as { osPermission: string }).osPermission),
+    ).toEqual(['granted', 'denied', 'granted']);
+  });
+
+  it('a late registration posts granted, and the report after it is posted again as the last word', async () => {
+    await reportAlertsDenied(config());
+    await registerBrowserAlerts(config());
+    await reportAlertsDenied(config());
+
+    expect(
+      mockAdd.mock.calls.map(([body]) => (body as { osPermission: string }).osPermission),
+    ).toEqual(['denied', 'granted', 'denied']);
+  });
+
+  it('says it once, however often it is told', async () => {
+    await reportAlertsDenied(config());
+    await reportAlertsDenied(config());
+
+    expect(mockAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'never turned alerts on (no alerts worker)',
+      () => swGetRegistration.mockResolvedValue(undefined),
+    ],
+    ['cannot get alerts', () => setBrowser({ pushManager: false })],
+  ])('reports nothing, and loads no Firebase, for a browser that %s', async (_label, arrange) => {
+    arrange();
+    await reportAlertsDenied(config());
+
+    expect(mockFb.isSupported).not.toHaveBeenCalled();
+    expect(mockAdd).not.toHaveBeenCalled();
+  });
+
+  it('never throws when the server refuses it', async () => {
+    mockAdd.mockRejectedValue(new Error('500'));
+
+    await expect(reportAlertsDenied(config())).resolves.toBeUndefined();
+  });
+});
+
+describe('watching the permission while the page is open', () => {
+  type Status = EventTarget & { state: PermissionState };
+
+  function installPermissions(query: () => Promise<Status>) {
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: { query: jest.fn(query) },
+    });
+  }
+
+  function statusOf(state: PermissionState): Status {
+    return Object.assign(new EventTarget(), { state });
+  }
+
+  function change(status: Status, state: PermissionState) {
+    status.state = state;
+    status.dispatchEvent(new Event('change'));
+  }
+
+  it('hands over each new permission, "prompt" named as the Notification API names it', async () => {
+    const status = statusOf('granted');
+    installPermissions(async () => status);
+    const seen: NotificationPermission[] = [];
+
+    const stop = watchAlertsPermission(permission => seen.push(permission));
+    await Promise.resolve();
+    await Promise.resolve();
+    change(status, 'denied');
+    change(status, 'prompt');
+    change(status, 'granted');
+    stop();
+
+    expect(navigator.permissions.query).toHaveBeenCalledWith({ name: 'notifications' });
+    expect(seen).toEqual(['denied', 'default', 'granted']);
+  });
+
+  it('stops listening once stopped', async () => {
+    const status = statusOf('granted');
+    installPermissions(async () => status);
+    const onChange = jest.fn();
+
+    const stop = watchAlertsPermission(onChange);
+    await Promise.resolve();
+    await Promise.resolve();
+    stop();
+    change(status, 'denied');
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('never starts listening when stopped before the browser answers', async () => {
+    const status = statusOf('granted');
+    const addEventListener = jest.spyOn(status, 'addEventListener');
+    installPermissions(async () => status);
+    const onChange = jest.fn();
+
+    watchAlertsPermission(onChange)();
+    await Promise.resolve();
+    await Promise.resolve();
+    change(status, 'denied');
+
+    expect(addEventListener).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('does nothing in a browser that cannot watch "notifications" (the query is refused)', async () => {
+    installPermissions(() => Promise.reject(new TypeError('not a valid PermissionName')));
+    const onChange = jest.fn();
+
+    const stop = watchAlertsPermission(onChange);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(() => stop()).not.toThrow();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('does nothing in a browser without the Permissions API', () => {
+    const onChange = jest.fn();
+
+    const stop = watchAlertsPermission(onChange);
+
+    expect(() => stop()).not.toThrow();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

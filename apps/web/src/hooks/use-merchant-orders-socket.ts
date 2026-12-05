@@ -42,7 +42,7 @@ export const orderStatusPayloadSchema = z.object({
 });
 
 // Food price only - a merchant never sees delivery money. The backend
-// (`OrdersService.notifyMerchantNewOrder`) sends `pricing.subtotal`, never
+// (`MerchantOrderAlertService`) sends `pricing.subtotal`, never
 // `pricing.total` (food + delivery). `subtotal` is optional on the object
 // itself, for deploy skew with a backend that has not shipped the field yet -
 // this schema must not require a field the backend deliberately never sends,
@@ -62,7 +62,7 @@ export const newOrderPayloadSchema = z.object({
       pricing: newOrderPricingSchema,
     })
     .optional(),
-  // Fallback — direct fields when payload arrives unwrapped
+  // Fallback - direct fields when payload arrives unwrapped
   orderId: z.string().optional(),
   orderNumber: z.string().optional(),
   pricing: newOrderPricingSchema,
@@ -79,7 +79,7 @@ const isProxyMode =
   typeof window !== 'undefined' && (process.env['NEXT_PUBLIC_API_URL'] ?? '').startsWith('/');
 
 const BACKEND_WS_URL = isProxyMode
-  ? undefined // same origin — browser connects to Vercel, which proxies /socket.io/* to backend
+  ? undefined // same origin - browser connects to Vercel, which proxies /socket.io/* to backend
   : (process.env['NEXT_PUBLIC_WS_URL'] ?? 'http://localhost:3000');
 
 /** The `unauthorized` / `error` event the server sends before it closes a socket. */

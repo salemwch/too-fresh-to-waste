@@ -1,15 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useHasMounted } from '@/hooks/useHasMounted';
 
 import {
+  type AlertsAvailability,
+  type BrowserAlertsConfig,
   AlertsUnsupportedError,
   alertsAvailability,
   browserAlertsConfig,
   registerBrowserAlerts,
+  reportAlertsDenied,
   requestAlertsPermission,
+  watchAlertsPermission,
 } from '@/lib/browser-alerts';
 
 /**
@@ -48,8 +52,8 @@ const REGISTERING: BrowserAlertsState = { status: 'registering', error: null };
  * permission already granted means registering at once (silently: Firebase
  * calls the network only when the installation changed or once a week).
  */
-function loadStatus(): BrowserAlertsState {
-  const availability = alertsAvailability();
+function loadStatus(availability: AlertsAvailability | null): BrowserAlertsState {
+  if (availability === null) return CHECKING;
   if (availability === 'unconfigured') return HIDDEN;
   if (availability !== 'available') return { status: availability, error: null };
   const permission = Notification.permission;
@@ -60,24 +64,56 @@ function loadStatus(): BrowserAlertsState {
 export function useBrowserAlerts(): BrowserAlertsState & { enable: () => void } {
   // `checking` on the server and during hydration, the browser's own answer after.
   const mounted = useHasMounted();
-  const onLoad = useMemo(() => (mounted ? loadStatus() : CHECKING), [mounted]);
-  // What the last attempt (on load, or a tap) led to; until then, `onLoad`.
+  const availability = useMemo(() => (mounted ? alertsAvailability() : null), [mounted]);
+  const onLoad = useMemo(() => loadStatus(availability), [availability]);
+  // What the last attempt (on load, a tap, a permission change) led to; until then, `onLoad`.
   const [attempt, setAttempt] = useState<BrowserAlertsState | null>(null);
+  /**
+   * A registration is running. One at a time: the tap's own prompt also fires
+   * the permission's change event, and both would otherwise register.
+   */
+  const registering = useRef(false);
+
+  /**
+   * Alerts cannot be shown here: the blocked state, or the button when the
+   * permission is only reset to ask, and the server is told the way the phones
+   * tell it (both are `denied` there).
+   */
+  const takenBack = useCallback(
+    (config: BrowserAlertsConfig, permission: NotificationPermission) => {
+      setAttempt({ status: permission === 'denied' ? 'denied' : 'prompt', error: null });
+      void reportAlertsDenied(config);
+    },
+    [],
+  );
 
   /** Registers and saves this device; the caller has already shown `registering`. */
   const connect = useCallback(() => {
     const config = browserAlertsConfig();
-    if (config === null) return;
-    registerBrowserAlerts(config).then(
-      () => setAttempt({ status: 'on', error: null }),
-      (error: unknown) =>
-        setAttempt(
-          error instanceof AlertsUnsupportedError
-            ? { status: 'unsupported', error: null }
-            : { status: 'failed', error },
-        ),
-    );
-  }, []);
+    if (config === null || registering.current) return;
+    registering.current = true;
+    // Read again once it settles: blocked while it ran, its late `granted`
+    // post must not be the last word, so the denied report goes after it.
+    registerBrowserAlerts(config)
+      .then(
+        () => {
+          if (Notification.permission === 'granted') setAttempt({ status: 'on', error: null });
+          else takenBack(config, Notification.permission);
+        },
+        (error: unknown) => {
+          if (error instanceof AlertsUnsupportedError) {
+            setAttempt({ status: 'unsupported', error: null });
+          } else if (Notification.permission !== 'granted') {
+            takenBack(config, Notification.permission);
+          } else {
+            setAttempt({ status: 'failed', error });
+          }
+        },
+      )
+      .finally(() => {
+        registering.current = false;
+      });
+  }, [takenBack]);
 
   const registersOnLoad = onLoad.status === 'registering';
   useEffect(() => {
@@ -85,12 +121,43 @@ export function useBrowserAlerts(): BrowserAlertsState & { enable: () => void } 
   }, [registersOnLoad, connect]);
 
   /**
+   * Already blocked (or not allowed) on load: the server is told once. Only a
+   * browser that turned alerts on has anything to report, and the same report
+   * is not posted twice while this page lives (`reportAlertsDenied`).
+   */
+  const takenBackOnLoad = onLoad.status === 'denied' || onLoad.status === 'prompt';
+  useEffect(() => {
+    const config = browserAlertsConfig();
+    if (takenBackOnLoad && config !== null) void reportAlertsDenied(config);
+  }, [takenBackOnLoad]);
+
+  /**
+   * The permission changed while the page is open (site settings, the
+   * browser's own prompt). Taken back: `takenBack`. Granted again: registers
+   * as usual.
+   */
+  useEffect(() => {
+    if (availability !== 'available') return;
+    return watchAlertsPermission(permission => {
+      const config = browserAlertsConfig();
+      if (config === null) return;
+      if (permission === 'granted') {
+        setAttempt(REGISTERING);
+        connect();
+        return;
+      }
+      takenBack(config, permission);
+    });
+  }, [availability, connect, takenBack]);
+
+  /**
    * The button's tap (also Retry). The permission prompt is its first step,
    * inside the gesture. No second tap can overlap: the card shows no button
    * while it is `registering`.
    */
   const enable = useCallback(() => {
-    if (browserAlertsConfig() === null) return;
+    const config = browserAlertsConfig();
+    if (config === null) return;
     setAttempt(REGISTERING);
     if (Notification.permission === 'granted') {
       connect();
@@ -99,14 +166,15 @@ export function useBrowserAlerts(): BrowserAlertsState & { enable: () => void } 
     requestAlertsPermission().then(
       permission => {
         if (permission === 'granted') connect();
-        // Dismissed without an answer: the button stays, to ask again later.
-        else setAttempt({ status: permission === 'denied' ? 'denied' : 'prompt', error: null });
+        // Refused, or dismissed without an answer (the button stays, to ask
+        // again later).
+        else takenBack(config, permission);
       },
       (error: unknown) => {
         setAttempt({ status: 'failed', error });
       },
     );
-  }, [connect]);
+  }, [connect, takenBack]);
 
   const state = attempt ?? onLoad;
   return { status: state.status, error: state.error, enable };

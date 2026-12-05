@@ -1,6 +1,7 @@
 import type { ApiSchemas, paths } from '@foodwaste/shared';
 
 import { apiClient } from '@/lib/api-client';
+import { isObjectIdString } from '@/lib/object-id';
 import type {
   BackendEnvelope,
   OrderStatsResponse,
@@ -111,10 +112,15 @@ export const dashboardService = {
 
   /**
    * GET /orders/:id
-   * Single order detail for merchant (includes pickupCode).
+   * Single order detail for merchant (includes pickupCode). Only an ObjectId
+   * is sent: anything else is refused before a request, since `.` and `..`
+   * survive encodeURIComponent and would point the request at another route.
    */
   getOrderById(id: string) {
-    return apiClient.get<BackendEnvelope<MerchantOrder>>(`${ORDERS_BASE}/${id}`);
+    if (!isObjectIdString(id)) return Promise.reject(new Error('Refused: not an order id'));
+    return apiClient.get<BackendEnvelope<MerchantOrder>>(
+      `${ORDERS_BASE}/${encodeURIComponent(id)}`,
+    );
   },
 
   /**
@@ -240,7 +246,7 @@ export const dashboardService = {
   /**
    * POST /offers (multipart/form-data when image provided, JSON otherwise)
    * Sends offer data + image in a single request so the offer is created
-   * with its image atomically — no second upload step needed.
+   * with its image atomically - no second upload step needed.
    */
   createOneOffOffer(payload: CreateOneOffOfferPayload, imageFile?: File | null) {
     if (!imageFile) {
@@ -326,7 +332,7 @@ export const dashboardService = {
 
   /**
    * DELETE /offers/:id
-   * Soft-delete — sets isDeleted=true, status=cancelled.
+   * Soft-delete - sets isDeleted=true, status=cancelled.
    * Fails if offer has active reservations (reservedQuantity > 0).
    */
   deleteOffer(offerId: string) {
@@ -371,7 +377,7 @@ export const dashboardService = {
    *
    * The endpoint is declared multipart because it also accepts image uploads.
    * Multer ignores a request that is not multipart, so a plain JSON body still
-   * reaches `@Body()` — images are edited elsewhere.
+   * reaches `@Body()` - images are edited elsewhere.
    */
   updateOffer(offerId: string, payload: UpdateOfferPayload) {
     return apiClient.patch<BackendEnvelope<MerchantOffer>>(`${OFFERS_BASE}/${offerId}`, payload);

@@ -256,19 +256,76 @@ describe('a tap on an alert', () => {
     expect(worker.openWindow).toHaveBeenCalledWith(link);
   });
 
-  it('never opens a link to another origin', async () => {
-    const worker = runWorker();
-    const event = clickEvent({
-      FCM_MSG: { notification: { title: 't', click_action: 'https://evil.example/x' } },
-    });
-
-    await fire(worker.listeners.get('notificationclick'), event);
-
-    expect(worker.openWindow).not.toHaveBeenCalled();
-    expect(event.notification.close).toHaveBeenCalled();
+  const linked = (link: string) => ({
+    FCM_MSG: { notification: { title: 't', click_action: link } },
   });
 
-  it('closes an alert with no link and opens nothing', async () => {
+  it('opens the same path, query and hash on its own origin when the link names the www host', async () => {
+    const worker = runWorker();
+
+    await fire(
+      worker.listeners.get('notificationclick'),
+      clickEvent(
+        linked('https://www.toofreshtowaste.com/fr/merchant/orders/665f?from=alert#items'),
+      ),
+    );
+
+    expect(worker.openWindow).toHaveBeenCalledWith(
+      `${ORIGIN}/fr/merchant/orders/665f?from=alert#items`,
+    );
+  });
+
+  it('focuses the tab already on that page when the link names the www host', async () => {
+    const order = tab(`${ORIGIN}/fr/merchant/orders/665f`, 'hidden');
+    const worker = runWorker(WORKER_URL, [order]);
+
+    await fire(
+      worker.listeners.get('notificationclick'),
+      clickEvent(linked('https://www.toofreshtowaste.com/fr/merchant/orders/665f')),
+    );
+
+    expect(order.focus).toHaveBeenCalled();
+    expect(worker.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('never opens another origin: a link to one opens that path on the site', async () => {
+    const worker = runWorker();
+
+    await fire(
+      worker.listeners.get('notificationclick'),
+      clickEvent(linked('https://evil.example/x?y=1#z')),
+    );
+
+    expect(worker.openWindow).toHaveBeenCalledWith(`${ORIGIN}/x?y=1#z`);
+  });
+
+  it('a path that looks like another host stays a path on the site', async () => {
+    const worker = runWorker();
+
+    await fire(
+      worker.listeners.get('notificationclick'),
+      clickEvent(linked('https://www.toofreshtowaste.com//evil.example/x')),
+    );
+
+    const opened = (worker.openWindow.mock.calls as unknown as string[][])[0]?.[0] ?? '';
+    expect(new URL(opened).origin).toBe(ORIGIN);
+    expect(opened).toBe(`${ORIGIN}//evil.example/x`);
+  });
+
+  it('with no link, focuses an open tab of the site', async () => {
+    const dashboard = tab(`${ORIGIN}/fr/merchant/dashboard`, 'hidden');
+    const worker = runWorker(WORKER_URL, [dashboard]);
+
+    await fire(
+      worker.listeners.get('notificationclick'),
+      clickEvent({ FCM_MSG: { notification: { title: 't' } } }),
+    );
+
+    expect(dashboard.focus).toHaveBeenCalled();
+    expect(worker.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('with no link and no tab of the site open, opens the dashboard', async () => {
     const worker = runWorker();
 
     await fire(
@@ -276,7 +333,36 @@ describe('a tap on an alert', () => {
       clickEvent({ FCM_MSG: { notification: { title: 't' } } }),
     );
 
-    expect(worker.openWindow).not.toHaveBeenCalled();
+    expect(worker.openWindow).toHaveBeenCalledWith(`${ORIGIN}/merchant/dashboard`);
+  });
+
+  it.each([
+    ['a script link', 'javascript:alert(1)'],
+    ['a mail link', 'mailto:shop@example.com'],
+    ['a link that is not an address', 'http://['],
+  ])('takes %s as no link: opens the dashboard', async (_label, link) => {
+    const worker = runWorker();
+
+    await fire(worker.listeners.get('notificationclick'), clickEvent(linked(link)));
+
+    expect(worker.openWindow).toHaveBeenCalledWith(`${ORIGIN}/merchant/dashboard`);
+  });
+
+  it.each([
+    ['no link', { FCM_MSG: { notification: { title: 't' } } }],
+    ['a link to another origin', linked('https://evil.example/x')],
+    ['a script link', linked('javascript:alert(1)')],
+    ['a link that is not an address', linked('http://[')],
+  ])('never closes an alert without opening something: %s', async (_label, data) => {
+    const worker = runWorker();
+    const event = clickEvent(data);
+
+    await fire(worker.listeners.get('notificationclick'), event);
+
+    expect(event.notification.close).toHaveBeenCalled();
+    expect(worker.openWindow).toHaveBeenCalledTimes(1);
+    const opened = (worker.openWindow.mock.calls as unknown as string[][])[0]?.[0] ?? '';
+    expect(new URL(opened).origin).toBe(ORIGIN);
   });
 
   it.each([

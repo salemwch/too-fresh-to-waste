@@ -192,6 +192,38 @@ describe('the order an alert opens', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a path to another API route, as the decoded address hands it over', '../../auth/me'],
+    ['a dot segment', '..'],
+    ['a word', 'latest'],
+    ['23 hex characters', ORDER_ID.slice(1)],
+    ['25 hex characters', `${ORDER_ID}0`],
+    ['a character that is not hex', `${ORDER_ID.slice(1)}g`],
+  ])(
+    'an id that is not an order id (%s) shows the unavailable state and asks nothing',
+    async (_label, orderId) => {
+      await renderRoute(orderId);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(copy.orderNotFound);
+      expect(alert).toHaveTextContent(copy.orderUnavailable);
+      expect(screen.getByRole('link', { name: copy.backToOrders })).toHaveAttribute(
+        'href',
+        '/merchant/orders',
+      );
+      expect(mockGet).not.toHaveBeenCalled();
+    },
+  );
+
+  it('marks nothing read for an id that is not an order id', async () => {
+    const markRead = jest.fn();
+    useNotificationStore.setState({ markRead });
+    await renderRoute('../../auth/me');
+
+    await screen.findByRole('alert');
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
   it.each(['fr', 'ar'] as const)('words the error state in %s', async locale => {
     mockGet.mockRejectedValue(new Error('Network Error'));
     await renderRoute(ORDER_ID, locale);

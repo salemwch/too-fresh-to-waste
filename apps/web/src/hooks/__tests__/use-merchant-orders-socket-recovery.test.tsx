@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { SOCKET_CLOSE_CODES, WebSocketEvents } from '@foodwaste/shared';
 import { NextIntlClientProvider } from 'next-intl';
 
@@ -105,11 +105,16 @@ describe('useMerchantOrdersSocket - recovery after the server closes the socket'
     });
     renderHook(() => useMerchantOrdersSocket(), { wrapper });
 
-    serverCloses(WebSocketEvents.UNAUTHORIZED, SOCKET_CLOSE_CODES.SESSION_REVOKED);
-    await jest.advanceTimersByTimeAsync(0);
+    // The sign-out re-renders the hook (it reads isAuthenticated): inside act.
+    await act(async () => {
+      serverCloses(WebSocketEvents.UNAUTHORIZED, SOCKET_CLOSE_CODES.SESSION_REVOKED);
+      await jest.advanceTimersByTimeAsync(0);
+    });
 
     expect(refresh).toHaveBeenCalledTimes(1);
-    await jest.runAllTimersAsync();
+    await act(async () => {
+      await jest.runAllTimersAsync();
+    });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(fakeSocket.connect).not.toHaveBeenCalled();
   });

@@ -2,14 +2,17 @@
  * Signing out releases this browser's alerts while the session still exists:
  * `DELETE /notifications/device-token` needs the cookies `POST /auth/logout`
  * clears, so the release must finish (or time out) before that request goes.
- * The release itself is `lib/browser-alerts` (its own suite); here, only the
- * order and that a release failure cannot stop the sign-out.
+ * The release itself is `lib/browser-alerts` (its own suite) and the time box
+ * `lib/browser-alerts-sign-out` (real here, its own suite too); here, the
+ * order, that a release failure cannot stop the sign-out, and that a release
+ * that never ends cannot hold it past the time box.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 import { useAuthStore } from '@/lib/auth';
+import { RELEASE_TIMEOUT_MS } from '@/lib/browser-alerts-sign-out';
 import { authService } from '@/services/auth.service';
 
 import { useAuth } from '../use-auth';
@@ -87,6 +90,28 @@ it('still signs out when the release module cannot load or throws', async () => 
 
   expect(authService.logout).toHaveBeenCalledTimes(1);
   expect(replace).toHaveBeenCalledWith('/ar/login');
+});
+
+it('signs out once the time box is up when the release never ends', async () => {
+  jest.useFakeTimers();
+  try {
+    mockRelease.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await act(async () => {
+      result.current.logout();
+      await jest.advanceTimersByTimeAsync(RELEASE_TIMEOUT_MS - 1);
+    });
+    expect(authService.logout).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1);
+    });
+    expect(authService.logout).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith('/ar/login');
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('signs out the same when there was nothing to release', async () => {

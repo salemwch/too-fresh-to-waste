@@ -7,15 +7,19 @@
  *
  * Firebase's messaging worker shows a push only when no tab of the site is
  * visible; with one visible it posts the message to the tabs instead and shows
- * nothing (@firebase/messaging 13.4.0, sw onPush). And on a tap it only focuses
- * a tab of the site when one exists, without opening the push's link. So this
- * worker adds two listeners, before Firebase's own:
+ * nothing (the firebase package 13.4.0, which bundles @firebase/messaging
+ * 0.13.3: its sw onPush). And on a tap it only focuses a tab of the site when
+ * one exists, without opening the push's link. So this worker adds two
+ * listeners, before Firebase's own:
  * - push: with a tab visible, shows the notification itself, exactly as
  *   Firebase would (the push's whole webpush.notification: title, body, icon,
  *   tag, requireInteraction, vibrate), the message kept under FCM_MSG;
- * - notificationclick: for every FCM notification, opens its fcmOptions.link
- *   (same origin only), focusing the tab already on that page or opening a new
- *   one; it never navigates another tab away, which could lose unsaved work.
+ * - notificationclick: for every FCM notification, opens the path, query and
+ *   hash of its fcmOptions.link on this worker's own origin (the link may name
+ *   www. or the apex), focusing the tab already on that page or opening a new
+ *   one; with no link, it focuses a tab of the site, else opens the dashboard.
+ *   It never closes an alert without opening something, and never navigates
+ *   another tab away, which could lose unsaved work.
  *
  * No fetch handler: the worker never sits between the page and the network.
  *
@@ -70,14 +74,34 @@ function onPush(event) {
   );
 }
 
-/** The push's link (Firebase writes fcmOptions.link into click_action), same origin only. */
-function linkOf(message) {
+/** Where a tap with no link goes when no tab of the site is open; the middleware adds the language. */
+const DASHBOARD_PATH = '/merchant/dashboard';
+
+/**
+ * The page the push links to (Firebase writes fcmOptions.link into
+ * click_action), always on this worker's own origin: the link keeps its path,
+ * query and hash, whatever origin it names. Null with no link, or one that is
+ * not a web address.
+ */
+function pageOf(message) {
   const link =
     (message.fcmOptions && message.fcmOptions.link) ||
     (message.notification && message.notification.click_action);
   if (!link) return null;
-  const url = new URL(link, self.location.href);
-  return url.origin === self.location.origin ? url.href : null;
+  let url;
+  try {
+    url = new URL(link, self.location.href);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  // Set part by part, never parsed from a string: a path such as
+  // //other.example stays a path on this origin.
+  const page = new URL(self.location.origin);
+  page.pathname = url.pathname;
+  page.search = url.search;
+  page.hash = url.hash;
+  return page.href;
 }
 
 function onNotificationClick(event) {
@@ -88,12 +112,19 @@ function onNotificationClick(event) {
   // Firebase's own click listener would only focus a tab; this one replaces it.
   event.stopImmediatePropagation();
   event.notification.close();
-  const href = linkOf(message);
-  if (!href) return;
+  // Closed, so something always opens: its page, or with no link the site.
+  const href = pageOf(message);
   event.waitUntil(
     windows().then(list => {
-      const open = list.find(client => client.url === href);
-      return open ? open.focus() : self.clients.openWindow(href);
+      if (href) {
+        const open = list.find(client => client.url === href);
+        return open ? open.focus() : self.clients.openWindow(href);
+      }
+      // Most recently focused first (Clients.matchAll).
+      const site = list[0];
+      return site
+        ? site.focus()
+        : self.clients.openWindow(new URL(DASHBOARD_PATH, self.location.origin).href);
     }),
   );
 }
