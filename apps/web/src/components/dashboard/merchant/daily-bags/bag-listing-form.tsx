@@ -18,7 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { useBagListingChange } from '@/hooks/use-daily-bags';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_VALUE } from '@/lib/use-format';
-import type { BagListing } from '@/services/availability.service';
+import type { BagListing, BagSuggestionListing } from '@/services/availability.service';
 
 import {
   DESCRIPTION_LENGTH,
@@ -27,6 +27,7 @@ import {
   bodyOf,
   formError,
   formOf,
+  formOfSuggestion,
   typedOriginalPrice,
   type BagForm,
   type Weekday,
@@ -37,6 +38,8 @@ interface BagListingFormProps {
   establishmentId: string;
   /** The bag to change; null sets up a new one. */
   listing: BagListing | null;
+  /** A new bag filled from a suggested offer (`listing` null); its categories go with it. */
+  suggested?: BagSuggestionListing;
   onClose: () => void;
 }
 
@@ -50,12 +53,19 @@ const LABEL = 'block text-xs font-semibold text-slate-700';
  * automatic switch (off unless the merchant turns it on). Mounted only while
  * open, so each opening starts from the bag as stored.
  */
-export function BagListingForm({ establishmentId, listing, onClose }: BagListingFormProps) {
+export function BagListingForm({
+  establishmentId,
+  listing,
+  suggested,
+  onClose,
+}: BagListingFormProps) {
   const t = useTranslations('dashboard.bagListings.form');
   const fmt = useFormat();
   const failureCopy = useFailureCopy();
   const id = useId();
-  const [form, setForm] = useState<BagForm>(() => formOf(listing));
+  const [form, setForm] = useState<BagForm>(() =>
+    listing === null && suggested ? formOfSuggestion(suggested) : formOf(listing),
+  );
   const [error, setError] = useState<{ message: string; reference: string | null } | null>(null);
   const change = useBagListingChange(establishmentId);
 
@@ -86,7 +96,10 @@ export function BagListingForm({ establishmentId, listing, onClose }: BagListing
     const body = bodyOf(form);
     change.mutate(
       listing === null
-        ? { action: 'create', body }
+        ? {
+            action: 'create',
+            body: suggested ? { ...body, categories: suggested.categories } : body,
+          }
         : { action: 'update', listingId: listing.id, body },
       {
         onSuccess: onClose,

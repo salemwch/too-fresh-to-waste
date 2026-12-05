@@ -3236,7 +3236,12 @@
         "DAILY_BAG_PUBLISH_FAILED": "Today's bags could not go on sale by themselves. Tap Retry to try again.",
         "other": "Your bags could not go on sale. Retry, or check your shop and your bag."
       },
-      "actionFailed": "That did not go through. Try again."
+      "actionFailed": "That did not go through. Try again.",
+      "suggestion": {
+        "line": "{count, plural, one {You put {name} on sale # day running. Make it a daily bag?} other {You put {name} on sale # days running. Make it a daily bag?}}",
+        "yes": "Yes",
+        "notNow": "Not now"
+      }
     },
     "shopStatus": {
       "title": "Your shop",

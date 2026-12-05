@@ -15,6 +15,7 @@ import { serverCode } from '@/lib/server-message';
 import {
   availabilityService,
   type BagListing,
+  type BagSuggestion,
   type CreateBagListingBody,
   type DailyBag,
   type UpdateBagListingBody,
@@ -90,6 +91,56 @@ export function useTodayBags(establishmentId: string | undefined) {
     staleTime: ONE_MINUTE,
     refetchInterval: query => (isDailyBagsOff(query.state.error) ? false : ONE_MINUTE),
     retry: retryUnlessOff,
+  });
+}
+
+/** Read from offers over several days: a few minutes old is still right. */
+const FIVE_MINUTES = 5 * ONE_MINUTE;
+const NO_SUGGESTIONS: readonly BagSuggestion[] = Object.freeze([]);
+
+/**
+ * The shop's daily bag suggestions, most recent first. An extra beside
+ * today's bags: a failed read is not retried and shows nothing (the card's
+ * own read says when the bags cannot be read).
+ */
+export function useBagSuggestions(establishmentId: string | undefined): readonly BagSuggestion[] {
+  const query = useQuery({
+    queryKey: dashboardKeys.bagSuggestions(establishmentId ?? ''),
+    queryFn: async (): Promise<BagSuggestion[]> => {
+      const response = await availabilityService.listSuggestions(establishmentId ?? '');
+      return response.data.data;
+    },
+    enabled: Boolean(establishmentId),
+    staleTime: FIVE_MINUTES,
+    retry: false,
+  });
+  return query.data ?? NO_SUGGESTIONS;
+}
+
+/**
+ * "Not now" on a suggestion: hidden at once, then the list the API answers.
+ * A refusal is only logged, and the list is read again, so the suggestion
+ * comes back as the API still has it.
+ */
+export function useDismissSuggestion(establishmentId: string) {
+  const queryClient = useQueryClient();
+  const key = dashboardKeys.bagSuggestions(establishmentId);
+  return useMutation({
+    mutationFn: async (suggestionKey: string): Promise<BagSuggestion[]> => {
+      const response = await availabilityService.dismissSuggestion(establishmentId, suggestionKey);
+      return response.data.data;
+    },
+    onMutate: async suggestionKey => {
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<BagSuggestion[]>(key, list =>
+        list?.filter(suggestion => suggestion.key !== suggestionKey),
+      );
+    },
+    onSuccess: left => queryClient.setQueryData<BagSuggestion[]>(key, left),
+    onError: error => {
+      console.warn('[DailyBags] Not now was not saved:', serverCode(error) ?? 'no code');
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 }
 
@@ -223,9 +274,15 @@ export function useBagListingChange(establishmentId: string) {
               : await availabilityService.activateBagListing(change.listingId);
       return response.data.data;
     },
-    onSuccess: () => {
+    onSuccess: (_listing, change) => {
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.bagListings(establishmentId) });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.todayBags(establishmentId) });
+      // A new bag named as a suggested offer ends that suggestion.
+      if (change.action === 'create') {
+        void queryClient.invalidateQueries({
+          queryKey: dashboardKeys.bagSuggestions(establishmentId),
+        });
+      }
     },
   });
 }

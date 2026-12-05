@@ -13,6 +13,10 @@ export type UpdateBagListingBody = ApiSchemas['UpdateBagListingDto'];
 export type DailyBag = ApiSchemas['DailyBagDto'];
 /** The shop's state after a pause or a resume. */
 export type ShopPauseState = ApiSchemas['ShopPauseStateDto'];
+/** An offer the shop put on sale several days running, offered as a daily bag. */
+export type BagSuggestion = ApiSchemas['BagSuggestionDto'];
+/** The bag a suggestion fills the form with. */
+export type BagSuggestionListing = ApiSchemas['BagSuggestionListingDto'];
 
 const ESTABLISHMENTS_BASE = '/establishments';
 const BAG_LISTINGS_BASE = '/bag-listings';
@@ -54,6 +58,22 @@ export const availabilityService = {
   activateBagListing(listingId: string) {
     return apiClient.patch<BackendEnvelope<BagListing>>(
       `${BAG_LISTINGS_BASE}/${listingId}/activate`,
+    );
+  },
+
+  /** GET /establishments/:id/bag-listings/suggestions - the daily bag suggestions, most recent first. */
+  listSuggestions(establishmentId: string) {
+    return apiClient.get<BackendEnvelope<BagSuggestion[]>>(
+      `${ESTABLISHMENTS_BASE}/${establishmentId}/bag-listings/suggestions`,
+    );
+  },
+
+  /** POST /establishments/:id/bag-listings/suggestions/dismiss - "Not now" for 14 days; answers the ones left. */
+  dismissSuggestion(establishmentId: string, key: string) {
+    const body: ApiSchemas['DismissBagSuggestionDto'] = { key };
+    return apiClient.post<BackendEnvelope<BagSuggestion[]>>(
+      `${ESTABLISHMENTS_BASE}/${establishmentId}/bag-listings/suggestions/dismiss`,
+      body,
     );
   },
 

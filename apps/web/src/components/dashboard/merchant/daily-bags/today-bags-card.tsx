@@ -24,6 +24,7 @@ import { tunisNow } from '@/lib/tunis-clock';
 import { useFormat } from '@/lib/use-format';
 import type { DailyBag } from '@/services/availability.service';
 
+import { BagSuggestion } from './bag-suggestion';
 import {
   DAY_FAILURE_COPY,
   DAY_STATE_BADGE,
@@ -136,6 +137,8 @@ export function TodayBagsCard() {
           <p className='text-xs text-primary-500/65 mt-xxs'>{t('subtitle')}</p>
         </div>
       </div>
+
+      {shopId !== undefined && <BagSuggestion establishmentId={shopId} />}
 
       {bags.length === 0 ? (
         <div className='flex flex-col items-center text-center gap-sm py-md'>

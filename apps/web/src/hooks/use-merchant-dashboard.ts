@@ -79,6 +79,8 @@ export const dashboardKeys = {
   myEstablishments: () => [...dashboardKeys.myEstablishment(), 'all'] as const,
   /** A shop's Surprise Bags (`GET /establishments/:id/bag-listings`). */
   bagListings: (estId: string) => [...dashboardKeys.all, 'bag-listings', estId] as const,
+  /** A shop's daily bag suggestions (`GET /establishments/:id/bag-listings/suggestions`). */
+  bagSuggestions: (estId: string) => [...dashboardKeys.all, 'bag-suggestions', estId] as const,
   /** A shop's Surprise Bags today (`GET /establishments/:id/bag-listings/today`). */
   todayBags: (estId: string) => [...dashboardKeys.all, 'today-bags', estId] as const,
   /** Mutation key of a decision on one of a shop's bags today (`useDayChange`). */

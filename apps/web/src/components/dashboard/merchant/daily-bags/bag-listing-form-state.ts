@@ -1,5 +1,6 @@
 import type {
   BagListing,
+  BagSuggestionListing,
   CreateBagListingBody,
   UpdateBagListingBody,
 } from '@/services/availability.service';
@@ -84,6 +85,32 @@ export function formOf(listing: BagListing | null): BagForm {
     pickupEnd: listing?.pickupWindow?.end ?? '21:00',
     weekly,
     autoPublish: listing?.autoPublish ?? false,
+  };
+}
+
+/**
+ * A new bag filled from a suggested offer: its name, text, prices and pickup
+ * window, and its number on every day. What only the merchant can say is
+ * left to them: the sale time (empty), the days to keep, and the value
+ * promise (unticked: it is given for a price, by the merchant).
+ */
+export function formOfSuggestion(suggested: BagSuggestionListing): BagForm {
+  const day: FormDay = { enabled: true, quantity: String(suggested.quantity) };
+  const weekly = Object.fromEntries(WEEKDAYS.map(name => [name, { ...day }])) as Record<
+    Weekday,
+    FormDay
+  >;
+  return {
+    name: suggested.name,
+    description: suggested.description,
+    originalPrice: priceText(suggested.pricing.originalPrice),
+    discountedPrice: priceText(suggested.pricing.discountedPrice),
+    acceptPromise: false,
+    saleTime: '',
+    pickupStart: suggested.pickupWindow.start,
+    pickupEnd: suggested.pickupWindow.end,
+    weekly,
+    autoPublish: false,
   };
 }
 

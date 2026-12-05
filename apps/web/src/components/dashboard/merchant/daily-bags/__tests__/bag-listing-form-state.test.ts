@@ -1,6 +1,13 @@
-import type { BagListing } from '@/services/availability.service';
+import type { BagListing, BagSuggestionListing } from '@/services/availability.service';
 
-import { WEEKDAYS, bodyOf, formError, formOf, type BagForm } from '../bag-listing-form-state';
+import {
+  WEEKDAYS,
+  bodyOf,
+  formError,
+  formOf,
+  formOfSuggestion,
+  type BagForm,
+} from '../bag-listing-form-state';
 
 /**
  * The Surprise Bag form against the limits `CreateBagListingDto` holds a bag
@@ -150,5 +157,52 @@ describe('bodyOf', () => {
     const form = valid();
     form.weekly = { ...form.weekly, sunday: { enabled: false, quantity: '' } };
     expect(bodyOf(form).weekly?.sunday).toEqual({ enabled: false, quantity: 1 });
+  });
+});
+
+describe('a bag filled from a suggested offer', () => {
+  const SUGGESTED: BagSuggestionListing = {
+    name: 'Panier viennoiserie',
+    description: 'Croissants et pains au chocolat du jour.',
+    categories: ['bakery'],
+    pricing: { originalPrice: 30, discountedPrice: 12 },
+    pickupWindow: { start: '17:00', end: '19:00' },
+    quantity: 6,
+  };
+
+  it("takes the offer's name, text, prices, pickup and number on every day", () => {
+    const form = formOfSuggestion(SUGGESTED);
+    expect(form).toMatchObject({
+      name: 'Panier viennoiserie',
+      description: 'Croissants et pains au chocolat du jour.',
+      originalPrice: '30',
+      discountedPrice: '12',
+      pickupStart: '17:00',
+      pickupEnd: '19:00',
+      autoPublish: false,
+    });
+    for (const day of WEEKDAYS) expect(form.weekly[day]).toEqual({ enabled: true, quantity: '6' });
+  });
+
+  it('asks the merchant for the promise, then the sale time, before it can be sent', () => {
+    const form = formOfSuggestion(SUGGESTED);
+    expect(form.acceptPromise).toBe(false);
+    expect(form.saleTime).toBe('');
+    expect(formError(form, null)).toBe('promise');
+    expect(formError({ ...form, acceptPromise: true }, null)).toBe('time');
+    expect(formError({ ...form, acceptPromise: true, saleTime: '16:00' }, null)).toBeNull();
+  });
+
+  it('an offer text shorter than a bag needs is asked to be completed', () => {
+    const form = formOfSuggestion({ ...SUGGESTED, description: 'Viennoiseries.' });
+    expect(formError({ ...form, acceptPromise: true, saleTime: '16:00' }, null)).toBe(
+      'description',
+    );
+  });
+
+  it('days are separate: switching one off leaves the others', () => {
+    const form = formOfSuggestion(SUGGESTED);
+    form.weekly.monday.enabled = false;
+    expect(form.weekly.tuesday.enabled).toBe(true);
   });
 });
