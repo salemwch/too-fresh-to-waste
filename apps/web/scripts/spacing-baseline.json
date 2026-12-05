@@ -2682,6 +2682,7 @@
   },
   "apps/web/src/app/[locale]/(merchant)/merchant/community/page.tsx": {
     "A": {
+      "p:24": 3,
       "mb:24": 2,
       "mb:4": 2,
       "mt:8": 2,
@@ -2789,7 +2790,10 @@
       "square:6": 1,
       "square:16": 1,
       "square:44": 4,
-      "square:20": 4
+      "square:20": 4,
+      "size:44": 1,
+      "size:24": 1,
+      "size:14": 1
     },
     "C": {
       "h:28": 15,
@@ -2826,6 +2830,8 @@
     },
     "D": {
       "inset:0": 1,
+      "top:0": 1,
+      "end:0": 1,
       "start:10": 6,
       "top:4": 6,
       "translate-y:4": 6
@@ -4151,6 +4157,17 @@
     },
     "C": {
       "h:112": 1,
+      "min-w:0": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/daily-bags/bag-suggestion.tsx": {
+    "A": {
+      "mb:16": 1,
+      "gap:8": 2,
+      "p:16": 1,
+      "px:16": 2
+    },
+    "C": {
       "min-w:0": 1
     }
   },

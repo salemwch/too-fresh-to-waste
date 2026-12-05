@@ -44,10 +44,10 @@ function StatCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay }}
-      className='glass rounded-2xl p-[24px] shadow-soft relative overflow-hidden group'
+      className='glass rounded-2xl p-lg shadow-soft relative overflow-hidden group'
     >
       <div className='absolute -top-6xl -right-6xl h-32 w-32 rounded-full bg-brand-coral/10 blur-2xl group-hover:bg-brand-coral/15 transition-colors pointer-events-none' />
-      <div className='h-10 w-10 rounded-xl bg-primary-500/[0.08] grid place-items-center text-primary-500 mb-lg'>
+      <div className='h-10 w-10 rounded-xl bg-primary-500/10 grid place-items-center text-primary-500 mb-lg'>
         <Icon size={18} />
       </div>
       <div className='text-xs uppercase tracking-wider text-primary-500/60 mb-xs'>{title}</div>
@@ -147,10 +147,10 @@ export default function CommunityPage() {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.1 }}
-        className='glass rounded-2xl p-[24px] shadow-soft'
+        className='glass rounded-2xl p-lg shadow-soft'
       >
         <div className='flex items-center gap-md mb-[20px]'>
-          <div className='h-10 w-10 rounded-xl bg-primary-500/[0.08] grid place-items-center text-primary-500'>
+          <div className='h-10 w-10 rounded-xl bg-primary-500/10 grid place-items-center text-primary-500'>
             <Target size={18} />
           </div>
           <div>
@@ -188,7 +188,7 @@ export default function CommunityPage() {
             {community?.progressPercentage ?? 0}%
           </span>
         </div>
-        <div className='h-3 w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
+        <div className='h-3 w-full rounded-full bg-primary-500/10 overflow-hidden'>
           <motion.div
             className='h-full rounded-full bg-gradient-to-r from-primary-500 to-[#2a5e63]'
             initial={{ width: 0 }}
@@ -209,7 +209,7 @@ export default function CommunityPage() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.18 }}
-          className='glass rounded-2xl p-[24px] shadow-soft'
+          className='glass rounded-2xl p-lg shadow-soft'
         >
           <div className='flex items-center gap-md mb-[20px]'>
             <div className='h-10 w-10 rounded-xl bg-brand-coral/10 grid place-items-center text-brand-green'>
@@ -251,7 +251,7 @@ export default function CommunityPage() {
             </span>
             <span className='font-semibold text-brand-green'>{donations.progressPercentage}%</span>
           </div>
-          <div className='h-2 w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
+          <div className='h-2 w-full rounded-full bg-primary-500/10 overflow-hidden'>
             <motion.div
               className='h-full rounded-full bg-brand-coral'
               initial={{ width: 0 }}
