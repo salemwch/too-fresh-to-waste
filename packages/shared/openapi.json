@@ -1474,20 +1474,35 @@
     },
     "/api/v1/users/{id}/status": {
       "patch": {
-        "operationId": "UsersController_updateStatus_api/v1",
+        "description": "Same change as PATCH /admin/users/{userId}/status: audited, and suspending or blocking ends the account sessions.",
+        "operationId": "UserStatusController_updateStatus_api/v1",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "description": "User ID",
             "schema": {
               "type": "string"
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserStatusDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": ""
+            "description": "User status updated successfully"
+          },
+          "404": {
+            "description": "User not found"
           }
         },
         "security": [
@@ -1495,6 +1510,7 @@
             "bearer": []
           }
         ],
+        "summary": "Update user status",
         "tags": ["👥 User Management"]
       }
     },
@@ -22179,10 +22195,6 @@
           },
           "isEmailVerified": {
             "type": "boolean"
-          },
-          "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "blocked", "deleted", "anonymized"]
           },
           "phone": {
             "type": "string",

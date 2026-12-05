@@ -825,7 +825,11 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch: operations['UsersController_updateStatus_api/v1'];
+    /**
+     * Update user status
+     * @description Same change as PATCH /admin/users/{userId}/status: audited, and suspending or blocking ends the account sessions.
+     */
+    patch: operations['UserStatusController_updateStatus_api/v1'];
     trace?: never;
   };
   '/api/v1/users/phone/verify-request': {
@@ -8949,8 +8953,6 @@ export interface components {
       /** @enum {string} */
       role?: 'consumer' | 'merchant' | 'admin' | 'moderator' | 'driver' | 'location_manager';
       isEmailVerified?: boolean;
-      /** @enum {string} */
-      status?: 'pending' | 'active' | 'suspended' | 'blocked' | 'deleted' | 'anonymized';
       /** @description Saved as phoneNumber; blank is ignored. */
       phone?: string;
       avatar?: string;
@@ -16267,18 +16269,31 @@ export interface operations {
       };
     };
   };
-  'UsersController_updateStatus_api/v1': {
+  'UserStatusController_updateStatus_api/v1': {
     parameters: {
       query?: never;
       header?: never;
       path: {
+        /** @description User ID */
         id: string;
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateUserStatusDto'];
+      };
+    };
     responses: {
+      /** @description User status updated successfully */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description User not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

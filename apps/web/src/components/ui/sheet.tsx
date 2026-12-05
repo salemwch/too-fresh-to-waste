@@ -10,15 +10,7 @@ import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import { SheetContent as SharedSheetContent } from '@foodwaste/ui';
 
-export {
-  Sheet,
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@foodwaste/ui';
+export { Sheet, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@foodwaste/ui';
 
 type SheetContentProps = React.ComponentPropsWithoutRef<typeof SharedSheetContent>;
 

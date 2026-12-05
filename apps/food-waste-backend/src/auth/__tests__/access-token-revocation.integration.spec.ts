@@ -40,6 +40,10 @@ import cookieParser from 'cookie-parser';
 import { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { UserStatusController } from '../../admin/controllers/user-status.controller';
+import { AdminAuditLog, AdminAuditLogSchema } from '../../admin/schemas/admin-audit-log.schema';
+import { AdminAuditService } from '../../admin/services/admin-audit.service';
+import { UserManagementService } from '../../admin/services/user-management.service';
 import {
   AdminUserBlockedEvent,
   AdminUserDeletedEvent,
@@ -344,6 +348,7 @@ describe.each(ACCESS_TOKEN_MODES)(
             MongooseModule.forFeature([
               { name: User.name, schema: UserSchema },
               { name: RefreshToken.name, schema: RefreshTokenSchema },
+              { name: AdminAuditLog.name, schema: AdminAuditLogSchema },
             ]),
             PassportModule,
             // The module secret is JWT_SECRET, as in AuthModule: the MFA step
@@ -354,7 +359,7 @@ describe.each(ACCESS_TOKEN_MODES)(
               skipIf: () => true,
             }),
           ],
-          controllers: [AuthController, UsersController],
+          controllers: [AuthController, UsersController, UserStatusController],
           providers: [
             AuthService,
             ReauthenticationService,
@@ -371,7 +376,14 @@ describe.each(ACCESS_TOKEN_MODES)(
             RegexSecurityUtil,
             { provide: EmailService, useValue: emailService },
             { provide: SmsNotificationService, useValue: sideChannel() },
+            // A side channel: no listener runs, so a refusal after a status
+            // change comes from the account read alone, not from ended sessions.
             { provide: EventBusService, useValue: sideChannel() },
+            // The admin status route (PATCH /users/:id/status) and its audit row.
+            UserManagementService,
+            AdminAuditService,
+            // Read only by the overview, which no test calls.
+            { provide: getModelToken('Order'), useValue: {} },
             // Rate limiting is not under test: every sign-in is allowed.
             {
               provide: AuthSecurityService,
@@ -478,19 +490,35 @@ describe.each(ACCESS_TOKEN_MODES)(
           expect((await profile(pair.accessToken)).status).toBe(200);
         });
 
-        it('a suspended account is refused on the next request', async () => {
-          const admin = await anAdmin();
-          const consumer = await aConsumer();
-          expect((await profile(consumer.session.accessToken)).status).toBe(200);
+        it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED])(
+          'a %s account is refused on the very next request, before any session is ended',
+          async status => {
+            const admin = await anAdmin();
+            const consumer = await aConsumer();
+            expect((await profile(consumer.session.accessToken)).status).toBe(200);
+            const versionBefore = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
 
-          const suspend = await call('PATCH', `/users/${consumer.id}/status`, {
-            body: { status: UserStatus.SUSPENDED },
-            bearer: admin.session.accessToken,
-          });
-          expect(suspend.status).toBe(200);
+            const change = await call('PATCH', `/users/${consumer.id}/status`, {
+              body: { status, reason: 'Support ticket 4411' },
+              bearer: admin.session.accessToken,
+            });
+            expect(change.status).toBe(200);
 
-          expect((await profile(consumer.session.accessToken)).status).toBe(401);
-        });
+            // Nothing listens to the status event here, so no session has been
+            // ended: the reply follows the status write, and both tokens are
+            // refused by the account read every request makes.
+            expect((await stored(consumer.email))?.tokenRevocationVersion ?? 0).toBe(versionBefore);
+            const access = await profile(consumer.session.accessToken);
+            expect(access.status).toBe(401);
+            expect(readApiError(access.body).code).toBe('ACCOUNT_INACTIVE');
+            const refresh = await call('POST', '/auth/refresh', {
+              body: { refreshToken: consumer.session.refreshToken },
+            });
+            // 403, not 401: the client shows the suspended screen, not sign-in.
+            expect(refresh.status).toBe(403);
+            expect(readApiError(refresh.body).code).toBe('ACCOUNT_INACTIVE');
+          },
+        );
 
         it('a deleted account is refused on the next request', async () => {
           const admin = await anAdmin();

@@ -99,7 +99,6 @@
     "@nestjs/core": "^11.2.6",
     "@nestjs/event-emitter": "^3.1.0",
     "@nestjs/jwt": "^11.0.0",
-    "@nestjs/mapped-types": "^2.1.1",
     "@nestjs/mongoose": "^11.0.3",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.2.6",

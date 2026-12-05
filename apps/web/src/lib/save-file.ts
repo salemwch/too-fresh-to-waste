@@ -4,7 +4,7 @@
  * URL names only this in-memory file and is released once the download has
  * long started (FileSaver.js waits 40 s).
  */
-export const REVOKE_FILE_AFTER_MS = 40_000;
+const REVOKE_FILE_AFTER_MS = 40_000;
 
 /** Hands the reader `blob` as a download named `fileName`. */
 export function saveFile(blob: Blob, fileName: string): void {

@@ -48,6 +48,10 @@ import {
   mfaReaderMarker,
 } from '../../../test/helpers/mfa-reader-marker';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { UserStatusController } from '../../admin/controllers/user-status.controller';
+import { AdminAuditLog, AdminAuditLogSchema } from '../../admin/schemas/admin-audit-log.schema';
+import { AdminAuditService } from '../../admin/services/admin-audit.service';
+import { UserManagementService } from '../../admin/services/user-management.service';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { KillSwitch } from '../../app-config/feature-flags';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -403,15 +407,21 @@ describe('Two-step settings, per-account code limit and remember me (replica set
           { name: User.name, schema: UserSchema },
           { name: RefreshToken.name, schema: RefreshTokenSchema },
           { name: Establishment.name, schema: EstablishmentSchema },
+          { name: AdminAuditLog.name, schema: AdminAuditLogSchema },
         ]),
         EventEmitterModule.forRoot(),
         PassportModule,
         JwtModule.register({ secret: config.JWT_SECRET }),
         ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 1 }], skipIf: () => true }),
       ],
-      // Users and admin-auth: their responses must carry no two-step secret.
-      controllers: [AuthController, UsersController, AdminAuthController],
+      // Users, the admin status route and admin-auth: their responses must
+      // carry no two-step secret.
+      controllers: [AuthController, UsersController, UserStatusController, AdminAuthController],
       providers: [
+        UserManagementService,
+        AdminAuditService,
+        // Read only by the user overview, which no test calls.
+        { provide: getModelToken('Order'), useValue: {} },
         AuthService,
         ReauthenticationService,
         UsersService,
@@ -1931,7 +1941,7 @@ describe('Two-step settings, per-account code limit and remember me (replica set
 
       const reply = await call('PATCH', `/users/${account.id}/status`, {
         bearer: await anAdmin(),
-        body: { status: UserStatus.SUSPENDED },
+        body: { status: UserStatus.SUSPENDED, reason: 'Support ticket 4411' },
       });
 
       expectNoSecret(reply, account, secrets);

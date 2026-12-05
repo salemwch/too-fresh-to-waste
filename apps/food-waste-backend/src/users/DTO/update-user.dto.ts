@@ -4,7 +4,7 @@ import { IsBoolean, IsEnum, IsOptional, IsString, IsUrl } from 'class-validator'
 
 import type { UpdateUserInput } from '@foodwaste/shared';
 
-import { UserRole, UserStatus } from '../schemas/user.schema';
+import { UserRole } from '../schemas/user.schema';
 
 import { CreateUserDto } from './create-user.dto';
 
@@ -27,11 +27,6 @@ export class UpdateUserDto
   @IsOptional()
   @IsBoolean()
   isEmailVerified?: boolean | undefined;
-
-  @ApiPropertyOptional({ enum: UserStatus })
-  @IsOptional()
-  @IsEnum(UserStatus)
-  status?: UserStatus | undefined;
 
   /**
    * Phone field accepted from the frontend/shared UpdateProfileRequest type.
@@ -87,6 +82,5 @@ export class UpdateUserDto
  */
 export class UpdateProfileDto extends OmitType(UpdateUserDto, [
   'role',
-  'status',
   'isEmailVerified',
 ] as const) {}

@@ -37,7 +37,11 @@ import {
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
-import { CLOSING_STATUSES } from '../../users/utils/account-status-write.util';
+import {
+  CLOSING_STATUSES,
+  refuseClosingStatus,
+  statusWriteGuard,
+} from '../../users/utils/account-status-write.util';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
 import { UpdateUserStatusDto, BulkUserActionDto, UserSearchDto } from '../dto/user-management.dto';
@@ -421,9 +425,7 @@ export class UserManagementService {
       }
       // Closing and erasing go through deleteUser: a bare status flip would skip
       // the token revocation, the 30-day clock and the anonymisation.
-      if (CLOSING_STATUSES.has(updateDto.status)) {
-        throw new BadRequestException(appError('USER_STATUS_USE_DELETE'));
-      }
+      refuseClosingStatus(updateDto.status);
       // A closed account is reopened by restore, which enforces the 30-day window.
       if (user.deletedAt || CLOSING_STATUSES.has(user.status)) {
         throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
@@ -435,10 +437,16 @@ export class UserManagementService {
         updatedAt: user.updatedAt,
       };
 
-      // Update user status
-      user.status = updateDto.status;
-
-      const updatedUser = await user.save();
+      // Written only while the account is still open: a close that lands
+      // after the read above is never undone by this write.
+      const updatedUser = await this.userModel.findOneAndUpdate(
+        { _id: user._id, ...statusWriteGuard(updateDto.status) },
+        { $set: { status: updateDto.status } },
+        { new: true },
+      );
+      if (!updatedUser) {
+        throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
+      }
 
       // Log the action
       await this.auditService.logUserAction({

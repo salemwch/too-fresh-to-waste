@@ -41,7 +41,7 @@ import { UpdateLocationDto } from './DTO/update-location.dto';
 import { UpdatePasswordDto } from './DTO/update-password.dto';
 import { UpdateProfileDto, UpdateUserDto } from './DTO/update-user.dto';
 import { VerifyPhoneDto } from './DTO/verify-phone.dto';
-import { UserRole, UserStatus } from './schemas/user.schema';
+import { UserRole } from './schemas/user.schema';
 import { UsersService } from './user.service';
 import { resolvePublicRegistrationRole } from './constants/public-registration-roles.constant';
 
@@ -457,22 +457,6 @@ export class UsersController {
       };
     } catch (error) {
       throw toHttpException(error, 'PROFILE_UPDATE_FAILED');
-    }
-  }
-
-  @Patch(':id/status')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  async updateStatus(@ObjectIdParam('id') id: string, @Body('status') status: UserStatus) {
-    try {
-      const updatedUser = await this.usersService.updateStatus(id, status);
-      return {
-        statusCode: HttpStatus.OK,
-        message: 'User status updated successfully',
-        data: updatedUser,
-      };
-    } catch (error) {
-      throw toHttpException(error, 'USER_STATUS_UPDATE_FAILED');
     }
   }
 
