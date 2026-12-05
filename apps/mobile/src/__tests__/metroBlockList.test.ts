@@ -47,20 +47,36 @@ describe('Metro blockList', () => {
     },
   );
 
-  it.each([
-    'src/__tests__/x.ts',
-    'src/__mocks__/x.ts',
-    'docs/x.js',
-    '.worktrees/x/package.json',
-    '.vscode/x.js',
-  ])('skips %s with either separator', relative => {
-    for (const file of bothSeparators(path.join(projectRoot, relative))) {
-      expect(blocked(file)).toBe(true);
-    }
-  });
+  it.each(['src/__tests__/x.ts', 'src/__mocks__/x.ts', 'docs/x.js', '.vscode/x.js'])(
+    'skips %s with either separator',
+    relative => {
+      for (const file of bothSeparators(path.join(projectRoot, relative))) {
+        expect(blocked(file)).toBe(true);
+      }
+    },
+  );
+
+  it.each(['.worktrees/x/package.json', '.claude/worktrees/agent-x/package.json'])(
+    'never resolves from a worktree inside this checkout: %s',
+    relative => {
+      for (const file of bothSeparators(path.join(workspaceRoot, relative))) {
+        expect(blocked(file)).toBe(true);
+      }
+    },
+  );
 
   it('resolves the app source itself', () => {
     for (const file of bothSeparators(path.join(projectRoot, 'src/App.tsx'))) {
+      expect(blocked(file)).toBe(false);
+    }
+  });
+
+  // Run from a worktree (C:\WFA\.worktrees\<name>), every path of the checkout
+  // holds a .worktrees folder: a pattern on the folder name alone blocked the
+  // whole app, and the release bundle could not be built there.
+  it('resolves the source of a checkout that is itself a worktree', () => {
+    const worktreeCheckout = path.join(path.parse(workspaceRoot).root, 'repo', '.worktrees', 'x');
+    for (const file of bothSeparators(path.join(worktreeCheckout, 'apps/mobile/src/App.tsx'))) {
       expect(blocked(file)).toBe(false);
     }
   });

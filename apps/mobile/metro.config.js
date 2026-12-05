@@ -397,8 +397,12 @@ const config = {
     // Every separator is [/\\]: a pattern written with `\/` only matches on
     // macOS and Linux, so it behaves differently there than on Windows.
     blockList: [
-      // Ignore git worktrees — they duplicate root package.json causing Haste collisions
-      /[/\\]\.worktrees[/\\]/,
+      // The git worktrees inside this checkout: each duplicates the root
+      // package.json, causing Haste collisions. Only this checkout's own: a bare
+      // /.worktrees/ also matched every file of a checkout that is itself a
+      // worktree, so Metro and its tests could not run there (2026-12-05).
+      folderPattern(path.resolve(workspaceRoot, '.worktrees')),
+      folderPattern(path.resolve(workspaceRoot, '.claude', 'worktrees')),
       // This app's own build output only. A bare /build/ also matched every
       // node_modules/<pkg>/build/ (@sentry/react, @tanstack/*, socket.io-client
       // ship their code there): on Linux the release bundle could not resolve
