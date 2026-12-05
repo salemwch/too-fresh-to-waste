@@ -1,4 +1,3 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
 import { InjectQueue } from '@nestjs/bull';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -8,7 +7,7 @@ import { FilterQuery, Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../common/i18n/request-locale';
 import { nextSweepAt } from '../common/utils/sweep-backoff.util';
-import { websiteLink } from '../common/utils/website-link';
+import { configuredWebsiteLink } from '../common/utils/website-link';
 
 import {
   Establishment,
@@ -26,6 +25,7 @@ import {
   NotificationTrigger,
 } from '../notifications/types/notification.types';
 import { User, UserDocument } from '../users/schemas/user.schema';
+import { activeShopStaffFilter } from '../users/utils/shop-staff.util';
 
 import { Review, ReviewDocument, ReviewStatus } from './schemas/review.schema';
 import { highlightsOf } from './utils/review-highlights';
@@ -203,14 +203,7 @@ export class ReviewOwnerNotifier {
     }
 
     const recipients = await this.userModel
-      .find({
-        status: UserStatus.ACTIVE,
-        _id: { $nin: review.ownerNoticeSentTo ?? [] },
-        $or: [
-          ...(establishment.ownerId ? [{ _id: establishment.ownerId }] : []),
-          { role: UserRole.LOCATION_MANAGER, assignedEstablishmentId: establishment._id },
-        ],
-      })
+      .find(activeShopStaffFilter(establishment, review.ownerNoticeSentTo ?? []))
       .select('preferences.language')
       .lean<Recipient[]>()
       .exec();
@@ -402,7 +395,6 @@ export class ReviewOwnerNotifier {
    * language; no button when the web URL is not configured.
    */
   private reviewsPageUrl(locale: AppLocale): string | undefined {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
-    return base ? websiteLink(base, locale, '/merchant/reviews') : undefined;
+    return configuredWebsiteLink(this.configService, locale, '/merchant/reviews');
   }
 }

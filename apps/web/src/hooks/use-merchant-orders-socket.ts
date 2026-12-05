@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -14,6 +15,7 @@ import {
 import { performRefreshOnce } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
 import { dashboardKeys } from './use-merchant-dashboard';
+import { notificationKeys } from './use-notifications';
 import { paymentKeys } from './use-payments';
 import { useNotificationStore } from '@/lib/notification-store';
 import type { MerchantOrder } from '@/types/dashboard';
@@ -40,7 +42,7 @@ export const orderStatusPayloadSchema = z.object({
 });
 
 // Food price only - a merchant never sees delivery money. The backend
-// (`OrdersService.notifyMerchantNewOrder`) sends `pricing.subtotal`, never
+// (`MerchantOrderAlertService`) sends `pricing.subtotal`, never
 // `pricing.total` (food + delivery). `subtotal` is optional on the object
 // itself, for deploy skew with a backend that has not shipped the field yet -
 // this schema must not require a field the backend deliberately never sends,
@@ -57,14 +59,12 @@ export const newOrderPayloadSchema = z.object({
     .object({
       orderId: z.string().min(1),
       orderNumber: z.string(),
-      customerName: z.string().optional(),
       pricing: newOrderPricingSchema,
     })
     .optional(),
-  // Fallback — direct fields when payload arrives unwrapped
+  // Fallback - direct fields when payload arrives unwrapped
   orderId: z.string().optional(),
   orderNumber: z.string().optional(),
-  customerName: z.string().optional(),
   pricing: newOrderPricingSchema,
 });
 
@@ -79,7 +79,7 @@ const isProxyMode =
   typeof window !== 'undefined' && (process.env['NEXT_PUBLIC_API_URL'] ?? '').startsWith('/');
 
 const BACKEND_WS_URL = isProxyMode
-  ? undefined // same origin — browser connects to Vercel, which proxies /socket.io/* to backend
+  ? undefined // same origin - browser connects to Vercel, which proxies /socket.io/* to backend
   : (process.env['NEXT_PUBLIC_WS_URL'] ?? 'http://localhost:3000');
 
 /** The `unauthorized` / `error` event the server sends before it closes a socket. */
@@ -109,6 +109,13 @@ export function useMerchantOrdersSocket() {
   const queryClient = useQueryClient();
   const socketRef = useRef<Socket | null>(null);
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  // The toast's words, in the page's language. Read through a ref so a
+  // language change does not reconnect the socket.
+  const t = useTranslations('dashboard.newOrderToast');
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -277,7 +284,6 @@ export function useMerchantOrdersSocket() {
       const data = parsed.data.data ?? parsed.data;
       const orderId = data.orderId ?? '';
       const orderNumber = data.orderNumber ?? '';
-      const customerName = data.customerName ?? 'Customer';
       // Food price only - never the customer's total (food + delivery).
       // `null`, not `0`, when the field is absent - a `0` here would render
       // as a fabricated "0.000 TND" price on the notification bell.
@@ -288,22 +294,25 @@ export function useMerchantOrdersSocket() {
         queryKey: dashboardKeys.merchantOrders(),
       });
 
-      // 2. Add to the in-app notification store (bell badge + dropdown entry).
+      // 2. The header bell reads the server's inbox: read its count and list again.
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+
+      // 3. Add to the in-app order store (the sidebar's and the Orders page's new-order marks).
       if (orderId) {
         useNotificationStore.getState().addNewOrder({
           id: orderId,
           orderNumber,
-          customerName,
           foodPrice,
           createdAt: new Date().toISOString(),
         });
       }
 
-      // 3. Show a Sonner toast visible from any merchant page.
-      toast.success(`New order #${orderNumber}!`, {
-        description: 'New order created! Check it.',
-        duration: 6000,
-      });
+      // 4. Show a Sonner toast visible from any merchant page.
+      const say = tRef.current;
+      toast.success(
+        orderNumber === '' ? say('titleNoNumber') : say('title', { number: orderNumber }),
+        { description: say('description'), duration: 6000 },
+      );
     });
 
     socket.on('connect_error', err => {

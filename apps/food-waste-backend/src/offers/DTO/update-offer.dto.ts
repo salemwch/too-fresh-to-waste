@@ -1,4 +1,4 @@
-import { OmitType, PartialType } from '@nestjs/mapped-types';
+import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { IsOptional, IsEnum } from 'class-validator';
 
 import type { UpdateOfferInput } from '@foodwaste/shared';
@@ -17,6 +17,7 @@ export class UpdateOfferDto
   extends PartialType(OmitType(CreateOfferDto, ['establishmentId'] as const))
   implements UpdateOfferInput
 {
+  @ApiPropertyOptional({ enum: OfferStatus })
   @IsOptional()
   @IsEnum(OfferStatus)
   status?: OfferStatus | undefined;

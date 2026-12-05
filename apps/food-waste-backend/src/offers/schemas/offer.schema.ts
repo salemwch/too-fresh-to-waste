@@ -57,7 +57,44 @@ export class OfferComeback {
   reason!: ComebackReason;
 }
 
-export const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
+const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
+
+/** Why an offer was paused: the merchant paused that offer, or paused the whole shop. */
+export const OFFER_PAUSE_SCOPES = ['offer', 'shop'] as const;
+export type OfferPauseScope = (typeof OFFER_PAUSE_SCOPES)[number];
+
+/**
+ * The offer's last pause (`OfferStatus.PAUSED`): written by every move into
+ * PAUSED and never cleared, so it says why the offer is paused only while its
+ * status is PAUSED. Every reader checks the status first. Resuming the shop
+ * puts back only the offers its own pause took off sale (`scope: 'shop'`).
+ */
+@Schema({ _id: false })
+export class OfferPause {
+  @Prop({ type: String, required: true, enum: OFFER_PAUSE_SCOPES })
+  scope!: OfferPauseScope;
+
+  @Prop({ type: Date, required: true })
+  at!: Date;
+
+  /** Who paused it: the owner or the location manager. */
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  by?: Types.ObjectId;
+}
+
+const OfferPauseSchema = SchemaFactory.createForClass(OfferPause);
+
+/** One item an offer holds (`OFFER_ITEM_IDS`); `name` only on an `other` item. */
+@Schema({ _id: false })
+export class OfferItem {
+  @Prop({ type: String, required: true })
+  id!: string;
+
+  @Prop({ type: String })
+  name?: string;
+}
+
+const OfferItemSchema = SchemaFactory.createForClass(OfferItem);
 
 @Schema({ timestamps: true })
 export class Offer {
@@ -117,6 +154,10 @@ export class Offer {
 
   @Prop({ type: [String], default: [] })
   categories!: string[];
+
+  /** What the shop says the offer holds; absent on offers made before items existed. */
+  @Prop({ type: [OfferItemSchema], default: undefined })
+  items?: OfferItem[];
 
   @Prop({
     type: {
@@ -274,6 +315,23 @@ export class Offer {
   /** Absent until the offer's first comeback. */
   @Prop({ type: OfferComebackSchema })
   comeback?: OfferComeback;
+
+  /** Absent until the offer is first paused; see `OfferPause`. */
+  @Prop({ type: OfferPauseSchema })
+  pause?: OfferPause;
+
+  /**
+   * The Surprise Bag listing that put this offer on sale, for the one day in
+   * `availabilityDate`. Absent on an offer the merchant made by hand. Such an
+   * offer is never reactivated or offered as a shortcut: its listing makes the
+   * next day's offer. Written only when the offer is created.
+   */
+  @Prop({ type: Types.ObjectId, ref: 'BagListing' })
+  listingId?: Types.ObjectId;
+
+  /** The Tunisia day (`YYYY-MM-DD`) its listing made it for; set with `listingId`. */
+  @Prop({ type: String })
+  availabilityDate?: string;
 
   // Soft Delete Fields
   @Prop({ default: false })
@@ -495,6 +553,22 @@ OfferSchema.index({ availableUntil: 1, status: 1 }, { name: 'idx_offers_availabl
 OfferSchema.index(
   { 'comeback.at': 1 },
   { name: 'offers_comeback_at', partialFilterExpression: { 'comeback.at': { $exists: true } } },
+);
+
+/**
+ * One live offer per Surprise Bag listing and day: two workers or a double
+ * tap publishing the same day both try to insert, and the second gets
+ * E11000. Only offers a listing made are indexed (`$type`, so a stored null
+ * is not), and only live ones: a deleted offer lets go of its day, which a
+ * new publication may then take (`OffersService.softDeleteOne`).
+ */
+OfferSchema.index(
+  { listingId: 1, availabilityDate: 1 },
+  {
+    name: 'offers_listing_day',
+    unique: true,
+    partialFilterExpression: { listingId: { $type: 'objectId' }, isDeleted: false },
+  },
 );
 
 /** Price-range filtering. */

@@ -16,7 +16,6 @@ import {
   Zap,
   Package,
   MapPin,
-  CircleAlert,
   Wind,
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -28,6 +27,8 @@ import {
   TrendChartError,
 } from '@/components/dashboard/merchant/trend-chart';
 import { useFormat } from '@/lib/use-format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { MerchantErrorBanner } from '@/components/dashboard/merchant/merchant-error-state';
 import {
   useBusinessMetrics,
   useCustomerLocations,
@@ -356,21 +357,6 @@ function SustainabilityPanel({
   );
 }
 
-// ─── Error State ────────────────────────────────────────────────────────────
-
-function ErrorState({ message }: { message: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className='flex items-center gap-md rounded-xl bg-destructive/10 border border-destructive/20 p-[16px]'
-    >
-      <CircleAlert size={18} className='text-destructive shrink-0' />
-      <p className='text-sm text-destructive'>{message}</p>
-    </motion.div>
-  );
-}
-
 // ─── Main Analytics Page ────────────────────────────────────────────────────
 // Reads `period` from the URL (`useSalesPeriod`) - the same five periods and
 // the same earnings calculation as the Dashboard and Payments.
@@ -380,8 +366,10 @@ function AnalyticsPageContent() {
   const locale = useLocale();
   const [period, setPeriod] = useSalesPeriod();
 
+  const failureCopy = useFailureCopy();
   const metricsQuery = useBusinessMetrics(period);
   const chartQuery = useSalesChart(period);
+  const metricsFailure = metricsQuery.isError ? failureCopy(metricsQuery.error, t('error')) : null;
   const locationsQuery = useCustomerLocations(5);
   const establishmentsQuery = useMyEstablishments();
 
@@ -404,7 +392,7 @@ function AnalyticsPageContent() {
       </div>
 
       {/* Error state */}
-      {metricsQuery.isError && <ErrorState message={t('error')} />}
+      {metricsFailure && <MerchantErrorBanner failure={metricsFailure} />}
 
       <Tabs defaultValue='overview'>
         <TabsList className='mb-[16px]'>
@@ -424,7 +412,7 @@ function AnalyticsPageContent() {
           {chartQuery.isLoading ? (
             <TrendChartSkeleton />
           ) : chartQuery.isError ? (
-            <TrendChartError />
+            <TrendChartError error={chartQuery.error} />
           ) : (
             <TrendChart
               slots={chartQuery.data?.slots ?? EMPTY_SLOTS}

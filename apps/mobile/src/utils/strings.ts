@@ -2,6 +2,12 @@
  * String utility helpers
  */
 
+/**
+ * What a value that is not there reads on screen (owner, 2026-12-04: no em
+ * dash on screen). Every empty date, time or amount shows this one mark.
+ */
+export const MISSING_VALUE = '-';
+
 const HTML_ENTITIES: Record<string, string> = {
   '&amp;': '&',
   '&lt;': '<',

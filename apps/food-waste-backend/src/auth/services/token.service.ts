@@ -598,6 +598,35 @@ export class TokenService {
    * @param userId - User ID
    * @param reason - Revocation reason
    */
+  async revokeTokensBefore(
+    userId: string,
+    cutoff: { version: number; at: Date },
+    reason: string,
+  ): Promise<number> {
+    const result = await this.refreshTokenModel.updateMany(
+      {
+        userId,
+        isRevoked: false,
+        $or: [
+          { tokenVersion: { $lt: cutoff.version } },
+          // Old format: stored before tokens recorded their version.
+          { tokenVersion: null, issuedAt: { $lt: cutoff.at } },
+        ],
+      },
+      { $set: { isRevoked: true, revokedAt: new Date(), revokedReason: reason } },
+    );
+    this.logger.log(`Revoked the tokens issued before a revocation`, {
+      userId,
+      count: result.modifiedCount,
+      reason,
+    });
+    return result.modifiedCount;
+  }
+
+  /**
+   * Revoke all tokens for a user (see revokeTokensBefore for a revocation
+   * that must spare sessions started after it).
+   */
   async revokeAllUserTokens(userId: string, reason: string): Promise<number> {
     try {
       const result = await this.refreshTokenModel.updateMany(

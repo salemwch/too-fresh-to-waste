@@ -7,9 +7,9 @@ import { Lock, LoaderCircle, CircleCheck, CircleAlert, ArrowLeft } from 'lucide-
 import { Button, Input } from '@foodwaste/ui';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
 import { PasswordStrengthIndicator } from './password-strength-indicator';
-import { isAxiosError } from 'axios';
-import { apiErrorCode, readApiError } from '@foodwaste/shared';
+import { apiErrorCode } from '@foodwaste/shared';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { authService } from '@/services/auth.service';
 import { AuthSplitLayout } from './auth-split-layout';
 import { AuthFormError } from './auth-form-error';
@@ -33,6 +33,7 @@ export function ResetPasswordForm() {
   const router = useRouter();
   const pathname = usePathname();
   const focusRequest = useFocusRequest();
+  const failureCopy = useFailureCopy();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -45,7 +46,7 @@ export function ResetPasswordForm() {
     null,
   );
   /** The server's refusal: shown above the button and focused. */
-  const [formError, setFormError] = useState<{ message: string; tokenRejected: boolean } | null>(
+  const [formError, setFormError] = useState<(FailureCopy & { tokenRejected: boolean }) | null>(
     null,
   );
 
@@ -98,11 +99,8 @@ export function ResetPasswordForm() {
         // An invalid link, a weak password: the backend's message is already
         // in the page's language and says which. A refused link also gets the
         // way out: a new one.
-        const serverMessage = isAxiosError(err)
-          ? readApiError(err.response?.data).message
-          : undefined;
         setFormError({
-          message: serverMessage ?? t('resetPasswordError'),
+          ...failureCopy(err, t('resetPasswordError')),
           tokenRejected: code === 'RESET_TOKEN_INVALID',
         });
         focusRequest(FORM_ERROR_ID);
@@ -255,7 +253,11 @@ export function ResetPasswordForm() {
             </div>
 
             {formError && (
-              <AuthFormError id={FORM_ERROR_ID} message={formError.message}>
+              <AuthFormError
+                id={FORM_ERROR_ID}
+                message={formError.message}
+                reference={formError.reference}
+              >
                 {formError.tokenRejected && requestNewLink}
               </AuthFormError>
             )}

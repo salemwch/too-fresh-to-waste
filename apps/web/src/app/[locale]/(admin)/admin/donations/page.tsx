@@ -44,7 +44,8 @@ import {
 } from '@/hooks/use-admin';
 import { Link } from '@/i18n/routing';
 import { actionErrorToast } from '@/lib/action-error-toast';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import type {
   DonationPoolStatus,
   DonationGoalCategory,
@@ -53,6 +54,8 @@ import type {
 
 /** One toast for a refused restart, taken down by the next restart that goes through. */
 const resetError = actionErrorToast('admin-donation-reset-error');
+/** One toast for refused pool settings, taken down by the next save that goes through. */
+const saveError = actionErrorToast('admin-donation-save-error');
 
 const GOAL_CATEGORIES: DonationGoalCategory[] = [
   'TSHIRTS',
@@ -92,6 +95,7 @@ function StatusBadge({
 export default function AdminDonationPoolPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminDonationPool');
+  const failureCopy = useFailureCopy();
 
   const {
     data: pool,
@@ -191,8 +195,13 @@ export default function AdminDonationPoolPage() {
       },
       {
         onSuccess: () => {
+          saveError.clear();
           setSaveSuccess(true);
           setTimeout(() => setSaveSuccess(false), 3000);
+        },
+        onError: error => {
+          const { message, reference } = failureCopy(error, t('settings.saveFailed'));
+          saveError.show(message, reference);
         },
       },
     );
@@ -206,11 +215,13 @@ export default function AdminDonationPoolPage() {
       },
       onError: error => {
         if (isDonationRestartConflict(error)) {
-          // The round moved on: nothing to retry, the page reloads the round shown now.
+          // The round moved on: nothing to retry, the page reloads the round
+          // shown now. The page's own sentence says so; the reference stays.
           setResetDialog(false);
-          resetError.show(t('reset.conflict'));
+          resetError.show(t('reset.conflict'), failureCopy(error, '').reference);
         } else {
-          resetError.show(t('reset.failed'));
+          const { message, reference } = failureCopy(error, t('reset.failed'));
+          resetError.show(message, reference);
         }
       },
     });
@@ -255,7 +266,7 @@ export default function AdminDonationPoolPage() {
             className='h-7 px-2.5 text-xs'
           >
             <RefreshCw className={`me-1.5 size-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('refresh')}
           </Button>
         </div>
       </div>
@@ -264,13 +275,13 @@ export default function AdminDonationPoolPage() {
       <div className='grid gap-md sm:grid-cols-2 lg:grid-cols-4'>
         <AdminStatCard
           label={t('raised')}
-          value={pool ? fmt.money(pool.totalDonations) : MISSING_COUNT}
+          value={pool ? fmt.money(pool.totalDonations) : MISSING_VALUE}
           icon={TrendingUp}
           stale={poolStale}
         />
         <AdminStatCard
           label={t('target')}
-          value={pool ? fmt.money(pool.targetAmount) : MISSING_COUNT}
+          value={pool ? fmt.money(pool.targetAmount) : MISSING_VALUE}
           icon={Target}
           stale={poolStale}
           {...(pool ? { hint: `${progressPct.toFixed(1)}% ${t('progress')}` } : {})}
@@ -303,8 +314,8 @@ export default function AdminDonationPoolPage() {
             />
           </div>
           <div className='mt-sm flex justify-between text-xs text-muted-foreground'>
-            <span>{(pool?.totalDonations ?? 0).toFixed(2)} TND raised</span>
-            <span>{(pool?.targetAmount ?? 0).toFixed(0)} TND goal</span>
+            <span>{t('raisedOf', { amount: fmt.money(pool?.totalDonations ?? 0) })}</span>
+            <span>{t('goalOf', { amount: fmt.money(pool?.targetAmount ?? 0) })}</span>
           </div>
           {pool?.activeGoalCategory && (
             <p className='mt-sm text-xs text-muted-foreground'>
@@ -313,7 +324,7 @@ export default function AdminDonationPoolPage() {
           )}
           {pool?.targetDate && (
             <p className='mt-xs text-xs text-muted-foreground'>
-              Deadline: {fmt.date(pool.targetDate) ?? MISSING_COUNT}
+              Deadline: {fmt.date(pool.targetDate) ?? MISSING_VALUE}
             </p>
           )}
         </CardContent>

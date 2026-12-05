@@ -825,7 +825,11 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch: operations['UsersController_updateStatus_api/v1'];
+    /**
+     * Update user status
+     * @description Same change as PATCH /admin/users/{userId}/status: audited, and suspending or blocking ends the account sessions.
+     */
+    patch: operations['UserStatusController_updateStatus_api/v1'];
     trace?: never;
   };
   '/api/v1/users/phone/verify-request': {
@@ -1520,6 +1524,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /**
+     * The caller's shops
+     * @description The owner's shops, or the location manager's one shop: the fields the merchant dashboard reads, never the stored document, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.
+     */
     get: operations['EstablishmentsController_getMyEstablishment_api/v1'];
     put?: never;
     post?: never;
@@ -1576,7 +1584,7 @@ export interface paths {
     head?: never;
     /**
      * ✏️ Update Establishment
-     * @description Update an existing establishment with optional new images. New images will be added to existing ones.
+     * @description Changes the fields sent and keeps the others: as JSON (`UpdateEstablishmentDto`), or as a form with photos (`UpdateEstablishmentFormDto`), whose `images` files are added after the shop's own. A photo is removed with DELETE /establishments/{id}/images.
      */
     patch: operations['EstablishmentsController_update_api/v1'];
     trace?: never;
@@ -1668,7 +1676,7 @@ export interface paths {
     put?: never;
     /**
      * 📝 Create New Food Offer
-     * @description Create a new surplus food offer with images. Merchants can upload up to 5 images per offer.
+     * @description Create a new surplus food offer with images. Merchants can upload up to 5 images per offer. Saved as a draft, or on sale at once with `publish: true`: the same checks as publishing a draft (`PATCH /offers/{id}/status`), and nothing is saved when one refuses.
      */
     post: operations['OffersController_create_api/v1'];
     delete?: never;
@@ -1983,6 +1991,46 @@ export interface paths {
     patch: operations['OffersController_disableOffer_api/v1'];
     trace?: never;
   };
+  '/api/v1/offers/{id}/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Pause an offer (no new reservations for now)
+     * @description The owner or the location manager of the shop takes an offer on sale off sale for now. Existing reservations are kept and their orders continue; the window keeps running. Administrators suspend instead.
+     */
+    patch: operations['OffersController_pauseOffer_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/offers/{id}/resume': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Resume a paused offer
+     * @description Puts a paused offer back on sale: active with a bag left, sold out without. Not a new publication. Refused once its window has passed or while the shop cannot trade.
+     */
+    patch: operations['OffersController_resumeOffer_api/v1'];
+    trace?: never;
+  };
   '/api/v1/offers/pricing-suggestions': {
     parameters: {
       query?: never;
@@ -2225,6 +2273,238 @@ export interface paths {
     get: operations['SustainabilityController_downloadCarbonBalanceReport_api/v1'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/orders/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Pause the shop (no new orders for now)
+     * @description The owner or the location manager of the shop stops taking orders. Its offers on sale are paused with it; orders already placed continue. Administrators suspend instead.
+     */
+    patch: operations['ShopPauseController_pause_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/orders/resume': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Resume the shop (take orders again)
+     * @description Puts back on sale the offers the shop pause took off sale and still in their window, as their stock says. Offers paused one by one stay paused. Refused while the shop cannot trade (not approved, suspended, or its trial or subscription ended).
+     */
+    patch: operations['ShopPauseController_resume_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/bag-listings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The shop's Surprise Bags
+     * @description Its default bag first, then the others oldest first. Each says what setup it still needs.
+     */
+    get: operations['BagListingsController_list_api/v1'];
+    put?: never;
+    /**
+     * Set up a Surprise Bag
+     * @description A complete bag, active at once. The merchant promises every bag holds food worth at least its original price.
+     */
+    post: operations['BagListingsController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change a Surprise Bag
+     * @description Each part sent replaces the stored one. A new original price needs the value promise in the same request. A bag that becomes complete becomes active, unless switched off.
+     */
+    patch: operations['BagListingsController_update_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/deactivate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Switch a Surprise Bag off (nothing more goes on sale from it) */
+    patch: operations['BagListingsController_deactivate_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Switch a Surprise Bag on (only once its setup is complete) */
+    patch: operations['BagListingsController_activate_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/image': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set a Surprise Bag's photo
+     * @description One JPEG, PNG or WebP image, stored and resized as an offer image is. Each day of the bag on sale shows it.
+     */
+    put: operations['BagListingsController_setImage_api/v1'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/bag-listings/today': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The shop's Surprise Bags today
+     * @description Each bag with where it stands today (derived on each read; reading changes nothing), in the order of the bag list.
+     */
+    get: operations['DailyBagsController_today_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change today's number of bags
+     * @description Before the bags go on sale it beats the week’s number, also on a day the week leaves off. Once on sale it is the offer’s total: never below the bags booked or collected, sold out at exactly those, back on sale above them; booked bags do not block it. Nothing changes after the pickup ends.
+     */
+    patch: operations['DailyBagsController_setQuantity_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Pause the bag for today (nothing goes on sale from it today) */
+    patch: operations['DailyBagsController_pause_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today/resume': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Take back today's pause */
+    patch: operations['DailyBagsController_resume_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/bag-listings/{id}/today/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Put today's bags on sale now
+     * @description Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one live offer per bag per day; a deleted offer lets go of its day, which is then published as a new offer). A refusal by the shop’s state is recorded on the day (state failed) and returned. A cancelled day goes back on sale as the same offer while that offer’s window is open; an offer that ended answers as it is.
+     */
+    post: operations['DailyBagsController_publish_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -5864,6 +6144,26 @@ export interface paths {
     patch: operations['EstablishmentManagementController_markAsPaid_api/v1'];
     trace?: never;
   };
+  '/api/v1/admin/establishments/{establishmentId}/publishing-stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Let the shop publish again today
+     * @description Lifts the stop an administrator’s cancel of one of the shop’s offers put on its publications for the day: the shop may put offers on sale again at once. Recorded in the audit log. Answers lifted=false, changing nothing, when nothing stopped the shop today.
+     */
+    delete: operations['EstablishmentManagementController_liftPublishingStop_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/establishments/{establishmentId}/status': {
     parameters: {
       query?: never;
@@ -8107,6 +8407,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/establishments/{id}/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove one of the shop's photos
+     * @description Removes the photo at `url` from the shop, for whoever may edit it (its owner, its location manager, an administrator). A photo the shop does not hold changes nothing.
+     */
+    delete: operations['EstablishmentsController_removePhoto_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/bag-listings/suggestions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Daily bags the shop could set up
+     * @description Each Surprise Bag offer made by hand (no bag listing) that went on sale on at least 3 consecutive Tunis days, the last today or yesterday, as the same offer (the same title, whatever the case and spacing, and the same items), with no active bag of that name and no "Not now" in the last 14 days. `listing` holds the fields of POST /establishments/{id}/bag-listings, from the latest offer. Reading changes nothing.
+     */
+    get: operations['BagSuggestionsController_list_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/establishments/{id}/bag-listings/suggestions/dismiss': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Not now, for a daily bag suggestion
+     * @description Hides the suggestion for the shop, on every device, for 14 days; then it comes back if the offer still does. A key the shop is not shown changes nothing.
+     */
+    post: operations['BagSuggestionsController_dismiss_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8131,7 +8491,7 @@ export interface components {
        * @default google_places
        * @enum {string}
        */
-      locationSource: 'google_places' | 'manual';
+      locationSource?: 'google_places' | 'manual';
       /**
        * @description Business name from Google Places
        * @example Cafe De Tunis
@@ -8231,7 +8591,7 @@ export interface components {
        * @example consumer
        * @enum {string}
        */
-      role: 'consumer' | 'merchant';
+      role?: 'consumer' | 'merchant';
       /**
        * @description Referral code from an existing user (for friend/business referral rewards)
        * @example JOHN1234
@@ -8259,7 +8619,7 @@ export interface components {
        * @default false
        * @example false
        */
-      rememberMe: boolean;
+      rememberMe?: boolean;
       /**
        * @description CAPTCHA verification token (required after 3 failed login attempts)
        * @example captcha_token_abc123xyz
@@ -8445,7 +8805,7 @@ export interface components {
        * @description Length of the generated password.
        * @default 16
        */
-      length: number;
+      length?: number;
     };
     ForcePasswordChangeDto: Record<string, never>;
     MfaSetupDto: {
@@ -8554,9 +8914,67 @@ export interface components {
        */
       backupCodes: string[];
     };
-    CreateUserDto: Record<string, never>;
-    UpdateUserDto: Record<string, never>;
-    UpdateProfileDto: Record<string, never>;
+    CreateUserDto: {
+      /**
+       * Format: email
+       * @example amira@example.com
+       */
+      email: string;
+      /**
+       * Format: password
+       * @description The shared password policy (buildPasswordRegex).
+       */
+      password: string;
+      /** @description Trimmed. */
+      firstName?: string;
+      /** @description Trimmed. */
+      lastName?: string;
+      /**
+       * @description International (+...) or Tunisian national format; stored as E.164.
+       * @example +21620123456
+       */
+      phoneNumber?: string;
+      /**
+       * @description consumer when absent.
+       * @enum {string}
+       */
+      role?: 'consumer' | 'merchant';
+    };
+    UpdateUserDto: {
+      /** @description Trimmed. */
+      firstName?: string;
+      /** @description Trimmed. */
+      lastName?: string;
+      /**
+       * @description International (+...) or Tunisian national format; stored as E.164.
+       * @example +21620123456
+       */
+      phoneNumber?: string;
+      /** @enum {string} */
+      role?: 'consumer' | 'merchant' | 'admin' | 'moderator' | 'driver' | 'location_manager';
+      isEmailVerified?: boolean;
+      /** @description Saved as phoneNumber; blank is ignored. */
+      phone?: string;
+      avatar?: string;
+      /** Format: uri */
+      profileImage?: string;
+    };
+    UpdateProfileDto: {
+      /** @description Trimmed. */
+      firstName?: string;
+      /** @description Trimmed. */
+      lastName?: string;
+      /**
+       * @description International (+...) or Tunisian national format; stored as E.164.
+       * @example +21620123456
+       */
+      phoneNumber?: string;
+      /** @description Saved as phoneNumber; blank is ignored. */
+      phone?: string;
+      avatar?: string;
+      /** Format: uri */
+      profileImage?: string;
+    };
     UpdatePasswordDto: {
       /**
        * @description Current password for verification
@@ -8603,7 +9021,7 @@ export interface components {
        * @default sms
        * @enum {string}
        */
-      method: 'sms' | 'voice';
+      method?: 'sms' | 'voice';
     };
     VerifyPhoneDto: {
       /**
@@ -8714,7 +9132,7 @@ export interface components {
        * @description Stop all related processing immediately
        * @default true
        */
-      stopProcessingImmediately: boolean;
+      stopProcessingImmediately?: boolean;
     };
     DataExportRequestDto: {
       /**
@@ -8727,12 +9145,12 @@ export interface components {
        * @description Include activity data (location history, login logs)
        * @default true
        */
-      includeActivityData: boolean;
+      includeActivityData?: boolean;
       /**
        * @description Include application data (orders, favorites, reviews)
        * @default true
        */
-      includeApplicationData: boolean;
+      includeApplicationData?: boolean;
       /**
        * @description Legal basis for export request
        * @enum {string}
@@ -8751,12 +9169,12 @@ export interface components {
        * @description Keep minimal data for legal obligations (Tunisia Law)
        * @default true
        */
-      retainLegalData: boolean;
+      retainLegalData?: boolean;
       /**
        * @description Immediate processing (affects retention periods)
        * @default false
        */
-      immediateProcessing: boolean;
+      immediateProcessing?: boolean;
     };
     NotificationTargetDto: {
       /** @description Single user ID to target */
@@ -8821,7 +9239,11 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_trial_extended'
         | 'establishment_subscription_expired'
+        | 'daily_bag_publish_prompt'
+        | 'daily_bag_auto_notice'
+        | 'merchant_new_order'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -8917,7 +9339,11 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_trial_extended'
         | 'establishment_subscription_expired'
+        | 'daily_bag_publish_prompt'
+        | 'daily_bag_auto_notice'
+        | 'merchant_new_order'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -9011,7 +9437,11 @@ export interface components {
         | 'establishment_rejected'
         | 'establishment_trial_expiring_soon'
         | 'establishment_trial_expired'
+        | 'establishment_trial_extended'
         | 'establishment_subscription_expired'
+        | 'daily_bag_publish_prompt'
+        | 'daily_bag_auto_notice'
+        | 'merchant_new_order'
         | 'establishment_status_changed'
         | 'user_status_active'
         | 'user_status_pending'
@@ -9505,6 +9935,39 @@ export interface components {
       createdAt: string;
     };
     CreateEstablishmentDto: {
+      name: string;
+      description: string;
+      /** @enum {string} */
+      type:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address: components['schemas']['EstablishmentAddressDto'];
+      /**
+       * @description International format
+       * @example +21671000000
+       */
+      phoneNumber: string;
+      /** Format: email */
+      email: string;
+      googlePlaceId?: string;
+      /** @example https://boulangerie.tn */
+      website?: string;
       /**
        * @description Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)
        * @example [
@@ -9514,8 +9977,60 @@ export interface components {
        *     ]
        */
       images?: string[];
+      cuisineTypes?: string[];
+      businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
+      legalDocuments?: components['schemas']['EstablishmentLegalDocumentsDto'];
+      acceptsReservations?: boolean;
     };
-    UpdateEstablishmentDto: Record<string, never>;
+    UpdateEstablishmentDto: {
+      name?: string;
+      description?: string;
+      /** @enum {string} */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address?: components['schemas']['EstablishmentAddressDto'];
+      /**
+       * @description International format
+       * @example +21671000000
+       */
+      phoneNumber?: string;
+      cuisineTypes?: string[];
+      businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
+      acceptsReservations?: boolean;
+      /**
+       * @description The shop's website. null, or an empty or blank text, removes it; left out, it is kept.
+       * @example https://boulangerie.tn
+       */
+      website?: string | null;
+      /**
+       * Format: email
+       * @description The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept.
+       */
+      email?: string | null;
+      legalDocuments?: components['schemas']['UpdateEstablishmentLegalDocumentsDto'];
+      /**
+       * @description Set by an administrator only: ignored from anyone else.
+       * @enum {string}
+       */
+      status?: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+    };
     VerifyDocumentDto: {
       /**
        * @description Type of document to verify
@@ -9536,6 +10051,17 @@ export interface components {
       notes?: string;
     };
     CreateOfferDto: {
+      /** @description Trimmed. */
+      title: string;
+      /** @description Trimmed. */
+      description: string;
+      /** @description The shop the offer is sold from; never changed by an update. */
+      establishmentId: string;
+      /** @enum {string} */
+      type: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      pricing: components['schemas']['OfferPriceDto'];
+      /** @description Whole units. */
+      totalQuantity: number;
       /**
        * @description Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)
        * @example [
@@ -9544,29 +10070,121 @@ export interface components {
        *     ]
        */
       images?: string[];
+      /** @description The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent. */
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      /** @description What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept. */
+      items?: components['schemas']['OfferItemDto'][];
+      nutritionalInfo?: components['schemas']['OfferNutritionDto'];
+      /** Format: date-time */
+      availableFrom: string;
+      /** Format: date-time */
+      availableUntil: string;
+      pickupTimeSlots: components['schemas']['OfferPickupTimeSlotDto'][];
+      tags?: string[];
       /**
        * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
        * @example 1.5 kg
        */
       estimatedWeight?: string;
+      isRecurring?: boolean;
+      recurringDays?: components['schemas']['OfferRecurringDaysDto'];
+      specialInstructions?: string;
+      /** Format: date-time */
+      cancellationDeadline?: string;
       /**
        * @description IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.
        * @default Africa/Tunis
        * @example Africa/Tunis
        */
-      timezone: string;
+      timezone?: string;
       /**
        * @description Show offer in "Pickup Today" section on mobile app
        * @default false
        * @example false
        */
-      isPickupToday: boolean;
+      isPickupToday?: boolean;
       /**
        * @description Show offer in "Pickup Tomorrow" section on mobile app
        * @default false
        * @example false
        */
+      isPickupTomorrow?: boolean;
+      /**
+       * @description Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.
+       * @example false
+       */
+      publish?: boolean;
+    };
+    CreatedOfferPickupSlotDto: {
+      /** @example 18:00 */
+      startTime: string;
+      /** @example 19:30 */
+      endTime: string;
+      /** @description Orders the slot takes at most */
+      maxOrders?: number;
+      currentOrders: number;
+    };
+    CreatedOfferDto: {
+      /**
+       * @description The offer id (the schema sends `id`, never `_id`)
+       * @example 507f1f77bcf86cd799439011
+       */
+      id: string;
+      /** @example Fresh Bakery Surprise Bag */
+      title: string;
+      description: string;
+      /** @description The shop the offer belongs to */
+      establishmentId: string;
+      /** @description The shop owner */
+      merchantId: string;
+      /** @enum {string} */
+      type: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      /**
+       * @description `draft` when saved, `active` with `publish: true`
+       * @enum {string}
+       */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      /** @description Shown to customers: true once on sale */
+      isActive: boolean;
+      pricing: components['schemas']['OfferCardPricingDto'];
+      totalQuantity: number;
+      reservedQuantity: number;
+      soldQuantity: number;
+      /** @description Canonical categories, set from `items` when sent */
+      categories: string[];
+      /** @description What the offer holds; absent when the shop listed none */
+      items?: components['schemas']['OfferItemDto'][];
+      /** @description Uploaded image URLs; empty without images */
+      images: string[];
+      /** Format: date-time */
+      availableFrom: string;
+      /** Format: date-time */
+      availableUntil: string;
+      pickupTimeSlots: components['schemas']['CreatedOfferPickupSlotDto'][];
+      isPickupToday: boolean;
       isPickupTomorrow: boolean;
+      /**
+       * Format: date-time
+       * @description Set when on sale
+       */
+      publishedAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
     };
     OfferCardPricingDto: {
       /** @description Shown struck through (not sensitive) */
@@ -9614,7 +10232,7 @@ export interface components {
        */
       ctaState: 'available' | 'low_stock' | 'sold_out' | 'not_started';
       /** @enum {string} */
-      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
       /** @description Only when signed in */
       isFavorite?: boolean;
       /** @description isFeaturedManual || isFeaturedAuto */
@@ -9634,6 +10252,8 @@ export interface components {
        * @example 1.5 kg
        */
       estimatedWeight?: string;
+      /** @description The Surprise Bag listing that put this offer on sale (a daily bag); absent for an offer the merchant made by hand. */
+      listingId?: string;
     };
     OfferShortcutEstablishmentDto: {
       id: string;
@@ -9656,7 +10276,7 @@ export interface components {
       availableUntil: string;
       pickupTimeSlots: components['schemas']['OfferCardPickupSlotDto'][];
       /** @enum {string} */
-      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
       /** @description Times it came back on sale */
       comebackCount: number;
       establishment: components['schemas']['OfferShortcutEstablishmentDto'];
@@ -9703,17 +10323,17 @@ export interface components {
        * @default Africa/Tunis
        * @example Africa/Tunis
        */
-      timezone: string;
+      timezone?: string;
       /**
        * @description True if the merchant scheduled this offer for today
        * @default false
        */
-      isPickupToday: boolean;
+      isPickupToday?: boolean;
       /**
        * @description True if the merchant scheduled this offer for tomorrow
        * @default false
        */
-      isPickupTomorrow: boolean;
+      isPickupTomorrow?: boolean;
       /**
        * @description Updated pricing (optional — keeps original pricing if not provided)
        * @example {
@@ -9723,8 +10343,335 @@ export interface components {
        */
       pricing?: components['schemas']['ReactivatePricingDto'];
     };
-    UpdateOfferDto: Record<string, never>;
+    UpdateOfferDto: {
+      /** @description Trimmed. */
+      title?: string;
+      /** @description Trimmed. */
+      description?: string;
+      /** @enum {string} */
+      type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      pricing?: components['schemas']['OfferPriceDto'];
+      /** @description Whole units. */
+      totalQuantity?: number;
+      /**
+       * @description Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)
+       * @example [
+       *       "image1.jpg",
+       *       "image2.jpg"
+       *     ]
+       */
+      images?: string[];
+      /** @description The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent. */
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      /** @description What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept. */
+      items?: components['schemas']['OfferItemDto'][];
+      nutritionalInfo?: components['schemas']['OfferNutritionDto'];
+      /** Format: date-time */
+      availableFrom?: string;
+      /** Format: date-time */
+      availableUntil?: string;
+      pickupTimeSlots?: components['schemas']['OfferPickupTimeSlotDto'][];
+      tags?: string[];
+      /**
+       * @description Weight of one unit (one bag), "<kg> kg" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures.
+       * @example 1.5 kg
+       */
+      estimatedWeight?: string;
+      isRecurring?: boolean;
+      recurringDays?: components['schemas']['OfferRecurringDaysDto'];
+      specialInstructions?: string;
+      /** Format: date-time */
+      cancellationDeadline?: string;
+      /**
+       * @description IANA timezone (e.g., "Africa/Tunis", "Europe/Paris"). If not provided, defaults to Africa/Tunis.
+       * @default Africa/Tunis
+       * @example Africa/Tunis
+       */
+      timezone?: string;
+      /**
+       * @description Show offer in "Pickup Today" section on mobile app
+       * @default false
+       * @example false
+       */
+      isPickupToday?: boolean;
+      /**
+       * @description Show offer in "Pickup Tomorrow" section on mobile app
+       * @default false
+       * @example false
+       */
+      isPickupTomorrow?: boolean;
+      /**
+       * @description Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.
+       * @example false
+       */
+      publish?: boolean;
+      /** @enum {string} */
+      status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+    };
     UpdateMonthlyGoalDto: Record<string, never>;
+    ShopOrdersPauseDto: {
+      /** Format: date-time */
+      at: string;
+      /** @description Who paused it (user id) */
+      by: string;
+    };
+    ShopPauseStateDto: {
+      _id: string;
+      /** @description true after a pause, false after a resume */
+      paused: boolean;
+      /** @description Present while paused */
+      ordersPause?: components['schemas']['ShopOrdersPauseDto'];
+      /** @description Offers this change took off sale (pause) or put back on sale (resume) */
+      offersChanged: number;
+    };
+    BagListingPricingDto: {
+      /**
+       * @description The bag contents at normal prices
+       * @example 20
+       */
+      originalPrice: number;
+      /**
+       * @description 40 to 90 % below the original price
+       * @example 8
+       */
+      discountedPrice: number;
+      /** @example 60 */
+      discountPercentage: number;
+      /** @enum {string} */
+      currency: 'TND' | 'EUR' | 'USD';
+    };
+    BagValuePromiseDto: {
+      /** @description The original price the promise was given for */
+      originalPrice: number;
+      /** Format: date-time */
+      acceptedAt: string;
+    };
+    BagPickupWindowDto: {
+      /**
+       * @description HH:mm, Tunisia time
+       * @example 19:00
+       */
+      start: string;
+      /**
+       * @description HH:mm, Tunisia time, the same day; 00:00 is midnight
+       * @example 21:00
+       */
+      end: string;
+    };
+    BagDayDto: {
+      enabled: boolean;
+      /** @description Bags that day */
+      quantity: number;
+    };
+    BagWeekDto: {
+      monday: components['schemas']['BagDayDto'];
+      tuesday: components['schemas']['BagDayDto'];
+      wednesday: components['schemas']['BagDayDto'];
+      thursday: components['schemas']['BagDayDto'];
+      friday: components['schemas']['BagDayDto'];
+      saturday: components['schemas']['BagDayDto'];
+      sunday: components['schemas']['BagDayDto'];
+    };
+    BagListingDto: {
+      id: string;
+      establishmentId: string;
+      name?: string;
+      description?: string;
+      categories: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing?: components['schemas']['BagListingPricingDto'];
+      valuePromise?: components['schemas']['BagValuePromiseDto'];
+      image?: string;
+      pickupWindow?: components['schemas']['BagPickupWindowDto'];
+      saleTime?: string;
+      weekly?: components['schemas']['BagWeekDto'];
+      autoPublish: boolean;
+      /** @enum {string} */
+      status: 'setup_needed' | 'active' | 'inactive';
+      isDefault: boolean;
+      /** @description What setup still needs before the bag can be active; empty when complete */
+      missing: (
+        'name' | 'description' | 'pricing' | 'valuePromise' | 'pickupWindow' | 'saleTime' | 'weekly'
+      )[];
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    BagPriceDto: {
+      /**
+       * @description The bag contents at normal prices
+       * @example 20
+       */
+      originalPrice: number;
+      /**
+       * @description 40 to 90 % below the original price
+       * @example 8
+       */
+      discountedPrice: number;
+    };
+    CreateBagListingDto: {
+      /** @example Panier du soir */
+      name: string;
+      description: string;
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing: components['schemas']['BagPriceDto'];
+      /** @description The merchant promises every bag holds food worth at least the original price. Required with any new original price. */
+      acceptValuePromise?: boolean;
+      pickupWindow: components['schemas']['BagPickupWindowDto'];
+      /**
+       * @description HH:mm, before the pickup ends
+       * @example 18:30
+       */
+      saleTime: string;
+      weekly: components['schemas']['BagWeekDto'];
+      /** @default false */
+      autoPublish?: boolean;
+    };
+    UpdateBagListingDto: {
+      /** @example Panier du soir */
+      name?: string;
+      description?: string;
+      categories?: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing?: components['schemas']['BagPriceDto'];
+      /** @description The merchant promises every bag holds food worth at least the original price. Required with any new original price. */
+      acceptValuePromise?: boolean;
+      pickupWindow?: components['schemas']['BagPickupWindowDto'];
+      /**
+       * @description HH:mm, before the pickup ends
+       * @example 18:30
+       */
+      saleTime?: string;
+      weekly?: components['schemas']['BagWeekDto'];
+      /** @default false */
+      autoPublish?: boolean;
+    };
+    DailyBagFailureDto: {
+      /**
+       * @description Why the bags did not go on sale (`DAY_FAILURE_CODES`)
+       * @example SHOP_PAUSED
+       * @enum {string}
+       */
+      code:
+        | 'ESTABLISHMENT_PENDING_APPROVAL'
+        | 'ESTABLISHMENT_SUSPENDED'
+        | 'ESTABLISHMENT_REJECTED'
+        | 'ESTABLISHMENT_INACTIVE'
+        | 'TRIAL_EXPIRED'
+        | 'SHOP_PAUSED'
+        | 'SHOP_PUBLISHING_STOPPED'
+        | 'DAILY_BAG_WINDOW_OVER'
+        | 'DAILY_BAG_OWNER_INACTIVE'
+        | 'DAILY_BAG_PUBLISH_FAILED';
+      /** Format: date-time */
+      at: string;
+    };
+    DailyBagOfferDto: {
+      id: string;
+      /** @enum {string} */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      totalQuantity: number;
+      reservedQuantity: number;
+      soldQuantity: number;
+    };
+    DailyBagDto: {
+      listingId: string;
+      name?: string;
+      image?: string;
+      /**
+       * @description The Tunis day
+       * @example 2026-12-02
+       */
+      date: string;
+      /**
+       * @description Derived on each read: published or cancelled (the shop cancelled the day’s offer; publishing again reopens that same offer) wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week).
+       * @enum {string}
+       */
+      state:
+        | 'planned'
+        | 'adjusted'
+        | 'not_scheduled'
+        | 'paused'
+        | 'failed'
+        | 'published'
+        | 'cancelled'
+        | 'ended'
+        | 'switched_off'
+        | 'setup_needed';
+      /**
+       * @description What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume), and on the offer it went on sale as, pauseSale and resumeSale (PATCH /offers/{offer.id}/pause, /offers/{offer.id}/resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes or resumes (ordersState on GET /establishments/my-establishment), and a publication refused then reads failed.
+       * @example [
+       *       "publish",
+       *       "quantity",
+       *       "pause"
+       *     ]
+       */
+      actions: ('publish' | 'quantity' | 'pause' | 'resume' | 'pauseSale' | 'resumeSale')[];
+      /** @description On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week */
+      quantity?: number;
+      autoPublish: boolean;
+      /** @example 18:30 */
+      saleTime?: string;
+      pickupWindow?: components['schemas']['BagPickupWindowDto'];
+      failure?: components['schemas']['DailyBagFailureDto'];
+      /** @description Once on sale; absent if that offer was deleted (the day is then not on sale, and may be published again) */
+      offer?: components['schemas']['DailyBagOfferDto'];
+    };
+    DailyBagQuantityDto: {
+      /** @example 5 */
+      quantity: number;
+    };
     CreateOrderDto: Record<string, never>;
     CheckPaymentDto: {
       /**
@@ -9996,7 +10943,7 @@ export interface components {
        * @description When true, skip the tier multiplier and award the exact amount. Use for gamification points (login streak, purchase streak, referrals, reviews).
        * @default false
        */
-      bypassMultiplier: boolean;
+      bypassMultiplier?: boolean;
     };
     DonatePointsDto: {
       /** @description Whole number of points to donate */
@@ -10005,7 +10952,7 @@ export interface components {
        * @description Optional: Make donation anonymous
        * @default false
        */
-      isAnonymous: boolean;
+      isAnonymous?: boolean;
       /** @description Optional: Custom message for the donation */
       message?: string;
     };
@@ -10472,17 +11419,17 @@ export interface components {
        * @default 18
        * @example 18
        */
-      minimumBags: number;
+      minimumBags?: number;
       /** @example 5 */
       recipientCount: number;
       /**
        * @default 10
        * @example 10
        */
-      discountPercent: number;
+      discountPercent?: number;
       prizes: components['schemas']['CreatePrizeOptionDto'][];
       /** @default true */
-      autoNextSeason: boolean;
+      autoNextSeason?: boolean;
     };
     UpdateCycleDto: {
       name?: string;
@@ -11867,6 +12814,7 @@ export interface components {
         | 'establishment_updated'
         | 'establishment_trial_extended'
         | 'establishment_marked_as_paid'
+        | 'establishment_publishing_stop_lifted'
         | 'order_cancelled'
         | 'order_refunded'
         | 'order_updated'
@@ -12003,6 +12951,197 @@ export interface components {
        */
       sendNotification?: boolean;
     };
+    AdminEstablishmentOverviewResponseDto: {
+      total: number;
+      pending: number;
+      active: number;
+      suspended: number;
+      rejected: number;
+      /** @description Active establishments updated in the last 30 days. */
+      activeLastThirtyDays: number;
+    };
+    /** @enum {string} */
+    EstablishmentType:
+      | 'restaurant'
+      | 'bakery'
+      | 'pastry_shop'
+      | 'cafe'
+      | 'fast_food'
+      | 'buffet_restaurant'
+      | 'sushi_restaurant'
+      | 'takeaway'
+      | 'grocery_store'
+      | 'supermarket'
+      | 'fruit_vegetables'
+      | 'butcher_shop'
+      | 'beverage_shop'
+      | 'pet_store'
+      | 'flower_plant'
+      | 'hotel'
+      | 'wholesaler'
+      | 'other';
+    /** @enum {string} */
+    EstablishmentStatus: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+    AdminEstablishmentCoordinatesDto: {
+      /** @description 0 when none is stored. */
+      latitude: number;
+      /** @description 0 when none is stored. */
+      longitude: number;
+    };
+    AdminEstablishmentAddressDto: {
+      street: string;
+      city: string;
+      postalCode: string;
+      country: string;
+      coordinates: components['schemas']['AdminEstablishmentCoordinatesDto'];
+    };
+    AdminEstablishmentResponseDto: {
+      id: string;
+      name: string;
+      description: string;
+      /** @description The establishment's contact email. */
+      email: string;
+      /** @description The establishment's phone number. */
+      phone: string;
+      type: components['schemas']['EstablishmentType'];
+      status: components['schemas']['EstablishmentStatus'];
+      /**
+       * @description `manual`: entered by hand at sign-up, no Google place.
+       * @enum {string}
+       */
+      locationSource: 'google_places' | 'manual';
+      address: components['schemas']['AdminEstablishmentAddressDto'];
+      isVerified: boolean;
+      /** Format: date-time */
+      verifiedAt?: string;
+      /** @description 0 with no review. */
+      averageRating: number;
+      totalReviews: number;
+      ownerId: string;
+      /** @description The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone. */
+      owner: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        email: string;
+      } | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOrderAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOfferCreatedAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      ownerLastLoginAt?: string;
+      /**
+       * Format: date-time
+       * @description The latest of the three above. Sent by the search and the detail.
+       */
+      lastActivityAt?: string;
+      /** @enum {string} */
+      subscriptionStatus: 'trial' | 'paid' | 'suspended';
+      /** Format: date-time */
+      trialEndsAt?: string;
+      /** @enum {string} */
+      subscriptionCycle?: 'monthly' | 'yearly';
+      /** @enum {string} */
+      subscriptionTier?: 'standard' | 'pro';
+      /** Format: date-time */
+      subscriptionExpiresAt?: string;
+    };
+    AdminEstablishmentListResponseDto: {
+      establishments: components['schemas']['AdminEstablishmentResponseDto'][];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
+    AdminEstablishmentDetailResponseDto: {
+      id: string;
+      name: string;
+      description: string;
+      /** @description The establishment's contact email. */
+      email: string;
+      /** @description The establishment's phone number. */
+      phone: string;
+      type: components['schemas']['EstablishmentType'];
+      status: components['schemas']['EstablishmentStatus'];
+      /**
+       * @description `manual`: entered by hand at sign-up, no Google place.
+       * @enum {string}
+       */
+      locationSource: 'google_places' | 'manual';
+      address: components['schemas']['AdminEstablishmentAddressDto'];
+      isVerified: boolean;
+      /** Format: date-time */
+      verifiedAt?: string;
+      /** @description 0 with no review. */
+      averageRating: number;
+      totalReviews: number;
+      ownerId: string;
+      /** @description The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone. */
+      owner: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        email: string;
+      } | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOrderAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      lastOfferCreatedAt?: string;
+      /**
+       * Format: date-time
+       * @description Sent by the search and the detail.
+       */
+      ownerLastLoginAt?: string;
+      /**
+       * Format: date-time
+       * @description The latest of the three above. Sent by the search and the detail.
+       */
+      lastActivityAt?: string;
+      /** @enum {string} */
+      subscriptionStatus: 'trial' | 'paid' | 'suspended';
+      /** Format: date-time */
+      trialEndsAt?: string;
+      /** @enum {string} */
+      subscriptionCycle?: 'monthly' | 'yearly';
+      /** @enum {string} */
+      subscriptionTier?: 'standard' | 'pro';
+      /** Format: date-time */
+      subscriptionExpiresAt?: string;
+      /** @description Today's stop of the shop's publications: an administrator cancelled one of its offers today, so it puts nothing more on sale until tomorrow, unless an administrator lifts it (DELETE /admin/establishments/{establishmentId}/publishing-stop). Null when nothing stops it today (a stop from an earlier day has ended). */
+      publishingStop: {
+        /** Format: date-time */
+        at: string;
+        cancelledOfferId: string;
+        /** @description Null when the offer is gone. */
+        cancelledOfferTitle: string | null;
+        /** @description Null when the administrator's account is gone. */
+        stoppedByEmail: string | null;
+      } | null;
+    };
     ApproveEstablishmentDto: {
       /**
        * @description Approval decision
@@ -12065,6 +13204,13 @@ export interface components {
        */
       sendNotification?: boolean;
     };
+    PublishingStopLiftDto: {
+      /**
+       * @description True when an administrator’s cancel had stopped the shop’s publications today and the shop may publish again now; false when nothing stopped it today (nothing is changed or recorded).
+       * @example true
+       */
+      lifted: boolean;
+    };
     /**
      * @description What a suspension is for (SUSPENDED only; default administrative). A safety suspension always cancels the open orders.
      * @enum {string}
@@ -12107,6 +13253,25 @@ export interface components {
       suspensionKind?: components['schemas']['EstablishmentSuspensionKind'];
       /** @description What a suspension does with the open orders (SUSPENDED only; default cancel): cancel them, refunded and the customers told, or keep them for the store to finish. */
       openOrders?: components['schemas']['SuspensionOpenOrderChoice'];
+    };
+    AdminEstablishmentStatsResponseDto: {
+      totalOrders: number;
+      completedOrders: number;
+      cancelledOrders: number;
+      /** @description Completed orders out of all, in percent (0 to 100, two decimals). */
+      completionRate: number;
+      /** @description TND. */
+      totalRevenue: number;
+      /** @description TND. */
+      averageOrderValue: number;
+      totalOffers: number;
+      activeOffers: number;
+      soldOutOffers: number;
+      expiredOffers: number;
+      /** Format: date-time */
+      periodStart: string;
+      /** Format: date-time */
+      periodEnd: string;
     };
     BusinessHoursResponseDto: {
       /** @example 08:00 */
@@ -12913,7 +14078,7 @@ export interface components {
       description?: string;
       initialStock: number;
       /** @default 5 */
-      lowStockThreshold: number;
+      lowStockThreshold?: number;
       expiryDate: string;
       batchNumber?: string;
       originalPrice: number;
@@ -12923,7 +14088,7 @@ export interface components {
       location?: string;
       storageConditions?: string;
       /** @default true */
-      autoUpdateStatus: boolean;
+      autoUpdateStatus?: boolean;
     };
     UpdateInventoryItemDto: {
       name?: string;
@@ -12999,15 +14164,15 @@ export interface components {
     };
     FavoritePreferenceDto: {
       /** @default true */
-      notifications: boolean;
+      notifications?: boolean;
       /** @default true */
-      emailAlerts: boolean;
+      emailAlerts?: boolean;
       /** @default true */
-      pushNotifications: boolean;
+      pushNotifications?: boolean;
       preferredTimes?: string[];
       preferredDays?: number[];
       /** @default 5 */
-      maxDistance: number;
+      maxDistance?: number;
     };
     AddFavoriteDto: {
       /** @enum {string} */
@@ -13079,7 +14244,7 @@ export interface components {
        * @default private
        * @enum {string}
        */
-      visibility: 'private' | 'public' | 'shared';
+      visibility?: 'private' | 'public' | 'shared';
       iconEmoji?: string;
       coverImage?: string;
       tags?: string[];
@@ -13291,7 +14456,7 @@ export interface components {
        * @default consumer
        * @enum {string}
        */
-      audience: 'consumer' | 'merchant';
+      audience?: 'consumer' | 'merchant';
     };
     PublicFundItemDto: {
       /** @enum {string} */
@@ -13400,7 +14565,7 @@ export interface components {
        * @default en
        * @enum {string}
        */
-      locale: 'en' | 'fr' | 'ar';
+      locale?: 'en' | 'fr' | 'ar';
       /** @description Leave empty. */
       website?: string;
     };
@@ -13509,6 +14674,398 @@ export interface components {
        * @example 646
        */
       waterLitres: number;
+    };
+    OfferPauseDto: {
+      /**
+       * @description `offer`: that offer was paused; `shop`: the whole shop was paused
+       * @enum {string}
+       */
+      scope: 'offer' | 'shop';
+      /** Format: date-time */
+      at: string;
+      /** @description Who paused it (user id) */
+      by?: string;
+    };
+    OfferPauseStateDto: {
+      _id: string;
+      /**
+       * @description `paused` after a pause; `active` or `sold_out` (by the bags left) after a resume
+       * @enum {string}
+       */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      /** @description Shown to customers; a pause does not change it */
+      isActive: boolean;
+      pause?: components['schemas']['OfferPauseDto'];
+    };
+    OfferItemDto: {
+      /**
+       * @example bakery
+       * @enum {string}
+       */
+      id:
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+        | 'other';
+      /**
+       * @description Required on an `other` item, refused on any other
+       * @example Makroudh
+       */
+      name?: string;
+    };
+    ShopOrdersStateDto: {
+      /**
+       * @description Why the platform keeps the shop from trading (not approved, suspended, trial or paid period ended): the code the resume route refuses with. Null when it may trade.
+       * @example null
+       * @enum {string|null}
+       */
+      block:
+        | 'ESTABLISHMENT_PENDING_APPROVAL'
+        | 'ESTABLISHMENT_SUSPENDED'
+        | 'ESTABLISHMENT_REJECTED'
+        | 'ESTABLISHMENT_INACTIVE'
+        | 'TRIAL_EXPIRED'
+        | null;
+      /** @description The shop paused its own orders. */
+      paused: boolean;
+      /**
+       * Format: date-time
+       * @description When the shop paused its orders; null when it is not paused.
+       * @example null
+       */
+      pausedAt: string | null;
+      /** @description An administrator stopped the shop's publications for today (Tunis day): nothing goes on sale until tomorrow or until an administrator lifts it. */
+      publishingStopped: boolean;
+      /** @description PATCH /establishments/{id}/orders/pause would pause the shop now. */
+      canPause: boolean;
+      /** @description Whether this paused shop may reopen now: PATCH /establishments/{id}/orders/resume would take orders again. False for a shop that is not paused (nothing to reopen) and for a paused shop the platform keeps from trading (`block`). It is about the shop’s own pause only and says nothing about resuming an offer’s sale (`resumeSale` on a day’s bags, PATCH /offers/{id}/resume). */
+      canResume: boolean;
+    };
+    MyEstablishmentDto: {
+      /** @example 665f1c2b9d3e4a0012345678 */
+      _id: string;
+      /** @example Boulangerie du Lac */
+      name: string;
+      /** @enum {string} */
+      status: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+      ordersState: components['schemas']['ShopOrdersStateDto'];
+      description?: string;
+      /** @enum {string} */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address?: components['schemas']['MyEstablishmentAddressDto'];
+      /** @example +21671000000 */
+      phoneNumber?: string;
+      email?: string;
+      website?: string;
+      /** @description Storage paths of the shop’s photos. */
+      images: string[];
+      cuisineTypes: string[];
+      businessHours?: components['schemas']['MyEstablishmentBusinessHoursDto'];
+      acceptsReservations: boolean;
+      /** @description An administrator verified the shop. */
+      isVerified: boolean;
+      averageRating: number;
+      totalReviews: number;
+      completedOrders: number;
+      /** @description Why an administrator refused the shop. */
+      rejectionReason?: string;
+      legalDocuments?: components['schemas']['MyEstablishmentLegalDocumentsDto'];
+      /** @enum {string} */
+      subscriptionStatus: 'trial' | 'paid' | 'suspended';
+      /** Format: date-time */
+      trialEndsAt?: string;
+      /** @enum {string} */
+      subscriptionTier?: 'standard' | 'pro';
+      /** Format: date-time */
+      subscriptionExpiresAt?: string;
+      /**
+       * @description The address of the shop's public page, `/m/{publicSlug}` (served by GET /public/merchants/{slug}). Sent only while that page shows: an ACTIVE shop (a lapsed subscription included) or one suspended for its subscription. Left out for a shop that is pending, rejected, closed, deleted or suspended for cause, and for one not yet given an address (it gets one when first approved).
+       * @example boulangerie-el-menzah-ariana
+       */
+      publicSlug?: string;
+    };
+    MyEstablishmentAddressDto: {
+      /** @example 1 Rue de Marseille */
+      street?: string;
+      /** @example Tunis */
+      city?: string;
+      /** @example 1000 */
+      postalCode?: string;
+    };
+    MyEstablishmentDayHoursDto: {
+      /** @example 08:00 */
+      open?: string;
+      /** @example 19:00 */
+      close?: string;
+      closed: boolean;
+    };
+    MyEstablishmentBusinessHoursDto: {
+      monday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      tuesday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      wednesday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      thursday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      friday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      saturday?: components['schemas']['MyEstablishmentDayHoursDto'];
+      sunday?: components['schemas']['MyEstablishmentDayHoursDto'];
+    };
+    MyEstablishmentDocumentDto: {
+      /** Format: date-time */
+      uploadedAt?: string;
+      /** @description An administrator verified it. */
+      verified?: boolean;
+    };
+    MyEstablishmentLegalDocumentsDto: {
+      businessLicenseUrl?: string;
+      businessLicenseMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      foodSafetyLicenseUrl?: string;
+      foodSafetyLicenseMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      insuranceDocumentUrl?: string;
+      insuranceDocumentMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      taxCertificateUrl?: string;
+      taxCertificateMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+      ownerIdDocumentUrl?: string;
+      ownerIdDocumentMetadata?: components['schemas']['MyEstablishmentDocumentDto'];
+    };
+    EstablishmentAddressDto: {
+      street: string;
+      city: string;
+      /** @example 1000 */
+      postalCode: string;
+      country: string;
+      /** @description A GeoJSON point: `type` "Point", `coordinates` [longitude, latitude]. */
+      coordinates: {
+        /** @example Point */
+        type?: string;
+        coordinates?: number[];
+      };
+    };
+    EstablishmentBusinessHoursDto: {
+      monday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      tuesday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      wednesday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      thursday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      friday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      saturday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+      sunday: {
+        /** @example 08:00 */
+        open?: string;
+        /** @example 19:00 */
+        close?: string;
+        closed?: boolean;
+      };
+    };
+    EstablishmentLegalDocumentsDto: {
+      siret?: string;
+      license?: string;
+      vatNumber?: string;
+      businessLicense?: string;
+      foodSafetyLicense?: string;
+    };
+    UpdateEstablishmentLegalDocumentsDto: {
+      siret?: string | null;
+      license?: string | null;
+      vatNumber?: string | null;
+      businessLicense?: string | null;
+      foodSafetyLicense?: string | null;
+    };
+    BagSuggestionItemDto: {
+      id: string;
+      name?: string;
+    };
+    BagSuggestionListingDto: {
+      /** @description The offer title, as the bag name */
+      name: string;
+      /** @description The offer description (a bag needs 20 to 1000 characters: the shop may edit it) */
+      description: string;
+      categories: (
+        | 'pizza'
+        | 'bakery'
+        | 'pasta'
+        | 'dessert'
+        | 'breakfast'
+        | 'lunch'
+        | 'dinner'
+        | 'sandwich'
+        | 'salad'
+        | 'soup'
+        | 'sushi'
+        | 'burger'
+      )[];
+      pricing: components['schemas']['BagPriceDto'];
+      /** @description The pickup window the offer's slots span */
+      pickupWindow: components['schemas']['BagPickupWindowDto'];
+      /** @description Bags a day: the latest offer’s total, for each day of the week */
+      quantity: number;
+    };
+    BagSuggestionDto: {
+      /** @description Names the suggestion, for "Not now" */
+      key: string;
+      /** @description The consecutive Tunis days it was on sale, oldest first; the last is today or yesterday */
+      days: string[];
+      /** @description The latest of those offers, the one it is filled from */
+      offerId: string;
+      items: components['schemas']['BagSuggestionItemDto'][];
+      listing: components['schemas']['BagSuggestionListingDto'];
+    };
+    DismissBagSuggestionDto: {
+      key: string;
+    };
+    UpdateEstablishmentFormDto: {
+      name?: string;
+      description?: string;
+      /** @enum {string} */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
+      address?: components['schemas']['EstablishmentAddressDto'];
+      /**
+       * @description International format
+       * @example +21671000000
+       */
+      phoneNumber?: string;
+      cuisineTypes?: string[];
+      businessHours?: components['schemas']['EstablishmentBusinessHoursDto'];
+      acceptsReservations?: boolean;
+      /**
+       * @description The shop's website. null, or an empty or blank text, removes it; left out, it is kept.
+       * @example https://boulangerie.tn
+       */
+      website?: string | null;
+      /**
+       * Format: email
+       * @description The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept.
+       */
+      email?: string | null;
+      legalDocuments?: components['schemas']['UpdateEstablishmentLegalDocumentsDto'];
+      /**
+       * @description Set by an administrator only: ignored from anyone else.
+       * @enum {string}
+       */
+      status?: 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+      /** @description Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most 8; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored. */
+      images?: string[];
+    };
+    OfferPriceDto: {
+      /**
+       * @description Price before the discount, TND.
+       * @example 30
+       */
+      originalPrice: number;
+      /**
+       * @description Price paid, TND.
+       * @example 12
+       */
+      discountedPrice: number;
+    };
+    OfferNutritionDto: {
+      calories?: number;
+      protein?: number;
+      carbs?: number;
+      fat?: number;
+      allergens?: string[];
+      dietaryInfo?: string[];
+    };
+    OfferPickupTimeSlotDto: {
+      /**
+       * @description Trimmed.
+       * @example 18:00
+       */
+      startTime: string;
+      /**
+       * @description Trimmed.
+       * @example 20:00
+       */
+      endTime: string;
+      maxOrders?: number;
+      currentOrders?: number;
+    };
+    OfferRecurringDaysDto: {
+      monday: boolean;
+      tuesday: boolean;
+      wednesday: boolean;
+      thursday: boolean;
+      friday: boolean;
+      saturday: boolean;
+      sunday: boolean;
     };
   };
   responses: never;
@@ -14715,18 +16272,31 @@ export interface operations {
       };
     };
   };
-  'UsersController_updateStatus_api/v1': {
+  'UserStatusController_updateStatus_api/v1': {
     parameters: {
       query?: never;
       header?: never;
       path: {
+        /** @description User ID */
         id: string;
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateUserStatusDto'];
+      };
+    };
     responses: {
+      /** @description User status updated successfully */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description User not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -15220,7 +16790,11 @@ export interface operations {
           | 'establishment_rejected'
           | 'establishment_trial_expiring_soon'
           | 'establishment_trial_expired'
+          | 'establishment_trial_extended'
           | 'establishment_subscription_expired'
+          | 'daily_bag_publish_prompt'
+          | 'daily_bag_auto_notice'
+          | 'merchant_new_order'
           | 'establishment_status_changed'
           | 'user_status_active'
           | 'user_status_pending'
@@ -15996,11 +17570,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description The caller's shops */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MyEstablishmentDto'][];
+        };
       };
     };
   };
@@ -16094,17 +17671,18 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'multipart/form-data': components['schemas']['UpdateEstablishmentDto'];
+        'application/json': components['schemas']['UpdateEstablishmentDto'];
+        'multipart/form-data': components['schemas']['UpdateEstablishmentFormDto'];
       };
     };
     responses: {
-      /** @description ✅ Establishment updated successfully */
+      /** @description The shop after the edit, as GET /establishments/my-establishment lists it: the fields the merchant dashboard reads, never the stored document. */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['MyEstablishmentDto'];
         };
       };
       /** @description ❌ Invalid update data */
@@ -16123,6 +17701,13 @@ export interface operations {
       };
       /** @description ❌ Establishment not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_PHOTOS_LIMIT_REACHED: the shop would hold more than 8 photos; nothing is uploaded or changed */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -16302,13 +17887,13 @@ export interface operations {
       };
     };
     responses: {
-      /** @description ✅ Offer created successfully */
+      /** @description ✅ Offer created successfully: the offer as saved, a draft or on sale */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['CreatedOfferDto'];
         };
       };
       /** @description ❌ Invalid offer data or image upload failed */
@@ -16325,7 +17910,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description ❌ Forbidden - Only merchants can create offers */
+      /** @description ❌ Forbidden - Only the owner or location manager of the shop creates offers; with `publish: true`, also the publish gate (ESTABLISHMENT_PENDING_APPROVAL, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED, ...) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -16487,7 +18072,7 @@ export interface operations {
         page: number;
         limit: number;
         /** @description Filter by offer status */
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         /** @description Words to find in the title or description, in any order */
         search?: string;
         type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
@@ -16823,6 +18408,106 @@ export interface operations {
       };
       /** @description Offer not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_pauseOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The offer is paused */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfferPauseStateDto'];
+        };
+      };
+      /** @description OFFER_PAUSE_NOT_ALLOWED (not on sale), OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED (already paused) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, not shop staff, or OFFER_SUSPENDED */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description OFFER_CHANGED: the offer changed meanwhile */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_resumeOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The offer is back on sale */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfferPauseStateDto'];
+        };
+      };
+      /** @description OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, not shop staff, or the shop cannot have an offer on sale now */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description OFFER_CHANGED: the offer changed meanwhile */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -17234,6 +18919,612 @@ export interface operations {
     responses: {
       /** @description PDF binary stream */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'ShopPauseController_pause_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The shop is paused */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShopPauseStateDto'];
+        };
+      };
+      /** @description SHOP_ALREADY_PAUSED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, or not shop staff */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'ShopPauseController_resume_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The shop takes orders again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShopPauseStateDto'];
+        };
+      };
+      /** @description SHOP_NOT_PAUSED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not this shop, not shop staff, or the shop cannot trade now */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_list_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bags */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'][];
+        };
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateBagListingDto'];
+      };
+    };
+    responses: {
+      /** @description The bag */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, the offer pricing codes, VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateBagListingDto'];
+      };
+    };
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, OFFER_PRICES_REQUIRED, the offer pricing codes, VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_deactivate_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_STATE_UNCHANGED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_activate_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description DAILY_BAG_STATE_UNCHANGED, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagListingsController_setImage_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          image: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The bag */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagListingDto'];
+        };
+      };
+      /** @description IMAGES_REQUIRED, FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_today_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'][];
+        };
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_setQuantity_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DailyBagQuantityDto'];
+      };
+    };
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, VALIDATION_FAILED; on sale: OFFER_QUANTITY_BELOW_COMMITTED, OFFER_WINDOW_PASSED, OFFER_SLOT_CAPACITY_EXCEEDED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND, OFFER_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED, OFFER_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_pause_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_resume_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_CHANGED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DailyBagsController_publish_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bag today */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyBagDto'];
+        };
+      };
+      /** @description DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes; cancelled: OFFER_WINDOW_PASSED, OFFER_NO_BAGS_LEFT */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED (an administrator cancelled one of the shop’s offers today); cancelled: OFFER_SUSPENDED */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAG_NOT_FOUND */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -23886,7 +26177,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentOverviewResponseDto'];
+        };
       };
     };
   };
@@ -23902,12 +26195,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Pending approvals retrieved successfully */
+      /** @description Pending approvals retrieved successfully, oldest first */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentResponseDto'][];
+        };
       };
     };
   };
@@ -23953,7 +26248,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentListResponseDto'];
+        };
       };
     };
   };
@@ -23969,12 +26266,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Establishment retrieved successfully */
+      /** @description Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentDetailResponseDto'];
+        };
       };
       /** @description Establishment not found */
       404: {
@@ -24088,6 +26387,35 @@ export interface operations {
       };
     };
   };
+  'EstablishmentManagementController_liftPublishingStop_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Establishment ID */
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublishingStopLiftDto'];
+        };
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'EstablishmentManagementController_updateEstablishmentStatus_api/v1': {
     parameters: {
       query?: never;
@@ -24144,7 +26472,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AdminEstablishmentStatsResponseDto'];
+        };
       };
       /** @description Establishment not found */
       404: {
@@ -24170,12 +26500,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Establishment activity retrieved successfully */
+      /** @description The 50 latest audit entries about the establishment, newest first */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AuditLogItemResponseDto'][];
+        };
       };
     };
   };
@@ -24396,7 +26728,7 @@ export interface operations {
   'OfferManagementController_listOffers_api/v1': {
     parameters: {
       query?: {
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
         establishmentId?: string;
         merchantId?: string;
@@ -24610,7 +26942,7 @@ export interface operations {
   'OfferManagementController_exportOffers_api/v1': {
     parameters: {
       query?: {
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
         establishmentId?: string;
         merchantId?: string;
@@ -27967,6 +30299,135 @@ export interface operations {
         content: {
           'application/json': components['schemas']['PrizeImageSettingsResponseDto'];
         };
+      };
+    };
+  };
+  'EstablishmentsController_removePhoto_api/v1': {
+    parameters: {
+      query: {
+        /** @description The address of one of the shop photos, as `images` lists it. */
+        url: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The shop after the removal, as GET /establishments/my-establishment lists it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyEstablishmentDto'];
+        };
+      };
+      /** @description VALIDATION_FAILED: no photo address */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagSuggestionsController_list_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Most recent first */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagSuggestionDto'][];
+        };
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'BagSuggestionsController_dismiss_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DismissBagSuggestionDto'];
+      };
+    };
+    responses: {
+      /** @description The suggestions left */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BagSuggestionDto'][];
+        };
+      };
+      /** @description VALIDATION_FAILED: not a suggestion key */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ESTABLISHMENT_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

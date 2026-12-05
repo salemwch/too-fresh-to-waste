@@ -1,7 +1,8 @@
 import { ForbiddenException } from '@nestjs/common';
-import { EstablishmentStatus } from '@foodwaste/shared';
+import { EstablishmentStatus, type ShopTradingBlockCode } from '@foodwaste/shared';
 
-import { appError, type ErrorCode } from '../../common/errors';
+import { appError } from '../../common/errors';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import {
   storeStopCode,
   type StoreTradingInput,
@@ -14,6 +15,10 @@ export interface PublishGateInput {
   trialEndsAt?: Date | null | undefined;
   subscriptionExpiresAt?: Date | null | undefined;
   tradingStop?: StoreTradingInput['tradingStop'];
+  /** The shop's own pause (`Establishment.ordersPause`), if any. */
+  ordersPause?: { at: Date } | null | undefined;
+  /** An administrator's stop of its publications (`Establishment.publishingStop`), if any. */
+  publishingStop?: { date: string } | null | undefined;
 }
 
 /**
@@ -23,7 +28,7 @@ export interface PublishGateInput {
  * not compile until it has a message here.
  */
 export const BLOCKED_PUBLISH_CODES: Readonly<
-  Record<Exclude<EstablishmentStatus, EstablishmentStatus.ACTIVE>, ErrorCode>
+  Record<Exclude<EstablishmentStatus, EstablishmentStatus.ACTIVE>, ShopTradingBlockCode>
 > = {
   [EstablishmentStatus.PENDING]: 'ESTABLISHMENT_PENDING_APPROVAL',
   [EstablishmentStatus.SUSPENDED]: 'ESTABLISHMENT_SUSPENDED',
@@ -53,19 +58,105 @@ export const BLOCKED_PUBLISH_CODES: Readonly<
  * Draft and cancelled are deliberately **not** gated - a merchant waiting on
  * approval is meant to be able to prepare listings.
  *
+ * A shop that paused its orders publishes nothing until it resumes
+ * (`assertShopNotPaused`): approval and trading are checked first, so the
+ * platform's reason is the one given when both apply.
+ *
  * @throws ForbiddenException with the code of the blocking condition. A bare
  *         "forbidden" tells a merchant nothing they can act on.
  */
 export function assertCanPublish(establishment: PublishGateInput, now: Date = new Date()): void {
-  if (establishment.status !== EstablishmentStatus.ACTIVE) {
-    throw new ForbiddenException(
-      appError(BLOCKED_PUBLISH_CODES[establishment.status], undefined, {
-        status: establishment.status,
-      }),
-    );
-  }
+  assertApprovedAndTrading(establishment, now);
+  assertShopNotPaused(establishment);
+}
 
-  assertStoreTrading(establishment, now);
+/**
+ * Whether the platform lets an establishment trade: approved (ACTIVE) and
+ * trading (`assertStoreTrading`). The part of `assertCanPublish` the shop's
+ * own pause does not change, so resuming that pause asks it alone.
+ *
+ * @throws ForbiddenException with the code of the blocking condition
+ */
+export function assertApprovedAndTrading(
+  establishment: PublishGateInput,
+  now: Date = new Date(),
+): void {
+  const code = tradingRefusal(establishment, now);
+  if (code === null) {
+    return;
+  }
+  throw new ForbiddenException(
+    establishment.status === EstablishmentStatus.ACTIVE
+      ? appError(code)
+      : appError(code, undefined, { status: establishment.status }),
+  );
+}
+
+/**
+ * Why the platform keeps a shop from trading at `now`, or null when it lets
+ * it: the code `assertApprovedAndTrading` refuses with (not approved, then
+ * its store stopped: `storeTradingRefusal`). Also the `block` of the shop's
+ * orders state (`shopOrdersState`), so the dashboard and the gate answer alike.
+ */
+export function tradingRefusal(
+  establishment: PublishGateInput,
+  now: Date = new Date(),
+): ShopTradingBlockCode | null {
+  if (establishment.status !== EstablishmentStatus.ACTIVE) {
+    return BLOCKED_PUBLISH_CODES[establishment.status];
+  }
+  return storeTradingRefusal(establishment, now);
+}
+
+/**
+ * Whether the shop takes orders by its own choice: refused while its owner or
+ * location manager has paused it (`Establishment.ordersPause`). Every path
+ * that puts an offer on sale asks it, an administrator's included: an offer
+ * on sale in a paused shop would be shown and every order refused.
+ *
+ * @throws ForbiddenException SHOP_PAUSED
+ */
+export function assertShopNotPaused(store: Pick<PublishGateInput, 'ordersPause'>): void {
+  if (store.ordersPause) {
+    throw new ForbiddenException(appError('SHOP_PAUSED'));
+  }
+}
+
+/**
+ * The shop's calendar day `now` falls on (Tunis): the day a publishing stop
+ * holds for. A stop holds only on its own day, so it ends by itself.
+ */
+export function publishingDayOf(now: Date): string {
+  const day = TimezoneUtil.getCalendarDay(now);
+  if (day === null) {
+    throw new RangeError(`Not a date: ${String(now)}`);
+  }
+  return day;
+}
+
+/**
+ * Whether the shop may publish today: refused after an administrator
+ * cancelled one of its offers today (`Establishment.publishingStop`), for any
+ * offer, a Surprise Bag day included, until the day ends or an administrator
+ * lifts it. An administrator's own publication too: lifting is explicit.
+ * Resuming a pause is not a publication and does not ask it.
+ * @throws ForbiddenException SHOP_PUBLISHING_STOPPED
+ */
+export function assertPublishingNotStopped(
+  store: Pick<PublishGateInput, 'publishingStop'>,
+  now: Date = new Date(),
+): void {
+  if (publishingStoppedOn(store, now)) {
+    throw new ForbiddenException(appError('SHOP_PUBLISHING_STOPPED'));
+  }
+}
+
+/** Whether an administrator's stop of the shop's publications holds on the day of `now`. */
+export function publishingStoppedOn(
+  store: Pick<PublishGateInput, 'publishingStop'>,
+  now: Date = new Date(),
+): boolean {
+  return store.publishingStop?.date === publishingDayOf(now);
 }
 
 /**
@@ -79,11 +170,24 @@ export function assertCanPublish(establishment: PublishGateInput, now: Date = ne
  *         TRIAL_EXPIRED for an ended trial or paid period
  */
 export function assertStoreTrading(store: StoreTradingInput, now: Date = new Date()): void {
-  const code = storeStopCode(store, now);
-  if (code === 'STORE_SUSPENDED') {
-    throw new ForbiddenException(appError('ESTABLISHMENT_SUSPENDED'));
-  }
+  const code = storeTradingRefusal(store, now);
   if (code !== null) {
-    throw new ForbiddenException(appError('TRIAL_EXPIRED'));
+    throw new ForbiddenException(appError(code));
   }
+}
+
+/**
+ * The code `assertStoreTrading` refuses with, or null while the store trades:
+ * ESTABLISHMENT_SUSPENDED for an administrator's suspension, TRIAL_EXPIRED
+ * for an ended trial or paid period (`storeStopCode`, read from the clock).
+ */
+function storeTradingRefusal(
+  store: StoreTradingInput,
+  now: Date,
+): Extract<ShopTradingBlockCode, 'ESTABLISHMENT_SUSPENDED' | 'TRIAL_EXPIRED'> | null {
+  const code = storeStopCode(store, now);
+  if (code === null) {
+    return null;
+  }
+  return code === 'STORE_SUSPENDED' ? 'ESTABLISHMENT_SUSPENDED' : 'TRIAL_EXPIRED';
 }

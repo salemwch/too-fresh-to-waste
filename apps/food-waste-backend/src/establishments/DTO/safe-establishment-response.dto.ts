@@ -65,8 +65,8 @@ export interface SafeEstablishmentResponse {
   /** Contact phone number */
   phoneNumber: string;
 
-  /** Contact email */
-  email: string;
+  /** Contact email, when the shop keeps one */
+  email?: string | undefined;
 
   /** Business website (optional) */
   website?: string | undefined;

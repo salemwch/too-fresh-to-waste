@@ -44,6 +44,17 @@ import cookieParser from 'cookie-parser';
 import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { Connection, Model } from 'mongoose';
 
+import {
+  AdminAuditLog,
+  AdminAuditLogSchema,
+  type AdminAuditLogDocument,
+} from '../../admin/schemas/admin-audit-log.schema';
+import { AdminAuditService } from '../../admin/services/admin-audit.service';
+import { UserStatusController } from '../../admin/controllers/user-status.controller';
+import { UserManagementService } from '../../admin/services/user-management.service';
+import { AdminUserEventsListener } from '../../auth/listeners/admin-user-events.listener';
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { AuthController } from '../../auth/auth.controller';
 import { AuthService } from '../../auth/auth.service';
 import {
@@ -138,10 +149,12 @@ describe('Role assignment - public registration and self-service cannot grant pr
   let connection: Connection;
   let userModel: Model<UserDocument>;
   let refreshTokenModel: Model<RefreshTokenDocument>;
+  let auditLogModel: Model<AdminAuditLogDocument>;
   let usersService: UsersService;
   let authService: AuthService;
   let tokenService: TokenService;
   let usersController: UsersController;
+  let listener: AdminUserEventsListener;
 
   /** Verification tokens captured from the outgoing email, by address. */
   const mailed = new Map<string, string>();
@@ -278,6 +291,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
           { name: User.name, schema: UserSchema },
           { name: RefreshToken.name, schema: RefreshTokenSchema },
           { name: Establishment.name, schema: EstablishmentSchema },
+          { name: AdminAuditLog.name, schema: AdminAuditLogSchema },
         ]),
         // A merchant sign-up writes its establishment (EstablishmentsService emits).
         EventEmitterModule.forRoot(),
@@ -286,7 +300,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
         // Rate limits are not under test; every route keeps its guards.
         ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 1 }], skipIf: () => true }),
       ],
-      controllers: [AuthController, UsersController],
+      controllers: [AuthController, UsersController, UserStatusController],
       providers: [
         AuthService,
         ReauthenticationService,
@@ -305,7 +319,13 @@ describe('Role assignment - public registration and self-service cannot grant pr
         { provide: EmailService, useValue: emailService },
         { provide: PasswordHistoryService, useValue: sideChannel() },
         { provide: SmsNotificationService, useValue: sideChannel() },
-        { provide: EventBusService, useValue: sideChannel() },
+        // Real: a status change is audited, and its events end the account's sessions.
+        EventBusService,
+        UserManagementService,
+        // Read only by the order statistics, which no test here reaches.
+        { provide: getModelToken('Order'), useValue: {} },
+        AdminAuditService,
+        AdminUserEventsListener,
         {
           provide: AuthSecurityService,
           // Login reads the attempt-limit verdict; the limit is not under test here.
@@ -328,6 +348,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
         MerchantAccountService,
         EstablishmentsService,
         { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
+        { provide: DefaultBagListingService, useValue: defaultBagListingStub() },
         {
           provide: CacheService,
           useValue: sideChannel({
@@ -354,6 +375,8 @@ describe('Role assignment - public registration and self-service cannot grant pr
     refreshTokenModel = moduleRef.get<Model<RefreshTokenDocument>>(
       getModelToken(RefreshToken.name),
     );
+    auditLogModel = moduleRef.get<Model<AdminAuditLogDocument>>(getModelToken(AdminAuditLog.name));
+    listener = moduleRef.get(AdminUserEventsListener);
     usersService = moduleRef.get(UsersService);
     authService = moduleRef.get(AuthService);
     tokenService = moduleRef.get(TokenService);
@@ -784,13 +807,323 @@ describe('Role assignment - public registration and self-service cannot grant pr
       const reply = await call(
         'PATCH',
         `/users/${target.id}/status`,
-        { status: UserStatus.BLOCKED },
+        { status: UserStatus.BLOCKED, reason: 'Repeated no-shows' },
         admin.accessToken,
       );
 
       expect(reply.status).toBe(200);
       expect((await stored(target.email))?.status).toBe(UserStatus.BLOCKED);
     });
+  });
+
+  // ─── Account status: one path ───────────────────────────────────────────────
+  //
+  // A status is set only through the administrator's status change
+  // (UserManagementService.updateUserStatus): PATCH /admin/users/:userId/status
+  // and PATCH /users/:id/status. It refuses DELETED / ANONYMIZED (closing and
+  // erasing go through softDelete / eraseAccount) and any status on a closed
+  // account, writes the audit row, and emits the events that end the
+  // account's sessions. PATCH /users/:id takes no status at all.
+
+  describe('account status: one path', () => {
+    const REASON = 'Support ticket 4411';
+
+    /** Closes the account as softDelete leaves it, without its side effects. */
+    const closeDirectly = async (id: string): Promise<void> => {
+      await userModel
+        .updateOne({ _id: id }, { $set: { status: UserStatus.DELETED, deletedAt: new Date() } })
+        .exec();
+    };
+
+    /** A verified consumer and the session it signed in with. */
+    const aSignedInConsumer = async (): Promise<{
+      id: string;
+      email: string;
+      accessToken: string;
+      refreshToken: string;
+    }> => {
+      const { status, email } = await register({});
+      expect(status).toBe(201);
+      const { accessToken, refreshToken } = await verify(email);
+      return { id: String((await stored(email))?._id), email, accessToken, refreshToken };
+    };
+
+    const revocationVersion = async (id: string): Promise<number> => {
+      const doc = await userModel.findById(id).select('tokenRevocationVersion').lean().exec();
+      return doc?.tokenRevocationVersion ?? 0;
+    };
+
+    /**
+     * Waits until the account has no unrevoked refresh token left: the
+     * listener of the status event ends the old families, after the reply.
+     */
+    const familiesEnded = async (id: string, ms = 3_000): Promise<boolean> => {
+      const deadline = Date.now() + ms;
+      while (Date.now() < deadline) {
+        if ((await refreshTokenModel.countDocuments({ userId: id, isRevoked: false })) === 0) {
+          return true;
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    };
+
+    it.each([
+      [UserStatus.SUSPENDED, 'user_suspended'],
+      [UserStatus.BLOCKED, 'user_blocked'],
+    ])(
+      'a status set to %s through PATCH /users/:id/status ends the old sessions and is audited',
+      async (status, action) => {
+        const admin = await bootstrapAdmin();
+        const target = await aSignedInConsumer();
+        const before = await revocationVersion(target.id);
+
+        const set = await call(
+          'PATCH',
+          `/users/${target.id}/status`,
+          { status, reason: REASON },
+          admin.accessToken,
+        );
+        expect(set.status).toBe(200);
+        // One bump, the status write's own; the listener then ends the old
+        // refresh families without bumping again.
+        expect(await familiesEnded(target.id)).toBe(true);
+        expect(await revocationVersion(target.id)).toBe(before + 1);
+        // Reopened: a session from before must not come back with it.
+        const reopened = await call(
+          'PATCH',
+          `/users/${target.id}/status`,
+          { status: UserStatus.ACTIVE, reason: REASON },
+          admin.accessToken,
+        );
+        expect(reopened.status).toBe(200);
+
+        const refreshed = await call('POST', '/auth/refresh', {
+          refreshToken: target.refreshToken,
+        });
+        expect(refreshed.status).toBe(401);
+        // A sign-in after the listener has run works.
+        const login = await call('POST', '/auth/login', {
+          email: target.email,
+          password: PASSWORD,
+        });
+        expect(login.status).toBe(200);
+        const fresh = login.body['tokens'] as { accessToken: string; refreshToken: string };
+        expect((await call('GET', '/auth/me', undefined, fresh.accessToken)).status).toBe(200);
+        expect(
+          (await call('POST', '/auth/refresh', { refreshToken: fresh.refreshToken })).status,
+        ).toBe(200);
+        const audit = await auditLogModel
+          .find({ targetType: 'user', targetId: target.id })
+          .sort({ timestamp: 1 })
+          .lean()
+          .exec();
+        expect(audit.map(row => [row.action, row.reason, String(row.adminId)])).toEqual([
+          [action, REASON, admin.id],
+          ['user_activated', REASON, admin.id],
+        ]);
+      },
+    );
+
+    // The listener runs after the reply. Held back here until the account is
+    // set back to ACTIVE and signed in again, it must end only the sessions the
+    // status write ended: the new one keeps working, the old ones stay ended.
+    it.each([
+      [UserStatus.SUSPENDED, 'handleUserSuspendedLegacy'],
+      [UserStatus.BLOCKED, 'handleUserBlockedLegacy'],
+      [UserStatus.PENDING, 'handleUserStatusChangedLegacy'],
+    ] as const)(
+      'set to %s, reopened and signed in before the listener runs: the new session survives it',
+      async (status, handler) => {
+        const admin = await bootstrapAdmin();
+        const target = await aSignedInConsumer();
+
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        const late: Array<Promise<void>> = [];
+        const original = listener[handler].bind(listener);
+        const held = jest.spyOn(listener, handler).mockImplementation(async event => {
+          const run = (async (): Promise<void> => {
+            await gate;
+            await original(event as never);
+          })();
+          late.push(run);
+          await run;
+        });
+        try {
+          for (const next of [status, UserStatus.ACTIVE]) {
+            const set = await call(
+              'PATCH',
+              `/users/${target.id}/status`,
+              { status: next, reason: REASON },
+              admin.accessToken,
+            );
+            expect(set.status).toBe(200);
+          }
+          const login = await call('POST', '/auth/login', {
+            email: target.email,
+            password: PASSWORD,
+          });
+          expect(login.status).toBe(200);
+          const fresh = login.body['tokens'] as { accessToken: string; refreshToken: string };
+
+          release();
+          expect(late.length).toBeGreaterThan(0);
+          await Promise.all(late);
+
+          expect((await call('GET', '/auth/me', undefined, fresh.accessToken)).status).toBe(200);
+          expect(
+            (await call('POST', '/auth/refresh', { refreshToken: fresh.refreshToken })).status,
+          ).toBe(200);
+          expect((await call('GET', '/auth/me', undefined, target.accessToken)).status).toBe(401);
+          expect(
+            (await call('POST', '/auth/refresh', { refreshToken: target.refreshToken })).status,
+          ).toBe(401);
+        } finally {
+          release();
+          held.mockRestore();
+        }
+      },
+    );
+
+    it.each([UserStatus.DELETED, UserStatus.ANONYMIZED])(
+      'refuses status %s (USER_STATUS_USE_DELETE), and the account is unchanged',
+      async status => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+
+        const reply = await call(
+          'PATCH',
+          `/users/${target.id}/status`,
+          { status, reason: REASON },
+          admin.accessToken,
+        );
+
+        expect([reply.status, reply.body['code']]).toEqual([400, 'USER_STATUS_USE_DELETE']);
+        const doc = await stored(target.email);
+        expect(doc?.status).toBe(UserStatus.ACTIVE);
+        expect(doc?.deletedAt ?? null).toBeNull();
+        expect(await auditLogModel.countDocuments({ targetId: target.id })).toBe(0);
+      },
+    );
+
+    it('refuses a status change on a closed account (USER_ACCOUNT_CLOSED)', async () => {
+      const admin = await bootstrapAdmin();
+      const target = await aConsumer();
+      await closeDirectly(target.id);
+
+      const reply = await call(
+        'PATCH',
+        `/users/${target.id}/status`,
+        { status: UserStatus.ACTIVE, reason: REASON },
+        admin.accessToken,
+      );
+
+      expect([reply.status, reply.body['code']]).toEqual([400, 'USER_ACCOUNT_CLOSED']);
+      expect((await stored(target.email))?.status).toBe(UserStatus.DELETED);
+      expect(await auditLogModel.countDocuments({ targetId: target.id })).toBe(0);
+    });
+
+    it.each(['superuser', 'ACTIVE', 7, ['active'], null])(
+      'PATCH /users/:id/status refuses the status %p before any write',
+      async status => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+
+        const reply = await call(
+          'PATCH',
+          `/users/${target.id}/status`,
+          { status, reason: REASON },
+          admin.accessToken,
+        );
+
+        expect(reply.status).toBe(400);
+        expect((await stored(target.email))?.status).toBe(UserStatus.ACTIVE);
+        expect(await auditLogModel.countDocuments({ targetId: target.id })).toBe(0);
+      },
+    );
+
+    it('PATCH /users/:id/status needs a reason, as the admin route does', async () => {
+      const admin = await bootstrapAdmin();
+      const target = await aConsumer();
+
+      const reply = await call(
+        'PATCH',
+        `/users/${target.id}/status`,
+        { status: UserStatus.SUSPENDED },
+        admin.accessToken,
+      );
+
+      expect(reply.status).toBe(400);
+      expect((await stored(target.email))?.status).toBe(UserStatus.ACTIVE);
+    });
+
+    it('a consumer cannot set a status through PATCH /users/:id/status', async () => {
+      const attacker = await register({});
+      const { accessToken } = await verify(attacker.email);
+      const target = await aConsumer();
+
+      const reply = await call(
+        'PATCH',
+        `/users/${target.id}/status`,
+        { status: UserStatus.BLOCKED, reason: REASON },
+        accessToken,
+      );
+
+      expect(reply.status).toBe(403);
+      expect((await stored(target.email))?.status).toBe(UserStatus.ACTIVE);
+    });
+
+    it.each([UserStatus.SUSPENDED, UserStatus.ACTIVE, UserStatus.DELETED, 'superuser'])(
+      'PATCH /users/:id takes no status (%p): 400, nothing written',
+      async status => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+        await userModel
+          .updateOne({ _id: target.id }, { $set: { status: UserStatus.PENDING } })
+          .exec();
+
+        const reply = await call('PATCH', `/users/${target.id}`, { status }, admin.accessToken);
+
+        expect(reply.status).toBe(400);
+        expect((await stored(target.email))?.status).toBe(UserStatus.PENDING);
+      },
+    );
+
+    it.each([false, true])('sets isEmailVerified to the boolean %p', async value => {
+      const admin = await bootstrapAdmin();
+      const target = await aConsumer();
+
+      const reply = await call(
+        'PATCH',
+        `/users/${target.id}`,
+        { isEmailVerified: value },
+        admin.accessToken,
+      );
+
+      expect(reply.status).toBe(200);
+      expect((await stored(target.email))?.isEmailVerified).toBe(value);
+    });
+
+    it.each(['false', 'true', 0])(
+      'refuses isEmailVerified %p, which is not a boolean, and stores nothing',
+      async value => {
+        const admin = await bootstrapAdmin();
+        const target = await aConsumer();
+
+        const reply = await call(
+          'PATCH',
+          `/users/${target.id}`,
+          { isEmailVerified: value },
+          admin.accessToken,
+        );
+
+        expect(reply.status).toBe(400);
+        expect((await stored(target.email))?.isEmailVerified).toBe(true);
+      },
+    );
   });
 
   // ─── Privileged accounts stored before the fix ──────────────────────────────

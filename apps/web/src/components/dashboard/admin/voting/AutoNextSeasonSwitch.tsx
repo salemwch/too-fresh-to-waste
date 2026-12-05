@@ -3,10 +3,10 @@
 import { useId } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { votingAdminService } from '@/services/voting.service';
-import { serverMessage } from '@/lib/server-message';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { isAutoNextSeason, type VotingCycleRow } from '@/types/voting';
 
 /** Every cached cycle list: the voting page's pages and the live dashboard's. */
@@ -56,6 +56,7 @@ interface AutoNextSeasonSwitchProps {
  */
 export function AutoNextSeasonSwitch({ cycle, variant }: AutoNextSeasonSwitchProps) {
   const t = useTranslations('adminVoting.autoMode');
+  const failureCopy = useFailureCopy();
   const queryClient = useQueryClient();
   const labelId = useId();
   const hintId = useId();
@@ -67,7 +68,7 @@ export function AutoNextSeasonSwitch({ cycle, variant }: AutoNextSeasonSwitchPro
       void queryClient.invalidateQueries({ queryKey: VOTING });
     },
     onError: error => {
-      toast.error(serverMessage(error) ?? t('saveError'));
+      toastFailure(failureCopy(error, t('saveError')));
       void queryClient.invalidateQueries({ queryKey: VOTING });
     },
   });

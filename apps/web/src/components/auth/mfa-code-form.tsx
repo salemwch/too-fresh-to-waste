@@ -10,6 +10,7 @@ import { AuthFormError } from '@/components/auth/auth-form-error';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
 import { responseStatus } from '@/lib/http-failure';
 import { signedInDestination } from '@/lib/login-callback';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { announceSession } from '@/lib/session-channel';
 import { authService } from '@/services/auth.service';
 
@@ -24,24 +25,27 @@ const FORM_ERROR_ID = 'mfa-form-error';
  *
  * A wrong code keeps the challenge, so the user tries again. An expired, used
  * or locked challenge cannot be retried and sends the user back to sign in
- * with the API's reason (`onRestart`).
+ * with the API's reason (`onRestart`). The reasons are this form's mapping of
+ * the API's codes (a raw 5xx text is never shown); each carries the server's
+ * reference when one came.
  */
 export function MfaCodeForm({
   mfaToken,
   onRestart,
 }: {
   mfaToken: string;
-  /** Back to the sign-in form, with the message to show there, if any. */
-  onRestart: (message?: string) => void;
+  /** Back to the sign-in form, with the reason to show there, if any. */
+  onRestart: (reason?: FailureCopy) => void;
 }) {
   const t = useTranslations('auth');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const focusRequest = useFocusRequest();
   const fieldRef = useRef<HTMLInputElement>(null);
   const [backup, setBackup] = useState(false);
   const [code, setCode] = useState('');
   const [fieldError, setFieldError] = useState('');
-  const [formError, setFormError] = useState('');
+  const [formError, setFormError] = useState<FailureCopy | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // The step replaces the form the user was typing in, so the field takes focus.
@@ -72,7 +76,7 @@ export function MfaCodeForm({
     setBackup(value => !value);
     setCode('');
     setFieldError('');
-    setFormError('');
+    setFormError(null);
   };
 
   async function handleSubmit(event: React.FormEvent) {
@@ -85,7 +89,7 @@ export function MfaCodeForm({
       return;
     }
     setFieldError('');
-    setFormError('');
+    setFormError(null);
     setIsSubmitting(true);
     try {
       const response = await authService.verifyMfa({ mfaToken, code: normalizeMfaCode(code) });
@@ -101,15 +105,16 @@ export function MfaCodeForm({
       const body = (error as { response?: { data?: unknown } } | null)?.response?.data;
       const info = readApiError(body);
       const serverMessage = status !== undefined && status < 500 ? (info.message ?? null) : null;
+      const { reference } = failureCopy(error, '');
       if (info.code === 'VERIFICATION_SESSION_EXPIRED') {
-        onRestart(serverMessage ?? t('mfaExpired'));
+        onRestart({ message: serverMessage ?? t('mfaExpired'), reference });
         return;
       }
       // Two-step was turned off elsewhere after the code was asked: this
       // challenge can never pass. Our sentence, since the API's ("not turned
       // on") does not say what to do; a fresh sign-in needs no code.
       if (info.code === 'MFA_NOT_ENABLED') {
-        onRestart(t('mfaNoLongerOn'));
+        onRestart({ message: t('mfaNoLongerOn'), reference });
         return;
       }
       if (info.code === 'VERIFICATION_CODE_INVALID') {
@@ -117,7 +122,10 @@ export function MfaCodeForm({
         focusRequest(FIELD_ID);
         return;
       }
-      setFormError(serverMessage ?? (status === undefined ? t('networkError') : t('mfaFailed')));
+      setFormError({
+        message: serverMessage ?? (status === undefined ? t('networkError') : t('mfaFailed')),
+        reference,
+      });
       focusRequest(FORM_ERROR_ID);
     }
   }
@@ -180,7 +188,13 @@ export function MfaCodeForm({
           </p>
         </div>
 
-        {formError && <AuthFormError id={FORM_ERROR_ID} message={formError} />}
+        {formError && (
+          <AuthFormError
+            id={FORM_ERROR_ID}
+            message={formError.message}
+            reference={formError.reference}
+          />
+        )}
 
         <Button
           type='submit'

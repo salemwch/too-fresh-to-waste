@@ -182,6 +182,23 @@ describe('Offer search from the Home screen (real MongoDB)', () => {
     it('lists everything when nothing is typed', async () => {
       await expect(titlesFor(base)).resolves.toHaveLength(3);
     });
+
+    it('keeps the Surprise Bag listing a daily bag came from', async () => {
+      // Every branch reaches the card with it, so a list never drops the marker.
+      const listingId = new Types.ObjectId();
+      const sousse = await shop('Boulangerie du jour', SOUSSE);
+      await offer(sousse, 'Sac du jour', { listingId });
+
+      const { data } = await service.findAll(
+        1,
+        20,
+        { page: 1, limit: 20, ...base, search: 'sac du jour' } as SearchOffersDto,
+        { userId: new Types.ObjectId().toHexString(), role: 'consumer' },
+      );
+      const rows = data as unknown as Array<{ title: string; listingId?: unknown }>;
+      expect(rows.map(row => row.title)).toEqual(['Sac du jour']);
+      expect(String(rows[0]?.listingId)).toBe(listingId.toHexString());
+    });
   });
 
   it('keeps the featured filter and the search both applied', async () => {

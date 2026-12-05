@@ -19,7 +19,7 @@ import {
   UpdateQuery,
 } from 'mongoose';
 
-import { UserRole } from '@foodwaste/shared';
+import { UserRole, offerCategoriesOf } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
@@ -31,6 +31,7 @@ import { TimezoneUtil } from '../common/utils/timezone.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
+import { assertShopStaff } from '../establishments/utils/shop-staff.util';
 import { storeStopCode, type StoreTradingInput } from '../establishments/utils/store-trading.util';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
@@ -47,7 +48,18 @@ import {
   URGENCY_THRESHOLD_HOURS,
 } from './config/featuring.config';
 import { CreateOfferDto } from './DTO/create-offer.dto';
-import { assertCanPublish, assertStoreTrading } from './utils/publish-gate.util';
+import {
+  assertCanPublish,
+  assertPublishingNotStopped,
+  assertShopNotPaused,
+  assertStoreTrading,
+  publishingDayOf,
+} from './utils/publish-gate.util';
+import {
+  DailyAvailability,
+  type DailyAvailabilityDocument,
+} from '../availability/schemas/daily-availability.schema';
+import type { PublishingStop } from '../establishments/schemas/establishment.schema';
 import { OfferCardDto } from './DTO/offer-list.dto';
 import type { MyOffersFilters } from './DTO/my-offers-query.dto';
 import type { OfferShortcutDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
@@ -57,15 +69,21 @@ import { UpdateOfferDto } from './DTO/update-offer.dto';
 import { OfferPresenter } from './presenters/offer.presenter';
 import { resolveEstablishmentTypeFilter } from './utils/establishment-type-filter.util';
 import {
+  HOLDS_RESERVATIONS,
   NO_RESERVATIONS,
   TOGGLABLE_STATUSES,
   judgedStatus,
+  onSaleRefusal,
+  pauseRefusal,
   reactivationStateOf,
+  resumeRefusal,
+  retotalRefusal,
   ruleFor,
   windowStillOpen,
   type OfferStatusRule,
 } from './utils/offer-status-machine.util';
 import {
+  MADE_BY_HAND,
   SHORTCUT_FIELDS,
   USUAL_STATUSES,
   YESTERDAY_OFFERS_MAX,
@@ -85,10 +103,25 @@ import {
   ORDERABLE_FIELDS,
   afterWrite,
   comebackReasonOf,
+  windowOpenAt,
   withComebackStamp,
   type OrderableOffer,
 } from './utils/orderable.util';
-import { Offer, OfferDocument, OfferStatus, OfferType, Currency } from './schemas/offer.schema';
+import { validatedOfferPricing, type OfferPricing } from './utils/offer-pricing.util';
+import { pickupMinutes } from './utils/pickup-time.util';
+import {
+  Offer,
+  OfferDocument,
+  OfferStatus,
+  OfferType,
+  Currency,
+  type OfferPause,
+} from './schemas/offer.schema';
+import {
+  ListingOfferEvent,
+  type ListingOfferEventDocument,
+  type ListingOfferEventType,
+} from './schemas/listing-offer-event.schema';
 
 import { appError } from '../common/errors';
 // OFFER_LIST_FIELDS no longer needed — aggregation pipelines select fields via $project
@@ -220,6 +253,7 @@ interface OfferBase {
   isPickupToday?: boolean;
   isPickupTomorrow?: boolean;
   estimatedWeight?: string;
+  listingId?: unknown;
 }
 
 /**
@@ -281,18 +315,47 @@ interface AggregateCountResult {
   total: number;
 }
 
-interface OfferPricing {
-  originalPrice: number;
-  discountedPrice: number;
-  discountPercentage: number;
-  currency: Currency;
-}
-
 interface OfferPickupTimeSlot {
   startTime: string;
   endTime: string;
   maxOrders?: number | undefined; // Optional — business decides. No limit if unset.
   currentOrders?: number | undefined;
+}
+
+/** What every new offer is checked on (`newOffer`), whoever makes it. */
+interface NewOfferFields {
+  pricing: Partial<OfferPricing>;
+  pickupTimeSlots: OfferPickupTimeSlot[];
+  totalQuantity: number;
+  availableFrom: Date;
+  availableUntil: Date;
+}
+
+/**
+ * One day of a Surprise Bag listing, as it goes on sale
+ * (`publishFromListing`): the listing's bag, today's quantity, its pickup on
+ * that day.
+ */
+export interface ListingDayOffer {
+  listingId: Types.ObjectId;
+  /** The Tunis day, `YYYY-MM-DD`. */
+  availabilityDate: string;
+  establishmentId: Types.ObjectId;
+  title: string;
+  description: string;
+  categories: string[];
+  images: string[];
+  pricing: Partial<OfferPricing>;
+  totalQuantity: number;
+  pickupTimeSlots: Array<{ startTime: string; endTime: string }>;
+  /** The pickup's end that day. */
+  availableUntil: Date;
+}
+
+/** What `publishFromListing` put on sale, and whose listing streak it counts for. */
+export interface ListingPublication {
+  offerId: Types.ObjectId;
+  listingOwnerId: string | null;
 }
 
 interface StatusUpdateData extends PublicationFields {
@@ -363,10 +426,36 @@ export interface OfferViewer {
   assignedEstablishmentId?: string | undefined;
 }
 
+/**
+ * The caller of a method that takes its parts one by one (`update`, `remove`,
+ * `reactivateOffer`, `toggleOfferActive`); an empty assigned point is none.
+ */
+function viewerOf(
+  userId: string,
+  role: UserRole | string,
+  assignedEstablishmentId?: string,
+): OfferViewer {
+  return {
+    userId,
+    role,
+    ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+  };
+}
+
 /** Administrators and moderators see every offer and every contact. */
 function isStaff(viewer: OfferViewer): boolean {
   return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
 }
+
+/** What `pauseOffer` and `resumeOffer` answer: the sale state after the change. */
+export interface OfferPauseState {
+  _id: Types.ObjectId;
+  status: OfferStatus;
+  isActive: boolean;
+  pause?: OfferPause;
+}
+
+const PAUSE_STATE_FIELDS = '_id status isActive pause';
 
 /**
  * The statuses a merchant or location manager may put an offer in. The rest
@@ -403,6 +492,20 @@ const STATUSES_THAT_STRAND_RESERVATIONS: ReadonlySet<string> = new Set([
   OfferStatus.DRAFT,
 ]);
 
+/**
+ * The statuses of a published offer: on sale, sold out, paused by its shop or
+ * suspended by moderation. An administrator's cancel of one, while its window
+ * is open, stops the shop's publications for the day (`publishingStopOf`). A
+ * draft was never published and an expired offer has ended, so cancelling
+ * either takes nothing off sale (owner, 2026-12-02).
+ */
+const PUBLISHED_STATUSES: ReadonlySet<unknown> = new Set([
+  OfferStatus.ACTIVE,
+  OfferStatus.SOLD_OUT,
+  OfferStatus.PAUSED,
+  OfferStatus.SUSPENDED,
+]);
+
 /** The fields of an offer that decide who works on it. */
 interface OfferRefs {
   status?: unknown;
@@ -410,15 +513,29 @@ interface OfferRefs {
   establishmentId?: unknown;
 }
 
-/** The fields of an offer that decide which status it may move to: who works on it, and what `isOrderableNow` reads. */
-interface OfferStatusRefs extends OfferRefs, OrderableOffer {}
+/** The fields of an offer a record of its listing's day names (`listingEventOf`). */
+interface ListingOfferRefs {
+  _id?: unknown;
+  listingId?: unknown;
+  availabilityDate?: unknown;
+  establishmentId?: unknown;
+  availableUntil?: unknown;
+}
+
+/**
+ * The fields of an offer that decide which status it may move to: who works
+ * on it, what `isOrderableNow` reads, and the listing's day it was made for.
+ */
+interface OfferStatusRefs extends OfferRefs, OrderableOffer, ListingOfferRefs {}
 
 /**
  * The fields the checks before a write read (`assertCanUpdateOffer`, and a
- * lost race judged again in `changedOfferError`): who works on the offer, and
- * what `isOrderableNow` reads, so `updateStatus` can judge a comeback on it.
+ * lost race judged again in `changedOfferError`): who works on the offer,
+ * what `isOrderableNow` reads, so `updateStatus` can judge a comeback on it,
+ * and its listing's day, so a status change of a listing's offer is recorded
+ * (`listingEventOf`) and today's bag is not deleted (`assertMayDelete`).
  */
-const STATUS_REF_FIELDS = `merchantId establishmentId ${ORDERABLE_FIELDS}`;
+const STATUS_REF_FIELDS = `merchantId establishmentId listingId availabilityDate ${ORDERABLE_FIELDS}`;
 
 /**
  * The admin actions on one offer. Each is the rule of its single route
@@ -466,6 +583,20 @@ function committedBags(offer: OfferStatusRefs): number {
 }
 
 /**
+ * Fewer bags than customers already reserved or bought would leave the
+ * offer owing bags it does not have. No one, an administrator included.
+ *
+ * @throws BadRequestException OFFER_QUANTITY_BELOW_COMMITTED
+ */
+function assertCoversCommitted(offer: OfferStatusRefs, total: number): void {
+  if (total < committedBags(offer)) {
+    throw new BadRequestException(
+      appError('OFFER_QUANTITY_BELOW_COMMITTED', { committed: committedBags(offer) }),
+    );
+  }
+}
+
+/**
  * The filter a write carries for the bags it was judged on, so a reservation
  * or another change landing after the check is judged again rather than
  * written over: putting the offer on sale needs a bag left over the
@@ -486,6 +617,115 @@ function bagsGuard(target: unknown, total: number | undefined): FilterQuery<Offe
  */
 function publishes(from: unknown, to: unknown): boolean {
   return to === OfferStatus.ACTIVE && from !== OfferStatus.ACTIVE;
+}
+
+/** A record of a listing's offer as it is written (`ListingOfferEvent`). */
+interface NewListingOfferEvent {
+  offerId: Types.ObjectId;
+  listingId: Types.ObjectId;
+  establishmentId: Types.ObjectId;
+  date: string;
+  type: ListingOfferEventType;
+  from?: string;
+  by: Types.ObjectId;
+  role: string;
+  at: Date;
+}
+
+/** The listing's day an offer was made for, as its record and its day name it. */
+type ListingDay = Pick<NewListingOfferEvent, 'offerId' | 'listingId' | 'establishmentId' | 'date'>;
+
+/**
+ * The writes that go with a status write, in its transaction
+ * (`writeWithEffects`); each absent or null when it does not apply.
+ */
+interface WriteEffects {
+  /** The write puts an offer of this shop on sale (`claimShopForSale`). */
+  claim?: SaleClaim | null;
+  /** The record of a listing's offer (`listingEventOf`). */
+  event?: NewListingOfferEvent | null;
+  /** An administrator's cancel stops the shop's publications for its day. */
+  stop?: ShopPublishingStop | null;
+  /** A listing's offer deleted: its day lets go of it, for a new publication. */
+  release?: ListingDay | null;
+}
+
+/** A claim on the shop by a write that puts one of its offers on sale. */
+interface SaleClaim {
+  establishmentId: Types.ObjectId;
+  /** A publication (a stop refuses it); a resumed pause is not one. */
+  publication: boolean;
+  at: Date;
+}
+
+/** An administrator's stop of a shop's publications, as written. */
+interface ShopPublishingStop {
+  establishmentId: Types.ObjectId;
+  stop: PublishingStop;
+}
+
+/** Who a record names: the person who acted, in the role they acted in. */
+function madeBy(actor: OfferViewer): Pick<NewListingOfferEvent, 'by' | 'role'> {
+  return { by: new Types.ObjectId(actor.userId), role: actor.role };
+}
+
+/** The listing's day an offer was made for; null for an offer no listing made (no listing, or no day). */
+function listingDayOf(offer: ListingOfferRefs): ListingDay | null {
+  const offerId = refIdOf(offer._id);
+  const listingId = refIdOf(offer.listingId);
+  const establishmentId = refIdOf(offer.establishmentId);
+  if (
+    offerId === undefined ||
+    listingId === undefined ||
+    establishmentId === undefined ||
+    typeof offer.availabilityDate !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    offerId: new Types.ObjectId(offerId),
+    listingId: new Types.ObjectId(listingId),
+    establishmentId: new Types.ObjectId(establishmentId),
+    date: offer.availabilityDate,
+  };
+}
+
+/**
+ * The record a status change of a listing's offer makes: `reopened` from
+ * CANCELLED back on sale; `cancelled` into CANCELLED from any other status
+ * while its window is open (a cancel after it ends takes nothing off sale).
+ * Null for any other change, and for an offer no listing made.
+ */
+function listingEventOf(
+  offer: ListingOfferRefs,
+  from: unknown,
+  to: unknown,
+  actor: OfferViewer,
+  at: Date,
+): NewListingOfferEvent | null {
+  const day = listingDayOf(offer);
+  if (day === null) {
+    return null;
+  }
+  const type = listingEventTypeOf(from, to, windowOpenAt(offer.availableUntil, at));
+  if (type === null) {
+    return null;
+  }
+  return { ...day, type, from: String(from), ...madeBy(actor), at };
+}
+
+function listingEventTypeOf(
+  from: unknown,
+  to: unknown,
+  windowOpen: boolean,
+): ListingOfferEventType | null {
+  if (from === OfferStatus.CANCELLED && to === OfferStatus.ACTIVE) {
+    return 'reopened';
+  }
+  if (to === OfferStatus.CANCELLED && from !== OfferStatus.CANCELLED && windowOpen) {
+    return 'cancelled';
+  }
+  return null;
 }
 
 /** The availability window an update leaves, and whether it differs from the stored one. */
@@ -509,6 +749,10 @@ export class OffersService {
   constructor(
     @InjectModel(Offer.name)
     private readonly offerModel: Model<OfferDocument>,
+    @InjectModel(ListingOfferEvent.name)
+    private readonly listingEventModel: Model<ListingOfferEventDocument>,
+    @InjectModel(DailyAvailability.name)
+    private readonly dayModel: Model<DailyAvailabilityDocument>,
     @InjectConnection() private readonly connection: Connection,
     private readonly logger: AppLoggerService,
     private readonly establishmentsService: EstablishmentsService,
@@ -788,24 +1032,48 @@ export class OffersService {
     });
   }
 
-  async create(
-    createOfferDto: CreateOfferDto,
-    merchantId: string,
-    userRole?: string,
-    assignedEstablishmentId?: string,
-  ): Promise<OfferDocument> {
+  /**
+   * A new offer of the caller's shop, from the merchant's create form
+   * (`POST /offers`): a draft, or on sale at once with `publish` ("Publish
+   * now", owner 2026-12-02). Any shop that trades may prepare a draft, one
+   * awaiting approval or paused included (`validateEstablishmentOwnerOnly`).
+   *
+   * A publication is a Publish Now of the new draft in the same request
+   * (`moveStatus`, which `updateStatus` runs too): its checks before
+   * anything is written, so a refusal saves nothing, not even a draft; the
+   * offer saved ACTIVE with the sale claim in one transaction; then the
+   * discovery lists and the owner's listing streak. Never stored as a draft
+   * first.
+   *
+   * @throws ForbiddenException OFFER_NOT_YOURS, a stopped store's codes; for
+   *         a publication also the publish gate's (approval, SHOP_PAUSED,
+   *         SHOP_PUBLISHING_STOPPED)
+   * @throws BadRequestException OFFER_START_IN_PAST, the checks of every new
+   *         offer (`newOffer`); for a publication also OFFER_WINDOW_PASSED
+   */
+  async create(createOfferDto: CreateOfferDto, actor: OfferViewer): Promise<OfferDocument> {
+    const { publish, ...fields } = createOfferDto;
+    // What the offer holds decides where customers find it: its items set
+    // its categories (`OFFER_ITEM_IDS` are the canonical ones and `other`);
+    // items that are all `other` keep the categories sent.
+    if (fields.items) {
+      const categories = offerCategoriesOf(fields.items, fields.categories);
+      if (categories) {
+        fields.categories = categories;
+      }
+    }
     const establishment = await this.validateEstablishmentOwnerOnly(
-      createOfferDto.establishmentId,
-      merchantId,
-      userRole,
-      assignedEstablishmentId,
+      fields.establishmentId,
+      actor.userId,
+      actor.role,
+      actor.assignedEstablishmentId,
     );
     // ✅ TIMEZONE: Convert local time (Tunisia) to UTC using proper timezone library
     // User inputs local time (e.g., 23:20 Tunisia) → Backend stores UTC (22:20)
-    const timezone = createOfferDto.timezone ?? 'Africa/Tunis';
+    const timezone = fields.timezone ?? 'Africa/Tunis';
 
-    const availableFrom = TimezoneUtil.toUTC(createOfferDto.availableFrom, timezone);
-    const availableUntil = TimezoneUtil.toUTC(createOfferDto.availableUntil, timezone);
+    const availableFrom = TimezoneUtil.toUTC(fields.availableFrom, timezone);
+    const availableUntil = TimezoneUtil.toUTC(fields.availableUntil, timezone);
     const now = new Date();
 
     // 2-minute grace period covers network latency and the "Right Now" use case
@@ -813,38 +1081,238 @@ export class OffersService {
     if (availableFrom < new Date(now.getTime() - 2 * 60 * 1000)) {
       throw new BadRequestException(appError('OFFER_START_IN_PAST'));
     }
-    if (availableUntil <= availableFrom) {
-      throw new BadRequestException(appError('OFFER_END_BEFORE_START'));
-    }
 
-    // ✅ SECURITY: Calculate discount percentage and enforce TND currency
-    const validatedPricing = this.calculateAndValidatePricing(createOfferDto.pricing);
-    this.validatePickupTimeSlots(createOfferDto.pickupTimeSlots);
-    this.validatePickupSlotsAgainstQuantity(
-      createOfferDto.pickupTimeSlots,
-      createOfferDto.totalQuantity,
+    const offer = this.newOffer(
+      {
+        ...fields,
+        availableFrom,
+        availableUntil,
+        // Explicit override — must come AFTER the spread so the merchant's
+        // choice is never overwritten by the DTO's class-field default (false).
+        isPickupToday: fields.isPickupToday === true,
+        isPickupTomorrow: fields.isPickupTomorrow === true,
+        cancellationDeadline: fields.cancellationDeadline
+          ? TimezoneUtil.toUTC(fields.cancellationDeadline, timezone)
+          : new Date(availableFrom.getTime() - 2 * 60 * 60 * 1000), // 2 hours before
+      },
+      establishment,
     );
 
-    const offer = new this.offerModel({
-      ...createOfferDto,
-      pricing: validatedPricing,
-      establishmentId: new Types.ObjectId(createOfferDto.establishmentId),
+    if (publish !== true) {
+      const savedOffer = await offer.save();
+      return savedOffer;
+    }
+    const published = await this.moveStatus(
+      offer,
+      OfferStatus.ACTIVE,
+      actor,
+      async (change, _at, session) => {
+        // A new document on every attempt: the transaction runs this again
+        // after a write conflict (another sale claim on the shop), and the
+        // attempt before was rolled back with the offer it inserted. A
+        // document already saved once would not be inserted again.
+        const written = await new this.offerModel({ ...offer.toObject(), ...change }).save({
+          session,
+        });
+        return written;
+      },
+    );
+    if (published === null) {
+      // Unreachable: `save` resolves with the document it inserted, never
+      // null; `moveStatus` allows null for a guarded update that matched nothing.
+      throw new ConflictException(appError('OFFER_CHANGED'));
+    }
+    return published;
+  }
+
+  /**
+   * Puts one day of a Surprise Bag listing on sale
+   * (`.claude/work/merchant-daily-availability.md`, Publication): a new
+   * offer built and checked as `create` builds one (`newOffer`), allowed by
+   * the same gate as any publication (`publishGate`: the shop's staff, an
+   * approved shop that trades and is not paused), saved ACTIVE with its
+   * listing and day. On sale at once and until the pickup ends: the bags are
+   * packed when the shop says yes.
+   *
+   * Written in the caller's transaction, which marks the day published in
+   * the same commit; the caller runs `afterListingPublished` once it commits.
+   * A second offer for the same listing and day is refused by
+   * `offers_listing_day`. The same transaction claims the shop
+   * (`EstablishmentsService.claimForSale`), so a shop pause at the same
+   * moment conflicts with it and one of the two retries, and records the
+   * publication (`ListingOfferEvent`).
+   *
+   * @throws ForbiddenException the publish gate's codes, SHOP_PAUSED or
+   *         SHOP_PUBLISHING_STOPPED (since the gate read the shop); FORBIDDEN
+   *         for an administrator, as a listing's day is the shop's own sale
+   * @throws BadRequestException OFFER_END_BEFORE_START, the pricing and slot codes
+   */
+  async publishFromListing(
+    day: ListingDayOffer,
+    actor: OfferViewer,
+    session: ClientSession,
+  ): Promise<ListingPublication> {
+    const shop = await this.publishGate({ establishmentId: day.establishmentId }, actor);
+    if (shop === null) {
+      throw new ForbiddenException(appError('FORBIDDEN'));
+    }
+    const offer = this.newOffer(
+      {
+        ...day,
+        type: OfferType.SURPRISE_BAG,
+        status: OfferStatus.ACTIVE,
+        ...this.statusWriteFields(OfferStatus.DRAFT, OfferStatus.ACTIVE),
+        availableFrom: new Date(),
+        isPickupToday: true,
+      },
+      shop,
+    );
+    const at = new Date();
+    await this.claimShopForSale(
+      { establishmentId: day.establishmentId, publication: true, at },
+      session,
+    );
+    await offer.save({ session });
+    const offerId = offer._id as Types.ObjectId;
+    const published: NewListingOfferEvent = {
+      offerId,
+      listingId: day.listingId,
+      establishmentId: day.establishmentId,
+      date: day.availabilityDate,
+      type: 'published',
+      ...madeBy(actor),
+      at,
+    };
+    await this.listingEventModel.create([published], { session });
+    return { offerId, listingOwnerId: this.listingOwnerOf(shop) };
+  }
+
+  /**
+   * Today's number of bags of an offer a listing put on sale
+   * (`.claude/work/merchant-daily-availability.md`, One bag, one day): the
+   * total changes and the status follows it as `update` makes it follow a
+   * new total (`statusMovedByTotal`, then `syncSoldOutStatus` in the write's
+   * transaction), never below the bags reserved or sold. Unlike `update`,
+   * bags customers booked do not block it: their orders hold their own
+   * bags, and only the number left for others moves. Only an offer a listing
+   * made (`listingId`); any other reads as not found.
+   *
+   * The write holds the counts it was judged on (`bagsGuard`) and, when the
+   * status follows, the status; a booking landing meanwhile makes it judged
+   * again on the offer as it is (`changedOfferError`).
+   *
+   * @throws NotFoundException OFFER_NOT_FOUND
+   * @throws ForbiddenException OFFER_NOT_YOURS, OFFER_SUSPENDED (under moderation: `retotalRefusal`)
+   * @throws BadRequestException OFFER_WINDOW_PASSED (over), OFFER_QUANTITY_BELOW_COMMITTED,
+   *         the status machine's refusals
+   * @throws ConflictException OFFER_CHANGED
+   */
+  async setListingOfferTotal(id: string, total: number, actor: OfferViewer): Promise<void> {
+    const _id = new Types.ObjectId(id);
+    const offer = await this.offerModel
+      .findOne({ _id, listingId: { $type: 'objectId' } })
+      .select(`${STATUS_REF_FIELDS} pickupTimeSlots`)
+      .lean<OfferStatusRefs & { pickupTimeSlots?: OfferPickupTimeSlot[] }>()
+      .exec();
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    await this.assertMayManage(offer, actor);
+    const change: UpdateOfferDto = { totalQuantity: total };
+    this.assertMayRetotal(offer, change, actor);
+    this.validatePickupSlotsAgainstQuantity(offer.pickupTimeSlots ?? [], total);
+
+    const statusFollowsQuantity = this.statusFollowsTotal(offer, change);
+    const transitions = await this.writeOfferUpdate(
+      {
+        _id,
+        ...(statusFollowsQuantity ? { status: offer.status } : {}),
+        ...bagsGuard(undefined, total),
+      },
+      { totalQuantity: total, lastModifiedBy: new Types.ObjectId(actor.userId) },
+      statusFollowsQuantity,
+    );
+    if (transitions === null) {
+      throw await this.changedOfferError(id, current => {
+        this.assertMayRetotal(current, change, actor);
+      });
+    }
+    if (transitions.length === 0) {
+      // The cards copy the bags left; without this they kept the old number until the TTL.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    }
+    await this.afterStockSync(id, transitions, 'a quantity change');
+  }
+
+  /**
+   * What a new total alone may not do: change an offer under moderation or
+   * over (`retotalRefusal`), move the status where the status machine
+   * refuses (`statusMovedByTotal`), or go below the bags reserved or sold
+   * (`assertCoversCommitted`).
+   *
+   * @throws ForbiddenException OFFER_SUSPENDED
+   * @throws BadRequestException OFFER_WINDOW_PASSED, the status machine's, OFFER_QUANTITY_BELOW_COMMITTED
+   */
+  private assertMayRetotal(
+    offer: OfferStatusRefs,
+    change: UpdateOfferDto,
+    actor: OfferViewer,
+  ): void {
+    const refusal = retotalRefusal(offer, actor.role === UserRole.ADMIN);
+    if (refusal === 'OFFER_SUSPENDED') {
+      throw new ForbiddenException(appError(refusal));
+    }
+    if (refusal !== null) {
+      throw new BadRequestException(appError(refusal));
+    }
+    const movedByTotal = this.statusMovedByTotal(offer, change);
+    if (movedByTotal !== null) {
+      this.assertMayChangeStatus(
+        offer,
+        movedByTotal,
+        actor,
+        offer.availableUntil,
+        change.totalQuantity,
+      );
+    }
+    if (change.totalQuantity !== undefined) {
+      assertCoversCommitted(offer, change.totalQuantity);
+    }
+  }
+
+  /** What follows a listing's day going on sale, once its transaction committed (`afterStatusChange`). */
+  async afterListingPublished(publication: ListingPublication): Promise<void> {
+    await this.afterStatusChange(OfferStatus.DRAFT, OfferStatus.ACTIVE, publication.listingOwnerId);
+  }
+
+  /**
+   * A new offer of `establishment`, not saved, after the checks every new
+   * offer passes whoever makes it (`create` by hand, `publishFromListing`
+   * from a listing): a window that ends after it starts, the pricing rule,
+   * pickup slots in order and within the quantity.
+   *
+   * @throws BadRequestException OFFER_END_BEFORE_START, the pricing and slot codes
+   */
+  private newOffer<T extends NewOfferFields>(
+    fields: T,
+    establishment: EstablishmentDocument,
+  ): OfferDocument {
+    if (fields.availableUntil <= fields.availableFrom) {
+      throw new BadRequestException(appError('OFFER_END_BEFORE_START'));
+    }
+    // ✅ SECURITY: Calculate discount percentage and enforce TND currency
+    const pricing = validatedOfferPricing(fields.pricing);
+    this.validatePickupTimeSlots(fields.pickupTimeSlots);
+    this.validatePickupSlotsAgainstQuantity(fields.pickupTimeSlots, fields.totalQuantity);
+
+    return new this.offerModel({
+      ...fields,
+      pricing,
+      establishmentId: establishment._id,
       // The establishment's owner, also when their location manager creates
       // it: the owner's pricing history and the offer page read `merchantId`.
       merchantId: establishment.ownerId,
-      availableFrom,
-      availableUntil,
-      // Explicit override — must come AFTER the spread so the merchant's
-      // choice is never overwritten by the DTO's class-field default (false).
-      isPickupToday: createOfferDto.isPickupToday === true,
-      isPickupTomorrow: createOfferDto.isPickupTomorrow === true,
-      cancellationDeadline: createOfferDto.cancellationDeadline
-        ? TimezoneUtil.toUTC(createOfferDto.cancellationDeadline, timezone)
-        : new Date(availableFrom.getTime() - 2 * 60 * 60 * 1000), // 2 hours before
     });
-
-    const savedOffer = await offer.save();
-    return savedOffer;
   }
 
   /**
@@ -1117,6 +1585,7 @@ export class OffersService {
             featuredAt: 1,
             isPickupToday: 1,
             isPickupTomorrow: 1,
+            listingId: 1,
           },
         },
         // Apply sorting
@@ -1293,6 +1762,7 @@ export class OffersService {
             featuredAt: 1,
             isPickupToday: 1,
             isPickupTomorrow: 1,
+            listingId: 1,
           },
         },
         { $sort: { distance: 1 } }, // Sort by distance (nearest first)
@@ -1595,6 +2065,10 @@ export class OffersService {
    * - A merchant or manager does not cancel or unpublish an offer customers
    *   reserved (STATUSES_THAT_STRAND_RESERVATIONS), the rule `update()` and
    *   `remove()` apply. An administrator may, as in `update()`.
+   * - Nobody pauses through a status change, an administrator included: a
+   *   pause is the shop's own decision and says why (`pauseOffer`). PAUSED
+   *   sent back to a paused offer with an edit is no change, and is judged
+   *   like any other unchanged status.
    */
   private assertMayChangeStatus(
     offer: OfferStatusRefs,
@@ -1604,7 +2078,11 @@ export class OffersService {
     totalQuantity: unknown = offer.totalQuantity,
   ): void {
     const isAdmin = actor.role === UserRole.ADMIN;
-    if (!isAdmin && !MERCHANT_SETTABLE_STATUSES.has(String(target))) {
+    const keepsItsPause = target === OfferStatus.PAUSED && offer.status === OfferStatus.PAUSED;
+    if (target === OfferStatus.PAUSED && !keepsItsPause) {
+      throw new ForbiddenException(appError('OFFER_STATUS_NOT_ALLOWED'));
+    }
+    if (!isAdmin && !keepsItsPause && !MERCHANT_SETTABLE_STATUSES.has(String(target))) {
       throw new ForbiddenException(appError('OFFER_STATUS_NOT_ALLOWED'));
     }
     if (!isAdmin && offer.status === OfferStatus.SUSPENDED) {
@@ -1614,11 +2092,10 @@ export class OffersService {
     if (!rule.next.has(String(target))) {
       throw this.statusMachineRefusal(rule.refusal);
     }
-    if (target === OfferStatus.ACTIVE && !windowStillOpen(availableUntil)) {
-      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
-    }
-    if (target === OfferStatus.ACTIVE && !(Number(totalQuantity ?? 0) > committedBags(offer))) {
-      throw new BadRequestException(appError('OFFER_NO_BAGS_LEFT'));
+    const onSale =
+      target === OfferStatus.ACTIVE ? onSaleRefusal(offer, availableUntil, totalQuantity) : null;
+    if (onSale !== null) {
+      throw new BadRequestException(appError(onSale));
     }
     if (
       !isAdmin &&
@@ -1724,12 +2201,8 @@ export class OffersService {
     if (Number(offer.reservedQuantity ?? 0) > 0 && actor.role !== UserRole.ADMIN) {
       throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
     }
-    // Fewer bags than customers already reserved or bought would leave the
-    // offer owing bags it does not have. No one, an administrator included.
-    if (dto.totalQuantity !== undefined && dto.totalQuantity < committedBags(offer)) {
-      throw new BadRequestException(
-        appError('OFFER_QUANTITY_BELOW_COMMITTED', { committed: committedBags(offer) }),
-      );
+    if (dto.totalQuantity !== undefined) {
+      assertCoversCommitted(offer, dto.totalQuantity);
     }
     return window;
   }
@@ -1914,17 +2387,7 @@ export class OffersService {
    * that would be refused.
    */
   async assertCanUpdateOffer(id: string, actor: OfferViewer, dto: UpdateOfferDto): Promise<void> {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-    const offer = await this.offerModel
-      .findById(id)
-      .select(STATUS_REF_FIELDS)
-      .lean<OfferStatusRefs>()
-      .exec();
-    if (!offer) {
-      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-    }
+    const offer = await this.readStatusRefs(id);
     await this.assertMayManage(offer, actor);
     this.assertMayUpdate(offer, dto, actor);
   }
@@ -2082,6 +2545,7 @@ export class OffersService {
           availableUntil: { $gte: usualRecencyCutoff(now) },
           'comeback.seq': { $gte: 1 },
           ...NO_RESERVATIONS,
+          ...MADE_BY_HAND,
         })
         .select(SHORTCUT_FIELDS)
         .slice('images', 1)
@@ -2093,6 +2557,7 @@ export class OffersService {
           status: { $in: YESTERDAY_STATUSES },
           availableFrom: { $lt: day.end },
           availableUntil: { $gt: day.start },
+          ...MADE_BY_HAND,
         })
         .select(SHORTCUT_FIELDS)
         .slice('images', 1)
@@ -2122,11 +2587,7 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.loadOffer(id);
-    const actor: OfferViewer = {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    };
+    const actor = viewerOf(userId, userRole, assignedEstablishmentId);
     await this.assertMayManage(offer, actor);
     const window = this.assertMayUpdate(offer, updateOfferDto, actor);
 
@@ -2145,9 +2606,18 @@ export class OffersService {
     const publishingShop =
       updateOfferDto.status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
 
+    // Categories follow what the offer holds: the items sent, otherwise the
+    // stored ones; items that name no category keep the categories sent.
+    const items = updateOfferDto.items ?? offer.items;
+    if (items && (updateOfferDto.items || updateOfferDto.categories)) {
+      const categories = offerCategoriesOf(items, updateOfferDto.categories);
+      if (categories) {
+        updateOfferDto.categories = categories;
+      }
+    }
     if (updateOfferDto.pricing) {
       // ✅ SECURITY: Calculate discount percentage and enforce TND currency
-      updateOfferDto.pricing = this.calculateAndValidatePricing(updateOfferDto.pricing);
+      updateOfferDto.pricing = validatedOfferPricing(updateOfferDto.pricing);
     }
     if (updateOfferDto.pickupTimeSlots) {
       this.validatePickupTimeSlots(updateOfferDto.pickupTimeSlots);
@@ -2199,16 +2669,21 @@ export class OffersService {
     // the status here is unchanged, so this finds none.
     const now = new Date();
     const comeback = comebackReasonOf(offer, afterWrite(offer, fields), now);
-    const transitions = await this.writeOfferUpdate(
-      {
-        _id: new Types.ObjectId(id),
-        ...(judgedOnStatus ? { status: offer.status } : {}),
-        ...(actor.role === UserRole.ADMIN ? {} : NO_RESERVATIONS),
-        ...bagsGuard(updateOfferDto.status, newTotal),
-      },
-      withComebackStamp(fields, comeback, now),
-      statusFollowsQuantity,
-    );
+    const effects = this.statusEffectsOf(offer, updateOfferDto.status, actor, now);
+    const transitions = await this.writeWithEffects(effects, async session => {
+      const written = await this.writeOfferUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          ...(judgedOnStatus ? { status: offer.status } : {}),
+          ...(actor.role === UserRole.ADMIN ? {} : NO_RESERVATIONS),
+          ...bagsGuard(updateOfferDto.status, newTotal),
+        },
+        withComebackStamp(fields, comeback, now),
+        statusFollowsQuantity,
+        session,
+      );
+      return written;
+    });
     if (transitions === null) {
       throw await this.changedOfferError(id, current => {
         this.assertMayUpdate(current, updateOfferDto, actor);
@@ -2239,15 +2714,20 @@ export class OffersService {
    * on the offer it left run in one transaction, so the status is judged on
    * the counts written: the first write holds the document, so a reservation
    * landing meanwhile waits for the commit and is judged on the new status.
+   * Otherwise it runs in `session`, the transaction that records a status
+   * change (`writeWithEffects`); a status set in the form is never one
+   * the total moves (`statusFollowsTotal`), so the two never meet.
    */
   private async writeOfferUpdate(
     filter: FilterQuery<OfferDocument>,
     update: UpdateQuery<OfferDocument>,
     statusFollowsQuantity: boolean,
+    session: ClientSession | null = null,
   ): Promise<SoldOutTransition[] | null> {
     if (!statusFollowsQuantity) {
       const written = await this.offerModel
         .findOneAndUpdate(filter, update)
+        .session(session)
         .select('_id')
         .lean()
         .exec();
@@ -2261,6 +2741,161 @@ export class OffersService {
       return offer;
     });
     return written ? written.transitions : null;
+  }
+
+  /**
+   * A guarded write and what goes with it (`WriteEffects`), in one
+   * transaction: none is saved without the others. A write that puts an
+   * offer on sale claims the shop (`claimShopForSale`), so a shop pause or an
+   * administrator's cancel at the same moment conflicts with it and one of
+   * the two retries. A write with nothing going with it runs alone, as it
+   * always did. Null when `write` matched nothing, and then nothing else is
+   * written.
+   *
+   * @throws ForbiddenException SHOP_PAUSED, SHOP_PUBLISHING_STOPPED (the claim)
+   */
+  private async writeWithEffects<T>(
+    effects: WriteEffects,
+    write: (session: ClientSession | null) => Promise<T | null>,
+  ): Promise<T | null> {
+    const { claim = null, event = null, stop = null, release = null } = effects;
+    if (claim === null && event === null && stop === null && release === null) {
+      const written = await write(null);
+      return written;
+    }
+    const session = await this.offerModel.db.startSession();
+    try {
+      // Driver 6 resolves withTransaction with the callback's value.
+      const result = await session.withTransaction(async () => {
+        const written = await write(session);
+        if (written === null) {
+          return null;
+        }
+        if (claim !== null) {
+          await this.claimShopForSale(claim, session);
+        }
+        if (stop !== null) {
+          await this.establishmentsService.stopPublishing(stop.establishmentId, stop.stop, session);
+        }
+        if (release !== null) {
+          await this.dayModel
+            .updateOne(
+              { listingId: release.listingId, date: release.date, offerId: release.offerId },
+              { $unset: { offerId: '' } },
+              { session },
+            )
+            .exec();
+        }
+        if (event !== null) {
+          await this.listingEventModel.create([event], { session });
+        }
+        return written;
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  /**
+   * Claims the shop for a write that puts one of its offers on sale, in that
+   * write's transaction (`EstablishmentsService.claimForSale`). Refused, and
+   * nothing written, when the shop paused, or for a publication stopped
+   * publishing, since the gate read it: the reason is read in the same
+   * transaction, which saw what the claim saw.
+   *
+   * @throws ForbiddenException SHOP_PAUSED, SHOP_PUBLISHING_STOPPED
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   */
+  private async claimShopForSale(claim: SaleClaim, session: ClientSession): Promise<void> {
+    const { establishmentId, publication, at } = claim;
+    const claimed = await this.establishmentsService.claimForSale(
+      establishmentId,
+      session,
+      publication,
+      publishingDayOf(at),
+    );
+    if (claimed) {
+      return;
+    }
+    const state = await this.establishmentsService.saleStateOf(establishmentId, session);
+    if (state === null) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    assertShopNotPaused(state);
+    if (publication) {
+      assertPublishingNotStopped(state, at);
+    }
+    // Unreachable: the claim matched no shop only when it was paused, or
+    // stopped for a publication, on this same reading.
+    throw new ConflictException(appError('OFFER_CHANGED'));
+  }
+
+  /**
+   * What goes with a change of status to `to` (`writeWithEffects`): a
+   * publication claims the shop; a listing's offer records the change; an
+   * administrator's cancel stops the shop's publications for the day. None
+   * when the write sets no status.
+   */
+  private statusEffectsOf(
+    offer: OfferStatusRefs,
+    to: OfferStatus | undefined,
+    actor: OfferViewer,
+    at: Date,
+  ): WriteEffects {
+    if (to === undefined) {
+      return {};
+    }
+    return {
+      claim: to === OfferStatus.ACTIVE ? this.saleClaimOf(offer, true, at) : null,
+      event: listingEventOf(offer, offer.status, to, actor, at),
+      stop: this.publishingStopOf(offer, to, actor, at),
+    };
+  }
+
+  /** The claim on `offer`'s shop by a write that puts it on sale (`claimShopForSale`). */
+  private saleClaimOf(offer: OfferRefs, publication: boolean, at: Date): SaleClaim {
+    return {
+      establishmentId: new Types.ObjectId(this.establishmentIdOf(offer)),
+      publication,
+      at,
+    };
+  }
+
+  /**
+   * An administrator's cancel of a published offer whose window is still open
+   * (`PUBLISHED_STATUSES`): the shop publishes nothing more that day
+   * (`Establishment.publishingStop`). Not a deletion, which removes one
+   * publication only. Null for anything else: a draft, an offer already over
+   * or already cancelled, or a cancel by anyone else.
+   */
+  private publishingStopOf(
+    offer: OfferStatusRefs,
+    to: OfferStatus,
+    actor: OfferViewer,
+    at: Date,
+  ): ShopPublishingStop | null {
+    if (
+      actor.role !== UserRole.ADMIN ||
+      to !== OfferStatus.CANCELLED ||
+      !PUBLISHED_STATUSES.has(offer.status) ||
+      !windowOpenAt(offer.availableUntil, at)
+    ) {
+      return null;
+    }
+    const offerId = refIdOf(offer._id);
+    if (offerId === undefined) {
+      return null;
+    }
+    return {
+      establishmentId: new Types.ObjectId(this.establishmentIdOf(offer)),
+      stop: {
+        date: publishingDayOf(at),
+        at,
+        by: new Types.ObjectId(actor.userId),
+        offerId: new Types.ObjectId(offerId),
+      },
+    };
   }
 
   /**
@@ -2324,63 +2959,301 @@ export class OffersService {
    * publishing also passes the establishment approval and plan gate.
    */
   async updateStatus(id: string, status: OfferStatus, actor: OfferViewer): Promise<OfferDocument> {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-    const offer = await this.offerModel
-      .findById(id)
-      .select(STATUS_REF_FIELDS)
-      .lean<OfferStatusRefs>()
-      .exec();
-    if (!offer) {
-      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-    }
+    const offer = await this.readStatusRefs(id);
     await this.assertMayManage(offer, actor);
-    this.assertMayChangeStatus(offer, status, actor);
-
-    const isAdmin = actor.role === UserRole.ADMIN;
-    const publishingShop =
-      status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
-
-    // Judged on the status the filter below holds, so this is the status moved from.
-    const updateData: StatusUpdateData = {
-      status,
-      ...this.statusWriteFields(offer.status, status),
-    };
 
     // A customer may reserve, or the expiry job run, between the check above
     // and this write. So the write applies only to the offer in the status it
     // was judged in, with no reservation when the change would strand one,
     // and with a bag left when it puts the offer on sale (`bagsGuard`);
     // otherwise nothing is written and the caller learns why.
-    const keepsReservationsSafe = !isAdmin && STATUSES_THAT_STRAND_RESERVATIONS.has(status);
-    // Putting a sold-out offer back on sale is a comeback (orderable.util.ts),
-    // stamped in this same guarded write.
-    const now = new Date();
-    const comeback = comebackReasonOf(offer, afterWrite(offer, updateData), now);
-    const updatedOffer = await this.offerModel
-      .findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(id),
-          status: offer.status,
-          ...(keepsReservationsSafe ? NO_RESERVATIONS : {}),
-          ...bagsGuard(status, undefined),
-        },
-        withComebackStamp(updateData, comeback, now),
-        { new: true },
-      )
-      .select('_id status isActive publishedAt updatedAt')
-      .exec();
+    const keepsReservationsSafe =
+      actor.role !== UserRole.ADMIN && STATUSES_THAT_STRAND_RESERVATIONS.has(status);
+    const updatedOffer = await this.moveStatus(
+      offer,
+      status,
+      actor,
+      async (change, at, session) => {
+        // Putting a sold-out offer back on sale is a comeback (orderable.util.ts),
+        // stamped in this same guarded write.
+        const comeback = comebackReasonOf(offer, afterWrite(offer, change), at);
+        const written = await this.offerModel
+          .findOneAndUpdate(
+            {
+              _id: new Types.ObjectId(id),
+              status: offer.status,
+              ...(keepsReservationsSafe ? NO_RESERVATIONS : {}),
+              ...bagsGuard(status, undefined),
+            },
+            withComebackStamp(change, comeback, at),
+            { new: true },
+          )
+          .session(session)
+          .select('_id status isActive publishedAt updatedAt')
+          .exec();
+        return written;
+      },
+    );
 
     if (!updatedOffer) {
       throw await this.changedOfferError(id, current => {
         this.assertMayChangeStatus(current, status, actor);
       });
     }
-
-    await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
-
     return updatedOffer;
+  }
+
+  /**
+   * Moves `offer` to `status` for `actor`, who works on it (`assertMayManage`;
+   * for a new offer, `validateEstablishmentOwnerOnly`): the one sequence of a
+   * status change, run by `updateStatus` and by a publication at creation
+   * (`create`), so a Publish Now is the same whichever made it.
+   *
+   * 1. The checks, before anything is written: the status machine
+   *    (`assertMayChangeStatus`) and, to put it on sale, the publish gate.
+   * 2. `write`, given what a status write sets (`statusWriteFields`, judged
+   *    on the status `offer` is in, so the status moved from), in one
+   *    transaction with what goes with the change (`statusEffectsOf`: the
+   *    sale claim of a publication, a listing's record, an administrator's
+   *    stop).
+   * 3. Once written, what follows (`afterStatusChange`: the discovery lists,
+   *    the listing streak of a publication).
+   *
+   * Null, with nothing after, when `write` matched nothing (the offer changed
+   * since it was judged): the caller says why.
+   */
+  private async moveStatus<T>(
+    offer: OfferStatusRefs,
+    status: OfferStatus,
+    actor: OfferViewer,
+    write: (change: StatusUpdateData, at: Date, session: ClientSession | null) => Promise<T | null>,
+  ): Promise<T | null> {
+    this.assertMayChangeStatus(offer, status, actor);
+    const publishingShop =
+      status === OfferStatus.ACTIVE ? await this.publishGate(offer, actor) : null;
+
+    const change: StatusUpdateData = { status, ...this.statusWriteFields(offer.status, status) };
+    const at = new Date();
+    const effects = this.statusEffectsOf(offer, status, actor, at);
+    const written = await this.writeWithEffects(effects, async session => {
+      const result = await write(change, at, session);
+      return result;
+    });
+    if (written !== null) {
+      await this.afterStatusChange(offer.status, status, this.listingOwnerOf(publishingShop));
+    }
+    return written;
+  }
+
+  /**
+   * Takes an offer off sale for now (`PATCH /offers/:id/pause`): customers
+   * cannot reserve it, while every reservation already made stays and its
+   * orders run their course (no stock write after order creation reads the
+   * offer's status, `offer-inventory.util.ts`). The window keeps running: the
+   * expiry job ends a paused offer (`updateExpiredOffers`).
+   *
+   * The shop's decision only (`assertShopStaff`): an administrator suspends
+   * instead. Only an offer on sale in its window is paused (`assertMayPause`).
+   * The write holds the status and the window it was judged on, so a change
+   * landing meanwhile is judged again (`changedOfferError`).
+   */
+  async pauseOffer(id: string, actor: OfferViewer): Promise<OfferPauseState> {
+    assertShopStaff(actor);
+    const offer = await this.readStatusRefs(id);
+    await this.assertMayManage(offer, actor);
+    this.assertMayPause(offer);
+
+    const now = new Date();
+    const paused = await this.offerModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), status: offer.status, availableUntil: { $gt: now } },
+        {
+          $set: {
+            status: OfferStatus.PAUSED,
+            pause: { scope: 'offer', at: now, by: new Types.ObjectId(actor.userId) },
+          },
+        },
+        { new: true },
+      )
+      .select(PAUSE_STATE_FIELDS)
+      .lean<OfferPauseState>()
+      .exec();
+    if (!paused) {
+      throw await this.changedOfferError(id, current => {
+        this.assertMayPause(current);
+      });
+    }
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    return paused;
+  }
+
+  /**
+   * Puts a paused offer back on sale (`PATCH /offers/:id/resume`), as its
+   * stock says: ACTIVE with a bag left, SOLD_OUT without. Not a publication
+   * (`publishes`): its publication date, the listing streak and its
+   * visibility (`isActive`) stay as they were, and it is not a comeback.
+   *
+   * The shop's decision only (`assertShopStaff`), on an offer still in its
+   * window (`assertMayResume`), in a shop allowed a live offer now
+   * (`assertCanPublish`: approved and trading, read from the clock). The
+   * write claims the shop (`claimShopForSale`), so a shop pause landing
+   * since that check refuses it. A publishing stop does not: what was on
+   * sale before comes back.
+   */
+  async resumeOffer(id: string, actor: OfferViewer): Promise<OfferPauseState> {
+    assertShopStaff(actor);
+    const offer = await this.readStatusRefs(id);
+    await this.assertMayManage(offer, actor);
+    this.assertMayResume(offer);
+    assertCanPublish(await this.establishmentsService.findById(this.establishmentIdOf(offer)));
+
+    const now = new Date();
+    const claim = this.saleClaimOf(offer, false, now);
+    const resumed = await this.writeWithEffects({ claim }, async session => {
+      const written = await this.offerModel
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            status: OfferStatus.PAUSED,
+            availableUntil: { $gt: now },
+          },
+          [
+            {
+              $set: {
+                status: {
+                  $cond: [
+                    { $gt: ['$totalQuantity', COMMITTED_BAGS] },
+                    OfferStatus.ACTIVE,
+                    OfferStatus.SOLD_OUT,
+                  ],
+                },
+              },
+            },
+          ],
+          { new: true },
+        )
+        .session(session)
+        .select(PAUSE_STATE_FIELDS)
+        .lean<OfferPauseState>()
+        .exec();
+      return written;
+    });
+    if (!resumed) {
+      throw await this.changedOfferError(id, current => {
+        this.assertMayResume(current);
+      });
+    }
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    return resumed;
+  }
+
+  /**
+   * Whether `pauseOffer` may pause it (`pauseRefusal`, the rule today's bags
+   * list Pause sale by): an offer on sale (ACTIVE or SOLD_OUT, judged, so one
+   * past its window is over), not under moderation, and not already paused.
+   *
+   * @throws ForbiddenException OFFER_SUSPENDED
+   * @throws BadRequestException OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED, OFFER_PAUSE_NOT_ALLOWED
+   */
+  private assertMayPause(offer: OfferStatusRefs): void {
+    const refusal = pauseRefusal(offer);
+    if (refusal === 'OFFER_SUSPENDED') {
+      throw new ForbiddenException(appError(refusal));
+    }
+    if (refusal !== null) {
+      throw new BadRequestException(appError(refusal));
+    }
+  }
+
+  /**
+   * Whether `resumeOffer` may resume it (`resumeRefusal`, the rule today's
+   * bags list Resume sale by): paused, and its window not over.
+   *
+   * @throws BadRequestException OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED
+   */
+  private assertMayResume(offer: OfferStatusRefs): void {
+    const refusal = resumeRefusal(offer);
+    if (refusal !== null) {
+      throw new BadRequestException(appError(refusal));
+    }
+  }
+
+  /**
+   * Takes a shop's offers off sale with the shop (`ShopPauseService.pause`,
+   * inside its transaction): every offer on sale in its window (ACTIVE or
+   * SOLD_OUT) becomes PAUSED with scope `shop`. Reservations and the window
+   * stay as they are, as for one offer (`pauseOffer`). An offer already
+   * paused by itself keeps its own pause, so the shop's resume leaves it
+   * paused; one past its window is left to the expiry job.
+   *
+   * Purges nothing: the caller purges the discovery lists once the
+   * transaction commits (`forgetDiscoveryLists`), or a read in between
+   * would cache the offers as they were.
+   *
+   * @returns how many offers it paused
+   */
+  async pauseShopOffers(
+    establishmentId: Types.ObjectId,
+    by: Types.ObjectId,
+    at: Date,
+    session: ClientSession,
+  ): Promise<number> {
+    const result = await this.offerModel.updateMany(
+      {
+        establishmentId,
+        status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+        availableUntil: { $gt: at },
+      },
+      { $set: { status: OfferStatus.PAUSED, pause: { scope: 'shop', at, by } } },
+      { session },
+    );
+    return result.modifiedCount;
+  }
+
+  /**
+   * Puts back on sale what the shop's pause took off sale
+   * (`ShopPauseService.resume`, inside its transaction): every offer paused
+   * with scope `shop` and still in its window, ACTIVE with a bag left,
+   * SOLD_OUT without, as `resumeOffer` does for one. Not a publication.
+   * Offers paused by themselves stay paused; one past its window stays
+   * PAUSED for the expiry job, which ends it (`updateExpiredOffers`).
+   * Purges nothing (`pauseShopOffers`).
+   *
+   * @returns how many offers it put back on sale
+   */
+  async resumeShopOffers(
+    establishmentId: Types.ObjectId,
+    at: Date,
+    session: ClientSession,
+  ): Promise<number> {
+    const result = await this.offerModel.updateMany(
+      {
+        establishmentId,
+        status: OfferStatus.PAUSED,
+        'pause.scope': 'shop',
+        availableUntil: { $gt: at },
+      },
+      [
+        {
+          $set: {
+            status: {
+              $cond: [
+                { $gt: ['$totalQuantity', COMMITTED_BAGS] },
+                OfferStatus.ACTIVE,
+                OfferStatus.SOLD_OUT,
+              ],
+            },
+          },
+        },
+      ],
+      { session },
+    );
+    return result.modifiedCount;
+  }
+
+  /** Purges every cached discovery list, after a write that changed which offers are on sale. */
+  async forgetDiscoveryLists(): Promise<void> {
+    await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
   }
 
   /**
@@ -2459,13 +3332,15 @@ export class OffersService {
       throw new BadRequestException(appError('QUANTITY_ABOVE_ZERO'));
     }
 
+    // Whatever the offer became since the bags were reserved (sold out by
+    // them, paused, suspended with its orders kept, ended in their grace
+    // period, hidden), they are still held and may be sold.
     const updatedOffer = await this.offerModel
       .findOneAndUpdate(
         {
           _id: new Types.ObjectId(id),
           reservedQuantity: { $gte: quantity },
-          status: OfferStatus.ACTIVE,
-          isActive: true,
+          status: { $in: HOLDS_RESERVATIONS },
         },
         {
           $inc: {
@@ -2531,7 +3406,9 @@ export class OffersService {
   /**
    * Soft delete an offer (admin or merchant only). Never one a customer holds
    * a reservation on, an administrator included: the order would point at an
-   * offer that no longer exists (`assertMayDelete`).
+   * offer that no longer exists; nor, by the shop, today's Surprise Bag
+   * before its pickup ends (`assertMayDelete`). Deleting a listing's offer
+   * still in its window records the cancel (`listingEventOf`).
    */
   async remove(
     id: string,
@@ -2540,11 +3417,7 @@ export class OffersService {
     deletionReason?: string,
     assignedEstablishmentId?: string,
   ): Promise<void> {
-    const actor: OfferViewer = {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    };
+    const actor = viewerOf(userId, userRole, assignedEstablishmentId);
     await this.softDeleteOne(id, actor, deletionReason);
     // Purge from any cached lists — deleted offer must not reappear
     await this.purgeDiscoveryListsAfter('delete');
@@ -2556,7 +3429,9 @@ export class OffersService {
    * database. A customer may reserve between the check and this write, so
    * the write carries the check (the soft-delete query middleware adds "not
    * already deleted"); otherwise nothing is written and the caller learns
-   * why.
+   * why. A listing's offer lets go of its day in the same transaction, so the
+   * day reads as not on sale and the shop may publish it again
+   * (`offers_listing_day` holds live offers only); the deletion is recorded.
    */
   private async softDeleteOne(
     id: string,
@@ -2567,23 +3442,42 @@ export class OffersService {
     await this.assertMayManage(offer, actor);
     this.assertMayDelete(offer);
 
-    const deleted = await this.offerModel
-      .findOneAndUpdate(
-        { _id: new Types.ObjectId(id), ...NO_RESERVATIONS },
-        {
-          isDeleted: true,
-          deletedAt: new Date(),
-          deletedBy: actor.userId,
-          deletionReason:
-            deletionReason ??
-            (actor.role === UserRole.ADMIN ? 'Admin deletion' : 'Merchant deletion'),
-          status: OfferStatus.CANCELLED, // Mark as cancelled
-          isActive: false,
-        },
-      )
-      .select('_id')
-      .lean()
-      .exec();
+    const now = new Date();
+    const day = listingDayOf(offer);
+    const effects: WriteEffects =
+      day === null
+        ? {}
+        : {
+            release: day,
+            event: {
+              ...day,
+              type: 'deleted',
+              from: String(offer.status),
+              ...madeBy(actor),
+              at: now,
+            },
+          };
+    const deleted = await this.writeWithEffects(effects, async session => {
+      const written = await this.offerModel
+        .findOneAndUpdate(
+          { _id: new Types.ObjectId(id), ...NO_RESERVATIONS },
+          {
+            isDeleted: true,
+            deletedAt: now,
+            deletedBy: actor.userId,
+            deletionReason:
+              deletionReason ??
+              (actor.role === UserRole.ADMIN ? 'Admin deletion' : 'Merchant deletion'),
+            status: OfferStatus.CANCELLED, // Mark as cancelled
+            isActive: false,
+          },
+        )
+        .session(session)
+        .select('_id')
+        .lean()
+        .exec();
+      return written;
+    });
     if (!deleted) {
       throw await this.changedOfferError(id, current => {
         this.assertMayDelete(current);
@@ -3578,7 +4472,10 @@ export class OffersService {
    * approved and trading (`validateEstablishmentOwnership`). An administrator
    * bypasses ownership and approval, but not a stopped store
    * (`assertStoreTrading`): an admin cannot put a suspended or lapsed store's
-   * offer back on sale either.
+   * offer back on sale either, nor one in a shop that paused its orders
+   * (`assertShopNotPaused`). Nobody publishes in a shop whose publishing an
+   * administrator stopped today (`assertPublishingNotStopped`), an
+   * administrator included: lifting the stop is explicit.
    *
    * @returns the store, for the listing owner's streak; null for an
    *          administrator, whose publication is not the merchant's
@@ -3589,7 +4486,10 @@ export class OffersService {
   ): Promise<EstablishmentDocument | null> {
     const establishmentId = this.establishmentIdOf(offer);
     if (actor.role === UserRole.ADMIN) {
-      assertStoreTrading(await this.establishmentsService.findById(establishmentId));
+      const store = await this.establishmentsService.findById(establishmentId);
+      assertStoreTrading(store);
+      assertShopNotPaused(store);
+      assertPublishingNotStopped(store);
       return null;
     }
     const establishment = await this.validateEstablishmentOwnership(
@@ -3598,6 +4498,7 @@ export class OffersService {
       actor.role,
       actor.assignedEstablishmentId,
     );
+    assertPublishingNotStopped(establishment);
     return establishment;
   }
 
@@ -3671,50 +4572,14 @@ export class OffersService {
    * ✅ BUSINESS: Enforces 40-90% discount range for food waste reduction legitimacy
    * ✅ SECURITY: System-enforces TND currency
    */
-  private calculateAndValidatePricing(pricing: Partial<OfferPricing>): OfferPricing {
-    if (!pricing.originalPrice || !pricing.discountedPrice) {
-      throw new BadRequestException(appError('OFFER_PRICES_REQUIRED'));
-    }
-
-    if (pricing.discountedPrice >= pricing.originalPrice) {
-      throw new BadRequestException(appError('OFFER_PRICE_ORDER'));
-    }
-
-    // ✅ Calculate discount percentage (backend-only, not user input)
-    const discountPercentage = Math.round(
-      ((pricing.originalPrice - pricing.discountedPrice) / pricing.originalPrice) * 100,
-    );
-
-    // ✅ BUSINESS: Enforce minimum 40% discount
-    if (discountPercentage < 40 || discountPercentage > 90) {
-      throw new BadRequestException(
-        appError('OFFER_DISCOUNT_OUT_OF_RANGE', { discount: discountPercentage }),
-      );
-    }
-
-    return {
-      originalPrice: pricing.originalPrice,
-      discountedPrice: pricing.discountedPrice,
-      discountPercentage,
-      currency: Currency.TND, // ✅ SECURITY: System-enforced
-    };
-  }
-
   private validatePickupTimeSlots(slots: OfferPickupTimeSlot[]): void {
     if (slots?.length === 0) {
       throw new BadRequestException(appError('OFFER_SLOT_REQUIRED'));
     }
 
     for (const slot of slots) {
-      const [startHour = '0', startMinute = '0'] = slot.startTime.split(':');
-      const [endHour = '0', endMinute = '0'] = slot.endTime.split(':');
-
-      const startMinutes = parseInt(startHour, 10) * 60 + parseInt(startMinute, 10);
-      // Treat 00:00 end time as midnight (end of day = 1440 minutes)
-      const rawEnd = parseInt(endHour, 10) * 60 + parseInt(endMinute, 10);
-      const endMinutes = rawEnd === 0 ? 1440 : rawEnd;
-
-      if (startMinutes >= endMinutes) {
+      const { start, end } = pickupMinutes(slot.startTime, slot.endTime);
+      if (start >= end) {
         throw new BadRequestException(appError('OFFER_SLOT_ORDER'));
       }
 
@@ -3784,12 +4649,13 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.loadOffer(offerId);
-    const actor: OfferViewer = {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    };
+    const actor = viewerOf(userId, userRole, assignedEstablishmentId);
     await this.assertMayManage(offer, actor);
+    // A new window would keep the day its listing made it for; the listing
+    // puts the next day on sale. Nothing writes `listingId` after creation.
+    if (offer.listingId) {
+      throw new BadRequestException(appError('OFFER_FROM_DAILY_BAG'));
+    }
 
     // Establishment guard: merchants and location managers need an approved
     // store of theirs; everyone, an administrator included, a trading one.
@@ -3829,7 +4695,7 @@ export class OffersService {
       currentOrders: 0,
     }));
 
-    const pricing = dto.pricing ? this.calculateAndValidatePricing(dto.pricing) : undefined;
+    const pricing = dto.pricing ? validatedOfferPricing(dto.pricing) : undefined;
 
     // Reset the counts and set the new window, only on the offer as it was
     // judged: a customer reserving, or a concurrent reactivation putting it
@@ -3858,16 +4724,22 @@ export class OffersService {
     const now = new Date();
     const comeback = comebackReasonOf(offer, afterWrite(offer, reactivated), now);
     // Guarded on the stored status: the expiry job marking it meanwhile is a
-    // change, answered as one.
-    const updated = await this.offerModel
-      .findOneAndUpdate(
-        { _id: new Types.ObjectId(offerId), status: offer.status, ...NO_RESERVATIONS },
-        withComebackStamp(reactivated, comeback, now),
-        { new: true },
-      )
-      .select('_id')
-      .lean()
-      .exec();
+    // change, answered as one. A publication, so it claims the shop: a pause
+    // or an administrator's cancel landing since the gate refuses it.
+    const claim = this.saleClaimOf(offer, true, now);
+    const updated = await this.writeWithEffects({ claim }, async session => {
+      const written = await this.offerModel
+        .findOneAndUpdate(
+          { _id: new Types.ObjectId(offerId), status: offer.status, ...NO_RESERVATIONS },
+          withComebackStamp(reactivated, comeback, now),
+          { new: true },
+        )
+        .session(session)
+        .select('_id')
+        .lean()
+        .exec();
+      return written;
+    });
 
     if (!updated) {
       throw await this.changedOfferError(offerId, current => {
@@ -3914,11 +4786,11 @@ export class OffersService {
     userRole: string,
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
-    await this.writeVisibility(offerId, enable, {
-      userId,
-      role: userRole,
-      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
-    });
+    await this.writeVisibility(
+      offerId,
+      enable,
+      viewerOf(userId, userRole, assignedEstablishmentId),
+    );
     await this.purgeDiscoveryListsAfter(enable ? 'enable' : 'disable');
     return this.loadOffer(offerId);
   }
@@ -3984,17 +4856,26 @@ export class OffersService {
    *   SOLD_OUT, the outcome those readers count. If a reservation then ends
    *   unsold, the stock sync reopens it (ACTIVE) and the next run ends it here.
    *
+   * - PAUSED: a pause never stops the window. With bags left it is EXPIRED;
+   *   with every bag reserved or sold it did sell out, and ends SOLD_OUT,
+   *   the outcome an ACTIVE offer selling its last bag would have had (the
+   *   stock sync never moves a paused offer, so it is judged here).
+   *
    * Each document is matched and written in one step, so a reservation
    * ending meanwhile is judged on the counts as they are.
+   *
+   * @returns how many offers this run ended (expired or sold out)
    */
   async updateExpiredOffers(): Promise<number> {
     const now = new Date();
-    const result = await this.offerModel.updateMany(
+    const bagsLeft = { $expr: { $gt: ['$totalQuantity', COMMITTED_BAGS] } };
+    const expired = await this.offerModel.updateMany(
       {
         availableUntil: { $lt: now },
         $or: [
           { status: OfferStatus.ACTIVE },
-          { status: OfferStatus.SOLD_OUT, $expr: { $gt: ['$totalQuantity', COMMITTED_BAGS] } },
+          { status: OfferStatus.SOLD_OUT, ...bagsLeft },
+          { status: OfferStatus.PAUSED, ...bagsLeft },
         ],
       },
       {
@@ -4002,7 +4883,15 @@ export class OffersService {
         expiredAt: now,
       },
     );
-    return result.modifiedCount;
+    const soldOut = await this.offerModel.updateMany(
+      {
+        availableUntil: { $lt: now },
+        status: OfferStatus.PAUSED,
+        $expr: { $lte: ['$totalQuantity', COMMITTED_BAGS] },
+      },
+      { status: OfferStatus.SOLD_OUT },
+    );
+    return expired.modifiedCount + soldOut.modifiedCount;
   }
 
   // =========================================================================

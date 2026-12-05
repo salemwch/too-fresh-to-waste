@@ -1,6 +1,17 @@
 import type { UserStatus } from '@foodwaste/shared';
 
 /**
+ * The sessions a status write already ended: the revocation version it set
+ * and its invalidation time. A listener that reacts later ends only what is
+ * older, so a sign-in made after the write (the account set back to ACTIVE
+ * in between) is not ended by a listener that ran late.
+ */
+export interface SessionsEndedInWrite {
+  version: number;
+  at: Date;
+}
+
+/**
  * Base class for all admin user-related events
  * Provides common properties for audit trails and tracing
  */
@@ -33,6 +44,7 @@ export class AdminUserStatusChangedEvent extends BaseAdminUserEvent {
     public readonly newStatus: UserStatus,
     reason?: string,
     correlationId?: string,
+    public readonly sessionsEnded?: SessionsEndedInWrite,
   ) {
     super(userId, adminId, adminEmail, reason, correlationId);
   }
@@ -66,6 +78,7 @@ export class AdminUserSuspendedEvent extends BaseAdminUserEvent {
     public readonly suspensionReason: string,
     public readonly adminNotes?: string,
     correlationId?: string,
+    public readonly sessionsEnded?: SessionsEndedInWrite,
   ) {
     super(userId, adminId, adminEmail, suspensionReason, correlationId);
   }
@@ -83,6 +96,7 @@ export class AdminUserBlockedEvent extends BaseAdminUserEvent {
     public readonly blockReason: string,
     public readonly adminNotes?: string,
     correlationId?: string,
+    public readonly sessionsEnded?: SessionsEndedInWrite,
   ) {
     super(userId, adminId, adminEmail, blockReason, correlationId);
   }

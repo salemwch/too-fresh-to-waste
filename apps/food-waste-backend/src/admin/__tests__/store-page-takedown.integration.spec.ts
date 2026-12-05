@@ -20,6 +20,7 @@ import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EstablishmentsService } from '../../establishments/establishments.service';
@@ -133,6 +134,7 @@ describe('A store whose public page changes is taken down on the website at once
       EstablishmentManagementService.prototype,
     ) as EstablishmentManagementService;
     Object.assign(admin, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       orderModel: connection.model('Order', OrderSchema),
       offerModel: connection.model('Offer', OfferSchema),
@@ -155,6 +157,7 @@ describe('A store whose public page changes is taken down on the website at once
 
     establishments = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
     Object.assign(establishments, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       cacheService,
       eventEmitter: { emit: jest.fn() },

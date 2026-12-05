@@ -16,9 +16,11 @@
  */
 import { readFileSync } from 'node:fs';
 
+import { ConfigService } from '@nestjs/config';
+
 import { repoPath } from '../../../../test/helpers/repo-path';
 import { APP_LOCALES } from '../../i18n/request-locale';
-import { APP_LINK_PATHS, websiteLink } from '../website-link';
+import { APP_LINK_PATHS, configuredWebsiteLink, websiteLink } from '../website-link';
 
 const MANIFEST = repoPath('apps/mobile/android/app/src/main/AndroidManifest.xml');
 const APPLE_APP_SITE_ASSOCIATION = repoPath(
@@ -122,5 +124,33 @@ describe('websiteLink', () => {
   it.each([`${BASE}/`, `${BASE}//`])('never doubles the slash after %s', base => {
     expect(websiteLink(base, 'ar', '/login')).toBe(`${BASE}/login?lang=ar`);
     expect(websiteLink(base, 'ar', '/forgot-password')).toBe(`${BASE}/ar/forgot-password`);
+  });
+});
+
+describe('configuredWebsiteLink', () => {
+  const config = (env: Record<string, string>) => new ConfigService(env);
+
+  it("is the link on the configured website, in the reader's language", () => {
+    expect(
+      configuredWebsiteLink(config({ WEB_FRONTEND_URL: BASE }), 'ar', '/merchant/orders/42'),
+    ).toBe(`${BASE}/ar/merchant/orders/42`);
+  });
+
+  it('trims the address and keeps the query, as websiteLink writes it', () => {
+    expect(
+      configuredWebsiteLink(config({ WEB_FRONTEND_URL: `  ${BASE}/ ` }), 'fr', '/login', {
+        next: '/x',
+      }),
+    ).toBe(`${BASE}/login?next=%2Fx&lang=fr`);
+  });
+
+  it('is no link when the address is not set', () => {
+    expect(configuredWebsiteLink(config({}), 'en', '/merchant/dashboard')).toBeUndefined();
+  });
+
+  it.each(['', '   '])('is no link when the address is blank (%p)', blank => {
+    expect(
+      configuredWebsiteLink(config({ WEB_FRONTEND_URL: blank }), 'en', '/merchant/dashboard'),
+    ).toBeUndefined();
   });
 });

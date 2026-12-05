@@ -51,9 +51,14 @@ const LOCALES = { en, fr, ar } as const;
  * Sent twice on one page by design: StoreButtons (layout's footer and the
  * homepage's Section2) reads it in both subtrees, and providers do not merge.
  * 354 B gz on the homepage only.
+ *
+ * `dialog` (one key, the close button's name) is read by the layout's launch
+ * modal and by a page dialog on /companies and /parcless-bag: a few bytes.
  */
 const KNOWN_OVERLAP: Partial<Record<MarketingRoute, readonly string[]>> = {
   '/': ['section2'],
+  '/companies': ['dialog'],
+  '/parcless-bag': ['dialog'],
 };
 
 /** page.tsx / not-found.tsx files, with the registry key each one maps to. */

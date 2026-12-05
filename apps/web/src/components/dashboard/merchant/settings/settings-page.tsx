@@ -3,7 +3,7 @@
 import { useState, useRef, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion } from 'framer-motion';
-import { User, Shield, Monitor, Camera, Lock, LogOut, CircleAlert } from 'lucide-react';
+import { User, Shield, Monitor, Camera, Lock, LogOut } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,6 +28,9 @@ import {
 } from '@/components/dashboard/security/reauth-sign-out-form';
 import { DeleteAccountDialog } from '@/components/dashboard/merchant/settings/delete-account-dialog';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { MerchantErrorState } from '@/components/dashboard/merchant/merchant-error-state';
 import { SOCIAL_PROVIDER_NAMES, accountPasswordOf, socialProviderOf } from '@/lib/sign-in-provider';
 import { SocialSignInNotice } from '@/components/dashboard/merchant/social-sign-in-notice';
 
@@ -51,29 +54,12 @@ function SettingsSkeleton() {
   );
 }
 
-// ─── Error state ────────────────────────────────────────────────────────────
-
-function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return (
-    <div className='glass rounded-2xl p-[24px] shadow-soft'>
-      <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
-        <CircleAlert className='size-12 text-muted-foreground' />
-        <p className='text-sm text-muted-foreground'>{message}</p>
-        {onRetry && (
-          <Button variant='outline' size='sm' onClick={onRetry}>
-            Retry
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ─── Profile Tab ────────────────────────────────────────────────────────────
 
 function ProfileTab() {
   const t = useTranslations('dashboard.settings');
-  const { data: profile, isLoading, isError, refetch } = useProfile();
+  const failureCopy = useFailureCopy();
+  const { data: profile, isLoading, isError, error, refetch } = useProfile();
   const updateProfile = useUpdateProfile();
   const uploadImage = useUploadProfileImage();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -92,7 +78,12 @@ function ProfileTab() {
 
   if (isLoading) return <SettingsSkeleton />;
   if (isError || !profile) {
-    return <ErrorState message={t('profile.error')} onRetry={() => void refetch()} />;
+    return (
+      <MerchantErrorState
+        failure={failureCopy(isError ? error : null, t('profile.error'))}
+        onRetry={() => void refetch()}
+      />
+    );
   }
 
   const profileImageUrl = profile.profileImage || profile.avatar || null;
@@ -110,7 +101,7 @@ function ProfileTab() {
       },
       {
         onSuccess: () => toast.success(t('profile.saved')),
-        onError: () => toast.error(t('profile.error')),
+        onError: error => toastFailure(failureCopy(error, t('profile.error'))),
       },
     );
   }
@@ -120,7 +111,7 @@ function ProfileTab() {
     if (!file) return;
     uploadImage.mutate(file, {
       onSuccess: () => toast.success(t('profile.saved')),
-      onError: () => toast.error(t('profile.error')),
+      onError: error => toastFailure(failureCopy(error, t('profile.error'))),
     });
   }
 
@@ -227,6 +218,7 @@ const ALL_DEVICES: SignOutTarget = Object.freeze({ kind: 'all' });
 
 function SecurityTab() {
   const t = useTranslations('dashboard.settings');
+  const failureCopy = useFailureCopy();
   const { data: profile, isLoading: profileLoading } = useProfile();
   const changePassword = useChangePassword();
   const signOutPending = useSignOutPending();
@@ -261,7 +253,7 @@ function SecurityTab() {
           setNewPassword('');
           setConfirmPassword('');
         },
-        onError: () => toast.error(t('security.passwordError')),
+        onError: error => toastFailure(failureCopy(error, t('security.passwordError'))),
       },
     );
   }

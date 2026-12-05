@@ -1,12 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { NextIntlClientProvider, type IntlError } from 'next-intl';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { IntlError } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
 import en from '@/messages/en.json';
 import { establishmentService } from '@/services/establishment.service';
+import { renderEstablishmentPage } from '@/test-support/establishment-page';
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { MyEstablishment } from '@/types/dashboard';
-
-import MerchantEstablishmentPage from '../page';
 
 /**
  * A legal document upload on the merchant establishment page. The upload
@@ -28,24 +28,17 @@ const getMine = establishmentService.getMyEstablishment as jest.Mock;
 const uploadDocument = establishmentService.uploadDocument as jest.Mock;
 const m = en.dashboard.merchantEstablishment;
 
-const SHOP: MyEstablishment = {
+const SHOP: MyEstablishment = myEstablishment({
   _id: '507f1f77bcf86cd799439011',
   name: 'Boulangerie du Lac',
-  status: 'active',
   legalDocuments: {},
-};
+});
 const PATH = `establishments/${SHOP._id}/documents/licence_1_ab.pdf`;
 const SAVED: MyEstablishment = {
   ...SHOP,
   legalDocuments: {
     businessLicenseUrl: PATH,
-    businessLicenseMetadata: {
-      fileName: PATH,
-      fileSize: 12,
-      mimeType: 'application/pdf',
-      uploadedAt: '2026-11-24T09:00:00.000Z',
-      verified: false,
-    },
+    businessLicenseMetadata: { uploadedAt: '2026-11-24T09:00:00.000Z', verified: false },
   },
 };
 /** What `POST /establishments/:id/documents` answers. */
@@ -59,17 +52,11 @@ const UPLOAD_ANSWER = {
 const envelope = (data: unknown) => ({ data: { status: 200, message: 'ok', data } });
 
 function renderPage() {
-  return render(
-    <NextIntlClientProvider
-      locale='en'
-      messages={en}
-      onError={(e: IntlError) => {
-        throw e;
-      }}
-    >
-      <MerchantEstablishmentPage />
-    </NextIntlClientProvider>,
-  );
+  return renderEstablishmentPage({
+    onError: (e: IntlError) => {
+      throw e;
+    },
+  });
 }
 
 /** The business licence row: its label's row, holding its own file input. */

@@ -1,17 +1,18 @@
 import { SEASON_TIME_ZONE, seasonLastInstant } from '@foodwaste/shared';
+import { TUNIS_TIME_ZONE } from './tunis-clock';
 
 /**
  * Locale-aware formatters with cached `Intl` instances.
  *
  * Constructing an `Intl.NumberFormat` is expensive relative to formatting with
- * one, and these run per row in admin tables — so instances are created once
+ * one, and these run per row in admin tables - so instances are created once
  * per (locale, currency) pair and reused.
  */
 const moneyFormatters = new Map<string, Intl.NumberFormat>();
 
 /**
  * Formats an amount in its own currency. TND renders with three decimals
- * (millimes) because that is what the currency actually has — the backend
+ * (millimes) because that is what the currency actually has - the backend
  * rounds to the same precision.
  */
 export function formatMoney(locale: string, value: number, currency = 'TND'): string {
@@ -26,18 +27,18 @@ export function formatMoney(locale: string, value: number, currency = 'TND'): st
 
 const countFormatters = new Map<string, Intl.NumberFormat>();
 
-/** What a count renders as when the API did not send one. */
-export const MISSING_COUNT = '—';
+/** What any empty value renders as: a count, date, name or amount the API did not send. */
+export const MISSING_VALUE = '-';
 
 /**
- * Group-separated integer for counts — bags, points, votes.
+ * Group-separated integer for counts - bags, points, votes.
  *
  * Tolerates a missing value on purpose. Admin tables read fields that older
  * documents predate: `seasonBagTarget`, for one, is `required` on the schema
  * with no default, so every voting cycle written before it was introduced comes
  * back without it. Calling `.toLocaleString()` on that threw
  * "Cannot read properties of undefined" and took down the whole admin voting
- * page — one legacy row, and nobody could reach the screen.
+ * page - one legacy row, and nobody could reach the screen.
  *
  * Renders an em dash rather than `0`, because they say different things: `0` is
  * a claim that nothing was counted, the dash admits the number is unknown. An
@@ -45,7 +46,7 @@ export const MISSING_COUNT = '—';
  * apart.
  */
 export function formatCount(locale: string, value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_VALUE;
 
   let formatter = countFormatters.get(locale);
   if (!formatter) {
@@ -92,7 +93,7 @@ function toDate(value: DateInput): Date | null {
 
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Short absolute date — `12 Mar 2026`. */
+/** Short absolute date - `12 Mar 2026`. */
 export function formatDate(locale: string, iso: DateInput): string | null {
   const date = toDate(iso);
   if (!date) return null;
@@ -111,7 +112,7 @@ export function formatDate(locale: string, iso: DateInput): string | null {
 
 const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Absolute date and time — `12 Mar 2026, 14:05`. */
+/** Absolute date and time - `12 Mar 2026, 14:05`. */
 export function formatDateTime(locale: string, iso: DateInput): string | null {
   const date = toDate(iso);
   if (!date) return null;
@@ -242,7 +243,7 @@ export function formatDateShort(locale: string, iso: DateInput): string | null {
     formatter = new Intl.DateTimeFormat(locale, {
       day: 'numeric',
       month: 'short',
-      timeZone: 'Africa/Tunis',
+      timeZone: TUNIS_TIME_ZONE,
     });
     dateShortFormatters.set(locale, formatter);
   }
@@ -251,7 +252,13 @@ export function formatDateShort(locale: string, iso: DateInput): string | null {
 
 const dateShortTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Day, month and clock time, no year - `12 Mar, 14:05`. */
+/**
+ * Day, month and clock time, no year - `12 Mar, 14:05`.
+ *
+ * Pinned to `Africa/Tunis` like `formatDateShort`: the moments it shows (a
+ * shop paused since, an order placed at) happened at a shop in Tunisia, and
+ * read on the shop's clock whatever zone the viewer's device is set to.
+ */
 export function formatDateShortTime(locale: string, iso: DateInput): string | null {
   const date = toDate(iso);
   if (!date) return null;
@@ -263,6 +270,7 @@ export function formatDateShortTime(locale: string, iso: DateInput): string | nu
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: TUNIS_TIME_ZONE,
     });
     dateShortTimeFormatters.set(locale, formatter);
   }
@@ -275,7 +283,7 @@ const decimalFormatters = new Map<string, Intl.NumberFormat>();
  * A number with a decimal cap - `1 234,5`.
  *
  * Distinct from `formatCount`, which is for whole counts and renders
- * `MISSING_COUNT` when the value is absent. This one is for measured
+ * `MISSING_VALUE` when the value is absent. This one is for measured
  * quantities (kg saved, CO2, percentages) where a fractional part is
  * meaningful, and it takes a non-nullable number because a measurement with no
  * value should not reach a formatter at all.
@@ -339,11 +347,11 @@ const compactFormatters = new Map<string, Intl.NumberFormat>();
  * same value is `1,2 M` in French and `١٫٢ مليون` in Arabic, and the decimal
  * separator moves too.
  *
- * Returns `MISSING_COUNT` for an absent value, matching `formatCount` - a
+ * Returns `MISSING_VALUE` for an absent value, matching `formatCount` - a
  * dashboard tile with no number should say so rather than claim zero.
  */
 export function formatCompact(locale: string, value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_VALUE;
 
   let formatter = compactFormatters.get(locale);
   if (!formatter) {
@@ -378,13 +386,13 @@ const IMPACT_FRACTION_DIGITS = {
 
 export type ImpactFigure = keyof typeof IMPACT_FRACTION_DIGITS;
 
-/** An impact figure at its display precision, or `MISSING_COUNT` when it is absent. */
+/** An impact figure at its display precision, or `MISSING_VALUE` when it is absent. */
 export function formatImpact(
   locale: string,
   figure: ImpactFigure,
   value: number | null | undefined,
 ): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_COUNT;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING_VALUE;
   return formatDecimal(locale, value, IMPACT_FRACTION_DIGITS[figure]);
 }
 

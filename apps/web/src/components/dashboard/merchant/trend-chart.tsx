@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { MerchantSalesChart } from '@/types/payments';
 
 import { ChartLoadBoundary } from '../chart-load-boundary';
@@ -114,15 +116,20 @@ export function TrendChartSkeleton() {
   );
 }
 
-/** A failed `useSalesChart` - distinct from `noData`, which is a legitimately empty period. */
-export function TrendChartError() {
+/**
+ * A failed `useSalesChart` - distinct from `noData`, which is a legitimately
+ * empty period. `error` is the query's: its reason and reference are shown.
+ */
+export function TrendChartError({ error }: { error: unknown }) {
   const t = useTranslations('dashboard.trendChart');
+  const { message, reference } = useFailureCopy()(error, t('error'));
   return (
     <div
       data-testid='trend-chart-error'
-      className='glass rounded-2xl p-[24px] shadow-soft h-[360px] flex items-center justify-center'
+      className='glass rounded-2xl p-[24px] shadow-soft h-[360px] flex flex-col items-center justify-center gap-xxs text-center'
     >
-      <p className='text-sm text-primary-500/65'>{t('error')}</p>
+      <p className='text-sm text-primary-500/65'>{message}</p>
+      <FailureReference reference={reference} />
     </div>
   );
 }

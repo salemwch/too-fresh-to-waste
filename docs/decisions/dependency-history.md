@@ -1096,6 +1096,40 @@ back to the same bytes. Two earlier builds failed for local reasons, not the
 bump: a 30-minute timeout, then a build context streamed through `tar` that
 ignored `.dockerignore`. Build from a directory, not a stdin tar.
 
+## firebase-admin 14.5.1, and four advisories cleared inside their lines (2026-12-03)
+
+The backend moves `firebase-admin` to 14.5.1 (exact pin) for the browser-alert
+work (Installation IDs, `MERCHANT_NEW_ORDER` web push). The push result codes
+the API maps (`push-device-result.util.ts`) are unchanged in 14.5.1; the unit
+suite and the 112 push integration tests ran green on it.
+
+`pnpm audit --audit-level=high` then showed nine high or critical advisories,
+all already present on the feature branch before the bump (none came from v14).
+Each is fixed by raising an existing override floor, or adding one, inside the
+line in use:
+
+| Package             | Path                                                 | Was    | Override                  | Now    |
+| ------------------- | ---------------------------------------------------- | ------ | ------------------------- | ------ |
+| `websocket-driver`  | firebase-admin > @firebase/database > faye-websocket | 0.7.5  | `^0.8.2`                  | 0.8.3  |
+| `engine.io`         | socket.io                                            | 6.6.11 | `^6.6.12`                 | 6.6.13 |
+| `ws`                | socket.io-client > engine.io-client                  | 8.21.0 | `^8.23.0`                 | 8.23.1 |
+| `cross-spawn` (dev) | eslint                                               | 7.0.6  | `cross-spawn@^7` `^7.1.0` | 7.1.2  |
+
+`websocket-driver` 0.7 to 0.8 crosses a 0.x minor, which the policy treats as a
+major. The backend never opens the Realtime Database (no
+`firebase-admin/database` import), so the path does not run in the API; it was
+still executed once: a faye-websocket 0.11.4 server and client echo a message
+over driver 0.8.3 (scratch script, round trip `echo:hello`). faye-websocket
+0.12.0 itself requires `websocket-driver >=0.8.0`, so 0.8 is the line its
+maintainer moved to.
+
+No app manifest declares any of the four, so there is no declaration to raise.
+After: 0 high, 0 critical; `check:lockfile`, backend `check:ts` and lint green.
+
+2026-12-05: master raised these floors again for newer advisories
+(websocket-driver ^0.8.3, engine.io ^6.6.13, cross-spawn ^7.1.1); see the next
+entry. This branch keeps master's.
+
 ## Advisories published after 2026-12-03, fixed with the Node PR (2026-12-05)
 
 **Why.** The first full CI run in weeks (PR #217, run 47497168643) failed

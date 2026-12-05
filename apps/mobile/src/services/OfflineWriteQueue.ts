@@ -670,7 +670,7 @@ class OfflineWriteQueue {
     this._netInfoUnsubscribe = addNetInfoEventListener(state => {
       const isOnline = state.isConnected === true && state.isInternetReachable !== false;
       if (isOnline && this.hasPending()) {
-        Logger.info('[OfflineWriteQueue] Online — auto-flushing queue');
+        Logger.info('[OfflineWriteQueue] Online - auto-flushing queue');
         void this.flush();
       }
     });

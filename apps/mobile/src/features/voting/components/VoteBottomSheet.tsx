@@ -169,7 +169,7 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({ visible, onClo
                   activeOpacity={0.7}
                   accessibilityRole='radio'
                   accessibilityState={{ checked: isSelected }}
-                  accessibilityLabel={`${prizeName} — ${prize.value}`}
+                  accessibilityLabel={`${prizeName} - ${prize.value}`}
                   accessibilityHint={t('voting.a11ySelectPrizeHint')}
                 >
                   <PrizeThumbnail uri={prize.imageUrl} size={PRIZE_IMAGE_SIZE} />

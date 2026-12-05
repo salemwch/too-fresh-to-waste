@@ -6,6 +6,10 @@ import {
 
 export { EstablishmentType, EstablishmentStatus };
 
+/**
+ * An establishment as the admin routes send it (`AdminEstablishmentResponseDto`),
+ * read from the stored document by `EstablishmentMapper.toInterface`.
+ */
 export interface IEstablishment {
   readonly id: string;
   readonly name: string;
@@ -17,9 +21,17 @@ export interface IEstablishment {
   /** `manual`: entered by hand at sign-up, no Google place (the review shows "Added by hand"). */
   readonly locationSource: EstablishmentLocationSource;
   readonly address: IEstablishmentAddress;
-  readonly businessHours: IBusinessHours;
-  readonly verificationStatus: IVerificationStatus;
-  readonly owner: string;
+  readonly isVerified: boolean;
+  readonly verifiedAt?: Date;
+  readonly averageRating: number;
+  readonly totalReviews: number;
+  readonly ownerId: string;
+  /**
+   * The owner's account, as the reads that look it up send it (search,
+   * pending approvals, detail). Null on an action's answer, which does not
+   * look it up, and when the account is gone.
+   */
+  readonly owner: IEstablishmentOwner | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   // Activity tracking (computed from orders/offers/owner)
@@ -33,16 +45,39 @@ export interface IEstablishment {
   readonly subscriptionCycle?: 'monthly' | 'yearly';
   readonly subscriptionTier?: 'standard' | 'pro';
   readonly subscriptionExpiresAt?: Date;
-  readonly lastPaymentRef?: string;
-  readonly pendingTier?: 'standard' | 'pro';
-  readonly pendingCycle?: 'monthly' | 'yearly';
-  readonly pendingAmountMillimes?: number;
+}
+
+export interface IEstablishmentOwner {
+  readonly id: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly email: string;
+}
+
+/**
+ * Today's stop of a shop's publications (`Establishment.publishingStop`), as
+ * the admin establishment detail shows it: an administrator cancelled one of
+ * its offers today, so it puts nothing more on sale until tomorrow, unless an
+ * administrator lifts it (`DELETE /admin/establishments/:id/publishing-stop`).
+ */
+export interface ITodayPublishingStop {
+  readonly at: Date;
+  readonly cancelledOfferId: string;
+  /** Null when the offer is gone. */
+  readonly cancelledOfferTitle: string | null;
+  /** Null when the administrator's account is gone. */
+  readonly stoppedByEmail: string | null;
+}
+
+/** `GET /admin/establishments/:id`: the establishment, and today's stop of its publications. */
+export interface IAdminEstablishmentDetail extends IEstablishment {
+  /** Null when nothing stops the shop today (a stop from an earlier day has ended). */
+  readonly publishingStop: ITodayPublishingStop | null;
 }
 
 export interface IEstablishmentAddress {
   readonly street: string;
   readonly city: string;
-  readonly state: string;
   readonly postalCode: string;
   readonly country: string;
   readonly coordinates: {
@@ -51,37 +86,19 @@ export interface IEstablishmentAddress {
   };
 }
 
-export interface IBusinessHours {
-  readonly monday: ITimeSlot;
-  readonly tuesday: ITimeSlot;
-  readonly wednesday: ITimeSlot;
-  readonly thursday: ITimeSlot;
-  readonly friday: ITimeSlot;
-  readonly saturday: ITimeSlot;
-  readonly sunday: ITimeSlot;
-}
-
-export interface ITimeSlot {
-  readonly open: string;
-  readonly close: string;
-  readonly isClosed: boolean;
-}
-
-export interface IVerificationStatus {
-  readonly documentsVerified: boolean;
-  readonly identityVerified: boolean;
-  readonly addressVerified: boolean;
-  readonly verifiedAt?: Date;
-  readonly verifiedBy?: string;
-}
-
+/** `GET /admin/establishments/:id/stats`: orders and offers created in the period. */
 export interface IEstablishmentStats {
   readonly totalOrders: number;
+  readonly completedOrders: number;
+  readonly cancelledOrders: number;
+  /** Completed orders out of all, in percent (0 to 100, two decimals). */
+  readonly completionRate: number;
   readonly totalRevenue: number;
-  readonly averageRating: number;
+  readonly averageOrderValue: number;
   readonly totalOffers: number;
   readonly activeOffers: number;
-  readonly completionRate: number;
+  readonly soldOutOffers: number;
+  readonly expiredOffers: number;
   readonly periodStart: Date;
   readonly periodEnd: Date;
 }
@@ -92,8 +109,7 @@ export interface IEstablishmentOverview {
   readonly active: number;
   readonly suspended: number;
   readonly rejected: number;
-  readonly recentApprovals: number;
-  readonly avgApprovalTime: number;
+  /** Active establishments updated in the last 30 days. */
   readonly activeLastThirtyDays: number;
 }
 

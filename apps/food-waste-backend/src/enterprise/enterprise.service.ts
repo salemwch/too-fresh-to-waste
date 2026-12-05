@@ -76,7 +76,7 @@ export class EnterpriseService {
     `;
 
     const text = [
-      `New Enterprise Inquiry — ${PRODUCT_NAME}`,
+      `New Enterprise Inquiry - ${PRODUCT_NAME}`,
       '',
       `Company: ${dto.companyName}`,
       `Name: ${dto.firstName} ${dto.lastName}`,

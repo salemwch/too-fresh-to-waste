@@ -8,18 +8,19 @@ import { Badge, Button, Input, Label } from '@foodwaste/ui';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
+import { FailureReference } from '@/components/failure-reference';
 import {
   useCommissionCities,
   useCommissionMerchants,
   useCommissionSummary,
 } from '@/hooks/use-commission';
-import { formatMoney, formatRelative } from '@/lib/format';
+import { formatMoney, formatRelative, MISSING_VALUE } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { CommissionMerchantRow, CommissionQuery, CommissionSortKey } from '@/types/admin';
 import { CommissionLedgerSheet } from './commission-ledger-sheet';
 
 const PAGE_SIZE = 20;
-const PLACEHOLDER = '-';
 
 /** The take rate the platform charges. Rows are measured against this. */
 const TARGET_RATE = 0.19;
@@ -64,6 +65,7 @@ const PRESETS: { key: PresetKey; patch: Partial<CommissionQuery> }[] = [
 
 export default function AdminCommissionPage() {
   const t = useTranslations('adminCommission');
+  const failureCopy = useFailureCopy();
   const tRound = useTranslations('dashboard.payments.settlement');
   const locale = useLocale();
 
@@ -92,7 +94,8 @@ export default function AdminCommissionPage() {
     };
   }, [page, search, city, minDue, preset, sortBy]);
 
-  const { data, isLoading, isError, refetch } = useCommissionMerchants(query);
+  const { data, isLoading, isError, error, refetch } = useCommissionMerchants(query);
+  const listFailure = isError ? failureCopy(error, t('error.body')) : null;
   const { data: summary, isRefetchError: summaryStale } = useCommissionSummary();
   const { data: cities } = useCommissionCities();
 
@@ -124,7 +127,7 @@ export default function AdminCommissionPage() {
     return [
       {
         label: t('kpi.outstanding'),
-        value: summary ? formatMoney(locale, summary.totalDue) : PLACEHOLDER,
+        value: summary ? formatMoney(locale, summary.totalDue) : MISSING_VALUE,
         icon: Wallet,
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
@@ -132,14 +135,14 @@ export default function AdminCommissionPage() {
       },
       {
         label: t('kpi.collected'),
-        value: summary ? formatMoney(locale, summary.totalCollected) : PLACEHOLDER,
+        value: summary ? formatMoney(locale, summary.totalCollected) : MISSING_VALUE,
         icon: Scale,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
       },
       {
         label: t('kpi.effectiveRate'),
-        value: rate != null ? `${(rate * 100).toFixed(1)}%` : PLACEHOLDER,
+        value: rate != null ? `${(rate * 100).toFixed(1)}%` : MISSING_VALUE,
         icon: Percent,
         // The whole model depends on this landing on 19%. Colour it by whether
         // it did, so the failure is visible without reading the number.
@@ -154,7 +157,7 @@ export default function AdminCommissionPage() {
       },
       {
         label: t('kpi.merchantsWithBalance'),
-        value: summary ? String(summary.merchantsWithBalance) : PLACEHOLDER,
+        value: summary ? String(summary.merchantsWithBalance) : MISSING_VALUE,
         icon: Store,
         iconBg: 'bg-secondary/10',
         iconColor: 'text-secondary',
@@ -231,7 +234,7 @@ export default function AdminCommissionPage() {
         className: 'text-end',
         render: row => {
           if (row.effectiveRate == null) {
-            return <span className='text-muted-foreground'>{PLACEHOLDER}</span>;
+            return <span className='text-muted-foreground'>{MISSING_VALUE}</span>;
           }
 
           const drifted = Math.abs(row.effectiveRate - TARGET_RATE) > RATE_TOLERANCE;
@@ -372,11 +375,12 @@ export default function AdminCommissionPage() {
 
       <AdminKpiRow items={kpis} stale={summaryStale} />
 
-      {isError ? (
+      {listFailure ? (
         <div className='border-border flex flex-col items-center justify-center gap-sm rounded-lg border py-4xl text-center'>
           <TriangleAlert aria-hidden='true' className='text-muted-foreground size-12' />
           <h3 className='text-md font-semibold'>{t('error.title')}</h3>
-          <p className='text-muted-foreground max-w-xs text-sm'>{t('error.body')}</p>
+          <p className='text-muted-foreground max-w-xs text-sm'>{listFailure.message}</p>
+          <FailureReference reference={listFailure.reference} />
           <Button type='button' variant='outline' onClick={() => void refetch()}>
             {t('error.retry')}
           </Button>

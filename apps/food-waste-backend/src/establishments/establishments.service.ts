@@ -19,6 +19,7 @@ import {
   EstablishmentDocumentDeletedEvent,
   EstablishmentStatsUpdatedEvent,
 } from '../common/events';
+import { DefaultBagListingService } from '../availability/default-bag-listing.service';
 import { CacheService } from '../common/services/cache.service';
 import { StorePageRevalidationService } from '../common/services/store-page-revalidation.service';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
@@ -27,7 +28,9 @@ import {
   establishmentDetailCacheKey,
   establishmentPlaceCacheKey,
 } from './utils/establishment-cache-key.util';
+import { establishmentUpdateOf } from './utils/establishment-update.util';
 import { forgetStoreReads } from './utils/forget-store-reads.util';
+import { MY_ESTABLISHMENT_FIELDS } from './utils/my-establishment.presenter';
 import { newTradingStop } from './utils/store-trading.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
@@ -48,15 +51,17 @@ import {
   isEstablishmentStaff,
   type EstablishmentViewer,
 } from './utils/establishment-visibility.util';
+import { assertShopStaff } from './utils/shop-staff.util';
 import {
   Establishment,
   EstablishmentDocument,
   EstablishmentStatus,
   EstablishmentType,
   DocumentMetadata,
+  type PublishingStop,
 } from './schemas/establishment.schema';
 
-import { UserRole, type BusinessInfo } from '@foodwaste/shared';
+import { ESTABLISHMENT_IMAGES_MAX, UserRole, type BusinessInfo } from '@foodwaste/shared';
 
 import { appError } from '../common/errors';
 // ESTABLISHMENT_LIST_FIELDS import removed - not currently used
@@ -135,6 +140,7 @@ export class EstablishmentsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly cacheService: CacheService,
     private readonly storePages: StorePageRevalidationService,
+    private readonly defaultBag: DefaultBagListingService,
   ) {}
 
   async create(
@@ -194,7 +200,9 @@ export class EstablishmentsService {
         saved.name,
         saved.type,
         saved.status,
-        saved.email,
+        // Created with its contact email (CreateEstablishmentDto requires
+        // one); only a later edit may remove it.
+        saved.email ?? '',
         {
           street: saved.address.street,
           city: saved.address.city,
@@ -510,6 +518,69 @@ export class EstablishmentsService {
   }
 
   /**
+   * Claims the shop for a write that puts one of its offers on sale, inside
+   * that write's transaction (`session`): raises `saleRevision` on a shop
+   * that is not paused and, for a `publication`, whose publishing is not
+   * stopped for `day` (`Establishment.publishingStop`). The shop's pause
+   * (`ShopPauseService.pause`) and an administrator's cancel write the same
+   * document in their own transactions, so of the two one conflicts and
+   * retries, and judges the other. False when the shop is paused, stopped
+   * (for a publication) or gone.
+   */
+  async claimForSale(
+    id: Types.ObjectId,
+    session: ClientSession,
+    publication: boolean,
+    day: string,
+  ): Promise<boolean> {
+    const written = await this.establishmentModel
+      .updateOne(
+        {
+          _id: id,
+          ordersPause: null,
+          ...(publication ? { 'publishingStop.date': { $ne: day } } : {}),
+        },
+        { $inc: { saleRevision: 1 } },
+        { session },
+      )
+      .exec();
+    return written.matchedCount === 1;
+  }
+
+  /**
+   * What decides whether the shop may put an offer on sale now: its pause
+   * and its publishing stop, read in `session` (a claim that failed reads
+   * why). Null when the shop is gone.
+   */
+  async saleStateOf(
+    id: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<Pick<Establishment, 'ordersPause' | 'publishingStop'> | null> {
+    const state = await this.establishmentModel
+      .findById(id)
+      .select('ordersPause publishingStop')
+      .session(session)
+      .lean<Pick<Establishment, 'ordersPause' | 'publishingStop'>>()
+      .exec();
+    return state;
+  }
+
+  /**
+   * Stops the shop's publications for `stop.date`, in the transaction of the
+   * administrator's cancel that decides it (`session`). Replaces any earlier
+   * stop: only the newest decision holds.
+   */
+  async stopPublishing(
+    id: Types.ObjectId,
+    stop: PublishingStop,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.establishmentModel
+      .updateOne({ _id: id }, { $set: { publishingStop: stop } }, { session })
+      .exec();
+  }
+
+  /**
    * The ids of every establishment `ownerId` owns, for scoping a list to the
    * owner's shops (`GET /offers/my-offers`). One indexed read of `_id` only;
    * soft-deleted establishments are left out by the schema's query hook.
@@ -575,6 +646,24 @@ export class EstablishmentsService {
     return { establishments, total };
   }
 
+  /**
+   * Every shop of `ownerId`, oldest first, each read with only the fields
+   * `toMyEstablishment` uses (`MY_ESTABLISHMENT_FIELDS`): the owner's list
+   * of `GET /establishments/my-establishment`. Not paged: an organization
+   * owner has no maximum number of shops (only a merchant without one is held
+   * to one, at creation), and a page would hide the shops after it from the
+   * dashboard, which shows them all.
+   */
+  async findOwnShops(ownerId: string): Promise<Array<Record<string, unknown>>> {
+    const rows = await this.establishmentModel
+      .find({ ownerId: new Types.ObjectId(ownerId) })
+      .select(MY_ESTABLISHMENT_FIELDS)
+      .sort({ createdAt: 1, _id: 1 })
+      .lean<Array<Record<string, unknown>>>()
+      .exec();
+    return rows;
+  }
+
   async update(
     id: string,
     updateEstablishmentDto: UpdateEstablishmentDto,
@@ -627,9 +716,11 @@ export class EstablishmentsService {
       changedData['typeChanged'] = true;
     }
 
-    // Step 1: Perform mutation
+    // Step 1: Perform mutation (`establishmentUpdateOf`: the fields sent,
+    // the website or contact email cleared, each legal detail on its own).
+    const update = establishmentUpdateOf(updateEstablishmentDto);
     const saved = await this.establishmentModel
-      .findByIdAndUpdate(id, updateEstablishmentDto, { new: true })
+      .findByIdAndUpdate(id, update, { new: true })
       .select('googlePlaceId publicSlug')
       .lean<{ googlePlaceId?: string; publicSlug?: string }>()
       .exec();
@@ -647,6 +738,12 @@ export class EstablishmentsService {
         },
       },
     );
+
+    // An administrator's PATCH to ACTIVE is one of the writes that activate
+    // a shop: it gets its default Surprise Bag (never throws).
+    if (saved && updateEstablishmentDto.status === EstablishmentStatus.ACTIVE) {
+      await this.defaultBag.ensureDefaultBagListingSafely(id);
+    }
 
     // Step 2: Fetch updated document with owner via $lookup (single round-trip)
     const updatedEstablishment = await this.findByIdWithOwner(id);
@@ -673,6 +770,75 @@ export class EstablishmentsService {
     }
 
     return updatedEstablishment;
+  }
+
+  /**
+   * How many photos the shop may still add (`ESTABLISHMENT_IMAGES_MAX` less
+   * the ones it holds): asked before an upload, so nothing is stored for a
+   * shop that is full. `addPhotos` holds the cap again at the write.
+   */
+  async photoRoom(id: string): Promise<number> {
+    const shop = await this.establishmentModel
+      .findById(id)
+      .select('images')
+      .lean<{ images?: unknown[] } | null>()
+      .exec();
+    return ESTABLISHMENT_IMAGES_MAX - (shop?.images?.length ?? 0);
+  }
+
+  /**
+   * Adds uploaded photos after the shop's own, in one write that holds the
+   * cap: it matches only while the shop has room for all of them, so two
+   * uploads at once never take it past `ESTABLISHMENT_IMAGES_MAX`.
+   *
+   * @throws ConflictException ESTABLISHMENT_PHOTOS_LIMIT_REACHED, nothing added
+   */
+  async addPhotos(id: string, urls: readonly string[]): Promise<void> {
+    if (urls.length === 0) {
+      return;
+    }
+    const added = await this.establishmentModel
+      .updateOne(
+        {
+          _id: new Types.ObjectId(id),
+          $expr: {
+            $lte: [{ $size: { $ifNull: ['$images', []] } }, ESTABLISHMENT_IMAGES_MAX - urls.length],
+          },
+        },
+        { $push: { images: { $each: [...urls] } } },
+      )
+      .exec();
+    if (added.matchedCount === 0) {
+      throw new ConflictException(appError('ESTABLISHMENT_PHOTOS_LIMIT_REACHED'));
+    }
+  }
+
+  /**
+   * Removes one photo from the shop, by its address, for anyone who may edit
+   * it (`update`'s check). A photo it does not hold changes nothing.
+   * `removed` says whether this write took it out, so the caller deletes the
+   * stored file only of a photo this shop held.
+   */
+  async removePhoto(
+    id: string,
+    url: string,
+    viewer: EstablishmentViewer,
+  ): Promise<{ shop: EstablishmentLean; removed: boolean }> {
+    const establishment = await this.findById(id);
+    this.assertMayManage(establishment, viewer, 'point');
+
+    const pulled = await this.establishmentModel
+      // Matched only while the shop holds it: the schema's timestamps make
+      // every matched update "modified", so the filter is what says it was here.
+      .updateOne({ _id: establishment._id, images: url }, { $pull: { images: url } })
+      .exec();
+    await forgetStoreReads(
+      { cacheService: this.cacheService, storePages: this.storePages, logger: this.logger },
+      { id, googlePlaceId: establishment.googlePlaceId, publicSlug: establishment.publicSlug },
+    );
+
+    const shop = await this.findByIdWithOwner(id);
+    return { shop, removed: pulled.matchedCount > 0 };
   }
 
   async updateStats(
@@ -869,6 +1035,20 @@ export class EstablishmentsService {
    * `assertMayManage` for a route that must check before doing anything
    * else, such as uploading the caller's files or reading private figures.
    */
+  /**
+   * The shop's own staff, its owner or its location manager, deciding for it
+   * (pausing, its Surprise Bags): `assertShopStaff`, then `assertCanManage`
+   * for the day-to-day work. Never an administrator.
+   *
+   * @throws ForbiddenException FORBIDDEN (another role), ESTABLISHMENT_NOT_YOURS
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   * @throws BadRequestException INVALID_ID
+   */
+  async assertShopStaffOf(id: string, actor: EstablishmentViewer): Promise<void> {
+    assertShopStaff(actor);
+    await this.assertCanManage(id, actor, 'point');
+  }
+
   async assertCanManage(
     id: string,
     viewer: EstablishmentViewer,
@@ -1142,12 +1322,12 @@ export class EstablishmentsService {
   }
 
   /**
-   * Drops the cached `GET /establishments/:id` read after a legal document
-   * write that is already saved. Best-effort: a cache failure is logged and
-   * neither fails the request nor skips what follows the write (releasing
-   * the replaced object).
+   * Drops the cached `GET /establishments/:id` read after a write that is
+   * already saved (a legal document, the shop's own pause). Best-effort: a
+   * cache failure is logged and neither fails the request nor skips what
+   * follows the write (releasing the replaced object).
    */
-  private async forgetEstablishmentDetail(establishmentId: string): Promise<void> {
+  async forgetEstablishmentDetail(establishmentId: string): Promise<void> {
     try {
       await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
     } catch (error) {

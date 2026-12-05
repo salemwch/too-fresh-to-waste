@@ -1,7 +1,6 @@
 /**
- * The request bodies `packages/shared/openapi.json` documents for the auth
- * routes are the ones the controller declares, and a body whose fields are
- * all optional is documented as optional.
+ * A body whose fields are all optional is documented as optional on the auth
+ * routes.
  *
  * The routes that ask for the current password before a sensitive change
  * (signing devices out, closing the account, turning two-step on) take no
@@ -12,11 +11,11 @@
  * demanded a body the server never needs. The document is built here from
  * the controller itself, with no database, as the running app builds it
  * (`main.ts`: URI versioning under `api/v`, default version 1).
+ *
+ * That openapi.json carries the same bodies is
+ * `test/contract/openapi-document-sync.spec.ts`, for every route.
  */
-import {
-  buildOpenApiDocument,
-  committedOpenApiDocument,
-} from '../../../test/helpers/openapi-document';
+import { buildOpenApiDocument } from '../../../test/helpers/openapi-document';
 import { AuthController } from '../auth.controller';
 
 interface Operation {
@@ -33,38 +32,14 @@ const OPTIONAL_BODIES: ReadonlyArray<[string, string]> = [
   ['post', '/api/v1/auth/mfa/setup'],
 ];
 
-describe('openapi.json documents the request bodies the auth routes take', () => {
+describe('the auth routes document an optional body as optional', () => {
   let built: Paths;
-  const committed = committedOpenApiDocument().paths as unknown as Paths;
 
   beforeAll(async () => {
     built = (await buildOpenApiDocument([AuthController])).paths as unknown as Paths;
   });
 
-  it.each(OPTIONAL_BODIES)(
-    '%s %s: the body is optional, in the controller and in openapi.json',
-    (method, path) => {
-      expect(built[path]?.[method]?.requestBody?.required).toBe(false);
-      expect(committed[path]?.[method]?.requestBody?.required).toBe(false);
-    },
-  );
-
-  it('every auth route documents in openapi.json the request body the controller declares', () => {
-    const drift: string[] = [];
-    for (const [path, methods] of Object.entries(built)) {
-      for (const [method, operation] of Object.entries(methods)) {
-        const documented = committed[path]?.[method];
-        if (documented === undefined) {
-          drift.push(`${method.toUpperCase()} ${path}: missing from openapi.json`);
-        } else if (
-          JSON.stringify(operation.requestBody ?? null) !==
-          JSON.stringify(documented.requestBody ?? null)
-        ) {
-          drift.push(`${method.toUpperCase()} ${path}: request body differs`);
-        }
-      }
-    }
-    // Regenerate with `pnpm generate` in packages/shared (backend running).
-    expect(drift).toEqual([]);
+  it.each(OPTIONAL_BODIES)('%s %s: the body is optional', (method, path) => {
+    expect(built[path]?.[method]?.requestBody?.required).toBe(false);
   });
 });

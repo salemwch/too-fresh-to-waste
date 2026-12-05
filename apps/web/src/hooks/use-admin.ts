@@ -4,7 +4,12 @@ import { apiErrorCode } from '@foodwaste/shared';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '@/services/admin.service';
 import { dashboardService } from '@/services/dashboard.service';
-import type { BackendEnvelope, DonationStats, MonthlyBagGoalStats } from '@/types/dashboard';
+import type {
+  BackendEnvelope,
+  DonationStats,
+  MonthlyBagGoalStats,
+  PaginationMeta,
+} from '@/types/dashboard';
 import type {
   DriverCashQuery,
   DriverReportQuery,
@@ -47,10 +52,19 @@ import type {
   CommissionQuery,
   ExpiringOfferItem,
   ModerateReviewPayload,
+  ReviewQueueTab,
   SocialPostKindValue,
   SocialPostRefusalReasonValue,
   SocialPostStatusValue,
 } from '@/types/admin';
+
+/** A list's `total` for a count tile; a reply without one is a failure, not zero. */
+function totalOf(meta: PaginationMeta | undefined): number {
+  if (meta === undefined) {
+    throw new Error('The list came back without its total');
+  }
+  return meta.total;
+}
 
 // ─── Query key factory ────────────────────────────────────────────────────────
 
@@ -86,6 +100,11 @@ export const adminKeys = {
   socialPostsAll: () => [...adminKeys.all, 'social-posts'] as const,
   socialPosts: (status: SocialPostStatusValue, page: number) =>
     [...adminKeys.all, 'social-posts', status, page] as const,
+  socialPostsTotal: (status: SocialPostStatusValue) =>
+    [...adminKeys.socialPostsAll(), status, 'total'] as const,
+  reviewsAll: () => [...adminKeys.all, 'reviews'] as const,
+  reviews: (tab: ReviewQueueTab, page: number) => [...adminKeys.reviewsAll(), tab, page] as const,
+  reviewsTotal: (tab: ReviewQueueTab) => [...adminKeys.reviewsAll(), tab, 'total'] as const,
 
   // Config
   systemConfig: () => [...adminKeys.all, 'system-config'] as const,
@@ -351,6 +370,20 @@ export function useMarkEstablishmentAsPaid() {
       void qc.invalidateQueries({ queryKey: adminKeys.establishmentDetail(id) });
       void qc.invalidateQueries({ queryKey: adminKeys.establishmentOverview() });
       void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'establishment-search'] });
+    },
+  });
+}
+
+/** Lets the shop publish again today; its detail then shows no stop. */
+export function useLiftPublishingStop() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => adminService.liftPublishingStop(id).then(r => r.data.data),
+    onSuccess: (_, id) => {
+      void qc.invalidateQueries({ queryKey: adminKeys.establishmentDetail(id) });
+      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'establishment-activity', id] });
+      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'recent-activity'] });
+      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'audit-logs'] });
     },
   });
 }
@@ -1389,9 +1422,9 @@ export function useAnomalies() {
  * pending is a backlog worked oldest-first, flagged is an incident list worked
  * newest-first. The backend already sorts each accordingly.
  */
-export function useModerationReviews(tab: 'pending' | 'flagged', page = 1) {
+export function useModerationReviews(tab: ReviewQueueTab, page = 1) {
   return useQuery({
-    queryKey: [...adminKeys.all, 'reviews', tab, page] as const,
+    queryKey: adminKeys.reviews(tab, page),
     queryFn: async () => {
       const res =
         tab === 'pending'
@@ -1428,10 +1461,28 @@ export function useModerateReview() {
     onSuccess: () => {
       // Both tabs, because moderating a flagged review can move it into or out
       // of either list.
-      void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'reviews'] });
+      void qc.invalidateQueries({ queryKey: adminKeys.reviewsAll() });
       // The dashboard counts the moderation backlog.
       void qc.invalidateQueries({ queryKey: adminKeys.moderationStats() });
     },
+  });
+}
+
+/**
+ * How many reviews wait in a queue: the list's `total`, one row fetched. A
+ * reply with no `total` fails rather than read as "nothing waiting".
+ */
+export function useReviewQueueTotal(tab: ReviewQueueTab) {
+  return useQuery({
+    queryKey: adminKeys.reviewsTotal(tab),
+    queryFn: async () => {
+      const res =
+        tab === 'pending'
+          ? await adminService.getPendingReviews(1, 1)
+          : await adminService.getFlaggedReviews(1, 1);
+      return totalOf(res.data.meta);
+    },
+    staleTime: 60 * 1000,
   });
 }
 
@@ -1439,6 +1490,18 @@ export function useModerateReview() {
 
 /** One page of the moderation queue. */
 const SOCIAL_POSTS_PAGE_SIZE = 20;
+
+/** How many post links wait to be checked, counted like `useReviewQueueTotal`. */
+export function useSocialPostsWaitingTotal() {
+  return useQuery({
+    queryKey: adminKeys.socialPostsTotal('pending'),
+    queryFn: async () => {
+      const res = await adminService.getSocialPosts('pending', 1, 1);
+      return totalOf(res.data.meta);
+    },
+    staleTime: 30 * 1000,
+  });
+}
 
 export function useSocialPostQueue(status: SocialPostStatusValue, page: number) {
   return useQuery({

@@ -8,31 +8,37 @@
  * account, and a user-initiated sign-out, whose handler navigates itself.
  */
 import { act, render } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
+import fr from '@/messages/fr.json';
 
 import { AuthGuard } from '../auth-guard';
 
 const replace = jest.fn();
 
+// The browser's router, under the locale-aware one the guard uses: what it is
+// handed is where the page really goes, language prefix included.
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => '/fr/merchant/dashboard',
 }));
 
-jest.mock('next-intl', () => ({
-  useLocale: () => 'fr',
-  // The panel's copy is checked per locale by the registration-chains suite;
-  // here the key itself is enough to find each element.
-  useTranslations: () => (key: string) => key,
-}));
+const PANEL = fr.common.sessionUnreachable;
 
 const renderGuard = () =>
   render(
-    <AuthGuard>
-      <p>protected</p>
-    </AuthGuard>,
+    <NextIntlClientProvider locale='fr' messages={fr}>
+      <AuthGuard>
+        <p>protected</p>
+      </AuthGuard>
+    </NextIntlClientProvider>,
   );
+
+beforeAll(() => {
+  // The page the session ended on, as the browser has it.
+  window.history.pushState({}, '', '/fr/merchant/dashboard');
+});
 
 beforeEach(() => {
   replace.mockReset();
@@ -131,7 +137,7 @@ describe('when the session check cannot reach the server', () => {
     unreachable();
     const { getByRole, queryByText } = renderGuard();
 
-    expect(getByRole('alert')).toHaveTextContent('title');
+    expect(getByRole('alert')).toHaveTextContent(PANEL.title);
     expect(replace).not.toHaveBeenCalled();
     expect(queryByText('protected')).toBeNull();
   });
@@ -140,7 +146,7 @@ describe('when the session check cannot reach the server', () => {
     unreachable();
     const { getByRole } = renderGuard();
 
-    act(() => getByRole('button', { name: 'retry' }).click());
+    act(() => getByRole('button', { name: PANEL.retry }).click());
 
     expect(requests()).toBe(1);
   });

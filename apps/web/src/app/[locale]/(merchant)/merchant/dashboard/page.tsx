@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useLocale } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
-import { SurpriseBagPanel } from '@/components/dashboard/merchant/surprise-bag-panel';
+import { OneOffOfferPanel } from '@/components/dashboard/merchant/one-off-offer-panel';
 import { DashboardWelcomeHeader } from '@/components/dashboard/merchant/dashboard-welcome-header';
 import { ImpactCards, ImpactCardsSkeleton } from '@/components/dashboard/merchant/impact-cards';
 import {
@@ -19,6 +19,9 @@ import { SmartPricingPanel } from '@/components/dashboard/merchant/smart-pricing
 import { EarningsCard } from '@/components/dashboard/merchant/earnings-card';
 import { FundLedgerCard } from '@/components/dashboard/merchant/fund-ledger-card';
 import { PeriodBar } from '@/components/dashboard/merchant/period-bar';
+import { ShopStatusCard } from '@/components/dashboard/merchant/daily-bags/shop-status-card';
+import { TodayBagsCard } from '@/components/dashboard/merchant/daily-bags/today-bags-card';
+import { BrowserAlertsCard } from '@/components/dashboard/merchant/browser-alerts-card';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
 import { useSalesChart } from '@/hooks/use-merchant-sales';
 import { useSalesPeriod } from '@/hooks/use-sales-period';
@@ -42,10 +45,17 @@ function MerchantDashboardContent() {
   return (
     <div className='space-y-[32px]'>
       {/* Surprise bag creation panel (portal-rendered) */}
-      <SurpriseBagPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
+      <OneOffOfferPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
 
       {/* ── Welcome header: greeting + ESG badge + goal progress ── */}
       <DashboardWelcomeHeader establishment={myEstablishmentQuery.data} />
+
+      {/* ── Whether the shop takes orders, and today's Surprise Bags ── */}
+      <ShopStatusCard />
+      <TodayBagsCard />
+
+      {/* ── "Allow alerts" on this device, until it gets them ── */}
+      <BrowserAlertsCard />
 
       {/* ── One period bar; every period-based figure below follows it ── */}
       <PeriodBar value={period} onChange={setPeriod} />
@@ -70,7 +80,7 @@ function MerchantDashboardContent() {
           {chartQuery.isLoading ? (
             <TrendChartSkeleton />
           ) : chartQuery.isError ? (
-            <TrendChartError />
+            <TrendChartError error={chartQuery.error} />
           ) : (
             <TrendChart
               slots={chartQuery.data?.slots ?? EMPTY_SLOTS}

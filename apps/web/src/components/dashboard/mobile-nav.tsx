@@ -2,7 +2,8 @@
 
 import Image from 'next/image';
 import { Menu } from 'lucide-react';
-import { Button, Sheet, SheetContent, SheetTrigger, SheetTitle } from '@foodwaste/ui';
+import { Button } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTrigger, SheetTitle } from '@/components/ui/sheet';
 import { SidebarNav } from './sidebar-nav';
 import type { NavItem } from '@/config/navigation.config';
 import { Link } from '@/i18n/routing';

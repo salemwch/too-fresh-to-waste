@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProfile, useSessions, useSignOutPending } from '@/hooks/use-settings';
 import { accountPasswordOf } from '@/lib/sign-in-provider';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import type { ActiveSession, SessionDeviceInfo } from '@/types/settings';
 
 import {
@@ -139,7 +141,8 @@ export interface SessionsListProps {
 export function SessionsList({ titleAs: Title = 'h2' }: SessionsListProps) {
   const t = useTranslations('dashboard.settings.sessions');
   const tCommon = useTranslations('common');
-  const { data: sessions, isLoading, isError, refetch } = useSessions();
+  const { data: sessions, isLoading, isError, error, refetch } = useSessions();
+  const failureCopy = useFailureCopy();
   const profile = useProfile();
   const account = accountPasswordOf(profile.data);
   const signOutPending = useSignOutPending();
@@ -186,11 +189,15 @@ export function SessionsList({ titleAs: Title = 'h2' }: SessionsListProps) {
   }
 
   if (isError) {
+    const { message, reference } = failureCopy(error, t('error'));
     return (
       <div className='glass rounded-2xl p-[24px] shadow-soft'>
         <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
           <CircleAlert className='size-12 text-muted-foreground' />
-          <p className='text-sm text-muted-foreground'>{t('error')}</p>
+          <div className='space-y-xxs'>
+            <p className='text-sm text-muted-foreground'>{message}</p>
+            <FailureReference reference={reference} />
+          </div>
           <Button variant='outline' size='sm' onClick={() => void refetch()}>
             {tCommon('retry')}
           </Button>

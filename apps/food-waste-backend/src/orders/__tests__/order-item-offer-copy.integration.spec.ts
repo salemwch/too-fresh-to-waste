@@ -170,6 +170,7 @@ describe('an order line keeps the offer image and weight it was placed with (rea
       title: 'Surprise bag',
       type: 'surprise_bag',
       status: OfferStatus.ACTIVE,
+      isActive: true,
       totalQuantity: 5,
       reservedQuantity: 0,
       soldQuantity: 0,

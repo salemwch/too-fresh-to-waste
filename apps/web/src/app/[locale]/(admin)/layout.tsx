@@ -11,6 +11,7 @@ export const metadata = NOINDEX_METADATA;
 const ADMIN_NAMESPACES = [
   'dashboard',
   'common',
+  'dialog',
   'accessibility',
   'adminOrders',
   'adminAuditLog',

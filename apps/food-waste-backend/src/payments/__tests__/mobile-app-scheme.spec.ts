@@ -45,6 +45,7 @@ const returnUrlsFor = async (config: Record<string, unknown>) => {
     {} as never,
     {} as never,
     {} as never,
+    { emit: jest.fn() } as never,
   );
   await service
     .initOrderPayment({ _id: ORDER_ID, orderNumber: 'ORD-1', pricing: { total: 12 } } as never, {

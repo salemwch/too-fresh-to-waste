@@ -8,7 +8,9 @@ import { HandNote } from '@/components/handdrawn';
 import { usePublicImpact, usePublicZones, useJoinWaitlist } from '@/hooks/use-public';
 import { cn } from '@/lib/utils';
 import type { PublicZone } from '@/types/public';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 
 /** The countries below Tunisia. Static: intent, with no date attached. */
 const DESTINATIONS = ['tunisia', 'algeria', 'morocco', 'uae', 'saudi'] as const;
@@ -36,7 +38,7 @@ function StatChip({
         className='font-heading text-xl leading-none tabular-nums text-white md:text-2xl'
         dir='ltr'
       >
-        {value === undefined ? '-' : fmt.count(value)}
+        {value === undefined ? MISSING_VALUE : fmt.count(value)}
       </span>
     </div>
   );
@@ -194,6 +196,9 @@ function UnlockPanel({ zone }: { zone: PublicZone }) {
   const t = useTranslations('rollout');
   const [email, setEmail] = useState('');
   const mutation = useJoinWaitlist();
+  const failureCopy = useFailureCopy();
+  // The server's reason and reference, or this form's own line when no answer came.
+  const failure = mutation.isError ? failureCopy(mutation.error, t('form.error')) : null;
 
   const remaining = Math.max(0, zone.foundingTarget - zone.foundingSigned);
 
@@ -276,10 +281,11 @@ function UnlockPanel({ zone }: { zone: PublicZone }) {
             {mutation.isPending ? t('form.submitting') : t('form.submit')}
             <ArrowRight className='size-4 shrink-0 rtl:rotate-180' aria-hidden='true' />
           </button>
-          {mutation.isError && (
-            <p role='alert' className='text-secondary text-xs'>
-              {t('form.error')}
-            </p>
+          {failure && (
+            <div role='alert'>
+              <p className='text-secondary text-xs'>{failure.message}</p>
+              <FailureReference reference={failure.reference} className='mt-xxs text-white/75' />
+            </div>
           )}
         </form>
       )}

@@ -15,7 +15,10 @@ import { z } from 'zod';
 import { readApiError } from '@foodwaste/shared';
 
 import { Link } from '@/i18n/routing';
+import { FailureReference } from '@/components/failure-reference';
 import { API_BASE_URL } from '@/lib/api-base-url';
+import { ApiRefusal, plainJsonHeaders, readRefusalBody } from '@/lib/plain-fetch-refusal';
+import { useServerFailure, type ServerFailure } from '@/lib/use-failure-copy';
 
 /** The roles the backend accepts (.claude/work/careers-applications.md). */
 const CAREER_POSITIONS = ['backend', 'growth', 'brand', 'frontend', 'open'] as const;
@@ -134,7 +137,17 @@ const INITIAL: Values = {
 };
 
 type Errors = Partial<Record<Field, string>>;
-type SubmitError = 'rateLimited' | 'invalid' | 'generic';
+type SubmitErrorKind = 'rateLimited' | 'invalid' | 'generic';
+/**
+ * Why the application was not sent: the server's reason and reference when
+ * it answered (shown as is), and the kind, whose own line is shown when no
+ * answer came (offline, a timeout, a proxy's page).
+ */
+interface SubmitError {
+  kind: SubmitErrorKind;
+  said: ServerFailure;
+}
+const NO_ANSWER: ServerFailure = Object.freeze({ message: null, reference: null });
 
 function validate(values: Values): Errors {
   const result = schema.safeParse(values);
@@ -232,6 +245,7 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
   });
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success'>('idle');
   const [submitError, setSubmitError] = useState<SubmitError | null>(null);
+  const serverFailure = useServerFailure();
   const [showSummary, setShowSummary] = useState(false);
 
   const fieldRefs = useRef<Partial<Record<Field, HTMLElement | null>>>({});
@@ -290,11 +304,12 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
     };
 
     setStatus('submitting');
-    let failure: SubmitError = 'generic';
+    let failure: SubmitErrorKind = 'generic';
+    let said = NO_ANSWER;
     try {
       const response = await fetch(`${API_BASE_URL}/careers/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: plainJsonHeaders(),
         body: JSON.stringify(body),
         // A stalled connection would otherwise leave the button disabled with
         // no way forward. Older browsers without AbortSignal.timeout wait.
@@ -306,16 +321,19 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
         setStatus('success');
         return;
       }
+      // A proxy's HTML error page is not JSON: no reason, no reference, no field.
+      const payload = await readRefusalBody(response);
+      said = serverFailure(new ApiRefusal(response.status, payload));
       if (response.status === 429) {
         failure = 'rateLimited';
       } else if (response.status === 400) {
         failure = 'invalid';
-        // A proxy's HTML error page is not JSON; it then names no field.
-        const payload: unknown = await response.json().catch(() => null);
         if (reportErrors(serverFieldErrors(payload, values))) {
           // The fields say what to fix and the first one has focus; the
-          // alert still announces that the application was not sent.
-          setSubmitError(failure);
+          // alert still announces that the application was not sent, in this
+          // form's words (the API's "Validation failed" adds nothing to the
+          // fields'), with the reference.
+          setSubmitError({ kind: failure, said: { message: null, reference: said.reference } });
           setStatus('idle');
           return;
         }
@@ -324,7 +342,7 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
       // Network failure or timeout: the generic message, which offers the
       // email address.
     }
-    setSubmitError(failure);
+    setSubmitError({ kind: failure, said });
     setStatus('idle');
     // Announced through role="alert"; focus moves there too so keyboard and
     // screen-reader users land on what to do next.
@@ -645,19 +663,21 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
           <p className='flex items-start gap-sm text-sm text-error'>
             <AlertCircle className='mt-xxs size-4 shrink-0' aria-hidden='true' />
             <span>
-              {t.rich(`errors.${submitError}`, {
-                mail: (chunks: ReactNode) => (
-                  <a
-                    href={`mailto:${CONTACT_EMAIL}`}
-                    className='font-semibold underline underline-offset-2'
-                  >
-                    {chunks}
-                  </a>
-                ),
-                email: CONTACT_EMAIL,
-              })}
+              {submitError.said.message ??
+                t.rich(`errors.${submitError.kind}`, {
+                  mail: (chunks: ReactNode) => (
+                    <a
+                      href={`mailto:${CONTACT_EMAIL}`}
+                      className='font-semibold underline underline-offset-2'
+                    >
+                      {chunks}
+                    </a>
+                  ),
+                  email: CONTACT_EMAIL,
+                })}
             </span>
           </p>
+          <FailureReference reference={submitError.said.reference} className='mt-xs ps-xl' />
         </div>
       ) : null}
 

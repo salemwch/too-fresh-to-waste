@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useMfaStatus, useProfile } from '@/hooks/use-settings';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 import { OtherDevicesSignedOut, SignedOutEverywhere } from './other-devices-signed-out';
 import { MFA_ERROR_COPY } from './two-step-errors';
@@ -31,10 +33,13 @@ const PANEL_SKELETON = <Skeleton className='h-[88px] w-full rounded-lg' />;
 /** A part of the section that could not load: why, Retry, and what the caller adds. */
 function LoadFailed({
   message,
+  reference = null,
   onRetry,
   children,
 }: {
   message: string;
+  /** The failed request's reference (`useFailureCopy`); none for a chunk that did not load. */
+  reference?: string | null;
   onRetry: () => void;
   children?: ReactNode;
 }) {
@@ -45,6 +50,7 @@ function LoadFailed({
         <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
         <span>{message}</span>
       </p>
+      <FailureReference reference={reference} />
       <div className='flex flex-wrap gap-sm'>
         <Button type='button' variant='outline' className='h-11 text-sm' onClick={onRetry}>
           <RotateCw className='me-sm size-4' aria-hidden='true' />
@@ -117,6 +123,7 @@ const preloadPanel = () => {
 export function TwoStepSection() {
   const t = useTranslations('dashboard.twoStep');
   const status = useMfaStatus();
+  const failureCopy = useFailureCopy();
   const { logout } = useAuth();
   // Read ahead for the form: whether the password is required is known before it opens.
   useProfile();
@@ -170,7 +177,11 @@ export function TwoStepSection() {
       return PANEL_SKELETON;
     }
     if (status.isError || status.isPending) {
-      return <LoadFailed message={t('statusError')} onRetry={() => void status.refetch()} />;
+      // A paused query (offline) has no error: the section's own words, no reference.
+      const { message, reference } = failureCopy(status.error, t('statusError'));
+      return (
+        <LoadFailed message={message} reference={reference} onRetry={() => void status.refetch()} />
+      );
     }
     const { isEnabled, backupCodesRemaining } = status.data;
     if (!isEnabled) {

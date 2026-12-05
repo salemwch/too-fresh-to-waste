@@ -7,14 +7,18 @@
  * an admin gave, the date).
  */
 import * as fs from 'fs';
-import * as path from 'path';
 
+import { AR } from '../../../common/errors/catalog/ar';
 import type { ReviewHighlight } from '../../../reviews/utils/review-highlights';
+import { repoPath } from '../../../../test/helpers/repo-path';
 import {
+  dailyBagAutoNoticeCopy,
+  dailyBagPromptCopy,
   establishmentApprovedCopy,
   establishmentRejectedCopy,
   establishmentStatusCopy,
   formatNoticeDate,
+  merchantNewOrderCopy,
   newReviewCopy,
   reviewSentence,
   noticeLocale,
@@ -26,6 +30,7 @@ import {
   storeStoppedOrderCancelledCopy,
   subscriptionExpiredCopy,
   trialExpiringSoonCopy,
+  trialExtendedCopy,
   userStatusCopy,
   userStatusCriticalCopy,
 } from '../notification-copy';
@@ -106,6 +111,13 @@ describe('notice copy: English is unchanged', () => {
     );
   });
 
+  it('trial extended: the new end on the Tunis day the trial banner prints', () => {
+    expect(trialExtendedCopy('en', { name: NAME, trialEndsAt: LATE_EVENING })).toEqual({
+      title: `📅 Your free trial for "${NAME}" has been extended`,
+      body: `Good news: your free trial for "${NAME}" has been extended and now ends on 15 December 2026. Subscribe to a plan before then to keep using the platform without interruption.`,
+    });
+  });
+
   it.each([
     [
       'active',
@@ -167,6 +179,7 @@ describe('notice copy in French and Arabic', () => {
         establishmentStatusCopy(locale, { name: NAME, status, reason: undefined }),
       ),
       trialExpiringSoonCopy(locale, { name: NAME, daysRemaining: 2, trialEndsAt: LATE_EVENING }),
+      trialExtendedCopy(locale, { name: NAME, trialEndsAt: LATE_EVENING }),
       ...[true, false].flatMap(openOrdersCancelled => [
         trialExpiredCopy(locale, { name: NAME, openOrdersCancelled }),
         subscriptionExpiredCopy(locale, { name: NAME, openOrdersCancelled }),
@@ -276,8 +289,25 @@ describe('notice copy with incomplete input', () => {
         trialEndsAt: new Date('not a date'),
       });
       expect(soon.body).not.toMatch(/Invalid Date| \./);
+      const extended = trialExtendedCopy(locale, {
+        name: NAME,
+        trialEndsAt: new Date('not a date'),
+      });
+      expect(extended.body).not.toMatch(/Invalid Date| \.|undefined/);
+      expect(extended.body).toContain(NAME);
     },
   );
+
+  it.each([
+    ['fr', 'et se termine désormais le 15 décembre 2026'],
+    ['ar', 'وتنتهي الآن في 15 ديسمبر 2026'],
+  ] as const)('%s: the extension names the new end and the shop', (locale, end) => {
+    const copy = trialExtendedCopy(locale, { name: NAME, trialEndsAt: LATE_EVENING });
+
+    expect(copy.title).toContain(NAME);
+    expect(copy.body).toContain(NAME);
+    expect(copy.body).toContain(end);
+  });
 });
 
 describe('new review notice', () => {
@@ -329,9 +359,9 @@ describe('new review notice', () => {
    * highlight in every locale, so a wording change in one place fails here.
    */
   describe('says what the apps say', () => {
-    const APPS = path.resolve(__dirname, '../../../../..');
+    // From the workspace root, so it also reads from Stryker's copy of the backend.
     const read = (file: string): Record<string, unknown> =>
-      JSON.parse(fs.readFileSync(path.join(APPS, file), 'utf8')) as Record<string, unknown>;
+      JSON.parse(fs.readFileSync(repoPath('apps', file), 'utf8')) as Record<string, unknown>;
     const MOBILE_KEY: Record<ReviewHighlight, string> = {
       food: 'foodQuality',
       value: 'valueForMoney',
@@ -481,6 +511,102 @@ describe('season qualify reminder push', () => {
   });
 });
 
+describe("today's Surprise Bag alerts", () => {
+  const BAG = { name: 'Panier du soir', quantity: 8, saleTime: '18:30' };
+
+  it('English pins the prompt and the notice, plural and singular', () => {
+    expect(dailyBagPromptCopy('en', BAG)).toEqual({
+      title: 'Publish your Surprise Bags?',
+      body: 'Panier du soir: 8 bags planned for 18:30. Open your dashboard and tap Publish to put them on sale.',
+    });
+    expect(dailyBagPromptCopy('en', { ...BAG, quantity: 1 }).body).toBe(
+      'Panier du soir: 1 bag planned for 18:30. Open your dashboard and tap Publish to put them on sale.',
+    );
+    expect(dailyBagAutoNoticeCopy('en', BAG)).toEqual({
+      title: 'Your Surprise Bags go on sale soon',
+      body: 'Panier du soir: 8 bags go on sale automatically at 18:30. Change or pause them before then.',
+    });
+    expect(dailyBagAutoNoticeCopy('en', { ...BAG, quantity: 1 }).body).toBe(
+      'Panier du soir: 1 bag goes on sale automatically at 18:30. Change or pause them before then.',
+    );
+  });
+
+  it.each([
+    ['fr', 'prompt', dailyBagPromptCopy],
+    ['ar', 'prompt', dailyBagPromptCopy],
+    ['fr', 'notice', dailyBagAutoNoticeCopy],
+    ['ar', 'notice', dailyBagAutoNoticeCopy],
+  ] as const)(
+    '%s %s carries the bag, its number and its time, in that language',
+    (locale, _kind, copy) => {
+      const { title, body } = copy(locale, { ...BAG, quantity: 7 });
+
+      expect(body).toContain('Panier du soir');
+      expect(body).toContain(': 7.');
+      expect(body).toContain('18:30');
+      expect(title.trim()).not.toBe('');
+      expect(`${title} ${body}`).not.toMatch(/(Publish your|bags?|on sale|Change or pause)/);
+    },
+  );
+
+  it('pins the French and Arabic notice', () => {
+    expect(dailyBagAutoNoticeCopy('fr', BAG)).toEqual({
+      title: 'Vos paniers surprise sont bientôt en vente',
+      body: 'Panier du soir : paniers mis en vente automatiquement à 18:30 : 8. Modifiez-les ou mettez-les en pause avant.',
+    });
+    expect(dailyBagAutoNoticeCopy('ar', BAG).body).toBe(
+      'Panier du soir: عدد الأكياس التي ستُعرض للبيع تلقائيًا على الساعة 18:30: 8. عدّلها أو أوقفها مؤقتًا قبل ذلك.',
+    );
+    expect(dailyBagPromptCopy('ar', BAG).body).toBe(
+      'Panier du soir: عدد الأكياس المخطط لها على الساعة 18:30: 8. افتح لوحة التحكم واضغط «انشر» لعرضها للبيع.',
+    );
+  });
+
+  it('the Arabic names the bags as the dashboard does (أكياس) and its button «انشر»', () => {
+    const words = [
+      dailyBagPromptCopy('ar', BAG),
+      dailyBagAutoNoticeCopy('ar', BAG),
+      { title: '', body: AR.DAILY_BAG_PUBLISH_FAILED },
+      { title: '', body: AR.DAILY_BAG_OWNER_INACTIVE },
+    ].map(({ title, body }) => `${title} ${body}`);
+
+    for (const text of words) {
+      expect(text).toContain('أكياس');
+      expect(text).not.toMatch(/سلال|«نشر»/);
+    }
+    for (const text of [words[0], words[2], words[3]]) {
+      expect(text).toContain('«انشر»');
+    }
+  });
+
+  /** Every Arabic error the Surprise Bag days and their offers can answer with. */
+  const DAILY_BAG_CODES = (Object.keys(AR) as Array<keyof typeof AR>).filter(code =>
+    /^(DAILY_BAGS?_|OFFER_(FROM|RESTORE)_DAILY_BAG$)/.test(code),
+  );
+
+  it('finds the daily-bag codes it checks', () => {
+    expect(DAILY_BAG_CODES).toEqual(
+      expect.arrayContaining([
+        'DAILY_BAGS_UNAVAILABLE',
+        'DAILY_BAG_CANCELLED',
+        'DAILY_BAG_ALREADY_PUBLISHED',
+        'OFFER_FROM_DAILY_BAG',
+        'OFFER_RESTORE_DAILY_BAG',
+      ]),
+    );
+  });
+
+  it.each([
+    ...DAILY_BAG_CODES.map(code => [`the catalog's ${code}`, AR[code]] as const),
+    ...(['title', 'body'] as const).flatMap(part => [
+      [`the prompt's ${part}`, dailyBagPromptCopy('ar', BAG)[part]] as const,
+      [`the notice's ${part}`, dailyBagAutoNoticeCopy('ar', BAG)[part]] as const,
+    ]),
+  ])('%s says كيس / أكياس, never سلة / سلال', (_where, text) => {
+    expect(text).not.toMatch(/سلة|سلال/);
+  });
+});
+
 describe('order cancelled because the store stopped trading', () => {
   it('English names the shop and the order, and says what happens to the money', () => {
     expect(
@@ -596,4 +722,60 @@ describe('order cancelled because the store stopped trading (to the driver)', ()
     expect(copy.body).toContain('ORD-9');
     expect(copy.body).toContain(NAME);
   });
+});
+
+describe('a new order for the shop', () => {
+  const ORDER = {
+    orderNumber: 'ORD-42',
+    itemCount: 3,
+    deliveryMode: 'pickup' as const,
+    pickupWindow: { start: '19:00', end: '21:00' },
+  };
+
+  it('English pins pickup, delivery, one item and an order with no window', () => {
+    expect(merchantNewOrderCopy('en', ORDER)).toEqual({
+      title: 'New order #ORD-42',
+      body: '3 items to prepare, pickup 19:00 - 21:00.',
+    });
+    expect(merchantNewOrderCopy('en', { ...ORDER, itemCount: 1 }).body).toBe(
+      '1 item to prepare, pickup 19:00 - 21:00.',
+    );
+    expect(merchantNewOrderCopy('en', { ...ORDER, deliveryMode: 'delivery' }).body).toBe(
+      '3 items to prepare for delivery.',
+    );
+    expect(merchantNewOrderCopy('en', { ...ORDER, pickupWindow: undefined }).body).toBe(
+      '3 items to prepare.',
+    );
+  });
+
+  it('pins French and Arabic, pickup, delivery and no window', () => {
+    expect(merchantNewOrderCopy('fr', ORDER)).toEqual({
+      title: 'Nouvelle commande n° ORD-42',
+      body: 'Articles à préparer : 3. Retrait de 19:00 à 21:00.',
+    });
+    expect(merchantNewOrderCopy('fr', { ...ORDER, deliveryMode: 'delivery' }).body).toBe(
+      'Articles à préparer pour la livraison : 3.',
+    );
+    expect(merchantNewOrderCopy('fr', { ...ORDER, pickupWindow: undefined }).body).toBe(
+      'Articles à préparer : 3.',
+    );
+    expect(merchantNewOrderCopy('ar', ORDER)).toEqual({
+      title: 'طلب جديد رقم ORD-42',
+      body: 'عدد المنتجات المطلوب تحضيرها: 3. الاستلام من 19:00 إلى 21:00.',
+    });
+    expect(merchantNewOrderCopy('ar', { ...ORDER, deliveryMode: 'delivery' }).body).toBe(
+      'عدد المنتجات المطلوب تحضيرها للتوصيل: 3.',
+    );
+    expect(merchantNewOrderCopy('ar', { ...ORDER, pickupWindow: undefined }).body).toBe(
+      'عدد المنتجات المطلوب تحضيرها: 3.',
+    );
+  });
+
+  it.each(['en', 'fr', 'ar'] as const)(
+    '%s: a delivery names no pickup window, even when the order carries one',
+    locale => {
+      const { body } = merchantNewOrderCopy(locale, { ...ORDER, deliveryMode: 'delivery' });
+      expect(body).not.toContain('19:00');
+    },
+  );
 });

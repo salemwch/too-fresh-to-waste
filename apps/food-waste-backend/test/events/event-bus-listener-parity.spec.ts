@@ -143,6 +143,7 @@ const CASES: readonly ParityCase[] = [
     events: [
       'establishment.trial.expiring_soon',
       'establishment.trial.expired',
+      'establishment.trial.extended',
       'establishment.subscription.expired',
     ],
   },

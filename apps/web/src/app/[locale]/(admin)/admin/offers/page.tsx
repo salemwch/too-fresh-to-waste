@@ -3,8 +3,9 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCurrentHour, MS_PER_HOUR } from '@/hooks/useClock';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { toastFailure } from '@/lib/failure-toast';
 import {
   useOfferStats,
   useAdminOffers,
@@ -23,7 +24,7 @@ import {
 import { toast } from 'sonner';
 import { adminService } from '@/services/admin.service';
 import { Card, CardContent } from '@foodwaste/ui';
-import type { BulkOfferRefusalCode } from '@foodwaste/shared';
+import { OfferStatus, type BulkOfferRefusalCode } from '@foodwaste/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,7 +49,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import {
   Tag,
   TrendingUp,
@@ -75,7 +76,13 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LOW_PICKUP_THRESHOLD, PRICE_VIOLATION_MIN_DISCOUNT } from '@/lib/admin-thresholds';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
+import { useOfferTypeLabel } from '@/components/dashboard/use-offer-type-label';
+import {
+  ADMIN_OFFER_STATUS,
+  ADMIN_OFFER_STATUS_FILTER,
+  adminOfferStatusView,
+} from '@/components/dashboard/admin/admin-offer-status';
 import type {
   AdminOfferItem,
   AdminLowPickupItem,
@@ -85,6 +92,7 @@ import type {
   BulkOfferActionResult,
   ExpiringOfferItem,
 } from '@/types/admin';
+import { saveFile } from '@/lib/save-file';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -133,6 +141,12 @@ const NO_REFUSED: ReadonlyMap<string, Refusal> = new Map<string, Refusal>();
 /** One toast for a failed bulk request, taken down by the next one the API answers. */
 const bulkError = actionErrorToast('admin-offers-bulk-error');
 
+/**
+ * One toast for a refused restore, with the API's reason (a Surprise Bag
+ * offer is never restored), taken down by the next restore that goes through.
+ */
+const restoreError = actionErrorToast('admin-offers-restore-error');
+
 function fmtPct(v: number) {
   return `${Math.round(v * 100)}%`;
 }
@@ -145,12 +159,6 @@ function pickupRateColor(rate: number) {
   if (rate >= 0.7) return 'text-success';
   if (rate >= 0.4) return 'text-warning';
   return 'text-destructive';
-}
-
-function statusVariant(status: string): React.ComponentProps<typeof Badge>['variant'] {
-  if (status === 'active') return 'default';
-  if (status === 'expired' || status === 'cancelled') return 'destructive';
-  return 'secondary';
 }
 
 // ─── Bulk action bar ──────────────────────────────────────────────────────────
@@ -345,19 +353,22 @@ function AllOffersTable({
         className: 'hidden md:table-cell',
         render: offer => (
           <p className='max-w-[160px] truncate text-xs text-muted-foreground'>
-            {offer.establishment?.name ?? '-'}
+            {offer.establishment?.name ?? MISSING_VALUE}
           </p>
         ),
       },
       {
         key: 'status',
         header: t('columns.status'),
-        render: offer => (
-          <Badge variant={statusVariant(offer.status)} className='text-[10px]'>
-            {/* Was {offer.status} under a `capitalize` class - the raw enum. */}
-            {t(`status.${offer.status}` as Parameters<typeof t>[0])}
-          </Badge>
-        ),
+        render: offer => {
+          const view = adminOfferStatusView(offer.status);
+          return (
+            <Badge variant={view?.variant ?? 'secondary'} className='text-[10px]'>
+              {/* Was {offer.status} under a `capitalize` class - the raw enum. */}
+              {view ? t(view.labelKey) : MISSING_VALUE}
+            </Badge>
+          );
+        },
       },
       {
         key: 'discount',
@@ -422,11 +433,11 @@ function AllOffersTable({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value='_all'>{t('filters.allStatuses')}</SelectItem>
-              {OFFER_STATUSES.map(s => (
+              {ADMIN_OFFER_STATUS_FILTER.map(s => (
                 <SelectItem key={s} value={s}>
                   {/* Rendered the raw enum before, so the filter read
                       "sold_out" on a French page. */}
-                  {t(`status.${s}` as Parameters<typeof t>[0])}
+                  {t(ADMIN_OFFER_STATUS[s].labelKey)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -438,12 +449,6 @@ function AllOffersTable({
     </div>
   );
 }
-
-/**
- * The statuses the admin filter offers. Extracted from an inline array literal
- * so the filter and the status translations have one list to disagree with.
- */
-const OFFER_STATUSES = ['active', 'draft', 'expired', 'sold_out', 'cancelled'] as const;
 
 // ─── Low pickup tab ───────────────────────────────────────────────────────────
 
@@ -473,7 +478,9 @@ function LowPickupTab({ t }: { t: ReturnType<typeof useTranslations> }) {
               <TrendingDown className='size-4 shrink-0 text-destructive' />
               <div className='flex-1 min-w-0'>
                 <p className='truncate text-sm font-medium'>{item.title}</p>
-                <p className='text-xs text-muted-foreground'>{item.establishment?.name ?? '—'}</p>
+                <p className='text-xs text-muted-foreground'>
+                  {item.establishment?.name ?? MISSING_VALUE}
+                </p>
               </div>
               <div className='text-end shrink-0'>
                 <p
@@ -550,7 +557,8 @@ function PriceViolationsTab({ t }: { t: ReturnType<typeof useTranslations> }) {
               <div className='flex-1 min-w-0'>
                 <p className='truncate text-sm font-medium'>{item.title}</p>
                 <p className='text-xs text-muted-foreground'>
-                  {item.establishment?.name ?? '—'} · {item.merchant?.email ?? '—'}
+                  {item.establishment?.name ?? MISSING_VALUE} ·{' '}
+                  {item.merchant?.email ?? MISSING_VALUE}
                 </p>
               </div>
               <div className='text-end shrink-0'>
@@ -600,6 +608,7 @@ function PriceViolationsTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 
 function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
   const fmt = useFormat();
+  const failureCopy = useFailureCopy();
   const [page, setPage] = useState(1);
   const { data, isLoading } = useDeletedOffers(page);
   const restoreMutation = useRestoreOffer();
@@ -627,18 +636,27 @@ function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
               <div className='flex-1 min-w-0'>
                 <p className='truncate text-sm font-medium'>{item.title}</p>
                 <p className='text-xs text-muted-foreground'>
-                  {item.establishment?.name ?? '—'} · {item.deletionReason ?? 'No reason'}
+                  {item.establishment?.name ?? MISSING_VALUE} ·{' '}
+                  {item.deletionReason ?? t('deletedNoReason')}
                 </p>
               </div>
               <p className='text-[10px] text-muted-foreground shrink-0'>
-                {fmt.date(item.deletedAt) ?? MISSING_COUNT}
+                {fmt.date(item.deletedAt) ?? MISSING_VALUE}
               </p>
               <Button
                 size='sm'
                 variant='outline'
                 className='gap-xs px-sm text-xs shrink-0'
                 disabled={restoreMutation.isPending}
-                onClick={() => restoreMutation.mutate(item._id)}
+                onClick={() =>
+                  restoreMutation.mutate(item._id, {
+                    onSuccess: () => restoreError.clear(),
+                    onError: error => {
+                      const failure = failureCopy(error, t('actions.restoreFailed'));
+                      restoreError.show(failure.message, failure.reference);
+                    },
+                  })
+                }
               >
                 <RotateCcw className='size-3' />
                 {t('actions.restore')}
@@ -680,7 +698,9 @@ function DeletedTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClose: () => void }) {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminOffers');
+  const offerTypeLabel = useOfferTypeLabel();
   const { data: offer, isLoading } = useOfferDetail(offerId);
+  const statusView = offer ? adminOfferStatusView(offer.status) : null;
   const reserveMutation = useReserveOfferQuantity();
   const cancelReservationMutation = useCancelOfferReservation();
   const [reserveQty, setReserveQty] = useState('1');
@@ -705,13 +725,13 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                 <div className='min-w-0'>
                   <SheetTitle className='text-base leading-tight'>{offer.title}</SheetTitle>
                   <div className='mt-1.5 flex flex-wrap gap-1.5'>
-                    <Badge variant={statusVariant(offer.status)} className='capitalize text-[10px]'>
-                      {offer.status}
+                    <Badge variant={statusView?.variant ?? 'secondary'} className='text-[10px]'>
+                      {statusView ? t(statusView.labelKey) : MISSING_VALUE}
                     </Badge>
                     {offer.isFeaturedManual && (
                       <Badge className='border-amber-200 bg-amber-50 text-amber-700 text-[10px]'>
                         <Star className='me-xs size-2.5' />
-                        Featured
+                        {t('detail.featured')}
                       </Badge>
                     )}
                   </div>
@@ -724,17 +744,19 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
             {/* Pricing */}
             <div className='grid grid-cols-3 gap-md text-center'>
               <div className='rounded-lg bg-muted/40 px-sm py-md'>
-                <p className='text-xs text-muted-foreground'>Original</p>
-                <p className='text-sm font-bold tabular-nums'>{offer.pricing.originalPrice} TND</p>
+                <p className='text-xs text-muted-foreground'>{t('detail.original')}</p>
+                <p className='text-sm font-bold tabular-nums'>
+                  {fmt.money(offer.pricing.originalPrice)}
+                </p>
               </div>
               <div className='rounded-lg bg-emerald-50 px-sm py-md'>
-                <p className='text-xs text-muted-foreground'>Discounted</p>
+                <p className='text-xs text-muted-foreground'>{t('detail.discounted')}</p>
                 <p className='text-sm font-bold tabular-nums text-emerald-700'>
-                  {offer.pricing.discountedPrice} TND
+                  {fmt.money(offer.pricing.discountedPrice)}
                 </p>
               </div>
               <div className='rounded-lg bg-violet-50 px-sm py-md'>
-                <p className='text-xs text-muted-foreground'>Discount</p>
+                <p className='text-xs text-muted-foreground'>{t('detail.discount')}</p>
                 <p className='text-sm font-bold tabular-nums text-violet-700'>
                   {offer.pricing.discountPercentage}%
                 </p>
@@ -745,7 +767,7 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
             <div className='grid grid-cols-2 gap-md'>
               <div className='space-y-xxs rounded-lg border border-border/60 px-md py-2.5'>
                 <p className='text-[10px] text-muted-foreground uppercase tracking-wide'>
-                  Pickup Rate
+                  {t('detail.pickupRate')}
                 </p>
                 <p
                   className={cn(
@@ -757,7 +779,9 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                 </p>
               </div>
               <div className='space-y-xxs rounded-lg border border-border/60 px-md py-2.5'>
-                <p className='text-[10px] text-muted-foreground uppercase tracking-wide'>Bags</p>
+                <p className='text-[10px] text-muted-foreground uppercase tracking-wide'>
+                  {t('detail.bags')}
+                </p>
                 <p className='text-lg font-bold tabular-nums'>
                   {offer.soldQuantity}
                   <span className='text-sm font-normal text-muted-foreground'>
@@ -766,12 +790,14 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                 </p>
               </div>
               <div className='space-y-xxs rounded-lg border border-border/60 px-md py-2.5'>
-                <p className='text-[10px] text-muted-foreground uppercase tracking-wide'>Views</p>
+                <p className='text-[10px] text-muted-foreground uppercase tracking-wide'>
+                  {t('detail.views')}
+                </p>
                 <p className='text-lg font-bold tabular-nums'>{fmt.count(offer.viewCount)}</p>
               </div>
               <div className='space-y-xxs rounded-lg border border-border/60 px-md py-2.5'>
                 <p className='text-[10px] text-muted-foreground uppercase tracking-wide'>
-                  Favorites
+                  {t('detail.favorites')}
                 </p>
                 <p className='text-lg font-bold tabular-nums'>{fmt.count(offer.favoriteCount)}</p>
               </div>
@@ -784,27 +810,38 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
               {[
                 {
                   icon: Building2,
-                  label: 'Establishment',
-                  value: offer.establishment?.name ?? '—',
-                },
-                { icon: User, label: 'Merchant', value: offer.merchant?.email ?? '—' },
-                { icon: Package, label: 'Type', value: offer.type.replace(/_/g, ' ') },
-                {
-                  icon: Calendar,
-                  label: 'Available',
-                  value: `${fmt.date(offer.availableFrom) ?? MISSING_COUNT} → ${fmt.date(offer.availableUntil) ?? MISSING_COUNT}`,
+                  label: t('detail.establishment'),
+                  value: offer.establishment?.name ?? MISSING_VALUE,
                 },
                 {
+                  icon: User,
+                  label: t('detail.merchant'),
+                  value: offer.merchant?.email ?? MISSING_VALUE,
+                },
+                {
+                  icon: Package,
+                  label: t('detail.type'),
+                  value: offerTypeLabel(offer.type) || MISSING_VALUE,
+                },
+                {
                   icon: Calendar,
-                  label: 'Created',
-                  value: fmt.date(offer.createdAt) ?? MISSING_COUNT,
+                  label: t('detail.available'),
+                  value: t('detail.availableRange', {
+                    from: fmt.date(offer.availableFrom) ?? MISSING_VALUE,
+                    until: fmt.date(offer.availableUntil) ?? MISSING_VALUE,
+                  }),
+                },
+                {
+                  icon: Calendar,
+                  label: t('detail.created'),
+                  value: fmt.date(offer.createdAt) ?? MISSING_VALUE,
                 },
               ].map(({ icon: Icon, label, value }) => (
                 <div key={label} className='flex items-start gap-md'>
                   <Icon className='mt-xxs size-3.5 shrink-0 text-muted-foreground' />
                   <div className='flex flex-1 items-start justify-between gap-sm text-xs'>
                     <span className='text-muted-foreground'>{label}</span>
-                    <span className='text-end font-medium capitalize'>{value}</span>
+                    <span className='text-end font-medium'>{value}</span>
                   </div>
                 </div>
               ))}
@@ -816,7 +853,7 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                 <Separator />
                 <div>
                   <p className='mb-sm text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
-                    Categories
+                    {t('detail.categories')}
                   </p>
                   <div className='flex flex-wrap gap-1.5'>
                     {offer.categories.map(cat => (
@@ -830,7 +867,7 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
             )}
 
             {/* Reserve / Cancel Reservation */}
-            {offer.status === 'active' && (
+            {offer.status === OfferStatus.ACTIVE && (
               <>
                 <Separator />
                 <div className='space-y-md'>
@@ -941,7 +978,9 @@ function ExpiringTab({ t }: { t: ReturnType<typeof useTranslations> }) {
                 <Clock className='size-4 shrink-0 text-warning' />
                 <div className='flex-1 min-w-0'>
                   <p className='truncate text-sm font-medium'>{item.title}</p>
-                  <p className='text-xs text-muted-foreground'>{item.establishment?.name ?? '—'}</p>
+                  <p className='text-xs text-muted-foreground'>
+                    {item.establishment?.name ?? MISSING_VALUE}
+                  </p>
                 </div>
                 <div className='text-end shrink-0'>
                   <p className='text-sm font-bold text-warning tabular-nums'>{hoursLeft}h left</p>
@@ -966,6 +1005,7 @@ function ExpiringTab({ t }: { t: ReturnType<typeof useTranslations> }) {
 export default function AdminOffersPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.adminOffers');
+  const failureCopy = useFailureCopy();
   const { data: stats, isLoading: loadingStats, isRefetchError: statsStale } = useOfferStats();
   // Page 1 of each tab's list, the same query as the tab's first page: one
   // request, and its `total` is the card's count.
@@ -1021,8 +1061,11 @@ export default function AdminOffersPage() {
   // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10),
   // or until the next request is answered (`settleBulk`).
   const showBulkError = useCallback(
-    (error: unknown) => bulkError.show(serverMessage(error) ?? t('bulk.result.error')),
-    [t],
+    (error: unknown) => {
+      const { message, reference } = failureCopy(error, t('bulk.result.error'));
+      bulkError.show(message, reference);
+    },
+    [failureCopy, t],
   );
 
   const handleBulkAction = (action: BulkOfferAction) => {
@@ -1051,15 +1094,13 @@ export default function AdminOffersPage() {
   };
 
   const handleExport = () => {
-    void adminService.exportOffers('csv').then(response => {
-      const blob = new Blob([response.data as unknown as BlobPart], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `offers-export-${new Date().toISOString().split('T')[0]}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
+    void adminService.exportOffers('csv').then(
+      response => {
+        const blob = new Blob([response.data as unknown as BlobPart], { type: 'text/csv' });
+        saveFile(blob, `offers-export-${new Date().toISOString().split('T')[0]}.csv`);
+      },
+      (error: unknown) => toastFailure(failureCopy(error, t('actions.exportFailed'))),
+    );
   };
 
   return (
@@ -1090,6 +1131,7 @@ export default function AdminOffersPage() {
                     }),
                   );
                 },
+                onError: error => toastFailure(failureCopy(error, t('actions.autoFeatureFailed'))),
               })
             }
           >
@@ -1104,6 +1146,8 @@ export default function AdminOffersPage() {
             onClick={() =>
               updateExpiredMutation.mutate(undefined, {
                 onSuccess: () => toast.success(t('actions.expiredUpdated')),
+                onError: error =>
+                  toastFailure(failureCopy(error, t('actions.updateExpiredFailed'))),
               })
             }
           >
@@ -1121,49 +1165,49 @@ export default function AdminOffersPage() {
       <div className='grid grid-cols-2 gap-md sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7'>
         <AdminStatCard
           label={t('stats.totalActive')}
-          value={stats ? fmt.count(stats.countByStatus?.['active'] ?? 0) : MISSING_COUNT}
+          value={stats ? fmt.count(stats.countByStatus?.['active'] ?? 0) : MISSING_VALUE}
           icon={Tag}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.totalBagsSold')}
-          value={stats ? fmt.count(stats.totalSoldBags) : MISSING_COUNT}
+          value={stats ? fmt.count(stats.totalSoldBags) : MISSING_VALUE}
           icon={ShoppingBag}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.avgDiscount')}
-          value={stats ? `${stats.avgDiscountPercentage}%` : MISSING_COUNT}
+          value={stats ? `${stats.avgDiscountPercentage}%` : MISSING_VALUE}
           icon={Percent}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.pickupRate')}
-          value={stats ? fmtPct(stats.platformPickupRate) : MISSING_COUNT}
+          value={stats ? fmtPct(stats.platformPickupRate) : MISSING_VALUE}
           icon={TrendingUp}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.featured')}
-          value={stats ? fmt.count(stats.featuredCount) : MISSING_COUNT}
+          value={stats ? fmt.count(stats.featuredCount) : MISSING_VALUE}
           icon={Star}
           loading={loadingStats}
           stale={statsStale}
         />
         <AdminStatCard
           label={t('stats.priceViolations')}
-          value={violations.data ? fmt.count(violations.data.total) : MISSING_COUNT}
+          value={violations.data ? fmt.count(violations.data.total) : MISSING_VALUE}
           icon={TriangleAlert}
           loading={violations.isLoading}
           stale={violations.isRefetchError}
         />
         <AdminStatCard
           label={t('stats.lowPickup')}
-          value={lowPickup.data ? fmt.count(lowPickup.data.total) : MISSING_COUNT}
+          value={lowPickup.data ? fmt.count(lowPickup.data.total) : MISSING_VALUE}
           icon={TrendingDown}
           loading={lowPickup.isLoading}
           stale={lowPickup.isRefetchError}
@@ -1195,7 +1239,7 @@ export default function AdminOffersPage() {
               </TabsList>
             </div>
             <div className='p-lg'>
-              {/* Bulk action bar — only on All tab */}
+              {/* Bulk action bar - only on All tab */}
               <BulkBar
                 selected={selected}
                 onAction={handleBulkAction}

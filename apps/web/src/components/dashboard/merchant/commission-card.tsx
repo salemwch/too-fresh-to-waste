@@ -5,7 +5,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { CircleCheck, Receipt } from 'lucide-react';
 
 import { useCommissionStatement } from '@/hooks/use-merchant-dashboard';
+import { FailureReference } from '@/components/failure-reference';
 import { formatMoney } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 /**
  * The merchant's commission, in the shape a merchant already understands.
@@ -34,7 +36,8 @@ import { formatMoney } from '@/lib/format';
 export function CommissionCard() {
   const t = useTranslations('dashboard.commission');
   const locale = useLocale();
-  const { data, isLoading, isError } = useCommissionStatement();
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error } = useCommissionStatement();
 
   const ratePercent = useMemo(() => (data ? Math.round(data.rate * 100) : null), [data]);
 
@@ -54,9 +57,11 @@ export function CommissionCard() {
   }
 
   if (isError || !data) {
+    const { message, reference } = failureCopy(isError ? error : null, t('error'));
     return (
       <div className='glass rounded-2xl shadow-soft p-lg'>
-        <p className='text-sm text-primary-500/65'>{t('error')}</p>
+        <p className='text-sm text-primary-500/65'>{message}</p>
+        <FailureReference reference={reference} />
       </div>
     );
   }

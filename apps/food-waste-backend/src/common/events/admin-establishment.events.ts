@@ -3,6 +3,18 @@ import type { EstablishmentStatus } from '@foodwaste/shared';
 import { SYSTEM_ACTOR_EMAIL } from '../constants/system-actor.constant';
 
 /**
+ * The names a store's plan events are published under: the trial-expiry scan
+ * and the admin's trial extension emit them, and `TrialExpiryListener` tells
+ * the owner. One name per event, so the two sides cannot drift.
+ */
+export const STORE_PLAN_EVENTS = {
+  trialExpiringSoon: 'establishment.trial.expiring_soon',
+  trialExpired: 'establishment.trial.expired',
+  trialExtended: 'establishment.trial.extended',
+  subscriptionExpired: 'establishment.subscription.expired',
+} as const;
+
+/**
  * Base class for all admin establishment-related events
  * Provides common properties for audit trails and tracing
  */
@@ -203,8 +215,9 @@ export class EstablishmentSubscriptionExpiredEvent extends BaseAdminEstablishmen
 }
 
 /**
- * Emitted when an admin extends a merchant's free trial
- * Triggers: notification to owner, audit log
+ * Emitted when an admin extends a merchant's free trial (after it is saved
+ * and audited).
+ * Triggers: the owner's email when `notifyOwner` (TrialExpiryListener)
  */
 export class EstablishmentTrialExtendedEvent extends BaseAdminEstablishmentEvent {
   constructor(
@@ -215,6 +228,8 @@ export class EstablishmentTrialExtendedEvent extends BaseAdminEstablishmentEvent
     public readonly ownerId: string,
     public readonly previousTrialEndsAt: Date | undefined,
     public readonly newTrialEndsAt: Date,
+    /** The admin's "notify the merchant" choice (`ExtendTrialDto.sendNotification`). */
+    public readonly notifyOwner: boolean,
     correlationId?: string,
   ) {
     super(establishmentId, adminId, adminEmail, 'Trial extended', correlationId);

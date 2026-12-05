@@ -6,7 +6,7 @@ import { RoleGuard } from '@/components/guards/role-guard';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { TrialStatusBanner } from '@/components/dashboard/merchant/trial-status-banner';
 import { MobileNav } from '@/components/dashboard/mobile-nav';
-import { NotificationBell } from '@/components/dashboard/notification-panel';
+import { NotificationsBell } from '@/components/dashboard/notifications-bell';
 import { UserNav } from '@/components/dashboard/user-nav';
 import { merchantNavItems } from '@/config/navigation.config';
 import { useMerchantOrdersSocket } from '@/hooks/use-merchant-orders-socket';
@@ -48,7 +48,7 @@ export function MerchantLayoutShell({ children }: { children: React.ReactNode })
                 Too Fresh to Waste
               </span>
               <div className='flex items-center gap-sm'>
-                <NotificationBell />
+                <NotificationsBell />
                 <UserNav />
               </div>
             </header>

@@ -10,20 +10,16 @@ import { NextIntlClientProvider } from 'next-intl';
 
 import AdminEstablishmentsPage from '@/app/[locale]/(admin)/admin/establishments/page';
 import en from '@/messages/en.json';
-import type { AdminEstablishment } from '@/types/admin';
+import type { AdminEstablishmentDetail } from '@/types/admin';
+import { adminEstablishmentDetail } from '@/test-support/admin-establishment-fixtures';
 
-const establishment = (status: string): AdminEstablishment => ({
-  id: 'a',
-  name: 'Shop a',
-  type: 'bakery' as AdminEstablishment['type'],
-  status: status as AdminEstablishment['status'],
-  isVerified: true,
-  isActive: status === 'active',
-  createdAt: '2026-11-09T10:00:00.000Z',
-  updatedAt: '2026-11-09T10:00:00.000Z',
-});
+const establishment = (status: string): AdminEstablishmentDetail =>
+  adminEstablishmentDetail({
+    status: status as AdminEstablishmentDetail['status'],
+    isVerified: true,
+  });
 
-let mockDetail: AdminEstablishment;
+let mockDetail: AdminEstablishmentDetail;
 const mockStatusMutate = jest.fn();
 
 jest.mock('@/hooks/use-admin', () => {

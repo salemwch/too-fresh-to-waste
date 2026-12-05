@@ -15,9 +15,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { HH_MM } from '../../../common/constants/time-of-day.constant';
 import { NUMERIC_SETTING_BOUNDS as B } from './engine-settings';
-
-const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 class TypeSwitchDto {
   @ApiProperty({ type: Boolean })

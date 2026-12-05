@@ -234,7 +234,7 @@ const createApiClient = (): AxiosInstance => {
         const inFlightRefresh = getInFlightRefresh();
 
         if (inFlightRefresh !== null) {
-          Logger.debug('[API-CLIENT] No token yet — awaiting in-flight refresh', {
+          Logger.debug('[API-CLIENT] No token yet - awaiting in-flight refresh', {
             url: config.url,
           });
           await inFlightRefresh;
@@ -245,7 +245,7 @@ const createApiClient = (): AxiosInstance => {
       if (accessToken != null) {
         config.headers.Authorization = `Bearer ${accessToken}`;
       } else {
-        Logger.warn('[API-CLIENT] No access token in Keychain — request sent without auth', {
+        Logger.warn('[API-CLIENT] No access token in Keychain - request sent without auth', {
           url: config.url,
         });
       }

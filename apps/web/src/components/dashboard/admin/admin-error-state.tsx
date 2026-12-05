@@ -3,9 +3,13 @@
 import { TriangleAlert } from 'lucide-react';
 import { Button } from '@foodwaste/ui';
 
+import { FailureReference } from '@/components/failure-reference';
+
 interface AdminErrorStateProps {
   title: string;
   description: string;
+  /** The server's reference for the failed request (`useFailureCopy`), under the description. */
+  reference?: string | null;
   retryLabel: string;
   onRetry: () => void;
   /** `compact` fits inside a card slot; `block` stands alone as a section. */
@@ -34,6 +38,7 @@ interface AdminErrorStateProps {
 export function AdminErrorState({
   title,
   description,
+  reference = null,
   retryLabel,
   onRetry,
   variant = 'compact',
@@ -50,6 +55,7 @@ export function AdminErrorState({
       <TriangleAlert aria-hidden='true' className='text-muted-foreground size-8' />
       <p className='font-semibold'>{title}</p>
       <p className='text-muted-foreground max-w-xs text-sm'>{description}</p>
+      <FailureReference reference={reference} />
       <Button type='button' variant='outline' size='sm' className='mt-xs' onClick={onRetry}>
         {retryLabel}
       </Button>

@@ -2,14 +2,14 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { LogOut, ChevronDown } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { Link, usePathname } from '@/i18n/routing';
 import { cn } from '@foodwaste/ui';
 import { useAuth } from '@/hooks/use-auth';
 import { useAuthStore } from '@/lib/auth';
 import { resolveProfileImage } from '@/lib/media';
+import { SidebarUserAvatar } from '@/components/dashboard/sidebar-user-avatar';
 import type { NavGroup } from '@/config/navigation.config';
 
 const COOKIE_NAME = 'admin_sidebar_collapsed';
@@ -35,13 +35,11 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
   const tNav = useTranslations('dashboard.nav');
   const tGroups = useTranslations('dashboard.nav.groups');
   const pathname = usePathname();
-  const locale = useLocale();
   const user = useAuthStore(s => s.user);
 
   const avatar = user
     ? resolveProfileImage(user.profileImage ?? undefined, user.avatar ?? undefined)
     : null;
-  const [avatarError, setAvatarError] = useState(false);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(() =>
     readCollapsedFromCookie(collapsedGroups),
@@ -50,13 +48,13 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
   const activeGroupKey = useMemo(() => {
     for (const group of groups) {
       for (const item of group.items) {
-        if (pathname.startsWith(`/${locale}${item.href}`)) {
+        if (pathname.startsWith(item.href)) {
           return group.groupKey;
         }
       }
     }
     return null;
-  }, [groups, pathname, locale]);
+  }, [groups, pathname]);
 
   const isGroupOpen = useCallback(
     (groupKey: string) => {
@@ -136,7 +134,7 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
               >
                 <div className='flex flex-col gap-[1px] pb-[6px]'>
                   {group.items.map(item => {
-                    const isActive = pathname.startsWith(`/${locale}${item.href}`);
+                    const isActive = pathname.startsWith(item.href);
                     const Icon = item.icon;
 
                     return (
@@ -177,19 +175,7 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
             href='/admin/settings'
             className='flex items-center gap-[10px] px-[12px] py-[8px] mb-[4px] rounded-xl hover:bg-white/[0.06] transition-colors group'
           >
-            {avatar && !avatarError ? (
-              <img
-                src={avatar}
-                alt={user.firstName}
-                className='h-[30px] w-[30px] rounded-full object-cover shrink-0'
-                onError={() => setAvatarError(true)}
-              />
-            ) : (
-              <div className='h-[30px] w-[30px] rounded-full bg-white/20 grid place-items-center text-[11px] font-semibold shrink-0'>
-                {user.firstName?.[0]}
-                {user.lastName?.[0]}
-              </div>
-            )}
+            <SidebarUserAvatar src={avatar} firstName={user.firstName} lastName={user.lastName} />
             <div className='min-w-0 flex-1'>
               <div className='text-[13px] font-medium text-white truncate group-hover:text-white/90'>
                 {user.firstName} {user.lastName}
@@ -204,7 +190,7 @@ export function AdminSidebar({ groups, collapsedGroups }: AdminSidebarProps) {
             href={settingsItem.href}
             className={cn(
               'flex items-center gap-[10px] px-[12px] py-[9px] rounded-xl text-[13px] transition-colors',
-              pathname.startsWith(`/${locale}${settingsItem.href}`)
+              pathname.startsWith(settingsItem.href)
                 ? 'bg-white/[0.12] text-white font-medium'
                 : 'text-white/90 hover:text-white hover:bg-white/[0.06]',
             )}

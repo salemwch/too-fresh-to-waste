@@ -15,6 +15,7 @@ import {
 } from '@foodwaste/shared';
 
 import { locales, type Locale } from '@/i18n/config';
+import { isObjectIdString } from '@/lib/object-id';
 import { addDays, tunisNow } from '@/lib/tunis-clock';
 import type { CopyViolation, EngineSettings } from '@/types/notification-engine';
 
@@ -203,11 +204,9 @@ export function violationsBySlot(
   return out;
 }
 
-const OBJECT_ID = /^[a-f\d]{24}$/i;
-
 /** An offer id the preview route will accept (it answers 400 on anything else). */
 export function isOfferId(value: string): boolean {
-  return OBJECT_ID.test(value.trim());
+  return isObjectIdString(value.trim());
 }
 
 /** The field errors of a refused save (`errors[]`, each translated), in the preview's violation shape. */

@@ -1,4 +1,5 @@
 import { LINK_LANGUAGE_PARAM } from '@foodwaste/shared';
+import type { ConfigService } from '@nestjs/config';
 
 import type { AppLocale } from '../i18n/request-locale';
 
@@ -48,4 +49,20 @@ export function websiteLink(
   }
   const search = params.toString();
   return `${origin}/${locale}${path}${search ? `?${search}` : ''}`;
+}
+
+/**
+ * `websiteLink` on the configured website (`WEB_FRONTEND_URL`): an absolute
+ * URL, as a web push link and an email button need. `undefined` when the
+ * address is unset or blank, so the caller sends no link rather than one to
+ * localhost.
+ */
+export function configuredWebsiteLink(
+  config: ConfigService,
+  locale: AppLocale,
+  path: string,
+  query: Readonly<Record<string, string>> = {},
+): string | undefined {
+  const base = config.get<string>('WEB_FRONTEND_URL')?.trim();
+  return base ? websiteLink(base, locale, path, query) : undefined;
 }

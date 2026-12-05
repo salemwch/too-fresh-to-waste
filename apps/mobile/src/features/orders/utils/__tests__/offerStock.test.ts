@@ -39,6 +39,7 @@ describe('offerStock', () => {
     [OfferStatus.DRAFT, 'unavailable'],
     [OfferStatus.CANCELLED, 'unavailable'],
     [OfferStatus.SUSPENDED, 'unavailable'],
+    [OfferStatus.PAUSED, 'unavailable'],
     [OfferStatus.ACTIVE, 'ok'],
   ] as const)('reads status %s as %s, whatever the count', (status, kind) => {
     expect(
@@ -67,6 +68,7 @@ describe('offerStock', () => {
         OfferStatus.EXPIRED,
         OfferStatus.SOLD_OUT,
         OfferStatus.SUSPENDED,
+        OfferStatus.PAUSED,
       ].sort(),
     );
   });

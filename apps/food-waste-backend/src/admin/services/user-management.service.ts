@@ -17,6 +17,7 @@ import {
   AdminUserSuspendedEvent,
   AdminUserBlockedEvent,
   AdminBulkUserActionEvent,
+  type SessionsEndedInWrite,
 } from '../../common/events/admin-user.events';
 import { IUser } from '../../common/interfaces/user.interface';
 import { UserMapper } from '../../common/mappers/user.mapper';
@@ -37,6 +38,12 @@ import {
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
+import { isClosedAccountStatus } from '../../users/constants/closed-account-statuses.constant';
+import {
+  refuseClosingStatus,
+  statusWriteGuard,
+  statusWriteUpdate,
+} from '../../users/utils/account-status-write.util';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
 import { UpdateUserStatusDto, BulkUserActionDto, UserSearchDto } from '../dto/user-management.dto';
@@ -101,6 +108,7 @@ export interface UserActivityData {
   };
   metrics: {
     averageActionsPerDay: number;
+    /** The Tunis day with the most actions, `YYYY-MM-DD`. */
     mostActiveDay?: string | undefined;
     activityTrend: 'increasing' | 'decreasing' | 'stable';
     riskScore: number;
@@ -185,12 +193,6 @@ const CRITICAL_STATUS_TRIGGERS: Readonly<Record<UserStatus, NotificationTrigger 
   [UserStatus.DELETED]: null,
   [UserStatus.ANONYMIZED]: null,
 };
-
-/** Statuses only deleteUser / restore may set or leave (`account-anonymization.util.ts`). */
-const CLOSING_STATUSES: ReadonlySet<UserStatus> = new Set([
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
-]);
 
 @Injectable()
 export class UserManagementService {
@@ -416,6 +418,8 @@ export class UserManagementService {
     adminEmail: string,
     ipAddress: string,
     userAgent: string,
+    /** Fields written with the status, in the same write (team removal clears permissions). */
+    alsoSet: Pick<Partial<User>, 'permissions'> = {},
   ): Promise<IUser> {
     try {
       const user = await this.userModel.findById(userId);
@@ -425,11 +429,9 @@ export class UserManagementService {
       }
       // Closing and erasing go through deleteUser: a bare status flip would skip
       // the token revocation, the 30-day clock and the anonymisation.
-      if (CLOSING_STATUSES.has(updateDto.status)) {
-        throw new BadRequestException(appError('USER_STATUS_USE_DELETE'));
-      }
+      refuseClosingStatus(updateDto.status);
       // A closed account is reopened by restore, which enforces the 30-day window.
-      if (user.deletedAt || CLOSING_STATUSES.has(user.status)) {
+      if (user.deletedAt || isClosedAccountStatus(user.status)) {
         throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
       }
 
@@ -439,10 +441,23 @@ export class UserManagementService {
         updatedAt: user.updatedAt,
       };
 
-      // Update user status
-      user.status = updateDto.status;
-
-      const updatedUser = await user.save();
+      // Written only while the account is still open: a close that lands
+      // after the read above is never undone by this write. A status that
+      // refuses the account's tokens ends its sessions in the same write.
+      const writtenAt = new Date();
+      const updatedUser = await this.userModel.findOneAndUpdate(
+        { _id: user._id, ...statusWriteGuard(updateDto.status) },
+        statusWriteUpdate(updateDto.status, alsoSet, writtenAt),
+        { new: true },
+      );
+      if (!updatedUser) {
+        throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
+      }
+      // What the write ended (statusWriteUpdate bumps for every status but ACTIVE).
+      const sessionsEnded: SessionsEndedInWrite | undefined =
+        updateDto.status === UserStatus.ACTIVE
+          ? undefined
+          : { version: updatedUser.tokenRevocationVersion, at: writtenAt };
 
       // Log the action
       await this.auditService.logUserAction({
@@ -467,7 +482,14 @@ export class UserManagementService {
       );
 
       // Emit domain event for cross-module reactions
-      await this.emitUserStatusEvent(userId, adminId, adminEmail, previousStatus, updateDto);
+      await this.emitUserStatusEvent(
+        userId,
+        adminId,
+        adminEmail,
+        previousStatus,
+        updateDto,
+        sessionsEnded,
+      );
 
       if (updateDto.sendNotification === true) {
         await this.sendStatusChangeNotification(user, updateDto, previousStatus);
@@ -929,13 +951,13 @@ export class UserManagementService {
     // Group events by day to find most active day
     const eventsByDay = events.reduce(
       (acc, event) => {
-        // The Tunis day, in `Date.toDateString()`'s format ("Mon Mar 02 2026"),
-        // which the admin screen shows as is. `toDateString()` itself reads
-        // the server's zone (UTC in production).
-        const day = DateTime.fromJSDate(event.timestamp, { zone: BUSINESS_TIMEZONE }).toFormat(
-          'ccc LLL dd yyyy',
-          { locale: 'en-US' },
-        );
+        // The Tunis day as an ISO date ("2026-03-02"): the admin screen words
+        // it in the reader's language. The server's own zone is UTC in production.
+        const day = DateTime.fromJSDate(event.timestamp, { zone: BUSINESS_TIMEZONE }).toISODate();
+        if (day === null) {
+          // An unreadable timestamp is no day: it is not counted.
+          return acc;
+        }
         acc[day] = (acc[day] ?? 0) + 1;
         return acc;
       },
@@ -1274,6 +1296,7 @@ export class UserManagementService {
     adminEmail: string,
     previousStatus: UserStatus,
     updateDto: UpdateUserStatusDto,
+    sessionsEnded: SessionsEndedInWrite | undefined,
   ): Promise<void> {
     try {
       // Emit generic status changed event
@@ -1286,6 +1309,8 @@ export class UserManagementService {
           previousStatus,
           updateDto.status,
           updateDto.reason,
+          undefined,
+          sessionsEnded,
         ),
       );
 
@@ -1309,6 +1334,8 @@ export class UserManagementService {
               adminEmail,
               eventReason,
               updateDto.adminNotes,
+              undefined,
+              sessionsEnded,
             ),
           );
           break;
@@ -1322,6 +1349,8 @@ export class UserManagementService {
               adminEmail,
               eventReason,
               updateDto.adminNotes,
+              undefined,
+              sessionsEnded,
             ),
           );
           break;

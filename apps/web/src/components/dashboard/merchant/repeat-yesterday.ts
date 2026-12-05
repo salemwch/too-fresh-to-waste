@@ -5,7 +5,7 @@ import {
   untilTooSoon,
 } from '@/components/dashboard/merchant/reactivate-window';
 import { responseStatus } from '@/lib/http-failure';
-import { serverMessage } from '@/lib/server-message';
+import type { FailureCopy } from '@/lib/use-failure-copy';
 import {
   TUNIS_TIME_ZONE,
   clockTime,
@@ -40,8 +40,11 @@ export type RowState =
   | { kind: 'idle' }
   | { kind: 'publishing' }
   | { kind: 'published' }
-  /** `message` is the server's own (translated) words, or null for the page's fallback. */
-  | { kind: 'failed'; message: string | null; notSent?: NotSentReason };
+  /**
+   * `failure` is the refusal as the page shows it (the server's words and
+   * reference, `useFailureCopy`); null for a row never sent (`notSent`).
+   */
+  | { kind: 'failed'; failure: FailureCopy | null; notSent?: NotSentReason };
 
 export interface RepeatRow {
   offer: OfferShortcut;
@@ -119,6 +122,8 @@ export interface PublishDeps {
   readBack: (offerId: string) => Promise<OfferWindowReadback>;
   /** Ask for the shortcuts again (the dialog shows its own snapshot meanwhile). */
   refreshShortcuts: () => void;
+  /** The refusal as the page shows it: `useFailureCopy` with the page's fallback. */
+  describeFailure: (error: unknown) => FailureCopy;
   now?: () => Date;
 }
 
@@ -142,17 +147,19 @@ const PUBLISHED_STATUSES: ReadonlySet<string> = new Set(['active', 'sold_out']);
 /** Publishes one row, and settles what happened to it. Never throws. */
 export async function publishRow(row: RepeatRow, deps: PublishDeps): Promise<RowState> {
   const instant = (deps.now ?? (() => new Date()))();
-  if (row.quantity === null) return { kind: 'failed', message: null, notSent: 'quantity' };
+  if (row.quantity === null) return { kind: 'failed', failure: null, notSent: 'quantity' };
   // The dialog may have stayed open until the row's closing time is too close.
   if (untilTooSoon(row.until, instant)) {
-    return { kind: 'failed', message: null, notSent: 'untilTooSoon' };
+    return { kind: 'failed', failure: null, notSent: 'untilTooSoon' };
   }
   const payload = repeatPayload({ until: row.until, quantity: row.quantity }, instant);
   try {
     await deps.reactivate(row.offer.id, payload);
     return { kind: 'published' };
   } catch (error) {
-    if (!mayHaveLanded(error)) return { kind: 'failed', message: serverMessage(error) };
+    if (!mayHaveLanded(error)) {
+      return { kind: 'failed', failure: deps.describeFailure(error) };
+    }
     deps.refreshShortcuts();
     try {
       const stored = await deps.readBack(row.offer.id);
@@ -165,7 +172,7 @@ export async function publishRow(row: RepeatRow, deps: PublishDeps): Promise<Row
     } catch {
       // Nothing read back: unknown, so it stays failed and can be retried.
     }
-    return { kind: 'failed', message: serverMessage(error) };
+    return { kind: 'failed', failure: deps.describeFailure(error) };
   }
 }
 

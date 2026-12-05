@@ -1,19 +1,19 @@
 'use client';
 
-import { useState, useCallback, Suspense } from 'react';
+import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Leaf, Users, Utensils, Download, Calendar, FileText, Wind, Droplets } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, Button } from '@foodwaste/ui';
+import { Leaf, Users, Utensils, Wind, Droplets } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@foodwaste/ui';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { cn } from '@/lib/utils';
 import { usePlatformAnalytics } from '@/hooks/use-admin';
-import { adminService } from '@/services/admin.service';
 import type { AnalyticsPeriod } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Bar Chart (CSS-based) ──────────────────────────────────────────────────
 
@@ -59,34 +59,19 @@ function MiniBarChart({
   );
 }
 
-// ─── Report Templates ───────────────────────────────────────────────────────
+// ─── Tabs ────────────────────────────────────────────────────────────────────
 
-const REPORT_TEMPLATES = [
-  {
-    id: 'daily',
-    name: 'Daily Summary',
-    description: 'Orders, revenue, and waste saved for the day',
-    icon: Calendar,
-  },
-  {
-    id: 'weekly',
-    name: 'Weekly Impact Report',
-    description: 'Comprehensive waste reduction metrics and trends',
-    icon: Leaf,
-  },
-  {
-    id: 'monthly',
-    name: 'Monthly Revenue Report',
-    description: 'Revenue breakdown, commissions, and merchant payouts',
-    icon: FileText,
-  },
-  {
-    id: 'quarterly',
-    name: 'Quarterly ESG Report',
-    description: 'Environmental impact metrics for stakeholder reporting',
-    icon: Wind,
-  },
-];
+/**
+ * The page's tabs. The first is the default, and any other `?tab=` (an old
+ * `?tab=reports` link: that tab listed reports no API produces) shows it
+ * rather than a blank page.
+ */
+const TAB_KEYS = ['impact', 'growth'] as const;
+type AnalyticsTab = (typeof TAB_KEYS)[number];
+
+function isAnalyticsTab(value: string | null): value is AnalyticsTab {
+  return TAB_KEYS.some(key => key === value);
+}
 
 // ─── Content ─────────────────────────────────────────────────────────────────
 
@@ -94,16 +79,13 @@ function AnalyticsContent() {
   const fmt = useFormat();
   const t = useTranslations('adminAnalytics');
   const searchParams = useSearchParams();
-  const currentTab = searchParams.get('tab') ?? 'impact';
+  const requestedTab = searchParams.get('tab');
+  const currentTab: AnalyticsTab = isAnalyticsTab(requestedTab) ? requestedTab : TAB_KEYS[0];
   const [period, setPeriod] = useState<AnalyticsPeriod>('month');
 
   const { data: analytics, isLoading, isRefetchError } = usePlatformAnalytics(period);
 
-  const tabs: AdminTab[] = [
-    { key: 'impact', label: t('tabs.impact') },
-    { key: 'growth', label: t('tabs.growth') },
-    { key: 'reports', label: t('tabs.reports') },
-  ];
+  const tabs: AdminTab[] = TAB_KEYS.map(key => ({ key, label: t(`tabs.${key}`) }));
 
   const wasteMetrics = analytics?.offers?.wasteReductionImpact;
   const orderData = analytics?.orders;
@@ -116,7 +98,7 @@ function AnalyticsContent() {
       // fmt.impact is the dashboard card's rule too, so both pages read one figure.
       value: wasteMetrics
         ? t('kpi.valueKg', { value: fmt.impact('foodKg', wasteMetrics.totalKgSaved) })
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Leaf,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -125,7 +107,7 @@ function AnalyticsContent() {
       label: t('kpi.co2Reduced'),
       value: wasteMetrics
         ? t('kpi.valueKg', { value: fmt.impact('co2Kg', wasteMetrics.co2ReductionKg) })
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Wind,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
@@ -141,7 +123,7 @@ function AnalyticsContent() {
       label: t('kpi.waterSaved'),
       value: wasteMetrics
         ? t('kpi.valueLitres', { value: fmt.impact('waterLitres', wasteMetrics.waterLitersSaved) })
-        : MISSING_COUNT,
+        : MISSING_VALUE,
       icon: Droplets,
       iconBg: 'bg-primary/10',
       iconColor: 'text-primary',
@@ -154,20 +136,6 @@ function AnalyticsContent() {
       iconColor: 'text-violet-600',
     },
   ];
-
-  const handleExport = useCallback(async () => {
-    try {
-      const response = await adminService.exportAuditLogs({ format: 'csv' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `analytics-${period}-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-    } catch {
-      // notifications module will handle this
-    }
-  }, [period]);
 
   const orderTrends = orderData?.orderTrends ?? [];
   const ordersByStatus = orderData?.ordersByStatus ?? {};
@@ -192,8 +160,6 @@ function AnalyticsContent() {
         subtitle={t('subtitle')}
         period={period}
         onPeriodChange={setPeriod}
-        onExport={handleExport}
-        exportLabel={t('export')}
       />
 
       <AdminKpiRow items={kpis} loading={isLoading} stale={isRefetchError} columns={5} />
@@ -217,7 +183,7 @@ function AnalyticsContent() {
                     <CardContent>
                       <MiniBarChart
                         data={orderTrends.slice(-7).map(tr => ({
-                          date: fmt.dateShort(tr.date) ?? MISSING_COUNT,
+                          date: fmt.dateShort(tr.date) ?? MISSING_VALUE,
                           revenue: tr.revenue,
                         }))}
                         labelKey='date'
@@ -285,15 +251,17 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('impact.completionRate'),
-                          value: orderData ? `${orderData.orderCompletionRate}%` : '—',
+                          value: orderData ? `${orderData.orderCompletionRate}%` : MISSING_VALUE,
                         },
                         {
                           label: t('impact.avgOrderValue'),
-                          value: orderData ? `${orderData.averageOrderValue.toFixed(2)} TND` : '—',
+                          value: orderData
+                            ? `${orderData.averageOrderValue.toFixed(2)} TND`
+                            : MISSING_VALUE,
                         },
                         {
                           label: t('impact.repeatRate'),
-                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : '—',
+                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : MISSING_VALUE,
                         },
                       ].map(stat => (
                         <div
@@ -345,7 +313,7 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('growth.retentionRate'),
-                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : '—',
+                          value: userAnalytics ? `${userAnalytics.retentionRate}%` : MISSING_VALUE,
                         },
                       ].map(item => (
                         <div key={item.label} className='flex items-center justify-between'>
@@ -380,7 +348,9 @@ function AnalyticsContent() {
                         },
                         {
                           label: t('growth.averageRating'),
-                          value: estAnalytics ? estAnalytics.averageRating.toFixed(1) : '—',
+                          value: estAnalytics
+                            ? estAnalytics.averageRating.toFixed(1)
+                            : MISSING_VALUE,
                         },
                       ].map(item => (
                         <div key={item.label} className='flex items-center justify-between'>
@@ -393,42 +363,6 @@ function AnalyticsContent() {
                 </Card>
               </div>
             )}
-
-            {currentTab === 'reports' && (
-              <div className='grid grid-cols-1 sm:grid-cols-2 gap-md'>
-                {REPORT_TEMPLATES.map(report => {
-                  const Icon = report.icon;
-                  return (
-                    <Card
-                      key={report.id}
-                      className='border-border/60 hover:border-primary/30 transition-colors cursor-pointer group'
-                    >
-                      <CardContent className='p-lg'>
-                        <div className='flex items-start gap-md'>
-                          <div className='rounded-lg bg-primary/10 p-2.5 shrink-0 group-hover:bg-primary/15 transition-colors'>
-                            <Icon className='size-5 text-primary' />
-                          </div>
-                          <div className='flex-1 min-w-0'>
-                            <p className='text-sm font-semibold'>{report.name}</p>
-                            <p className='text-xs text-muted-foreground mt-xxs'>
-                              {report.description}
-                            </p>
-                            <div className='flex gap-sm mt-md'>
-                              <Button size='sm' variant='outline' className='text-xs'>
-                                <Download className='me-xs size-3' /> CSV
-                              </Button>
-                              <Button size='sm' variant='outline' className='text-xs'>
-                                <FileText className='me-xs size-3' /> PDF
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
           </div>
         </CardContent>
       </Card>
@@ -438,19 +372,7 @@ function AnalyticsContent() {
 
 export default function AdminAnalyticsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <AnalyticsContent />
     </Suspense>
   );

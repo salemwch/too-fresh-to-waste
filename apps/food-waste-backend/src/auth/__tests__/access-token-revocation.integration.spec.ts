@@ -40,6 +40,24 @@ import cookieParser from 'cookie-parser';
 import { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { TeamManagementController } from '../../admin/controllers/team-management.controller';
+import { UserStatusController } from '../../admin/controllers/user-status.controller';
+import {
+  AdminAuditLog,
+  AdminAuditLogSchema,
+  type AdminAuditLogDocument,
+} from '../../admin/schemas/admin-audit-log.schema';
+import { AdminAuditService } from '../../admin/services/admin-audit.service';
+import { TeamManagementService } from '../../admin/services/team-management.service';
+import { UserManagementService } from '../../admin/services/user-management.service';
+import { OrganizationsController } from '../../organizations/organizations.controller';
+import { OrganizationsInvitationService } from '../../organizations/organizations-invitation.service';
+import { OrganizationsService } from '../../organizations/organizations.service';
+import {
+  Organization,
+  OrganizationSchema,
+  type OrganizationDocument,
+} from '../../organizations/schemas/organization.schema';
 import {
   AdminUserBlockedEvent,
   AdminUserDeletedEvent,
@@ -180,6 +198,8 @@ describe.each(ACCESS_TOKEN_MODES)(
       let revocation: SessionRevocationService;
       let mfa: { checkAccountCode: jest.Mock };
       let mfaChallenges: MfaChallengeService;
+      let auditLogModel: Model<AdminAuditLogDocument>;
+      let organizationModel: Model<OrganizationDocument>;
 
       /** Tokens captured from outgoing email, by address and kind. */
       const verificationMail = new Map<string, string>();
@@ -344,6 +364,8 @@ describe.each(ACCESS_TOKEN_MODES)(
             MongooseModule.forFeature([
               { name: User.name, schema: UserSchema },
               { name: RefreshToken.name, schema: RefreshTokenSchema },
+              { name: AdminAuditLog.name, schema: AdminAuditLogSchema },
+              { name: Organization.name, schema: OrganizationSchema },
             ]),
             PassportModule,
             // The module secret is JWT_SECRET, as in AuthModule: the MFA step
@@ -354,7 +376,15 @@ describe.each(ACCESS_TOKEN_MODES)(
               skipIf: () => true,
             }),
           ],
-          controllers: [AuthController, UsersController],
+          controllers: [
+            AuthController,
+            UsersController,
+            UserStatusController,
+            // The other writers of an account's status: removing a team member,
+            // and an owner removing a point (its location managers).
+            TeamManagementController,
+            OrganizationsController,
+          ],
           providers: [
             AuthService,
             ReauthenticationService,
@@ -371,7 +401,17 @@ describe.each(ACCESS_TOKEN_MODES)(
             RegexSecurityUtil,
             { provide: EmailService, useValue: emailService },
             { provide: SmsNotificationService, useValue: sideChannel() },
+            // A side channel: no listener runs, so a refusal after a status
+            // change comes from the account read alone, not from ended sessions.
             { provide: EventBusService, useValue: sideChannel() },
+            // The admin status route (PATCH /users/:id/status) and its audit row.
+            UserManagementService,
+            AdminAuditService,
+            TeamManagementService,
+            OrganizationsService,
+            { provide: OrganizationsInvitationService, useValue: sideChannel() },
+            // Read only by the overview, which no test calls.
+            { provide: getModelToken('Order'), useValue: {} },
             // Rate limiting is not under test: every sign-in is allowed.
             {
               provide: AuthSecurityService,
@@ -427,6 +467,12 @@ describe.each(ACCESS_TOKEN_MODES)(
         revocation = moduleRef.get(SessionRevocationService);
         mfa = moduleRef.get(MfaService) as unknown as { checkAccountCode: jest.Mock };
         mfaChallenges = moduleRef.get(MfaChallengeService);
+        auditLogModel = moduleRef.get<Model<AdminAuditLogDocument>>(
+          getModelToken(AdminAuditLog.name),
+        );
+        organizationModel = moduleRef.get<Model<OrganizationDocument>>(
+          getModelToken(Organization.name),
+        );
         // Fail rather than pass on the in-process fallback.
         expect(redisService.isConnected()).toBe(true);
       });
@@ -478,18 +524,170 @@ describe.each(ACCESS_TOKEN_MODES)(
           expect((await profile(pair.accessToken)).status).toBe(200);
         });
 
-        it('a suspended account is refused on the next request', async () => {
-          const admin = await anAdmin();
-          const consumer = await aConsumer();
-          expect((await profile(consumer.session.accessToken)).status).toBe(200);
+        it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED])(
+          'a %s account is refused on the very next request, with no listener',
+          async status => {
+            const admin = await anAdmin();
+            const consumer = await aConsumer();
+            expect((await profile(consumer.session.accessToken)).status).toBe(200);
+            const versionBefore = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
 
-          const suspend = await call('PATCH', `/users/${consumer.id}/status`, {
-            body: { status: UserStatus.SUSPENDED },
+            const change = await call('PATCH', `/users/${consumer.id}/status`, {
+              body: { status, reason: 'Support ticket 4411' },
+              bearer: admin.session.accessToken,
+            });
+            expect(change.status).toBe(200);
+
+            // Nothing listens to the status event here: the one bump is the
+            // status write's own. The reply follows that write, and both
+            // tokens are refused by the account read every request makes.
+            expect((await stored(consumer.email))?.tokenRevocationVersion ?? 0).toBe(
+              versionBefore + 1,
+            );
+            const access = await profile(consumer.session.accessToken);
+            expect(access.status).toBe(401);
+            expect(readApiError(access.body).code).toBe('ACCOUNT_INACTIVE');
+            const refresh = await call('POST', '/auth/refresh', {
+              body: { refreshToken: consumer.session.refreshToken },
+            });
+            // 403, not 401: the client shows the suspended screen, not sign-in.
+            expect(refresh.status).toBe(403);
+            expect(readApiError(refresh.body).code).toBe('ACCOUNT_INACTIVE');
+          },
+        );
+
+        // The listener that ends the sessions runs after the reply and only
+        // logs a failure. The status write itself must end them, or setting
+        // the account back to ACTIVE would bring every old token back.
+        it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED, UserStatus.PENDING])(
+          'set to %s and back to ACTIVE with no listener: the old tokens stay refused',
+          async status => {
+            const admin = await anAdmin();
+            const consumer = await aConsumer();
+            const versionBefore = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+
+            for (const next of [status, UserStatus.ACTIVE]) {
+              const change = await call('PATCH', `/users/${consumer.id}/status`, {
+                body: { status: next, reason: 'Support ticket 4411' },
+                bearer: admin.session.accessToken,
+              });
+              expect(change.status).toBe(200);
+            }
+
+            const doc = await stored(consumer.email);
+            expect(doc?.status).toBe(UserStatus.ACTIVE);
+            // One bump: the reopening ends nothing.
+            expect(doc?.tokenRevocationVersion ?? 0).toBe(versionBefore + 1);
+            const access = await profile(consumer.session.accessToken);
+            expect(access.status).toBe(401);
+            expect(readApiError(access.body).code).toBe('SESSION_EXPIRED');
+            const refresh = await call('POST', '/auth/refresh', {
+              body: { refreshToken: consumer.session.refreshToken },
+            });
+            expect(refresh.status).toBe(401);
+            // A new sign-in is issued at the bumped version and works.
+            const login = await call('POST', '/auth/login', {
+              body: { email: consumer.email, password: PASSWORD },
+            });
+            expect(login.status).toBe(200);
+            const fresh = login.body['tokens'] as Session;
+            expect((await profile(fresh.accessToken)).status).toBe(200);
+          },
+        );
+
+        /** Set back to ACTIVE by an administrator, as support would reopen it. */
+        const reopen = async (adminToken: string, id: string): Promise<void> => {
+          const reply = await call('PATCH', `/users/${id}/status`, {
+            body: { status: UserStatus.ACTIVE, reason: 'Support ticket 4411' },
+            bearer: adminToken,
+          });
+          expect(reply.status).toBe(200);
+        };
+
+        /** The session's access and refresh tokens are both refused. */
+        const expectEnded = async (session: Session): Promise<void> => {
+          const access = await profile(session.accessToken);
+          expect([access.status, readApiError(access.body).code]).toEqual([401, 'SESSION_EXPIRED']);
+          const refresh = await call('POST', '/auth/refresh', {
+            body: { refreshToken: session.refreshToken },
+          });
+          expect(refresh.status).toBe(401);
+        };
+
+        it('a removed team member, set back to ACTIVE, gets none of the old tokens back', async () => {
+          const admin = await anAdmin();
+          const member = await anAdmin();
+          await userModel.updateOne({ _id: member.id }, { $set: { permissions: ['users.read'] } });
+          const versionBefore = (await stored(member.email))?.tokenRevocationVersion ?? 0;
+
+          const removed = await call('DELETE', `/admin/team/${member.id}`, {
             bearer: admin.session.accessToken,
           });
-          expect(suspend.status).toBe(200);
+          expect(removed.status).toBe(200);
 
-          expect((await profile(consumer.session.accessToken)).status).toBe(401);
+          const doc = await stored(member.email);
+          expect(doc?.status).toBe(UserStatus.BLOCKED);
+          expect(doc?.permissions ?? []).toEqual([]);
+          expect(doc?.tokenRevocationVersion ?? 0).toBe(versionBefore + 1);
+          const audit = await auditLogModel
+            .find({ targetType: 'user', targetId: member.id })
+            .lean()
+            .exec();
+          expect(audit.map(row => [row.action, String(row.adminId)])).toEqual([
+            ['user_blocked', admin.id],
+          ]);
+
+          await reopen(admin.session.accessToken, member.id);
+          await expectEnded(member.session);
+          // Reopened with no permissions: a status change does not undo the removal.
+          expect((await stored(member.email))?.permissions ?? []).toEqual([]);
+        });
+
+        it('location managers of a point the owner removes are suspended, and stay signed out once reopened', async () => {
+          const admin = await anAdmin();
+          const owner = await aConsumer();
+          await userModel.updateOne({ _id: owner.id }, { $set: { role: UserRole.MERCHANT } });
+          const removedPoint = new Types.ObjectId();
+          const org = await organizationModel.create({
+            name: 'Revocation Org',
+            ownerId: new Types.ObjectId(owner.id),
+            status: 'active',
+            establishmentIds: [removedPoint, new Types.ObjectId()],
+          });
+          const manager = await aConsumer();
+          const closed = await aConsumer();
+          const blocked = await aConsumer();
+          await userModel.updateMany(
+            { _id: { $in: [manager.id, closed.id, blocked.id] } },
+            { $set: { role: UserRole.LOCATION_MANAGER, assignedEstablishmentId: removedPoint } },
+          );
+          // A manager whose account was already closed stays closed.
+          await userModel.updateOne(
+            { _id: closed.id },
+            { $set: { status: UserStatus.DELETED, deletedAt: new Date() } },
+          );
+          // A blocked manager is not softened to suspended.
+          await userModel.updateOne({ _id: blocked.id }, { $set: { status: UserStatus.BLOCKED } });
+          const versionBefore = (await stored(manager.email))?.tokenRevocationVersion ?? 0;
+          const blockedVersion = (await stored(blocked.email))?.tokenRevocationVersion ?? 0;
+
+          const removed = await call(
+            'DELETE',
+            `/organizations/${String(org._id)}/establishments/${String(removedPoint)}`,
+            { bearer: owner.session.accessToken },
+          );
+          expect(removed.status).toBe(200);
+
+          const doc = await stored(manager.email);
+          expect(doc?.status).toBe(UserStatus.SUSPENDED);
+          expect(doc?.tokenRevocationVersion ?? 0).toBe(versionBefore + 1);
+          expect((await stored(closed.email))?.status).toBe(UserStatus.DELETED);
+          const blockedDoc = await stored(blocked.email);
+          expect(blockedDoc?.status).toBe(UserStatus.BLOCKED);
+          expect(blockedDoc?.tokenRevocationVersion ?? 0).toBe(blockedVersion);
+
+          await reopen(admin.session.accessToken, manager.id);
+          await expectEnded(manager.session);
         });
 
         it('a deleted account is refused on the next request', async () => {

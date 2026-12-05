@@ -19,12 +19,16 @@ import {
 } from 'lucide-react';
 import { useUpdateLeaderboardPreference } from '@/hooks/use-merchant-dashboard';
 import { PasswordChangeSection } from '@/components/dashboard/merchant/password-change-section';
+import { FailureReference } from '@/components/failure-reference';
+import { Switch } from '@/components/ui/switch';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export default function MerchantProfilePage() {
   const t = useTranslations('dashboard.merchantProfile');
+  const failureCopy = useFailureCopy();
   const user = useAuthStore(s => s.user);
   const patchUser = useAuthStore(s => s.patchUser);
 
@@ -32,30 +36,30 @@ export default function MerchantProfilePage() {
   const [lastName, setLastName] = useState(user?.lastName ?? '');
   const [phone, setPhone] = useState(user?.phoneNumber ?? '');
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
   const [success, setSuccess] = useState(false);
 
   const updateLeaderboardPref = useUpdateLeaderboardPreference();
   const isPublicOnLeaderboard = user?.leaderboardAnonymous === false;
-  const [leaderboardToggleError, setLeaderboardToggleError] = useState(false);
+  const [leaderboardToggleError, setLeaderboardToggleError] = useState<FailureCopy | null>(null);
 
   async function handleLeaderboardToggle() {
     if (!user || updateLeaderboardPref.isPending) return;
-    setLeaderboardToggleError(false);
+    setLeaderboardToggleError(null);
     const newAnonymous = isPublicOnLeaderboard; // currently public → make anonymous, and vice versa
     patchUser({ leaderboardAnonymous: newAnonymous });
     try {
       await updateLeaderboardPref.mutateAsync(newAnonymous);
-    } catch {
+    } catch (err) {
       patchUser({ leaderboardAnonymous: !newAnonymous });
-      setLeaderboardToggleError(true);
+      setLeaderboardToggleError(failureCopy(err, t('leaderboard.saveFailed')));
     }
   }
 
   // ── Avatar state ──────────────────────────────────────────────────────────
   const [isUploading, setIsUploading] = useState(false);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
-  const [avatarError, setAvatarError] = useState('');
+  const [avatarError, setAvatarError] = useState<FailureCopy | null>(null);
   const [avatarSuccess, setAvatarSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -73,15 +77,15 @@ export default function MerchantProfilePage() {
     if (!file) return;
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setAvatarError(t('avatarTypeError'));
+      setAvatarError({ message: t('avatarTypeError'), reference: null });
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setAvatarError(t('avatarSizeError'));
+      setAvatarError({ message: t('avatarSizeError'), reference: null });
       return;
     }
 
-    setAvatarError('');
+    setAvatarError(null);
     setAvatarSuccess(false);
     setIsUploading(true);
 
@@ -90,8 +94,8 @@ export default function MerchantProfilePage() {
       const { profileImage } = res.data.data;
       patchUser({ profileImage });
       setAvatarSuccess(true);
-    } catch {
-      setAvatarError(t('avatarError'));
+    } catch (err) {
+      setAvatarError(failureCopy(err, t('avatarError')));
     } finally {
       setIsUploading(false);
     }
@@ -99,7 +103,7 @@ export default function MerchantProfilePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setError(null);
     setSuccess(false);
     setIsLoading(true);
 
@@ -112,8 +116,8 @@ export default function MerchantProfilePage() {
         ...(updated.phoneNumber ? { phoneNumber: updated.phoneNumber } : {}),
       });
       setSuccess(true);
-    } catch {
-      setError(t('error'));
+    } catch (err) {
+      setError(failureCopy(err, t('error')));
     } finally {
       setIsLoading(false);
     }
@@ -188,7 +192,10 @@ export default function MerchantProfilePage() {
       {avatarError && (
         <div className='mb-md flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-xs text-destructive'>
           <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-          <span>{avatarError}</span>
+          <div>
+            <span>{avatarError.message}</span>
+            <FailureReference reference={avatarError.reference} />
+          </div>
         </div>
       )}
       {avatarSuccess && (
@@ -277,7 +284,10 @@ export default function MerchantProfilePage() {
         {error && (
           <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-xs text-destructive'>
             <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-            <span>{error}</span>
+            <div>
+              <span>{error.message}</span>
+              <FailureReference reference={error.reference} />
+            </div>
           </div>
         )}
         {success && (
@@ -307,41 +317,40 @@ export default function MerchantProfilePage() {
       <div className='mt-2xl pt-xl border-t border-slate-100'>
         <div className='flex items-center gap-sm mb-md'>
           <Trophy className='h-3.5 w-3.5 text-slate-400' />
-          <span className='text-xs font-medium text-slate-700'>Leaderboard</span>
+          <span className='text-xs font-medium text-slate-700'>{t('leaderboard.title')}</span>
         </div>
-        <button
-          type='button'
-          onClick={handleLeaderboardToggle}
-          disabled={user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined}
-          className='w-full flex items-center justify-between gap-md rounded-lg border border-slate-200 bg-slate-50 px-md py-2.5 text-start hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors'
-        >
+        {/*
+          The shared Switch (DESIGN.md §13.17): the knob is placed by flex
+          alignment, so "on" sits at the end in Arabic too. Named by the
+          choice, described by its hint.
+        */}
+        <div className='flex w-full items-center justify-between gap-md rounded-lg border border-slate-200 bg-slate-50 px-md py-2.5'>
           <div>
-            <div className='text-xs font-medium text-slate-800'>Show my real name and photo</div>
-            <div className='text-[11px] text-slate-400 mt-xxs'>
-              Appears in the merchant rankings leaderboard
+            <div id='leaderboard-real-name' className='text-xs font-medium text-slate-800'>
+              {t('leaderboard.showRealName')}
+            </div>
+            <div id='leaderboard-real-name-hint' className='text-[11px] text-slate-400 mt-xxs'>
+              {t('leaderboard.showRealNameHint')}
             </div>
           </div>
-          <div
-            className={`relative h-[24px] w-[42px] rounded-full transition-colors duration-200 shrink-0 ${
-              isPublicOnLeaderboard ? 'bg-primary-500' : 'bg-slate-200'
-            }`}
-          >
-            <div
-              className={`absolute top-[4px] left-[4px] h-[16px] w-[16px] rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                isPublicOnLeaderboard ? 'translate-x-[18px]' : 'translate-x-0'
-              }`}
-            />
-          </div>
-        </button>
+          <Switch
+            checked={isPublicOnLeaderboard}
+            onCheckedChange={handleLeaderboardToggle}
+            aria-labelledby='leaderboard-real-name'
+            aria-describedby='leaderboard-real-name-hint'
+            disabled={
+              user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined
+            }
+          />
+        </div>
         {(user?.leaderboardAnonymous === null || user?.leaderboardAnonymous === undefined) && (
-          <p className='mt-1.5 text-[11px] text-slate-400'>
-            Visit the Leaderboard page to set your initial preference.
-          </p>
+          <p className='mt-1.5 text-[11px] text-slate-400'>{t('leaderboard.setFirst')}</p>
         )}
         {leaderboardToggleError && (
-          <p className='mt-1.5 text-[11px] text-red-500'>
-            Failed to save preference. Please try again.
-          </p>
+          <>
+            <p className='mt-1.5 text-[11px] text-red-500'>{leaderboardToggleError.message}</p>
+            <FailureReference reference={leaderboardToggleError.reference} />
+          </>
         )}
       </div>
     </div>

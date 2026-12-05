@@ -10,7 +10,6 @@ import {
   TriangleAlert,
   ChartColumn,
   Search,
-  CircleAlert,
   Clock,
   TrendingDown,
   Archive,
@@ -38,7 +37,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { MerchantErrorState } from '@/components/dashboard/merchant/merchant-error-state';
 import {
   useInventoryItems,
   useUpdateStock,
@@ -95,24 +97,6 @@ function AnalyticsSkeleton() {
   );
 }
 
-// ─── Error state ────────────────────────────────────────────────────────────
-
-function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return (
-    <div className='glass rounded-2xl p-[24px] shadow-soft'>
-      <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
-        <CircleAlert className='size-12 text-muted-foreground' />
-        <p className='text-sm text-muted-foreground'>{message}</p>
-        {onRetry && (
-          <Button variant='outline' size='sm' onClick={onRetry}>
-            Retry
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ─── Stock Update Dialog ────────────────────────────────────────────────────
 
 const REASON_KEYS: StockUpdateReason[] = [
@@ -145,6 +129,7 @@ function StockUpdateDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations('dashboard.inventory.stockUpdate');
+  const failureCopy = useFailureCopy();
   const updateStock = useUpdateStock();
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState<StockUpdateReason>('adjustment');
@@ -170,7 +155,7 @@ function StockUpdateDialog({
           setReason('adjustment');
           setNotes('');
         },
-        onError: () => toast.error(t('error')),
+        onError: error => toastFailure(failureCopy(error, t('error'))),
       },
     );
   }
@@ -181,7 +166,7 @@ function StockUpdateDialog({
         <DialogHeader>
           <DialogTitle>
             {t('title')}
-            {item ? ` — ${item.name}` : ''}
+            {item ? ` - ${item.name}` : ''}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className='space-y-lg'>
@@ -287,7 +272,7 @@ function InventoryItemCard({
               </span>
             )}
             <span>
-              {t('item.expiresAt')}: {fmt.date(item.expiryDate) ?? MISSING_COUNT}
+              {t('item.expiresAt')}: {fmt.date(item.expiryDate) ?? MISSING_VALUE}
             </span>
           </div>
           <div className='flex items-center gap-sm mt-sm'>
@@ -322,7 +307,8 @@ function ItemsTab() {
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
   const [stockDialogOpen, setStockDialogOpen] = useState(false);
 
-  const { data, isLoading, isError, refetch } = useInventoryItems(filters);
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error, refetch } = useInventoryItems(filters);
 
   const items = data?.items || [];
   const filteredItems = search ? items.filter(item => matchesSearch(item.name, search)) : items;
@@ -343,7 +329,11 @@ function ItemsTab() {
   }
 
   if (isLoading) return <ItemListSkeleton />;
-  if (isError) return <ErrorState message={t('error')} onRetry={() => void refetch()} />;
+  if (isError) {
+    return (
+      <MerchantErrorState failure={failureCopy(error, t('error'))} onRetry={() => void refetch()} />
+    );
+  }
 
   return (
     <motion.div
@@ -445,7 +435,8 @@ const ALERT_STYLES: Record<string, string> = {
 function AlertsTab() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.inventory.alerts');
-  const { data: alerts, isLoading, isError, refetch } = useInventoryAlerts();
+  const failureCopy = useFailureCopy();
+  const { data: alerts, isLoading, isError, error, refetch } = useInventoryAlerts();
 
   if (isLoading) {
     return (
@@ -457,7 +448,14 @@ function AlertsTab() {
     );
   }
 
-  if (isError) return <ErrorState message={t('noAlerts')} onRetry={() => void refetch()} />;
+  if (isError) {
+    return (
+      <MerchantErrorState
+        failure={failureCopy(error, t('noAlerts'))}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
 
   if (!alerts || alerts.length === 0) {
     return (
@@ -496,7 +494,7 @@ function AlertsTab() {
                 <p className='text-sm font-medium'>{alert.itemName}</p>
                 <p className='text-xs text-muted-foreground mt-xxs'>{alert.message}</p>
                 <p className='text-xs text-muted-foreground mt-xs'>
-                  {fmt.date(alert.createdAt) ?? MISSING_COUNT}
+                  {fmt.date(alert.createdAt) ?? MISSING_VALUE}
                 </p>
               </div>
               <Badge
@@ -523,11 +521,14 @@ function AlertsTab() {
 
 function AnalyticsTab() {
   const t = useTranslations('dashboard.inventory.analytics');
-  const { data: analytics, isLoading, isError, refetch } = useInventoryAnalytics();
+  const failureCopy = useFailureCopy();
+  const { data: analytics, isLoading, isError, error, refetch } = useInventoryAnalytics();
 
   if (isLoading) return <AnalyticsSkeleton />;
   if (isError) {
-    return <ErrorState message={t('title')} onRetry={() => void refetch()} />;
+    return (
+      <MerchantErrorState failure={failureCopy(error, t('title'))} onRetry={() => void refetch()} />
+    );
   }
   if (!analytics) return null;
 

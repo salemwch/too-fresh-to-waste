@@ -13,6 +13,12 @@ export const FeatureFlag = {
    * sends and the app's consent prompt. Off until set to the string "true".
    */
   FAVORITE_BACK: 'FEATURE_FAVORITE_BACK',
+  /**
+   * Scheduled Surprise Bags (`src/availability/`): the bag listing and daily
+   * bag routes, the sweep that alerts and publishes, and the release step that
+   * gives each shop its default bag. Off until set to the string "true".
+   */
+  DAILY_AVAILABILITY: 'FEATURE_DAILY_AVAILABILITY',
 } as const;
 
 export type FeatureFlagKey = (typeof FeatureFlag)[keyof typeof FeatureFlag];
@@ -25,7 +31,15 @@ export type FeatureFlagKey = (typeof FeatureFlag)[keyof typeof FeatureFlag];
  * must not enable a payment path.
  */
 export function isFeatureEnabled(config: ConfigService, flag: FeatureFlagKey): boolean {
-  return config.get<string>(flag, 'false') === 'true';
+  return isFeatureOn(config.get<string>(flag, 'false'));
+}
+
+/**
+ * The same rule on a raw value, for code that runs without Nest's config
+ * (the release step reads `process.env`).
+ */
+export function isFeatureOn(value: string | undefined): boolean {
+  return value === 'true';
 }
 
 /**

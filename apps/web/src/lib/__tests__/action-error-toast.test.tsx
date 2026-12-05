@@ -141,4 +141,29 @@ describe('actionErrorToast', () => {
 
     expect(screen.getByText('refused after all')).toBeInTheDocument();
   });
+
+  it("shows the server's reference under the reason", async () => {
+    const error = freshToast();
+
+    act(() => error.show('Your shop is paused.', 'Reference: ERR-1-ABCD1234'));
+
+    expect(await screen.findByText('Your shop is paused.')).toBeInTheDocument();
+    expect(screen.getByText('Reference: ERR-1-ABCD1234')).toBeInTheDocument();
+  });
+
+  // The replacing toast merges into the one on screen (same id). Mutation:
+  // the description is left out when no reference came, and the previous
+  // failure's reference stays under the new reason.
+  it("a failure with no reference does not keep the last one's", async () => {
+    const error = freshToast();
+
+    act(() => error.show('first refusal', 'Reference: ERR-1-FIRST'));
+    await screen.findByText('Reference: ERR-1-FIRST');
+    act(() => error.show('offline'));
+
+    expect(await screen.findByText('offline')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText('Reference: ERR-1-FIRST')).not.toBeInTheDocument(),
+    );
+  });
 });

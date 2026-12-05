@@ -11,6 +11,7 @@ import {
   GOOGLE_MAPS_API_KEY as MAPS_API_KEY,
   MAP_LIBRARIES,
   TUNIS_CENTRE,
+  mapTokenColor,
 } from '@/lib/google-maps';
 import type { DriverActivity, LiveDriver } from '@/types/admin';
 
@@ -27,14 +28,19 @@ const DEFAULT_ZOOM = 12;
  * Deliberately not the muted/primary tokens: these are painted onto satellite
  * and street imagery rather than onto the app's background, so they need to
  * hold up against arbitrary colours underneath. Each is paired with a white
- * stroke below for the same reason.
+ * stroke below for the same reason. En route is the brand primary itself, so
+ * it reads its token (`activityColor`) rather than a copy of its hex.
  */
-const ACTIVITY_COLOR: Record<DriverActivity, string> = {
-  en_route: '#1E4448',
+const OFF_ROUTE_COLOR: Record<Exclude<DriverActivity, 'en_route'>, string> = {
   idle: '#2E7D32',
   stale: '#F57C00',
   offline: '#78909C',
 };
+
+/** The marker, route and legend colour of an activity; null before the page has its tokens. */
+function activityColor(activity: DriverActivity): string | null {
+  return activity === 'en_route' ? (mapTokenColor('primary') ?? null) : OFF_ROUTE_COLOR[activity];
+}
 
 const MAP_CONTAINER_STYLE = { width: '100%', height: '100%' } as const;
 
@@ -147,7 +153,7 @@ export function DriverFleetMap({ drivers, isLoading, selectedId, onSelect }: Dri
             title={`${driver.firstName} ${driver.lastName}`}
             icon={{
               path: google.maps.SymbolPath.CIRCLE,
-              fillColor: ACTIVITY_COLOR[driver.activity],
+              fillColor: activityColor(driver.activity),
               fillOpacity: 1,
               strokeColor: '#FFFFFF',
               strokeWeight: 2,
@@ -255,7 +261,7 @@ function RouteLine({
     <PolylineF
       path={path}
       options={{
-        strokeColor: ACTIVITY_COLOR.en_route,
+        strokeColor: activityColor('en_route'),
         strokeOpacity: 0.7,
         strokeWeight: 3,
         geodesic: true,
@@ -275,7 +281,7 @@ function MapLegend() {
           <span
             aria-hidden='true'
             className='size-2.5 shrink-0 rounded-full ring-1 ring-white'
-            style={{ backgroundColor: ACTIVITY_COLOR[activity] }}
+            style={{ backgroundColor: activityColor(activity) ?? undefined }}
           />
           {t(`activity.${activity}`)}
         </span>

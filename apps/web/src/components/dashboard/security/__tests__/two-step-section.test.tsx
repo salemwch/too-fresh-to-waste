@@ -433,14 +433,25 @@ describe('refusals', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(tt.errors.locked);
   });
 
-  it('a failure with no code shows the generic sentence, never the server text', async () => {
+  it("a failure with no code of this section's: the server's words", async () => {
     mockStartMfaSetup.mockRejectedValue(refusal(500, 'INTERNAL_ERROR'));
     renderSection();
     await openForm(tt.turnOn);
     type(tt.passwordLabel, 'Current#Pass1');
     await submit(tt.continue);
+    expect(screen.getByRole('alert')).toHaveTextContent('Server words.');
+  });
+
+  it('no answer at all: the generic sentence, with no reference', async () => {
+    mockStartMfaSetup.mockRejectedValue(new Error('Network Error'));
+    renderSection();
+    await openForm(tt.turnOn);
+    type(tt.passwordLabel, 'Current#Pass1');
+    await submit(tt.continue);
     expect(screen.getByRole('alert')).toHaveTextContent(tt.errors.generic);
-    expect(screen.queryByText('Server words.')).toBeNull();
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      en.common.errorReference.replace('{id}', ''),
+    );
   });
 
   it.each(MFA_SETTINGS_ERROR_CODES.map(code => [code]))(

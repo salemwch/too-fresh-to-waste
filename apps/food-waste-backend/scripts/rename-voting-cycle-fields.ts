@@ -17,9 +17,11 @@
 import mongoose from 'mongoose';
 import * as dotenv from 'dotenv';
 
+import { LOCAL_DATABASE_URL } from '../src/database/local-database-url';
+
 dotenv.config();
 
-const DATABASE_URL = process.env['DATABASE_URL'] ?? 'mongodb://localhost:27017/foodwaste';
+const DATABASE_URL = process.env['DATABASE_URL'] ?? LOCAL_DATABASE_URL;
 
 const COLLECTION = 'votingcycles';
 

@@ -1,18 +1,20 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Bell, Search } from 'lucide-react';
+import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import { enUS, fr, ar as arLocale } from 'date-fns/locale';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
-import { useNotificationStore } from '@/lib/notification-store';
+import { MISSING_VALUE } from '@/lib/format';
 import { resolveProfileImage } from '@/lib/media';
+import { isOptimisablePhoto } from '@/lib/photo';
 import { useMerchantRank, useMonthlyGoal } from '@/hooks/use-merchant-dashboard';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import type { MyEstablishment } from '@/types/dashboard';
+import { NotificationsBell } from '@/components/dashboard/notifications-bell';
 
 interface DashboardWelcomeHeaderProps {
   establishment: MyEstablishment | null | undefined;
@@ -30,7 +32,6 @@ function capitalize(s: string) {
 
 export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeaderProps) {
   const user = useAuthStore(s => s.user);
-  const unreadCount = useNotificationStore(s => s.unreadCount);
   const rankQuery = useMerchantRank();
   const goalQuery = useMonthlyGoal();
   const locale = useLocale();
@@ -73,21 +74,21 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
   const goalProgress = goalQuery.data?.progressPercentage ?? 0;
 
   const avatar = user
-    ? resolveProfileImage(user.profileImage ?? undefined, user.avatar ?? undefined)
+    ? (resolveProfileImage(user.profileImage ?? undefined, user.avatar ?? undefined) ?? null)
     : null;
 
   const currentLangLabel = LOCALES.find(l => l.code === locale)?.label ?? 'EN';
 
   return (
-    <header className='space-y-[24px]'>
-      <div className='flex items-start justify-between gap-[24px] flex-wrap'>
+    <header className='space-y-lg'>
+      <div className='flex items-start justify-between gap-lg flex-wrap'>
         {/* Greeting */}
-        <div className='flex-1 min-w-[280px]'>
-          <div className='text-xs uppercase tracking-[0.18em] text-primary-500/60 mb-sm'>
+        <div className='flex-1 min-w-72'>
+          <div className='text-xs uppercase tracking-wider text-primary-500/60 mb-sm'>
             {dateLabel}
           </div>
-          <h1 className='font-display text-3xl md:text-4xl lg:text-5xl text-primary-500 leading-[1.05]'>
-            {t('greeting', { name: user?.firstName ?? 'Merchant' })}
+          <h1 className='font-display text-3xl md:text-4xl lg:text-5xl text-primary-500'>
+            {t('greeting', { name: user?.firstName ?? t('greetingFallbackName') })}
           </h1>
           <p className='mt-md text-primary-500/70 text-base md:text-lg max-w-2xl'>
             {t('impactStatement', { trees: treesEquivalent })}
@@ -95,34 +96,20 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
         </div>
 
         {/* Action circles + ESG badge */}
-        <div className='flex items-center gap-[10px]'>
+        <div className='flex items-center gap-2.5'>
           <LocationSwitcher />
 
-          {/* Search */}
-          <button
-            className='h-[44px] w-[44px] grid place-items-center rounded-full glass shadow-soft'
-            aria-label='Search'
-          >
-            <Search size={17} className='text-primary-500' />
-          </button>
-
-          {/* Notifications */}
-          <button
-            className='relative h-[44px] w-[44px] grid place-items-center rounded-full glass shadow-soft'
-            aria-label='Notifications'
-          >
-            <Bell size={17} className='text-primary-500' />
-            {unreadCount > 0 && (
-              <span className='absolute top-[10px] right-[10px] h-[8px] w-[8px] rounded-full bg-brand-coral' />
-            )}
-          </button>
+          {/* Below xl the shell's mobile header carries the bell: one bell per width. */}
+          <div className='hidden xl:block'>
+            <NotificationsBell />
+          </div>
 
           {/* Language switcher */}
           <div ref={langRef} className='relative'>
             <button
               onClick={() => setLangOpen(v => !v)}
-              className='h-[44px] w-[44px] grid place-items-center rounded-full glass shadow-soft text-[11px] font-bold text-primary-500 tracking-wide'
-              aria-label='Switch language'
+              className='size-11 grid place-items-center rounded-full glass shadow-soft text-sm font-bold text-primary-500 tracking-wide'
+              aria-label={t('headerSwitchLanguage')}
             >
               {currentLangLabel}
             </button>
@@ -134,17 +121,17 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -4 }}
                   transition={{ duration: 0.15 }}
-                  className='absolute right-0 top-[50px] z-50 glass rounded-xl shadow-soft py-[6px] min-w-[72px] overflow-hidden'
+                  className='absolute end-0 top-full mt-1.5 z-20 glass rounded-xl shadow-soft py-1.5 min-w-20 overflow-hidden'
                 >
                   {LOCALES.map(l => (
                     <button
                       key={l.code}
                       onClick={() => switchLocale(l.code)}
-                      className={`w-full px-[14px] py-[8px] text-[12px] font-medium text-left transition-colors
+                      className={`w-full px-3.5 py-sm text-sm font-medium text-start transition-colors
                         ${
                           locale === l.code
-                            ? 'text-primary-500 font-bold bg-primary-500/[0.06]'
-                            : 'text-primary-500/60 hover:text-primary-500 hover:bg-primary-500/[0.04]'
+                            ? 'text-primary-500 font-bold bg-primary-500/5'
+                            : 'text-primary-500/60 hover:text-primary-500 hover:bg-primary-500/5'
                         }`}
                     >
                       {l.label}
@@ -156,33 +143,34 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
           </div>
 
           {/* ESG badge pill */}
-          <div className='flex items-center gap-[12px] pl-[12px] pr-[18px] py-[6px] rounded-full glass shadow-soft'>
-            {/* Avatar */}
-            {avatar && !avatarError ? (
-              <img
+          <div className='flex items-center gap-3 ps-3 pe-md py-1.5 rounded-full glass shadow-soft'>
+            {/* Avatar: optimised when the URL is on a host next/image may fetch,
+                the initials otherwise (as the sidebar avatar does). */}
+            {isOptimisablePhoto(avatar) && !avatarError ? (
+              <Image
                 src={avatar}
                 alt={user?.firstName ?? ''}
-                className='shrink-0 rounded-full object-cover'
-                style={{ width: 36, height: 36 }}
+                width={36}
+                height={36}
+                className='size-9 shrink-0 rounded-full object-cover'
                 onError={() => setAvatarError(true)}
               />
             ) : (
-              <div
-                className='shrink-0 rounded-full flex items-center justify-center text-[11px] font-semibold text-primary-500'
-                style={{ width: 36, height: 36, background: 'rgba(30,68,72,0.12)' }}
-              >
+              <div className='size-9 shrink-0 rounded-full flex items-center justify-center bg-primary/10 text-xs font-semibold text-primary-500'>
                 {user?.firstName?.[0]}
                 {user?.lastName?.[0]}
               </div>
             )}
 
             <div className='hidden sm:block leading-tight'>
-              <div className='text-[10px] uppercase tracking-wider text-primary-500/60'>Rank</div>
-              <div className='text-[13px] font-semibold text-primary-500'>
+              <div className='text-xs uppercase tracking-wider text-primary-500/60'>
+                {t('rankLabel')}
+              </div>
+              <div className='text-sm font-semibold text-primary-500'>
                 {rank > 0 ? (
                   <span className='text-brand-green'>#{rank}</span>
                 ) : (
-                  <span className='text-primary-500/40'>—</span>
+                  <span className='text-primary-500/40'>{MISSING_VALUE}</span>
                 )}
               </div>
             </div>
@@ -194,14 +182,15 @@ export function DashboardWelcomeHeader({ establishment }: DashboardWelcomeHeader
       <div>
         <div className='flex items-center justify-between text-xs mb-sm'>
           <span className='text-primary-500/70'>
-            Monthly Green Goal ·{' '}
+            {t('monthlyGoalTitle')}
+            <span aria-hidden='true'> · </span>
             <span className='font-medium text-primary-500'>
-              {currentMonthBags} / {targetBags} paniers sauvés
+              {t('monthlyGoalBags', { current: currentMonthBags, target: targetBags })}
             </span>
           </span>
           <span className='font-semibold text-primary-500'>{goalProgress}%</span>
         </div>
-        <div className='h-[6px] w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
+        <div className='h-1.5 w-full rounded-full bg-primary-500/10 overflow-hidden'>
           <motion.div
             className='h-full rounded-full bg-brand-coral'
             initial={{ width: 0 }}

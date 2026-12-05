@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { useMerchantWins, type WinsPeriod } from '@/hooks/use-merchant-wins';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 import { WinsCommunity } from './wins-community';
 import { WinsHero } from './wins-hero';
@@ -21,6 +23,8 @@ export function WinsPage() {
   const t = useTranslations('dashboard.merchantWins');
   const [period, setPeriod] = useState<WinsPeriod>('month');
   const wins = useMerchantWins(period);
+  const failureCopy = useFailureCopy();
+  const winsFailure = !wins.isLoading && !wins.data ? failureCopy(wins.error, t('error')) : null;
 
   return (
     <div className='space-y-lg'>
@@ -68,7 +72,8 @@ export function WinsPage() {
         // Checked by presence of data, not isError: a failed background
         // refetch keeps the figures already on screen.
         <div data-testid='wins-error' className='glass rounded-2xl shadow-soft p-lg'>
-          <p className='text-sm text-primary-500/65'>{t('error')}</p>
+          <p className='text-sm text-primary-500/65'>{winsFailure?.message ?? t('error')}</p>
+          <FailureReference reference={winsFailure?.reference ?? null} />
           <button
             type='button'
             onClick={() => void wins.refetch()}

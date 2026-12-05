@@ -210,6 +210,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   LOCATION_OUTSIDE_TUNISIA: 'Placez le repère sur votre commerce, en Tunisie, puis réessayez.',
   ESTABLISHMENT_LIMIT_REACHED:
     'Vous avez déjà un établissement. Créez une organisation pour ajouter d’autres adresses.',
+  ESTABLISHMENT_PHOTOS_LIMIT_REACHED:
+    'Votre commerce a déjà toutes les photos qu’il peut avoir. Retirez-en une, puis ajoutez la nouvelle.',
   INVALID_NUMBER: 'Saisissez un nombre valide.',
   ESTABLISHMENT_NOT_YOURS: 'Vous ne pouvez gérer que votre propre établissement.',
   FAVORITE_LIST_NAME_TAKEN: 'Vous avez déjà une liste portant ce nom.',
@@ -459,6 +461,38 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Cette offre est terminée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
   OFFER_CANCELLED:
     'Cette offre a été annulée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
+  OFFER_PAUSED: 'Cette offre est en pause. Reprenez-la pour la remettre en vente.',
+  OFFER_PAUSE_NOT_ALLOWED: 'Seule une offre en vente peut être mise en pause.',
+  OFFER_NOT_PAUSED: 'Cette offre n’est pas en pause.',
+  SHOP_PUBLISHING_STOPPED:
+    'Un administrateur a annulé une de vos offres aujourd’hui. Rien d’autre ne peut être mis en vente avant demain.',
+  SHOP_PAUSED:
+    'Votre commerce est en pause. Reprenez les commandes pour mettre une offre en vente.',
+  SHOP_ALREADY_PAUSED: 'Votre commerce est déjà en pause.',
+  SHOP_NOT_PAUSED: 'Votre commerce n’est pas en pause.',
+  DAILY_BAGS_UNAVAILABLE: 'Les paniers surprise programmés ne sont pas encore disponibles.',
+  DAILY_BAG_NOT_FOUND: 'Ce panier surprise est introuvable.',
+  DAILY_BAG_SETUP_NEEDED: 'Terminez d’abord la configuration de ce panier surprise.',
+  DAILY_BAG_VALUE_PROMISE:
+    'Confirmez que chaque panier contient des produits valant au moins son prix d’origine.',
+  DAILY_BAG_SALE_TIME: 'Les paniers doivent être mis en vente avant la fin du retrait.',
+  DAILY_BAG_STATE_UNCHANGED: 'Ce panier surprise est déjà dans cet état.',
+  DAILY_BAG_CHANGED: 'Ce panier surprise vient d’être modifié. Rechargez-le et réessayez.',
+  DAILY_BAG_SWITCHED_OFF: 'Ce panier surprise est désactivé. Activez-le pour le mettre en vente.',
+  DAILY_BAG_PAUSED_TODAY:
+    'Ce panier surprise est en pause pour aujourd’hui. Reprenez-le pour le mettre en vente.',
+  DAILY_BAG_WINDOW_OVER: 'Le retrait d’aujourd’hui pour ce panier surprise est terminé.',
+  DAILY_BAG_CANCELLED: 'Les paniers d’aujourd’hui ont été annulés. Remettez-les d’abord en vente.',
+  DAILY_BAG_ALREADY_PUBLISHED:
+    'Les paniers d’aujourd’hui sont déjà en vente. Mettez en pause ou reprenez l’offre elle-même.',
+  DAILY_BAG_PUBLISH_FAILED:
+    'Les paniers d’aujourd’hui n’ont pas pu être mis en vente automatiquement. Touchez Publier pour réessayer.',
+  DAILY_BAG_OWNER_INACTIVE:
+    'Les paniers d’aujourd’hui n’ont pas été mis en vente automatiquement : le compte du propriétaire du commerce n’est pas actif. Touchez Publier pour les mettre en vente vous-même, ou contactez le support.',
+  OFFER_FROM_DAILY_BAG:
+    'Ce panier surprise est mis en vente selon son planning. Publiez-le depuis les paniers du jour.',
+  OFFER_RESTORE_DAILY_BAG:
+    'Les offres publiées depuis le planning de paniers surprise d’une boutique ne peuvent pas être restaurées : ce jour peut déjà en avoir une nouvelle. La boutique peut remettre elle-même le panier du jour en vente.',
   OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',
   OFFER_CHANGED: 'Cette offre a changé pendant votre modification. Actualisez et réessayez.',
   OFFER_QUANTITY_BELOW_COMMITTED:

@@ -344,6 +344,70 @@ describe('ApplicationForm', () => {
     expect(mail).toHaveAttribute('href', 'mailto:contact@toofreshtowaste.com');
   });
 
+  describe("the server's reason and its reference", () => {
+    const answer = (status: number, body: unknown) =>
+      fetchMock.mockResolvedValue({ ok: false, status, json: () => Promise.resolve(body) });
+
+    it.each([
+      ['a rate limit', 429],
+      ['a server failure', 500],
+      ['a refusal', 403],
+    ])('%s: shows what the server said, and where it logged it', async (_case, status) => {
+      answer(status, { code: 'X', message: 'Les candidatures sont fermées.', errorId: 'ERR-31' });
+      renderIn();
+      fillValid();
+      submit();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Les candidatures sont fermées.');
+      expect(alert).toHaveTextContent(en.common.errorReference.replace('{id}', 'ERR-31'));
+      expect(alert).not.toHaveTextContent(form.errors.rateLimited);
+      await waitFor(() => expect(alert).toHaveFocus());
+    });
+
+    it("a 400 that names fields keeps this form's line in the alert, with the reference", async () => {
+      answer(400, {
+        code: 'VALIDATION_FAILED',
+        message: 'Validation failed',
+        errorId: 'ERR-32',
+        errors: [{ field: 'email', code: 'VALIDATION_EMAIL', message: 'must be an email' }],
+      });
+      renderIn();
+      fillValid();
+      submit();
+
+      await waitFor(() => expect(field(form.emailLabel)).toHaveFocus());
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(form.errors.invalid);
+      expect(alert).not.toHaveTextContent('Validation failed');
+      expect(alert).toHaveTextContent(en.common.errorReference.replace('{id}', 'ERR-32'));
+    });
+
+    it("no answer: no reference, only the form's own line", async () => {
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      renderIn();
+      fillValid();
+      submit();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).not.toHaveTextContent(/ERR-/u);
+      expect(alert).not.toHaveTextContent('Failed to fetch');
+    });
+
+    it("asks for the reason in the page's language", async () => {
+      document.documentElement.lang = 'fr';
+      fetchMock.mockResolvedValue({ ok: true, status: 201 });
+      renderIn();
+      fillValid();
+      submit();
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+      expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'Accept-Language': 'fr' });
+      document.documentElement.lang = '';
+    });
+  });
+
   it('sends once, however many times the button is pressed while sending', async () => {
     let resolve: (value: unknown) => void = () => undefined;
     fetchMock.mockReturnValue(new Promise(r => (resolve = r)));

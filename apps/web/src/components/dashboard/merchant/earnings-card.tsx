@@ -6,6 +6,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useSalesSummary } from '@/hooks/use-merchant-sales';
 import { Link } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import type { PaymentLine, SalesPeriod } from '@/types/payments';
 
 const LINES: ReadonlyArray<{ line: PaymentLine; icon: typeof Banknote }> = [
@@ -30,6 +32,7 @@ export function EarningsCard({ period }: { period: SalesPeriod }) {
   const tp = useTranslations('dashboard.period');
   const locale = useLocale();
   const summary = useSalesSummary(period);
+  const failureCopy = useFailureCopy();
 
   if (summary.isLoading) {
     return (
@@ -44,9 +47,11 @@ export function EarningsCard({ period }: { period: SalesPeriod }) {
   // data already on screen. `isLoading` was handled above, so reaching here
   // with no data means there is nothing safe to render either way.
   if (!summary.data) {
+    const { message, reference } = failureCopy(summary.error, t('error'));
     return (
       <div data-testid='earnings-error' className='glass rounded-2xl shadow-soft p-lg'>
-        <p className='text-sm text-primary-500/65'>{t('error')}</p>
+        <p className='text-sm text-primary-500/65'>{message}</p>
+        <FailureReference reference={reference} />
       </div>
     );
   }

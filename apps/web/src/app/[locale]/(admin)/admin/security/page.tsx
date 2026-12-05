@@ -36,7 +36,9 @@ import {
   useFailedLoginAttempts,
 } from '@/hooks/use-admin';
 import { toast } from 'sonner';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 const PERIOD_OPTIONS = [
   { value: '7', label: '7d' },
@@ -69,6 +71,7 @@ function UnlockDialog({
   t: ReturnType<typeof useTranslations>;
 }) {
   const fmt = useFormat();
+  const tCommon = useTranslations('common');
   const { data: loginInfo, isLoading: infoLoading } = useFailedLoginAttempts(target?.id ?? null);
 
   return (
@@ -120,7 +123,7 @@ function UnlockDialog({
                     {t('lockedAccounts.columns.lockedUntil')}
                   </span>
                   <span className='font-medium tabular-nums'>
-                    {fmt.dateTime(loginInfo.accountLockedUntil) ?? MISSING_COUNT}
+                    {fmt.dateTime(loginInfo.accountLockedUntil) ?? MISSING_VALUE}
                   </span>
                 </div>
               )}
@@ -136,10 +139,10 @@ function UnlockDialog({
           </div>
           <div className='flex gap-md pt-xs'>
             <Button variant='outline' className='flex-1' onClick={onClose}>
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button className='flex-1' onClick={onUnlock} disabled={isPending}>
-              {isPending ? 'Unlocking...' : t('lockedAccounts.unlockConfirm')}
+              {isPending ? t('lockedAccounts.unlocking') : t('lockedAccounts.unlockConfirm')}
             </Button>
           </div>
         </div>
@@ -157,6 +160,7 @@ const NO_ACCOUNTS: readonly LockedAccount[] = Object.freeze([]);
 export default function SecurityPage() {
   const fmt = useFormat();
   const t = useTranslations('adminSecurity');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const [periodDays, setPeriodDays] = useState(7);
   const [page, setPage] = useState(1);
@@ -188,14 +192,14 @@ export default function SecurityPage() {
     },
     {
       label: t('stats.successRate'),
-      value: stats?.summary?.successRate ? `${stats.summary.successRate}%` : '—',
+      value: stats?.summary?.successRate ? `${stats.summary.successRate}%` : MISSING_VALUE,
       icon: CircleCheckBig,
       iconBg: 'bg-green-500/10',
       iconColor: 'text-green-600',
     },
     {
       label: t('stats.lockedAccounts'),
-      value: stats?.lockedAccounts?.toString() ?? '—',
+      value: stats?.lockedAccounts?.toString() ?? MISSING_VALUE,
       icon: Lock,
       iconBg: 'bg-destructive/10',
       iconColor: 'text-destructive',
@@ -220,10 +224,10 @@ export default function SecurityPage() {
       toast.success(t('lockedAccounts.unlocked'));
       setUnlockTarget(null);
       setUnlockReason('');
-    } catch {
-      toast.error(t('lockedAccounts.unlocked'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('lockedAccounts.unlockFailed')));
     }
-  }, [unlockTarget, unlockReason, unlockMutation, t]);
+  }, [unlockTarget, unlockReason, unlockMutation, failureCopy, t]);
 
   const handleClearIpBlocks = useCallback(async () => {
     try {
@@ -235,10 +239,10 @@ export default function SecurityPage() {
         }),
       });
       setShowClearConfirm(false);
-    } catch {
-      toast.error(t('actions.clearIpBlocksFailed'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('actions.clearIpBlocksFailed')));
     }
-  }, [clearMutation, t]);
+  }, [clearMutation, failureCopy, t]);
 
   /**
    * Column definitions for `AdminDataTable`. Memoised so the array keeps one

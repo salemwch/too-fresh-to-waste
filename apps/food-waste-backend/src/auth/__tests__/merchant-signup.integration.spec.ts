@@ -33,6 +33,8 @@ import cookieParser from 'cookie-parser';
 import { LoginTicket, OAuth2Client, type TokenPayload } from 'google-auth-library';
 import { Connection, Model, Types } from 'mongoose';
 
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
@@ -363,6 +365,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
         MerchantAccountService,
         EstablishmentsService,
         { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
+        { provide: DefaultBagListingService, useValue: defaultBagListingStub() },
         {
           provide: CacheService,
           // No cache: each place check reads MongoDB.

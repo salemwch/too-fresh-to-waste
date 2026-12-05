@@ -11,6 +11,7 @@ import {
   sendEnterpriseInquiry,
 } from '@/lib/enterprise-inquiry';
 import type { EnterpriseInquiry, EnterpriseInquiryField } from '@/lib/enterprise-inquiry';
+import { useServerFailure, type ServerFailure } from '@/lib/use-failure-copy';
 
 export type InquiryStatus = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -46,7 +47,9 @@ interface Options {
  *   submit, and again as it is typed once it has shown an error;
  * - a 400 that names fields marks each of them, with this form's own message
  *   (the API's text is generic), and focus moves to the first; a refusal that
- *   names none, or a network failure, is `status: 'error'` for the form's alert;
+ *   names none, or a network failure, is `status: 'error'` for the form's alert,
+ *   which shows `failure`: the server's reason and reference, or the form's
+ *   own line when no answer came (`failure.message` is then null);
  * - every value stays as typed on any failure;
  * - while anything is typed and not yet sent, the page's unsaved-changes guard
  *   is held (`unsaved`, for `<UnsavedChangesGuard>`), so a language switch or a
@@ -58,6 +61,8 @@ export function useEnterpriseInquiryForm({ fields, fixed }: Options) {
   const [values, setValues] = useState<Values>(EMPTY);
   const [invalid, setInvalid] = useState<ReadonlySet<EnterpriseInquiryField>>(NONE);
   const [status, setStatus] = useState<InquiryStatus>('idle');
+  const [failure, setFailure] = useState<ServerFailure | null>(null);
+  const serverFailure = useServerFailure();
   const controls = useRef(new Map<EnterpriseInquiryField, Control>());
   // Bumped to move focus to the first field in error once it is marked.
   const [focusRequest, setFocusRequest] = useState(0);
@@ -114,6 +119,7 @@ export function useEnterpriseInquiryForm({ fields, fixed }: Options) {
           ? fields.filter(name => error.fields.includes(name))
           : [];
       if (named.length === 0) {
+        setFailure(serverFailure(error));
         setStatus('error');
         return;
       }
@@ -129,6 +135,8 @@ export function useEnterpriseInquiryForm({ fields, fixed }: Options) {
   return {
     values,
     status,
+    /** Why the last send failed, while `status` is 'error'. */
+    failure,
     submit,
     inputId,
     errorId,

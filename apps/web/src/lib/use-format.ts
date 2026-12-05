@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { useLocale } from 'next-intl';
 
 import {
-  MISSING_COUNT,
+  MISSING_VALUE,
   formatCompact,
   formatCount,
   formatDate,
@@ -44,8 +44,8 @@ import {
  *
  * `date`, `dateTime` and `relative` return `null` for absent or unparseable
  * input rather than "Invalid Date" or "NaN ago". A caller that has a translated
- * empty state should use it; `?? MISSING_COUNT` is the fallback when it does
- * not. `count` already resolves its own missing value to `MISSING_COUNT`,
+ * empty state should use it; `?? MISSING_VALUE` is the fallback when it does
+ * not. `count` already resolves its own missing value to `MISSING_VALUE`,
  * because a count is either known or it is not - there is no third rendering.
  *
  * ```tsx
@@ -102,4 +102,4 @@ export function useFormat() {
   );
 }
 
-export { MISSING_COUNT };
+export { MISSING_VALUE };

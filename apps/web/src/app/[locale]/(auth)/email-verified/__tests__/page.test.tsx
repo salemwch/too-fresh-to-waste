@@ -4,7 +4,7 @@
  * longer draws a `<main>` around its pages, so a screen reader's "jump to
  * main" found nothing on this one.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 import en from '../../../../../messages/en.json';
@@ -22,6 +22,9 @@ jest.mock('@/i18n/routing', () => ({
       {children}
     </a>
   ),
+  // The locale-aware router hands its navigations to the browser's (mocked above).
+  useRedirectRouter: () =>
+    (jest.requireMock('next/navigation') as { useRouter: () => unknown }).useRouter(),
 }));
 const mockGetProfile = jest.fn();
 jest.mock('@/services/auth.service', () => ({
@@ -63,4 +66,27 @@ it('the success path shows its skeleton in a main landmark too', () => {
   renderPage();
   expect(screen.getByRole('main')).toBeTruthy();
   expect(mockGetProfile).toHaveBeenCalledTimes(1);
+});
+
+describe('where a verified address goes next (the router adds the language)', () => {
+  it.each([
+    ['merchant', '/merchant/dashboard'],
+    ['admin', '/admin/dashboard'],
+    ['moderator', '/admin/dashboard'],
+    ['consumer', '/'],
+  ])('a %s goes to %s', async (role, path) => {
+    mockSearch = 'status=success';
+    mockGetProfile.mockResolvedValue({ data: { data: { userId: 'u1', role } } });
+    renderPage();
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(path));
+  });
+
+  it('a session it cannot read goes to sign in, told the address is verified', async () => {
+    mockSearch = 'status=success';
+    mockGetProfile.mockRejectedValue(new Error('401'));
+    renderPage();
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login?reason=verified'));
+  });
 });

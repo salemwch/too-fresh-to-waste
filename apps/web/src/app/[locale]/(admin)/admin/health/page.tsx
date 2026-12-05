@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { HealthStatus } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -200,8 +200,8 @@ export default function AdminHealthPage() {
   }
 
   const lastChecked = dataUpdatedAt
-    ? (fmt.time(dataUpdatedAt, { seconds: true }) ?? MISSING_COUNT)
-    : '—';
+    ? (fmt.time(dataUpdatedAt, { seconds: true }) ?? MISSING_VALUE)
+    : MISSING_VALUE;
 
   return (
     <div className='space-y-2xl'>
@@ -256,13 +256,13 @@ export default function AdminHealthPage() {
                     label={t('liveness.environment')}
                     value={
                       <Badge variant='secondary' className='capitalize'>
-                        {liveness?.environment ?? '—'}
+                        {liveness?.environment ?? MISSING_VALUE}
                       </Badge>
                     }
                   />
                   <InfoRow
                     label={t('liveness.uptime')}
-                    value={liveness ? formatUptime(liveness.uptime) : '—'}
+                    value={liveness ? formatUptime(liveness.uptime) : MISSING_VALUE}
                   />
                   <InfoRow
                     label={t('liveness.checkedAt')}
@@ -270,8 +270,8 @@ export default function AdminHealthPage() {
                       <span className='flex items-center gap-1.5'>
                         <Clock className='size-3 text-muted-foreground' />
                         {liveness
-                          ? (fmt.time(liveness.timestamp, { seconds: true }) ?? MISSING_COUNT)
-                          : '—'}
+                          ? (fmt.time(liveness.timestamp, { seconds: true }) ?? MISSING_VALUE)
+                          : MISSING_VALUE}
                       </span>
                     }
                   />

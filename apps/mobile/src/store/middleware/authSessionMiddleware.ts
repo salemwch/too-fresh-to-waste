@@ -713,7 +713,7 @@ const checkAndRefreshToken = async (
     } catch (keychainError) {
       if (keychainError instanceof KeychainLockedError) {
         Logger.info(
-          '[AUTH-MIDDLEWARE] Keychain locked (device screen off) — deferring refresh to next tick',
+          '[AUTH-MIDDLEWARE] Keychain locked (device screen off) - deferring refresh to next tick',
         );
         return; // Release recovery gate via finally block; next 60s tick will retry
       }

@@ -26,6 +26,18 @@ import {
 } from '../dto/team-management.dto';
 
 import { appError } from '../../common/errors';
+import { UserManagementService } from './user-management.service';
+
+/** The audit reason of a team removal (the admin status path requires one). */
+const TEAM_REMOVAL_REASON = 'Removed from the team';
+
+/** Who removes a team member, as the admin audit records it. */
+export interface TeamActor {
+  adminId: string;
+  adminEmail: string;
+  ipAddress: string;
+  userAgent: string;
+}
 export interface TeamMemberRow {
   _id: string;
   firstName: string;
@@ -53,6 +65,7 @@ export class TeamManagementService {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     private readonly regexSecurityUtil: RegexSecurityUtil,
+    private readonly userManagement: UserManagementService,
   ) {}
 
   async listTeamMembers(query: TeamSearchDto): Promise<TeamListResponse> {
@@ -222,7 +235,8 @@ export class TeamManagementService {
     };
   }
 
-  async removeTeamMember(memberId: string, adminId: string): Promise<void> {
+  async removeTeamMember(memberId: string, actor: TeamActor): Promise<void> {
+    const { adminId } = actor;
     const member = await this.userModel.findById(memberId);
     if (!member) {
       throw new NotFoundException(appError('TEAM_MEMBER_NOT_FOUND'));
@@ -236,9 +250,17 @@ export class TeamManagementService {
       throw new BadRequestException(appError('TEAM_CANNOT_REMOVE_SELF'));
     }
 
-    member.status = UserStatus.BLOCKED;
-    member.permissions = [];
-    await member.save();
+    // The admin status path: one write blocks the account, clears its
+    // permissions and ends its sessions; then the audit row and the events.
+    await this.userManagement.updateUserStatus(
+      memberId,
+      { status: UserStatus.BLOCKED, reason: TEAM_REMOVAL_REASON },
+      adminId,
+      actor.adminEmail,
+      actor.ipAddress,
+      actor.userAgent,
+      { permissions: [] },
+    );
 
     this.logger.log(`Team member removed: ${member.email} by admin ${adminId}`);
   }

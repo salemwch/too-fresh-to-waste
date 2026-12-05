@@ -21,6 +21,12 @@ import { windowOpenAt } from './orderable.util';
  *   restore undeletes it in the status this table allows: still CANCELLED).
  * - SUSPENDED: moderation; only an administrator lifts it. Past its window
  *   it is over like an expired offer (`judgedStatus`).
+ * - PAUSED: the shop, through its own routes only (`OffersService.pauseOffer`,
+ *   the shop pause), never through a status change, an administrator's
+ *   included. It goes back on sale only by resuming (ACTIVE or SOLD_OUT as
+ *   the stock says); it may still be cancelled or unpublished like an offer
+ *   on sale. Past its window it is over (`judgedStatus`), and the expiry job
+ *   ends it.
  *
  * The platform's own moves (expiry job, stock sync, deletion) do not go
  * through this table; it judges what a person asks for. Who may ask for
@@ -39,7 +45,7 @@ export interface OfferStatusRule {
    * rule that refuses nothing (and for an unknown status, which then gets
    * OFFER_STATUS_NOT_ALLOWED).
    */
-  readonly refusal: 'OFFER_WINDOW_PASSED' | 'OFFER_CANCELLED' | null;
+  readonly refusal: 'OFFER_WINDOW_PASSED' | 'OFFER_CANCELLED' | 'OFFER_PAUSED' | null;
 }
 
 const EVERY_STATUS: ReadonlySet<string> = new Set<string>(Object.values(OfferStatus));
@@ -92,6 +98,21 @@ export const OFFER_STATUS_RULES: Readonly<Record<OfferStatus, OfferStatusRule>> 
     reactivatable: false,
     refusal: null,
   },
+  // Back on sale only by resuming, which judges the shop and the stock; a
+  // status change may end it (cancel, unpublish) or, for an administrator,
+  // suspend or expire it. PAUSED itself is an edit that sends it back unchanged.
+  [OfferStatus.PAUSED]: {
+    next: new Set<string>([
+      OfferStatus.PAUSED,
+      OfferStatus.DRAFT,
+      OfferStatus.CANCELLED,
+      OfferStatus.EXPIRED,
+      OfferStatus.SUSPENDED,
+    ]),
+    windowMayMove: true,
+    reactivatable: false,
+    refusal: 'OFFER_PAUSED',
+  },
 };
 
 /**
@@ -113,6 +134,29 @@ export function windowStillOpen(availableUntil: unknown): boolean {
 export const NO_RESERVATIONS = { reservedQuantity: { $not: { $gt: 0 } } } as const;
 
 /**
+ * Whether an offer in each status can hold a reservation, whose bags may then
+ * still be sold (`confirmSale`): on sale, sold out, paused, suspended by a
+ * stop that kept its orders, or ended while orders are in their grace period
+ * (`ORDER_GRACE_PERIOD_MS`). A draft was never on sale, and cancelling is
+ * refused while bags are reserved. Typed over every status: a status added
+ * to the enum does not compile until it says.
+ */
+const HOLDS_RESERVATIONS_BY_STATUS: Readonly<Record<OfferStatus, boolean>> = {
+  [OfferStatus.ACTIVE]: true,
+  [OfferStatus.SOLD_OUT]: true,
+  [OfferStatus.PAUSED]: true,
+  [OfferStatus.SUSPENDED]: true,
+  [OfferStatus.EXPIRED]: true,
+  [OfferStatus.DRAFT]: false,
+  [OfferStatus.CANCELLED]: false,
+};
+
+/** The statuses that can hold a reservation (`HOLDS_RESERVATIONS_BY_STATUS`), for a `$in`. */
+export const HOLDS_RESERVATIONS: readonly OfferStatus[] = Object.values(OfferStatus).filter(
+  status => HOLDS_RESERVATIONS_BY_STATUS[status],
+);
+
+/**
  * The statuses an offer may be shown or hidden in, judged (`judgedStatus`):
  * `PATCH /offers/:id/enable` and `/disable` (`OFFER_CANNOT_TOGGLE`
  * otherwise), and the admin bulk `enable` and `disable`.
@@ -124,19 +168,21 @@ export const TOGGLABLE_STATUSES: ReadonlySet<unknown> = new Set([
 
 /**
  * Statuses that end with their window: an offer in one of them whose window
- * has passed is over. ACTIVE and SOLD_OUT, which the expiry job turns into
- * EXPIRED (or would), and SUSPENDED, which it leaves alone: a suspension does
- * not stop the window, and lifting one past it puts the offer back on sale
- * with the counts of a window that has ended.
+ * has passed is over. ACTIVE, SOLD_OUT and PAUSED, which the expiry job turns
+ * into EXPIRED (or would; a pause never stops the window), and SUSPENDED,
+ * which it leaves alone: a suspension does not stop the window, and lifting
+ * one past it puts the offer back on sale with the counts of a window that
+ * has ended.
  */
 const ENDS_WITH_ITS_WINDOW: ReadonlySet<string> = new Set([
   OfferStatus.ACTIVE,
   OfferStatus.SOLD_OUT,
   OfferStatus.SUSPENDED,
+  OfferStatus.PAUSED,
 ]);
 
 /**
- * The status an offer is judged in. An ACTIVE, SOLD_OUT or SUSPENDED offer
+ * The status an offer is judged in. An ACTIVE, SOLD_OUT, PAUSED or SUSPENDED offer
  * whose window has passed is over, whether or not the expiry job has run yet
  * (it runs every few minutes, leaves a SOLD_OUT offer that sold every bag as
  * it is, and never touches a SUSPENDED one), so it is judged as EXPIRED: it
@@ -201,4 +247,101 @@ export function reactivationStateOf(offer: ReactivationRefs, now: Date): Reactiv
     return 'reserved';
   }
   return 'ready';
+}
+
+/** The offer fields `onSaleRefusal` and `retotalRefusal` read. */
+export interface OfferSaleRefs {
+  status?: unknown;
+  availableUntil?: unknown;
+  totalQuantity?: unknown;
+  reservedQuantity?: unknown;
+  soldQuantity?: unknown;
+}
+
+/**
+ * Why an offer cannot be put (back) on sale with its window and a total of
+ * `totalQuantity` bags, once the status machine allows the move: its window
+ * has passed, or no bag is left for a new customer (the bags reserved or
+ * sold take them all). Null when it can. The one rule a status change to
+ * ACTIVE judges (`OffersService.assertMayChangeStatus`) and today's bags list
+ * Publish by on a cancelled day (`dayActions`).
+ */
+export function onSaleRefusal(
+  offer: OfferSaleRefs,
+  availableUntil: unknown = offer.availableUntil,
+  totalQuantity: unknown = offer.totalQuantity,
+): 'OFFER_WINDOW_PASSED' | 'OFFER_NO_BAGS_LEFT' | null {
+  if (!windowStillOpen(availableUntil)) {
+    return 'OFFER_WINDOW_PASSED';
+  }
+  const committed = Number(offer.reservedQuantity ?? 0) + Number(offer.soldQuantity ?? 0);
+  return Number(totalQuantity ?? 0) > committed ? null : 'OFFER_NO_BAGS_LEFT';
+}
+
+/**
+ * Why the total of a listing's offer may not change at all
+ * (`OffersService.setListingOfferTotal`), whatever the number: suspended by
+ * moderation (only an administrator acts on it), or over (expired, or its
+ * window passed: `judgedStatus`). Null when it may; the number itself is
+ * judged there (never below the bags reserved or sold).
+ */
+export function retotalRefusal(
+  offer: OfferSaleRefs,
+  isAdmin: boolean,
+): 'OFFER_SUSPENDED' | 'OFFER_WINDOW_PASSED' | null {
+  if (!isAdmin && offer.status === OfferStatus.SUSPENDED) {
+    return 'OFFER_SUSPENDED';
+  }
+  if (judgedStatus(offer.status, windowStillOpen(offer.availableUntil)) === OfferStatus.EXPIRED) {
+    return 'OFFER_WINDOW_PASSED';
+  }
+  return null;
+}
+
+/**
+ * Why the shop may not pause the offer now (`PATCH /offers/:id/pause`,
+ * `OffersService.assertMayPause`): suspended by moderation, over (judged:
+ * `judgedStatus`), already paused, or not on sale (only an ACTIVE or
+ * SOLD_OUT offer is paused). Null when it may. The one rule that route
+ * refuses by and today's bags list Pause sale by (`dayActions`).
+ */
+export function pauseRefusal(
+  offer: OfferSaleRefs,
+):
+  | 'OFFER_SUSPENDED'
+  | 'OFFER_WINDOW_PASSED'
+  | 'OFFER_STATE_UNCHANGED'
+  | 'OFFER_PAUSE_NOT_ALLOWED'
+  | null {
+  if (offer.status === OfferStatus.SUSPENDED) {
+    return 'OFFER_SUSPENDED';
+  }
+  const judged = judgedStatus(offer.status, windowStillOpen(offer.availableUntil));
+  if (judged === OfferStatus.EXPIRED) {
+    return 'OFFER_WINDOW_PASSED';
+  }
+  if (judged === OfferStatus.PAUSED) {
+    return 'OFFER_STATE_UNCHANGED';
+  }
+  return judged === OfferStatus.ACTIVE || judged === OfferStatus.SOLD_OUT
+    ? null
+    : 'OFFER_PAUSE_NOT_ALLOWED';
+}
+
+/**
+ * Why the shop may not resume the offer now, judged on the offer alone
+ * (`PATCH /offers/:id/resume`, `OffersService.assertMayResume`): not paused,
+ * or paused past its window. Null when it may; the route then judges the
+ * shop (approved, trading, not paused). The one rule that route refuses the
+ * offer by and today's bags list Resume sale by (`dayActions`).
+ */
+export function resumeRefusal(
+  offer: OfferSaleRefs,
+): 'OFFER_NOT_PAUSED' | 'OFFER_WINDOW_PASSED' | null {
+  if (offer.status !== OfferStatus.PAUSED) {
+    return 'OFFER_NOT_PAUSED';
+  }
+  return judgedStatus(offer.status, windowStillOpen(offer.availableUntil)) === OfferStatus.PAUSED
+    ? null
+    : 'OFFER_WINDOW_PASSED';
 }

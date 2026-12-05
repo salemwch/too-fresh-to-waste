@@ -1,3 +1,4 @@
+import type { UpdateEstablishmentInput } from '@foodwaste/shared';
 import { apiClient } from '@/lib/api-client';
 import type { BackendEnvelope, MyEstablishment } from '@/types/dashboard';
 
@@ -22,23 +23,13 @@ export interface LegalDocumentUpload {
   establishment: { id: string; name: string; status: string };
 }
 
-interface UpdateEstablishmentData {
-  name?: string;
-  description?: string;
-  type?: string;
-  phoneNumber?: string;
-  email?: string;
-  website?: string;
-  cuisineTypes?: string[];
-  acceptsReservations?: boolean;
-  businessHours?: Record<string, { open: string; close: string; closed: boolean }>;
-  address?: {
-    street?: string;
-    city?: string;
-    postalCode?: string;
-    country?: string;
-  };
-}
+/**
+ * The body `PATCH /establishments/:id` accepts: the shared schema its
+ * `UpdateEstablishmentDto` implements (the API refuses any other field). Its
+ * OpenAPI entry lists no property, so the generated type cannot be used.
+ * `status` is left out: the server drops it unless an administrator sends it.
+ */
+export type UpdateEstablishmentData = Omit<UpdateEstablishmentInput, 'status'>;
 
 export const establishmentService = {
   /**
@@ -60,14 +51,25 @@ export const establishmentService = {
 
   /**
    * PATCH /establishments/:id (multipart/form-data)
-   * Upload additional photos. Max 8 images total (enforced server-side).
-   * Field name must match FilesInterceptor('images', 8) in the controller.
+   * Adds photos (field `images`), up to `ESTABLISHMENT_IMAGES_MAX` in all: a
+   * shop that would hold more is refused whole (409
+   * ESTABLISHMENT_PHOTOS_LIMIT_REACHED). Answers the shop.
    */
   uploadImages(id: string, files: File[]) {
     const formData = new FormData();
     files.forEach(f => formData.append('images', f));
     return apiClient.patch<BackendEnvelope<MyEstablishment>>(`${BASE}/${id}`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+
+  /**
+   * DELETE /establishments/:id/images?url=
+   * Removes one photo, named by its URL. Answers the shop.
+   */
+  removeImage(id: string, url: string) {
+    return apiClient.delete<BackendEnvelope<MyEstablishment>>(`${BASE}/${id}/images`, {
+      params: { url },
     });
   },
 

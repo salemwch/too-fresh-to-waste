@@ -16,6 +16,7 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import Bull from 'bull';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
@@ -193,6 +194,7 @@ describe('a store that stops trading (real MongoDB)', () => {
       cache,
       storeStop,
       storePageRevalidationStub(),
+      defaultBagListingStub(),
       notifications,
     );
   }, 60_000);
@@ -842,11 +844,10 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       expect(
         await codeOf(
-          offers.create(
-            { establishmentId: shop.toHexString() } as CreateOfferDto,
-            ownerId.toHexString(),
-            UserRole.MERCHANT,
-          ),
+          offers.create({ establishmentId: shop.toHexString() } as CreateOfferDto, {
+            userId: ownerId.toHexString(),
+            role: UserRole.MERCHANT,
+          }),
         ),
       ).toBe('ESTABLISHMENT_SUSPENDED');
     });
@@ -857,11 +858,10 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       expect(
         await codeOf(
-          offers.create(
-            { establishmentId: shop.toHexString() } as CreateOfferDto,
-            ownerId.toHexString(),
-            UserRole.MERCHANT,
-          ),
+          offers.create({ establishmentId: shop.toHexString() } as CreateOfferDto, {
+            userId: ownerId.toHexString(),
+            role: UserRole.MERCHANT,
+          }),
         ),
       ).toBe('TRIAL_EXPIRED');
     });
@@ -1537,11 +1537,10 @@ describe('a store that stops trading (real MongoDB)', () => {
 
       expect(
         await codeOf(
-          offers.create(
-            { establishmentId: shop.toHexString() } as CreateOfferDto,
-            ownerId.toHexString(),
-            UserRole.MERCHANT,
-          ),
+          offers.create({ establishmentId: shop.toHexString() } as CreateOfferDto, {
+            userId: ownerId.toHexString(),
+            role: UserRole.MERCHANT,
+          }),
         ),
       ).toBe('ESTABLISHMENT_SUSPENDED');
     });
@@ -2462,6 +2461,7 @@ describe('a store that stops trading (real MongoDB)', () => {
           },
         } as unknown as CacheService,
         storePageRevalidationStub(),
+        defaultBagListingStub(),
       );
 
     // A rejection through the admin route is 'INACTIVE and REJECTED stop

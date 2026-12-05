@@ -322,3 +322,13 @@ export class EstablishmentStatsDto {
   @IsBoolean()
   includeDetails?: boolean = false;
 }
+
+/** The answer of `DELETE /admin/establishments/:establishmentId/publishing-stop`. */
+export class PublishingStopLiftDto {
+  @ApiProperty({
+    description:
+      'True when an administrator’s cancel had stopped the shop’s publications today and the shop may publish again now; false when nothing stopped it today (nothing is changed or recorded).',
+    example: true,
+  })
+  lifted!: boolean;
+}

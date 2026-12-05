@@ -9,11 +9,11 @@ import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-hea
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
-import { Skeleton } from '@/components/ui/skeleton';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { cn } from '@/lib/utils';
 import { useAdminPaymentStats, useAdminPayouts } from '@/hooks/use-admin';
 import type { AdminPayoutSummary } from '@/types/admin';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ function PaymentsContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalAmount) : '—',
+      value: stats ? formatCurrency(stats.totalAmount) : MISSING_VALUE,
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -141,7 +141,7 @@ function PaymentsContent() {
     {
       key: 'establishment',
       header: t('columns.establishment'),
-      render: p => <span className='text-xs'>{p.establishmentName ?? '—'}</span>,
+      render: p => <span className='text-xs'>{p.establishmentName ?? MISSING_VALUE}</span>,
     },
     {
       key: 'available',
@@ -200,15 +200,15 @@ function PaymentsContent() {
                         },
                         {
                           label: t('overview.totalRefunded'),
-                          value: stats ? formatCurrency(stats.totalRefunded) : '—',
+                          value: stats ? formatCurrency(stats.totalRefunded) : MISSING_VALUE,
                         },
                         {
                           label: t('overview.averageAmount'),
-                          value: stats ? formatCurrency(stats.averageAmount) : '—',
+                          value: stats ? formatCurrency(stats.averageAmount) : MISSING_VALUE,
                         },
                         {
                           label: t('overview.processingFees'),
-                          value: stats ? formatCurrency(stats.totalProcessingFees) : '—',
+                          value: stats ? formatCurrency(stats.totalProcessingFees) : MISSING_VALUE,
                         },
                         {
                           label: t('overview.refundedCount'),
@@ -253,19 +253,7 @@ function PaymentsContent() {
 
 export default function AdminPaymentsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <PaymentsContent />
     </Suspense>
   );

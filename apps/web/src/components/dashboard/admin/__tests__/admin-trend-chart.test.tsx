@@ -8,9 +8,11 @@ import { AdminTrendChart, type TrendPoint } from '../admin-trend-chart';
 /**
  * The card (title, delta, loading and empty states) renders at once; the
  * Recharts plot is a `next/dynamic` chunk (`admin-trend-chart-plot.tsx`), so
- * every read of it waits with `findBy`, and every "no plot" assertion first
- * lets that import settle (`settlePlot`), or it would pass against a plot that
- * mounts one tick later. `next/dynamic` is the App Router loader here, as Next
+ * every read of it, and every "no plot" assertion, first lets that import
+ * settle inside `act` (`settlePlot`) and then reads synchronously. A `findBy`
+ * wait runs outside `act`, where React 19 holds a Suspense retry back up to
+ * 300 ms (FALLBACK_THROTTLE_MS) on a real timer, which full-suite load can
+ * push past `findBy`'s one second. `next/dynamic` is the App Router loader here, as Next
  * aliases it for `app/` code; Jest alone would resolve the Pages Router one.
  *
  * `ResponsiveContainer` never measures a size under jsdom and so never renders
@@ -19,10 +21,11 @@ import { AdminTrendChart, type TrendPoint } from '../admin-trend-chart';
  */
 jest.mock('recharts', () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  // An <svg>, as recharts draws: the plot's <defs> gradient is SVG-only markup.
   AreaChart: ({ data, children }: { data: unknown; children: React.ReactNode }) => (
-    <div data-testid='area-chart' data-points={JSON.stringify(data)}>
+    <svg data-testid='area-chart' data-points={JSON.stringify(data)}>
       {children}
-    </div>
+    </svg>
   ),
   Area: ({ dataKey }: { dataKey: string }) => <div data-testid='area' data-datakey={dataKey} />,
   CartesianGrid: () => null,
@@ -101,10 +104,9 @@ describe('AdminTrendChart', () => {
       point('2026-10-01', 1, 10),
       point('2026-10-02', 2, 20),
     ]);
+    await settlePlot();
 
-    const plotted = JSON.parse(
-      (await screen.findByTestId('area-chart')).getAttribute('data-points')!,
-    );
+    const plotted = JSON.parse(screen.getByTestId('area-chart').getAttribute('data-points')!);
     expect(plotted.map((p: TrendPoint) => p.date)).toEqual([
       '2026-10-01',
       '2026-10-02',
@@ -114,8 +116,9 @@ describe('AdminTrendChart', () => {
 
   it.each(['revenue', 'orders'] as const)('plots the %s series it was asked for', async series => {
     renderChart([point('2026-10-01', 1, 10), point('2026-10-02', 2, 20)], { series });
+    await settlePlot();
 
-    expect((await screen.findByTestId('area')).getAttribute('data-datakey')).toBe(series);
+    expect(screen.getByTestId('area').getAttribute('data-datakey')).toBe(series);
   });
 
   it.each([
@@ -125,8 +128,9 @@ describe('AdminTrendChart', () => {
     'labels the %s tooltip with the card title and formats the value for that series',
     async (series, expected) => {
       renderChart([point('2026-10-01', 1, 10), point('2026-10-02', 2, 20)], { series });
+      await settlePlot();
 
-      const tooltip = await screen.findByTestId('tooltip');
+      const tooltip = screen.getByTestId('tooltip');
       expect(tooltip.getAttribute('data-name')).toBe('Revenue');
       expect(tooltip.getAttribute('data-value')).toBe(expected);
     },

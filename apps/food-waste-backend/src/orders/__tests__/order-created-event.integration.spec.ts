@@ -183,6 +183,7 @@ describe('order.created (real MongoDB)', () => {
       establishmentId,
       title: 'Surprise bag',
       status: OfferStatus.ACTIVE,
+      isActive: true,
       totalQuantity: total,
       reservedQuantity: 0,
       soldQuantity: 0,

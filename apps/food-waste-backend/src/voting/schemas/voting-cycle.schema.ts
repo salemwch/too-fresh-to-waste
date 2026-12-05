@@ -24,7 +24,7 @@ export class LocalisedTextSchemaClass {
   ar?: string;
 }
 
-export const LocalisedTextSchema = SchemaFactory.createForClass(LocalisedTextSchemaClass);
+const LocalisedTextSchema = SchemaFactory.createForClass(LocalisedTextSchemaClass);
 
 @Schema()
 export class PrizeOption {
@@ -68,7 +68,7 @@ export class PrizeOption {
   value!: string;
 }
 
-export const PrizeOptionSchema = SchemaFactory.createForClass(PrizeOption);
+const PrizeOptionSchema = SchemaFactory.createForClass(PrizeOption);
 
 @Schema({ _id: false })
 export class VotingWinner {
@@ -88,7 +88,7 @@ export class VotingWinner {
   announcedAt!: Date;
 }
 
-export const VotingWinnerSchema = SchemaFactory.createForClass(VotingWinner);
+const VotingWinnerSchema = SchemaFactory.createForClass(VotingWinner);
 
 /** Bags a season needs when its cycle was stored before the target existed. */
 export const DEFAULT_SEASON_BAG_TARGET = 30000;
@@ -124,7 +124,7 @@ export class StandingsFreeze {
   lastAccountId?: Types.ObjectId | null;
 }
 
-export const StandingsFreezeSchema = SchemaFactory.createForClass(StandingsFreeze);
+const StandingsFreezeSchema = SchemaFactory.createForClass(StandingsFreeze);
 
 @Schema({ timestamps: true })
 export class VotingCycle {

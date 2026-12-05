@@ -14,36 +14,35 @@ import {
   ShieldAlert,
   Settings,
 } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  Button,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Separator,
-} from '@foodwaste/ui';
+import { Card, CardContent, Button, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
-import { Skeleton } from '@/components/ui/skeleton';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { cn } from '@/lib/utils';
 import { useAuditLogs, useAuditStats } from '@/hooks/use-admin';
 import { adminService } from '@/services/admin.service';
-import type { AuditLogItem, AuditLogSearchParams } from '@/types/admin';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { AUDIT_EXPORT_MAX_DAYS, type AuditLogItem, type AuditLogSearchParams } from '@/types/admin';
+import { saveFile } from '@/lib/save-file';
+import { MS_PER_DAY } from '@/hooks/useClock';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
+import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import {
+  useAdminActionLabel,
+  useAuditTargetTypeLabel,
+} from '@/components/dashboard/admin/admin-action-label';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function relativeDate(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const hours = Math.floor(diff / 3_600_000);
-  if (hours < 1) return 'Just now';
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  return `${days}d ago`;
+const exportError = actionErrorToast('admin-audit-export-error');
+
+/** The export range: `AUDIT_EXPORT_MAX_DAYS` back from `end`, as the route takes it (ISO 8601). */
+function exportRangeEndingAt(end: Date): { startDate: string; endDate: string } {
+  const start = new Date(end.getTime() - AUDIT_EXPORT_MAX_DAYS * MS_PER_DAY);
+  return { startDate: start.toISOString(), endDate: end.toISOString() };
 }
 
 /**
@@ -68,7 +67,9 @@ function ActionCategoryIcon({ action, className }: { action: string; className?:
   return <Activity className={className} />;
 }
 
-function getActionCategory(action: string): 'admin' | 'security' | 'system' {
+type ActionCategory = 'admin' | 'security' | 'system';
+
+function getActionCategory(action: string): ActionCategory {
   if (action.startsWith('user_suspended') || action.startsWith('user_blocked')) return 'security';
   if (action.startsWith('system_')) return 'system';
   return 'admin';
@@ -86,12 +87,15 @@ function AuditDetailDrawer({
   onClose: () => void;
 }) {
   const fmt = useFormat();
+  const t = useTranslations('adminAuditLog.drawer');
+  const actionLabel = useAdminActionLabel();
+  const targetTypeLabel = useAuditTargetTypeLabel();
   if (!entry) return null;
 
   return (
     <Sheet open={open} onOpenChange={v => !v && onClose()}>
       <SheetContent className='w-full overflow-y-auto sm:max-w-lg'>
-        <SheetTitle className='sr-only'>Audit Entry Details</SheetTitle>
+        <SheetTitle className='sr-only'>{t('title')}</SheetTitle>
         <div className='space-y-0'>
           <div className='-mx-2xl -mt-2xl mb-0 border-b border-border/60 bg-muted/20 px-2xl pb-xl pt-xl pe-14'>
             <div className='flex items-start gap-md'>
@@ -99,11 +103,9 @@ function AuditDetailDrawer({
                 <ActionCategoryIcon action={entry.action} className='size-5 text-foreground' />
               </div>
               <div>
-                <p className='text-base font-semibold capitalize'>
-                  {entry.action.replace(/_/g, ' ')}
-                </p>
+                <p className='text-base font-semibold'>{actionLabel(entry.action)}</p>
                 <p className='mt-xxs text-xs text-muted-foreground'>
-                  {fmt.dateTime(entry.timestamp) ?? MISSING_COUNT}
+                  {fmt.dateTime(entry.timestamp) ?? MISSING_VALUE}
                 </p>
               </div>
             </div>
@@ -112,31 +114,35 @@ function AuditDetailDrawer({
           <div className='space-y-xl py-xl'>
             <section className='space-y-2.5'>
               <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                Event Info
+                {t('eventInfo')}
               </h3>
               {[
-                { label: 'Admin', value: entry.adminEmail, icon: User },
+                { label: t('admin'), value: entry.adminEmail, icon: User },
                 {
-                  label: 'Action',
-                  value: entry.action.replace(/_/g, ' '),
+                  label: t('action'),
+                  value: actionLabel(entry.action),
                   icon: Activity,
                 },
                 ...(entry.targetId
-                  ? [{ label: 'Target ID', value: entry.targetId, icon: Eye }]
+                  ? [{ label: t('targetId'), value: entry.targetId, icon: Eye }]
                   : []),
-                { label: 'Target Type', value: entry.targetType, icon: ScrollText },
+                {
+                  label: t('targetType'),
+                  value: targetTypeLabel(entry.targetType),
+                  icon: ScrollText,
+                },
               ].map(row => (
                 <div key={row.label} className='flex items-center justify-between'>
                   <div className='flex items-center gap-1.5 text-muted-foreground'>
                     <row.icon className='size-3' />
                     <span className='text-xs'>{row.label}</span>
                   </div>
-                  <span className='text-xs font-medium capitalize'>{row.value}</span>
+                  <span className='text-xs font-medium'>{row.value}</span>
                 </div>
               ))}
               {entry.ipAddress && (
                 <div className='flex items-center justify-between'>
-                  <span className='text-xs text-muted-foreground'>IP Address</span>
+                  <span className='text-xs text-muted-foreground'>{t('ipAddress')}</span>
                   <span className='font-mono text-[11px]'>{entry.ipAddress}</span>
                 </div>
               )}
@@ -147,7 +153,7 @@ function AuditDetailDrawer({
                 <Separator />
                 <section className='space-y-sm'>
                   <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                    Reason
+                    {t('reason')}
                   </h3>
                   <p className='text-xs text-foreground rounded-lg border border-border/60 bg-muted/20 p-md'>
                     {entry.reason}
@@ -161,11 +167,11 @@ function AuditDetailDrawer({
                 <Separator />
                 <section className='space-y-sm'>
                   <h3 className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                    Changes
+                    {t('changes')}
                   </h3>
                   {entry.previousValue && (
                     <div className='space-y-xs'>
-                      <p className='text-[10px] font-medium text-muted-foreground'>Before:</p>
+                      <p className='text-[10px] font-medium text-muted-foreground'>{t('before')}</p>
                       <pre className='text-[11px] rounded-lg border border-border/60 bg-muted/20 p-sm overflow-x-auto'>
                         {JSON.stringify(entry.previousValue, null, 2)}
                       </pre>
@@ -173,7 +179,7 @@ function AuditDetailDrawer({
                   )}
                   {entry.newValue && (
                     <div className='space-y-xs'>
-                      <p className='text-[10px] font-medium text-muted-foreground'>After:</p>
+                      <p className='text-[10px] font-medium text-muted-foreground'>{t('after')}</p>
                       <pre className='text-[11px] rounded-lg border border-border/60 bg-muted/20 p-sm overflow-x-auto'>
                         {JSON.stringify(entry.newValue, null, 2)}
                       </pre>
@@ -194,6 +200,10 @@ function AuditDetailDrawer({
 function AuditLogContent() {
   const fmt = useFormat();
   const t = useTranslations('adminAuditLog');
+  const tCategory = useTranslations('dashboard.adminShared.auditCategories');
+  const actionLabel = useAdminActionLabel();
+  const targetTypeLabel = useAuditTargetTypeLabel();
+  const failureCopy = useFailureCopy();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'all';
 
@@ -225,11 +235,10 @@ function AuditLogContent() {
     { key: 'security', label: t('tabs.security') },
   ];
 
-  const topAction = stats?.actionsByType
-    ? (Object.entries(stats.actionsByType)
-        .sort(([, a], [, b]) => b - a)[0]?.[0]
-        ?.replace(/_/g, ' ') ?? '—')
-    : '—';
+  const topActionKey = stats?.actionsByType
+    ? Object.entries(stats.actionsByType).sort(([, a], [, b]) => b - a)[0]?.[0]
+    : undefined;
+  const topAction = topActionKey !== undefined ? actionLabel(topActionKey) : MISSING_VALUE;
 
   const activeAdmins = stats?.actionsByAdmin?.length ?? 0;
 
@@ -271,18 +280,24 @@ function AuditLogContent() {
   }, []);
 
   const handleExport = useCallback(async () => {
+    // The page has no date filter, so the export is the longest range the
+    // route accepts, ending now.
+    const { startDate, endDate } = exportRangeEndingAt(new Date());
     try {
-      const response = await adminService.exportAuditLogs({ format: 'csv' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-    } catch {
-      // silently fail — toast would be added with notifications module
+      const response = await adminService.exportAuditLogs({ startDate, endDate, format: 'csv' });
+      const csv = response.data.data.data;
+      // A CSV export answers with the text; anything else is not a file to save.
+      if (typeof csv !== 'string') throw new Error('Audit log export answered without CSV text');
+      saveFile(
+        new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+        `audit-logs-${startDate.slice(0, 10)}-to-${endDate.slice(0, 10)}.csv`,
+      );
+      exportError.clear();
+    } catch (error) {
+      const { message, reference } = failureCopy(error, t('exportFailed'));
+      exportError.show(message, reference);
     }
-  }, []);
+  }, [failureCopy, t]);
 
   const columns: ColumnDef<AuditLogItem>[] = [
     {
@@ -290,9 +305,9 @@ function AuditLogContent() {
       header: t('columns.time'),
       render: e => (
         <div>
-          <p className='text-xs tabular-nums'>{relativeDate(e.timestamp)}</p>
+          <p className='text-xs tabular-nums'>{fmt.relative(e.timestamp) ?? MISSING_VALUE}</p>
           <p className='text-[10px] text-muted-foreground'>
-            {fmt.time(e.timestamp) ?? MISSING_COUNT}
+            {fmt.time(e.timestamp) ?? MISSING_VALUE}
           </p>
         </div>
       ),
@@ -312,7 +327,7 @@ function AuditLogContent() {
               action={e.action}
               className='size-3.5 text-muted-foreground shrink-0'
             />
-            <span className='text-xs capitalize'>{e.action.replace(/_/g, ' ')}</span>
+            <span className='text-xs'>{actionLabel(e.action)}</span>
           </div>
         );
       },
@@ -322,8 +337,8 @@ function AuditLogContent() {
       header: t('columns.target'),
       render: e => (
         <div>
-          <p className='text-xs font-medium'>{e.targetId ?? '—'}</p>
-          <p className='text-[10px] text-muted-foreground capitalize'>{e.targetType}</p>
+          <p className='text-xs font-medium'>{e.targetId ?? MISSING_VALUE}</p>
+          <p className='text-[10px] text-muted-foreground'>{targetTypeLabel(e.targetType)}</p>
         </div>
       ),
     },
@@ -340,11 +355,11 @@ function AuditLogContent() {
         return (
           <span
             className={cn(
-              'inline-flex rounded-full border px-sm py-xxs text-[10px] font-semibold capitalize',
+              'inline-flex rounded-full border px-sm py-xxs text-[10px] font-semibold',
               styles[cat],
             )}
           >
-            {cat}
+            {tCategory(cat)}
           </span>
         );
       },
@@ -360,7 +375,7 @@ function AuditLogContent() {
           onClick={() => setSelectedEntry(e)}
         >
           <Eye className='size-3.5' />
-          <span className='sr-only'>View</span>
+          <span className='sr-only'>{t('viewEntry')}</span>
         </Button>
       ),
     },
@@ -411,19 +426,7 @@ function AuditLogContent() {
 
 export default function AdminAuditLogPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <AuditLogContent />
     </Suspense>
   );

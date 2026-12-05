@@ -6,7 +6,7 @@
  * policy per environment, and read the header the real next.config.js emits so
  * a later edit there cannot bypass the builder.
  */
-import { buildContentSecurityPolicy } from '../../../content-security-policy';
+import { buildContentSecurityPolicy, FIREBASE_SDK_CDN } from '../../../content-security-policy';
 
 const directive = (policy: string, name: string): string[] =>
   (policy.split('; ').find(d => d.startsWith(`${name} `)) ?? '').split(' ').slice(1);
@@ -77,6 +77,25 @@ describe('buildContentSecurityPolicy', () => {
     expect(directive(policy, 'connect-src')).toContain('https://accounts.google.com/gsi/');
     expect(directive(policy, 'frame-src')).toEqual(['https://accounts.google.com/gsi/']);
     expect(policy).not.toMatch(/https:\/\/accounts\.google\.com(?!\/gsi\/)/);
+  });
+
+  // Browser alerts: the page registers through Firebase Installations and FCM
+  // registrations; the worker imports Firebase's compat scripts from gstatic.
+  it('lets the browser-alerts worker and SDK reach exactly the Firebase hosts they use', () => {
+    const policy = buildContentSecurityPolicy(PROD);
+
+    expect(directive(policy, 'connect-src')).toEqual(
+      expect.arrayContaining([
+        'https://firebaseinstallations.googleapis.com',
+        'https://fcmregistrations.googleapis.com',
+      ]),
+    );
+    expect(directive(policy, 'script-src')).toContain(FIREBASE_SDK_CDN);
+    expect(FIREBASE_SDK_CDN).toBe('https://www.gstatic.com/firebasejs/13.4.0/');
+    // The versioned SDK path only: never the whole of gstatic, never a wildcard.
+    expect(directive(policy, 'script-src')).not.toContain('https://www.gstatic.com');
+    expect(policy).not.toMatch(/\*\.googleapis\.com|\*\.gstatic\.com/);
+    expect(directive(policy, 'worker-src')).toContain("'self'");
   });
 
   it('keeps the protections that do not depend on the environment', () => {

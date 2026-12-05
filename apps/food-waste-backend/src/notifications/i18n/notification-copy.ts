@@ -292,6 +292,36 @@ export function trialExpiringSoonCopy(
 }
 
 /**
+ * To the owner when an admin extended the trial. Says the new end, on the day
+ * the trial banner and the expiring-soon notice print, and what to do before
+ * it. Says nothing of selling again: an admin's stop in force may still hold
+ * the store (`tradingStateAfter`).
+ */
+export function trialExtendedCopy(
+  locale: AppLocale,
+  p: { name: string; trialEndsAt: Date },
+): NoticeCopy {
+  const ends = printableDate(p.trialEndsAt, locale);
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `📅 L'essai gratuit de « ${p.name} » est prolongé`,
+        body: `Bonne nouvelle : l'essai gratuit de « ${p.name} » a été prolongé${ends !== undefined ? ` et se termine désormais le ${ends}` : ''}. Abonnez-vous à une formule avant cette date pour continuer à utiliser la plateforme sans interruption.`,
+      };
+    case 'ar':
+      return {
+        title: `📅 مُدِّدت الفترة التجريبية المجانية لـ«${p.name}»`,
+        body: `خبر سارّ: مُدِّدت الفترة التجريبية المجانية لـ«${p.name}»${ends !== undefined ? ` وتنتهي الآن في ${ends}` : ''}. اشترك في إحدى الباقات قبل هذا التاريخ لمواصلة استخدام المنصّة دون انقطاع.`,
+      };
+    default:
+      return {
+        title: `📅 Your free trial for "${p.name}" has been extended`,
+        body: `Good news: your free trial for "${p.name}" has been extended${ends !== undefined ? ` and now ends on ${ends}` : ''}. Subscribe to a plan before then to keep using the platform without interruption.`,
+      };
+  }
+}
+
+/**
  * What became of the open orders when a trial or paid period ended, per
  * locale: cancelled with their customers told only when the stop in force
  * cancels them; an admin's stop that keeps them leaves them open, and the
@@ -939,6 +969,112 @@ export function socialPostRefusedCopy(
         title: "Your post wasn't accepted",
         body: resend ? `${reason} You can send another link from My Points.` : reason,
       };
+  }
+}
+
+// ── Today's Surprise Bags (DailyBagAlertsService) ──────────────────────────
+
+/** One Surprise Bag today, as its alerts name it. */
+export interface DailyBagCopyFacts {
+  /** The bag's name, as the shop wrote it. */
+  name: string;
+  /** Today's number of bags: today's if set, otherwise the week's. */
+  quantity: number;
+  /** When the bags go on sale, `HH:mm` Tunis time. */
+  saleTime: string;
+}
+
+/**
+ * 20 minutes before a bag that asks every day goes on sale: one tap on the
+ * dashboard puts it on sale. French and Arabic name the bags without a
+ * counted noun, so one form reads right for every number. The Arabic names
+ * the bags أكياس and the dashboard's button «انشر», as the dashboard does.
+ */
+export function dailyBagPromptCopy(locale: AppLocale, p: DailyBagCopyFacts): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Publier vos paniers surprise ?',
+        body: `${p.name} : paniers prévus pour ${p.saleTime} : ${p.quantity}. Ouvrez votre tableau de bord et touchez Publier pour les mettre en vente.`,
+      };
+    case 'ar':
+      return {
+        title: 'هل تنشر أكياسك المفاجئة؟',
+        body: `${p.name}: عدد الأكياس المخطط لها على الساعة ${p.saleTime}: ${p.quantity}. افتح لوحة التحكم واضغط «انشر» لعرضها للبيع.`,
+      };
+    default:
+      return {
+        title: 'Publish your Surprise Bags?',
+        body: `${p.name}: ${p.quantity} ${p.quantity === 1 ? 'bag' : 'bags'} planned for ${p.saleTime}. Open your dashboard and tap Publish to put them on sale.`,
+      };
+  }
+}
+
+/** 15 minutes before an automatic bag goes on sale by itself: still time to change or pause it. */
+export function dailyBagAutoNoticeCopy(locale: AppLocale, p: DailyBagCopyFacts): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Vos paniers surprise sont bientôt en vente',
+        body: `${p.name} : paniers mis en vente automatiquement à ${p.saleTime} : ${p.quantity}. Modifiez-les ou mettez-les en pause avant.`,
+      };
+    case 'ar':
+      return {
+        title: 'أكياسك المفاجئة ستُعرض للبيع قريبًا',
+        body: `${p.name}: عدد الأكياس التي ستُعرض للبيع تلقائيًا على الساعة ${p.saleTime}: ${p.quantity}. عدّلها أو أوقفها مؤقتًا قبل ذلك.`,
+      };
+    default:
+      return {
+        title: 'Your Surprise Bags go on sale soon',
+        body: `${p.name}: ${p.quantity} ${p.quantity === 1 ? 'bag goes' : 'bags go'} on sale automatically at ${p.saleTime}. Change or pause them before then.`,
+      };
+  }
+}
+
+// ── A new order for the shop (MerchantOrderAlertService) ───────────────────
+
+/** A new order, as the shop's alert names it. Never the pickup code: the alert shows on a lock screen. */
+export interface MerchantNewOrderCopyFacts {
+  orderNumber: string;
+  /** Items to prepare: every line's quantity added up. */
+  itemCount: number;
+  deliveryMode: 'pickup' | 'delivery';
+  /** The pickup window, `HH:mm` Tunis time, when the order has one. */
+  pickupWindow?: { start: string; end: string } | undefined;
+}
+
+/**
+ * The alert a shop gets when an order can be prepared. French and Arabic give
+ * the count after a colon, so one form reads right for every number, as the
+ * Surprise Bag alerts do.
+ */
+export function merchantNewOrderCopy(locale: AppLocale, p: MerchantNewOrderCopyFacts): NoticeCopy {
+  const window = p.deliveryMode === 'pickup' ? p.pickupWindow : undefined;
+  const delivery = p.deliveryMode === 'delivery';
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `Nouvelle commande n° ${p.orderNumber}`,
+        body: delivery
+          ? `Articles à préparer pour la livraison : ${p.itemCount}.`
+          : `Articles à préparer : ${p.itemCount}.${window ? ` Retrait de ${window.start} à ${window.end}.` : ''}`,
+      };
+    case 'ar':
+      return {
+        title: `طلب جديد رقم ${p.orderNumber}`,
+        body: delivery
+          ? `عدد المنتجات المطلوب تحضيرها للتوصيل: ${p.itemCount}.`
+          : `عدد المنتجات المطلوب تحضيرها: ${p.itemCount}.${window ? ` الاستلام من ${window.start} إلى ${window.end}.` : ''}`,
+      };
+    default: {
+      const items = `${p.itemCount} ${p.itemCount === 1 ? 'item' : 'items'} to prepare`;
+      return {
+        title: `New order #${p.orderNumber}`,
+        body: delivery
+          ? `${items} for delivery.`
+          : `${items}${window ? `, pickup ${window.start} - ${window.end}` : ''}.`,
+      };
+    }
   }
 }
 

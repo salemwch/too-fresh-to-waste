@@ -1,29 +1,28 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { Building2, Users } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { Link, usePathname } from '@/i18n/routing';
 import { cn } from '@foodwaste/ui';
 
+/** Each tab's label is `dashboard.organization.tabs.<key>`. */
 const tabs = [
-  { label: 'Locations', href: '/merchant/organization', icon: Building2 },
-  { label: 'Team Members', href: '/merchant/organization/members', icon: Users },
-];
+  { key: 'locations', href: '/merchant/organization', icon: Building2 },
+  { key: 'members', href: '/merchant/organization/members', icon: Users },
+] as const;
 
 export default function OrganizationLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const locale = useLocale();
+  const t = useTranslations('dashboard.organization.tabs');
 
   return (
     <div className='space-y-2xl'>
       <div className='flex gap-xs border-b border-border'>
         {tabs.map(tab => {
-          const fullHref = `/${locale}${tab.href}`;
           const isActive =
             tab.href === '/merchant/organization'
-              ? pathname === fullHref
-              : pathname.startsWith(fullHref);
+              ? pathname === tab.href
+              : pathname.startsWith(tab.href);
           const Icon = tab.icon;
           return (
             <Link
@@ -37,7 +36,7 @@ export default function OrganizationLayout({ children }: { children: React.React
               )}
             >
               <Icon className='size-4' />
-              {tab.label}
+              {t(tab.key)}
             </Link>
           );
         })}

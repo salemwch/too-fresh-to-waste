@@ -110,11 +110,6 @@ export interface IUsersService {
    */
   update(id: string, updateUserDto: UpdateUserDto): Promise<User>;
 
-  /**
-   * Update user status
-   */
-  updateStatus(id: string, status: UserStatus): Promise<User>;
-
   // REMOVED: addRefreshToken / removeRefreshToken / clearAllRefreshTokens.
   // They maintained the plaintext `user.refreshTokens` array, which no auth
   // path read. Revocation lives in TokenService against the hashed

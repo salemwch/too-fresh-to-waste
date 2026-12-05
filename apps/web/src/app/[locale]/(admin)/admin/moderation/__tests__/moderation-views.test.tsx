@@ -18,6 +18,13 @@ jest.mock('@/lib/api-client', () => ({
   apiClient: { get: jest.fn(), post: jest.fn(), patch: jest.fn() },
 }));
 
+/** The page's query string: the dashboard's post-links tile links to `?view=socialPosts`. */
+let mockSearch = '';
+
+jest.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(mockSearch),
+}));
+
 jest.mock('sonner', () => ({
   toast: { success: jest.fn(), error: jest.fn(), dismiss: jest.fn() },
 }));
@@ -33,6 +40,7 @@ let intlErrors: IntlError[] = [];
 
 beforeEach(() => {
   intlErrors = [];
+  mockSearch = '';
   jest.clearAllMocks();
   mockGet.mockImplementation(async url => {
     const r =
@@ -97,6 +105,28 @@ describe('AdminModerationPage views', () => {
     ] as const) {
       expect(await within(await card(label)).findByText(value)).toBeInTheDocument();
     }
+  });
+
+  it('opens on the social posts queue when the link names it', async () => {
+    mockSearch = 'view=socialPosts';
+
+    renderPage();
+
+    expect(await screen.findByText(en.adminSocialPosts.empty.pendingTitle)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: t.views.socialPosts })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByText(t.stats.totalReports)).toBeNull();
+  });
+
+  it('opens on the reports when the link names no known view', async () => {
+    mockSearch = 'view=everything';
+
+    renderPage();
+
+    expect(await screen.findByText(t.stats.totalReports)).toBeInTheDocument();
+    expect(socialCalls()).toHaveLength(0);
   });
 
   it('switches to the social posts queue', async () => {

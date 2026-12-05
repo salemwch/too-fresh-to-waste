@@ -1849,9 +1849,15 @@ two named options (use a segmented control or radio group for those). Added
 - **ARIA:** `role="switch"` with `aria-checked`, named by its visible label
   (`aria-labelledby`), described by its hint.
 - **States:** focus ring per §11.3; disabled per §12.
-- Three hand-rolled toggles predate it (admin settings, merchant establishment,
-  merchant profile leaderboard) and still use `translate-x`; they move to the
-  component in their own change (notification engine spec, open questions).
+- Three hand-rolled toggles predated it (admin settings, merchant establishment,
+  merchant profile leaderboard) and used `translate-x`. The merchant profile
+  leaderboard toggle now uses the component (2026-12-03, `a43b4949`), labelled
+  by its visible name and described by its hint, and disabled until the merchant
+  has chosen once. The open-or-closed toggle of each day on the merchant
+  establishment page uses the component too (2026-12-04), labelled by its day
+  name. The admin settings toggle is still hand-rolled with `translate-x`; it
+  moves to the component in its own change (notification engine spec, open
+  questions).
 
 ---
 
@@ -2364,6 +2370,14 @@ not a divergence to fix.
 (Satori does not run Tailwind) and `partner-kit` print/swatch styles (the hex
 _is_ the content). Everywhere else, 221 raw hex occurrences and 92 arbitrary
 colour classes remain `OPEN` - see `DESIGN_AUDIT_REPORT.md` V5-V7.
+
+The brand primary (`#1E4448`) is narrower still, as of 2026-12-05: code paints
+it with a class or reads `--primary` (`tokenColor`), and its value is written
+out only where no stylesheet reaches - the `themeColor` viewport meta, the root
+`global-error.tsx` and `not-found.tsx`, the silent-refresh retry page and the
+`ChunkErrorBoundary` fallback - each through `BRAND_PRIMARY_HEX`
+(`lib/brand-colors.ts`). `brand-primary-literal.test.ts` holds that value to
+`primary-500` and `--primary` and fails on any other copy.
 
 **E12. `font-display` and `font-playfair` are aliases.** `ACCEPTED` Both resolve
 to `font-heading` (Comfortaa) so the ~58 existing dashboard usages keep working.

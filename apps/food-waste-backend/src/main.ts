@@ -33,6 +33,7 @@ import {
   getReleaseIdentity,
   sentryReleaseName,
 } from './common/utils/release-identity';
+import { applyFormBodies } from './common/decorators/api-form-body.decorator';
 import { RedisService } from './redis/redis.service';
 import { RedisIoAdapter } from './websocket/adapters/redis-io.adapter';
 import { SecureIoAdapter } from './websocket/adapters/secure-io.adapter';
@@ -444,7 +445,7 @@ async function bootstrap() {
 
     const config = buildSwaggerConfig(apiBaseUrl);
 
-    const document = SwaggerModule.createDocument(app, config);
+    const document = applyFormBodies(SwaggerModule.createDocument(app, config));
     SwaggerModule.setup('api/v1/api-docs', app, document, {
       swaggerOptions: {
         persistAuthorization: true, // Persist auth between page refreshes

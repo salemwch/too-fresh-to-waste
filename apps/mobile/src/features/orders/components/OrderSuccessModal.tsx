@@ -42,6 +42,7 @@ import {
 
 import type { Order } from '../types/order.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { MISSING_VALUE } from '@/utils/strings';
 
 const { base: sp } = spacingTokens;
 
@@ -282,7 +283,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                                   day: 'numeric',
                                 },
                               )
-                            : '—'}
+                            : MISSING_VALUE}
                         </Text>
                       </View>
                       <View style={styles.pickupRow}>
@@ -293,8 +294,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           color={colorTokens.base.neutral[700]}
                         />
                         <Text variant='body.small' style={styles.pickupText}>
-                          {order.pickupDetails?.timeSlot?.startTime ?? '—'} -{' '}
-                          {order.pickupDetails?.timeSlot?.endTime ?? '—'}
+                          {order.pickupDetails?.timeSlot?.startTime ?? MISSING_VALUE} -{' '}
+                          {order.pickupDetails?.timeSlot?.endTime ?? MISSING_VALUE}
                         </Text>
                       </View>
                       <View style={styles.pickupRow}>

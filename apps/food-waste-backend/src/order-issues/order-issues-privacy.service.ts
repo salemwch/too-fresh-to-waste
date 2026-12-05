@@ -1,4 +1,3 @@
-import { UserStatus } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -6,6 +5,7 @@ import { Model, Types } from 'mongoose';
 import { SentryService } from '../common/services/sentry.service';
 import { SupabaseStorageService } from '../common/services/supabase-storage.service';
 import { Order } from '../orders/schemas/order.schema';
+import { isClosedAccountStatus } from '../users/constants/closed-account-statuses.constant';
 import { User } from '../users/schemas/user.schema';
 
 import { OrderIssue } from './schemas/order-issue.schema';
@@ -56,12 +56,6 @@ const SWEEP_BATCH = 100;
 
 /** Authors looked up per users query in the closed-account pass. */
 const AUTHOR_LOOKUP_CHUNK = 500;
-
-/** Accounts with no one behind them: their report data is erased. */
-const CLOSED_STATUSES: ReadonlySet<string> = new Set<string>([
-  UserStatus.DELETED,
-  UserStatus.ANONYMIZED,
-]);
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -179,7 +173,7 @@ export class OrderIssuesPrivacyService {
    */
   async eraseIfConsumerClosed(consumerId: Types.ObjectId): Promise<boolean> {
     const consumer = await this.userModel.findById(consumerId).select('status').lean();
-    if (consumer !== null && !CLOSED_STATUSES.has(consumer.status)) {
+    if (consumer !== null && !isClosedAccountStatus(consumer.status)) {
       return false;
     }
     await this.eraseForConsumer(consumerId.toString());
@@ -350,7 +344,7 @@ export class OrderIssuesPrivacyService {
       const statuses = new Map(users.map(u => [String(u._id), String(u.status)]));
       for (const id of chunk) {
         const status = statuses.get(id.toString());
-        if (status === undefined || CLOSED_STATUSES.has(status)) {
+        if (status === undefined || isClosedAccountStatus(status)) {
           closed.push(id);
         }
       }

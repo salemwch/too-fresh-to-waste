@@ -1390,19 +1390,6 @@ export class UsersService implements IUsersService {
     };
   }
 
-  async updateStatus(id: string, status: UserStatus): Promise<User> {
-    const user = await this.userModel
-      .findByIdAndUpdate(id, { status }, { new: true })
-      .select(USER_EXCLUDED_FIELDS)
-      .exec();
-
-    if (!user) {
-      throw new NotFoundException(appError('USER_NOT_FOUND'));
-    }
-
-    return user;
-  }
-
   // REMOVED: addRefreshToken / removeRefreshToken / clearAllRefreshTokens.
   //
   // These maintained the plaintext `user.refreshTokens` array, which nothing

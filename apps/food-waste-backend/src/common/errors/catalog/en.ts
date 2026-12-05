@@ -205,6 +205,8 @@ export const EN = {
   LOCATION_OUTSIDE_TUNISIA: 'Place the pin on your business in Tunisia, then try again.',
   ESTABLISHMENT_LIMIT_REACHED:
     'You already have an establishment. Create an organization to add more locations.',
+  ESTABLISHMENT_PHOTOS_LIMIT_REACHED:
+    'Your shop already has all the photos it can hold. Remove one, then add the new one.',
   INVALID_NUMBER: 'Enter a valid number.',
   ESTABLISHMENT_NOT_YOURS: 'You can only manage your own establishment.',
   FAVORITE_LIST_NAME_TAKEN: 'You already have a list with this name.',
@@ -439,6 +441,35 @@ export const EN = {
   OFFER_SUSPENDED: 'Our team suspended this offer, so its status cannot be changed.',
   OFFER_WINDOW_PASSED: 'This offer has ended. Reactivate it with new dates to sell it again.',
   OFFER_CANCELLED: 'This offer was cancelled. Reactivate it with new dates to sell it again.',
+  OFFER_PAUSED: 'This offer is paused. Resume it to put it back on sale.',
+  OFFER_PAUSE_NOT_ALLOWED: 'Only an offer on sale can be paused.',
+  OFFER_NOT_PAUSED: 'This offer is not paused.',
+  SHOP_PUBLISHING_STOPPED:
+    'An administrator cancelled one of your offers today. Nothing more can go on sale until tomorrow.',
+  SHOP_PAUSED: 'Your shop is paused. Resume taking orders to put an offer on sale.',
+  SHOP_ALREADY_PAUSED: 'Your shop is already paused.',
+  SHOP_NOT_PAUSED: 'Your shop is not paused.',
+  DAILY_BAGS_UNAVAILABLE: 'Scheduled Surprise Bags are not available yet.',
+  DAILY_BAG_NOT_FOUND: 'This Surprise Bag was not found.',
+  DAILY_BAG_SETUP_NEEDED: 'Finish setting up this Surprise Bag first.',
+  DAILY_BAG_VALUE_PROMISE: 'Confirm that every bag holds food worth at least its original price.',
+  DAILY_BAG_SALE_TIME: 'The bags must go on sale before the pickup ends.',
+  DAILY_BAG_STATE_UNCHANGED: 'This Surprise Bag is already in that state.',
+  DAILY_BAG_CHANGED: 'This Surprise Bag was just changed. Reload it and try again.',
+  DAILY_BAG_SWITCHED_OFF: 'This Surprise Bag is switched off. Switch it on to put it on sale.',
+  DAILY_BAG_PAUSED_TODAY: 'This Surprise Bag is paused for today. Resume it to put it on sale.',
+  DAILY_BAG_WINDOW_OVER: 'Today’s pickup for this Surprise Bag has ended.',
+  DAILY_BAG_CANCELLED: 'Today’s bags were cancelled. Put them back on sale first.',
+  DAILY_BAG_ALREADY_PUBLISHED:
+    'Today’s bags are already on sale. Pause or resume the offer itself.',
+  DAILY_BAG_PUBLISH_FAILED:
+    'Today’s bags could not be put on sale automatically. Tap Publish to try again.',
+  DAILY_BAG_OWNER_INACTIVE:
+    'Today’s bags were not put on sale automatically: the shop owner’s account is not active. Tap Publish to put them on sale yourself, or contact support.',
+  OFFER_FROM_DAILY_BAG:
+    'This Surprise Bag goes on sale from its schedule. Publish it from today’s bags instead.',
+  OFFER_RESTORE_DAILY_BAG:
+    'Offers published from a shop’s Surprise Bag schedule can’t be restored: that day may already have a new one. The shop can put today’s bag on sale again itself.',
   OFFER_END_IN_PAST: 'The end date must be in the future.',
   OFFER_CHANGED: 'This offer changed while you were editing it. Refresh and try again.',
   OFFER_QUANTITY_BELOW_COMMITTED:

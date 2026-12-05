@@ -24,7 +24,11 @@ export interface DeviceDispatchResult {
 }
 
 export interface PushDispatchOptions {
-  /** Android `notification.tag` and APNs `apns-collapse-id`: a repeat replaces, never stacks. */
+  /**
+   * Android `notification.tag` and APNs `apns-collapse-id`: a repeat replaces,
+   * never stacks. Wins over `NotificationPayload.tag` on a phone; a browser
+   * reads the payload's first.
+   */
   tag?: string;
   /** Android channel; the legacy one when absent. */
   channelId?: string;
@@ -42,9 +46,15 @@ export interface PushDispatchOptions {
   timeoutMs?: number;
 }
 
-/** Tokens FCM says are dead (https://firebase.google.com/docs/cloud-messaging/manage-tokens). */
+/**
+ * Devices FCM says are dead (https://firebase.google.com/docs/cloud-messaging/manage-tokens).
+ * A web browser's Installation ID that FCM no longer knows answers
+ * `installation-id-not-registered`: firebase-admin 14.5.1 turns FCM's
+ * UNREGISTERED for a `fid` message into it (messaging-errors-internal.js).
+ */
 const INVALID = new Set([
   'messaging/registration-token-not-registered',
+  'messaging/installation-id-not-registered',
   'messaging/invalid-registration-token',
   'messaging/mismatched-credential',
 ]);

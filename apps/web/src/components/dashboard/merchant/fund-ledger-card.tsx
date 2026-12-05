@@ -3,13 +3,16 @@
 import { HeartHandshake } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 
+import { FailureReference } from '@/components/failure-reference';
 import { useFundLedger } from '@/hooks/use-merchant-dashboard';
 import { formatMonthYear } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 export function FundLedgerCard() {
   const t = useTranslations('dashboard.fundLedger');
   const locale = useLocale();
-  const { data, isLoading, isError } = useFundLedger();
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error } = useFundLedger();
 
   if (isLoading) {
     return (
@@ -21,9 +24,11 @@ export function FundLedgerCard() {
   }
 
   if (isError) {
+    const { message, reference } = failureCopy(error, t('error'));
     return (
       <div className='glass rounded-2xl shadow-soft p-lg'>
-        <p className='text-sm text-primary-500/65'>{t('error')}</p>
+        <p className='text-sm text-primary-500/65'>{message}</p>
+        <FailureReference reference={reference} />
       </div>
     );
   }

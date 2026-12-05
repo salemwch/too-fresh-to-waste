@@ -20,7 +20,8 @@
  * - ConfigModule reads `.env` from the working directory when AppModule is
  *   imported. The developer's `.env` holds live credentials (Resend, Konnect,
  *   Firebase, Sentry), so the suite moves to an empty temporary directory and
- *   imports AppModule only after that: no `.env` is read, on any machine.
+ *   imports AppModule only after that: no `.env` is read, on any machine
+ *   (`isolateAppModuleEnv`, shared with the light AppModule import specs).
  * - Every external credential is a placeholder, and the keys that would turn
  *   an external client on (Firebase, Sentry, Twilio) are removed.
  *   Building the graph calls none of those services; nothing is overridden.
@@ -33,31 +34,15 @@
  *   pnpm --filter @foodwaste/backend test:db:local test/boot
  */
 
-import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Redis } from 'ioredis';
 import mongoose, { type Connection } from 'mongoose';
 
+import { isolateAppModuleEnv } from '../helpers/app-module-env';
 import { requireMongoTestUri } from '../helpers/mongo-test-uri';
 
 const TEST_DB = `app_module_wiring_${process.pid}_${Date.now()}`;
-
-/** Keys that would switch an external client on. None may reach the graph. */
-const EXTERNAL_SWITCHES = [
-  'SENTRY_DSN',
-  'FIREBASE_SERVICE_ACCOUNT',
-  'FIREBASE_SERVICE_ACCOUNT_PATH',
-  'FIREBASE_PROJECT_ID',
-  'SMS_ENABLED',
-  'TWILIO_ACCOUNT_SID',
-  'TWILIO_AUTH_TOKEN',
-  'TWILIO_PHONE_NUMBER',
-] as const;
 
 /** MONGO_TEST_URI re-pointed at TEST_DB; credentials stay where they were. */
 function graphDatabaseUri(): string {
@@ -69,44 +54,13 @@ function graphDatabaseUri(): string {
   return uri.toString();
 }
 
-function placeholderSecret(): string {
-  return randomBytes(32).toString('hex');
-}
-
 describe('AppModule dependency graph (real MongoDB and Redis)', () => {
-  const savedEnv = { ...process.env };
-  const savedCwd = process.cwd();
-  let workDir: string | undefined;
+  let restoreEnv: (() => void) | undefined;
   let moduleRef: TestingModule | undefined;
   const redisClients = new Set<Redis>();
 
   beforeAll(async () => {
-    workDir = mkdtempSync(join(tmpdir(), 'wfa-app-module-'));
-    process.chdir(workDir);
-
-    for (const key of EXTERNAL_SWITCHES) {
-      delete process.env[key];
-    }
-    Object.assign(process.env, {
-      NODE_ENV: 'test',
-      PROCESS_ROLE: 'api',
-      DATABASE_URL: graphDatabaseUri(),
-      JWT_SECRET: placeholderSecret(),
-      JWT_REFRESH_SECRET: placeholderSecret(),
-      BACKEND_URL: 'http://127.0.0.1:3999',
-      FRONTEND_URL: 'http://127.0.0.1:3001',
-      RESEND_API_KEY: 're_placeholder',
-      EMAIL_FROM_ADDRESS: 'noreply@example.com',
-      GOOGLE_PLACES_API_KEY: 'placeholder',
-      GEOAPIFY_API_KEY: 'placeholder',
-      RECAPTCHA_SECRET_KEY: 'placeholder',
-      KONNECT_API_KEY: 'placeholder',
-      KONNECT_WALLET_ID: 'placeholder',
-      SUPABASE_URL: 'https://placeholder.example.com',
-      SUPABASE_SERVICE_ROLE_KEY: 'placeholder',
-      // REDIS_HOST / REDIS_PORT / REDIS_PASSWORD come from the runner
-      // (test-db-local.sh locally, the integration job in CI).
-    });
+    restoreEnv = isolateAppModuleEnv({ DATABASE_URL: graphDatabaseUri() });
 
     // Record every ioredis client the graph opens (the throttler's storage and
     // Bull's). Bull never closes a connection handed to it through
@@ -163,16 +117,7 @@ describe('AppModule dependency graph (real MongoDB and Redis)', () => {
         await dropper.close();
       } finally {
         jest.restoreAllMocks();
-        process.chdir(savedCwd);
-        if (workDir !== undefined) {
-          rmSync(workDir, { recursive: true, force: true });
-        }
-        for (const key of Object.keys(process.env)) {
-          if (!(key in savedEnv)) {
-            delete process.env[key];
-          }
-        }
-        Object.assign(process.env, savedEnv);
+        restoreEnv?.();
       }
     }
   }, 60_000);

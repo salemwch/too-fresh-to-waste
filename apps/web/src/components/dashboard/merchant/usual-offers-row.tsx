@@ -8,7 +8,8 @@ import { cn } from '@foodwaste/ui';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShowAfterDelay } from '@/hooks/use-show-after-delay';
-import { serverMessage } from '@/lib/server-message';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 import type { OfferShortcut, OfferShortcuts } from '@/types/dashboard';
 
@@ -48,6 +49,7 @@ export function UsualOffersRow({
 }: UsualOffersRowProps) {
   const tm = useTranslations('dashboard.merchantOffers');
   const tCommon = useTranslations('common');
+  const failureCopy = useFailureCopy();
   const showSkeleton = useShowAfterDelay(isLoading);
 
   const yesterdayCount = data?.yesterday.length ?? 0;
@@ -72,11 +74,14 @@ export function UsualOffersRow({
       </div>
     );
   } else if (error) {
-    const message = serverMessage(error);
+    // The heading says the row did not load; under it only the server's own
+    // words ('' when none came) and its reference.
+    const { message, reference } = failureCopy(error, '');
     body = (
       <div role='alert' className='rounded-lg border border-red-200 bg-red-50 px-lg py-md'>
         <p className='text-sm font-medium text-red-700'>{tm('usualError')}</p>
-        {message !== null && <p className='text-xs text-red-500 mt-xs'>{message}</p>}
+        {message !== '' && <p className='text-xs text-red-500 mt-xs'>{message}</p>}
+        <FailureReference reference={reference} className='mt-xs' />
         <Button
           variant='outline'
           size='sm'

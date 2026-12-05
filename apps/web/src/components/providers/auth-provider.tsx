@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { classifySessionFailure, readApiError, type UserResponse } from '@foodwaste/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
 import { onSessionSignal } from '@/lib/session-channel';
 import { hasSessionHint, isProtectedPathname } from '@/lib/session-hint';

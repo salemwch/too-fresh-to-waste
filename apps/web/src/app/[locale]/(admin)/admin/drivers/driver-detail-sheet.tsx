@@ -16,31 +16,29 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import {
-  Avatar,
-  AvatarFallback,
-  Badge,
-  Button,
-  Separator,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Skeleton,
-} from '@foodwaste/ui';
+import { Avatar, AvatarFallback, Badge, Button, Separator, Skeleton } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { FailureReference } from '@/components/failure-reference';
 import { useDriverDetail, useDriverOrders } from '@/hooks/use-drivers';
-import { formatDate, formatDateTime, formatMoney, formatRelative } from '@/lib/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatRelative,
+  MISSING_VALUE,
+} from '@/lib/format';
 import { orderStatusColor } from '@/lib/order-status';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { DriverDetail, DriverOrderRow, DriverStats, DriverUnassignment } from '@/types/admin';
 
-// Frozen module-level constants — a fresh `[]` or `[1,2,3]` in render would
+// Frozen module-level constants - a fresh `[]` or `[1,2,3]` in render would
 // give every memoised child a new prop identity on every pass.
 const EMPTY_ORDERS: readonly DriverOrderRow[] = Object.freeze([]) as readonly DriverOrderRow[];
 const SKELETON_ROWS = Object.freeze([0, 1, 2, 3, 4]);
 const SKELETON_BLOCKS = Object.freeze([0, 1, 2, 3]);
 
 const ORDERS_PAGE_SIZE = 8;
-const EM_DASH = '—';
 
 interface DriverDetailSheetProps {
   driverId: string | null;
@@ -144,7 +142,7 @@ const AvailabilityPanel = memo(function AvailabilityPanel({
               )}
             </div>
             <Button asChild variant='outline' size='sm' className='shrink-0 text-xs'>
-              {/* Coordinates only — no API key, no map bundle, opens in the
+              {/* Coordinates only - no API key, no map bundle, opens in the
                   admin's own maps app. */}
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`}
@@ -182,7 +180,7 @@ const OrderHistoryRow = memo(function OrderHistoryRow({
       <td className='py-sm pe-sm'>
         <p className='font-mono text-[11px] font-medium'>{order.orderNumber}</p>
         <p className='text-[10px] text-muted-foreground'>
-          {formatDate(locale, order.createdAt) ?? EM_DASH}
+          {formatDate(locale, order.createdAt) ?? MISSING_VALUE}
         </p>
       </td>
       <td className='px-sm py-sm'>
@@ -196,17 +194,17 @@ const OrderHistoryRow = memo(function OrderHistoryRow({
         </span>
       </td>
       <td className='px-sm py-sm text-[11px] text-muted-foreground'>
-        {order.deliveryCity ?? EM_DASH}
+        {order.deliveryCity ?? MISSING_VALUE}
       </td>
       <td className='px-sm py-sm text-[11px] tabular-nums text-muted-foreground'>
         {order.estimatedDistanceKm !== null
           ? `${order.estimatedDistanceKm.toFixed(1)} km`
-          : EM_DASH}
+          : MISSING_VALUE}
       </td>
       <td className='ps-sm py-sm text-end text-[11px] font-medium tabular-nums'>
         {order.driverEarnings !== null
           ? formatMoney(locale, order.driverEarnings, order.currency)
-          : EM_DASH}
+          : MISSING_VALUE}
       </td>
       <td className='ps-sm py-sm text-end text-[10px] text-muted-foreground'>
         {formatRelative(locale, order.deliveredAt) ?? t('detail.notProvided')}
@@ -220,7 +218,9 @@ function OrderHistory({ driverId, locale }: { driverId: string; locale: string }
   const [page, setPage] = useState(1);
 
   const params = useMemo(() => ({ page, limit: ORDERS_PAGE_SIZE }), [page]);
-  const { data, isLoading, isError } = useDriverOrders(driverId, params);
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error } = useDriverOrders(driverId, params);
+  const failure = isError ? failureCopy(error, t('detail.orders.error')) : null;
 
   const orders = data?.orders ?? EMPTY_ORDERS;
   const total = data?.total ?? 0;
@@ -233,10 +233,11 @@ function OrderHistory({ driverId, locale }: { driverId: string; locale: string }
     <section>
       <SectionTitle>{t('detail.orders.title')}</SectionTitle>
       <div className='rounded-lg border border-border/60 bg-card p-md'>
-        {isError ? (
-          <p className='py-lg text-center text-xs text-muted-foreground'>
-            {t('detail.orders.error')}
-          </p>
+        {failure ? (
+          <div className='space-y-xxs py-lg text-center'>
+            <p className='text-xs text-muted-foreground'>{failure.message}</p>
+            <FailureReference reference={failure.reference} />
+          </div>
         ) : isLoading ? (
           <div className='space-y-sm'>
             {SKELETON_ROWS.map(i => (
@@ -342,7 +343,7 @@ const ReleaseRow = memo(function ReleaseRow({
         </p>
       </div>
       <span className='shrink-0 text-[10px] text-muted-foreground'>
-        {formatRelative(locale, release.at) ?? EM_DASH}
+        {formatRelative(locale, release.at) ?? MISSING_VALUE}
       </span>
     </li>
   );
@@ -415,7 +416,7 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
             value={
               stats.avgDeliveryMinutes !== null
                 ? t('detail.stats.minutes', { count: stats.avgDeliveryMinutes })
-                : EM_DASH
+                : MISSING_VALUE
             }
           />
           <StatTile
@@ -472,7 +473,7 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
           />
           <InfoRow
             label={t('detail.joined')}
-            value={formatDate(locale, driver.createdAt) ?? EM_DASH}
+            value={formatDate(locale, driver.createdAt) ?? MISSING_VALUE}
           />
           <InfoRow
             label={t('detail.lastLogin')}
@@ -517,7 +518,9 @@ function DriverDetailBody({ detail, locale }: { detail: DriverDetail; locale: st
 export function DriverDetailSheet({ driverId, open, onClose }: DriverDetailSheetProps) {
   const t = useTranslations('adminDrivers');
   const locale = useLocale();
-  const { data, isLoading, isError } = useDriverDetail(open ? driverId : null);
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error } = useDriverDetail(open ? driverId : null);
+  const failure = isError ? failureCopy(error, t('detail.error')) : null;
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -534,8 +537,11 @@ export function DriverDetailSheet({ driverId, open, onClose }: DriverDetailSheet
           {t('detail.title')}
         </SheetTitle>
 
-        {isError ? (
-          <p className='py-6xl text-center text-sm text-muted-foreground'>{t('detail.error')}</p>
+        {failure ? (
+          <div className='space-y-xxs py-6xl text-center'>
+            <p className='text-sm text-muted-foreground'>{failure.message}</p>
+            <FailureReference reference={failure.reference} />
+          </div>
         ) : isLoading || !data ? (
           <div className='space-y-md'>
             {SKELETON_BLOCKS.map(i => (

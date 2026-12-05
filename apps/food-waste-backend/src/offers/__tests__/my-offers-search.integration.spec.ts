@@ -85,6 +85,8 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
     regexTitle: new Types.ObjectId(),
     ties: [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()],
   };
+  /** The Surprise Bag listing the active brik was put on sale from. */
+  const listing = new Types.ObjectId();
   const hex = (...list: Types.ObjectId[]) => list.map(i => i.toHexString()).sort();
 
   const as = (
@@ -215,6 +217,7 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
       offer(ids.activeBrik, 'Brik oeuf', 21, {
         status: OfferStatus.ACTIVE,
         availableUntil: new Date(now + 3 * HOUR_MS),
+        listingId: listing,
       }),
       offer(ids.mealBrik, 'Brik menu', 22, { type: 'meal_deal' }),
       // Newer, cheaper, smaller discount, later end than the royale: every
@@ -473,5 +476,20 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
       expect(res.status).toBe(400);
       expect(JSON.stringify(json)).toContain('INVALID_ID');
     });
+  });
+
+  it('names the Surprise Bag listing an offer came from, and nothing for one made by hand', async () => {
+    caller = OWNER;
+    const path = '/offers/my-offers?limit=50&search=brik';
+    const res = await fetch(`${base}${path}`);
+    expect(res.status).toBe(200);
+    await assertFetchContract('GET', path, res);
+    const rows = ((await res.json()) as Json)['data'] as Json[];
+    const card = (id: Types.ObjectId) => rows.find(r => r['id'] === id.toHexString());
+
+    // The web marks it "Daily bag" from this, and the id is the listing's, as a string.
+    expect(card(ids.activeBrik)?.['listingId']).toBe(listing.toHexString());
+    expect(card(ids.expiredBrik)).toBeDefined();
+    expect(card(ids.expiredBrik)).not.toHaveProperty('listingId');
   });
 });

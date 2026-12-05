@@ -155,6 +155,27 @@ const collectViolations = (): string[] => {
 };
 
 /**
+ * OpenAPI 3.0 checks `enum` before `nullable`: a nullable enum whose values
+ * do not list `null` refuses the null it documents. `assertFetchContract`
+ * failed on a day's `ordersState.block: null` for that reason (2026-12-03),
+ * and a client validating against the document would refuse it too.
+ */
+const collectNullableEnumsWithoutNull = (): string[] => {
+  const violations: string[] = [];
+  for (const [cls, file] of collectClasses()) {
+    const proto = cls.prototype as object;
+    for (const key of propertyKeys(proto)) {
+      const meta = (Reflect.getMetadata(PROPERTIES, proto, key) ?? {}) as PropertyMetadata;
+      const values = meta['enum'];
+      if (meta['nullable'] === true && Array.isArray(values) && !values.includes(null)) {
+        violations.push(`${file} ${cls.name}.${key}`);
+      }
+    }
+  }
+  return violations.sort();
+};
+
+/**
  * Swagger keys a schema by class name, so two distinct classes sharing one
  * become a single schema and every `$ref` to either points at whichever was
  * registered first. Two non-exported `QuietHoursDto` classes (notification
@@ -180,6 +201,10 @@ describe('@ApiProperty types (OpenAPI spec and generated client types)', () => {
 
   it('documents no property as a bare object: every union, array or map declares its type', () => {
     expect(collectViolations()).toEqual([]);
+  });
+
+  it('lists null among the values of every nullable enum, so the null it documents is valid', () => {
+    expect(collectNullableEnumsWithoutNull()).toEqual([]);
   });
 
   it('gives every documented class its own name: Swagger merges two classes that share one', () => {

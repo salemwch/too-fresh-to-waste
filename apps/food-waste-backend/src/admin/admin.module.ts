@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 // Modules
+import { DefaultBagListingModule } from '../availability/default-bag-listing.module';
 import { CommonModule } from '../common/common.module';
 import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 import { DriversModule } from '../drivers/drivers.module';
@@ -30,6 +31,7 @@ import {
   AdminAnalyticsController,
   AdminDriversController,
   UserManagementController,
+  UserStatusController,
   EstablishmentManagementController,
   SystemConfigController,
   OfferManagementController,
@@ -86,6 +88,7 @@ import { TrialExpiryTask } from './tasks/trial-expiry.task';
     PaymentModule, // Provides KonnectOrderService, RefundService, CommissionService
     OffersModule, // Provides OffersService (the single-offer rules the bulk offer actions run)
     OrdersModule, // Provides OrdersService (a store stop cancels the store's open orders)
+    DefaultBagListingModule, // Provides DefaultBagListingService (the default Surprise Bag at activation)
 
     MongooseModule.forFeature([
       // Admin-specific schemas
@@ -115,6 +118,7 @@ import { TrialExpiryTask } from './tasks/trial-expiry.task';
     AdminAnalyticsController,
     AdminDriversController,
     UserManagementController,
+    UserStatusController,
     EstablishmentManagementController,
     SystemConfigController,
     OfferManagementController,

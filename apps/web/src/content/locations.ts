@@ -4,7 +4,7 @@ import type { Locale } from '@/i18n/config';
 //
 // These pages target the highest-intent queries we can realistically win:
 // "anti gaspi Tunis", "panier surprise Sousse", "أكل رخيص صفاقس". Each city therefore
-// carries genuinely distinct copy — real neighbourhoods, real local food
+// carries genuinely distinct copy - real neighbourhoods, real local food
 // culture, city-specific FAQs. Templated near-duplicates across cities are
 // doorway pages, which Google demotes rather than ranks.
 //
@@ -24,14 +24,14 @@ interface CityFaq {
 }
 
 export interface CityContent {
-  /** URL slug — must match the sitemap entry. */
+  /** URL slug - must match the sitemap entry. */
   slug: string;
   name: LocalizedText;
   /** Governorate the city sits in, for LocalBusiness `addressRegion`. */
   region: LocalizedText;
   postalCode: string;
   coordinates: { lat: number; lng: number };
-  /** Metres — feeds the `areaServed` GeoCircle in structured data. */
+  /** Metres - feeds the `areaServed` GeoCircle in structured data. */
   serviceRadiusMeters: number;
   /** <title>. Front-loaded with the head term, city second. */
   metaTitle: LocalizedText;
@@ -39,14 +39,14 @@ export interface CityContent {
   metaDescription: LocalizedText;
   /** <h1>. */
   heading: LocalizedText;
-  /** Opening paragraph — the answer-first block Google can lift for snippets. */
+  /** Opening paragraph - the answer-first block Google can lift for snippets. */
   intro: LocalizedText;
   /** Why food waste matters specifically here. Unique per city. */
   localContext: LocalizedText;
-  /** Neighbourhoods / districts — the long-tail "anti gaspi [quartier]" surface. */
+  /** Neighbourhoods / districts - the long-tail "anti gaspi [quartier]" surface. */
   /** Named in each locale: an Arabic reader gets المرسى, not "La Marsa". */
   neighborhoods: LocalizedText[];
-  /** Local food culture hook — what a surprise bag actually contains here. */
+  /** Local food culture hook - what a surprise bag actually contains here. */
   cuisine: LocalizedText;
   faqs: CityFaq[];
   /** Slugs of other cities, for contextual internal linking. */
@@ -159,8 +159,8 @@ export const cities: readonly CityContent[] = [
       ar: 'تجمع سوسة بين سكان دائمين وموسم سياحي كثيف، وكلاهما ينتج فائضًا غذائيًا يوميًا.',
     },
     localContext: {
-      en: 'Tourism makes waste in Sousse strongly seasonal. Between June and September, hotel buffets and seafront restaurants generate large volumes of surplus in a short window — which is exactly when surprise bags are most abundant and cheapest.',
-      fr: "Le tourisme rend le gaspillage à Sousse fortement saisonnier. Entre juin et septembre, les buffets d'hôtel et les restaurants du front de mer génèrent de gros volumes d'invendus sur une courte période — c'est précisément là que les paniers sont les plus nombreux et les moins chers.",
+      en: 'Tourism makes waste in Sousse strongly seasonal. Between June and September, hotel buffets and seafront restaurants generate large volumes of surplus in a short window - which is exactly when surprise bags are most abundant and cheapest.',
+      fr: "Le tourisme rend le gaspillage à Sousse fortement saisonnier. Entre juin et septembre, les buffets d'hôtel et les restaurants du front de mer génèrent de gros volumes d'invendus sur une courte période - c'est précisément là que les paniers sont les plus nombreux et les moins chers.",
       ar: 'يجعل القطاع السياحي الهدر في سوسة موسميًا بشكل كبير، خاصة بين يونيو وسبتمبر.',
     },
     neighborhoods: [
@@ -276,8 +276,8 @@ export const cities: readonly CityContent[] = [
       ar: 'كافح هدر الطعام في المنستير',
     },
     intro: {
-      en: 'Monastir pairs a large student population with a busy tourist coastline. Both mean predictable daily surplus — and both mean people who benefit from food at a third of the usual price.',
-      fr: 'Monastir associe une importante population étudiante à un littoral touristique animé. Les deux génèrent des invendus quotidiens prévisibles — et les deux comptent des personnes pour qui la nourriture à un tiers du prix compte vraiment.',
+      en: 'Monastir pairs a large student population with a busy tourist coastline. Both mean predictable daily surplus - and both mean people who benefit from food at a third of the usual price.',
+      fr: 'Monastir associe une importante population étudiante à un littoral touristique animé. Les deux génèrent des invendus quotidiens prévisibles - et les deux comptent des personnes pour qui la nourriture à un tiers du prix compte vraiment.',
       ar: 'تجمع المنستير بين عدد كبير من الطلاب وساحل سياحي نشط.',
     },
     localContext: {
@@ -397,8 +397,8 @@ export const cities: readonly CityContent[] = [
       ar: 'كافح هدر الطعام في الحمامات',
     },
     intro: {
-      en: 'Hammamet lives on tourism, and tourism produces buffets. Hotel kitchens in Yasmine Hammamet and restaurants around the medina finish every service with quality food that has nowhere to go — until now.',
-      fr: "Hammamet vit du tourisme, et le tourisme produit des buffets. Les cuisines d'hôtel de Yasmine Hammamet et les restaurants autour de la médina terminent chaque service avec des produits de qualité qui n'ont nulle part où aller — jusqu'à présent.",
+      en: 'Hammamet lives on tourism, and tourism produces buffets. Hotel kitchens in Yasmine Hammamet and restaurants around the medina finish every service with quality food that has nowhere to go - until now.',
+      fr: "Hammamet vit du tourisme, et le tourisme produit des buffets. Les cuisines d'hôtel de Yasmine Hammamet et les restaurants autour de la médina terminent chaque service avec des produits de qualité qui n'ont nulle part où aller - jusqu'à présent.",
       ar: 'تعيش الحمامات على السياحة، والسياحة تنتج بوفيهات ضخمة.',
     },
     localContext: {
@@ -457,13 +457,13 @@ export const cities: readonly CityContent[] = [
       ar: 'كافح هدر الطعام في بنزرت',
     },
     intro: {
-      en: "Bizerte's old port and fish market run on fresh stock that has to move the same day. What does not sell is still perfectly good — and now it can reach a table instead of a bin.",
-      fr: "Le vieux port et le marché aux poissons de Bizerte fonctionnent avec des produits frais qui doivent partir le jour même. Ce qui ne se vend pas reste parfaitement bon — et peut désormais atteindre une table plutôt qu'une poubelle.",
+      en: "Bizerte's old port and fish market run on fresh stock that has to move the same day. What does not sell is still perfectly good - and now it can reach a table instead of a bin.",
+      fr: "Le vieux port et le marché aux poissons de Bizerte fonctionnent avec des produits frais qui doivent partir le jour même. Ce qui ne se vend pas reste parfaitement bon - et peut désormais atteindre une table plutôt qu'une poubelle.",
       ar: 'يعمل ميناء بنزرت القديم وسوق السمك بمنتجات طازجة يجب بيعها في نفس اليوم.',
     },
     localContext: {
-      en: 'Fresh fish and produce dominate the waste profile in Bizerte, because both are stocked daily and neither keeps. That makes early-evening collection especially valuable here — the discount is steepest right before close.',
-      fr: 'Le poisson frais et les produits maraîchers dominent le profil du gaspillage à Bizerte, car les deux sont approvisionnés quotidiennement et aucun ne se conserve. La collecte en début de soirée y est donc particulièrement intéressante — la remise est maximale juste avant la fermeture.',
+      en: 'Fresh fish and produce dominate the waste profile in Bizerte, because both are stocked daily and neither keeps. That makes early-evening collection especially valuable here - the discount is steepest right before close.',
+      fr: 'Le poisson frais et les produits maraîchers dominent le profil du gaspillage à Bizerte, car les deux sont approvisionnés quotidiennement et aucun ne se conserve. La collecte en début de soirée y est donc particulièrement intéressante - la remise est maximale juste avant la fermeture.',
       ar: 'يهيمن السمك الطازج والخضروات على نمط الهدر في بنزرت.',
     },
     neighborhoods: [
@@ -522,8 +522,8 @@ export const cities: readonly CityContent[] = [
       ar: 'نابل هي قلب الوطن القبلي، حيث تزرع تونس الحمضيات والطماطم والفلفل.',
     },
     localContext: {
-      en: 'Agricultural surplus behaves differently from restaurant surplus: it arrives in volume, seasonally, and it is mostly raw ingredients rather than prepared meals. Nabeul bags therefore skew toward fruit, vegetables and preserves — excellent value if you cook.',
-      fr: 'Les invendus agricoles se comportent différemment des invendus de restaurant : ils arrivent en volume, de manière saisonnière, et ce sont surtout des ingrédients bruts plutôt que des plats préparés. Les paniers de Nabeul penchent donc vers les fruits, légumes et conserves — excellent rapport qualité-prix si vous cuisinez.',
+      en: 'Agricultural surplus behaves differently from restaurant surplus: it arrives in volume, seasonally, and it is mostly raw ingredients rather than prepared meals. Nabeul bags therefore skew toward fruit, vegetables and preserves - excellent value if you cook.',
+      fr: 'Les invendus agricoles se comportent différemment des invendus de restaurant : ils arrivent en volume, de manière saisonnière, et ce sont surtout des ingrédients bruts plutôt que des plats préparés. Les paniers de Nabeul penchent donc vers les fruits, légumes et conserves - excellent rapport qualité-prix si vous cuisinez.',
       ar: 'يختلف الفائض الزراعي عن فائض المطاعم: يأتي بكميات كبيرة وموسمية.',
     },
     neighborhoods: [
@@ -547,9 +547,9 @@ export const cities: readonly CityContent[] = [
           ar: 'ماذا تحتوي سلة المفاجأة في نابل عادة؟',
         },
         answer: {
-          en: 'More raw produce than in other cities — seasonal fruit and vegetables from Cap Bon farms and grocers, plus bakery items. Contents vary by partner and by season.',
-          fr: "Davantage de produits bruts que dans d'autres villes — fruits et légumes de saison des fermes et épiceries du Cap Bon, plus des produits de boulangerie. Le contenu varie selon le partenaire et la saison.",
-          ar: 'منتجات طازجة أكثر من المدن الأخرى — فواكه وخضروات موسمية.',
+          en: 'More raw produce than in other cities - seasonal fruit and vegetables from Cap Bon farms and grocers, plus bakery items. Contents vary by partner and by season.',
+          fr: "Davantage de produits bruts que dans d'autres villes - fruits et légumes de saison des fermes et épiceries du Cap Bon, plus des produits de boulangerie. Le contenu varie selon le partenaire et la saison.",
+          ar: 'منتجات طازجة أكثر من المدن الأخرى - فواكه وخضروات موسمية.',
         },
       },
     ],
@@ -557,7 +557,7 @@ export const cities: readonly CityContent[] = [
   },
 ] as const;
 
-/** Slugs only — the single source of truth the sitemap and route both read. */
+/** Slugs only - the single source of truth the sitemap and route both read. */
 export const citySlugs: readonly string[] = cities.map(c => c.slug);
 
 export function getCityBySlug(slug: string): CityContent | undefined {
@@ -568,7 +568,7 @@ export function getCityBySlug(slug: string): CityContent | undefined {
  * Every locale × city pair the /locations/[city] route prerenders.
  *
  * Kept here rather than inline in the route so it can be asserted directly in
- * tests — importing the page module pulls next-intl's ESM build through Jest,
+ * tests - importing the page module pulls next-intl's ESM build through Jest,
  * which the transform does not handle.
  */
 export function getCityStaticParams<L extends string>(

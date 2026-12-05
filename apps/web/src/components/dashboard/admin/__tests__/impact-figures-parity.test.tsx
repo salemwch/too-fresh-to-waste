@@ -32,7 +32,7 @@ jest.mock('@/i18n/routing', () => ({
   usePathname: () => '/admin/analytics',
 }));
 jest.mock('@/services/admin.service', () => ({
-  adminService: { getPlatformAnalytics: jest.fn(), exportAuditLogs: jest.fn() },
+  adminService: { getPlatformAnalytics: jest.fn() },
 }));
 
 const mockAnalytics = adminService.getPlatformAnalytics as jest.MockedFunction<

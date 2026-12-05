@@ -129,11 +129,30 @@ describe('SessionsList', () => {
     mockGetSessions.mockRejectedValueOnce(new Error('offline'));
     renderIn(<SessionsList />);
     expect(await screen.findByText(copy.error)).toBeInTheDocument();
+    // No answer from the API: no reference to quote.
+    expect(screen.queryByText(/^Reference:/u)).toBeNull();
 
     mockGetSessions.mockReturnValueOnce(answer([THIS_DEVICE]));
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }));
     expect(await screen.findByText('Windows · Chrome')).toBeInTheDocument();
     expect(mockGetSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it("a list the server refused: the server's reason and its reference, not the page's line", async () => {
+    mockGetSessions.mockRejectedValueOnce({
+      response: {
+        status: 503,
+        data: { message: 'Sessions are unavailable right now.', errorId: 'ERR-0C1D' },
+      },
+    });
+    renderIn(<SessionsList />);
+
+    expect(await screen.findByText('Sessions are unavailable right now.')).toBeInTheDocument();
+    expect(
+      screen.getByText(en.common.errorReference.replace('{id}', 'ERR-0C1D')),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(copy.error)).toBeNull();
+    expect(screen.getByRole('button', { name: en.common.retry })).toBeInTheDocument();
   });
 
   it('says there is nothing to show when the list is empty', async () => {
@@ -361,7 +380,6 @@ describe('signing devices out asks who it is first', () => {
       Object.assign(new Error('Network Error'), { request: {} }),
       reauth.errors.generic,
     ],
-    ['a server error', refusal(500, 'INTERNAL_ERROR'), reauth.errors.generic],
     ['the throttle', refusal(429, 'TOO_MANY_REQUESTS'), reauth.errors.tooManyAttempts],
     ['a 429 with no code', refusal(429, ''), reauth.errors.tooManyAttempts],
     [
@@ -380,6 +398,26 @@ describe('signing devices out asks who it is first', () => {
     expect(await within(form).findByRole('alert')).toHaveTextContent(sentence);
     expect(screen.getByText('Android')).toBeInTheDocument();
     expect(screen.queryByText('Server words.')).toBeNull();
+    expect(passwordIn(form).value).toBe('');
+  });
+
+  it("a refusal with no code of its own: the server's words and its reference", async () => {
+    await listFor('local');
+    const form = await openForPhone();
+    mockTerminateSession.mockRejectedValue({
+      response: {
+        status: 500,
+        data: { code: 'INTERNAL_ERROR', message: 'Server words.', errorId: 'ERR-AB12' },
+      },
+    });
+
+    fireEvent.change(passwordIn(form), { target: { value: 'my secret' } });
+    submit(form);
+
+    const alert = await within(form).findByRole('alert');
+    expect(alert).toHaveTextContent('Server words.');
+    expect(alert).toHaveTextContent(en.common.errorReference.replace('{id}', 'ERR-AB12'));
+    expect(alert).not.toHaveTextContent(reauth.errors.generic);
     expect(passwordIn(form).value).toBe('');
   });
 

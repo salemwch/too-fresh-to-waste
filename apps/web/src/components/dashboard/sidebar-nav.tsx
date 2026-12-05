@@ -1,8 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
-import { Link } from '@/i18n/routing';
+import { useTranslations } from 'next-intl';
+import { Link, usePathname } from '@/i18n/routing';
 import { cn } from '@foodwaste/ui';
 import { useNotificationStore } from '@/lib/notification-store';
 import { useAuthStore } from '@/lib/auth';
@@ -17,7 +16,6 @@ interface SidebarNavProps {
 
 export function SidebarNav({ items, collapsed = false }: SidebarNavProps) {
   const pathname = usePathname();
-  const locale = useLocale();
   const t = useTranslations('dashboard.nav');
   const unreadOrderCount = useNotificationStore(s => s.unreadCount);
   const isMerchantOrLM = useAuthStore(
@@ -28,7 +26,7 @@ export function SidebarNav({ items, collapsed = false }: SidebarNavProps) {
   return (
     <nav className='flex flex-col gap-xxs px-md'>
       {items.map(item => {
-        const isActive = pathname.startsWith(`/${locale}${item.href}`);
+        const isActive = pathname.startsWith(item.href);
         const Icon = item.icon;
         const isPro =
           item.titleKey === 'esg' || item.titleKey === 'analytics' || item.titleKey === 'reviews';
