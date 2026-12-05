@@ -1095,3 +1095,29 @@ Verified the same day: the backend image built from this commit's tree
 back to the same bytes. Two earlier builds failed for local reasons, not the
 bump: a 30-minute timeout, then a build context streamed through `tar` that
 ignored `.dockerignore`. Build from a directory, not a stdin tar.
+
+## Advisories published after 2026-12-03, fixed with the Node PR (2026-12-05)
+
+**Why.** The first full CI run in weeks (PR #217, run 47497168643) failed
+`security`: `pnpm audit --audit-level=high` listed 2 critical and 13 high
+advisories in five packages. The weekly master run had stopped at its plan step
+since 2026-11-16, so none of them was caught earlier.
+
+| Package          | Was    | Advisory floor | Now (resolved) | How                                 |
+| ---------------- | ------ | -------------- | -------------- | ----------------------------------- |
+| mongoose         | 8.24.7 | 8.24.10        | 8.24.10        | backend pin, inside its major       |
+| websocket-driver | 0.7.5  | 0.8.3          | 0.8.3          | override `^0.8.3`                   |
+| engine.io        | 6.6.11 | 6.6.13         | 6.6.13         | override `^6.6.13`                  |
+| ws               | 8.21.0 | 8.23.0         | 8.23.1         | override `^8.23.0`                  |
+| cross-spawn      | 7.0.6  | 7.1.1          | 7.1.2          | override `cross-spawn@^7`: `^7.1.1` |
+
+mongoose takes the version the advisory (GHSA-xfcm-rmv3-crmq) names as fixed,
+not the newest 8.24.12 (four days old), as 8.24.7 did on 2026-11-11. The other
+floors are those of `chore/firebase-admin-14` (800ea3ec) raised to the newer
+advisories. After the change `pnpm audit --audit-level=high` reports 1 low and
+15 moderate (2 ignored), no high or critical; `check:lockfile` passes.
+
+The lockfile was regenerated with the pinned pnpm 10.17.0, which drops 80
+`libc: [glibc]` lines a newer pnpm wrote; those hunks were left out, so the diff
+holds only the five packages and `websocket-extensions` (0.1.4 to 0.3.0, pulled
+by websocket-driver 0.8).
