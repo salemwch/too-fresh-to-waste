@@ -76,6 +76,13 @@ export const CronSchedule = {
    * automatic publication at that time.
    */
   DAILY_BAGS_SWEEP: '35 * * * * *',
+  /**
+   * Every 5 minutes from minute 2, at :15 (that second is free in those
+   * minutes; every second 5 s clear of the every-minute jobs is taken in some
+   * minute, so it cannot run every minute). Surprise Bags with dynamic
+   * pricing: each fifth of the sale window is judged at most 5 minutes late.
+   */
+  DYNAMIC_PRICING_SWEEP: '15 2-59/5 * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
   /** Every 10 minutes from minute 6, at :15 (store stops: trial / paid period ends, unsettled stops). */

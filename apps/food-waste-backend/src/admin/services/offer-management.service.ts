@@ -11,6 +11,7 @@ import { Model, Types, PipelineStage, isValidObjectId } from 'mongoose';
 
 import { OffersService } from '../../offers/offers.service';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
+import { paidPriceStages } from '../../offers/utils/paid-price.stages';
 import {
   judgedStatus,
   ruleFor,
@@ -319,14 +320,16 @@ export class OfferManagementService {
         $facet: {
           countByStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
           totals: [
+            // Each bag at what its buyers paid: a dynamic offer's last level is not it.
+            ...paidPriceStages(),
             {
               $group: {
                 _id: null,
                 totalSoldBags: { $sum: '$soldQuantity' },
                 totalRevenueSaved: {
-                  $sum: { $multiply: ['$soldQuantity', '$pricing.discountedPrice'] },
+                  $sum: { $multiply: ['$soldQuantity', '$paidPrice'] },
                 },
-                avgDiscount: { $avg: '$pricing.discountPercentage' },
+                avgDiscount: { $avg: '$paidDiscountPercent' },
                 totalActiveBags: {
                   $sum: {
                     $cond: [

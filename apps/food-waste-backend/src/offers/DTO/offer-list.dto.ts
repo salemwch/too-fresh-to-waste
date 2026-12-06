@@ -136,6 +136,15 @@ export class OfferCardDto implements OfferCard {
   @IsEnum(OfferStatus)
   status!: OfferStatus;
 
+  @ApiProperty({
+    type: Boolean,
+    description:
+      'Dynamic pricing has lowered the price below the one its day started at: the card says ' +
+      '"Price reduced". False for every offer whose price never moves.',
+  })
+  @IsBoolean()
+  priceReduced!: boolean;
+
   // =========================================================================
   // FAVORITE STATUS (for authenticated users)
   // =========================================================================

@@ -17,6 +17,8 @@ import { DailyBagsController } from './daily-bags.controller';
 import { DailyBagsService } from './daily-bags.service';
 import { DailyBagsSweepService } from './daily-bags-sweep.service';
 import { DailyBagsSweepTask } from './daily-bags-sweep.task';
+import { DynamicPricingService } from './dynamic-pricing.service';
+import { DynamicPricingSweepTask } from './dynamic-pricing-sweep.task';
 import { BagListing, BagListingSchema } from './schemas/bag-listing.schema';
 import {
   BagSuggestionDismissal,
@@ -66,6 +68,8 @@ import { ShopPauseService } from './shop-pause.service';
     DailyBagAlertsService,
     DailyBagsSweepService,
     DailyBagsSweepTask,
+    DynamicPricingService,
+    DynamicPricingSweepTask,
     OwnerHoldService,
     OwnerHoldListener,
     OwnerHoldSweepTask,

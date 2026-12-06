@@ -123,6 +123,8 @@ import {
   type OrderableOffer,
 } from './utils/orderable.util';
 import { validatedOfferPricing, type OfferPricing } from './utils/offer-pricing.util';
+import { paidPriceStages } from './utils/paid-price.stages';
+import { PRICE_REDUCED_PROJECTION } from './utils/price-reduced.util';
 import { pickupMinutes } from './utils/pickup-time.util';
 import {
   Offer,
@@ -130,6 +132,7 @@ import {
   OfferStatus,
   OfferType,
   Currency,
+  type OfferDynamicPricing,
   type OfferPause,
   type OfferPauseScope,
 } from './schemas/offer.schema';
@@ -366,6 +369,11 @@ export interface ListingDayOffer {
   pickupTimeSlots: Array<{ startTime: string; endTime: string }>;
   /** The pickup's end that day. */
   availableUntil: Date;
+  /** When the listing has dynamic pricing on: its five levels, starting at level 0 (`dayDynamicPricing`). */
+  dynamicPricing?: Pick<
+    OfferDynamicPricing,
+    'startPrice' | 'deepestDiscount' | 'levels' | 'level' | 'checkpoint'
+  >;
 }
 
 /** What `publishFromListing` put on sale, and whose listing streak it counts for. */
@@ -1320,6 +1328,64 @@ export class OffersService {
     }
   }
 
+  /**
+   * One judged fifth of a listing day offer's dynamic pricing
+   * (`DynamicPricingService`): the fifth recorded and, when the level moves,
+   * the price set to that level's (`dynamicPriceLevels`, judged again by the
+   * pricing rule). Written only on the offer as it was judged: still ACTIVE,
+   * not stopped by a price set by hand, at the level, fifth and price read.
+   * The fifth alone orders the writes (it only goes up, and the level moves
+   * only with it), so two sweeps judging the same fifth write once and a slow
+   * one never moves it back; the level and price in the filter make a write
+   * judged on anything another writer changed fail closed. The discovery lists are purged when the
+   * price moved, as `update` does for a price. Orders keep the price they
+   * copied (`OrderService.create`).
+   *
+   * @returns whether this call wrote
+   * @throws BadRequestException the pricing rule's codes, for a level it
+   *         refuses (not expected: the levels were judged at publication)
+   */
+  async writeDynamicPricingStep(
+    offerId: Types.ObjectId,
+    from: { level: number; checkpoint: number; price: number },
+    to: { level: number; checkpoint: number; price: number; originalPrice: number },
+  ): Promise<boolean> {
+    const moves = to.level !== from.level;
+    const pricing = moves
+      ? validatedOfferPricing({ originalPrice: to.originalPrice, discountedPrice: to.price })
+      : null;
+    const written = await this.offerModel
+      .updateOne(
+        {
+          _id: offerId,
+          status: OfferStatus.ACTIVE,
+          'pricing.discountedPrice': from.price,
+          'dynamicPricing.level': from.level,
+          'dynamicPricing.checkpoint': from.checkpoint,
+          'dynamicPricing.stoppedAt': { $exists: false },
+        },
+        {
+          $set: {
+            'dynamicPricing.checkpoint': to.checkpoint,
+            ...(pricing && {
+              'dynamicPricing.level': to.level,
+              'pricing.discountedPrice': pricing.discountedPrice,
+              'pricing.discountPercentage': pricing.discountPercentage,
+            }),
+          },
+        },
+      )
+      .exec();
+    if (written.modifiedCount !== 1) {
+      return false;
+    }
+    if (moves) {
+      // The cards copy the price; without this they kept the old one until the TTL.
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    }
+    return true;
+  }
+
   /** What follows a listing's day going on sale, once its transaction committed (`afterStatusChange`). */
   async afterListingPublished(publication: ListingPublication): Promise<void> {
     await this.afterStatusChange(OfferStatus.DRAFT, OfferStatus.ACTIVE, publication.listingOwnerId);
@@ -1628,6 +1694,7 @@ export class OffersService {
             type: 1,
             images: 1,
             pricing: 1,
+            ...PRICE_REDUCED_PROJECTION,
             totalQuantity: 1,
             soldQuantity: 1,
             reservedQuantity: 1,
@@ -1817,6 +1884,7 @@ export class OffersService {
             type: 1,
             images: 1,
             pricing: 1,
+            ...PRICE_REDUCED_PROJECTION,
             totalQuantity: 1,
             soldQuantity: 1,
             reservedQuantity: 1,
@@ -2731,16 +2799,24 @@ export class OffersService {
     const statusFollowsQuantity = this.statusFollowsTotal(offer, updateOfferDto);
     const judgedOnStatus =
       updateOfferDto.status !== undefined || window?.moved === true || statusFollowsQuantity;
+    const now = new Date();
+    // A price set by hand is the shop's word: the dynamic pricing sweep leaves
+    // the offer alone from then on (`DynamicPricingService`), so a later level
+    // never overwrites it.
+    const stopsDynamicPricing =
+      updateOfferDto.pricing !== undefined &&
+      offer.dynamicPricing !== undefined &&
+      offer.dynamicPricing.stoppedAt === undefined;
     const fields = {
       ...updateOfferDto,
       // Judged on the status the filter holds, so this is the status moved from.
       ...this.statusWriteFields(offer.status, updateOfferDto.status),
+      ...(stopsDynamicPricing && { 'dynamicPricing.stoppedAt': now }),
       lastModifiedBy: new Types.ObjectId(userId),
     };
     // A status in the form putting a sold-out offer back on sale is a
     // comeback. A new total alone is stamped by the stock sync instead: then
     // the status here is unchanged, so this finds none.
-    const now = new Date();
     const comeback = comebackReasonOf(offer, afterWrite(offer, fields), now);
     const effects = this.statusEffectsOf(offer, updateOfferDto.status, actor, now);
     const transitions = await this.writeWithEffects(effects, async session => {
@@ -4258,6 +4334,7 @@ export class OffersService {
           type: 1,
           images: 1,
           pricing: 1,
+          ...PRICE_REDUCED_PROJECTION,
           totalQuantity: 1,
           soldQuantity: 1,
           reservedQuantity: 1,
@@ -4636,6 +4713,7 @@ export class OffersService {
           type: 1,
           images: 1,
           pricing: 1,
+          ...PRICE_REDUCED_PROJECTION,
           totalQuantity: 1,
           soldQuantity: 1,
           reservedQuantity: 1,
@@ -5809,16 +5887,18 @@ export class OffersService {
           status: { $in: OffersService.PRICING_PUBLISHED_STATUSES },
         },
       },
+      // What a bag cost its buyers: a dynamic offer's last level is not it.
+      ...paidPriceStages(),
       {
         $facet: {
-          // Price stats span every published offer — price is fixed at creation.
+          // Price stats span every published offer, each at what its buyers paid (`paidPrice`).
           pricing: [
             {
               $group: {
                 _id: null,
-                avgDiscountedPrice: { $avg: '$pricing.discountedPrice' },
+                avgDiscountedPrice: { $avg: '$paidPrice' },
                 avgOriginalPrice: { $avg: '$pricing.originalPrice' },
-                avgDiscountPercent: { $avg: '$pricing.discountPercentage' },
+                avgDiscountPercent: { $avg: '$paidDiscountPercent' },
                 totalOffers: { $sum: 1 },
                 totalSold: { $sum: '$soldQuantity' },
               },
@@ -5843,7 +5923,7 @@ export class OffersService {
             {
               $group: {
                 _id: null,
-                avgSoldOutPrice: { $avg: '$pricing.discountedPrice' },
+                avgSoldOutPrice: { $avg: '$paidPrice' },
                 offers: { $sum: 1 },
               },
             },
@@ -6008,10 +6088,12 @@ export class OffersService {
       },
       { $unwind: { path: '$est', preserveNullAndEmptyArrays: false } },
       { $match: establishmentMatch },
+      // What a bag cost its buyers: a dynamic offer's last level is not it.
+      ...paidPriceStages(),
       {
         $group: {
           _id: null,
-          avgDiscountedPrice: { $avg: '$pricing.discountedPrice' },
+          avgDiscountedPrice: { $avg: '$paidPrice' },
           // Mirrors the merchant-side definition: concluded offers only.
           concludedQuantity: {
             $sum: {

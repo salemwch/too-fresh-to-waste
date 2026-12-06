@@ -106,6 +106,8 @@ export const CronLockName = {
   DAILY_BAGS_SWEEP: 'availability.daily-bags-sweep',
   // A shop held while its owner's account is not ACTIVE: the catch-up
   OWNER_HOLD_SWEEP: 'availability.owner-hold-sweep',
+  // Surprise Bags with dynamic pricing: the next price level when behind pace
+  DYNAMIC_PRICING_SWEEP: 'availability.dynamic-pricing-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

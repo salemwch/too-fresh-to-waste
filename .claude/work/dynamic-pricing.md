@@ -94,18 +94,28 @@ price.
 
 ## Tasks & Acceptance
 
-- [ ] **Shared level function.** Accept: unit table over boundaries; every level
-      a multiple of 0.1 TND and 40-90 % off; never rises.
-- [ ] **Backend.** Accept, on real MongoDB, failing first: the price never
+- [x] **Shared level function.** Accept: unit table over boundaries; every level
+      a multiple of 50 millimes and 40-90 % off; never rises. (`a0ab8d81`,
+      `packages/shared/src/utils/dynamic-pricing.ts`, 60 tests.)
+- [x] **Backend.** Accept, on real MongoDB, failing first: the price never
       rises; a bag on pace keeps its price; every level 40-90 % and a multiple
-      of 100 millimes; an order placed before a drop keeps its price; a bag
-      added later takes the current level; two sweeps never step twice; the
-      notice is sent once per offer per day.
-- [ ] **Stats** read paid prices. Accept: a bag sold at 6.000 then dropped to
-      4.000 averages what orders paid.
+      of 50 millimes; an order placed before a drop keeps its price; a bag added
+      later takes the current level; two sweeps never step twice; the notice is
+      sent once per offer per day. (`dynamic-pricing.integration`,
+      `dynamic-pricing-notice.integration`, `price-reduced.integration`; each
+      guard mutation-checked by hand.)
+- [x] **Stats** read paid prices. Accept: a bag sold at 6.000 then dropped to
+      4.000 averages what orders paid. (`pricing-paid-price.integration`.)
 - [ ] **Clients.** Merchant toggle and preview (web, Design F, no sideways
       scroll); "Price reduced" on offer cards (web, mobile; mobile ships with
       the next AAB), checked in fr and ar.
+- [x] **Card field.** `priceReduced` on every offer card the API sends (lists,
+      search, map, favourites); `price-reduced-projection.spec.ts` fails on a
+      card pipeline that projects `pricing` without the start price.
+- [ ] **Consent on a shop save.** The notice goes to shop fans, but the consent
+      sheet is offered on the first offer save only: a person who only saves
+      shops is never asked, so never told. Accept: saving a shop offers the
+      sheet under the same rules as an offer save (mobile).
 
 ## Decisions
 
@@ -178,11 +188,44 @@ price.
   the previous price (marked `held`), never rounded down. A setup the rule
   cannot honour (deepest not deeper than the start, or outside 40-90 %) is
   refused with a reason, never clamped.
+- **The range (owner, same day):** each day starts at the bag's own price (40 %
+  off or more) and goes down to 70 % off by default; going deeper (80 %, 90 %)
+  is only the merchant's choice. Rejected: every bag starting at exactly 40 %
+  off (would raise a bag the merchant priced deeper).
+
+### 2026-12-07 (implementation)
+
+- **The sweep runs every 5 minutes** (`15 2-59/5 * * * *`): no every-minute slot
+  is free in `cron-schedule.constant.ts`, and a fifth of the shortest real
+  window is still many minutes. Rejected: sharing a slot (the CPU-burst rule).
+- **A price set by hand stops the sweep for that offer** (`stoppedAt`), for the
+  rest of its day. Rejected: re-basing the levels on the new price (the merchant
+  just chose a price; moving it again would overrule them).
+- **The write is compare-and-set on what was read** (level, checkpoint, price,
+  status, not stopped); the checkpoint orders the writes, so a slow sweep can
+  never move a bag back nor step twice.
+- **The notice day is claimed on the offer before planning**
+  (`dynamicPricing.noticeDate`), so at most once per offer per day even across
+  overlapping sweeps; a planning failure loses that day's notice rather than
+  risking two, as the daily-bag alerts do.
+- **Paid price is read per offer by one `$lookup`** (orders of the shop in the
+  offer's window, paid statuses), only for offers with dynamic pricing: a
+  fixed-price offer's lookup key is null and reads no orders.
+- **`priceReduced` is computed by the server**, not by each client, from
+  `isBelowDayStart` in `packages/shared` (whole millimes), the same comparison
+  the notice's offer check uses. Rejected: sending `startPrice` to the clients
+  (three places to drift).
+- **The push prints prices with 2 decimals** (`formatOfferPrice`, as the offer
+  screen does). No precision is lost: the notice only follows a drop to levels
+  1-4, which are whole multiples of 50 millimes.
+- **Orders are attributed to the latest engine push of either type**, not only
+  favourite-back (owner ruling R2 extended to the new message, not changed).
 
 ## Open questions
 
 1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
-2. ~~Price step for levels~~ - decided 2026-12-06 (100 millimes, half up).
+2. ~~Price step for levels~~ - decided 2026-12-06 (50 millimes, rounded up;
+   reversed from 100 half up the same day).
 3. ~~Drop notices~~ - decided 2026-12-06 (once per offer per day).
 4. ~~A starting price that varies by history~~ - decided 2026-12-06 (v2).
 5. ~~Pricing stats~~ - decided 2026-12-06 (read what each order paid).

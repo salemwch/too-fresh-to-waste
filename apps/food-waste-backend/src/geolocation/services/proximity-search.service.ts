@@ -13,6 +13,11 @@ import {
   EstablishmentStatus,
 } from '../../establishments/schemas/establishment.schema';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
+import {
+  isPriceReduced,
+  PRICE_REDUCED_PROJECTION,
+  type PriceReducedInput,
+} from '../../offers/utils/price-reduced.util';
 import { ProximitySearchDto } from '../dto/geolocation.dto';
 import {
   ProximitySearchResult,
@@ -85,6 +90,7 @@ interface OfferSearchAggregate {
   establishmentId: Types.ObjectId;
   establishment: OfferLookupEstablishmentAggregate;
   pricing: OfferGeoData['pricing'];
+  dynamicPricing?: PriceReducedInput['dynamicPricing'];
   availableFrom: Date;
   availableUntil: Date;
   availableQuantity: number;
@@ -97,6 +103,7 @@ interface MapOfferAggregate {
   title: string;
   description?: string;
   pricing: MapOfferSummary['pricing'];
+  dynamicPricing?: PriceReducedInput['dynamicPricing'];
   availableFrom: Date;
   availableUntil: Date;
   availableQuantity: number;
@@ -463,6 +470,7 @@ export class ProximitySearchService {
             description: 1,
             establishmentId: 1,
             pricing: 1,
+            ...PRICE_REDUCED_PROJECTION,
             availableFrom: 1,
             availableUntil: 1,
             availableQuantity: 1,
@@ -528,6 +536,7 @@ export class ProximitySearchService {
           coordinates: establishmentGeoData.coordinates,
           address: establishmentGeoData.address,
           pricing: offer.pricing,
+          priceReduced: isPriceReduced(offer),
           availableFrom: offer.availableFrom,
           availableUntil: offer.availableUntil,
           availableQuantity: offer.availableQuantity,
@@ -799,6 +808,7 @@ export class ProximitySearchService {
                   title: 1,
                   description: 1,
                   pricing: 1,
+                  ...PRICE_REDUCED_PROJECTION,
                   availableFrom: 1,
                   availableUntil: 1,
                   availableQuantity: 1,
@@ -889,6 +899,7 @@ export class ProximitySearchService {
             title: o.title,
             description: o.description ?? '',
             pricing: o.pricing,
+            priceReduced: isPriceReduced(o),
             availableFrom: o.availableFrom,
             availableUntil: o.availableUntil,
             availableQuantity: o.availableQuantity,

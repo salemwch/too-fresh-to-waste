@@ -3,6 +3,7 @@ import { toEstablishmentType } from '@foodwaste/shared';
 import { decodeHtmlEntities } from '../../common/utils/decode-html-entities.util';
 import { refIdOf } from '../../common/utils/mongo.utils';
 import { CtaState } from '../DTO/offer-list.dto';
+import { isPriceReduced } from '../utils/price-reduced.util';
 
 import type { OfferCardDto, OfferCardEstablishmentDto } from '../DTO/offer-list.dto';
 import type { OfferLean } from '../offers.service';
@@ -106,6 +107,7 @@ export class OfferPresenter {
       distance: finalDistance,
       ctaState: this.calculateCtaState(availableQty, offer.totalQuantity, offer.availableFrom),
       status: offer.status,
+      priceReduced: isPriceReduced(offer),
       // Favorite status (only when user is authenticated)
       isFavorite,
       // Featuring metadata

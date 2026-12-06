@@ -1,4 +1,4 @@
-import { Currency } from '@foodwaste/shared';
+import { Currency, DYNAMIC_PRICING } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
@@ -77,6 +77,28 @@ export class BagPricing {
 const BagPricingSchema = SchemaFactory.createForClass(BagPricing);
 
 /**
+ * Dynamic pricing of the bag (`.claude/work/dynamic-pricing.md`): off unless
+ * the shop switched it on. Each day's offer starts at the bag's own price and
+ * may step down to `deepestDiscount` percent off (`dynamicPriceLevels`).
+ */
+@Schema({ _id: false })
+export class BagDynamicPricing {
+  @Prop({ type: Boolean, required: true, default: false })
+  enabled!: boolean;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: DYNAMIC_PRICING.minDeepestDiscount,
+    max: DYNAMIC_PRICING.maxDeepestDiscount,
+    default: DYNAMIC_PRICING.defaultDeepestDiscount,
+  })
+  deepestDiscount!: number;
+}
+
+const BagDynamicPricingSchema = SchemaFactory.createForClass(BagDynamicPricing);
+
+/**
  * The merchant's promise that every bag holds food worth at least
  * `originalPrice` at normal prices, whatever is in it that day. Given for one
  * original price: a new price needs a new promise.
@@ -122,6 +144,10 @@ export class BagListing {
 
   @Prop({ type: BagPricingSchema })
   pricing?: BagPricing;
+
+  /** Absent until the shop first sets it: read as off. */
+  @Prop({ type: BagDynamicPricingSchema })
+  dynamicPricing?: BagDynamicPricing;
 
   @Prop({ type: BagValuePromiseSchema })
   valuePromise?: BagValuePromise;

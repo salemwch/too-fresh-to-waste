@@ -2239,6 +2239,7 @@
                 "season_qualify_reminder",
                 "social_post_decided",
                 "favorite_back",
+                "price_reduced",
                 "driver_new_order_nearby",
                 "driver_order_cancelled",
                 "order_driver_assigned",
@@ -22715,6 +22716,7 @@
               "season_qualify_reminder",
               "social_post_decided",
               "favorite_back",
+              "price_reduced",
               "driver_new_order_nearby",
               "driver_order_cancelled",
               "order_driver_assigned",
@@ -22877,6 +22879,7 @@
               "season_qualify_reminder",
               "social_post_decided",
               "favorite_back",
+              "price_reduced",
               "driver_new_order_nearby",
               "driver_order_cancelled",
               "order_driver_assigned",
@@ -23018,6 +23021,7 @@
               "season_qualify_reminder",
               "social_post_decided",
               "favorite_back",
+              "price_reduced",
               "driver_new_order_nearby",
               "driver_order_cancelled",
               "order_driver_assigned",
@@ -24777,6 +24781,10 @@
             "type": "string",
             "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
           },
+          "priceReduced": {
+            "type": "boolean",
+            "description": "Dynamic pricing has lowered the price below the one its day started at: the card says \"Price reduced\". False for every offer whose price never moves."
+          },
           "isFavorite": {
             "type": "boolean",
             "description": "Only when signed in"
@@ -24826,6 +24834,7 @@
           "establishment",
           "ctaState",
           "status",
+          "priceReduced",
           "isFeatured"
         ]
       },
@@ -25352,6 +25361,14 @@
           "autoPublish": {
             "type": "boolean"
           },
+          "dynamicPricing": {
+            "description": "Off, with the default deepest discount, until the shop sets it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BagDynamicPricingDto"
+              }
+            ]
+          },
           "status": {
             "type": "string",
             "enum": ["setup_needed", "active", "inactive"]
@@ -25389,6 +25406,7 @@
           "establishmentId",
           "categories",
           "autoPublish",
+          "dynamicPricing",
           "status",
           "isDefault",
           "missing",
@@ -25467,6 +25485,9 @@
           "autoPublish": {
             "type": "boolean",
             "default": false
+          },
+          "dynamicPricing": {
+            "$ref": "#/components/schemas/BagDynamicPricingDto"
           }
         },
         "required": ["name", "description", "pricing", "pickupWindow", "saleTime", "weekly"]
@@ -25526,6 +25547,9 @@
           "autoPublish": {
             "type": "boolean",
             "default": false
+          },
+          "dynamicPricing": {
+            "$ref": "#/components/schemas/BagDynamicPricingDto"
           }
         }
       },
@@ -29920,6 +29944,7 @@
             "type": "string"
           },
           "owner": {
+            "type": "object",
             "nullable": true,
             "properties": {
               "id": {
@@ -29936,8 +29961,7 @@
               }
             },
             "required": ["id", "firstName", "lastName", "email"],
-            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone.",
-            "type": "object"
+            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone."
           },
           "createdAt": {
             "format": "date-time",
@@ -30092,6 +30116,7 @@
             "type": "string"
           },
           "owner": {
+            "type": "object",
             "nullable": true,
             "properties": {
               "id": {
@@ -30108,8 +30133,7 @@
               }
             },
             "required": ["id", "firstName", "lastName", "email"],
-            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone.",
-            "type": "object"
+            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone."
           },
           "createdAt": {
             "format": "date-time",
@@ -30160,6 +30184,7 @@
             "type": "string"
           },
           "publishingStop": {
+            "type": "object",
             "nullable": true,
             "properties": {
               "at": {
@@ -30181,8 +30206,7 @@
               }
             },
             "required": ["at", "cancelledOfferId", "cancelledOfferTitle", "stoppedByEmail"],
-            "description": "Today's stop of the shop's publications: an administrator cancelled one of its offers today, so it puts nothing more on sale until tomorrow, unless an administrator lifts it (DELETE /admin/establishments/{establishmentId}/publishing-stop). Null when nothing stops it today (a stop from an earlier day has ended).",
-            "type": "object"
+            "description": "Today's stop of the shop's publications: an administrator cancelled one of its offers today, so it puts nothing more on sale until tomorrow, unless an administrator lifts it (DELETE /admin/establishments/{establishmentId}/publishing-stop). Null when nothing stops it today (a stop from an earlier day has ended)."
           }
         },
         "required": [
@@ -34710,6 +34734,23 @@
           }
         },
         "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+      },
+      "BagDynamicPricingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "deepestDiscount": {
+            "type": "number",
+            "example": 70,
+            "minimum": 40,
+            "maximum": 90,
+            "description": "The deepest discount, in whole percent, deeper than the bag’s own discount"
+          }
+        },
+        "required": ["enabled", "deepestDiscount"]
       }
     }
   }
