@@ -5737,9 +5737,17 @@
     }
   },
   "apps/web/src/components/dashboard/sidebar.tsx": {
+    "A": {
+      "mt:8": 1,
+      "pt:8": 1
+    },
+    "B": {
+      "size:40": 1
+    },
     "C": {
       "w:288": 1,
-      "min-w:0": 1
+      "min-h:0": 1,
+      "min-w:0": 2
     },
     "D": {
       "top:0": 1,

@@ -65,8 +65,10 @@ export function Sidebar({ items }: SidebarProps) {
         </div>
       </div>
 
-      {/* Navigation — no scroll */}
-      <nav className='flex-1 flex flex-col gap-[2px] overflow-hidden'>
+      {/* Navigation. It fits a laptop screen; on a shorter one it scrolls down
+          rather than cutting the last items off (owner, 2026-12-06: Payments
+          was cut). */}
+      <nav className='flex-1 min-h-0 flex flex-col gap-[2px] overflow-y-auto overscroll-contain'>
         {mainItems.map(item => {
           const isActive = pathname.startsWith(item.href);
           const Icon = item.icon;
@@ -105,23 +107,10 @@ export function Sidebar({ items }: SidebarProps) {
         })}
       </nav>
 
-      {/* Bottom: user info + settings + logout */}
-      <div className='pt-[14px] border-t border-white/10 flex flex-col gap-[2px]'>
-        {user && (
-          <Link
-            href='/merchant/profile'
-            className='flex items-center gap-[10px] px-[12px] py-[8px] mb-[4px] rounded-xl hover:bg-white/[0.06] transition-colors group'
-          >
-            <SidebarUserAvatar src={avatar} firstName={user.firstName} lastName={user.lastName} />
-            <div className='min-w-0 flex-1'>
-              <div className='text-[13px] font-medium text-white truncate group-hover:text-white/90'>
-                {user.firstName} {user.lastName}
-              </div>
-              <div className='text-[11px] text-white/75 truncate'>{user.email}</div>
-            </div>
-          </Link>
-        )}
-
+      {/* Bottom: settings, then the user with logout at the end of the same
+          row, so the block takes one row less from the menu above (owner,
+          2026-12-06). Logout keeps its label for screen readers and on hover. */}
+      <div className='mt-sm pt-sm border-t border-white/10 flex flex-col gap-[2px]'>
         {settingsItem && (
           <Link
             href={settingsItem.href}
@@ -132,18 +121,41 @@ export function Sidebar({ items }: SidebarProps) {
                 : 'text-white/75 hover:text-white hover:bg-white/[0.06]',
             )}
           >
-            <settingsItem.icon size={16} />
+            <settingsItem.icon size={16} className='shrink-0' />
             {tNav('settings')}
           </Link>
         )}
 
-        <button
-          onClick={logout}
-          className='w-full flex items-center gap-[10px] px-[12px] py-[9px] rounded-xl text-[13px] text-white/75 hover:text-white hover:bg-white/[0.06] transition-colors'
-        >
-          <LogOut size={16} />
-          {t('logout')}
-        </button>
+        <div className='flex items-center gap-[2px]'>
+          {user && (
+            <Link
+              href='/merchant/profile'
+              className='flex min-w-0 flex-1 items-center gap-[10px] px-[12px] py-[6px] rounded-xl hover:bg-white/[0.06] transition-colors group'
+            >
+              <SidebarUserAvatar src={avatar} firstName={user.firstName} lastName={user.lastName} />
+              <div className='min-w-0 flex-1'>
+                <div className='text-[13px] font-medium text-white truncate group-hover:text-white/90'>
+                  {user.firstName} {user.lastName}
+                </div>
+                <div className='text-[11px] text-white/75 truncate'>{user.email}</div>
+              </div>
+            </Link>
+          )}
+
+          <button
+            type='button'
+            onClick={logout}
+            aria-label={t('logout')}
+            title={t('logout')}
+            className={cn(
+              'flex shrink-0 items-center justify-center gap-[10px] rounded-xl text-[13px] text-white/75 hover:text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+              user ? 'size-10' : 'w-full px-[12px] py-[9px] justify-start',
+            )}
+          >
+            <LogOut size={16} className='shrink-0' aria-hidden='true' />
+            {!user && <span>{t('logout')}</span>}
+          </button>
+        </div>
       </div>
     </aside>
   );
