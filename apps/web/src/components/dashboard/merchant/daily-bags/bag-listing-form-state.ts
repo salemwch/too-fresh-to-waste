@@ -5,6 +5,7 @@ import type {
   UpdateBagListingBody,
 } from '@/services/availability.service';
 
+import { chipOf, customerPays } from '../offer-window/offer-price';
 import { MAX_DAY_QUANTITY } from './day-actions';
 
 /** The days of the week, Monday first, as `BagWeekDto` names them. */
@@ -36,7 +37,10 @@ export interface BagForm {
   name: string;
   description: string;
   originalPrice: string;
+  /** What the customer pays, as sent: set by the chip, or the stored price when it matches none. */
   discountedPrice: string;
+  /** The discount chip picked (`DISCOUNT_CHIPS`); null while none is, the stored price kept. */
+  discountPercent: number | null;
   acceptPromise: boolean;
   saleTime: string;
   pickupStart: string;
@@ -74,11 +78,13 @@ export function formOf(listing: BagListing | null): BagForm {
     }),
   ) as Record<Weekday, FormDay>;
   const original = listing?.pricing?.originalPrice;
+  const discounted = listing?.pricing?.discountedPrice;
   return {
     name: listing?.name ?? '',
     description: listing?.description ?? '',
     originalPrice: priceText(original),
-    discountedPrice: priceText(listing?.pricing?.discountedPrice),
+    discountedPrice: priceText(discounted),
+    discountPercent: chipOf(original ?? null, discounted ?? null),
     acceptPromise: promiseHolds(listing, original),
     saleTime: listing?.saleTime ?? '18:00',
     pickupStart: listing?.pickupWindow?.start ?? '19:00',
@@ -105,6 +111,7 @@ export function formOfSuggestion(suggested: BagSuggestionListing): BagForm {
     description: suggested.description,
     originalPrice: priceText(suggested.pricing.originalPrice),
     discountedPrice: priceText(suggested.pricing.discountedPrice),
+    discountPercent: chipOf(suggested.pricing.originalPrice, suggested.pricing.discountedPrice),
     acceptPromise: false,
     saleTime: '',
     pickupStart: suggested.pickupWindow.start,
@@ -202,4 +209,86 @@ export function bodyOf(form: BagForm): CreateBagListingBody & UpdateBagListingBo
 /** The original price as typed, when it is one: the promise line names it. */
 export function typedOriginalPrice(form: BagForm): number | null {
   return parsePrice(form.originalPrice);
+}
+
+/** What the customer pays as the form holds it, when it is a price. */
+export function typedCustomerPrice(form: BagForm): number | null {
+  return parsePrice(form.discountedPrice);
+}
+
+/** The customer price for `original` at the chip, as sent ("3.600"); empty with no original yet. */
+function chipPriceText(original: string, percent: number): string {
+  const value = parsePrice(original);
+  return value === null ? '' : customerPays(value, percent).toFixed(3);
+}
+
+/**
+ * A new original value. With a chip picked, the customer price follows it;
+ * with none (a stored price no chip gives), the stored price is kept as it is
+ * until the merchant picks a chip.
+ */
+export function withOriginalPrice(form: BagForm, originalPrice: string): BagForm {
+  return {
+    ...form,
+    originalPrice,
+    discountedPrice:
+      form.discountPercent === null
+        ? form.discountedPrice
+        : chipPriceText(originalPrice, form.discountPercent),
+  };
+}
+
+/** A discount chip picked: the customer price is the original at that discount. */
+export function withDiscount(form: BagForm, percent: number): BagForm {
+  return {
+    ...form,
+    discountPercent: percent,
+    discountedPrice: chipPriceText(form.originalPrice, percent),
+  };
+}
+
+type Week = BagForm['weekly'];
+
+/** How the week is shown: one number for every selling day, or a number per day. */
+export type WeekMode = 'same' | 'perDay';
+
+/** The number the one stepper shows: the first selling day's, else Monday's. */
+export function sameQuantityOf(weekly: Week): string {
+  const first = WEEKDAYS.find(day => weekly[day].enabled) ?? 'monday';
+  return weekly[first].quantity;
+}
+
+/** Every selling day gets `quantity`; a day switched off keeps its own number. */
+export function withSameQuantity(weekly: Week, quantity: string): Week {
+  return Object.fromEntries(
+    WEEKDAYS.map(day => [day, weekly[day].enabled ? { ...weekly[day], quantity } : weekly[day]]),
+  ) as Week;
+}
+
+/**
+ * A day switched on or off. Switched on while every day sells one number, it
+ * takes that number (when another day sells); in the per-day mode, and when
+ * switched off, it keeps its own.
+ */
+export function withDayEnabled(weekly: Week, day: Weekday, enabled: boolean, mode: WeekMode): Week {
+  const anotherSells = WEEKDAYS.some(other => other !== day && weekly[other].enabled);
+  const quantity =
+    enabled && mode === 'same' && anotherSells ? sameQuantityOf(weekly) : weekly[day].quantity;
+  return { ...weekly, [day]: { enabled, quantity } };
+}
+
+/** Every selling day has the same number (true with none or one selling). */
+export function isUniformWeek(weekly: Week): boolean {
+  const numbers = new Set(
+    WEEKDAYS.filter(day => weekly[day].enabled).map(day => weekly[day].quantity.trim()),
+  );
+  return numbers.size <= 1;
+}
+
+/** The bags a week on the selling days; a number the form refuses counts nothing. */
+export function weekTotal(weekly: Week): number {
+  return WEEKDAYS.reduce(
+    (total, day) => total + (weekly[day].enabled ? (parseQuantity(weekly[day].quantity) ?? 0) : 0),
+    0,
+  );
 }

@@ -1,34 +1,42 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { X, Minus, Plus, ChevronDown, CircleAlert, CircleCheck, Flame, Lock } from 'lucide-react';
-import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
+import { ChevronDown, CircleAlert, CircleCheck, Flame, Lock } from 'lucide-react';
+import { formatOfferWeight, OFFER_DISCOUNT_PERCENT, OFFER_WEIGHT_KG } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import { FailureReference } from '@/components/failure-reference';
+import { Button } from '@/components/ui/button';
 import { useMyEstablishment, useCreateOneOffOffer } from '@/hooks/use-merchant-dashboard';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { CreateOneOffOfferPayload, MyEstablishment, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
-import { PhotoField, usePhotoPick } from './photo-field';
+import { OfferCardField, usePhotoPick } from './photo-field';
+import {
+  OfferWindow,
+  OfferWindowColumn,
+  OfferWindowSection,
+  OfferWindowSkeleton,
+} from './offer-window/offer-window';
+import { customerPays } from './offer-window/offer-price';
+import { PriceBlock } from './offer-window/price-block';
+import { QuantityStepper } from './offer-window/quantity-stepper';
+import { typedDir } from './offer-window/typed-dir';
 import { shopPublishBlock, type ShopPublishBlock } from './shop-publish-block';
 import { PriceGuidance } from './price-guidance';
 import { OfferItemPicker, type OfferItem } from './offer-item-picker';
 import { UNTIL_TIMES, availableFromTimes } from './reactivate-window';
 import { TUNIS_TIME_ZONE, clockTime, tunisNow, tunisWallTime } from '@/lib/tunis-clock';
-import { MISSING_VALUE } from '@/lib/format';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_DISCOUNT_PCT = 40;
+const MIN_DISCOUNT_PCT = OFFER_DISCOUNT_PERCENT.min;
 /** Matches @MinLength(20) on the backend CreateOfferDto. */
 const MIN_DESCRIPTION_CHARS = 20;
 /** Matches @MinLength(5) on the backend CreateOfferDto title. */
 const MIN_TITLE_CHARS = 5;
 const MAX_QUANTITY = 100;
 const MAX_PRICE = 100;
-const DISCOUNT_OPTIONS = [40, 50, 60, 70, 80, 90] as const;
 const DEFAULT_PRICE = 10;
 const DEFAULT_DISCOUNT = 50;
 
@@ -54,6 +62,9 @@ function isOneOffOfferType(value: string): value is OneOffOfferType {
 
 /** The create form's two ways out: on sale at once, or kept as a draft. */
 type SubmitAction = 'publish' | 'draft';
+
+const INPUT =
+  'h-11 w-full rounded-md border border-input bg-background px-sm text-md md:text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors';
 
 const PICKUP_PRESETS = [
   { key: 'lunch', from: '12:00', until: '14:00' },
@@ -219,8 +230,8 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
 
   // ── Computed ─────────────────────────────────────────────────────────────
   const parsedPrice = Math.max(0, Number.parseFloat(rawPrice) || 0);
-  const discountedPrice = parsedPrice > 0 ? parsedPrice * (1 - discount / 100) : 0;
-  const saving = parsedPrice - discountedPrice;
+  // To the millime, as the offer is sent (`customerPays`, shared with the Surprise Bag form).
+  const discountedPrice = parsedPrice > 0 ? customerPays(parsedPrice, discount) : 0;
 
   // The form can be sent: nothing on its way, not already saved, filled in.
   const canSubmit =
@@ -243,14 +254,6 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
   const blockedReason = publishBlock ? t(PUBLISH_BLOCKED[publishBlock]) : null;
   const canPublishNow = canSubmit && blockedReason === null;
   const canSaveDraft = canSubmit && !subscriptionSuspended;
-
-  // ── Body scroll lock ─────────────────────────────────────────────────────
-  useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : '';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [open]);
 
   // ── Sync pickupFrom when custom opens or day changes ────────────────────
   // Fixes stale controlled-select: if pickupFrom is not in the available list
@@ -304,19 +307,15 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
   }
 
   // ── Esc key ──────────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (customOpen) {
-        setCustomOpen(false);
-        return;
-      }
-      onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, customOpen, onClose]);
+  // An open custom range takes the first Esc; the window closes on the next.
+  const closeCustomRangeFirst = useCallback(
+    (event: KeyboardEvent) => {
+      if (!customOpen) return;
+      event.preventDefault();
+      setCustomOpen(false);
+    },
+    [customOpen],
+  );
 
   // Keep the suggestion in step with the type, title and quantity - until the
   // merchant writes their own, at which point it is theirs and we leave it be.
@@ -372,8 +371,11 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
   }
 
   // ── Handlers ─────────────────────────────────────────────────────────────
-  const decrement = useCallback(() => setQuantity(q => Math.max(1, q - 1)), []);
-  const increment = useCallback(() => setQuantity(q => Math.min(MAX_QUANTITY, q + 1)), []);
+  // A typed or stepped number, kept within 1..MAX_QUANTITY; a box left empty keeps the last one.
+  const setQuantityText = useCallback((text: string) => {
+    const v = Number.parseInt(text, 10);
+    if (!Number.isNaN(v)) setQuantity(Math.min(MAX_QUANTITY, Math.max(1, v)));
+  }, []);
 
   const handlePriceChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -461,7 +463,7 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
         type: bagType,
         pricing: {
           originalPrice: Number.parseFloat(parsedPrice.toFixed(3)),
-          discountedPrice: Number.parseFloat(discountedPrice.toFixed(3)),
+          discountedPrice,
         },
         totalQuantity: quantity,
         // What it holds; none sent leaves the offer's categories as before.
@@ -521,539 +523,374 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
   const publishNow = useCallback(() => void submit('publish'), [submit]);
   const saveDraft = useCallback(() => void submit('draft'), [submit]);
 
-  // ── Portal guard ─────────────────────────────────────────────────────────
-  if (typeof document === 'undefined') return null;
-
   // ── Render ───────────────────────────────────────────────────────────────
-  return createPortal(
-    <React.Fragment key='one-off-offer-panel'>
-      {/* Backdrop */}
-      <div
-        aria-hidden='true'
-        className={cn(
-          'fixed inset-0 z-[100] bg-black/40 backdrop-blur-[2px]',
-          'transition-opacity duration-300',
-          open ? 'opacity-100' : 'opacity-0 pointer-events-none',
-        )}
-        onClick={onClose}
-      />
+  const message = errorMsg ? (
+    <div
+      role='alert'
+      className='flex items-start gap-sm rounded-lg bg-red-50 border border-red-200 px-md py-sm'
+    >
+      <CircleAlert className='h-4 w-4 text-red-500 mt-xxs shrink-0' aria-hidden='true' />
+      <div className='min-w-0 space-y-xs'>
+        <p className='text-xs text-red-700'>{errorMsg}</p>
+        <FailureReference reference={errorRef} />
+      </div>
+    </div>
+  ) : successMsg ? (
+    <div className='flex items-center gap-sm rounded-lg bg-emerald-50 border border-emerald-200 px-md py-sm'>
+      <CircleCheck className='h-4 w-4 text-emerald-500 shrink-0' aria-hidden='true' />
+      <p className='text-xs font-medium text-emerald-700'>{successMsg}</p>
+    </div>
+  ) : !estLoading && !establishment ? (
+    <div className='flex items-center gap-sm rounded-lg bg-amber-50 border border-amber-200 px-md py-sm'>
+      <CircleAlert className='h-4 w-4 text-amber-500 shrink-0' aria-hidden='true' />
+      <p className='text-xs text-amber-700'>{t(`noEstablishment`)}</p>
+    </div>
+  ) : blockedReason ? (
+    <p className='flex items-start gap-1.5 text-xs text-amber-700'>
+      <Lock className='h-3.5 w-3.5 shrink-0 mt-xxs' aria-hidden='true' />
+      {blockedReason}
+    </p>
+  ) : null;
 
-      {/* Slide panel */}
-      <div
-        role='dialog'
-        aria-modal='true'
-        aria-label={t(`title`)}
-        className={cn(
-          'fixed right-0 top-0 z-[101] h-full w-full max-w-[440px]',
-          'bg-white shadow-2xl flex flex-col',
-          'transition-transform duration-300 ease-in-out',
-          open ? 'translate-x-0' : 'translate-x-full',
-        )}
-      >
-        {/* ── Header ── */}
-        <div className='flex items-center justify-between px-xl py-lg border-b border-slate-100 shrink-0'>
-          <div>
-            <h2 className='font-display text-[15px] font-bold tracking-tight text-slate-900'>
-              {t(`title`)}
-            </h2>
-            <p className='text-[11px] text-slate-400 mt-xxs leading-none'>{t(`subtitle`)}</p>
-          </div>
-          <button
-            type='button'
-            onClick={onClose}
-            aria-label={t(`close`)}
-            className='rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors'
-          >
-            <X className='h-5 w-5' />
-          </button>
-        </div>
-
-        {/* ── Scrollable body ── */}
-        <div className='flex-1 overflow-y-auto px-lg py-lg space-y-lg'>
-          {/* Item Name */}
-          <div className='space-y-xs'>
-            <label htmlFor='offer-title' className='block text-xs font-semibold text-slate-700'>
-              {t(`itemName`)}
-            </label>
-            <input
-              id='offer-title'
-              type='text'
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              maxLength={100}
-              className='w-full rounded-lg border border-slate-200 bg-slate-50 px-md py-sm text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors'
-              placeholder={t(`itemNamePlaceholder`)}
-            />
-          </div>
-
-          {/* Description - pre-written per type, the merchant's to change */}
-          <div className='space-y-xs'>
-            <div className='flex items-center justify-between'>
-              <label
-                htmlFor='offer-description'
-                className='block text-xs font-semibold text-slate-700'
-              >
-                {t(`description`)}
-              </label>
-              {descriptionTouched && (
-                <button
-                  type='button'
-                  onClick={() => setDescriptionTouched(false)}
-                  className='text-[11px] font-medium text-primary hover:underline'
-                >
-                  {t(`resetSuggestion`)}
-                </button>
-              )}
-            </div>
-            <textarea
-              id='offer-description'
-              value={description}
-              onChange={e => {
-                setDescription(e.target.value);
-                setDescriptionTouched(true);
+  return (
+    <OfferWindow
+      open={open}
+      onClose={onClose}
+      closeLabel={t(`close`)}
+      title={t(`title`)}
+      intro={t(`subtitle`)}
+      busy={pendingAction !== null}
+      onEscapeKeyDown={closeCustomRangeFirst}
+      message={message}
+      actions={
+        <>
+          <Button variant='outline' onClick={saveDraft} disabled={!canSaveDraft}>
+            {pendingAction === 'draft' ? (
+              <>
+                <Flame className='animate-spin' aria-hidden='true' />
+                {t(`savingDraft`)}
+              </>
+            ) : (
+              t(`saveDraft`)
+            )}
+          </Button>
+          <Button onClick={publishNow} disabled={!canPublishNow}>
+            {pendingAction === 'publish' ? (
+              <>
+                <Flame className='animate-spin' aria-hidden='true' />
+                {t(`publishing`)}
+              </>
+            ) : (
+              t(`publishNow`)
+            )}
+          </Button>
+        </>
+      }
+    >
+      {estLoading ? (
+        <OfferWindowSkeleton label={t(`loadingEstablishment`)} />
+      ) : (
+        <>
+          <OfferWindowColumn>
+            <OfferCardField
+              copy={{
+                label: t(`offerImage`),
+                hint: t(`imageFormats`),
+                cta: t(`uploadCta`),
+                previewAlt: t(`imagePreviewAlt`),
+                remove: t(`removeImage`),
               }}
-              rows={4}
-              maxLength={500}
-              className='w-full resize-none rounded-lg border border-slate-200 bg-slate-50 px-md py-sm text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors'
+              picked={photo.picked}
+              onPick={photo.pick}
+              onRemove={clearPhoto}
+              shop={establishment}
+              name={title.trim() || defaultTitle}
+              originalPrice={parsedPrice > 0 ? parsedPrice : null}
+              customerPrice={discountedPrice > 0 ? discountedPrice : null}
             />
-            <p className='text-[11px] text-slate-400'>
-              {t(`descriptionHelp`, { count: description.trim().length })}
-            </p>
-          </div>
 
-          {/* What it holds: categories, and the shop's own names */}
-          <OfferItemPicker value={items} onChange={setItems} />
-
-          {/* Quantity + Offer Type */}
-          <div className='flex items-end gap-md'>
-            {/* Quantity */}
+            {/* Item Name */}
             <div className='space-y-xs'>
-              <label className='flex items-center gap-1.5 text-xs font-semibold text-slate-700'>
-                {t(`quantity`)}
-                <span className='text-[11px] font-normal text-slate-400'>
-                  {t(`quantityMax`, { value: MAX_QUANTITY })}
-                </span>
+              <label htmlFor='offer-title' className='block text-xs font-semibold text-slate-700'>
+                {t(`itemName`)}
               </label>
-              <div className='flex items-center gap-1.5'>
-                <button
-                  type='button'
-                  onClick={decrement}
-                  disabled={quantity <= 1}
-                  aria-label={t(`decreaseQuantity`)}
-                  className='flex h-12 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors'
-                >
-                  <Minus className='h-3 w-3' />
-                </button>
+              <input
+                id='offer-title'
+                dir={typedDir(title)}
+                type='text'
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                maxLength={100}
+                className={INPUT}
+                placeholder={t(`itemNamePlaceholder`)}
+              />
+            </div>
 
-                <input
-                  type='number'
+            {/* Description - pre-written per type, the merchant's to change */}
+            <div className='space-y-xs'>
+              <div className='flex items-baseline justify-between gap-sm'>
+                <label
+                  htmlFor='offer-description'
+                  className='block text-xs font-semibold text-slate-700'
+                >
+                  {t(`description`)}
+                </label>
+                {descriptionTouched && (
+                  <button
+                    type='button'
+                    onClick={() => setDescriptionTouched(false)}
+                    className='text-xs font-medium text-primary-500 hover:underline'
+                  >
+                    {t(`resetSuggestion`)}
+                  </button>
+                )}
+              </div>
+              <textarea
+                id='offer-description'
+                dir={typedDir(description)}
+                value={description}
+                onChange={e => {
+                  setDescription(e.target.value);
+                  setDescriptionTouched(true);
+                }}
+                rows={3}
+                maxLength={500}
+                aria-describedby='offer-description-help'
+                className={`${INPUT} h-auto min-h-[80px] resize-none py-xs`}
+              />
+              <p id='offer-description-help' className='text-xs text-slate-500'>
+                {t(`descriptionHelp`, { count: description.trim().length })}
+              </p>
+            </div>
+          </OfferWindowColumn>
+
+          <OfferWindowColumn>
+            <OfferWindowSection title={t(`pricing`)}>
+              <PriceBlock
+                idPrefix='offer-price'
+                valueLabel={t(`originalValue`)}
+                valueHint={t(`priceMax`, { value: MAX_PRICE })}
+                value={rawPrice}
+                onValueChange={handlePriceChange}
+                percent={discount}
+                onPercentChange={setDiscount}
+                originalPrice={parsedPrice > 0 ? parsedPrice : null}
+                customerPrice={discountedPrice > 0 ? discountedPrice : null}
+              >
+                {/* What comparable bags go for - shown while the price can still change */}
+                <PriceGuidance discountedPrice={discountedPrice} />
+              </PriceBlock>
+            </OfferWindowSection>
+
+            {/* Quantity + Offer Type */}
+            <div className='flex flex-wrap items-end gap-md'>
+              <div className='space-y-xs'>
+                <p className='flex items-center gap-1.5 text-xs font-semibold text-slate-700'>
+                  {t(`quantity`)}
+                  <span className='font-normal text-slate-500'>
+                    {t(`quantityMax`, { value: MAX_QUANTITY })}
+                  </span>
+                </p>
+                <QuantityStepper
+                  value={String(quantity)}
+                  onChange={setQuantityText}
                   min={1}
                   max={MAX_QUANTITY}
-                  value={quantity}
-                  aria-label={t(`quantity`)}
+                  label={t(`quantity`)}
+                  decreaseLabel={t(`decreaseQuantity`)}
+                  increaseLabel={t(`increaseQuantity`)}
+                />
+              </div>
+
+              <div className='min-w-0 flex-1 space-y-xs'>
+                <label htmlFor='offer-type' className='block text-xs font-semibold text-slate-700'>
+                  {t(`offerType`)}
+                </label>
+                <select
+                  id='offer-type'
+                  value={bagType}
                   onChange={e => {
-                    const v = Number.parseInt(e.target.value, 10);
-                    if (!Number.isNaN(v)) setQuantity(Math.min(MAX_QUANTITY, Math.max(1, v)));
+                    if (isOneOffOfferType(e.target.value)) setBagType(e.target.value);
                   }}
-                  className='h-7 w-12 rounded-md border border-slate-200 bg-white text-center text-xs font-bold tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none'
-                />
-
-                <button
-                  type='button'
-                  onClick={increment}
-                  disabled={quantity >= MAX_QUANTITY}
-                  aria-label={t(`increaseQuantity`)}
-                  className='flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors'
+                  className={`${INPUT} cursor-pointer`}
                 >
-                  <Plus className='h-3 w-3' />
-                </button>
+                  {BAG_TYPE_OPTIONS.map(value => (
+                    <option key={value} value={value}>
+                      {t(`types.${value}`)}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            {/* Offer Type */}
-            <div className='flex-1 space-y-xs'>
-              <label htmlFor='offer-type' className='block text-xs font-semibold text-slate-700'>
-                {t(`offerType`)}
-              </label>
-              <select
-                id='offer-type'
-                value={bagType}
-                onChange={e => {
-                  if (isOneOffOfferType(e.target.value)) setBagType(e.target.value);
-                }}
-                className='h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-sm text-[11px] text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors cursor-pointer'
+            {/* Weight per bag - optional */}
+            <div className='space-y-xs'>
+              <label
+                htmlFor='offer-weight'
+                className='flex items-center gap-1.5 text-xs font-semibold text-slate-700'
               >
-                {BAG_TYPE_OPTIONS.map(value => (
-                  <option key={value} value={value}>
-                    {t(`types.${value}`)}
-                  </option>
-                ))}
-              </select>
+                {t(`weight`)}
+                <span className='font-normal text-slate-500'>{t(`weightOptional`)}</span>
+              </label>
+              <input
+                id='offer-weight'
+                type='text'
+                inputMode='decimal'
+                value={rawWeight}
+                onChange={e => setRawWeight(e.target.value)}
+                maxLength={WEIGHT_INPUT_MAX_LENGTH}
+                aria-describedby='offer-weight-help'
+                className={INPUT}
+                placeholder={t(`weightPlaceholder`)}
+              />
+              <p id='offer-weight-help' className='text-xs text-slate-500'>
+                {t(`weightHelp`)}
+              </p>
             </div>
-          </div>
+          </OfferWindowColumn>
 
-          {/* Weight per bag - optional */}
-          <div className='space-y-xs'>
-            <label
-              htmlFor='offer-weight'
-              className='flex items-center gap-1.5 text-xs font-semibold text-slate-700'
-            >
-              {t(`weight`)}
-              <span className='text-[11px] font-normal text-slate-400'>{t(`weightOptional`)}</span>
-            </label>
-            <input
-              id='offer-weight'
-              type='text'
-              inputMode='decimal'
-              value={rawWeight}
-              onChange={e => setRawWeight(e.target.value)}
-              maxLength={WEIGHT_INPUT_MAX_LENGTH}
-              aria-describedby='offer-weight-help'
-              className='w-full rounded-lg border border-slate-200 bg-slate-50 px-md py-sm text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors'
-              placeholder={t(`weightPlaceholder`)}
-            />
-            <p id='offer-weight-help' className='text-[11px] text-slate-400'>
-              {t(`weightHelp`)}
-            </p>
-          </div>
+          <OfferWindowColumn>
+            {/* What it holds: categories, and the shop's own names */}
+            <OfferItemPicker value={items} onChange={setItems} />
 
-          {/* Divider */}
-          <div className='border-t border-slate-100' />
-
-          {/* Pricing */}
-          <div className='space-y-md'>
-            <p className='text-xs font-semibold text-slate-700'>{t(`pricing`)}</p>
-
-            {/* Original value */}
-            <div className='space-y-xs'>
-              <div className='flex items-center justify-between'>
-                <p className='text-[11px] text-slate-400'>{t(`originalValue`)}</p>
-                <p className='text-[10px] text-slate-400'>{t(`priceMax`, { value: MAX_PRICE })}</p>
-              </div>
-              <div className='flex gap-xs'>
-                <span className='flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 px-sm text-[11px] font-semibold text-slate-500 shrink-0 select-none'>
-                  TND
-                </span>
-                <input
-                  type='text'
-                  inputMode='decimal'
-                  value={rawPrice}
-                  onChange={handlePriceChange}
-                  className='h-7 flex-1 rounded-md border border-slate-200 bg-slate-50 px-sm text-[11px] text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors'
-                  placeholder='10.000'
-                />
-              </div>
-            </div>
-
-            {/* Discount pills */}
-            <div className='space-y-xs'>
-              <p className='text-xs text-slate-400'>{t(`discount`, { min: MIN_DISCOUNT_PCT })}</p>
-              <div className='grid grid-cols-7 gap-xs'>
-                {DISCOUNT_OPTIONS.map(pct => (
+            {/* Pickup window */}
+            <OfferWindowSection title={t(`pickupWindow`)}>
+              {/* Day toggle */}
+              <div className='flex gap-sm'>
+                {(['today', 'tomorrow'] as const).map(d => (
                   <button
-                    key={pct}
+                    key={d}
                     type='button'
-                    onClick={() => setDiscount(pct)}
+                    aria-pressed={pickupDay === d}
+                    onClick={() => setPickupDay(d)}
                     className={cn(
-                      'relative h-7 rounded-md border text-[11px] font-semibold transition-all',
-                      discount === pct
-                        ? 'border-primary bg-primary text-white shadow-sm'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-primary/40 hover:bg-primary/5',
+                      'h-9 flex-1 rounded-md text-xs font-semibold transition-colors',
+                      pickupDay === d
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
                     )}
                   >
-                    {pct >= 70 && (
-                      <Flame className='absolute -top-sm left-1/2 -translate-x-1/2 h-3.5 w-3.5 text-orange-500' />
-                    )}
-                    {pct}%
+                    {t(d)}
                   </button>
                 ))}
               </div>
-            </div>
 
-            {/* Customer pays */}
-            <div className='space-y-xs'>
-              <p className='text-[11px] text-slate-400'>{t(`customerPays`)}</p>
-              <div className='flex gap-xs'>
-                <div
-                  className={cn(
-                    'flex-1 h-7 rounded-md border flex items-center px-sm',
-                    discountedPrice > 0
-                      ? 'border-emerald-200 bg-emerald-50'
-                      : 'border-slate-200 bg-slate-50',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'text-[11px] font-bold tabular-nums',
-                      discountedPrice > 0 ? 'text-emerald-700' : 'text-slate-400',
-                    )}
-                  >
-                    {discountedPrice > 0 ? discountedPrice.toFixed(3) : MISSING_VALUE}
-                  </span>
-                </div>
-                <span className='flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 px-sm text-[11px] font-semibold text-slate-500 shrink-0 select-none'>
-                  TND
-                </span>
-              </div>
-              {parsedPrice > 0 && discountedPrice > 0 && (
-                <p className='text-[11px] font-medium text-emerald-600'>
-                  {t(`customerSaves`, { amount: saving.toFixed(3), percent: discount })}
-                </p>
-              )}
-            </div>
-
-            {/* What comparable bags go for - shown while the price can still change */}
-            {open && <PriceGuidance discountedPrice={discountedPrice} />}
-          </div>
-
-          {/* Divider */}
-          <div className='border-t border-slate-100' />
-
-          {/* Pickup window */}
-          <div className='space-y-2.5'>
-            <p className='text-xs font-semibold text-slate-700'>{t(`pickupWindow`)}</p>
-
-            {/* Day toggle */}
-            <div className='flex gap-sm'>
-              {(['today', 'tomorrow'] as const).map(d => (
-                <button
-                  key={d}
-                  type='button'
-                  onClick={() => setPickupDay(d)}
-                  className={cn(
-                    'flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all',
-                    pickupDay === d
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                  )}
-                >
-                  {t(d)}
-                </button>
-              ))}
-            </div>
-
-            {/* Quick presets */}
-            <div className='flex gap-1.5'>
-              {PICKUP_PRESETS.map(p => {
-                const active = !customOpen && pickupFrom === p.from && pickupUntil === p.until;
-                return (
-                  <button
-                    key={p.key}
-                    type='button'
-                    onClick={() => {
-                      setPickupFrom(p.from);
-                      setPickupUntil(p.until);
-                      setCustomOpen(false);
-                    }}
-                    className={cn(
-                      'flex-1 flex flex-col items-center rounded-lg border py-1.5 px-xs transition-all',
-                      active
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-primary/40 hover:bg-primary/5',
-                    )}
-                  >
-                    <span className='text-[11px] font-semibold leading-none'>
-                      {t(`presets.${p.key}`)}
-                    </span>
-                    <span
+              {/* Quick presets */}
+              <div className='grid grid-cols-3 gap-xs'>
+                {PICKUP_PRESETS.map(p => {
+                  const active = !customOpen && pickupFrom === p.from && pickupUntil === p.until;
+                  return (
+                    <button
+                      key={p.key}
+                      type='button'
+                      aria-pressed={active}
+                      onClick={() => {
+                        setPickupFrom(p.from);
+                        setPickupUntil(p.until);
+                        setCustomOpen(false);
+                      }}
                       className={cn(
-                        'text-[10px] mt-xxs tabular-nums',
-                        active ? 'text-primary/70' : 'text-slate-400',
+                        'flex min-w-0 flex-col items-center rounded-md border px-xs py-xs transition-colors',
+                        active
+                          ? 'border-primary bg-primary-50 text-primary-500'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-primary',
                       )}
                     >
-                      {p.from}–{p.until}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom range toggle */}
-            <button
-              type='button'
-              onClick={() => setCustomOpen(v => !v)}
-              className={cn(
-                'w-full flex items-center justify-between h-7 rounded-md border px-2.5',
-                'text-[11px] transition-colors focus:outline-none focus:ring-2 focus:ring-primary/30',
-                customOpen
-                  ? 'border-primary bg-primary/5 text-primary font-semibold'
-                  : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
-              )}
-            >
-              <span>{t(`customRange`)}</span>
-              <ChevronDown
-                className={cn(
-                  'h-3 w-3 shrink-0 transition-transform duration-200',
-                  customOpen && 'rotate-180',
-                )}
-              />
-            </button>
-
-            {/* Custom From / Until selects */}
-            {customOpen && (
-              <div className='flex gap-sm animate-in slide-in-from-top-1 duration-150'>
-                <div className='flex-1 space-y-xs'>
-                  <p className='text-[10px] font-medium text-slate-500'>{t(`from`)}</p>
-                  <select
-                    value={pickupFrom}
-                    aria-label={t(`fromLabel`)}
-                    onChange={e => setPickupFrom(e.target.value)}
-                    className='h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-sm text-[11px] text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors cursor-pointer'
-                  >
-                    {pickupDay === 'today' && <option value='now'>⚡ {t(`rightNow`)}</option>}
-                    {getAvailableFromTimes(pickupDay).map(slot => (
-                      <option key={slot} value={slot}>
-                        {slot}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className='flex-1 space-y-xs'>
-                  <p className='text-[10px] font-medium text-slate-500'>{t(`until`)}</p>
-                  <select
-                    value={pickupUntil}
-                    aria-label={t(`untilLabel`)}
-                    onChange={e => setPickupUntil(e.target.value)}
-                    className='h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-sm text-[11px] text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors cursor-pointer'
-                  >
-                    {getAvailableUntilTimes(pickupFrom).map(slot => (
-                      <option key={slot} value={slot}>
-                        {slot === '00:00' ? t('midnight') : slot}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-
-            {/* Live summary */}
-            {pickupFrom && pickupUntil && (
-              <p className='text-[11px] font-medium text-slate-600 tabular-nums'>
-                {t('summary', {
-                  day: t(pickupDay),
-                  from: pickupFrom === 'now' ? `⚡ ${tunisClockTime()}` : pickupFrom,
-                  until: pickupUntil === '00:00' ? t('midnight') : pickupUntil,
+                      <span className='text-xs font-semibold leading-none'>
+                        {t(`presets.${p.key}`)}
+                      </span>
+                      <span className='mt-xxs text-xs tabular-nums text-slate-500'>
+                        {p.from}-{p.until}
+                      </span>
+                    </button>
+                  );
                 })}
-              </p>
-            )}
+              </div>
 
-            {/* Today warning if chosen time is in the past - not shown for 'now' */}
-            {pickupDay === 'today' &&
-              pickupFrom !== 'now' &&
-              (() => {
-                return fromMinutesOf(pickupFrom) <= tunisNow().minutes;
-              })() && (
-                <p className='flex items-center gap-1.5 text-[11px] text-amber-600'>
-                  <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-                  {t(`startPassedWarning`)}
+              {/* Custom range toggle */}
+              <button
+                type='button'
+                aria-expanded={customOpen}
+                onClick={() => setCustomOpen(v => !v)}
+                className={cn(
+                  'flex h-9 w-full items-center justify-between rounded-md border px-sm',
+                  'text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-ring',
+                  customOpen
+                    ? 'border-primary bg-primary-50 font-semibold text-primary-500'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300',
+                )}
+              >
+                <span>{t(`customRange`)}</span>
+                <ChevronDown
+                  aria-hidden='true'
+                  className={cn(
+                    'h-3 w-3 shrink-0 transition-transform duration-200',
+                    customOpen && 'rotate-180',
+                  )}
+                />
+              </button>
+
+              {/* Custom From / Until selects */}
+              {customOpen && (
+                <div className='flex gap-sm'>
+                  <div className='min-w-0 flex-1 space-y-xs'>
+                    <p className='text-xs font-medium text-slate-500'>{t(`from`)}</p>
+                    <select
+                      value={pickupFrom}
+                      aria-label={t(`fromLabel`)}
+                      onChange={e => setPickupFrom(e.target.value)}
+                      className={`${INPUT} cursor-pointer tabular-nums`}
+                    >
+                      {pickupDay === 'today' && <option value='now'>⚡ {t(`rightNow`)}</option>}
+                      {getAvailableFromTimes(pickupDay).map(slot => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className='min-w-0 flex-1 space-y-xs'>
+                    <p className='text-xs font-medium text-slate-500'>{t(`until`)}</p>
+                    <select
+                      value={pickupUntil}
+                      aria-label={t(`untilLabel`)}
+                      onChange={e => setPickupUntil(e.target.value)}
+                      className={`${INPUT} cursor-pointer tabular-nums`}
+                    >
+                      {getAvailableUntilTimes(pickupFrom).map(slot => (
+                        <option key={slot} value={slot}>
+                          {slot === '00:00' ? t('midnight') : slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Live summary */}
+              {pickupFrom && pickupUntil && (
+                <p className='text-xs font-medium text-slate-600 tabular-nums'>
+                  {t('summary', {
+                    day: t(pickupDay),
+                    from: pickupFrom === 'now' ? `⚡ ${tunisClockTime()}` : pickupFrom,
+                    until: pickupUntil === '00:00' ? t('midnight') : pickupUntil,
+                  })}
                 </p>
               )}
-          </div>
 
-          {/* Divider */}
-          <div className='border-t border-slate-100' />
-
-          {/* Offer Image */}
-          <PhotoField
-            copy={{
-              label: t(`offerImage`),
-              hint: t(`imageFormats`),
-              cta: t(`uploadCta`),
-              previewAlt: t(`imagePreviewAlt`),
-              remove: t(`removeImage`),
-            }}
-            picked={photo.picked}
-            onPick={photo.pick}
-            onRemove={clearPhoto}
-          />
-
-          {/* Establishment warnings */}
-          {estLoading && (
-            <p className='text-xs text-slate-400 animate-pulse'>{t(`loadingEstablishment`)}</p>
-          )}
-          {!estLoading && !establishment && (
-            <div className='flex items-center gap-sm rounded-lg bg-amber-50 border border-amber-200 px-md py-sm'>
-              <CircleAlert className='h-4 w-4 text-amber-500 shrink-0' />
-              <p className='text-xs text-amber-700'>{t(`noEstablishment`)}</p>
-            </div>
-          )}
-
-          {/* Feedback */}
-          {errorMsg && (
-            <div
-              role='alert'
-              className='flex items-start gap-sm rounded-lg bg-red-50 border border-red-200 px-md py-2.5'
-            >
-              <CircleAlert className='h-4 w-4 text-red-500 mt-xxs shrink-0' />
-              <div className='space-y-xs'>
-                <p className='text-xs text-red-700'>{errorMsg}</p>
-                <FailureReference reference={errorRef} />
-              </div>
-            </div>
-          )}
-          {successMsg && (
-            <div className='flex items-center gap-sm rounded-lg bg-emerald-50 border border-emerald-200 px-md py-2.5'>
-              <CircleCheck className='h-4 w-4 text-emerald-500 shrink-0' />
-              <p className='text-xs font-medium text-emerald-700'>{successMsg}</p>
-            </div>
-          )}
-        </div>
-
-        {/* ── Footer ── */}
-        <div className='border-t border-slate-100 px-xl py-lg shrink-0 bg-white space-y-sm'>
-          {blockedReason && (
-            <p className='flex items-start gap-1.5 text-[11px] text-amber-700'>
-              <Lock className='h-3.5 w-3.5 shrink-0 mt-xxs' aria-hidden='true' />
-              {blockedReason}
-            </p>
-          )}
-          <div className='flex gap-sm'>
-            <button
-              type='button'
-              onClick={saveDraft}
-              disabled={!canSaveDraft}
-              className={cn(
-                'flex-1 rounded-xl py-md text-sm font-bold tracking-wide',
-                'border border-slate-200 bg-white text-slate-700',
-                'hover:bg-slate-50 active:scale-[0.98]',
-                'transition-all duration-150',
-                'disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
-              )}
-            >
-              {pendingAction === 'draft' ? (
-                <span className='flex items-center justify-center gap-sm'>
-                  <Flame className='h-4 w-4 animate-spin' aria-hidden='true' />
-                  {t(`savingDraft`)}
-                </span>
-              ) : (
-                t(`saveDraft`)
-              )}
-            </button>
-            <button
-              type='button'
-              onClick={publishNow}
-              disabled={!canPublishNow}
-              className={cn(
-                'flex-1 rounded-xl py-md text-sm font-bold tracking-wide',
-                'bg-primary text-white shadow-sm',
-                'hover:opacity-90 active:scale-[0.98]',
-                'transition-all duration-150',
-                'disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
-              )}
-            >
-              {pendingAction === 'publish' ? (
-                <span className='flex items-center justify-center gap-sm'>
-                  <Flame className='h-4 w-4 animate-spin' aria-hidden='true' />
-                  {t(`publishing`)}
-                </span>
-              ) : (
-                t(`publishNow`)
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-    </React.Fragment>,
-    document.body,
+              {/* Today warning if chosen time is in the past - not shown for 'now' */}
+              {pickupDay === 'today' &&
+                pickupFrom !== 'now' &&
+                fromMinutesOf(pickupFrom) <= tunisNow().minutes && (
+                  <p className='flex items-center gap-1.5 text-xs text-amber-700'>
+                    <CircleAlert className='h-3.5 w-3.5 shrink-0' aria-hidden='true' />
+                    {t(`startPassedWarning`)}
+                  </p>
+                )}
+            </OfferWindowSection>
+          </OfferWindowColumn>
+        </>
+      )}
+    </OfferWindow>
   );
 }

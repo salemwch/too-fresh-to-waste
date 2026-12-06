@@ -42,7 +42,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/** The panel with a toggle, so a test can close and open it again. */
+/** The panel with a toggle, so a test can open it again once it is closed. */
 function Harness() {
   const [open, setOpen] = useState(true);
   return (
@@ -102,7 +102,9 @@ describe.each(['en', 'fr', 'ar'] as const)('the one-off create form in %s', loca
     fireEvent.change(offerType(bag), { target: { value: 'meal_deal' } });
     expect(offerType(bag)).toHaveValue('meal_deal');
 
-    fireEvent.click(screen.getByRole('button', { name: 'toggle' }));
+    // Closed from the window itself (the page behind a modal window is out of reach), then opened again.
+    fireEvent.click(screen.getByRole('button', { name: bag('close') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'toggle' }));
 
     expect(offerType(bag)).toHaveValue('specific_items');
@@ -125,5 +127,73 @@ describe('what the one-off form sends', () => {
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     const sent = mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload };
     expect(sent.payload.type).toBe(type);
+  });
+});
+
+/**
+ * The manual offer in the offer window (owner concept F, 2026-12-06): the same
+ * price block as the Surprise Bag (value, a discount chip, the customer price
+ * worked out) and the same − n + stepper, its own fields kept.
+ */
+describe('the manual offer in the offer window', () => {
+  async function sent(bag: Translator): Promise<CreateOneOffOfferPayload> {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: bag('publishNow') }));
+    });
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    return (mockCreate.mock.calls[0]?.[0] as { payload: CreateOneOffOfferPayload }).payload;
+  }
+
+  it('the name and the text take the direction of what is typed; an emptied box keeps the window direction', () => {
+    const bag = renderPanel('ar');
+    const name = screen.getByLabelText(bag('itemName'));
+    const text = screen.getByRole('textbox', { name: bag('description') });
+    expect(name).toHaveAttribute('dir', 'auto');
+    expect(text).toHaveAttribute('dir', 'auto');
+    fireEvent.change(name, { target: { value: '' } });
+    expect(name).not.toHaveAttribute('dir');
+  });
+
+  it('opens on 10.000 at -50%: the customer pays 5.000', async () => {
+    const bag = renderPanel('en');
+    expect(screen.getByRole('button', { name: '-50%' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/They save .*5\.000/)).toBeInTheDocument();
+    expect((await sent(bag)).pricing).toEqual({ originalPrice: 10, discountedPrice: 5 });
+  });
+
+  it('a chip sends the price at that discount, to the millime', async () => {
+    const bag = renderPanel('en');
+    fireEvent.change(screen.getByLabelText(bag('originalValue')), { target: { value: '12.5' } });
+    fireEvent.click(screen.getByRole('button', { name: '-70%' }));
+    expect(screen.getByRole('button', { name: '-50%' })).toHaveAttribute('aria-pressed', 'false');
+    expect((await sent(bag)).pricing).toEqual({ originalPrice: 12.5, discountedPrice: 3.75 });
+  });
+
+  it('the quantity stepper counts from 1 to 100, with no spin arrows', async () => {
+    const bag = renderPanel('en');
+    const box = screen.getByLabelText(bag('quantity'));
+    const fewer = screen.getByRole('button', { name: bag('decreaseQuantity') });
+    const more = screen.getByRole('button', { name: bag('increaseQuantity') });
+    expect(box).toHaveValue('1');
+    expect(fewer).toBeDisabled();
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(box).toHaveValue('3');
+    fireEvent.change(box, { target: { value: '100' } });
+    expect(more).toBeDisabled();
+    expect(document.querySelector('input[type="number"]')).toBeNull();
+    fireEvent.change(box, { target: { value: '7' } });
+    expect((await sent(bag)).totalQuantity).toBe(7);
+  });
+
+  it('Esc closes an open custom range first, and the window on the next', () => {
+    const bag = renderPanel('en');
+    fireEvent.click(screen.getByRole('button', { name: bag('customRange') }));
+    expect(screen.getByLabelText(bag('fromLabel'))).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByLabelText(bag('fromLabel'))).toBeNull();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

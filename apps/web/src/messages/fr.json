@@ -1377,9 +1377,6 @@
       "pricing": "Prix",
       "originalValue": "Valeur initiale",
       "priceMax": "max {value} TND",
-      "discount": "Remise (min. {min}%)",
-      "customerPays": "Le client paie",
-      "customerSaves": "Le client économise {amount} TND ({percent}% de remise)",
       "pickupWindow": "Créneau de retrait",
       "today": "Aujourd'hui",
       "tomorrow": "Demain",
@@ -1442,6 +1439,12 @@
         "duplicate": "Cet article est déjà dans la liste.",
         "tooMany": "{max} articles au plus."
       }
+    },
+    "offerWindow": {
+      "discount": "Remise",
+      "chip": "-{percent} %",
+      "customerPays": "Le client paie",
+      "saves": "Il économise {amount}"
     },
     "merchantProfile": {
       "title": "Mon Profil",
@@ -3330,14 +3333,11 @@
         "description": "Ce que lisent les clients",
         "descriptionHint": "{count} caractères, au moins 20.",
         "originalPrice": "Valeur initiale (TND)",
-        "discountedPrice": "Le client paie (TND)",
-        "priceHint": "40 à 90 % sous la valeur initiale.",
         "valuePromise": "Je promets que chaque panier contient de la nourriture d'une valeur d'au moins {price} au prix normal, quel que soit son contenu du jour.",
         "saleTime": "Mis en vente à",
         "pickupStart": "Retrait à partir de",
         "pickupEnd": "Retrait jusqu'à",
         "week": "Chaque semaine",
-        "weekHint": "Cochez les jours de vente, et combien de paniers (1 à 1000).",
         "days": {
           "monday": "Lundi",
           "tuesday": "Mardi",
@@ -3356,7 +3356,7 @@
         "errors": {
           "name": "Le nom doit compter 5 à 100 caractères.",
           "description": "Ce que lisent les clients doit compter 20 à 1000 caractères.",
-          "prices": "Indiquez les deux prix.",
+          "prices": "Indiquez la valeur initiale et choisissez une remise.",
           "discount": "Le prix client doit être 40 à 90 % sous la valeur initiale.",
           "promise": "Acceptez la promesse de valeur pour enregistrer ce prix.",
           "time": "Indiquez chaque heure au format HH:MM.",
@@ -3373,7 +3373,29 @@
         "photoPreviewAlt": "Photo du panier",
         "photoRemove": "Retirer cette photo",
         "photoReplace": "Remplacer",
-        "photoReminder": "Les paniers avec une photo se vendent mieux."
+        "photoReminder": "Les paniers avec une photo se vendent mieux.",
+        "priceTitle": "Prix",
+        "timesTitle": "Horaires",
+        "storedPrice": "Votre prix enregistré est conservé ({percent} % de remise). Choisissez une remise pour le changer.",
+        "sameEach": "Paniers chaque jour",
+        "sameDays": "Jours de vente",
+        "perDay": "Un nombre différent par jour",
+        "sameLink": "Le même nombre chaque jour",
+        "mixedHint": "Vos jours ont des nombres différents : un changement ici fixe tous les jours de vente.",
+        "perWeek": "{count, plural, one {# panier} other {# paniers}} par semaine",
+        "decreaseEach": "Un panier de moins chaque jour",
+        "increaseEach": "Un panier de plus chaque jour",
+        "decreaseDay": "Un panier de moins le {day}",
+        "increaseDay": "Un panier de plus le {day}",
+        "daysShort": {
+          "monday": "Lun",
+          "tuesday": "Mar",
+          "wednesday": "Mer",
+          "thursday": "Jeu",
+          "friday": "Ven",
+          "saturday": "Sam",
+          "sunday": "Dim"
+        }
       },
       "photoAlt": "Photo de {name}",
       "photoReminder": "Pas encore de photo : les paniers avec une photo se vendent mieux."
