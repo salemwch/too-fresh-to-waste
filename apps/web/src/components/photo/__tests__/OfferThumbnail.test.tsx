@@ -182,3 +182,59 @@ describe('right to left (ar)', () => {
     expect(screen.getByRole('img', { name: 'صورة السلة' })).toHaveAttribute('src', OFFER_PHOTO);
   });
 });
+
+describe('the card size: the full cover of the offer window (§13.18, §13.19)', () => {
+  const typeLabelOf = (type: string) => `type:${type}`;
+
+  it("draws the icon, the shop name and the type label in the reader's words", () => {
+    render(
+      <OfferThumbnail
+        photo={null}
+        shop={BARE_SHOP}
+        size='card'
+        alt={ALT}
+        typeLabelOf={typeLabelOf}
+      />,
+    );
+    const cover = screen.getByRole('img', { name: 'Boulangerie A' });
+    expect(cover).toHaveClass('aspect-[4/3]', 'flex-col');
+    expect(cover).toHaveTextContent('Boulangerie A');
+    expect(cover).toHaveTextContent(`type:${EstablishmentType.BAKERY}`);
+    expect(cover.querySelector('svg')).toHaveClass('size-8');
+    expect(coverPaths()).toEqual([...establishmentTypeIcon(EstablishmentType.BAKERY)]);
+  });
+
+  it('Arabic sets the type label in the body face, never the handwriting one', () => {
+    render(
+      <OfferThumbnail
+        photo={null}
+        shop={BARE_SHOP}
+        size='card'
+        alt={ALT}
+        typeLabelOf={typeLabelOf}
+      />,
+    );
+    const label = screen.getByText(`type:${EstablishmentType.BAKERY}`);
+    expect(label).toHaveClass('font-annotation', 'rtl:font-sans', 'rtl:text-sm');
+  });
+
+  it('the small sizes stay compact: no name, no label', () => {
+    render(
+      <OfferThumbnail
+        photo={null}
+        shop={BARE_SHOP}
+        size='md'
+        alt={ALT}
+        typeLabelOf={typeLabelOf}
+      />,
+    );
+    const cover = screen.getByRole('img', { name: 'Boulangerie A' });
+    expect(cover).not.toHaveTextContent('Boulangerie A');
+    expect(cover.querySelector('svg')).toHaveClass('size-1/2');
+  });
+
+  it('a photo fills the card box like the cover', () => {
+    render(<OfferThumbnail photo={OFFER_PHOTO} shop={SHOP} size='card' alt={ALT} />);
+    expect(screen.getByRole('img', { name: ALT }).parentElement).toHaveClass('aspect-[4/3]');
+  });
+});

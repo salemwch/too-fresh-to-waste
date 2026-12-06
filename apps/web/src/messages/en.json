@@ -1377,9 +1377,6 @@
       "pricing": "Pricing",
       "originalValue": "Original value",
       "priceMax": "max {value} TND",
-      "discount": "Discount (min. {min}%)",
-      "customerPays": "Customer pays",
-      "customerSaves": "Customer saves {amount} TND ({percent}% off)",
       "pickupWindow": "Pickup window",
       "today": "Today",
       "tomorrow": "Tomorrow",
@@ -1442,6 +1439,12 @@
         "duplicate": "That item is already in the list.",
         "tooMany": "At most {max} items."
       }
+    },
+    "offerWindow": {
+      "discount": "Discount",
+      "chip": "-{percent}%",
+      "customerPays": "Customer pays",
+      "saves": "They save {amount}"
     },
     "merchantProfile": {
       "title": "My Profile",
@@ -3330,14 +3333,11 @@
         "description": "What customers read",
         "descriptionHint": "{count} characters, at least 20.",
         "originalPrice": "Original value (TND)",
-        "discountedPrice": "Customer pays (TND)",
-        "priceHint": "40 to 90% below the original value.",
         "valuePromise": "I promise every bag holds food worth at least {price} at normal prices, whatever is inside that day.",
         "saleTime": "Goes on sale at",
         "pickupStart": "Pickup from",
         "pickupEnd": "Pickup until",
         "week": "Each week",
-        "weekHint": "Tick the days it goes on sale, and how many bags (1 to 1000).",
         "days": {
           "monday": "Monday",
           "tuesday": "Tuesday",
@@ -3356,7 +3356,7 @@
         "errors": {
           "name": "The name needs 5 to 100 characters.",
           "description": "What customers read needs 20 to 1000 characters.",
-          "prices": "Enter both prices.",
+          "prices": "Enter the original value and pick a discount.",
           "discount": "The customer price must be 40 to 90% below the original value.",
           "promise": "Accept the value promise to save this price.",
           "time": "Enter each time as HH:MM.",
@@ -3373,7 +3373,29 @@
         "photoPreviewAlt": "Photo of the bag",
         "photoRemove": "Remove this photo",
         "photoReplace": "Replace",
-        "photoReminder": "Bags with a photo sell better."
+        "photoReminder": "Bags with a photo sell better.",
+        "priceTitle": "Price",
+        "timesTitle": "Times",
+        "storedPrice": "Your saved price is kept ({percent}% off). Pick a discount to change it.",
+        "sameEach": "Bags each day",
+        "sameDays": "Days it goes on sale",
+        "perDay": "A different number per day",
+        "sameLink": "The same number every day",
+        "mixedHint": "Your days have different numbers: a change here sets every selling day.",
+        "perWeek": "{count, plural, one {# bag} other {# bags}} a week",
+        "decreaseEach": "One bag fewer each day",
+        "increaseEach": "One bag more each day",
+        "decreaseDay": "One bag fewer on {day}",
+        "increaseDay": "One bag more on {day}",
+        "daysShort": {
+          "monday": "Mon",
+          "tuesday": "Tue",
+          "wednesday": "Wed",
+          "thursday": "Thu",
+          "friday": "Fri",
+          "saturday": "Sat",
+          "sunday": "Sun"
+        }
       },
       "photoAlt": "Photo of {name}",
       "photoReminder": "No photo yet: bags with a photo sell better."

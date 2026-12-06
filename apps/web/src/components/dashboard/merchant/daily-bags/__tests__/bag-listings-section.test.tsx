@@ -196,7 +196,7 @@ describe('the Surprise Bags section', () => {
     fill(form.name, 'Panier du soir');
     fill(form.description, 'Pains, viennoiseries et gâteaux du jour.');
     fill(form.originalPrice, '20');
-    fill(form.discountedPrice, '8');
+    fireEvent.click(within(dialog).getByRole('button', { name: '-60%' }));
     fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
 
     expect(within(dialog).getByRole('alert')).toHaveTextContent(form.errors.promise);
@@ -237,7 +237,7 @@ describe('the Surprise Bags section', () => {
 
     fill(form.description, 'Pains, viennoiseries et gâteaux du jour.');
     fill(form.originalPrice, '15');
-    fill(form.discountedPrice, '6');
+    fireEvent.click(within(dialog).getByRole('button', { name: '-60%' }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /I promise every bag/ }));
     fireEvent.click(within(dialog).getByRole('switch', { name: form.automatic }));
     fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
@@ -335,7 +335,7 @@ describe('the Surprise Bags section', () => {
       fill(form.name, 'Panier du soir');
       fill(form.description, 'Pains, viennoiseries et gâteaux du jour.');
       fill(form.originalPrice, '20');
-      fill(form.discountedPrice, '8');
+      fireEvent.click(within(dialog).getByRole('button', { name: '-60%' }));
       fireEvent.click(within(dialog).getByRole('checkbox', { name: /I promise every bag/ }));
       return dialog;
     }
@@ -549,4 +549,252 @@ describe('the Surprise Bags section', () => {
       expect(within(dialog).getByText(words.form.photoReminder)).toBeInTheDocument();
     });
   });
+});
+
+/**
+ * The bag form in the offer window (owner concept F, 2026-12-06): the price as
+ * a value and a discount chip, the week as one stepper with day toggles or a
+ * number per day, New and Edit the same window.
+ */
+describe('the bag form in the offer window', () => {
+  const window = form;
+
+  async function openEdit(listing: BagListing): Promise<HTMLElement> {
+    renderSection([listing]);
+    mockBags.updateBagListing.mockResolvedValue(envelope(listing));
+    fireEvent.click(
+      within(await rowOf(listing.name ?? '')).getByRole('button', { name: copy.edit }),
+    );
+    return screen.findByRole('dialog', { name: window.titleEdit });
+  }
+
+  async function savedBody(dialog: HTMLElement): Promise<Record<string, unknown>> {
+    fireEvent.click(within(dialog).getByRole('button', { name: window.save }));
+    await waitFor(() => expect(mockBags.updateBagListing).toHaveBeenCalledTimes(1));
+    return (mockBags.updateBagListing.mock.calls[0] as [string, Record<string, unknown>])[1];
+  }
+
+  const quantities = (body: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(body.weekly as Record<string, { enabled: boolean; quantity: number }>).map(
+        ([day, value]) => [day, value.quantity],
+      ),
+    );
+
+  it('a saved price opens on its chip, with what the customer pays worked out', async () => {
+    const dialog = await openEdit(ACTIVE);
+    expect(within(dialog).getByRole('button', { name: '-60%' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(dialog).getByLabelText(window.originalPrice)).toHaveValue('20');
+    expect(within(dialog).getAllByText(/8\.000/).length).toBeGreaterThan(0);
+    expect(within(dialog).getByText(/They save .*12\.000/)).toBeInTheDocument();
+  });
+
+  it('a saved price no chip gives is kept exactly, with no chip, until one is picked', async () => {
+    const odd: BagListing = {
+      ...ACTIVE,
+      pricing: { originalPrice: 20, discountedPrice: 7.5, discountPercentage: 63, currency: 'TND' },
+    };
+    const dialog = await openEdit(odd);
+    for (const chip of ['-40%', '-50%', '-60%', '-70%', '-80%', '-90%']) {
+      expect(within(dialog).getByRole('button', { name: chip })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    }
+    expect(
+      within(dialog).getByText('Your saved price is kept (63% off). Pick a discount to change it.'),
+    ).toBeInTheDocument();
+    expect((await savedBody(dialog)).pricing).toEqual({ originalPrice: 20, discountedPrice: 7.5 });
+  });
+
+  it('picking a chip on a kept price sends the chip price', async () => {
+    const dialog = await openEdit({
+      ...ACTIVE,
+      pricing: { originalPrice: 20, discountedPrice: 7.5, discountPercentage: 63, currency: 'TND' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '-70%' }));
+    expect((await savedBody(dialog)).pricing).toEqual({ originalPrice: 20, discountedPrice: 6 });
+  });
+
+  it('a new original value keeps the chip: the customer price follows it', async () => {
+    const dialog = await openEdit(ACTIVE);
+    fireEvent.change(within(dialog).getByLabelText(window.originalPrice), {
+      target: { value: '12.5' },
+    });
+    // The promise box stays ticked from the saved bag, and is given again for the new value.
+    expect(within(dialog).getByRole('checkbox', { name: /I promise every bag/ })).toBeChecked();
+    expect((await savedBody(dialog)).pricing).toEqual({ originalPrice: 12.5, discountedPrice: 5 });
+  });
+
+  it('one stepper sets every selling day; a day switched off keeps its number', async () => {
+    const dialog = await openEdit({
+      ...ACTIVE,
+      weekly: { ...ACTIVE.weekly, sunday: { enabled: false, quantity: 2 } } as NonNullable<
+        BagListing['weekly']
+      >,
+    });
+    const each = within(dialog).getByLabelText(window.sameEach);
+    expect(each).toHaveValue('6');
+    fireEvent.click(within(dialog).getByRole('button', { name: window.increaseEach }));
+    fireEvent.click(within(dialog).getByRole('button', { name: window.increaseEach }));
+    expect(each).toHaveValue('8');
+    expect(within(dialog).getByText('48 bags a week')).toBeInTheDocument();
+
+    const body = await savedBody(dialog);
+    expect(quantities(body)).toEqual({
+      monday: 8,
+      tuesday: 8,
+      wednesday: 8,
+      thursday: 8,
+      friday: 8,
+      saturday: 8,
+      sunday: 2,
+    });
+    expect((body.weekly as Record<string, { enabled: boolean }>).sunday?.enabled).toBe(false);
+  });
+
+  it('the stepper stops at 1 and at 1000, the limits the form checks', async () => {
+    const dialog = await openEdit(ACTIVE);
+    const each = within(dialog).getByLabelText(window.sameEach);
+    const fewer = within(dialog).getByRole('button', { name: window.decreaseEach });
+    const more = within(dialog).getByRole('button', { name: window.increaseEach });
+
+    fireEvent.change(each, { target: { value: '1' } });
+    expect(fewer).toBeDisabled();
+    expect(more).toBeEnabled();
+    fireEvent.click(fewer);
+    expect(each).toHaveValue('1');
+
+    fireEvent.change(each, { target: { value: '1000' } });
+    expect(more).toBeDisabled();
+    expect(fewer).toBeEnabled();
+    fireEvent.click(more);
+    expect(each).toHaveValue('1000');
+  });
+
+  it('the box keeps digits only and has no spin arrows', async () => {
+    const dialog = await openEdit(ACTIVE);
+    const each = within(dialog).getByLabelText(window.sameEach);
+    fireEvent.change(each, { target: { value: '1a2.' } });
+    expect(each).toHaveValue('12');
+    expect(dialog.querySelector('input[type="number"]')).toBeNull();
+  });
+
+  it('a different number per day: each day keeps its own number when the mode is switched back and forth', async () => {
+    const dialog = await openEdit(ACTIVE);
+    fireEvent.click(within(dialog).getByRole('button', { name: window.perDay }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'One bag more on Friday' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'One bag fewer on Monday' }));
+    expect(within(dialog).getByLabelText('Bags on Friday')).toHaveValue('7');
+    expect(within(dialog).getByLabelText('Bags on Monday')).toHaveValue('5');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: window.sameLink }));
+    expect(within(dialog).getByText(window.mixedHint)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: window.perDay }));
+
+    expect(within(dialog).getByLabelText('Bags on Friday')).toHaveValue('7');
+    expect(within(dialog).getByLabelText('Bags on Monday')).toHaveValue('5');
+    expect(within(dialog).getByLabelText('Bags on Tuesday')).toHaveValue('6');
+    const body = await savedBody(dialog);
+    expect(quantities(body)).toMatchObject({ monday: 5, tuesday: 6, friday: 7 });
+  });
+
+  it('a saved week with different numbers opens on the number per day', async () => {
+    const dialog = await openEdit({
+      ...ACTIVE,
+      weekly: { ...ACTIVE.weekly, saturday: { enabled: true, quantity: 10 } } as NonNullable<
+        BagListing['weekly']
+      >,
+    });
+    expect(within(dialog).getByLabelText('Bags on Saturday')).toHaveValue('10');
+    expect(within(dialog).getByLabelText('Bags on Monday')).toHaveValue('6');
+    expect(within(dialog).queryByLabelText(window.sameEach)).toBeNull();
+  });
+
+  it('a day switched back on while every day sells one number takes that number', async () => {
+    const dialog = await openEdit({
+      ...ACTIVE,
+      weekly: { ...ACTIVE.weekly, sunday: { enabled: false, quantity: 2 } } as NonNullable<
+        BagListing['weekly']
+      >,
+    });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: window.days.sunday }));
+    expect(within(dialog).getByRole('checkbox', { name: window.days.sunday })).toBeChecked();
+    expect(quantities(await savedBody(dialog)).sunday).toBe(6);
+  });
+
+  it('New and Edit are the same window: card, price, week and times', async () => {
+    renderSection([ACTIVE]);
+    fireEvent.click(await screen.findByRole('button', { name: copy.add }));
+    const created = await screen.findByRole('dialog', { name: window.titleNew });
+    const parts = (dialog: HTMLElement) =>
+      within(dialog)
+        .getAllByRole('heading', { level: 3 })
+        .map(heading => heading.textContent);
+    const newParts = parts(created);
+    expect(newParts).toEqual([window.priceTitle, window.week, window.timesTitle]);
+    // No price and no chip yet on a new bag.
+    expect(within(created).getByLabelText(window.originalPrice)).toHaveValue('');
+    expect(
+      within(created)
+        .queryAllByRole('button', { pressed: true })
+        .map(chip => chip.textContent),
+    ).toEqual([]);
+    fireEvent.click(within(created).getByRole('button', { name: window.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(within(await rowOf('Panier du soir')).getByRole('button', { name: copy.edit }));
+    const edited = await screen.findByRole('dialog', { name: window.titleEdit });
+    expect(parts(edited)).toEqual(newParts);
+  });
+
+  it('the card shows the name as typed, the shop, and both prices', async () => {
+    const dialog = await openEdit(ACTIVE);
+    fireEvent.change(within(dialog).getByLabelText(window.name), {
+      target: { value: 'Panier gourmand' },
+    });
+    expect(within(dialog).getByText('Panier gourmand')).toBeInTheDocument();
+    // What the merchant typed takes its own direction: a Latin name in Arabic truncates at its end.
+    expect(within(dialog).getByText('Panier gourmand')).toHaveAttribute('dir', 'auto');
+    expect(within(dialog).getByLabelText(window.name)).toHaveAttribute('dir', 'auto');
+    expect(within(dialog).getByLabelText(window.description)).toHaveAttribute('dir', 'auto');
+    expect(within(dialog).getAllByText('Boulangerie A').length).toBeGreaterThan(0);
+    // No photo, a shop with none: the card's picture is the full cover, named by the shop.
+    expect(within(dialog).getByTestId('offer-cover')).toHaveAttribute(
+      'aria-label',
+      'Boulangerie A',
+    );
+  });
+
+  it.each(['fr', 'ar'] as const)(
+    'reads in %s, with the stepper in the reading order',
+    async locale => {
+      renderSection([ACTIVE], locale);
+      const words = MESSAGES[locale].dashboard.bagListings;
+      fireEvent.click(
+        within(await rowOf('Panier du soir')).getByRole('button', { name: words.edit }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: words.form.titleEdit });
+      expect(within(dialog).getByText(words.form.priceTitle)).toBeInTheDocument();
+      expect(
+        within(dialog).getByText(MESSAGES[locale].dashboard.offerWindow.customerPays),
+      ).toBeInTheDocument();
+      for (const day of Object.keys(words.form.days) as (keyof typeof words.form.days)[]) {
+        expect(within(dialog).getByRole('checkbox', { name: words.form.days[day] })).toBeChecked();
+      }
+
+      // − before the box before +, by DOM order alone: Arabic (dir=rtl) shows − on the right.
+      const fewer = within(dialog).getByRole('button', { name: words.form.decreaseEach });
+      const box = within(dialog).getByLabelText(words.form.sameEach);
+      const more = within(dialog).getByRole('button', { name: words.form.increaseEach });
+      expect(fewer.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(box.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const group = box.parentElement as HTMLElement;
+      expect(group.className).not.toMatch(/row-reverse/);
+      expect(group).not.toHaveAttribute('dir');
+    },
+  );
 });

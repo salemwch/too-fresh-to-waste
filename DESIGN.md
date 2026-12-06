@@ -1922,6 +1922,91 @@ drawn by the app at render: **no image file, nothing stored** - the offer's
 - **Never:** a stock photo, a coloured ground per type (look C, not chosen), a
   brand-teal ground (look A, not chosen), or the cover saved as the offer's
   photo.
+- **Web, full size (2026-12-06):** `OfferThumbnail size="card"` draws the full
+  anatomy in the offer window's card preview (§13.19): the box is
+  `w-full aspect-[4/3] rounded-md`, the icon `size-8`, the name
+  `font-heading text-md font-bold text-primary-500 line-clamp-2`, the type label
+  `font-annotation text-lg font-semibold text-brand-green`, and in Arabic
+  `rtl:font-sans rtl:text-sm` (the body face, never Aref Ruqaa).
+
+### 13.19 Offer window (web)
+
+The one window a merchant makes an offer in: a Surprise Bag (New and Edit, the
+same window) and a manual offer. Owner decision 2026-12-06, concept F, picked
+from six on a preview page: everything on one screen, the fewest moves, and
+**never a sideways scroll**. Built on the shared Dialog, so §13.5's
+non-negotiables (focus in and back, trap, `Esc`, scroll lock, labelled title)
+hold.
+
+- **Width:** `max-w-6xl` (1152px), a deliberate exception to §13.5's `max-w-lg`:
+  a form whose three columns are its point. From `sm` it keeps `md` (16px) from
+  each viewport edge (`w-[calc(100%-2rem)]`, `max-h-[calc(100dvh-2rem)]`); below
+  `sm` it fills the screen with no radius, the full-height form a bottom sheet
+  would be.
+- **Anatomy:** header (title `text-lg`, one-line intro `text-sm`,
+  `px-lg pt-md pb-sm`, `border-b`), body (`px-lg py-sm`, the only part that
+  scrolls, and only down: `overflow-y-auto overflow-x-hidden`), footer
+  (`border-t`, `px-lg py-sm`: the form's message or error at the start, the
+  actions at the end).
+- **Columns:** one below `md`, two at `md`, three at `lg` (`md:grid-cols-2`;
+  from `lg` the card column is `minmax(0,16rem)` and the other two share the
+  rest; `gap-md`), each `min-w-0` so no content can widen the window. Column 1
+  is the offer card, which is the photo field (tap the picture), with the name
+  and the text under it; column 2 the price block (§13.21); column 3 what the
+  form alone asks (the week and the times; or the contents and pickup). A week
+  with a number per day lists its seven days in two columns from `xl`, each day
+  by its short name (the full name for screen readers). Every day name shows in
+  full at 1280 and wider in en, fr and ar (`gap-xs` inside a row, `gap-x-sm`
+  between the two columns); the seven day chips sit `gap-xxs` apart with no side
+  padding, so a full Arabic name fits from 390 up.
+- **Typed text:** what the merchant types (the name and the text, and the card's
+  name and shop name) carries `dir="auto"` once there is text (`typedDir`), so a
+  Latin name in the Arabic window keeps its punctuation in place and truncates
+  at its own end; an empty box keeps the window's direction.
+- **Sections:** `rounded-lg border border-slate-200 p-md`, `space-y-sm`, a
+  `text-sm font-semibold text-slate-900` title.
+- **Fit:** at 1280 x 650 (a laptop less its browser bars) the body does not
+  scroll in en, fr or ar; checked with Playwright on each change to the window.
+- **Loading:** the same three columns as `Skeleton` blocks while what the form
+  needs is still on its way (§15.3); never a spinner or a "Loading" line.
+- **RTL:** columns, sections and the stepper follow the logical order, so Arabic
+  mirrors them with no direction code.
+
+### 13.20 Quantity stepper (web)
+
+`[−] [n] [+]`: a number moved one at a time, or typed. Used for the bags a day
+and the manual offer's quantity.
+
+- **Anatomy:** one `rounded-md border border-input` group; the buttons and the
+  box share its height. `md`: 44px (`size-11` buttons, `w-12` box); `sm`: 36px
+  (`size-9`, `w-10`), for the seven per-day steppers in a dense desktop column.
+- **Box:** a text input with `inputMode="numeric"` that keeps digits only,
+  centred, `tabular-nums`, `text-md md:text-base` (§13.2). **Never
+  `type="number"`**: no spin arrows, no wheel changes.
+- **Buttons:** lucide `Minus` / `Plus` at 16px, `bg-slate-50`, named by the
+  caller ("One bag fewer on Monday"); a button at its bound is disabled (§12).
+  The bounds are the form's own validation, never new ones.
+- **RTL:** − at the start, + at the end, by flex order alone: Arabic shows − on
+  the right with no direction code.
+
+### 13.21 Price block (web)
+
+How both offer forms take a price: the original value, a discount chip, and what
+the customer pays, worked out.
+
+- **Chips:** `DISCOUNT_CHIPS`, every ten points from
+  `OFFER_DISCOUNT_PERCENT.min` to `.max` (40 to 90), in one row
+  (`grid grid-cols-6 gap-xs`). Each is a
+  `h-9 rounded-full border text-xs font-semibold` toggle with `aria-pressed`: at
+  rest `border-input bg-background text-slate-700`, picked
+  `border-primary bg-primary text-primary-foreground`.
+- **Customer pays:** a `rounded-lg bg-primary-50 p-sm` panel, the amount
+  `text-xl font-bold text-brand-green tabular-nums`, the saving beside it in
+  `text-xs text-slate-600`. Amounts to the millime, as every offer sends them.
+- **A stored price no chip gives** (a Surprise Bag priced before the chips) is
+  shown and sent exactly as stored, with no chip picked and a line saying so,
+  until the merchant picks one. The form never changes a price by itself.
+- **Under it:** what the form adds (the value promise, the price guidance).
 
 ---
 
@@ -3897,3 +3982,4 @@ deliberate decision from a drift.
 | 2026-11-02 | §19-E50 accepted and §19-E49 superseded: the mobile launch screen shows nothing but the app background (owner decision). No launcher icon on the Android launch frame, no logo or intro in LaunchView; the app opens on its first screen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 2026-11-02 | §19-E51 accepted: the floating tab bar draws an opaque band in `background` over the bottom inset, so the Android navigation buttons no longer sit on scrolling content (owner finding, 3-button navigation).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 2026-12-06 | §13.18 added, §3.1 and §3.4 amended: the automatic offer cover (owner pick, look B "Cream and ink"). An offer with no photo shows the shop's photo, else a cover drawn by the app from the shop's type and name (cream ground, brand-green line icon, Comfortaa name, Caveat type label; Arabic sets the label in the body face). One decision function and one icon set in `packages/shared`. Caveat gains its second role and is bundled on mobile (`Caveat-SemiBold`, subset); the cover name is the one Comfortaa below 20px. Nothing is stored; `via.placeholder.com` leaves the mobile card.                                                                                                         |
+| 2026-12-06 | §13.19, §13.20 and §13.21 added, §13.18 amended: the offer window (owner pick, concept F). The Surprise Bag (New and Edit) and the manual offer are made in one `max-w-6xl` window of three columns that fits 1280 x 650 without scrolling and never scrolls sideways; the offer card is the photo field and shows the full automatic cover on web; one quantity stepper with no spin arrows; one price block with discount chips and the customer price worked out, a stored price no chip gives kept as stored.                                                                                                                                                                                          |

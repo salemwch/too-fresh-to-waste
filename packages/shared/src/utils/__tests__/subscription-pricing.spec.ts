@@ -19,14 +19,18 @@ import {
  * edit to the table fails here instead of moving the expectation with it. The
  * per-day figures are the ones the owner wrote: 663 / 997 millimes a day
  * monthly, 652 / 981 yearly.
+ *
+ * What the merchant pays is a round 100 millimes (owner, 2026-12-06: "we never
+ * work with 1 or 10 millimes"), nearest, half up; the HT stays the owner's
+ * figure and the VAT is the rest.
  */
 
 const GRID: Array<[SubscriptionTier, SubscriptionCycle, number, number, number, number]> = [
   // tier, cycle, HT, VAT, TTC charged, per-day HT
-  ['standard', 'monthly', 19_900, 3_781, 23_681, 663],
-  ['standard', 'yearly', 238_000, 45_220, 283_220, 652],
-  ['pro', 'monthly', 29_900, 5_681, 35_581, 997],
-  ['pro', 'yearly', 358_000, 68_020, 426_020, 981],
+  ['standard', 'monthly', 19_900, 3_800, 23_700, 663],
+  ['standard', 'yearly', 238_000, 45_200, 283_200, 652],
+  ['pro', 'monthly', 29_900, 5_700, 35_600, 997],
+  ['pro', 'yearly', 358_000, 68_000, 426_000, 981],
 ];
 
 describe('subscriptionPrice', () => {
@@ -63,20 +67,23 @@ describe('subscriptionPrice', () => {
         expect(amount).toBeGreaterThan(0);
       }
       expect(price.htMillimes + price.vatMillimes).toBe(price.ttcMillimes);
+      expect(price.ttcMillimes % 100).toBe(0);
     },
   );
 });
 
 describe('withSubscriptionVat', () => {
-  // Every grid price lands on a whole millime, so these amounts are the only
-  // place a change of rounding (floor, ceil, none) shows.
+  // HT x 1.19, then to the nearest 100 millimes, half up. The edges are
+  // amounts whose exact TTC sits on or next to a 50.
   it.each([
-    [50, 60, 'x.5 rounds up'],
-    [3, 4, 'above half rounds up'],
-    [1, 1, 'below half rounds down'],
+    [5_000, 6_000, '5.950 is exactly half: up'],
+    [7_100, 8_400, '8.449 is just below half: down'],
+    [19_900, 23_700, '23.681: up to 23.700'],
+    [29_900, 35_600, '35.581: up to 35.600'],
+    [238_000, 283_200, '283.220: down to 283.200'],
+    [358_000, 426_000, '426.020: down to 426.000'],
+    [100_000, 119_000, 'already round stays as it is'],
     [0, 0, 'nothing stays nothing'],
-    [10, 12, 'where 10 x 1.19 is 11.899999999999999 in floats'],
-    [19_900, 23_681, 'a grid price, a whole millime'],
   ])('%d HT is %d with tax: %s', (ht, ttc) => {
     expect(withSubscriptionVat(ht)).toBe(ttc);
   });

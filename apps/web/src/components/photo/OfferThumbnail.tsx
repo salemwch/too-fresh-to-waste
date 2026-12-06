@@ -4,17 +4,20 @@ import { useState } from 'react';
 import {
   establishmentTypeIcon,
   offerVisual,
+  type EstablishmentType,
   type OfferVisualEstablishment,
 } from '@foodwaste/shared';
 
 import { cn } from '@/lib/utils';
 
-/** The two thumbnail boxes the dashboard draws, both under 120px: the compact cover (§13.18). */
+/** The boxes the dashboard draws: two thumbnails under 120px (the compact cover), and the card (§13.18). */
 const SIZE_CLASS = {
   /** 48px: a Surprise Bag row, a usual offer. */
   sm: 'size-12 rounded-md',
   /** 72px: the merchant offer card. */
   md: 'size-[72px] rounded-lg',
+  /** The offer card's own media, as customers see it: the full cover (the offer window, §13.19). */
+  card: 'w-full aspect-[4/3] rounded-md',
 } as const;
 
 export type OfferThumbnailSize = keyof typeof SIZE_CLASS;
@@ -31,6 +34,8 @@ interface OfferThumbnailProps {
   className?: string;
   /** Extra classes on a photo (an inactive offer's grey). */
   photoClassName?: string;
+  /** The shop type in the reader's language: the full cover's label (`card` only). */
+  typeLabelOf?: (type: EstablishmentType) => string;
 }
 
 /** The URLs that failed, for the pair of URLs they failed under. */
@@ -57,6 +62,7 @@ export function OfferThumbnail({
   alt,
   className,
   photoClassName,
+  typeLabelOf,
 }: OfferThumbnailProps) {
   const key = `${photo ?? ''}\n${shop?.image ?? ''}\n${String(shop?.images?.[0] ?? '')}`;
   const [failures, setFailures] = useState<Failures>({ key, urls: [] });
@@ -82,11 +88,16 @@ export function OfferThumbnail({
 
   // The shop's name names the picture; with none, the alt the photo had.
   const label = visual.name || alt;
+  const full = size === 'card';
   return (
     <div
       data-testid='offer-cover'
       data-cover-type={visual.type}
-      className={cn(box, 'flex items-center justify-center bg-brand-cream')}
+      className={cn(
+        box,
+        'flex items-center justify-center bg-brand-cream',
+        full && 'flex-col gap-xs p-sm text-center',
+      )}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
       <svg
@@ -98,12 +109,28 @@ export function OfferThumbnail({
         strokeLinejoin='round'
         aria-hidden='true'
         focusable='false'
-        className='size-1/2 text-brand-green'
+        className={cn('text-brand-green', full ? 'size-8 shrink-0' : 'size-1/2')}
       >
         {establishmentTypeIcon(visual.type).map(d => (
           <path key={d} d={d} />
         ))}
       </svg>
+      {full && visual.name && (
+        <span
+          aria-hidden='true'
+          className='line-clamp-2 font-heading text-md font-bold text-primary-500'
+        >
+          {visual.name}
+        </span>
+      )}
+      {full && typeLabelOf && (
+        <span
+          aria-hidden='true'
+          className='truncate font-annotation text-lg font-semibold text-brand-green rtl:font-sans rtl:text-sm'
+        >
+          {typeLabelOf(visual.type)}
+        </span>
+      )}
     </div>
   );
 }

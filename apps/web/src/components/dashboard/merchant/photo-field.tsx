@@ -1,10 +1,19 @@
 'use client';
 
 import { useCallback, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
 import { ImagePlus, X } from 'lucide-react';
+import type { OfferVisualEstablishment } from '@foodwaste/shared';
+
+import { OfferThumbnail } from '@/components/photo/OfferThumbnail';
+import { MISSING_VALUE, useFormat } from '@/lib/use-format';
+
+import { typedDir } from './offer-window/typed-dir';
 
 /** The types the offer and Surprise Bag photo routes keep (`IMAGE_PRESETS.offer`). */
 const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
+
+const FILE_INPUT = 'sr-only';
 
 /** A photo the merchant picked, not sent yet, and its preview. */
 export interface PickedPhoto {
@@ -41,100 +50,118 @@ interface PhotoFieldCopy {
   label: string;
   /** Next to the label: optional, and the types. */
   hint: string;
-  /** The empty drop zone's call to pick one. */
+  /** The call to pick one, on the picture while the offer has no photo of its own. */
   cta: string;
   previewAlt: string;
   /** Takes back the photo just picked. */
   remove: string;
-  /** Picks another in place of the stored one (`current`). */
+  /** The call to pick another, on the picture once the offer has its own photo. */
   replace?: string;
 }
 
-interface PhotoFieldProps {
+interface OfferCardFieldProps {
   copy: PhotoFieldCopy;
   picked: PickedPhoto | null;
   onPick: (event: ChangeEvent<HTMLInputElement>) => void;
   onRemove: () => void;
   /** The photo already stored, shown until another is picked; it is replaced, never removed. */
   current?: string | undefined;
+  /** The offer's shop: its name on the card, its photo or cover when the offer has none. */
+  shop: OfferVisualEstablishment | null | undefined;
+  /** The offer's name as the customer reads it. */
+  name: string;
+  originalPrice: number | null;
+  customerPrice: number | null;
   disabled?: boolean;
-  /** Under the field, e.g. why a photo helps. */
+  /** Under the card, e.g. why a photo helps. */
   children?: ReactNode;
 }
 
-const FILE_INPUT = 'sr-only';
-
 /**
- * The offer and Surprise Bag photo field: an empty drop zone, or the preview
- * of the photo picked (removable) or stored (replaceable). Shared by the
- * one-off offer panel and the Surprise Bag form.
+ * The offer card as customers see it, and the photo field in one (DESIGN.md
+ * §13.19): its picture is the offer's photo (picked or stored), else the
+ * shop's, else the automatic cover (§13.18); tapping it picks a photo. A photo
+ * just picked can be taken back; a stored one is replaced, never removed.
+ * Shared by the one-off offer and the Surprise Bag forms.
  */
-export function PhotoField({
+export function OfferCardField({
   copy,
   picked,
   onPick,
   onRemove,
   current,
+  shop,
+  name,
+  originalPrice,
+  customerPrice,
   disabled = false,
   children,
-}: PhotoFieldProps) {
-  const shown = picked?.preview ?? current;
+}: OfferCardFieldProps) {
+  const tType = useTranslations('dashboard.adminShared.establishmentTypes');
+  const fmt = useFormat();
+  const ownPhoto = picked?.preview ?? current;
+  const money = (value: number | null) =>
+    value === null ? MISSING_VALUE : fmt.money(value, 'TND');
+
   return (
     <div className='space-y-xs'>
-      <div className='flex items-center justify-between'>
-        <p className='text-xs font-semibold text-slate-700'>{copy.label}</p>
-        <span className='text-[11px] text-slate-400'>{copy.hint}</span>
-      </div>
-
-      {shown ? (
-        <div className='relative rounded-lg overflow-hidden border border-slate-200'>
-          {/* A `data:` preview or the stored offer photo, as the offer card shows it. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shown} alt={copy.previewAlt} className='w-full h-28 object-cover' />
-          {picked ? (
-            <>
-              <button
-                type='button'
-                onClick={onRemove}
-                disabled={disabled}
-                aria-label={copy.remove}
-                className='absolute top-1.5 end-1.5 rounded-full bg-black/50 p-xs text-white hover:bg-black/70 transition-colors'
-              >
-                <X className='h-3 w-3' />
-              </button>
-              <p className='absolute bottom-0 inset-x-0 bg-black/40 px-sm py-xs text-[10px] text-white truncate'>
-                {picked.file.name}
-              </p>
-            </>
-          ) : (
-            copy.replace && (
-              <label className='absolute bottom-1.5 end-1.5 inline-flex cursor-pointer items-center gap-xs rounded-md bg-black/50 px-sm py-xs text-xs text-white hover:bg-black/70 transition-colors focus-within:ring-2 focus-within:ring-primary/30'>
-                <ImagePlus className='h-3 w-3' aria-hidden='true' />
-                {copy.replace}
-                <input
-                  type='file'
-                  accept={PHOTO_ACCEPT}
-                  className={FILE_INPUT}
-                  disabled={disabled}
-                  onChange={onPick}
-                />
-              </label>
-            )
+      <div className='rounded-lg border border-slate-200 bg-background p-xs shadow-sm'>
+        <div className='relative'>
+          <OfferThumbnail
+            photo={ownPhoto}
+            shop={shop}
+            size='card'
+            alt={copy.previewAlt}
+            typeLabelOf={type => tType(type)}
+          />
+          <label
+            className={`absolute inset-0 flex items-end justify-center rounded-md pb-sm focus-within:ring-2 focus-within:ring-ring ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          >
+            <span className='inline-flex items-center gap-xs rounded-full bg-background px-md py-xs text-xs font-semibold text-primary-500 shadow-sm'>
+              <ImagePlus className='size-4' aria-hidden='true' />
+              {ownPhoto ? (copy.replace ?? copy.cta) : copy.cta}
+            </span>
+            <span className='sr-only'>{copy.label}</span>
+            <span className='sr-only'>{copy.hint}</span>
+            <input
+              type='file'
+              accept={PHOTO_ACCEPT}
+              className={FILE_INPUT}
+              disabled={disabled}
+              onChange={onPick}
+            />
+          </label>
+          {picked && (
+            <button
+              type='button'
+              onClick={onRemove}
+              disabled={disabled}
+              aria-label={copy.remove}
+              className='absolute end-xs top-xs rounded-full bg-black/50 p-xs text-white transition-colors hover:bg-black/70'
+            >
+              <X className='size-4' aria-hidden='true' />
+            </button>
           )}
         </div>
-      ) : (
-        <label className='flex flex-col items-center justify-center gap-1.5 h-20 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors focus-within:ring-2 focus-within:ring-primary/30'>
-          <ImagePlus className='h-5 w-5 text-slate-400' />
-          <span className='text-xs text-slate-400'>{copy.cta}</span>
-          <input
-            type='file'
-            accept={PHOTO_ACCEPT}
-            className={FILE_INPUT}
-            disabled={disabled}
-            onChange={onPick}
-          />
-        </label>
-      )}
+        <div className='space-y-xxs px-xs pb-xxs pt-xs'>
+          <p
+            dir={typedDir(name)}
+            className='truncate font-heading text-md font-bold text-primary-500'
+          >
+            {name}
+          </p>
+          <div className='flex items-baseline justify-between gap-sm'>
+            <p dir={typedDir(shop?.name)} className='min-w-0 truncate text-xs text-slate-500'>
+              {shop?.name}
+            </p>
+            <p className='flex shrink-0 items-baseline gap-x-xs tabular-nums'>
+              <span className='text-xs text-slate-400 line-through'>{money(originalPrice)}</span>
+              <span className='text-sm font-bold text-brand-green'>{money(customerPrice)}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+      {picked && <p className='truncate text-xs text-slate-500'>{picked.file.name}</p>}
       {children}
     </div>
   );

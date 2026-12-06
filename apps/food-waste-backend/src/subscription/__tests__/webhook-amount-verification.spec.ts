@@ -172,7 +172,7 @@ describe('SubscriptionService.handleWebhook — amount verification', () => {
   describe('a payment is checked against the amount it was started for', () => {
     it('honours a payment started at the old price that completes after the change', async () => {
       // Started at 15.500 before the grid moved: the merchant was asked for
-      // 15.500 and paid it, so it grants, although the table now says 23.681.
+      // 15.500 and paid it, so it grants, although the table now says 23.700.
       const model = arrange({
         tier: 'standard',
         cycle: 'monthly',

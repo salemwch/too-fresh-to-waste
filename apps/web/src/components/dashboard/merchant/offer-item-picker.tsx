@@ -14,6 +14,8 @@ import {
 } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 
+import { typedDir } from './offer-window/typed-dir';
+
 /** One item of an offer, as the API takes it. */
 export type OfferItem = ApiSchemas['OfferItemDto'];
 
@@ -133,6 +135,7 @@ export function OfferItemPicker({ value, onChange }: OfferItemPickerProps) {
           <input
             id={`${id}-other`}
             value={otherName}
+            dir={typedDir(otherName)}
             maxLength={OFFER_ITEM_NAME_LENGTH.max}
             placeholder={t('otherPlaceholder')}
             onChange={e => setOtherName(e.target.value)}

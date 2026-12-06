@@ -244,13 +244,18 @@ describe('the daily bag suggestion', () => {
       'Croissants et pains au chocolat du jour.',
     );
     expect(within(dialog).getByLabelText(form.originalPrice)).toHaveValue('30');
-    expect(within(dialog).getByLabelText(form.discountedPrice)).toHaveValue('12');
+    // 30 -> 12 is the -60% chip, and what the customer pays shows worked out.
+    expect(within(dialog).getByRole('button', { name: '-60%' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(within(dialog).getByLabelText(form.pickupStart)).toHaveValue('17:00');
     expect(within(dialog).getByLabelText(form.pickupEnd)).toHaveValue('19:00');
     expect(within(dialog).getByLabelText(form.saleTime)).toHaveValue('');
+    // Six every day: one stepper for the week, every day ticked.
+    expect(within(dialog).getByLabelText(form.sameEach)).toHaveValue('6');
     for (const day of Object.values(form.days)) {
       expect(within(dialog).getByRole('checkbox', { name: day })).toBeChecked();
-      expect(within(dialog).getByLabelText(`Bags on ${day}`)).toHaveValue(6);
     }
     expect(within(dialog).getByRole('checkbox', { name: /I promise every bag/ })).not.toBeChecked();
     expect(within(dialog).getByRole('switch', { name: form.automatic })).toHaveAttribute(
