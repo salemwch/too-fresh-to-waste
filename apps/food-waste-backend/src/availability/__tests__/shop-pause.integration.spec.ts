@@ -13,11 +13,12 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { UserRole } from '@foodwaste/shared';
+import { UserRole, UserStatus } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { insertActiveShopOwner } from '../../../test/helpers/active-shop-owner';
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -238,6 +239,8 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
       tradingShop(shop, owner),
       tradingShop(otherShop, otherMerchant),
     ] as never[]);
+    // The shop's owner, ACTIVE: order creation refuses a shop whose owner is not.
+    await insertActiveShopOwner(connection, owner);
   });
 
   const published = new Date(Date.now() - 2 * HOUR_MS);
@@ -757,6 +760,11 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
       ['status suspended', { status: EstablishmentStatus.SUSPENDED }, 'ESTABLISHMENT_SUSPENDED'],
       ['status rejected', { status: EstablishmentStatus.REJECTED }, 'ESTABLISHMENT_REJECTED'],
       ['status inactive', { status: EstablishmentStatus.INACTIVE }, 'ESTABLISHMENT_INACTIVE'],
+      [
+        'held for its owner’s account (OwnerHoldService), its owner suspended',
+        { ownerHold: { at: ENDED, status: UserStatus.SUSPENDED } },
+        'ESTABLISHMENT_SUSPENDED',
+      ],
       ['on a trial still running', { subscriptionStatus: 'trial', trialEndsAt: RUNNING }, null],
       [
         'on a trial that ended, the scan not run yet',
@@ -799,10 +807,20 @@ describe('Pausing a shop (real MongoDB, HTTP)', () => {
       ),
     );
 
-    /** The trading shop again, standing as `fields` say. */
+    /**
+     * The trading shop again, standing as `fields` say; its owner suspended
+     * when the shop is held, ACTIVE otherwise, as the hold follows the
+     * account (Resume reads the owner now: `OffersService.settleOwnerHold`).
+     */
     const standAs = async (fields: Json): Promise<void> => {
       await establishmentModel.collection.deleteOne({ _id: shop });
       await establishmentModel.collection.insertOne(tradingShop(shop, owner, fields) as never);
+      await connection
+        .collection('users')
+        .updateOne(
+          { _id: owner },
+          { $set: { status: fields['ownerHold'] ? UserStatus.SUSPENDED : UserStatus.ACTIVE } },
+        );
     };
 
     it.each(CASES)(

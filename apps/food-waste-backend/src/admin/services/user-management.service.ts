@@ -19,6 +19,10 @@ import {
   AdminBulkUserActionEvent,
   type SessionsEndedInWrite,
 } from '../../common/events/admin-user.events';
+import {
+  USER_STATUS_WRITTEN_EVENT,
+  UserStatusWrittenEvent,
+} from '../../common/events/user-status.events';
 import { IUser } from '../../common/interfaces/user.interface';
 import { UserMapper } from '../../common/mappers/user.mapper';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
@@ -1313,6 +1317,9 @@ export class UserManagementService {
           sessionsEnded,
         ),
       );
+      // Every status write announces itself, whoever wrote it (the owner
+      // hold follows the account: `OwnerHoldListener`).
+      await this.eventBus.emit(USER_STATUS_WRITTEN_EVENT, new UserStatusWrittenEvent(userId));
 
       // Emit specific status events for targeted reactions
       const eventReason = updateDto.reason ?? 'No reason provided';

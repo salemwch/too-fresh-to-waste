@@ -19,6 +19,14 @@ domain rules live in `.claude/work/merchant-daily-availability.md` and
 - 🛑 **Shop pause:** the shop stops taking orders and its offers on sale pause
   with it, in one transaction (`ShopPauseService`); resuming puts back what the
   pause took.
+- 🔒 **Owner hold:** a shop whose owner's account is not ACTIVE takes no new
+  order; its offers on sale pause with scope `owner` and nothing goes on sale
+  until the owner is ACTIVE again, booked orders kept (`OwnerHoldService`, run
+  by `OwnerHoldListener` on every status write, `user.status_written`, and by
+  `OwnerHoldSweepTask` every 10 minutes as the catch-up). Closed owners hold
+  too. Drafts and bag set-up still work; Publish, Retry and Resume sale are
+  hidden while held, and each path that puts an offer on sale reads the owner
+  now (`OffersService.settleOwnerHold`).
 - 🧺 **Bag listings:** create, edit, switch off and on, image upload
   (`BagListingsService`); a complete bag needs the value promise
   (`DAILY_BAG_VALUE_PROMISE`) and a sale time before the pickup ends
@@ -206,7 +214,8 @@ pnpm --filter @foodwaste/backend test:db:local src/availability/__tests__   # re
 - DTOs validated with `class-validator` (whitelist); the value promise must be
   given for the bag's original price.
 - The automatic publication acts as the owner and runs only while the owner's
-  account is ACTIVE.
+  account is ACTIVE; a day failed only for that (`DAILY_BAG_OWNER_INACTIVE`)
+  goes on sale at the next run once the owner is ACTIVE again.
 
 ---
 
@@ -239,7 +248,7 @@ All codes are in `common/errors/catalog` (en, fr, ar).
 | `DAILY_BAG_CANCELLED`         | 400  | Cancelled: nothing on sale to pause                        |
 | `DAILY_BAG_CHANGED`           | 409  | The day changed meanwhile                                  |
 | `DAILY_BAG_PUBLISH_FAILED`    | day  | Tries spent, or refused for a reason not the shop's; Retry |
-| `DAILY_BAG_OWNER_INACTIVE`    | day  | Not published automatically: the owner's account inactive  |
+| `DAILY_BAG_OWNER_INACTIVE`    | day  | Owner's account inactive (shop held); retried once active  |
 
 A day's `failure.code` is always one of `DAY_FAILURE_CODES` in
 `@foodwaste/shared`: a publish gate refusal (`PUBLISH_GATE_ERROR_CODES`) as

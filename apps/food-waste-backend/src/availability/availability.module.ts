@@ -22,13 +22,17 @@ import {
   BagSuggestionDismissal,
   BagSuggestionDismissalSchema,
 } from './schemas/bag-suggestion-dismissal.schema';
+import { OwnerHoldListener } from './owner-hold.listener';
+import { OwnerHoldService } from './owner-hold.service';
+import { OwnerHoldSweepTask } from './owner-hold-sweep.task';
 import { DailyAvailability, DailyAvailabilitySchema } from './schemas/daily-availability.schema';
 import { ShopPauseController } from './shop-pause.controller';
 import { ShopPauseService } from './shop-pause.service';
 
 /**
  * What a shop puts on sale and when (`.claude/work/merchant-daily-availability.md`):
- * the shop's own pause, its Surprise Bag listings, each bag's day and the
+ * the shop's own pause, its hold while its owner's account is not ACTIVE,
+ * its Surprise Bag listings, each bag's day and the
  * sweep that alerts and publishes them. Its own module because
  * it moves the shop and its offers together, and the offers module already
  * depends on the establishments module.
@@ -62,6 +66,9 @@ import { ShopPauseService } from './shop-pause.service';
     DailyBagAlertsService,
     DailyBagsSweepService,
     DailyBagsSweepTask,
+    OwnerHoldService,
+    OwnerHoldListener,
+    OwnerHoldSweepTask,
   ],
 })
 export class AvailabilityModule {}

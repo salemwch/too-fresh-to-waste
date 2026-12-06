@@ -2,6 +2,7 @@ import { DAY_FAILURE_CODES, type DayFailureCode } from '@foodwaste/shared';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -18,6 +19,7 @@ import {
   type OfferViewer,
 } from '../offers/offers.service';
 import { Offer, OfferStatus, type OfferDocument } from '../offers/schemas/offer.schema';
+import { isOwnerHoldRefusal } from '../offers/utils/publish-gate.util';
 import { BagListingsService, type StoredBagListing } from './bag-listings.service';
 import type { DailyBagDto } from './dto/daily-bag.dto';
 import { BagListing, type BagListingDocument } from './schemas/bag-listing.schema';
@@ -73,6 +75,12 @@ const DAY_OFFER_FIELDS = 'status availableUntil totalQuantity reservedQuantity s
 /** A refusal the automatic publication records on the day without trying (`refuseOnSchedule`). */
 export type ScheduledRefusal = Extract<DayFailureCode, 'DAILY_BAG_OWNER_INACTIVE'>;
 
+/**
+ * The failure the owner hold alone causes: the day is retried once the hold
+ * lifts (`publishOnSchedule`), not left failed for the rest of the day.
+ */
+const OWNER_INACTIVE: DayFailureCode = 'DAILY_BAG_OWNER_INACTIVE';
+
 /** The statuses in which a day's offer is on sale. */
 const ON_SALE: ReadonlySet<unknown> = new Set([OfferStatus.ACTIVE, OfferStatus.SOLD_OUT]);
 
@@ -121,6 +129,7 @@ export class DailyBagsService {
   async today(establishmentId: string, actor: EstablishmentViewer): Promise<DailyBagDto[]> {
     const listings = await this.listings.listForStaff(establishmentId, actor);
     const now = shopMoment(new Date());
+    const held = await this.offersService.isHeldForOwner(new Types.ObjectId(establishmentId));
     const days = await this.dayModel
       .find({ establishmentId: new Types.ObjectId(establishmentId), date: now.date })
       .lean<StoredDay[]>()
@@ -139,7 +148,7 @@ export class DailyBagsService {
     return listings.map(listing => {
       const day = dayOf.get(String(listing._id)) ?? null;
       const offer = day?.offerId ? offerOf.get(String(day.offerId)) : undefined;
-      return toDailyBagView(listing, day, now, offer);
+      return toDailyBagView(listing, day, now, offer, held);
     });
   }
 
@@ -272,6 +281,11 @@ export class DailyBagsService {
    * DAILY_BAG_PUBLISH_FAILED, and the shop's Retry publishes it. A day whose
    * tries are spent with no failure written (the last write failed too) is
    * marked failed by the next sweep. True when the bags went on sale.
+   *
+   * A day failed only by the owner hold (DAILY_BAG_OWNER_INACTIVE) is open
+   * to it again: the sweep calls this only once the owner's account lets the
+   * shop trade, so the bags go on sale the minute the hold lifts instead of
+   * staying failed for the day.
    */
   async publishOnSchedule(
     listing: StoredBagListing,
@@ -284,7 +298,7 @@ export class DailyBagsService {
       listingId: listing._id,
       date: now.date,
       offerId: null,
-      failure: null,
+      $or: [{ failure: null }, { 'failure.code': OWNER_INACTIVE }],
       skipped: { $ne: true },
     };
     const claimed = await this.dayModel
@@ -403,6 +417,17 @@ export class DailyBagsService {
     now: ShopMoment,
     actor: OfferViewer,
   ): Promise<ListingPublication | null> {
+    // The shop's owner hold as its owner's account says now, before the
+    // transaction opens: its snapshot would not see a hold lifted after it
+    // began (`OffersService.settleShopOwnerHold`).
+    const shopOf = await this.bagListingModel
+      .findById(listingId)
+      .select('establishmentId')
+      .lean<{ establishmentId: Types.ObjectId }>()
+      .exec();
+    if (shopOf) {
+      await this.offersService.settleShopOwnerHold(shopOf.establishmentId);
+    }
     try {
       const publication = await this.inTransaction(async session => {
         const listing = await this.bagListingModel
@@ -529,7 +554,8 @@ export class DailyBagsService {
   private async view(listing: StoredBagListing, now: ShopMoment): Promise<DailyBagDto> {
     const day = await this.findDay(listing._id, now.date);
     const offer = day?.offerId ? await this.offerOf(day.offerId) : null;
-    return toDailyBagView(listing, day, now, offer ?? undefined);
+    const held = await this.offersService.isHeldForOwner(listing.establishmentId);
+    return toDailyBagView(listing, day, now, offer ?? undefined, held);
   }
 
   /** A day's offer as today's view shows it; null when it is gone. */
@@ -652,11 +678,17 @@ function listingDayOffer(listing: StoredBagListing, date: string, plan: DayPlan)
  * the shop is told (`DAY_FAILURE_CODES`): a publish gate refusal as itself,
  * any other (a code the shop cannot act on today, or none) as
  * DAILY_BAG_PUBLISH_FAILED, for the shop to Retry. The caller is still
- * answered the refusal itself.
+ * answered the refusal itself, except the owner hold's, answered as the
+ * code it records (DAILY_BAG_OWNER_INACTIVE).
  */
 function refusalOf(error: unknown): PublicationRefused | null {
   if (!(error instanceof HttpException) || error.getStatus() >= 500) {
     return null;
+  }
+  if (isOwnerHoldRefusal(error)) {
+    // The owner hold (`ownerHoldRefusal`): the day and the shop are told the
+    // hold's own reason, which says what lifts it.
+    return new PublicationRefused(new ForbiddenException(appError(OWNER_INACTIVE)), OWNER_INACTIVE);
   }
   const code = codeOf(error);
   return new PublicationRefused(error, isDayFailure(code) ? code : PUBLISH_FAILED);
@@ -681,6 +713,7 @@ function toDailyBagView(
   day: StoredDay | null,
   now: ShopMoment,
   offer: DayOffer | undefined,
+  held: boolean,
 ): DailyBagDto {
   const plan = dayPlan(listing, day, now, offer ?? null);
   // On sale, today's number is the offer's.
@@ -691,7 +724,7 @@ function toDailyBagView(
     ...(listing.image !== undefined && { image: listing.image }),
     date: now.date,
     state: plan.state,
-    actions: dayActions(plan, listing, offer ?? null),
+    actions: dayActions(plan, listing, offer ?? null, held),
     ...(quantity !== null && { quantity }),
     autoPublish: listing.autoPublish === true,
     ...(listing.saleTime !== undefined && { saleTime: listing.saleTime }),

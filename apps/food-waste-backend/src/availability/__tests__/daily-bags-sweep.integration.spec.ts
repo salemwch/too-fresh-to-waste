@@ -90,6 +90,7 @@ import {
   type DailyAvailabilityDocument,
 } from '../schemas/daily-availability.schema';
 import { WEEKDAYS } from '../utils/bag-listing-setup.util';
+import { shopMoment } from '../utils/day-plan.util';
 
 import type { FidMessage, Message, TokenMessage } from 'firebase-admin/messaging';
 import type { Queue } from 'bull';
@@ -977,6 +978,55 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
       expect(pushes()).toEqual([]);
     });
 
+    it.each([UserStatus.PENDING, UserStatus.SUSPENDED, UserStatus.BLOCKED])(
+      'a shop whose owner is %s gets neither alert, before its hold is even written',
+      async status => {
+        await userModel.collection.updateOne({ _id: owner }, { $set: { status } });
+        await bag();
+        await bag({ autoPublish: true, name: 'Panier auto' });
+
+        expect(await sweepAt('18:10')).toEqual(NONE);
+        expect(await sweepAt('18:15')).toEqual(NONE);
+
+        expect(pushes()).toEqual([]);
+      },
+    );
+
+    it('a shop held for its owner, its owner suspended, gets neither alert', async () => {
+      await userModel.collection.updateOne(
+        { _id: owner },
+        { $set: { status: UserStatus.SUSPENDED } },
+      );
+      await establishmentModel.collection.updateOne(
+        { _id: shop },
+        { $set: { ownerHold: { at: new Date(), status: UserStatus.SUSPENDED } } },
+      );
+      await bag();
+      await bag({ autoPublish: true, name: 'Panier auto' });
+
+      expect(await sweepAt('18:10')).toEqual(NONE);
+      expect(await sweepAt('18:15')).toEqual(NONE);
+
+      expect(pushes()).toEqual([]);
+    });
+
+    it('a hold left behind by an owner ACTIVE again costs neither alert nor the sale, which lifts it', async () => {
+      await establishmentModel.collection.updateOne(
+        { _id: shop },
+        { $set: { ownerHold: { at: new Date(), status: UserStatus.SUSPENDED } } },
+      );
+      await bag();
+      await bag({ autoPublish: true, name: 'Panier auto' });
+
+      expect(await sweepAt('18:10')).toEqual({ ...NONE, prompts: 1 });
+      expect(await sweepAt('18:15')).toEqual({ ...NONE, notices: 1 });
+      expect(await sweepAt('18:30')).toEqual({ ...NONE, published: 1 });
+
+      expect(await offers()).toHaveLength(1);
+      const stored = await establishmentModel.collection.findOne({ _id: shop });
+      expect(stored).not.toHaveProperty('ownerHold');
+    });
+
     it('a closed shop gets neither alert and nothing on sale, even one still approved and paid', async () => {
       await establishmentModel.collection.updateOne({ _id: shop }, { $set: { isDeleted: true } });
       await bag();
@@ -1047,6 +1097,84 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
 
       expect(await sweepAt('18:30')).toEqual({ ...NONE, prompts: 1, published: 1 });
       expect(await offers()).toHaveLength(1);
+    });
+
+    it('a day failed only by the hold goes on sale at the next run once the owner is ACTIVE again; no Publish while held', async () => {
+      await userModel.collection.updateOne(
+        { _id: owner },
+        { $set: { status: UserStatus.PENDING } },
+      );
+      const id = await bag({ autoPublish: true });
+
+      expect(await sweepAt('18:30')).toEqual(NONE);
+      expect(await todayOf(id)).toMatchObject({
+        state: 'failed',
+        failure: { code: 'DAILY_BAG_OWNER_INACTIVE' },
+      });
+      // Held: nothing it can tap puts the bags on sale.
+      expect((await todayOf(id))['actions']).not.toContain('publish');
+      expect(await sweepAt('18:31')).toEqual(NONE);
+      expect(await offers()).toEqual([]);
+
+      // The owner confirms their email address (ACTIVE): Retry is back, and
+      // the next run puts the bags on sale without it.
+      await userModel.collection.updateOne({ _id: owner }, { $set: { status: UserStatus.ACTIVE } });
+      expect((await todayOf(id))['actions']).toContain('publish');
+      expect(await sweepAt('18:32')).toEqual({ ...NONE, published: 1 });
+
+      expect(await offers()).toHaveLength(1);
+      const [day] = await days();
+      expect(day).not.toHaveProperty('failure');
+      expect(day?.['offerId']).toEqual((await offers())[0]?.['_id']);
+    });
+
+    it('a day failed for another reason stays failed when the owner is ACTIVE', async () => {
+      const id = await bag({ autoPublish: true });
+      await dayModel.collection.insertOne({
+        listingId: id,
+        establishmentId: shop,
+        date: TODAY,
+        skipped: false,
+        failure: { code: 'DAILY_BAG_PUBLISH_FAILED', at: new Date() },
+      } as never);
+
+      expect(await sweepAt('18:31')).toEqual(NONE);
+      expect(await offers()).toEqual([]);
+
+      // The claim refuses it too, whatever its caller read: only the hold's
+      // failure is open to the automatic publication again.
+      const dailyBags = (sweep as unknown as { dailyBags: DailyBagsService }).dailyBags;
+      const listing = await listingModel.findById(id).lean().exec();
+      clockAt('18:32');
+      await expect(
+        dailyBags.publishOnSchedule(listing as never, shopMoment(new Date()), {
+          userId: owner.toHexString(),
+          role: UserRole.MERCHANT,
+        }),
+      ).resolves.toBe(false);
+      expect(await offers()).toEqual([]);
+      const [day] = await days();
+      expect(day?.['failure']).toMatchObject({ code: 'DAILY_BAG_PUBLISH_FAILED' });
+    });
+
+    it("the shop's own Publish while held is refused, and the day records the hold's reason", async () => {
+      await userModel.collection.updateOne(
+        { _id: owner },
+        { $set: { status: UserStatus.SUSPENDED } },
+      );
+      const id = await bag();
+      clockAt('18:20');
+
+      const r = await call(OWNER, 'POST', dayPath(id, '/publish'));
+
+      expect(r.status).toBe(403);
+      expect(r.code).toBe('DAILY_BAG_OWNER_INACTIVE');
+      expect(await offers()).toEqual([]);
+      const [day] = await days();
+      expect(day?.['failure']).toMatchObject({ code: 'DAILY_BAG_OWNER_INACTIVE' });
+      // The hold was written by that Publish: it reads the owner now.
+      const stored = await establishmentModel.collection.findOne({ _id: shop });
+      expect(stored?.['ownerHold']).toMatchObject({ status: UserStatus.SUSPENDED });
     });
 
     it("the refusal is written to that bag's day of today only", async () => {
@@ -1360,10 +1488,18 @@ describe('The Surprise Bag sweep: alerts and automatic publication (real MongoDB
     });
 
     it('nobody to tell: the claim is kept, nobody recorded as reached, not counted, logged once', async () => {
-      await userModel.collection.updateMany(
-        { _id: { $in: [owner, manager] } },
-        { $set: { status: UserStatus.SUSPENDED } },
-      );
+      // The owner and the manager leave ACTIVE after the sweep read the owner
+      // and before the alert reads its recipients: a shop whose owner is not
+      // ACTIVE when the sweep reads it gets no alert at all.
+      const send = alerts.send.bind(alerts);
+      jest.spyOn(alerts, 'send').mockImplementation(async (...args) => {
+        await userModel.collection.updateMany(
+          { _id: { $in: [owner, manager] } },
+          { $set: { status: UserStatus.SUSPENDED } },
+        );
+        const sent = await send(...args);
+        return sent;
+      });
       const id = await bag();
       const log = noop();
       Object.assign(alerts, { logger: log });

@@ -3233,7 +3233,7 @@
         "TRIAL_EXPIRED": "Your subscription has expired. Renew it, then retry.",
         "SHOP_PAUSED": "Your shop is paused. Resume taking orders, then retry.",
         "SHOP_PUBLISHING_STOPPED": "An administrator cancelled one of your offers today. Nothing more can go on sale until tomorrow.",
-        "DAILY_BAG_OWNER_INACTIVE": "Today's bags did not go on sale by themselves: the shop owner's account is not active. Tap Retry to put them on sale yourself, or contact support.",
+        "DAILY_BAG_OWNER_INACTIVE": "Today's bags did not go on sale because the shop owner's account is not active: its email address is not confirmed yet, or the account is suspended. Once it is active again, tap Retry.",
         "DAILY_BAG_WINDOW_OVER": "Today's pickup ended before the bags could go on sale.",
         "DAILY_BAG_PUBLISH_FAILED": "Today's bags could not go on sale by themselves. Tap Retry to try again.",
         "other": "Your bags could not go on sale. Retry, or check your shop and your bag."

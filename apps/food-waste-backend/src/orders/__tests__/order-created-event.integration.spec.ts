@@ -19,6 +19,7 @@
  */
 import mongoose, { type ClientSession, type Connection, type Model, Types } from 'mongoose';
 
+import { insertActiveShopOwner } from '../../../test/helpers/active-shop-owner';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { ORDER_CREATED_EVENT } from '../../common/events/order.events';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
@@ -164,7 +165,7 @@ describe('order.created (real MongoDB)', () => {
     await connection.collection('establishments').insertOne({
       _id: id,
       name: 'Patisserie Test',
-      ownerId: new Types.ObjectId(),
+      ownerId: await insertActiveShopOwner(connection),
       phoneNumber: '+21671000000',
       type: 'bakery',
       address: {

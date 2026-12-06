@@ -282,8 +282,12 @@ export class GoogleAuthService {
     // went out, so a referral code sent now goes on its own event.
     if (!takeOver) {
       await this.announceRegistered(user, dto.referralCode, phoneNumber);
-    } else if (referralCode) {
-      await this.announceReferral(user, referralCode, phoneNumber);
+    } else {
+      // The take-over made the account ACTIVE, committed only now.
+      await this.usersService.announceStatusWritten(user._id.toString());
+      if (referralCode) {
+        await this.announceReferral(user, referralCode, phoneNumber);
+      }
     }
 
     const result = await this.issueSession(user, requestInfo);

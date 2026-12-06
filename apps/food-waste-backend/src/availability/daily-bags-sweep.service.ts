@@ -1,4 +1,4 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
+import { UserRole } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
@@ -9,6 +9,11 @@ import {
   Establishment,
   type EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import {
+  OWNER_STANDING_FIELDS,
+  ownerLetsShopTrade,
+  type OwnerStanding,
+} from '../establishments/utils/owner-hold.util';
 import { Offer, type OfferDocument } from '../offers/schemas/offer.schema';
 import {
   assertCanPublish,
@@ -18,7 +23,7 @@ import {
 import { User, type UserDocument } from '../users/schemas/user.schema';
 import type { StoredBagListing } from './bag-listings.service';
 import { DailyBagAlertsService } from './daily-bag-alerts.service';
-import { DailyBagsService } from './daily-bags.service';
+import { DailyBagsService, type ScheduledRefusal } from './daily-bags.service';
 import { BagListing, type BagListingDocument } from './schemas/bag-listing.schema';
 import {
   DailyAvailability,
@@ -41,7 +46,7 @@ interface SweptShop extends PublishGateInput {
 }
 
 const SHOP_FIELDS =
-  'ownerId status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop ordersPause publishingStop';
+  'ownerId status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop ownerHold ordersPause publishingStop';
 
 /** A day's live offer as the sweep reads it: whether the day is on sale (`dayPlan`). */
 interface SweptOffer {
@@ -50,10 +55,12 @@ interface SweptOffer {
 }
 
 /** The owner's account, as the automatic publication needs it: active, or it does not run. */
-interface SweptOwner {
+interface SweptOwner extends OwnerStanding {
   _id: Types.ObjectId;
-  status?: unknown;
 }
+
+/** The automatic publication's refusal for a shop held for its owner's account. */
+const OWNER_INACTIVE: ScheduledRefusal = 'DAILY_BAG_OWNER_INACTIVE';
 
 /** What one run did, for the log. */
 export interface SweepSummary {
@@ -101,14 +108,15 @@ interface DueContext {
  *   (`DailyBagsService.publishOnSchedule`).
  *
  * An alert goes only to a shop that may publish now (approved, trading, not
- * paused, not stopped for the day): telling a shop to publish what would be
- * refused helps nobody. The automatic publication is not held back that
- * way: its refusal is recorded on the day, with its reason, for the shop to
- * read. It acts as the shop's owner, so it runs only while the owner's
- * account is ACTIVE; otherwise the day is failed with
- * DAILY_BAG_OWNER_INACTIVE, no try spent, and the shop's staff may publish it
- * by hand. Each bag is handled on its own, so one failing does not stop the
- * rest.
+ * paused, not stopped for the day, its owner's account ACTIVE: a shop held
+ * for its owner, `OwnerHoldService`, publishes nothing): telling a shop to
+ * publish what would be refused helps nobody. The automatic publication is
+ * not held back that way: its refusal is recorded on the day, with its
+ * reason, for the shop to read. It acts as the shop's owner, so it runs only
+ * while the owner's account is ACTIVE; otherwise the day is failed with
+ * DAILY_BAG_OWNER_INACTIVE, no try spent (nothing goes on sale by hand
+ * either while the owner hold lasts). Each bag is handled on its own, so one
+ * failing does not stop the rest.
  */
 @Injectable()
 export class DailyBagsSweepService {
@@ -184,19 +192,19 @@ export class DailyBagsSweepService {
             .select('status')
             .lean<SweptOffer[]>()
             .exec(),
-      due.some(({ step }) => step === 'publish')
-        ? this.userModel
-            .find({ _id: { $in: shops.map(shop => shop.ownerId) } })
-            .select('status')
-            .lean<SweptOwner[]>()
-            .exec()
-        : Promise.resolve([]),
+      // Every step asks it: a shop whose owner is not ACTIVE is alerted to
+      // nothing and publishes nothing, held or not yet (`ownerLetsShopTrade`).
+      this.userModel
+        .find({ _id: { $in: shops.map(shop => shop.ownerId) } })
+        .select(OWNER_STANDING_FIELDS)
+        .lean<SweptOwner[]>()
+        .exec(),
     ]);
     const dayOf = new Map(days.map(day => [String(day.listingId), day]));
     const shopOf = new Map(shops.map(shop => [String(shop._id), shop]));
     const offerOf = new Map(offers.map(offer => [String(offer._id), offer]));
     const activeOwners = new Set(
-      owners.filter(owner => owner.status === UserStatus.ACTIVE).map(owner => String(owner._id)),
+      owners.filter(owner => ownerLetsShopTrade(owner)).map(owner => String(owner._id)),
     );
     for (const { listing, step } of due) {
       const shop = shopOf.get(String(listing.establishmentId));
@@ -230,13 +238,17 @@ export class DailyBagsSweepService {
     now: ShopMoment,
     { shop, day, offer, ownerActive }: DueContext,
   ): Promise<boolean> {
-    const plan = dayPlan(listing, day, now, offer);
+    // A day failed only by the owner hold is open again once the owner's
+    // account lets the shop trade: its bags go on sale at the next step
+    // instead of staying failed for the day (`publishOnSchedule` claims it).
+    const retryable = ownerActive && day?.failure?.code === OWNER_INACTIVE;
+    const plan = dayPlan(listing, retryable ? { ...day, failure: null } : day, now, offer);
     if (!OPEN_STATES.has(plan.state) || plan.quantity === null) {
       return false;
     }
     if (step === 'publish') {
       if (!ownerActive) {
-        await this.dailyBags.refuseOnSchedule(listing, now, 'DAILY_BAG_OWNER_INACTIVE');
+        await this.dailyBags.refuseOnSchedule(listing, now, OWNER_INACTIVE);
         return false;
       }
       const published = await this.dailyBags.publishOnSchedule(listing, now, {
@@ -245,7 +257,9 @@ export class DailyBagsSweepService {
       });
       return published;
     }
-    if (alertDone(day?.[step]) || !maySell(shop)) {
+    // The stored hold is not asked (`ownerActive` read the account now): a
+    // hold left behind by an owner ACTIVE again does not cost the alert.
+    if (alertDone(day?.[step]) || !ownerActive || !maySell({ ...shop, ownerHold: null })) {
       return false;
     }
     await this.dailyBags.ensureDay(listing, now.date);

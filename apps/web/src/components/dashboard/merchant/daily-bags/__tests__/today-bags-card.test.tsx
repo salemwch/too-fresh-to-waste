@@ -350,6 +350,26 @@ describe("Today's Surprise Bags", () => {
     await waitFor(() => expect(mockDays.publishToday).toHaveBeenCalledWith('listing-1'));
   });
 
+  it("a day refused while the owner's account is inactive: no Retry while held, Retry once released", async () => {
+    const failed = {
+      ...inState('failed'),
+      failure: { code: 'DAILY_BAG_OWNER_INACTIVE' as const, at: '2026-12-03T17:30:00Z' },
+    };
+    // Held: the server leaves Publish out of the day's actions (`dayActions`'s `held`).
+    const held = renderCard([
+      { ...failed, actions: failed.actions.filter(action => action !== 'publish') },
+    ]);
+    const heldBag = await row();
+    expect(within(heldBag).getByRole('alert')).toHaveTextContent(
+      copy.failure.DAILY_BAG_OWNER_INACTIVE,
+    );
+    expect(within(heldBag).queryByRole('button', { name: copy.retry })).toBeNull();
+    held.unmount();
+
+    renderCard([failed]);
+    expect(within(await row()).getByRole('button', { name: copy.retry })).toBeInTheDocument();
+  });
+
   it('a refusal it does not word reads as the general line', async () => {
     renderCard([{ ...inState('failed'), failure: { code: 'OFFER_PRICING', at: 'x' } }]);
     expect(within(await row()).getByRole('alert')).toHaveTextContent(copy.failure.other);

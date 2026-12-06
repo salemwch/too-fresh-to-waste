@@ -14,6 +14,7 @@ import { ConflictException } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { createMemoryStatsCache } from '../../../test/helpers/memory-stats-cache';
+import { insertActiveShopOwner } from '../../../test/helpers/active-shop-owner';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
@@ -101,7 +102,7 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
     await connection.collection('establishments').insertOne({
       _id: id,
       name: 'Patisserie Test',
-      ownerId: new Types.ObjectId(),
+      ownerId: await insertActiveShopOwner(connection),
       phoneNumber: '+21671000000',
       type: 'bakery',
       address: {

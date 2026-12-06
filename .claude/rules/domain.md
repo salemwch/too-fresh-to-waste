@@ -131,9 +131,12 @@ weekly plan. Spec: `.claude/work/merchant-daily-availability.md`.
 - **Publishing goes through one gate** (`publish-gate.util.ts`). Its refusal
   codes are `PUBLISH_GATE_ERROR_CODES` in `packages/shared`, and the clients
   word each one.
-- **`PAUSED` is an offer status set only by this feature** (a shop's own pause);
-  an administrator's cancel of a published offer still in its window stops the
-  shop's publications for that day, and only an administrator lifts it.
+- **`PAUSED` is an offer status set only by this feature** (a shop's own pause,
+  or the owner hold: a shop whose owner's account is not ACTIVE takes no order
+  and its offers pause with scope `owner` until the owner is ACTIVE again,
+  booked orders kept, `OwnerHoldService`); an administrator's cancel of a
+  published offer still in its window stops the shop's publications for that
+  day, and only an administrator lifts it.
 - **An offer lists what it holds** (`items`, ids from `OFFER_ITEM_IDS` plus
   named `other` items); its `categories` follow from the items
   (`categoriesOfItems`). A shop's type only orders the suggestions; it never

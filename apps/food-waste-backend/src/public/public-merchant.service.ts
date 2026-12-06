@@ -67,7 +67,7 @@ interface StoreRow extends PublicPageInput {
 
 /** What `publicPageState` reads, plus the address. */
 const VISIBILITY_FIELDS =
-  'publicSlug status isActive isDeleted subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop';
+  'publicSlug status isActive isDeleted subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop ownerHold';
 
 const STORE_FIELDS = `ownerId name description type address.city images averageRating totalReviews foundingPartnerAt verifiedAt createdAt ${VISIBILITY_FIELDS}`;
 

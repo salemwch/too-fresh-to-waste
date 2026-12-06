@@ -25,7 +25,7 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { UserRole } from '@foodwaste/shared';
+import { UserRole, UserStatus } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
@@ -104,7 +104,13 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     offerModel = connection.model('Offer', OfferSchema) as unknown as Model<never>;
     const establishmentModel = connection.model(Establishment.name, EstablishmentSchema);
     await connection.collection('users').insertMany([
-      { _id: owner, role: 'merchant', firstName: 'Amel', lastName: 'Owner' },
+      {
+        _id: owner,
+        role: 'merchant',
+        status: UserStatus.ACTIVE,
+        firstName: 'Amel',
+        lastName: 'Owner',
+      },
       { _id: manager, role: 'location_manager', firstName: 'Mehdi', lastName: 'Manager' },
     ]);
 

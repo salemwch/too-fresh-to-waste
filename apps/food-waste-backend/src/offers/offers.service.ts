@@ -37,7 +37,17 @@ import { StreakService } from '../sustainability/services/streak.service';
 import {
   EstablishmentDocument,
   EstablishmentType,
+  type OrdersPause,
+  type OwnerHold,
 } from '../establishments/schemas/establishment.schema';
+import {
+  OWNER_STANDING_PROJECTION,
+  heldForOwner,
+  heldStatusOf,
+  ownerLetsShopTrade,
+  type OwnerStanding,
+  type ShopHoldSync,
+} from '../establishments/utils/owner-hold.util';
 
 import {
   MIN_EXISTENCE_MS,
@@ -50,10 +60,14 @@ import {
 import { CreateOfferDto } from './DTO/create-offer.dto';
 import {
   assertCanPublish,
+  assertNoOwnerHold,
   assertPublishingNotStopped,
   assertShopNotPaused,
   assertStoreTrading,
+  ownerHoldRefusal,
   publishingDayOf,
+  tradingRefusal,
+  type PublishGateInput,
 } from './utils/publish-gate.util';
 import {
   DailyAvailability,
@@ -116,6 +130,7 @@ import {
   OfferType,
   Currency,
   type OfferPause,
+  type OfferPauseScope,
 } from './schemas/offer.schema';
 import {
   ListingOfferEvent,
@@ -648,6 +663,18 @@ interface WriteEffects {
   stop?: ShopPublishingStop | null;
   /** A listing's offer deleted: its day lets go of it, for a new publication. */
   release?: ListingDay | null;
+}
+
+/** The shop fields an owner-hold sync reads: its owner, the hold, and what a release judges. */
+const OWNER_HOLD_SHOP_FIELDS =
+  'ownerId ownerHold ordersPause status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop';
+
+/** A shop as an owner-hold sync reads it (`OffersService.syncOwnerHold`). */
+interface OwnerHoldShop extends PublishGateInput {
+  _id: Types.ObjectId;
+  ownerId: Types.ObjectId;
+  ownerHold?: OwnerHold | null;
+  ordersPause?: OrdersPause | null;
 }
 
 /** A claim on the shop by a write that puts one of its offers on sale. */
@@ -2800,11 +2827,15 @@ export class OffersService {
   /**
    * Claims the shop for a write that puts one of its offers on sale, in that
    * write's transaction (`EstablishmentsService.claimForSale`). Refused, and
-   * nothing written, when the shop paused, or for a publication stopped
-   * publishing, since the gate read it: the reason is read in the same
-   * transaction, which saw what the claim saw.
+   * nothing written, when the shop paused, was held for its owner's account,
+   * or for a publication stopped publishing, since the gate read it: the
+   * reason is read in the same transaction, which saw what the claim saw.
+   * Refused too when the owner's account, read in the same transaction, no
+   * longer lets the shop trade (`heldForOwner`): a status written after the
+   * gate, before its hold, never puts an offer on sale.
    *
-   * @throws ForbiddenException SHOP_PAUSED, SHOP_PUBLISHING_STOPPED
+   * @throws ForbiddenException SHOP_PAUSED, ESTABLISHMENT_SUSPENDED (owner hold),
+   *         SHOP_PUBLISHING_STOPPED
    * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
    */
   private async claimShopForSale(claim: SaleClaim, session: ClientSession): Promise<void> {
@@ -2816,6 +2847,10 @@ export class OffersService {
       publishingDayOf(at),
     );
     if (claimed) {
+      // The claim matched no stored hold, so only the account decides here.
+      if (heldForOwner(await this.ownerStandingOf(claimed.ownerId, session), null)) {
+        throw ownerHoldRefusal();
+      }
       return;
     }
     const state = await this.establishmentsService.saleStateOf(establishmentId, session);
@@ -2823,11 +2858,12 @@ export class OffersService {
       throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
     }
     assertShopNotPaused(state);
+    assertNoOwnerHold(state);
     if (publication) {
       assertPublishingNotStopped(state, at);
     }
-    // Unreachable: the claim matched no shop only when it was paused, or
-    // stopped for a publication, on this same reading.
+    // Unreachable: the claim matched no shop only when it was paused, held,
+    // or stopped for a publication, on this same reading.
     throw new ConflictException(appError('OFFER_CHANGED'));
   }
 
@@ -3105,7 +3141,7 @@ export class OffersService {
     const offer = await this.readStatusRefs(id);
     await this.assertMayManage(offer, actor);
     this.assertMayResume(offer);
-    assertCanPublish(await this.establishmentsService.findById(this.establishmentIdOf(offer)));
+    assertCanPublish(await this.storeForSale(this.establishmentIdOf(offer)));
 
     const now = new Date();
     const claim = this.saleClaimOf(offer, false, now);
@@ -3190,13 +3226,17 @@ export class OffersService {
    * transaction commits (`forgetDiscoveryLists`), or a read in between
    * would cache the offers as they were.
    *
+   * The owner hold (`OwnerHoldService`) pauses the same way with scope
+   * `owner` and no `by`, so neither one's return puts back what the other took.
+   *
    * @returns how many offers it paused
    */
   async pauseShopOffers(
     establishmentId: Types.ObjectId,
-    by: Types.ObjectId,
+    by: Types.ObjectId | null,
     at: Date,
     session: ClientSession,
+    scope: Extract<OfferPauseScope, 'shop' | 'owner'> = 'shop',
   ): Promise<number> {
     const result = await this.offerModel.updateMany(
       {
@@ -3204,7 +3244,12 @@ export class OffersService {
         status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
         availableUntil: { $gt: at },
       },
-      { $set: { status: OfferStatus.PAUSED, pause: { scope: 'shop', at, by } } },
+      {
+        $set: {
+          status: OfferStatus.PAUSED,
+          pause: by === null ? { scope, at } : { scope, at, by },
+        },
+      },
       { session },
     );
     return result.modifiedCount;
@@ -3217,7 +3262,8 @@ export class OffersService {
    * SOLD_OUT without, as `resumeOffer` does for one. Not a publication.
    * Offers paused by themselves stay paused; one past its window stays
    * PAUSED for the expiry job, which ends it (`updateExpiredOffers`).
-   * Purges nothing (`pauseShopOffers`).
+   * Purges nothing (`pauseShopOffers`). With scope `owner`, what the owner
+   * hold took (`OwnerHoldService`).
    *
    * @returns how many offers it put back on sale
    */
@@ -3225,12 +3271,13 @@ export class OffersService {
     establishmentId: Types.ObjectId,
     at: Date,
     session: ClientSession,
+    scope: Extract<OfferPauseScope, 'shop' | 'owner'> = 'shop',
   ): Promise<number> {
     const result = await this.offerModel.updateMany(
       {
         establishmentId,
         status: OfferStatus.PAUSED,
-        'pause.scope': 'shop',
+        'pause.scope': scope,
         availableUntil: { $gt: at },
       },
       [
@@ -3249,6 +3296,234 @@ export class OffersService {
       { session },
     );
     return result.modifiedCount;
+  }
+
+  /**
+   * Hands what the owner hold took to the shop's own pause scope
+   * (`releaseOwnerHold`, inside its transaction): each offer the hold paused
+   * stays PAUSED, now with scope `shop`, so the shop's Resume puts it back as
+   * if its own pause had taken it, or its staff resume it one by one. `by`
+   * is the author of the shop's pause the offers join; none when there is
+   * no such pause (a store the platform keeps from trading): `by` names a
+   * person, and nobody paused them. Purges nothing: nothing goes on sale.
+   *
+   * @returns how many offers it handed over
+   */
+  async handOwnerPausesToShop(
+    establishmentId: Types.ObjectId,
+    at: Date,
+    session: ClientSession,
+    by?: Types.ObjectId,
+  ): Promise<number> {
+    const result = await this.offerModel.updateMany(
+      { establishmentId, status: OfferStatus.PAUSED, 'pause.scope': 'owner' },
+      { $set: { pause: by ? { scope: 'shop', at, by } : { scope: 'shop', at } } },
+      { session },
+    );
+    return result.modifiedCount;
+  }
+
+  // ── The owner hold (`.claude/work/owner-status-stops-shop.md`) ────────────
+
+  /**
+   * Brings one shop in line with its owner's account
+   * (`ownerLetsShopTrade`), in one transaction that reads the owner and
+   * always writes the shop (`saleRevision`): two syncs of one shop at once
+   * conflict and one retries, reading the owner again, so the later status
+   * wins; a publication at the same moment conflicts too (`claimForSale`).
+   * Not ACTIVE: the shop is held and its offers on sale paused with scope
+   * `owner` (`holdForOwner`). ACTIVE: a hold is lifted (`releaseOwnerHold`).
+   * The discovery lists and the shop's cached read are purged after the
+   * commit, never before. Null when the shop is gone.
+   *
+   * The one sync, run by the owner hold's listener and catch-up
+   * (`OwnerHoldService`) and by every path that puts an offer on sale when
+   * the stored hold disagrees with the owner read now (`settleOwnerHold`).
+   */
+  async syncOwnerHold(id: Types.ObjectId): Promise<ShopHoldSync | null> {
+    const session = await this.offerModel.db.startSession();
+    let synced: ShopHoldSync | null;
+    try {
+      // Driver 6 resolves withTransaction with the callback's value.
+      synced = await session.withTransaction(async () => {
+        const at = new Date();
+        const shop = await this.establishmentsService.establishmentModel
+          .findById(id)
+          .select(OWNER_HOLD_SHOP_FIELDS)
+          .session(session)
+          .lean<OwnerHoldShop>()
+          .exec();
+        if (!shop) {
+          return null;
+        }
+        const owner = await this.ownerStandingOf(shop.ownerId, session);
+        if (!ownerLetsShopTrade(owner)) {
+          const held = await this.holdForOwner(shop, owner, at, session);
+          return held;
+        }
+        const released = await this.releaseOwnerHold(shop, at, session);
+        return released;
+      });
+    } finally {
+      await session.endSession();
+    }
+    if (synced !== null && (synced.action !== 'none' || synced.offersChanged > 0)) {
+      await this.forgetDiscoveryLists();
+      await this.establishmentsService.forgetEstablishmentDetail(id.toHexString());
+    }
+    return synced;
+  }
+
+  /**
+   * Brings the stored hold of `store` in line with its owner read now
+   * (`heldForOwner`) before a path that puts an offer on sale judges the
+   * shop: a hold not written yet is written (`syncOwnerHold`), so that path
+   * refuses; a hold left behind by an owner ACTIVE again is lifted, so a
+   * healthy shop is never refused for it. True when it synced the shop, and
+   * the caller reads it again.
+   */
+  async settleOwnerHold(store: {
+    _id: Types.ObjectId;
+    ownerId: Types.ObjectId;
+    ownerHold?: unknown;
+  }): Promise<boolean> {
+    const stored = Boolean(store.ownerHold);
+    const owner = await this.ownerStandingOf(store.ownerId);
+    if (heldForOwner(owner, store.ownerHold) === stored) {
+      return false;
+    }
+    await this.syncOwnerHold(store._id);
+    return true;
+  }
+
+  /**
+   * `settleOwnerHold` for the shop `establishmentId`, read first: for a path
+   * that judges the shop inside its own transaction (a Surprise Bag day's
+   * publication, the shop's Resume), settled before that transaction opens,
+   * since its snapshot would not see a hold lifted after it began. Nothing
+   * for a shop that is gone.
+   */
+  async settleShopOwnerHold(establishmentId: Types.ObjectId): Promise<void> {
+    const shop = await this.establishmentsService.establishmentModel
+      .findById(establishmentId)
+      .select('ownerId ownerHold')
+      .lean<{ _id: Types.ObjectId; ownerId: Types.ObjectId; ownerHold?: OwnerHold }>()
+      .exec();
+    if (shop) {
+      await this.settleOwnerHold(shop);
+    }
+  }
+
+  /**
+   * Whether the shop is held for its owner now (`heldForOwner`): what
+   * today's Surprise Bags read to hide Publish while nothing can go on sale
+   * (`DailyBagsService`). False for a shop that is gone.
+   */
+  async isHeldForOwner(establishmentId: Types.ObjectId): Promise<boolean> {
+    const shop = await this.establishmentsService.establishmentModel
+      .findById(establishmentId)
+      .select('ownerId ownerHold')
+      .lean<{ ownerId: Types.ObjectId; ownerHold?: OwnerHold }>()
+      .exec();
+    if (!shop) {
+      return false;
+    }
+    const owner = await this.ownerStandingOf(shop.ownerId);
+    return heldForOwner(owner, shop.ownerHold);
+  }
+
+  /**
+   * Holds the shop: the hold written, or kept as first written with the
+   * owner's newest status, and every offer on sale in its window paused with
+   * scope `owner`, no `by` (no person paused it), reservations kept.
+   */
+  private async holdForOwner(
+    shop: OwnerHoldShop,
+    owner: OwnerStanding | null,
+    at: Date,
+    session: ClientSession,
+  ): Promise<ShopHoldSync> {
+    const ownerHold: OwnerHold = { at: shop.ownerHold?.at ?? at, status: heldStatusOf(owner) };
+    await this.establishmentsService.establishmentModel
+      .updateOne(
+        { _id: shop._id },
+        { $set: { ownerHold }, $inc: { saleRevision: 1 } },
+        { session, timestamps: false },
+      )
+      .exec();
+    const paused = await this.pauseShopOffers(shop._id, null, at, session, 'owner');
+    return { _id: shop._id, action: shop.ownerHold ? 'kept' : 'held', offersChanged: paused };
+  }
+
+  /**
+   * Lifts the hold (the owner trades again). What it took and is still in
+   * its window goes back on sale as its stock says, unless the shop paused
+   * itself meanwhile (they join its pause, under its author) or the
+   * platform keeps the store from trading (handed to scope `shop`, for the
+   * shop's staff to resume once it trades: left with scope `owner` they
+   * would come back on sale at a later hold's release). The shop is written
+   * even with no hold, so a hold being written by a sync that read the owner
+   * before it became ACTIVE conflicts with this one.
+   */
+  private async releaseOwnerHold(
+    shop: OwnerHoldShop,
+    at: Date,
+    session: ClientSession,
+  ): Promise<ShopHoldSync> {
+    await this.establishmentsService.establishmentModel
+      .updateOne(
+        { _id: shop._id },
+        { $unset: { ownerHold: '' }, $inc: { saleRevision: 1 } },
+        { session, timestamps: false },
+      )
+      .exec();
+    if (!shop.ownerHold) {
+      return { _id: shop._id, action: 'none', offersChanged: 0 };
+    }
+    if (shop.ordersPause) {
+      const joined = await this.handOwnerPausesToShop(shop._id, at, session, shop.ordersPause.by);
+      return { _id: shop._id, action: 'released', offersChanged: joined };
+    }
+    if (tradingRefusal({ ...shop, ownerHold: null }, at) !== null) {
+      const handed = await this.handOwnerPausesToShop(shop._id, at, session);
+      return { _id: shop._id, action: 'released', offersChanged: handed };
+    }
+    const resumed = await this.resumeShopOffers(shop._id, at, session, 'owner');
+    return { _id: shop._id, action: 'released', offersChanged: resumed };
+  }
+
+  /**
+   * The owner's account as `ownerLetsShopTrade` reads it, from the users
+   * collection on this connection (the user model belongs to another
+   * module); null when there is none.
+   */
+  private async ownerStandingOf(
+    ownerId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<OwnerStanding | null> {
+    const owner = await this.offerModel.db
+      .collection<OwnerStanding & { _id: Types.ObjectId }>('users')
+      .findOne(
+        { _id: ownerId },
+        { projection: OWNER_STANDING_PROJECTION, ...(session ? { session } : {}) },
+      );
+    return owner;
+  }
+
+  /**
+   * The shop `establishmentId` as a path that puts an offer on sale judges
+   * it: its stored hold first brought in line with its owner read now
+   * (`settleOwnerHold`), then read again if that wrote it.
+   *
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   */
+  private async storeForSale(establishmentId: string): Promise<EstablishmentDocument> {
+    const store = await this.establishmentsService.findById(establishmentId);
+    if (!(await this.settleOwnerHold(store))) {
+      return store;
+    }
+    const settled = await this.establishmentsService.findById(establishmentId);
+    return settled;
   }
 
   /** Purges every cached discovery list, after a write that changed which offers are on sale. */
@@ -4471,7 +4746,8 @@ export class OffersService {
    * drift. A merchant or location manager needs the store to be theirs,
    * approved and trading (`validateEstablishmentOwnership`). An administrator
    * bypasses ownership and approval, but not a stopped store
-   * (`assertStoreTrading`): an admin cannot put a suspended or lapsed store's
+   * (`assertStoreTrading`) nor a shop held for its owner's account, read now
+   * (`storeForSale`, `assertNoOwnerHold`): an admin cannot put a suspended or lapsed store's
    * offer back on sale either, nor one in a shop that paused its orders
    * (`assertShopNotPaused`). Nobody publishes in a shop whose publishing an
    * administrator stopped today (`assertPublishingNotStopped`), an
@@ -4486,8 +4762,9 @@ export class OffersService {
   ): Promise<EstablishmentDocument | null> {
     const establishmentId = this.establishmentIdOf(offer);
     if (actor.role === UserRole.ADMIN) {
-      const store = await this.establishmentsService.findById(establishmentId);
+      const store = await this.storeForSale(establishmentId);
       assertStoreTrading(store);
+      assertNoOwnerHold(store);
       assertShopNotPaused(store);
       assertPublishingNotStopped(store);
       return null;
@@ -4515,15 +4792,21 @@ export class OffersService {
     userRole?: string,
     assignedEstablishmentId?: string,
   ): Promise<EstablishmentDocument> {
-    const establishment = await this.establishmentsService.findById(establishmentId);
+    const found = await this.establishmentsService.findById(establishmentId);
 
     if (userRole === UserRole.LOCATION_MANAGER) {
-      if (!assignedEstablishmentId || establishment._id.toString() !== assignedEstablishmentId) {
+      if (!assignedEstablishmentId || found._id.toString() !== assignedEstablishmentId) {
         throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
       }
-    } else if (establishment.ownerId.toString() !== merchantId) {
+    } else if (found.ownerId.toString() !== merchantId) {
       throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
     }
+
+    // Its owner hold as the owner's account says now (`settleOwnerHold`),
+    // once the caller is known to be the shop's.
+    const establishment = (await this.settleOwnerHold(found))
+      ? await this.establishmentsService.findById(establishmentId)
+      : found;
 
     // Shared with `update()`'s publish branch - see publish-gate.util.ts for
     // why the decision lives outside this method.
@@ -4560,7 +4843,10 @@ export class OffersService {
     // trial or paid period ends the merchant still logs in and manages
     // existing offers, but creates none until the subscription runs again;
     // read from the clock, as the scan may not have flipped the status yet.
-    // PENDING stays allowed (a merchant waiting on approval prepares listings).
+    // PENDING stays allowed (a merchant waiting on approval prepares
+    // listings), and so does a shop held for its owner's account
+    // (`Establishment.ownerHold`): only selling stops, and a draft goes on
+    // sale through the publish gate, which refuses it while the hold lasts.
     assertStoreTrading(establishment);
 
     return establishment;
@@ -5173,10 +5459,19 @@ export class OffersService {
     try {
       // ACTIVE and SOLD_OUT: a SOLD_OUT offer left alone goes back to ACTIVE
       // (`syncSoldOutStatus`) as soon as the store's cancelled orders release
-      // their bags. SUSPENDED is never reopened by a stock move.
+      // their bags. SUSPENDED is never reopened by a stock move. And what the
+      // owner hold paused (scope `owner`): on sale but for the hold, so the
+      // stop withdraws it like those on sale; left PAUSED, the hold's release
+      // would hand it to the shop, whose Resume would put back on sale an
+      // offer the stop withdrew. A pause of the shop's own (scope `shop` or
+      // `offer`) is its decision and stays: the shop's Resume is refused
+      // while the store cannot trade (`assertApprovedAndTrading`).
       const live = {
         establishmentId: new Types.ObjectId(establishmentId),
-        status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] },
+        $or: [
+          { status: { $in: [OfferStatus.ACTIVE, OfferStatus.SOLD_OUT] } },
+          { status: OfferStatus.PAUSED, 'pause.scope': 'owner' },
+        ],
       };
       const activeOffers = await this.offerModel.find(live).select('_id title').lean();
 

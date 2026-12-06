@@ -7,7 +7,8 @@ import { OFFER_PAUSE_SCOPES, type OfferPauseScope } from '../schemas/offer.schem
 export class OfferPauseDto {
   @ApiProperty({
     enum: OFFER_PAUSE_SCOPES,
-    description: '`offer`: that offer was paused; `shop`: the whole shop was paused',
+    description:
+      "`offer`: that offer was paused; `shop`: the whole shop was paused; `owner`: the shop's owner's account is not active",
   })
   scope!: OfferPauseScope;
 

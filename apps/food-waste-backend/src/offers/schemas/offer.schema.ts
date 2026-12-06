@@ -59,15 +59,19 @@ export class OfferComeback {
 
 const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
 
-/** Why an offer was paused: the merchant paused that offer, or paused the whole shop. */
-export const OFFER_PAUSE_SCOPES = ['offer', 'shop'] as const;
+/**
+ * Why an offer was paused: the merchant paused that offer, or paused the whole
+ * shop, or the shop's owner's account left ACTIVE (`OwnerHoldService`).
+ */
+export const OFFER_PAUSE_SCOPES = ['offer', 'shop', 'owner'] as const;
 export type OfferPauseScope = (typeof OFFER_PAUSE_SCOPES)[number];
 
 /**
  * The offer's last pause (`OfferStatus.PAUSED`): written by every move into
  * PAUSED and never cleared, so it says why the offer is paused only while its
  * status is PAUSED. Every reader checks the status first. Resuming the shop
- * puts back only the offers its own pause took off sale (`scope: 'shop'`).
+ * puts back only the offers its own pause took off sale (`scope: 'shop'`),
+ * and the owner's return only those the owner hold took (`scope: 'owner'`).
  */
 @Schema({ _id: false })
 export class OfferPause {
@@ -77,7 +81,7 @@ export class OfferPause {
   @Prop({ type: Date, required: true })
   at!: Date;
 
-  /** Who paused it: the owner or the location manager. */
+  /** Who paused it: the owner or the location manager; none for an owner hold. */
   @Prop({ type: Types.ObjectId, ref: 'User' })
   by?: Types.ObjectId;
 }

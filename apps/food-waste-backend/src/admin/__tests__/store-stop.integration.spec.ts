@@ -17,6 +17,7 @@ import Bull from 'bull';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
+import { insertActiveShopOwner } from '../../../test/helpers/active-shop-owner';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
@@ -247,7 +248,7 @@ describe('a store that stops trading (real MongoDB)', () => {
       _id: id,
       name: 'Patisserie Lac',
       description: 'Bread and pastries',
-      ownerId: new Types.ObjectId(),
+      ownerId: await insertActiveShopOwner(connection),
       phoneNumber: '+21671000000',
       email: 'lac@example.test',
       type: 'bakery',

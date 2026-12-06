@@ -37,7 +37,7 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { UserRole } from '@foodwaste/shared';
+import { UserRole, UserStatus } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
@@ -125,9 +125,21 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
     const establishmentModel = connection.model(Establishment.name, EstablishmentSchema);
     // Every offer creator is a user: the detail lookup that write routes reuse needs one.
     await connection.collection('users').insertMany([
-      { _id: owner, role: 'merchant', firstName: 'Amel', lastName: 'Owner' },
+      {
+        _id: owner,
+        role: 'merchant',
+        status: UserStatus.ACTIVE,
+        firstName: 'Amel',
+        lastName: 'Owner',
+      },
       { _id: manager, role: 'location_manager', firstName: 'Mehdi', lastName: 'Manager' },
-      { _id: otherMerchant, role: 'merchant', firstName: 'Bilel', lastName: 'Other' },
+      {
+        _id: otherMerchant,
+        role: 'merchant',
+        status: UserStatus.ACTIVE,
+        firstName: 'Bilel',
+        lastName: 'Other',
+      },
     ]);
 
     const establishmentsService = Object.create(

@@ -35,7 +35,7 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { BULK_OFFER_REFUSAL_CODES, UserRole } from '@foodwaste/shared';
+import { BULK_OFFER_REFUSAL_CODES, UserRole, UserStatus } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -212,7 +212,13 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
     await offerModel.collection.deleteMany({});
     await userModel.collection.deleteMany({});
     await userModel.collection.insertMany([
-      { _id: owner, role: 'merchant', firstName: 'Amel', lastName: 'Owner' },
+      {
+        _id: owner,
+        role: 'merchant',
+        status: UserStatus.ACTIVE,
+        firstName: 'Amel',
+        lastName: 'Owner',
+      },
       { _id: manager, role: 'location_manager', firstName: 'Mehdi', lastName: 'Manager' },
     ] as never);
   });
