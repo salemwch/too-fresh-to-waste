@@ -23571,6 +23571,14 @@
         "properties": {
           "favorite_back": {
             "$ref": "#/components/schemas/TypeSwitchDto"
+          },
+          "price_reduced": {
+            "description": "The price-reduced notice. Optional so an admin page built before it existed still saves; left out, the current switch is kept.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TypeSwitchDto"
+              }
+            ]
           }
         },
         "required": ["favorite_back"]

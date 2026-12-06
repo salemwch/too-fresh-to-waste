@@ -161,11 +161,16 @@ export const ENGINE_FACTS_REASONS = Object.freeze([
   'not_orderable',
 ] as const);
 
-/** Why the offer itself cannot be announced now: the admin offer preview's `reason`. */
+/**
+ * Why the offer itself cannot be announced now: the admin offer preview's
+ * `reason`. `price_not_reduced` is `price_reduced` only: the offer's price is
+ * no longer below the day's starting price.
+ */
 export const ENGINE_OFFER_CHECK_REASONS = Object.freeze([
   'type_disabled',
   ...ENGINE_FACTS_REASONS,
   'pickup_ending',
+  'price_not_reduced',
 ] as const);
 export type EngineOfferCheckReason = (typeof ENGINE_OFFER_CHECK_REASONS)[number];
 

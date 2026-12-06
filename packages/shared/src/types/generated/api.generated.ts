@@ -9731,6 +9731,8 @@ export interface components {
     };
     EngineTypesDto: {
       favorite_back: components['schemas']['TypeSwitchDto'];
+      /** @description The price-reduced notice. Optional so an admin page built before it existed still saves; left out, the current switch is kept. */
+      price_reduced?: components['schemas']['TypeSwitchDto'];
     };
     EngineQuietHoursDto: {
       /**
