@@ -15,8 +15,11 @@
  *   pro           29.900      358.000
  * ```
  *
- * Prices are before tax (HT). TVA 19% is added at checkout, so the merchant
- * pays HT x 1.19, rounded once to the millime. The yearly price is the owner's
+ * Prices are before tax (HT). TVA 19% is added at checkout and the total is
+ * rounded to the nearest 100 millimes, half up (owner, 2026-12-06: prices are
+ * never in 1 or 10 millimes): 23.700 / 283.200 / 35.600 / 426.000. The HT stays
+ * the owner's figure and the VAT is the rest (owner's choice, 2026-12-06), so
+ * the VAT on a receipt can be a few millimes over 19%. The yearly price is the owner's
  * figure, a little under twelve months (238 < 12 x 19.900 = 238.800); it is a
  * table entry, not a formula over the monthly one.
  *
@@ -57,24 +60,33 @@ export const SUBSCRIPTION_CYCLE_DAYS: Readonly<Record<SubscriptionCycle, number>
 export interface SubscriptionPrice {
   /** Price before tax. */
   readonly htMillimes: number;
-  /** The VAT on it: `ttcMillimes - htMillimes`, so the three always add up. */
+  /**
+   * The VAT on it: `ttcMillimes - htMillimes`, so the three always add up. It
+   * carries the rounding of the total, so it can be a few millimes over 19%.
+   */
   readonly vatMillimes: number;
-  /** What the merchant is charged. */
+  /** What the merchant is charged: a whole 100 millimes. */
   readonly ttcMillimes: number;
   /** HT price spread over the days the cycle buys, rounded to the millime. */
   readonly perDayHtMillimes: number;
 }
 
+/** What a charged total is rounded to: 100 millimes (0.100 TND). */
+const SUBSCRIPTION_PRICE_STEP_MILLIMES = 100;
+
 /**
- * An HT amount with the VAT added, rounded once to the nearest millime.
+ * An HT amount with the VAT added, rounded to the nearest 100 millimes, half
+ * up (23.681 -> 23.700, 5.950 -> 6.000, 8.449 -> 8.400).
  *
- * Integer arithmetic (`HT x 119 / 100`) keeps the product exact, where
- * `HT x 1.19` is not (10 x 1.19 is 11.899999999999999). Every price in the
- * grid lands on a whole millime, so the rounding only decides a price added
- * later.
+ * All in integers: `HT x 119` is exact, where `HT x 1.19` is not (10 x 1.19 is
+ * 11.899999999999999), and adding half the step before dividing rounds half up
+ * without a float deciding which side of .5 a price falls.
  */
-export const withSubscriptionVat = (htMillimes: number): number =>
-  Math.round((htMillimes * (100 + SUBSCRIPTION_VAT_PERCENT)) / 100);
+export const withSubscriptionVat = (htMillimes: number): number => {
+  const scale = 100 * SUBSCRIPTION_PRICE_STEP_MILLIMES;
+  const exactTimesHundred = htMillimes * (100 + SUBSCRIPTION_VAT_PERCENT);
+  return Math.floor((exactTimesHundred + scale / 2) / scale) * SUBSCRIPTION_PRICE_STEP_MILLIMES;
+};
 
 /**
  * The price of one payment for `tier` and `cycle`.

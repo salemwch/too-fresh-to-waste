@@ -44,8 +44,9 @@ establishment's detail cache key so the owner's read is fresh at once.
 
 - **Prices** (`@foodwaste/shared`, `subscription-pricing.ts`, owner grid of
   2026-11-05): standard 19.900 TND HT a month or 238.000 a year, pro 29.900 or
-  358.000, TVA 19% added. Konnect is asked for the TTC (`ttcMillimes`: 23,681 /
-  283,220 / 35,581 / 426,020 millimes). The merchant dashboard's plan dialog
+  358.000, TVA 19% added, the total rounded to the nearest 100 millimes, half up
+  (owner, 2026-12-06). Konnect is asked for the TTC (`ttcMillimes`: 23,700 /
+  283,200 / 35,600 / 426,000 millimes). The merchant dashboard's plan dialog
   reads the same table, so the price shown is the price charged.
 - **Webhook** (`handleWebhook`): does not trust the body. It takes only
   `payment_ref`, re-reads the payment from Konnect (`getPaymentDetails`), and

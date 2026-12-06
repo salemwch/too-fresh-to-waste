@@ -30,12 +30,12 @@ type Locale = keyof typeof MESSAGES;
 /** Per day HT, billed HT, paid TTC - in dinars. */
 const GRID = {
   monthly: {
-    standard: { perDay: 0.663, billed: 19.9, paid: 23.681 },
-    pro: { perDay: 0.997, billed: 29.9, paid: 35.581 },
+    standard: { perDay: 0.663, billed: 19.9, paid: 23.7 },
+    pro: { perDay: 0.997, billed: 29.9, paid: 35.6 },
   },
   yearly: {
-    standard: { perDay: 0.652, billed: 238, paid: 283.22 },
-    pro: { perDay: 0.981, billed: 358, paid: 426.02 },
+    standard: { perDay: 0.652, billed: 238, paid: 283.2 },
+    pro: { perDay: 0.981, billed: 358, paid: 426 },
   },
 } as const;
 
