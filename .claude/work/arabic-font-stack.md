@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 blocked-on: product decision - locale-conditional font stack for ar
 scope: web
 gate: pnpm --filter @foodwaste/web test:visual
@@ -176,3 +176,7 @@ was implemented here.
 - Non-blocking: does `adjustFontFallback` on Noto Sans Arabic size-match against
   the right Arabic metrics, or is it matching Latin metrics? Worth measuring
   once A is in.
+
+## Closed (2026-12-06 audit)
+
+Done: `DESIGN.md` §3.1 has the RTL stack with Noto Sans Arabic first.

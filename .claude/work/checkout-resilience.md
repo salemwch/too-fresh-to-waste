@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -126,3 +126,9 @@ happened and offers the action that fixes it.
     of one key with different `retry` use whichever fetched.
   - Not provable in Jest: the iOS swipe guard, Android hardware back, and
     whether iOS sends `onPanDrag` while scrolling (the 11 m rule covers it).
+
+## Closed (2026-12-06 audit)
+
+Code in master: `useDeliveryPoint` and `usePreventRemove` in
+`CheckoutScreen.tsx`. The device pass (Android, iOS) is an owner step. What is
+left is in `open-work-2026-11-12.md` (owner steps and code items), not here.

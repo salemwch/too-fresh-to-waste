@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -113,3 +113,10 @@ Profile with a Startup Profile (DEX layout).
 - Non-blocking: if Supabase moves to Pro, flip
   `SUPABASE_IMAGE_TRANSFORMS_ENABLED` and run a real device pass on avatars and
   offer cards.
+
+## Closed (2026-12-06 audit)
+
+Code in master: both profiles under
+`android/app/src/productionRelease/generated/baselineProfiles`; the app has
+shipped release AABs since. What is left is in `open-work-2026-11-12.md` (owner
+steps and code items), not here.

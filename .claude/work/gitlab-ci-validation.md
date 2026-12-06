@@ -207,3 +207,8 @@ month. Pushing without an open MR only runs pipelines on `ci/*` branches and
   now, (b) for `deliveryFee` and `order.utils` next. Not applied: lowering a
   threshold to pass a gate is the owner's call.
 - Non-blocking: whether real GitLab durations match the estimate above.
+
+## Closed (2026-12-06 audit)
+
+Retired: the project moved to GitHub only on 2026-10-13; GitLab CI no longer
+runs.

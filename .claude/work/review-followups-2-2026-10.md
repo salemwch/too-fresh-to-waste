@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && the full real-MongoDB test:db
@@ -448,3 +448,8 @@ Owner calls, carried from the previous spec, none blocking the tasks above:
   today, nothing pins it. The community-goal "month" item was withdrawn: goals
   are count-based cycles (no month field), so a late retry counting into the
   active cycle matches the overflow carry.
+
+## Closed (2026-12-06 audit)
+
+Its open items moved to the open-work list. The `rating_<n>` fallback is already
+gone from `apps/web/src`.

@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: backend
 gate: >-
   pnpm --filter @foodwaste/backend test:db
@@ -126,3 +126,10 @@ The database user needs `readWrite` on `toofreshtowaste` (it includes
 ## Open questions
 
 None blocking.
+
+## Closed (2026-12-06 audit)
+
+Code and index in master. D5 (seven days with no duplicate-key error in the
+Render logs) is an owner check: the Render log search timed out on 2026-12-06.
+What is left is in `open-work-2026-11-12.md` (owner steps and code items), not
+here.

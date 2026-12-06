@@ -600,4 +600,55 @@ describe("Today's Surprise Bags", () => {
       expect(screen.getByText(MESSAGES[locale].dashboard.dailyBags.state[state])).toBeVisible();
     }
   });
+
+  describe("the bag's photo (owner, 2026-12-06)", () => {
+    const PHOTO = 'https://example.supabase.co/storage/v1/object/public/offers/panier.webp';
+
+    it('a bag with a photo shows it, and no reminder', async () => {
+      renderCard([{ ...BAG, image: PHOTO }]);
+      const bag = await row();
+      expect(within(bag).getByRole('img', { name: 'Photo of Panier du soir' })).toHaveAttribute(
+        'src',
+        PHOTO,
+      );
+      expect(within(bag).queryByText(copy.photoReminder)).toBeNull();
+    });
+
+    it('a bag with no photo says bags with one sell better, and leads to the bag form', async () => {
+      renderCard([BAG]);
+      const bag = await row();
+      expect(within(bag).queryByRole('img')).toBeNull();
+      expect(within(bag).getByTestId('bag-photo-placeholder')).toBeInTheDocument();
+      expect(within(bag).getByText(copy.photoReminder)).toBeInTheDocument();
+      expect(within(bag).getByRole('link', { name: copy.addPhoto })).toHaveAttribute(
+        'href',
+        expect.stringContaining('/merchant/offers'),
+      );
+    });
+
+    it('a photo that does not load shows the placeholder', async () => {
+      renderCard([{ ...BAG, image: PHOTO }]);
+      const bag = await row();
+      fireEvent.error(within(bag).getByRole('img'));
+      expect(within(bag).queryByRole('img')).toBeNull();
+      expect(within(bag).getByTestId('bag-photo-placeholder')).toBeInTheDocument();
+    });
+
+    it.each(['fr', 'ar'] as const)('the photo and the reminder read in %s', async locale => {
+      const words = MESSAGES[locale].dashboard.dailyBags;
+      renderCard(
+        [BAG, { ...BAG, listingId: 'listing-2', name: 'Panier du midi', image: PHOTO }],
+        locale,
+      );
+      const withPhoto = (await screen.findByText('Panier du midi')).closest('li') as HTMLElement;
+      expect(
+        within(withPhoto).getByRole('img', {
+          name: words.photoAlt.replace('{name}', 'Panier du midi'),
+        }),
+      ).toBeInTheDocument();
+      const without = (await row()) as HTMLElement;
+      expect(within(without).getByText(words.photoReminder)).toBeInTheDocument();
+      expect(within(without).getByRole('link', { name: words.addPhoto })).toBeInTheDocument();
+    });
+  });
 });

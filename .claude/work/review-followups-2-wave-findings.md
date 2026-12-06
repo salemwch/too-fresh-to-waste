@@ -1,3 +1,7 @@
+---
+status: done
+---
+
 # Fix-wave review: four lenses on origin/master...da02fbc8 (2026-10-26)
 
 Raw output of the four lenses (`.claude/rules/adversarial-review.md`), one agent
@@ -653,3 +657,8 @@ and found sufficient are listed at the end, without detail.
   including the 12-character id).
 - `MIN_BAGS_FOR_DISCOUNT`: backend imports it from shared; mobile
   `prizeTiers.test.ts` pins it and tests the boundary.
+
+## Closed (2026-12-06 audit)
+
+Raw review output; its findings were folded into
+`review-followups-2-2026-10.md`.

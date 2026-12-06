@@ -25,6 +25,7 @@ jest.mock('@/services/availability.service', () => ({
     updateBagListing: jest.fn(),
     deactivateBagListing: jest.fn(),
     activateBagListing: jest.fn(),
+    setBagListingImage: jest.fn(),
   },
 }));
 jest.mock('@/services/dashboard.service', () => ({
@@ -307,5 +308,225 @@ describe('the Surprise Bags section', () => {
     fireEvent.click(await screen.findByRole('button', { name: words.finish }));
     expect(await screen.findByRole('dialog', { name: words.form.titleFinish })).toBeInTheDocument();
     expect(screen.getByText(words.form.automaticHint)).toBeInTheDocument();
+  });
+
+  describe("the bag's photo (owner, 2026-12-06)", () => {
+    const PHOTO = 'https://example.supabase.co/storage/v1/object/public/offers/panier.webp';
+    const FILE = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'panier.jpg', {
+      type: 'image/jpeg',
+    });
+    const fileInput = (dialog: HTMLElement) =>
+      dialog.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
+
+    /** Picks `FILE` in the form and waits for its preview. */
+    async function pickPhoto(dialog: HTMLElement) {
+      const input = fileInput(dialog);
+      expect(input).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
+      fireEvent.change(input, { target: { files: [FILE] } });
+      expect(
+        await within(dialog).findByRole('button', { name: form.photoRemove }),
+      ).toBeInTheDocument();
+    }
+
+    /** A new bag's form filled in completely, as `sets up a new bag` does. */
+    async function newBagForm(): Promise<HTMLElement> {
+      fireEvent.click(await screen.findByRole('button', { name: copy.add }));
+      const dialog = await screen.findByRole('dialog', { name: form.titleNew });
+      fill(form.name, 'Panier du soir');
+      fill(form.description, 'Pains, viennoiseries et gâteaux du jour.');
+      fill(form.originalPrice, '20');
+      fill(form.discountedPrice, '8');
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: /I promise every bag/ }));
+      return dialog;
+    }
+
+    it('a new bag is set up first, then its photo is sent for that bag', async () => {
+      renderSection([]);
+      mockBags.createBagListing.mockResolvedValue(envelope(ACTIVE));
+      mockBags.setBagListingImage.mockResolvedValue(envelope({ ...ACTIVE, image: PHOTO }));
+      const dialog = await newBagForm();
+      expect(within(dialog).getByText(form.photoReminder)).toBeInTheDocument();
+
+      await pickPhoto(dialog);
+      expect(within(dialog).queryByText(form.photoReminder)).toBeNull();
+      expect(within(dialog).getByText('panier.jpg')).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      await waitFor(() =>
+        expect(mockBags.setBagListingImage).toHaveBeenCalledWith('listing-2', FILE),
+      );
+      expect(mockBags.createBagListing).toHaveBeenCalledTimes(1);
+      expect(mockBags.createBagListing.mock.invocationCallOrder[0]).toBeLessThan(
+        mockBags.setBagListingImage.mock.invocationCallOrder[0] as number,
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('a photo taken back before saving is not sent', async () => {
+      renderSection([]);
+      mockBags.createBagListing.mockResolvedValue(envelope(ACTIVE));
+      const dialog = await newBagForm();
+      await pickPhoto(dialog);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: form.photoRemove }));
+      expect(within(dialog).getByText(form.photoReminder)).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mockBags.setBagListingImage).not.toHaveBeenCalled();
+    });
+
+    it('a bag with a photo shows it in the form; Replace sends the new one for that bag', async () => {
+      renderSection([{ ...ACTIVE, image: PHOTO }]);
+      mockBags.updateBagListing.mockResolvedValue(envelope({ ...ACTIVE, image: PHOTO }));
+      mockBags.setBagListingImage.mockResolvedValue(envelope({ ...ACTIVE, image: PHOTO }));
+
+      fireEvent.click(
+        within(await rowOf('Panier du soir')).getByRole('button', { name: copy.edit }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: form.titleEdit });
+      expect(within(dialog).getByRole('img', { name: form.photoPreviewAlt })).toHaveAttribute(
+        'src',
+        PHOTO,
+      );
+      expect(within(dialog).getByText(form.photoReplace)).toBeInTheDocument();
+      expect(within(dialog).queryByText(form.photoReminder)).toBeNull();
+
+      await pickPhoto(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      await waitFor(() =>
+        expect(mockBags.setBagListingImage).toHaveBeenCalledWith('listing-2', FILE),
+      );
+      expect(mockBags.updateBagListing).toHaveBeenCalledWith('listing-2', expect.any(Object));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('the list is read again once the photo is saved, so the new one shows', async () => {
+      renderSection([ACTIVE]);
+      mockBags.updateBagListing.mockResolvedValue(envelope(ACTIVE));
+      let answer: (value: unknown) => void = () => undefined;
+      mockBags.setBagListingImage.mockReturnValue(
+        new Promise(resolve => {
+          answer = resolve;
+        }),
+      );
+      fireEvent.click(
+        within(await rowOf('Panier du soir')).getByRole('button', { name: copy.edit }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: form.titleEdit });
+      await pickPhoto(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+      await waitFor(() => expect(mockBags.setBagListingImage).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(mockBags.listBagListings).toHaveBeenCalledTimes(2));
+
+      mockBags.listBagListings.mockResolvedValue(envelope([{ ...ACTIVE, image: PHOTO }]));
+      answer(envelope({ ...ACTIVE, image: PHOTO }));
+
+      expect(await screen.findByRole('img', { name: 'Photo of Panier du soir' })).toHaveAttribute(
+        'src',
+        PHOTO,
+      );
+      expect(mockBags.listBagListings).toHaveBeenCalledTimes(3);
+    });
+
+    it('a save with no new photo sends none', async () => {
+      renderSection([{ ...ACTIVE, image: PHOTO }]);
+      mockBags.updateBagListing.mockResolvedValue(envelope({ ...ACTIVE, image: PHOTO }));
+
+      fireEvent.click(
+        within(await rowOf('Panier du soir')).getByRole('button', { name: copy.edit }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: form.titleEdit });
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mockBags.setBagListingImage).not.toHaveBeenCalled();
+    });
+
+    it('a refused photo keeps the new bag: the form says so, and the next Save changes that bag', async () => {
+      renderSection([]);
+      mockBags.createBagListing.mockResolvedValue(envelope(ACTIVE));
+      mockBags.updateBagListing.mockResolvedValue(envelope(ACTIVE));
+      mockBags.setBagListingImage.mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 400,
+          data: {
+            status: 400,
+            code: 'FILE_TOO_LARGE',
+            message: 'This file is too large. The limit is 10 MB.',
+            errorId: 'ERR-PHOTO-1',
+          },
+        },
+      });
+      const dialog = await newBagForm();
+      await pickPhoto(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert).toHaveTextContent(form.errors.photoNotSaved);
+      expect(alert).toHaveTextContent('This file is too large. The limit is 10 MB.');
+      expect(alert).toHaveTextContent(/ERR-PHOTO-1/);
+      expect(screen.getByRole('dialog', { name: form.titleEdit })).toBeInTheDocument();
+      // The bag is saved: the list reads it again.
+      await waitFor(() => expect(mockBags.listBagListings).toHaveBeenCalledTimes(2));
+
+      mockBags.setBagListingImage.mockResolvedValueOnce(envelope({ ...ACTIVE, image: PHOTO }));
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mockBags.createBagListing).toHaveBeenCalledTimes(1);
+      expect(mockBags.updateBagListing).toHaveBeenCalledWith('listing-2', expect.any(Object));
+      expect(mockBags.setBagListingImage).toHaveBeenCalledTimes(2);
+      expect(mockBags.setBagListingImage).toHaveBeenLastCalledWith('listing-2', FILE);
+    });
+
+    it('a photo that never got an answer says to try again', async () => {
+      renderSection([]);
+      mockBags.createBagListing.mockResolvedValue(envelope(ACTIVE));
+      mockBags.setBagListingImage.mockRejectedValue({
+        isAxiosError: true,
+        message: 'Network Error',
+      });
+      const dialog = await newBagForm();
+      await pickPhoto(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert).toHaveTextContent(form.errors.photoNotSaved);
+      expect(alert).toHaveTextContent(form.errors.photoRetry);
+    });
+
+    it('the list shows each photo, and the reminder for a bag with none', async () => {
+      renderSection([
+        { ...ACTIVE, image: PHOTO },
+        { ...ACTIVE, id: 'listing-3', name: 'Panier du midi' },
+      ]);
+
+      const withPhoto = await rowOf('Panier du soir');
+      expect(
+        within(withPhoto).getByRole('img', { name: 'Photo of Panier du soir' }),
+      ).toHaveAttribute('src', PHOTO);
+      expect(within(withPhoto).queryByText(copy.photoReminder)).toBeNull();
+
+      const without = await rowOf('Panier du midi');
+      expect(within(without).queryByRole('img')).toBeNull();
+      expect(within(without).getByText(copy.photoReminder)).toBeInTheDocument();
+    });
+
+    it.each(['fr', 'ar'] as const)('the photo field and reminders read in %s', async locale => {
+      renderSection([{ ...ACTIVE, image: undefined }], locale);
+      const words = MESSAGES[locale].dashboard.bagListings;
+      const bag = await rowOf('Panier du soir');
+      expect(within(bag).getByText(words.photoReminder)).toBeInTheDocument();
+
+      fireEvent.click(within(bag).getByRole('button', { name: words.edit }));
+      const dialog = await screen.findByRole('dialog', { name: words.form.titleEdit });
+      expect(within(dialog).getByText(words.form.photo)).toBeInTheDocument();
+      expect(within(dialog).getByText(words.form.photoHint)).toBeInTheDocument();
+      expect(within(dialog).getByText(words.form.photoCta)).toBeInTheDocument();
+      expect(within(dialog).getByText(words.form.photoReminder)).toBeInTheDocument();
+    });
   });
 });

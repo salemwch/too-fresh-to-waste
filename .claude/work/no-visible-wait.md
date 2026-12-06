@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate: pnpm --filter @foodwaste/mobile test (+ type-check, check:deps)
 ---
@@ -129,3 +129,8 @@ once (optimistic) and saves in the background.
   explicit confirmation and macOS); `LaunchView` covers the gap there. Its
   `LaunchScreen.storyboard` is still the template ("FoodWasteApp", "Powered by
   React Native" on white), so iOS shows that before LaunchView.
+
+## Closed (2026-12-06 audit)
+
+Code in master. The cold-launch device pass is an owner step. What is left is in
+`open-work-2026-11-12.md` (owner steps and code items), not here.

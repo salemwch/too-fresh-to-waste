@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm install && pnpm check:lockfile && pnpm audit && pnpm type-check && pnpm
@@ -104,3 +104,8 @@ Clear the 45 open Dependabot security alerts on `master` (2 critical, 16 high,
 
 - Non-blocking: 40 open Dependabot PRs. Those superseded by this change close
   themselves when it merges; the remainder need triage one by one.
+
+## Closed (2026-12-06 audit)
+
+PR #103 merged (264b6e15). Later alerts are handled as they come (Dependabot);
+the 8 open on 2026-12-06 are in the open-work list.

@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm type-check && pnpm lint && pnpm test && pnpm --filter @foodwaste/web
@@ -399,3 +399,9 @@ proven by build + Jest + emulator runtime.
 
 - Non-blocking: iOS `project.pbxproj` is empty; the template's pbxproj diff has
   nothing to apply to. Needs regenerating on the Mac.
+
+## Closed (2026-12-06 audit)
+
+Code in master: `react-native` 0.87.1. iOS needs a Mac; the signed-in device
+pass is an owner step. What is left is in `open-work-2026-11-12.md` (owner steps
+and code items), not here.

@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -68,3 +68,8 @@ chose this on 2026-10-17 to cut sign-up time. The last name stays available
   sign-up sends no personal names at all.)
 - Not verified: whether Konnect would have accepted `lastName: ''`. It is now
   omitted when empty, which its checkout form handles.
+
+## Closed (2026-12-06 audit)
+
+Code in master: `lastName?` optional in `auth/DTO/register.dto.ts`. What is left
+is in `open-work-2026-11-12.md` (owner steps and code items), not here.

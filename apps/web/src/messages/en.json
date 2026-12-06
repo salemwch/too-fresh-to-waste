@@ -3243,7 +3243,10 @@
         "line": "{count, plural, one {You put {name} on sale # day running. Make it a daily bag?} other {You put {name} on sale # days running. Make it a daily bag?}}",
         "yes": "Yes",
         "notNow": "Not now"
-      }
+      },
+      "photoAlt": "Photo of {name}",
+      "photoReminder": "Bags with a photo sell better.",
+      "addPhoto": "Add a photo"
     },
     "shopStatus": {
       "title": "Your shop",
@@ -3360,9 +3363,20 @@
           "pickupOrder": "Pickup must end after it starts.",
           "saleBeforeEnd": "The bags must go on sale before the pickup ends.",
           "quantity": "Each day needs 1 to 1000 bags.",
-          "failed": "Your Surprise Bag could not be saved."
-        }
-      }
+          "failed": "Your Surprise Bag could not be saved.",
+          "photoNotSaved": "Your Surprise Bag is saved, but its photo is not.",
+          "photoRetry": "Check your connection, then select Save to send the photo again."
+        },
+        "photo": "Photo",
+        "photoHint": "Optional · JPEG / PNG / WebP",
+        "photoCta": "Choose a photo",
+        "photoPreviewAlt": "Photo of the bag",
+        "photoRemove": "Remove this photo",
+        "photoReplace": "Replace",
+        "photoReminder": "Bags with a photo sell better."
+      },
+      "photoAlt": "Photo of {name}",
+      "photoReminder": "No photo yet: bags with a photo sell better."
     },
     "offerItems": {
       "pizza": "Pizza",

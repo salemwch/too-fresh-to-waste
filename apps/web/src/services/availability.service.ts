@@ -47,6 +47,22 @@ export const availabilityService = {
     return apiClient.patch<BackendEnvelope<BagListing>>(`${BAG_LISTINGS_BASE}/${listingId}`, body);
   },
 
+  /**
+   * PUT /bag-listings/:id/image - the bag's photo (one JPEG, PNG or WebP, the
+   * `image` part of `FileInterceptor('image')`). Today's offer of the bag shows
+   * it at once while on sale or paused. The server holds the size limit
+   * (`SUPABASE_MAX_FILE_SIZE_MB`) and names it in its FILE_TOO_LARGE refusal.
+   */
+  setBagListingImage(listingId: string, image: File) {
+    const formData = new FormData();
+    formData.append('image', image, image.name);
+    return apiClient.put<BackendEnvelope<BagListing>>(
+      `${BAG_LISTINGS_BASE}/${listingId}/image`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+  },
+
   /** PATCH /bag-listings/:id/deactivate - nothing more goes on sale from it. */
   deactivateBagListing(listingId: string) {
     return apiClient.patch<BackendEnvelope<BagListing>>(

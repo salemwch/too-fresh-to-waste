@@ -245,7 +245,8 @@ export class DailyBagsService {
    *
    * A day whose offer the shop cancelled goes back on sale as that same
    * offer (`reopen`), never a second one, while the offer's own window is
-   * open; an offer that ended (expired) answers as it is.
+   * open, with the bag's photo as it is now; an offer that ended (expired)
+   * answers as it is.
    *
    * @throws BadRequestException as `dayRefusal` for `publish`; reopening,
    *         OFFER_WINDOW_PASSED, OFFER_NO_BAGS_LEFT
@@ -263,6 +264,10 @@ export class DailyBagsService {
     } else if (offer?.status === OfferStatus.CANCELLED) {
       assertMay('publish', listing, day, now, offer);
       await this.reopen(day.offerId, offerViewerOf(actor));
+      // A photo set while the day was cancelled is the one back on sale.
+      if (listing.image) {
+        await this.offersService.showListingPhoto(listing._id, now.date, listing.image, actor);
+      }
     }
     const view = await this.view(listing, now);
     return view;

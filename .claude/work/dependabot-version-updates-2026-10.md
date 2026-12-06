@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm check:lockfile && pnpm audit && pnpm type-check && pnpm --filter
@@ -181,3 +181,8 @@ separate merges, and handle each major on its own with its migration read.
 
 - Non-blocking: should Dependabot's config ignore the Node major in Docker and
   the Kotlin stdlib (React Native owns it), so they stop reopening?
+
+## Closed (2026-12-06 audit)
+
+Version updates run through Dependabot, one PR per group (latest: #216,
+2026-12-06).

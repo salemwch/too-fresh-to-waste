@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 scope: backend
 gate: pnpm --filter @foodwaste/backend check:all
 ---
@@ -167,3 +167,8 @@ Infra (owner runs the runbook):
   something away (see decisions 1, 3, 6).
 - (non-blocking) Whether the Memorystore certificate carries an IP SAN - decides
   `REDIS_TLS_CHECK_SERVER_IDENTITY`. Checked on the real instance.
+
+## Closed (2026-12-06 audit)
+
+Retired: the owner chose to stay on Render (hosting budget, 2026-12). Reopen as
+a new spec if that changes.

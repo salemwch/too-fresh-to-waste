@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -591,3 +591,13 @@ Q1-Q4 answered - see "Final decisions for delivery" and "Failed deliveries".
 - (non-blocking) Driver cash remittance: a `pay_on_delivery` driver holds TFTW's
   money until it is handed over - now recorded by the driver cash ledger.
 - (non-blocking) Is 5 TND still the right threshold?
+
+## Closed (2026-12-06 audit)
+
+In master: `calculateCommissionSettlement`, `commissionDue`, real-MongoDB specs
+(`payments/__tests__/commission-settlement*`, `merchant-commission-statement`,
+`admin/__tests__/commission-management`,
+`drivers/__tests__/driver-cash.integration`), audit script
+`scripts/audit-commission-cutoff.ts`, admin and merchant dashboards
+(`admin/commission`, `commission-card`, `earnings-card`). All green on
+2026-12-06.

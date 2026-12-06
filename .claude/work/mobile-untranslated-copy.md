@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -213,3 +213,10 @@ Review findings (four lenses on 45ad79ee + c4c68521, 2026-10-23)
   The backfill of stored rows is open, and needs the owner's authorization.
 - Resolved 2026-10-23: `EstablishmentDetailsScreen` deleted (see Decisions).
 - Resolved 2026-10-23: server-sent leaderboard names (see Decisions).
+
+## Closed (2026-12-06 audit)
+
+Code in master; mobile tests green on 2026-12-06. The Arabic device pass is an
+owner step; the analytics day-boundary question moved to the open-work list as a
+code item. What is left is in `open-work-2026-11-12.md` (owner steps and code
+items), not here.
