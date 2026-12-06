@@ -22,8 +22,17 @@ export const DYNAMIC_PRICING = Object.freeze({
 
 const LAST_LEVEL = DYNAMIC_PRICING.levels - 1;
 
-/** A price in TND as whole millimes: 4.21 is 4210. */
-const millimesOf = (tnd: number): number => Math.round(tnd * 1000);
+/** A price in TND as whole millimes: 4.21 is 4210, and 4.2500000001 is 4250 like 4.25. */
+export const millimesOf = (tnd: number): number => Math.round(tnd * 1000);
+
+/**
+ * Whether a price is strictly below the day's starting price, in whole
+ * millimes: the one comparison behind the card's "Price reduced" and the
+ * notice's offer check, so the two never disagree. No start: not reduced.
+ */
+export function isBelowDayStart(price: number, start: number | null | undefined): boolean {
+  return typeof start === 'number' && millimesOf(price) < millimesOf(start);
+}
 
 /** Up to the next whole price step (50 millimes): 4210 -> 4250, 4250 -> 4250, 4260 -> 4300. */
 export function roundUpToPriceStep(millimes: number): number {

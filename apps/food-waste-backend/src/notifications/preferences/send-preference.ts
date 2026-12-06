@@ -105,6 +105,7 @@ export const TRIGGER_CHANNEL: Readonly<Record<NotificationTrigger, NotificationC
   [NotificationTrigger.PICKUP_REMINDER_2H]: NotificationChannel.PICKUP_REMINDERS,
   [NotificationTrigger.NEW_OFFER_NEARBY]: NotificationChannel.OFFERS,
   [NotificationTrigger.FAVORITE_BACK]: NotificationChannel.OFFERS,
+  [NotificationTrigger.PRICE_REDUCED]: NotificationChannel.OFFERS,
   [NotificationTrigger.PERSONALIZED_PROMOTION]: NotificationChannel.MARKETING,
   [NotificationTrigger.WEEKLY_NEWSLETTER]: NotificationChannel.MARKETING,
   [NotificationTrigger.SECURITY_ALERT]: NotificationChannel.SECURITY,

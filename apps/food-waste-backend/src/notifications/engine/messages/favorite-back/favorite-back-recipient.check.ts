@@ -41,12 +41,20 @@ export const RECIPIENT_ACCOUNT = Object.freeze({
   role: UserRole.CONSUMER,
 });
 
-/** The offer's saved favourites: active, of this offer, muted or not. */
-const savedFavouriteOf = (offerId: Types.ObjectId): Record<string, unknown> => ({
-  type: FavoriteType.OFFER,
-  itemId: offerId,
+/** One item's saved favourites: active, of this offer or shop, muted or not. */
+const savedOf = (type: FavoriteType, itemId: Types.ObjectId): Record<string, unknown> => ({
+  type,
+  itemId,
   isActive: true,
 });
+
+/** The offer's saved favourites: active, of this offer, muted or not. */
+const savedFavouriteOf = (offerId: Types.ObjectId): Record<string, unknown> =>
+  savedOf(FavoriteType.OFFER, offerId);
+
+/** The shop's saved favourites (`price_reduced`): active, of this shop, muted or not. */
+export const savedShopFavouriteOf = (shopId: Types.ObjectId): Record<string, unknown> =>
+  savedOf(FavoriteType.ESTABLISHMENT, shopId);
 
 /**
  * Muting one offer (owner ruling R3): the favourite's own push switch set to
@@ -63,6 +71,12 @@ const isOfferMuted = (favourite: { preferences?: { pushNotifications?: unknown }
 /** The favourites that still ask about this offer: saved and not muted (`OFFER_MUTED`). */
 export const liveFavouriteOf = (offerId: Types.ObjectId): Record<string, unknown> => ({
   ...savedFavouriteOf(offerId),
+  'preferences.pushNotifications': { $ne: OFFER_MUTED['preferences.pushNotifications'] },
+});
+
+/** The favourites that still ask about this shop: saved and not muted, by the same switch (`OFFER_MUTED`). */
+export const liveShopFavouriteOf = (shopId: Types.ObjectId): Record<string, unknown> => ({
+  ...savedShopFavouriteOf(shopId),
   'preferences.pushNotifications': { $ne: OFFER_MUTED['preferences.pushNotifications'] },
 });
 
@@ -195,13 +209,78 @@ export function targetsOf(
 }
 
 type RecipientReason = (typeof ENGINE_RECIPIENT_REASONS)[number];
-type RecipientResult = { ok: true; locale: AppLocale } | { ok: false; reason: RecipientReason };
+export type RecipientResult =
+  { ok: true; locale: AppLocale } | { ok: false; reason: RecipientReason };
+
+/** The three models a recipient check reads. */
+export interface RecipientModels {
+  user: Model<UserDocument>;
+  favorite: Model<FavoriteDocument>;
+  order: Model<OrderDocument>;
+}
+
+/** What the person is checked against: the offer, its owners, and the favourite that asks about it. */
+export interface RecipientSubject {
+  offerId: string;
+  ownerIds: readonly string[];
+  /** `savedFavouriteOf` (favourite-back) or `savedShopFavouriteOf` (price_reduced). */
+  favourite: (offer: Types.ObjectId) => Record<string, unknown>;
+}
+
+/**
+ * Whether this person should still hear about this offer, read at dispatch:
+ * three reads at once (account, favourite, open order), judged in order. Each
+ * read is served by an index: `_id`; `user_favorites_lookup`
+ * ({ userId, type, isActive }) then `itemId`; `{ customerId, status, createdAt }`.
+ * The one copy of the account, mute, owner and open-order rules for every
+ * message type; only the favourite differs.
+ */
+export async function recipientVerdict(
+  models: RecipientModels,
+  userId: string,
+  subject: RecipientSubject,
+): Promise<RecipientResult> {
+  // One spelling for the id, so the owner rule below compares like with like.
+  const hex = objectIdHexOf(userId);
+  if (hex === null) {
+    return { ok: false, reason: 'user_ineligible' };
+  }
+  const person = new Types.ObjectId(hex);
+  const offer = new Types.ObjectId(subject.offerId);
+  const [user, favourite, openOrder] = await Promise.all([
+    models.user
+      .findOne({ _id: person, ...RECIPIENT_ACCOUNT })
+      .select('preferences.language')
+      .lean<{ preferences?: { language?: unknown } }>()
+      .exec(),
+    models.favorite
+      .findOne({ userId: person, ...subject.favourite(offer) })
+      .select('preferences.pushNotifications')
+      .lean<{ preferences?: { pushNotifications?: unknown } }>()
+      .exec(),
+    models.order.exists({ customerId: person, ...openOrderOn(offer) }),
+  ]);
+  if (user === null) {
+    return { ok: false, reason: 'user_ineligible' };
+  }
+  if (favourite === null) {
+    return { ok: false, reason: 'not_favourite' };
+  }
+  if (isOfferMuted(favourite)) {
+    return { ok: false, reason: 'offer_muted' };
+  }
+  if (subject.ownerIds.includes(hex)) {
+    return { ok: false, reason: 'owner' };
+  }
+  if (openOrder !== null) {
+    return { ok: false, reason: 'open_order' };
+  }
+  return { ok: true, locale: noticeLocale(user.preferences?.language) };
+}
 
 /**
  * Whether this person should still hear that this offer is back, read at
- * dispatch: three reads at once (account, favourite, open order), judged in
- * order. Each read is served by an index: `_id`; `user_favorites_lookup`
- * ({ userId, type, isActive }) then `itemId`; `{ customerId, status, createdAt }`.
+ * dispatch (`recipientVerdict` over the offer's own favourite).
  */
 @Injectable()
 export class FavoriteBackRecipientCheck {
@@ -212,41 +291,11 @@ export class FavoriteBackRecipientCheck {
   ) {}
 
   async check(userId: string, facts: FavoriteBackFacts): Promise<RecipientResult> {
-    // One spelling for the id, so the owner rule below compares like with like.
-    const hex = objectIdHexOf(userId);
-    if (hex === null) {
-      return { ok: false, reason: 'user_ineligible' };
-    }
-    const person = new Types.ObjectId(hex);
-    const offer = new Types.ObjectId(facts.offerId);
-    const [user, favourite, openOrder] = await Promise.all([
-      this.userModel
-        .findOne({ _id: person, ...RECIPIENT_ACCOUNT })
-        .select('preferences.language')
-        .lean<{ preferences?: { language?: unknown } }>()
-        .exec(),
-      this.favoriteModel
-        .findOne({ userId: person, ...savedFavouriteOf(offer) })
-        .select('preferences.pushNotifications')
-        .lean<{ preferences?: { pushNotifications?: unknown } }>()
-        .exec(),
-      this.orderModel.exists({ customerId: person, ...openOrderOn(offer) }),
-    ]);
-    if (user === null) {
-      return { ok: false, reason: 'user_ineligible' };
-    }
-    if (favourite === null) {
-      return { ok: false, reason: 'not_favourite' };
-    }
-    if (isOfferMuted(favourite)) {
-      return { ok: false, reason: 'offer_muted' };
-    }
-    if (facts.ownerIds.includes(hex)) {
-      return { ok: false, reason: 'owner' };
-    }
-    if (openOrder !== null) {
-      return { ok: false, reason: 'open_order' };
-    }
-    return { ok: true, locale: noticeLocale(user.preferences?.language) };
+    const verdict = await recipientVerdict(
+      { user: this.userModel, favorite: this.favoriteModel, order: this.orderModel },
+      userId,
+      { offerId: facts.offerId, ownerIds: facts.ownerIds, favourite: savedFavouriteOf },
+    );
+    return verdict;
   }
 }

@@ -4316,6 +4316,12 @@
           "wordingChanged": "{count, plural, =0 {Le texte par défaut dans chaque langue.} one {# partie modifiée par rapport au texte par défaut.} other {# parties modifiées par rapport au texte par défaut.}}",
           "editWording": "Modifier le texte"
         },
+        "priceReduced": {
+          "title": "Prix réduit dans un commerce enregistré",
+          "subtitle": "Prévient les personnes qui ont enregistré un commerce quand le prix d’un de ses paniers est réduit. Une fois par panier et par jour, avec le même consentement que les offres enregistrées.",
+          "sending": "Envoi",
+          "sendingHint": "Désactivé, l’envoi s’arrête au prochain ; rien en attente ne part."
+        },
         "quiet": {
           "title": "Heures calmes",
           "subtitle": "Heure de Tunis. Aucune notification promotionnelle dans cette plage.",
@@ -4551,6 +4557,7 @@
         "invalid_facts": "Détails de l’offre incomplets",
         "not_orderable": "Pas commandable maintenant",
         "pickup_ending": "Fin du retrait proche",
+        "price_not_reduced": "Prix plus réduit",
         "user_ineligible": "Compte non éligible",
         "not_favourite": "Plus enregistrée",
         "offer_muted": "Notifications coupées pour cette offre",

@@ -3747,13 +3747,14 @@
   },
   "apps/web/src/components/dashboard/admin/notification-engine/engine-rules-tab.tsx": {
     "A": {
-      "gap:24": 3,
-      "py:8": 3,
+      "gap:24": 4,
+      "py:8": 4,
       "space-y:32": 1,
       "gap:32": 1,
       "p:32": 3,
-      "mb:16": 3,
+      "mb:16": 4,
       "me:6": 3,
+      "pt:16": 1,
       "gap:16": 2,
       "space-y:4": 2,
       "mt:8": 1,

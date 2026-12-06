@@ -2,13 +2,13 @@ import {
   DYNAMIC_PRICING,
   dynamicPriceLevels,
   dynamicPricingStep,
+  isBelowDayStart,
+  millimesOf,
   roundUpToPriceStep,
   type DynamicPriceLevel,
   type DynamicPricingStepInput,
 } from '../dynamic-pricing';
 import { discountPercentOf, isOfferDiscountAllowed } from '../offer-discount';
-
-const millimesOf = (tnd: number): number => Math.round(tnd * 1000);
 
 /** The levels of a setup the rule accepts; fails the test otherwise. */
 function levelsOf(original: number, start: number, deepest: number): DynamicPriceLevel[] {
@@ -250,5 +250,33 @@ describe('dynamicPricingStep', () => {
     // 2 of 10 is on pace at 1/5; after 5 more bags, 2 of 15 is behind.
     expect(dynamicPricingStep(input({ booked: 2, total: 10 }))?.level).toBe(0);
     expect(dynamicPricingStep(input({ booked: 2, total: 15 }))?.level).toBe(1);
+  });
+});
+
+describe('millimesOf', () => {
+  it.each([
+    [4.21, 4210],
+    [0.05, 50],
+    [0, 0],
+    // Float noise from arithmetic on TND values is one price.
+    [4.2500000001, 4250],
+    [0.1 + 0.2, 300],
+  ])('%s TND is %s millimes', (tnd, millimes) => {
+    expect(millimesOf(tnd)).toBe(millimes);
+  });
+});
+
+describe('isBelowDayStart (card label and notice check alike)', () => {
+  it.each([
+    ['one step below', 5.6, 6.3, true],
+    ['one millime below', 6.299, 6.3, true],
+    ['at the start', 6.3, 6.3, false],
+    // A raw float comparison would call this reduced.
+    ['float noise under the start', 6.2999999999, 6.3, false],
+    ['above the start', 7, 6.3, false],
+    ['no start (fixed price)', 5, undefined, false],
+    ['a null start', 5, null, false],
+  ])('%s', (_case, price, start, expected) => {
+    expect(isBelowDayStart(price, start)).toBe(expected);
   });
 });

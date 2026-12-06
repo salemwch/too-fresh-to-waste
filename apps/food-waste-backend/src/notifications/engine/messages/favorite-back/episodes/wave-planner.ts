@@ -305,6 +305,7 @@ export class WavePlanner {
       }
       const result = await this.engine.plan(
         {
+          type: favoriteBackMessage.type,
           userId: candidate.userId,
           offerId: episode.offerId.toHexString(),
           dueAt: now,

@@ -8,14 +8,18 @@ import { toServiceError } from '@/utils/serviceError';
 export type Consents = ApiSchemas['ConsentsResponseDto'];
 export type FavoriteBackConsentAnswer = ApiSchemas['UpdateFavoriteBackConsentDto'];
 
-/** The consent wording each place shows; sent with every answer as evidence of what was read. */
+/**
+ * The consent wording each place shows; sent with every answer as evidence of
+ * what was read. v2 (2026-12-06): saved offers and shops, back or price
+ * reduced (one consent, widened: `.claude/work/dynamic-pricing.md`).
+ */
 const CONSENT_TEXT_VERSION = {
-  first_save_sheet: 'sheet-b-v1',
-  settings: 'settings-v1',
+  first_save_sheet: 'sheet-b-v2',
+  settings: 'settings-v2',
 } as const satisfies Record<FavoriteBackConsentAnswer['source'], string>;
 
 /**
- * The wording and the language it was read in (`sheet-b-v1-fr`): the same
+ * The wording and the language it was read in (`sheet-b-v2-fr`): the same
  * version reads differently in en, fr and ar. Anything but a plain language
  * code is recorded as the fallback language.
  */

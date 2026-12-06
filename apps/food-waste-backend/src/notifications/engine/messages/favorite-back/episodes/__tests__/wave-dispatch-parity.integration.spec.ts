@@ -175,7 +175,10 @@ describe('wave planning and dispatch agree (real MongoDB)', () => {
     // The same person, planned anyway: what dispatch decides.
     let sendId = row?._id.toHexString();
     if (sendId === undefined) {
-      const plan = await h.engine.plan({ userId: person, offerId: s.offerId, dueAt: NOON }, NOON);
+      const plan = await h.engine.plan(
+        { type: 'favorite_back', userId: person, offerId: s.offerId, dueAt: NOON },
+        NOON,
+      );
       if (!plan.planned) {
         throw new Error(`The send key refused a plan: ${plan.reason}`);
       }

@@ -26,6 +26,10 @@ import { FavoriteBackComebackTask } from '../engine/messages/favorite-back/episo
 import { WavePlanner } from '../engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from '../engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from '../engine/messages/favorite-back/favorite-back-recipient.check';
+import { EngineMessageHandlers } from '../engine/messages/engine-message-handlers';
+import { PriceReducedFactsLoader } from '../engine/messages/price-reduced/price-reduced-facts.loader';
+import { PriceReducedNoticeService } from '../engine/messages/price-reduced/price-reduced-notice.service';
+import { PriceReducedRecipientCheck } from '../engine/messages/price-reduced/price-reduced-recipient.check';
 import { NotificationEngineSweepTask } from '../engine/notification-engine-sweep.task';
 import { NotificationEngineProcessor } from '../engine/notification-engine.processor';
 import { NotificationEngine } from '../engine/notification-engine.service';
@@ -58,6 +62,10 @@ describe('notification engine registration', () => {
     ['the consent service', NotificationConsentService],
     ['the facts loader', FavoriteBackFactsLoader],
     ['the recipient check', FavoriteBackRecipientCheck],
+    ['the price-reduced facts loader', PriceReducedFactsLoader],
+    ['the price-reduced recipient check', PriceReducedRecipientCheck],
+    ['the price-reduced planner', PriceReducedNoticeService],
+    ['the message handlers the engine picks by type', EngineMessageHandlers],
     ['the settings service', EngineSettingsService],
     ['the daily cap', PromotionalCapService],
     ['the engine', NotificationEngine],
@@ -81,6 +89,7 @@ describe('notification engine registration', () => {
     ['the engine (plan 1C plans its waves through it)', NotificationEngine],
     ['the settings (plan 1C reads the wave settings)', EngineSettingsService],
     ['the consent service (plan 1C reads consent changes)', NotificationConsentService],
+    ['the price-reduced planner (the dynamic-pricing sweep calls it)', PriceReducedNoticeService],
   ])('NotificationsModule exports %s', (_label, provider) => {
     expect(metadata(MODULE_METADATA.EXPORTS, NotificationsModule)).toContain(provider);
   });

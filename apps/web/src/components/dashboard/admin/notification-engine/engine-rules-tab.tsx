@@ -25,6 +25,7 @@ import {
   apiFieldErrors,
   changedSlotCount,
   isStaleVersion,
+  priceReducedOn,
   readCopy,
   sameSettings,
   settingsProblems,
@@ -134,7 +135,14 @@ interface EngineRulesTabProps {
 export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
   const t = useTranslations('adminNotifications.engine.rules');
   const fmt = useFormat();
-  const ids = { sending: useId(), quietStart: useId(), quietEnd: useId(), reason: useId() };
+  const ids = {
+    sending: useId(),
+    priceReduced: useId(),
+    priceReducedTitle: useId(),
+    quietStart: useId(),
+    quietEnd: useId(),
+    reason: useId(),
+  };
 
   const settings = useEngineSettings();
   const copy = useEngineCopy(true);
@@ -287,7 +295,7 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
               <Switch
                 checked={current.types.favorite_back.enabled}
                 onCheckedChange={enabled =>
-                  edit({ ...current, types: { favorite_back: { enabled } } })
+                  edit({ ...current, types: { ...current.types, favorite_back: { enabled } } })
                 }
                 aria-labelledby={ids.sending}
                 aria-describedby={`${ids.sending}-hint`}
@@ -312,6 +320,31 @@ export function EngineRulesTab({ active = true }: EngineRulesTabProps) {
                 <PenLine className='me-1.5 size-3.5' aria-hidden='true' />
                 {t('favoriteBack.editWording')}
               </Button>
+            </div>
+            <div className='border-t border-border/40 pt-md'>
+              <h3 id={ids.priceReducedTitle} className='text-sm font-semibold'>
+                {t('priceReduced.title')}
+              </h3>
+              <p className='mb-md text-xs text-muted-foreground'>{t('priceReduced.subtitle')}</p>
+              <div className='flex items-start justify-between gap-lg py-sm'>
+                <div>
+                  <p id={ids.priceReduced} className='text-sm font-medium'>
+                    {t('priceReduced.sending')}
+                  </p>
+                  <p id={`${ids.priceReduced}-hint`} className='text-xs text-muted-foreground'>
+                    {t('priceReduced.sendingHint')}
+                  </p>
+                </div>
+                <Switch
+                  checked={priceReducedOn(current)}
+                  onCheckedChange={enabled =>
+                    edit({ ...current, types: { ...current.types, price_reduced: { enabled } } })
+                  }
+                  aria-labelledby={`${ids.priceReducedTitle} ${ids.priceReduced}`}
+                  aria-describedby={`${ids.priceReduced}-hint`}
+                  disabled={locked}
+                />
+              </div>
             </div>
           </CardContent>
         </Card>

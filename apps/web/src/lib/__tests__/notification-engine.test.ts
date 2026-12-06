@@ -134,6 +134,21 @@ describe('sameSettings', () => {
       sameSettings(DEFAULTS, { ...DEFAULTS, types: { favorite_back: { enabled: false } } }),
     ).toBe(false);
   });
+
+  it('tells the price-reduced switch apart, reading a missing one as on', () => {
+    const on = {
+      ...DEFAULTS,
+      types: { favorite_back: { enabled: true }, price_reduced: { enabled: true } },
+    };
+    const off = {
+      ...DEFAULTS,
+      types: { favorite_back: { enabled: true }, price_reduced: { enabled: false } },
+    };
+    const absent = { ...DEFAULTS, types: { favorite_back: { enabled: true } } };
+    expect(sameSettings(on, off)).toBe(false);
+    expect(sameSettings(absent, on)).toBe(true);
+    expect(sameSettings(absent, off)).toBe(false);
+  });
 });
 
 describe('readCopy / toCopyPayload', () => {

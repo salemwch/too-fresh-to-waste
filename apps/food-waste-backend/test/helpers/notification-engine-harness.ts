@@ -27,6 +27,10 @@ import { ComebackEpisodes } from '../../src/notifications/engine/messages/favori
 import { WavePlanner } from '../../src/notifications/engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from '../../src/notifications/engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from '../../src/notifications/engine/messages/favorite-back/favorite-back-recipient.check';
+import { EngineMessageHandlers } from '../../src/notifications/engine/messages/engine-message-handlers';
+import { PriceReducedFactsLoader } from '../../src/notifications/engine/messages/price-reduced/price-reduced-facts.loader';
+import { PriceReducedNoticeService } from '../../src/notifications/engine/messages/price-reduced/price-reduced-notice.service';
+import { PriceReducedRecipientCheck } from '../../src/notifications/engine/messages/price-reduced/price-reduced-recipient.check';
 import { NotificationEngine } from '../../src/notifications/engine/notification-engine.service';
 import { PromotionalCapService } from '../../src/notifications/engine/promotional-cap.service';
 import { EngineSettingsService } from '../../src/notifications/engine/settings/engine-settings.service';
@@ -119,6 +123,8 @@ export interface EngineHarness {
   /** Plan 1C: the daily outcome counters. */
   stats: NotificationStatsService;
   factsLoader: FavoriteBackFactsLoader;
+  /** The "price reduced" planner the dynamic-pricing sweep calls. */
+  priceReduced: PriceReducedNoticeService;
   /** The real push sender, for a spec that sends an order push beside the engine. */
   push: PushNotificationService;
   /** The real settings service, for a spec that makes its store unreadable. */
@@ -194,6 +200,10 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
       NotificationStatsService,
       FavoriteBackFactsLoader,
       FavoriteBackRecipientCheck,
+      PriceReducedFactsLoader,
+      PriceReducedRecipientCheck,
+      PriceReducedNoticeService,
+      EngineMessageHandlers,
       EngineSettingsService,
       PromotionalCapService,
       PushNotificationService,
@@ -233,6 +243,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
     recorder: moduleRef.get(OutcomeRecorder),
     stats: moduleRef.get(NotificationStatsService),
     factsLoader: moduleRef.get(FavoriteBackFactsLoader),
+    priceReduced: moduleRef.get(PriceReducedNoticeService),
     engineSettings: moduleRef.get(EngineSettingsService),
     push: moduleRef.get(PushNotificationService),
     queue,
@@ -336,7 +347,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
 
     async planned(s, dueAt) {
       const result = await harness.engine.plan(
-        { userId: s.userId, offerId: s.offerId, dueAt },
+        { type: 'favorite_back', userId: s.userId, offerId: s.offerId, dueAt },
         dueAt,
       );
       if (!result.planned) {

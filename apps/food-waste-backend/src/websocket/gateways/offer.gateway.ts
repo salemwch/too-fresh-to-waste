@@ -175,37 +175,6 @@ export class OfferGateway {
   }
 
   /**
-   * Notify about price drops on wishlisted items
-   */
-  notifyPriceDrop(offer: OfferUpdate, userIds: string[], oldPrice: number): void {
-    try {
-      const priceDrop = oldPrice - offer.discountPercentage;
-
-      const notification = {
-        ...offer,
-        title: '💰 Price Drop Alert!',
-        message: `Price dropped on "${offer.title}"! Now ${offer.discountPercentage}% off (was ${oldPrice}% off)`,
-        actionRequired: true,
-        action: 'view_offer',
-        priority: 'medium' as const,
-        metadata: {
-          oldDiscount: oldPrice,
-          newDiscount: offer.discountPercentage,
-          savings: priceDrop,
-        },
-      };
-
-      for (const userId of userIds) {
-        this.webSocketService.sendToUser(userId, 'offer:price_drop', notification);
-      }
-
-      this.logger.log(`Price drop notification sent to ${userIds.length} users`);
-    } catch (error) {
-      this.logger.error('Failed to send price drop notification:', error);
-    }
-  }
-
-  /**
    * Notify merchants about offer performance
    */
   notifyOfferPerformance(

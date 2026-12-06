@@ -1214,8 +1214,8 @@
     "notifications": "Notifications",
     "pushNotifications": "Notifications push",
     "pushDescription": "Activer ou désactiver toutes les notifications push",
-    "favoriteBackTitle": "Offres enregistrées de retour",
-    "favoriteBackDescription": "Une alerte quand une offre enregistrée est de nouveau en vente",
+    "favoriteBackTitle": "Offres et commerces enregistrés",
+    "favoriteBackDescription": "Une alerte quand une offre enregistrée revient, ou quand un prix est réduit dans un commerce enregistré",
     "notificationsLoadFailed": "Impossible de charger vos réglages de notifications. Vérifiez votre connexion et réessayez.",
     "pushUpdateFailed": "Impossible d’enregistrer ce changement. Veuillez réessayer.",
     "language": "Langue",
@@ -2334,7 +2334,7 @@
       "notSaved": "Cette offre n’est plus dans vos favoris."
     },
     "sheet": {
-      "title": "On vous prévient quand vos offres enregistrées reviennent ?",
+      "title": "On vous prévient quand vos offres enregistrées reviennent, ou quand un prix est réduit dans un commerce enregistré ?",
       "promisePrice": "Le vrai prix et le nombre de paniers restants",
       "promiseFew": "Quelques notifications par jour au plus",
       "promiseNight": "Jamais la nuit",

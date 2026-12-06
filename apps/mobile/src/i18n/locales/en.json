@@ -1189,8 +1189,8 @@
     "notifications": "Notifications",
     "pushNotifications": "Push Notifications",
     "pushDescription": "Enable or disable all push notifications",
-    "favoriteBackTitle": "Saved offers back in stock",
-    "favoriteBackDescription": "A heads-up when an offer you saved is on sale again",
+    "favoriteBackTitle": "Saved offers and shops",
+    "favoriteBackDescription": "A heads-up when a saved offer is back, or a price is reduced at a saved shop",
     "notificationsLoadFailed": "We couldn't load your notification settings. Check your connection and try again.",
     "pushUpdateFailed": "We couldn't save that change. Please try again.",
     "language": "Language",
@@ -2256,7 +2256,7 @@
       "notSaved": "This offer is no longer in your saved offers."
     },
     "sheet": {
-      "title": "Want a heads-up when saved offers are back?",
+      "title": "Want a heads-up when saved offers are back, or a price is reduced at a saved shop?",
       "promisePrice": "The real price and how many bags are left",
       "promiseFew": "A few notifications a day at most",
       "promiseNight": "Never at night",

@@ -9,6 +9,10 @@ import {
 import type { ErrorCode } from '../../../common/errors/catalog/en';
 import { isRecord } from '../../../common/utils/is-record.util';
 
+/** The message types the admin switches on and off: every type the engine sends. */
+export const ENGINE_MESSAGE_TYPES = Object.freeze(['favorite_back', 'price_reduced'] as const);
+export type EngineMessageType = (typeof ENGINE_MESSAGE_TYPES)[number];
+
 export interface QuietHours {
   /** "HH:mm", Tunis. */
   start: string;
@@ -16,7 +20,8 @@ export interface QuietHours {
 }
 
 export interface EngineSettings {
-  types: { favorite_back: { enabled: boolean } };
+  /** One switch per message type, each on by default. */
+  types: Record<EngineMessageType, { enabled: boolean }>;
   quietHours: QuietHours;
   maxPromotionalPerDay: number;
   peoplePerBag: number;
@@ -47,7 +52,10 @@ const fallbacks = Object.fromEntries(
 ) as Record<NumericSetting, number>;
 
 export const DEFAULT_ENGINE_SETTINGS: EngineSettings = Object.freeze({
-  types: Object.freeze({ favorite_back: Object.freeze({ enabled: true }) }),
+  types: Object.freeze({
+    favorite_back: Object.freeze({ enabled: true }),
+    price_reduced: Object.freeze({ enabled: true }),
+  }),
   quietHours: Object.freeze({ start: '22:00', end: '08:00' }),
   ...fallbacks,
 }) as EngineSettings;
@@ -108,16 +116,22 @@ export function clampSettings(raw: unknown): { settings: EngineSettings; clamped
   if (quietHours.start !== quiet['start'] || quietHours.end !== quiet['end']) {
     clamped.push('quietHours');
   }
-  const types = stored['types'];
-  const favoriteBack = isRecord(types) ? types['favorite_back'] : undefined;
-  const enabled = isRecord(favoriteBack) ? favoriteBack['enabled'] : undefined;
-  if (typeof enabled !== 'boolean') {
-    clamped.push('types');
+  const types = isRecord(stored['types']) ? stored['types'] : {};
+  const switches = {} as Record<EngineMessageType, { enabled: boolean }>;
+  for (const type of ENGINE_MESSAGE_TYPES) {
+    const entry = types[type];
+    const enabled = isRecord(entry) ? entry['enabled'] : undefined;
+    switches[type] = { enabled: typeof enabled === 'boolean' ? enabled : true };
+    // A type added after a version was saved has no entry there: on, and not a clamp.
+    const savedBefore = entry === undefined && type !== 'favorite_back';
+    if (typeof enabled !== 'boolean' && !savedBefore && !clamped.includes('types')) {
+      clamped.push('types');
+    }
   }
   const known = new Set<string>(Object.keys(DEFAULT_ENGINE_SETTINGS));
   clamped.push(...Object.keys(stored).filter(key => !known.has(key)));
   const settings: EngineSettings = {
-    types: { favorite_back: { enabled: typeof enabled === 'boolean' ? enabled : true } },
+    types: switches,
     quietHours,
     ...numbers,
   };

@@ -45,7 +45,11 @@ describe('checkFavoriteBackOffer (the engine and the preview share it)', () => {
     ['the feature flag is off', { featureOn: false }],
     [
       'the admin switched the type off',
-      { settings: { types: { favorite_back: { enabled: false } } } },
+      {
+        settings: {
+          types: { favorite_back: { enabled: false }, price_reduced: { enabled: true } },
+        },
+      },
     ],
   ])('%s: type_disabled, and the offer is never read', async (_label, over) => {
     const { result, facts } = check(over);

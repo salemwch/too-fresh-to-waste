@@ -6,7 +6,7 @@ import type { FavoriteBackFacts } from './favorite-back.facts';
 import type { RenderChoice } from './favorite-back.render';
 
 /** 11:00 in Tunis. Every worst-case render is taken at this instant. */
-const FIXTURE_NOW = new Date('2026-10-29T10:00:00.000Z');
+export const FIXTURE_NOW = new Date('2026-10-29T10:00:00.000Z');
 /** The highest `scarcityMaxLeft` a setting can take (Task 6 asserts it): two digits, still "scarce". */
 export const FIXTURE_SCARCE_LEFT = 10;
 /** `Offer.totalQuantity`'s maximum: the most bags a push can count. */
@@ -35,7 +35,7 @@ const PRICE_FORMS: readonly { newPrice: number; oldPrice: number | null }[] = [
 ];
 
 /** Today until 23:59, tomorrow 23:58-23:59, and the date whose label is longest in this locale (next year: printed with its year). */
-function pickups(locale: AppLocale): readonly { from: Date; until: Date }[] {
+export function pickups(locale: AppLocale): readonly { from: Date; until: Date }[] {
   const dates = Array.from(
     { length: 12 },
     (_, month) => new Date(Date.UTC(2027, month, 28, 22, 58)),

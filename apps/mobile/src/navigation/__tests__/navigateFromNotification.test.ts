@@ -122,4 +122,25 @@ describe('the shared notification route registry', () => {
 
     expect(landing()).not.toContain('OfferDetails');
   });
+
+  it('price_reduced opens OfferDetails marked as opened from that push, never as favorite_back', () => {
+    navigateFromNotification({
+      trigger: 'price_reduced',
+      offerId: OFFER_ID,
+      sendId: '0123456789abcdef01234568',
+    });
+
+    const params = lastReset().payload.routes[0]?.state?.routes.at(-1)?.params;
+    expect(params).toEqual({ offerId: OFFER_ID, from: 'price_reduced' });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['not an object id', 'abc'],
+    ['an id with a path after it', '0123456789abcdef01234567/../x'],
+  ])('price_reduced with an offer id %s never opens an offer page', (_c, offerId) => {
+    navigateFromNotification({ trigger: 'price_reduced', ...(offerId ? { offerId } : {}) });
+
+    expect(landing()).toEqual(['MainStack']);
+  });
 });

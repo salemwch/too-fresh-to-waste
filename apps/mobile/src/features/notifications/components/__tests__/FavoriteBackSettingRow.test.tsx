@@ -320,7 +320,7 @@ describe('toggling', () => {
     expect(mockPut).toHaveBeenCalledWith('/notifications/consents/favorite-back', {
       decision: 'granted',
       source: 'settings',
-      textVersion: 'settings-v1-en',
+      textVersion: 'settings-v2-en',
     });
   });
 

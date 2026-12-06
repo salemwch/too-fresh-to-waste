@@ -209,6 +209,53 @@ describe('favourite-back outcomes (real MongoDB)', () => {
       );
     });
 
+    it('a "price reduced" push is attributed the same way, as the latest push of the offer', async () => {
+      // A shop fan told the bag went down to 5.25 (dynamic pricing started at 7.00).
+      const s = await h.sendable(NOON, {
+        offer: {
+          pricing: {
+            originalPrice: 14,
+            discountedPrice: 5.25,
+            discountPercentage: 62,
+            currency: 'TND',
+          },
+          dynamicPricing: {
+            startPrice: 7,
+            deepestDiscount: 70,
+            levels: [7, 6.3, 5.25, 4.9, 4.2],
+            level: 2,
+          },
+        },
+        favourite: null,
+      });
+      await h.col('favorites').insertOne({
+        userId: oid(s.userId),
+        type: 'establishment',
+        itemId: oid(s.shopId),
+        isActive: true,
+        preferences: { pushNotifications: true },
+      });
+      const planned = await h.engine.plan(
+        { type: 'price_reduced', userId: s.userId, offerId: s.offerId, dueAt: NOON },
+        NOON,
+      );
+      if (!planned.planned) {
+        throw new Error(`not planned: ${planned.reason}`);
+      }
+      await expect(h.engine.process(planned.sendId, NOON)).resolves.toEqual({ status: 'sent' });
+      const orderId = new Types.ObjectId();
+
+      await expect(
+        h.recorder.attribute(order(s, plus(NOON, HOUR), [s.offerId], orderId)),
+      ).resolves.toBe(true);
+
+      expect(await outcomeOf(planned.sendId)).toEqual({
+        attributedAt: plus(NOON, HOUR),
+        attributionKind: 'without_open',
+        orderId,
+      });
+    });
+
     it('opened before the order: after_open, with the order, and no successful purchase yet', async () => {
       const s = await h.sendable(NOON);
       const id = await sent(s);

@@ -181,6 +181,44 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
       expect(await rows().countDocuments({})).toBe(2);
     });
 
+    it('saves the price-reduced switch, and keeps it when an older page leaves it out', async () => {
+      const off = await saveSettings(0, {
+        types: { favorite_back: { enabled: true }, price_reduced: { enabled: false } },
+      });
+      const older = await saveSettings(1, { types: { favorite_back: { enabled: false } } });
+      const on = await saveSettings(2, {
+        types: { favorite_back: { enabled: false }, price_reduced: { enabled: true } },
+      });
+
+      expect(data(off)).toMatchObject({
+        settings: {
+          types: { favorite_back: { enabled: true }, price_reduced: { enabled: false } },
+        },
+      });
+      expect(data(older)).toMatchObject({
+        settings: {
+          types: { favorite_back: { enabled: false }, price_reduced: { enabled: false } },
+        },
+      });
+      expect(data(on)).toMatchObject({
+        settings: {
+          types: { favorite_back: { enabled: false }, price_reduced: { enabled: true } },
+        },
+      });
+    });
+
+    it.each([
+      ['not an object', true],
+      ['an enabled flag that is not a boolean', { enabled: 'no' }],
+    ])('refuses a price-reduced switch that is %s, and writes nothing', async (_label, entry) => {
+      const reply = await saveSettings(0, {
+        types: { favorite_back: { enabled: true }, price_reduced: entry },
+      });
+
+      expect(reply.status).toBe(400);
+      expect(await rows().countDocuments({})).toBe(0);
+    });
+
     it('a save on a stale version is a conflict and writes nothing', async () => {
       await saveSettings(0);
 

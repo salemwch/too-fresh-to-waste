@@ -94,7 +94,7 @@ describe('useDecideFavoriteBack', () => {
       expect(mockPut).toHaveBeenCalledWith('/notifications/consents/favorite-back', {
         decision,
         source,
-        textVersion: `${source === 'settings' ? 'settings-v1' : 'sheet-b-v1'}-en`,
+        textVersion: `${source === 'settings' ? 'settings-v2' : 'sheet-b-v2'}-en`,
       });
     },
   );
@@ -107,7 +107,7 @@ describe('useDecideFavoriteBack', () => {
       const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
       await act(() => result.current.mutateAsync({ decision: 'granted', source: 'settings' }));
       expect(mockPut.mock.calls[0]?.[1]).toEqual(
-        expect.objectContaining({ textVersion: `settings-v1-${language}` }),
+        expect.objectContaining({ textVersion: `settings-v2-${language}` }),
       );
     } finally {
       await act(() => i18next.changeLanguage('en').then(() => undefined));
@@ -495,13 +495,13 @@ describe('useDecideFavoriteBack on the app query client', () => {
 
 describe('consentTextVersion', () => {
   it.each([
-    ['first_save_sheet', 'en', 'sheet-b-v1-en'],
-    ['first_save_sheet', 'ar', 'sheet-b-v1-ar'],
-    ['settings', 'fr', 'settings-v1-fr'],
-    ['settings', 'FR', 'settings-v1-fr'],
-    ['settings', undefined, 'settings-v1-en'],
-    ['settings', 'en-US', 'settings-v1-en'],
-    ['settings', '../x', 'settings-v1-en'],
+    ['first_save_sheet', 'en', 'sheet-b-v2-en'],
+    ['first_save_sheet', 'ar', 'sheet-b-v2-ar'],
+    ['settings', 'fr', 'settings-v2-fr'],
+    ['settings', 'FR', 'settings-v2-fr'],
+    ['settings', undefined, 'settings-v2-en'],
+    ['settings', 'en-US', 'settings-v2-en'],
+    ['settings', '../x', 'settings-v2-en'],
   ] as const)('%s in %s -> %s', (source, language, expected) => {
     expect(consentTextVersion(source, language)).toBe(expected);
   });

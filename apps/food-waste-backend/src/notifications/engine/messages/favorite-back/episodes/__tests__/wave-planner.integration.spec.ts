@@ -206,7 +206,12 @@ describe('favourite-back waves (real MongoDB)', () => {
       if (first === undefined) {
         throw new Error('no saver');
       }
-      await h.engine.plan({ userId: first, offerId: s.offerId, dueAt: plus(NOON, -HOUR) });
+      await h.engine.plan({
+        type: 'favorite_back',
+        userId: first,
+        offerId: s.offerId,
+        dueAt: plus(NOON, -HOUR),
+      });
       const id = await episode(s.offerId);
 
       await expect(h.waves.runDue(NOON)).resolves.toMatchObject({ planned: 3 });
@@ -455,6 +460,7 @@ describe('favourite-back waves (real MongoDB)', () => {
       // The crashed worker planned the first two of the wave's three.
       for (const userId of people.slice(0, 2)) {
         await h.engine.plan({
+          type: 'favorite_back',
           userId,
           offerId: s.offerId,
           dueAt: plus(NOON, -3 * MINUTE),
@@ -573,6 +579,7 @@ describe('favourite-back waves (real MongoDB)', () => {
       // The crashed worker planned two of the wave's three; both then left the candidates.
       for (const userId of people.slice(0, 2)) {
         await h.engine.plan({
+          type: 'favorite_back',
           userId,
           offerId: s.offerId,
           dueAt: plus(NOON, -3 * MINUTE),

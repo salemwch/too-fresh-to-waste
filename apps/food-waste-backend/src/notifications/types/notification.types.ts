@@ -76,6 +76,8 @@ export enum NotificationTrigger {
   SOCIAL_POST_DECIDED = 'social_post_decided',
   /** A saved offer can be ordered again (notification engine, `favorite_back`). */
   FAVORITE_BACK = 'favorite_back',
+  /** The price of a bag at a shop the person saved was reduced (notification engine, `price_reduced`). */
+  PRICE_REDUCED = 'price_reduced',
 
   // Delivery — driver-facing
   DRIVER_NEW_ORDER_NEARBY = 'driver_new_order_nearby',

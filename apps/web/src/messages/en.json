@@ -4311,6 +4311,12 @@
           "wordingChanged": "{count, plural, =0 {The default wording in every language.} one {# part changed from the default.} other {# parts changed from the default.}}",
           "editWording": "Edit wording"
         },
+        "priceReduced": {
+          "title": "Price reduced at a saved shop",
+          "subtitle": "Tells people who saved a shop when the price of one of its bags is reduced. Once per bag a day, with the same consent as saved offers.",
+          "sending": "Sending",
+          "sendingHint": "Off stops at the next send; nothing waiting goes out."
+        },
         "quiet": {
           "title": "Quiet hours",
           "subtitle": "Tunis time. No promotional push in this window.",
@@ -4546,6 +4552,7 @@
         "invalid_facts": "Offer details incomplete",
         "not_orderable": "Not orderable now",
         "pickup_ending": "Pickup ending soon",
+        "price_not_reduced": "Price no longer reduced",
         "user_ineligible": "Account not eligible",
         "not_favourite": "No longer saved",
         "offer_muted": "Muted for this offer",

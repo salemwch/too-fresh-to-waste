@@ -152,7 +152,15 @@ export class EngineSettingsService {
     }
     const latest = this.viewOf(await readable(this.latest()), false);
     const settings: EngineSettings = {
-      types: { favorite_back: { enabled: dto.settings.types.favorite_back.enabled } },
+      types: {
+        favorite_back: { enabled: dto.settings.types.favorite_back.enabled },
+        // Left out by an admin page built before this switch existed: kept as it is.
+        price_reduced: {
+          enabled:
+            dto.settings.types.price_reduced?.enabled ??
+            latest.settings.types.price_reduced.enabled,
+        },
+      },
       quietHours: { start: dto.settings.quietHours.start, end: dto.settings.quietHours.end },
       maxPromotionalPerDay: dto.settings.maxPromotionalPerDay,
       peoplePerBag: dto.settings.peoplePerBag,

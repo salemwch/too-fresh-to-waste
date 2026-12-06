@@ -99,7 +99,12 @@ describe('the engine around a dispatch (real MongoDB)', () => {
 
       await expect(
         h.engine.plan(
-          { userId: s.userId.toUpperCase(), offerId: s.offerId.toUpperCase(), dueAt: NOON },
+          {
+            type: 'favorite_back',
+            userId: s.userId.toUpperCase(),
+            offerId: s.offerId.toUpperCase(),
+            dueAt: NOON,
+          },
           NOON,
         ),
       ).resolves.toEqual({ planned: false, reason: 'duplicate' });
@@ -115,7 +120,16 @@ describe('the engine around a dispatch (real MongoDB)', () => {
       const s = await h.sendable(NOON);
 
       await expect(
-        h.engine.plan({ userId: s.userId, offerId: s.offerId, dueAt: NOON, [field]: bad }, NOON),
+        h.engine.plan(
+          {
+            type: 'favorite_back',
+            userId: s.userId,
+            offerId: s.offerId,
+            dueAt: NOON,
+            [field]: bad,
+          },
+          NOON,
+        ),
       ).resolves.toEqual({ planned: false, reason: 'invalid_id' });
       expect(await h.col('notification_sends').countDocuments({})).toBe(0);
       expect(h.queue.add).not.toHaveBeenCalled();

@@ -42,8 +42,9 @@ describe('engine invariants', () => {
         'waveIntervalMinutes',
       ].sort(),
     );
-    expect(Object.keys(DEFAULT_ENGINE_SETTINGS.types)).toEqual(['favorite_back']);
+    expect(Object.keys(DEFAULT_ENGINE_SETTINGS.types)).toEqual(['favorite_back', 'price_reduced']);
     expect(Object.keys(DEFAULT_ENGINE_SETTINGS.types.favorite_back)).toEqual(['enabled']);
+    expect(DEFAULT_ENGINE_SETTINGS.types.price_reduced).toEqual({ enabled: true });
   });
 
   it('quiet hours cannot be switched off: every allowed window is at least 8 hours', () => {

@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { NotificationAndroidChannel } from '@foodwaste/shared';
+import { NotificationAndroidChannel, type NotificationRouteTrigger } from '@foodwaste/shared';
 import { InjectQueue } from '@nestjs/bull';
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { Model, Types } from 'mongoose';
 
-import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { SentryService } from '../../common/services/sentry.service';
 import { isDuplicateKeyError, objectIdHexOf } from '../../common/utils/mongo.utils';
@@ -58,26 +56,22 @@ import {
   tunisDayOf,
   type UnknownReason,
 } from './ledger/send-ledger';
-import { FavoriteBackFactsLoader } from './messages/favorite-back/favorite-back-facts.loader';
-import type { FavoriteBackFacts } from './messages/favorite-back/favorite-back.facts';
-import { favoriteBackMessage } from './messages/favorite-back/favorite-back.message';
-import { checkFavoriteBackOffer } from './messages/favorite-back/favorite-back.offer-check';
+import type { RenderedText } from './copy/copy-guard';
+import { EngineMessageHandlers } from './messages/engine-message-handlers';
 import {
-  FavoriteBackRecipientCheck,
   preferenceBlockOf,
   PUSH_PREFERENCE_FIELDS,
   type PushPreferences,
   targetsOf,
 } from './messages/favorite-back/favorite-back-recipient.check';
-import {
-  composeFavoriteBack,
-  type RenderedNotification,
-} from './messages/favorite-back/favorite-back.render';
+import type { MessageHandler } from './messages/message-handler';
 import { PromotionalCapService } from './promotional-cap.service';
 import { quietHoursRelease } from './quiet-hours';
 import { EngineSettingsService } from './settings/engine-settings.service';
 
 export interface PlanInput {
+  /** The message type: the engine checks, words and links the send by its handler. */
+  type: NotificationRouteTrigger;
   /** ObjectId hex, any case; anything else is refused (`invalid_id`). */
   userId: string;
   offerId: string;
@@ -118,8 +112,9 @@ interface SendRow {
 
 /** Everything a dispatch needs, decided by reads before anything is written. */
 interface ReadySend {
-  facts: FavoriteBackFacts;
-  rendered: RenderedNotification;
+  handler: MessageHandler;
+  facts: unknown;
+  rendered: RenderedText;
   copySource: 'admin' | 'default';
   copyVersion: number;
   locale: AppLocale;
@@ -206,12 +201,10 @@ export class NotificationEngine {
     @InjectModel(NotificationPreference.name)
     private readonly preferencesModel: Model<NotificationPreferenceDocument>,
     @InjectQueue(NOTIFICATION_QUEUE) private readonly queue: Queue<EngineSendJob>,
-    private readonly facts: FavoriteBackFactsLoader,
-    private readonly recipients: FavoriteBackRecipientCheck,
+    private readonly handlers: EngineMessageHandlers,
     private readonly engineSettings: EngineSettingsService,
     private readonly cap: PromotionalCapService,
     private readonly push: PushNotificationService,
-    private readonly config: ConfigService,
     private readonly sentry: SentryService,
     private readonly stats: NotificationStatsService,
   ) {}
@@ -228,10 +221,10 @@ export class NotificationEngine {
     let sendId: string;
     try {
       const created = await this.sendModel.create({
-        type: favoriteBackMessage.type,
+        type: input.type,
         userId: new Types.ObjectId(userId),
         offerId: new Types.ObjectId(offerId),
-        sendKey: sendKeyOf(favoriteBackMessage.type, userId, offerId, input.dueAt),
+        sendKey: sendKeyOf(input.type, userId, offerId, input.dueAt),
         holdsKey: true,
         status: 'planned',
         dueAt: input.dueAt,
@@ -435,23 +428,21 @@ export class NotificationEngine {
    * leaves the row for the sweep, as for any read here that throws.
    */
   private async check(row: SendRow, now: Date): Promise<Verdict> {
+    const handler = this.handlers.of(row.type);
+    if (handler === undefined) {
+      // Unreachable by construction: `plan` writes only a registered type. A row
+      // written by hand fails as a check (Sentry told), and its claims run out.
+      throw new Error(`No message handler for type "${row.type}"`);
+    }
     const view = await this.engineSettings.current();
     const { settings } = view;
     const userId = row.userId.toHexString();
-    const offer = await checkFavoriteBackOffer({
-      featureOn: isFeatureEnabled(this.config, FeatureFlag.FAVORITE_BACK),
-      settings,
-      now,
-      facts: async () => {
-        const read = await this.facts.load(row.offerId.toHexString(), now);
-        return read;
-      },
-    });
+    const offer = await handler.checkOffer(row.offerId.toHexString(), settings, now);
     if (!offer.ok) {
       return skipped(offer.reason);
     }
     const { facts } = offer;
-    const recipient = await this.recipients.check(userId, facts);
+    const recipient = await handler.checkRecipient(userId, facts);
     if (!recipient.ok) {
       return skipped(recipient.reason);
     }
@@ -479,11 +470,12 @@ export class NotificationEngine {
     if (targets.kind === 'channel_off') {
       return skipped('channel_off');
     }
-    const composed = composeFavoriteBack(
-      facts,
-      { locale: recipient.locale, now, scarcityMaxLeft: settings.scarcityMaxLeft },
-      view.copy.favorite_back,
-    );
+    const composed = handler.compose(facts, {
+      locale: recipient.locale,
+      now,
+      settings,
+      copy: view.copy,
+    });
     if (!composed.ok) {
       this.sentry.captureMessage(
         'The default push wording failed the guard; nothing was sent',
@@ -519,6 +511,7 @@ export class NotificationEngine {
     return {
       kind: 'ready',
       send: {
+        handler,
         facts,
         rendered: composed.rendered,
         copySource: composed.copySource,
@@ -614,7 +607,7 @@ export class NotificationEngine {
       await this.giveBackIfEnded(row);
       return { status: 'lease_lost' };
     }
-    const link = favoriteBackMessage.deepLink(ready.facts);
+    const link = ready.handler.message.deepLink(ready.facts);
     const payload: NotificationPayload = {
       title: ready.rendered.title,
       body: ready.rendered.body,
