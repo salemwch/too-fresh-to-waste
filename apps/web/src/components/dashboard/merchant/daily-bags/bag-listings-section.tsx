@@ -6,6 +6,7 @@ import { PenLine, Plus, Power, PowerOff, RefreshCw, ShoppingBag } from 'lucide-r
 import { cn } from '@foodwaste/ui';
 
 import { FailureReference } from '@/components/failure-reference';
+import { OfferThumbnail } from '@/components/photo/OfferThumbnail';
 import { Button } from '@/components/ui/button';
 import {
   isDailyBagsOff,
@@ -19,7 +20,7 @@ import { useFormat } from '@/lib/use-format';
 import type { BagListing } from '@/services/availability.service';
 
 import { BagListingForm } from './bag-listing-form';
-import { BagPhoto, BagPhotoReminder } from './bag-photo';
+import { BagPhotoReminder } from './bag-photo';
 
 /** One toast for a failed switch on or off, taken down by the next that goes through. */
 const listingActionError = actionErrorToast('bag-listing-action-error');
@@ -140,8 +141,12 @@ export function BagListingsSection() {
                 className='flex flex-wrap items-center justify-between gap-sm rounded-lg border border-slate-200 p-md'
               >
                 <div className='flex min-w-0 items-start gap-sm'>
-                  <BagPhoto
-                    src={listing.image}
+                  {/* The bag's photo, else the shop's, else the cover (§13.18) */}
+                  <OfferThumbnail
+                    photo={listing.image}
+                    shop={bagShop.shop}
+                    size='sm'
+                    className='border border-slate-200'
                     alt={t('photoAlt', { name: listing.name ?? t('finish') })}
                   />
                   <div className='min-w-0 space-y-xxs'>

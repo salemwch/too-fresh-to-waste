@@ -112,19 +112,16 @@ describe('getEstablishmentImage', () => {
     expect(getEstablishmentImage(withRawEstablishment(value))).toBeUndefined();
   });
 
-  it('returns an empty-string first image as-is rather than treating it as absent', () => {
-    // Current behaviour: only array length is checked, not the URL itself.
+  it('has no image when the first entry is empty, as the offer card reads it (firstImageOf)', () => {
+    // First only: a later photo is not promoted over an empty first one.
     const order = makeOrder({
       establishmentId: establishment({ images: ['', 'https://cdn/b.jpg'] }),
     });
-    expect(getEstablishmentImage(order)).toBe('');
+    expect(getEstablishmentImage(order)).toBeUndefined();
   });
 
-  it('throws on a null establishment, unlike getEstablishmentName', () => {
-    // Reported gap: `typeof null === 'object'` passes the guard and `.images`
-    // is then read from null. A populate whose establishment was deleted
-    // yields exactly this null. Flip when the guard gains a null check.
-    expect(() => getEstablishmentImage(withRawEstablishment(null))).toThrow(TypeError);
+  it('has no image for a null establishment (a populate whose shop was deleted)', () => {
+    expect(getEstablishmentImage(withRawEstablishment(null))).toBeUndefined();
   });
 });
 

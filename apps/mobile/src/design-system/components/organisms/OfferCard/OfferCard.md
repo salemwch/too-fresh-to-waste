@@ -17,8 +17,12 @@ Loading is not a card prop: a list shows `SkeletonOfferCard` while it loads.
 Top to bottom:
 
 1. **Image** (`imageAspectRatio`, default `4/3`) with a shimmer until it loads.
-   No image means the placeholder image; a failed optimised URL falls back to
-   the raw URL once. Overlays on the image:
+   What fills it is decided by `offerVisual` (@foodwaste/shared, DESIGN.md
+   §13.18): the offer photo, else the shop photo (`establishment.image`), else
+   the automatic `OfferCover` (shop type icon, name and type). A failed
+   optimised URL falls back to the raw URL once; a photo with nothing left to
+   retry falls to the next choice. No external placeholder. Overlays on the
+   image:
    - top start: items-left badge (`showItemsLeft`, only when stock > 0)
    - top end: establishment rating, when it is above 0
    - bottom start: establishment logo, or its first letter (`showEstablishment`)
@@ -84,7 +88,8 @@ pickup day and window, then stock or start time.
 - `OfferCard.mascotStrip.test.tsx` - strip shown only with variant and copy
 - `OfferCard.pickupLine.test.tsx` - pickup day and window
 - `OfferCard.price.test.tsx` - price formatting
-- `OfferCard.imageFallback.test.tsx` - image URL fallback
+- `OfferCard.imageFallback.test.tsx` - photo, shop photo, cover, broken URL,
+  Arabic
 - `OfferCard.a11yLabel.test.tsx` - screen-reader label
 - `OfferCard.favoriteButtonRef.test.tsx` - heart ref
 - `offerCardHelpers.test.ts` - `formatPickupTime`, `formatDistance`,

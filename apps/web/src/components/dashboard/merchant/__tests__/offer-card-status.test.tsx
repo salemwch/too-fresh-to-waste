@@ -40,6 +40,9 @@ const offerIn = (status: string): MerchantOffer => ({
   ctaState: 'available',
 });
 
+/** The offer's shop, with no photo: the card then draws its cover. */
+const SHOP = { name: 'Boulangerie A', type: 'bakery', images: [] };
+
 const handlers = {
   onPublish: jest.fn(),
   onMarkSoldOut: jest.fn(),
@@ -68,7 +71,13 @@ function renderCard(locale: Locale, status: string) {
       timeZone='Africa/Tunis'
       onError={error => intlErrors.push(error)}
     >
-      <OfferCard offer={offerIn(status)} isEstablishmentApproved isPending={false} {...handlers} />
+      <OfferCard
+        offer={offerIn(status)}
+        shop={SHOP}
+        isEstablishmentApproved
+        isPending={false}
+        {...handlers}
+      />
     </NextIntlClientProvider>,
   );
   return MESSAGES[locale].dashboard.merchantOffers;
@@ -156,7 +165,13 @@ describe.each(['en', 'fr', 'ar'] as const)('the daily Surprise Bag marker in %s'
         timeZone='Africa/Tunis'
         onError={error => intlErrors.push(error)}
       >
-        <OfferCard offer={offer} isEstablishmentApproved isPending={false} {...handlers} />
+        <OfferCard
+          offer={offer}
+          shop={SHOP}
+          isEstablishmentApproved
+          isPending={false}
+          {...handlers}
+        />
       </NextIntlClientProvider>,
     );
   }
@@ -170,4 +185,55 @@ describe.each(['en', 'fr', 'ar'] as const)('the daily Surprise Bag marker in %s'
     renderOffer(offerIn(OfferStatus.ACTIVE));
     expect(screen.queryByText(marker)).toBeNull();
   });
+});
+
+describe('the picture on the card (DESIGN.md §13.18)', () => {
+  const PHOTO = 'https://example.supabase.co/storage/v1/object/public/offers/o1.webp';
+
+  function renderWith(offer: MerchantOffer) {
+    render(
+      <NextIntlClientProvider
+        locale='en'
+        messages={en}
+        timeZone='Africa/Tunis'
+        onError={error => intlErrors.push(error)}
+      >
+        <OfferCard
+          offer={offer}
+          shop={SHOP}
+          isEstablishmentApproved
+          isPending={false}
+          {...handlers}
+        />
+      </NextIntlClientProvider>,
+    );
+  }
+
+  it('no offer photo and a shop with none: the 72px cover named by the shop, not an initial', () => {
+    renderWith(offerIn(OfferStatus.ACTIVE));
+    const cover = screen.getByRole('img', { name: 'Boulangerie A' });
+    expect(cover).toHaveClass('size-[72px]', 'bg-brand-cream');
+    expect(cover).toHaveAttribute('data-cover-type', 'bakery');
+    expect(screen.queryByText('P')).toBeNull();
+  });
+
+  it.each([
+    OfferStatus.EXPIRED,
+    OfferStatus.CANCELLED,
+    OfferStatus.SOLD_OUT,
+    OfferStatus.SUSPENDED,
+  ])('a %s offer greys its photo', status => {
+    renderWith({ ...offerIn(status), image: PHOTO });
+    expect(screen.getByRole('img', { name: 'Panier du jour' })).toHaveClass('grayscale-[30%]');
+  });
+
+  it.each([OfferStatus.ACTIVE, OfferStatus.DRAFT, OfferStatus.PAUSED])(
+    'a %s offer keeps its photo in colour',
+    status => {
+      renderWith({ ...offerIn(status), image: PHOTO });
+      expect(screen.getByRole('img', { name: 'Panier du jour' })).not.toHaveClass(
+        'grayscale-[30%]',
+      );
+    },
+  );
 });

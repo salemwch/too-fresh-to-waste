@@ -93,6 +93,16 @@ const baseColors = {
     500: '#017C6E',
   },
 
+  /**
+   * Brand cream - the web `brand-cream` (#F9F3F0, DESIGN.md §2.1), the light
+   * theme's `background`. Its own token for the automatic offer cover
+   * (§13.18), whose ground stays cream in either theme, as a photo keeps its
+   * colours.
+   */
+  cream: {
+    500: '#F9F3F0',
+  },
+
   // Semantic Colors
   success: {
     50: '#E8F5E8',

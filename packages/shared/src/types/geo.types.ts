@@ -1,3 +1,5 @@
+import type { EstablishmentType } from '../enums/establishment.enum';
+
 /**
  * Geolocation & Proximity Search Types
  * Shared types for geo/map features matching backend proximity-search endpoints.
@@ -71,6 +73,10 @@ export interface NearbyOffer {
   establishmentId: string;
   establishmentName: string;
   establishmentLogo: string | null;
+  /** The shop's own first photo, absent when it has none (DESIGN.md §13.18). Never the owner's picture. */
+  establishmentImage?: string;
+  /** The shop's type: the automatic cover's icon and label. */
+  establishmentType?: EstablishmentType;
   pricing: GeoOfferPricing;
   availableFrom: string;
   availableUntil: string;
@@ -130,6 +136,8 @@ export interface MapEstablishment {
   name: string;
   type: string;
   profileImage: string | null;
+  /** The shop's own first photo, absent when it has none (DESIGN.md §13.18). Never the owner's picture. */
+  image?: string;
   coordinates: GeoCoordinates;
   address: AddressInfo;
   averageRating: number;

@@ -11,6 +11,7 @@ import {
   ParseFloatPipe,
   ParseIntPipe,
 } from '@nestjs/common';
+import { EstablishmentType } from '@foodwaste/shared';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -187,6 +188,16 @@ export class ProximitySearchController {
               title: { type: 'string' },
               establishmentId: { type: 'string' },
               establishmentName: { type: 'string' },
+              establishmentImage: {
+                type: 'string',
+                description:
+                  "The shop's own first photo, left out when it has none (never the owner's picture)",
+              },
+              establishmentType: {
+                type: 'string',
+                enum: Object.values(EstablishmentType),
+                description: "The shop's type: the automatic cover's icon and label",
+              },
               coordinates: {
                 type: 'object',
                 properties: {

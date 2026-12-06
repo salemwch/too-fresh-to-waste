@@ -539,6 +539,26 @@
     "a11yFilterCount_many": "الفلاتر ({{count}} فلترًا نشطًا)",
     "a11yFilterCount_other": "الفلاتر ({{count}} فلتر نشط)"
   },
+  "establishmentTypes": {
+    "restaurant": "مطعم",
+    "bakery": "مخبزة",
+    "pastry_shop": "حلويات",
+    "cafe": "مقهى",
+    "fast_food": "وجبات سريعة",
+    "buffet_restaurant": "بوفيه",
+    "sushi_restaurant": "سوشي",
+    "takeaway": "وجبات جاهزة",
+    "grocery_store": "بقالة",
+    "supermarket": "سوبرماركت",
+    "fruit_vegetables": "خضر وفواكه",
+    "butcher_shop": "ملحمة",
+    "beverage_shop": "مشروبات",
+    "pet_store": "متجر حيوانات",
+    "flower_plant": "أزهار ونباتات",
+    "hotel": "فندق",
+    "wholesaler": "تاجر جملة",
+    "other": "أخرى"
+  },
   "establishmentCategories": {
     "railLabel": "تصفح حسب الفئة",
     "bakery": "مخبزة",

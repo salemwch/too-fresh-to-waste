@@ -26,7 +26,6 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { ESTABLISHMENT_CATEGORIES } from '@/features/offers/constants/establishmentCategories';
-import { CtaState, OfferStatus } from '@/features/offers/types';
 import { Logger } from '@/utils/logger';
 
 import type {
@@ -37,6 +36,7 @@ import type {
 import { FavoriteEstablishmentRow } from '../components';
 import { useFavoritesInfinite } from '../hooks';
 import { FavoriteType } from '../types';
+import { isOfferListItem, isRecord, toOfferListItem } from '../utils/toOfferListItem';
 
 import type { FavoriteEstablishmentGroupData, FavoriteGroupItem } from '../components';
 import type { Offer, OfferListItem } from '@/features/offers/types';
@@ -157,16 +157,6 @@ const COLORS = {
   shadow: '#000',
 } as const;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object';
-
-const isOfferListItem = (value: unknown): value is OfferListItem =>
-  isRecord(value) &&
-  typeof value['id'] === 'string' &&
-  isRecord(value['pricing']) &&
-  isRecord(value['establishment']) &&
-  typeof value['establishment']['name'] === 'string';
-
 const isOfferDocument = (value: unknown): value is Offer =>
   isRecord(value) &&
   typeof value['id'] === 'string' &&
@@ -189,70 +179,6 @@ const favoriteItemIdOf = (itemId: unknown): string | undefined => {
 
 const getOfferNavigationId = (offer: Offer | OfferListItem): string | undefined =>
   offer.id !== '' ? offer.id : offer._id;
-
-const toOfferListItem = (
-  offer: Offer | OfferListItem,
-  establishmentFallback: string,
-): OfferListItem => {
-  if (isOfferListItem(offer)) {
-    return offer;
-  }
-
-  const availableQuantity =
-    offer.availableQuantity ??
-    Math.max(0, offer.totalQuantity - offer.reservedQuantity - offer.soldQuantity);
-  const establishment =
-    typeof offer.establishmentId === 'object' ? offer.establishmentId : undefined;
-  const merchant = typeof offer.merchantId === 'object' ? offer.merchantId : undefined;
-  const now = new Date();
-  const hasNotStarted = new Date(offer.availableFrom) > now;
-
-  let ctaState = CtaState.AVAILABLE;
-  if (
-    offer.status === OfferStatus.EXPIRED ||
-    offer.status === OfferStatus.SOLD_OUT ||
-    availableQuantity <= 0
-  ) {
-    ctaState = CtaState.SOLD_OUT;
-  } else if (hasNotStarted) {
-    ctaState = CtaState.NOT_STARTED;
-  } else if (availableQuantity < 5) {
-    ctaState = CtaState.LOW_STOCK;
-  }
-
-  return {
-    id: offer.id,
-    ...(offer._id !== undefined && { _id: offer._id }),
-    title: offer.title,
-    type: offer.type,
-    image: offer.images[0],
-    pricing: offer.pricing,
-    availableQuantity,
-    availableFrom: offer.availableFrom,
-    availableUntil: offer.availableUntil,
-    pickupTimeSlots: offer.pickupTimeSlots?.map(slot => ({
-      startTime: slot.startTime,
-      endTime: slot.endTime,
-    })),
-    establishment: {
-      name: establishment?.name ?? establishmentFallback,
-      ...(establishment?.averageRating !== undefined && {
-        averageRating: establishment.averageRating,
-      }),
-      ...(establishment?.totalReviews !== undefined && {
-        totalReviews: establishment.totalReviews,
-      }),
-      ...(merchant?.profileImage !== undefined &&
-        merchant.profileImage !== null &&
-        merchant.profileImage !== '' && {
-          profileImage: merchant.profileImage,
-        }),
-    },
-    categories: offer.categories,
-    status: offer.status,
-    ctaState,
-  };
-};
 
 export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) => {
   // Content runs under the absolutely-positioned tab bar, so the list has to

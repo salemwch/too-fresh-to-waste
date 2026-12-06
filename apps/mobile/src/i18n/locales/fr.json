@@ -512,6 +512,26 @@
     "a11yFilterCount_many": "Filtres ({{count}} actifs)",
     "a11yFilterCount_other": "Filtres ({{count}} actifs)"
   },
+  "establishmentTypes": {
+    "restaurant": "Restaurant",
+    "bakery": "Boulangerie",
+    "pastry_shop": "Pâtisserie",
+    "cafe": "Café",
+    "fast_food": "Restauration rapide",
+    "buffet_restaurant": "Buffet",
+    "sushi_restaurant": "Sushi",
+    "takeaway": "À emporter",
+    "grocery_store": "Épicerie",
+    "supermarket": "Supermarché",
+    "fruit_vegetables": "Fruits & Légumes",
+    "butcher_shop": "Boucherie",
+    "beverage_shop": "Boissons",
+    "pet_store": "Animalerie",
+    "flower_plant": "Fleurs & Plantes",
+    "hotel": "Hôtel",
+    "wholesaler": "Grossiste",
+    "other": "Autre"
+  },
   "establishmentCategories": {
     "railLabel": "Parcourir par catégorie",
     "bakery": "Boulangerie",

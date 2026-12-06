@@ -28,6 +28,7 @@ import { AppLoggerService } from '../common/services/logger.service';
 import { haversineMeters } from '../common/utils/geo.util';
 import { RegexSecurityUtil, type WordCondition } from '../common/utils/regex-security.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
+import { firstShopPhoto } from '../common/utils/shop-photo.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { resolveEstablishmentScope } from '../establishments/utils/establishment-scope.util';
@@ -1649,7 +1650,7 @@ export class OffersService {
               address: '$establishment.address',
               type: '$establishment.type',
               averageRating: '$establishment.averageRating',
-              profileImage: { $arrayElemAt: ['$establishment.images', 0] },
+              image: firstShopPhoto('$establishment.images'),
             },
             isFeaturedManual: 1,
             isFeaturedAuto: 1,
@@ -1794,6 +1795,7 @@ export class OffersService {
                     address: '$address',
                     type: '$type',
                     averageRating: '$averageRating',
+                    image: firstShopPhoto('$images'),
                   },
                   merchantId: {
                     _id: '$merchantData._id',
@@ -4239,7 +4241,7 @@ export class OffersService {
                   address: '$address',
                   type: '$type',
                   averageRating: '$averageRating',
-                  profileImage: { $arrayElemAt: ['$images', 0] },
+                  image: firstShopPhoto('$images'),
                 },
                 distance: '$distance',
                 merchant: { $arrayElemAt: ['$merchant', 0] },
@@ -4268,6 +4270,7 @@ export class OffersService {
           'establishment.address': 1,
           'establishment.type': 1,
           'establishment.averageRating': 1,
+          'establishment.image': 1,
           'merchant.firstName': 1,
           'merchant.lastName': 1,
           'merchant.profileImage': 1,
@@ -4655,7 +4658,7 @@ export class OffersService {
           'establishment.address': 1,
           'establishment.type': 1,
           'establishment.averageRating': 1,
-          'establishment.profileImage': { $arrayElemAt: ['$establishment.images', 0] },
+          'establishment.image': firstShopPhoto('$establishment.images'),
           // Owner (actual merchant) profile image
           _ownerProfileImage: { $arrayElemAt: ['$_ownerData.profileImage', 0] },
           // Merchant details (offer creator)
@@ -4700,6 +4703,7 @@ export class OffersService {
       type: 1,
       averageRating: 1,
       profileImage: 1,
+      image: 1,
     };
     if (includeContact) {
       fields['phoneNumber'] = 1;
@@ -4725,6 +4729,8 @@ export class OffersService {
             {
               $addFields: {
                 profileImage: { $arrayElemAt: ['$images', 0] },
+                // The shop's own photo for the card and the offer page (DESIGN.md §13.18).
+                image: firstShopPhoto('$images'),
                 _ownerProfileImage: { $arrayElemAt: ['$_ownerData.profileImage', 0] },
               },
             },

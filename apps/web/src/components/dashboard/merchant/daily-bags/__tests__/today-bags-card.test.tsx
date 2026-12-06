@@ -603,6 +603,7 @@ describe("Today's Surprise Bags", () => {
 
   describe("the bag's photo (owner, 2026-12-06)", () => {
     const PHOTO = 'https://example.supabase.co/storage/v1/object/public/offers/panier.webp';
+    const SHOP_PHOTO = 'https://example.supabase.co/storage/v1/object/public/shops/vitrine.webp';
 
     it('a bag with a photo shows it, and no reminder', async () => {
       renderCard([{ ...BAG, image: PHOTO }]);
@@ -617,8 +618,6 @@ describe("Today's Surprise Bags", () => {
     it('a bag with no photo says bags with one sell better, and leads to the bag form', async () => {
       renderCard([BAG]);
       const bag = await row();
-      expect(within(bag).queryByRole('img')).toBeNull();
-      expect(within(bag).getByTestId('bag-photo-placeholder')).toBeInTheDocument();
       expect(within(bag).getByText(copy.photoReminder)).toBeInTheDocument();
       expect(within(bag).getByRole('link', { name: copy.addPhoto })).toHaveAttribute(
         'href',
@@ -626,12 +625,44 @@ describe("Today's Surprise Bags", () => {
       );
     });
 
-    it('a photo that does not load shows the placeholder', async () => {
+    it("a bag with no photo and a shop with none shows the shop's cover, named by the shop", async () => {
+      mockDashboard.getMyEstablishment.mockResolvedValue(
+        envelope([myEstablishment({ type: 'bakery', images: [] })]),
+      );
+      renderCard([BAG]);
+      const bag = await row();
+      const cover = within(bag).getByRole('img', { name: 'Boulangerie A' });
+      expect(cover).toBe(within(bag).getByTestId('offer-cover'));
+      expect(cover).toHaveAttribute('data-cover-type', 'bakery');
+      expect(bag.querySelector('img')).toBeNull();
+    });
+
+    it("a bag with no photo shows the shop's photo, still with the bag's alt and the reminder", async () => {
+      mockDashboard.getMyEstablishment.mockResolvedValue(
+        envelope([myEstablishment({ images: [SHOP_PHOTO] })]),
+      );
+      renderCard([BAG]);
+      const bag = await row();
+      expect(within(bag).getByRole('img', { name: 'Photo of Panier du soir' })).toHaveAttribute(
+        'src',
+        SHOP_PHOTO,
+      );
+      expect(within(bag).getByText(copy.photoReminder)).toBeInTheDocument();
+    });
+
+    it("a bag photo that does not load shows the shop's photo, and a broken one of those the cover", async () => {
+      mockDashboard.getMyEstablishment.mockResolvedValue(
+        envelope([myEstablishment({ images: [SHOP_PHOTO] })]),
+      );
       renderCard([{ ...BAG, image: PHOTO }]);
       const bag = await row();
-      fireEvent.error(within(bag).getByRole('img'));
-      expect(within(bag).queryByRole('img')).toBeNull();
-      expect(within(bag).getByTestId('bag-photo-placeholder')).toBeInTheDocument();
+      fireEvent.error(within(bag).getByRole('img', { name: 'Photo of Panier du soir' }));
+      const shopPhoto = within(bag).getByRole('img', { name: 'Photo of Panier du soir' });
+      expect(shopPhoto).toHaveAttribute('src', SHOP_PHOTO);
+      fireEvent.error(shopPhoto);
+      expect(within(bag).getByRole('img', { name: 'Boulangerie A' })).toBe(
+        within(bag).getByTestId('offer-cover'),
+      );
     });
 
     it.each(['fr', 'ar'] as const)('the photo and the reminder read in %s', async locale => {
@@ -647,6 +678,10 @@ describe("Today's Surprise Bags", () => {
         }),
       ).toBeInTheDocument();
       const without = (await row()) as HTMLElement;
+      // No bag photo, no shop photo: the cover, named by the shop in every language.
+      expect(within(without).getByRole('img', { name: 'Boulangerie A' })).toBe(
+        within(without).getByTestId('offer-cover'),
+      );
       expect(within(without).getByText(words.photoReminder)).toBeInTheDocument();
       expect(within(without).getByRole('link', { name: words.addPhoto })).toBeInTheDocument();
     });

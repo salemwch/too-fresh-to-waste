@@ -7,6 +7,8 @@
 
 import { isActiveOrderStatus, isHistoryOrderStatus } from '../types/order.types';
 
+import { firstImageOf } from './offer-visual';
+
 import type { Order } from '../types/order.types';
 
 /** Extract the establishment display name from an order */
@@ -17,16 +19,16 @@ export function getEstablishmentName(order: Order): string {
   return 'Restaurant';
 }
 
-/** Extract the first establishment image URL from an order (or undefined) */
+/**
+ * The establishment's first image URL from an order (or undefined): the same
+ * "first photo, when it is a usable URL" rule as the offer card
+ * (`firstImageOf`). A bare id, a null populate (the shop was deleted) or an
+ * empty first entry has none.
+ */
 export function getEstablishmentImage(order: Order): string | undefined {
-  if (
-    typeof order.establishmentId === 'object' &&
-    Array.isArray(order.establishmentId.images) &&
-    order.establishmentId.images.length > 0
-  ) {
-    return order.establishmentId.images[0];
-  }
-  return undefined;
+  const establishment: unknown = order.establishmentId;
+  if (typeof establishment !== 'object' || establishment === null) return undefined;
+  return firstImageOf((establishment as { images?: unknown }).images);
 }
 
 /**
@@ -41,16 +43,9 @@ export function getOfferImage(order: Order): string | undefined {
   if (typeof firstItem.offerImage === 'string' && firstItem.offerImage.length > 0) {
     return firstItem.offerImage;
   }
-  const offerId = firstItem.offerId;
-  if (
-    typeof offerId === 'object' &&
-    offerId !== null &&
-    Array.isArray(offerId.images) &&
-    offerId.images.length > 0
-  ) {
-    return offerId.images[0];
-  }
-  return undefined;
+  const offerId: unknown = firstItem.offerId;
+  if (typeof offerId !== 'object' || offerId === null) return undefined;
+  return firstImageOf((offerId as { images?: unknown }).images);
 }
 
 /** Returns true if the order is considered active (in-progress) */

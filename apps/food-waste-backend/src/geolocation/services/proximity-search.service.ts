@@ -2,8 +2,11 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage, FilterQuery } from 'mongoose';
 
+import { toEstablishmentType } from '@foodwaste/shared';
+
 import { decodeHtmlEntities } from '../../common/utils/decode-html-entities.util';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { firstShopPhoto } from '../../common/utils/shop-photo.util';
 import {
   Establishment,
   EstablishmentDocument,
@@ -68,9 +71,12 @@ interface EstablishmentSearchAggregate {
 
 interface OfferLookupEstablishmentAggregate {
   name: string;
+  type: string;
   address: AggregatedAddress;
   averageRating?: number;
   profileImage?: string | null | undefined;
+  /** Present only when usable (`firstShopPhoto`). */
+  image?: string;
 }
 
 interface OfferSearchAggregate {
@@ -103,6 +109,8 @@ interface MapEstablishmentAggregate {
   name: string;
   type: string;
   profileImage?: string | null | undefined;
+  /** Present only when usable (`firstShopPhoto`). */
+  image?: string;
   address: AggregatedAddress;
   averageRating?: number;
   totalReviews?: number;
@@ -411,6 +419,7 @@ export class ProximitySearchService {
                       null,
                     ],
                   },
+                  image: firstShopPhoto('$images'),
                 },
               },
             ],
@@ -465,6 +474,8 @@ export class ProximitySearchService {
             'establishment.address': 1,
             'establishment.averageRating': 1,
             'establishment.profileImage': 1,
+            'establishment.image': 1,
+            'establishment.type': 1,
           },
         },
       ];
@@ -510,6 +521,10 @@ export class ProximitySearchService {
           establishmentId: offer.establishmentId.toString(),
           establishmentName: decodeHtmlEntities(offer.establishment.name),
           establishmentLogo: offer.establishment.profileImage ?? null,
+          ...(offer.establishment.image !== undefined
+            ? { establishmentImage: offer.establishment.image }
+            : {}),
+          establishmentType: toEstablishmentType(offer.establishment.type),
           coordinates: establishmentGeoData.coordinates,
           address: establishmentGeoData.address,
           pricing: offer.pricing,
@@ -826,6 +841,7 @@ export class ProximitySearchService {
                 null,
               ],
             },
+            image: firstShopPhoto('$images'),
             activeOfferCount: 1,
             activeOffers: 1,
             distance: 1,
@@ -855,6 +871,7 @@ export class ProximitySearchService {
           name: decodeHtmlEntities(est.name),
           type: est.type,
           profileImage: est.profileImage ?? null,
+          ...(est.image !== undefined ? { image: est.image } : {}),
           coordinates,
           address: {
             street: est.address.street,

@@ -1,4 +1,4 @@
-import { CtaState } from '@foodwaste/shared';
+import { CtaState, EstablishmentType } from '@foodwaste/shared';
 import type { OfferCard } from '@foodwaste/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -51,6 +51,21 @@ export class OfferCardEstablishmentDto {
 
   @ApiProperty({ type: String, required: false, description: 'Merchant profile image or logo' })
   profileImage?: string | undefined;
+
+  @ApiProperty({
+    type: String,
+    required: false,
+    description:
+      "The shop's own first photo, only when it is a non-empty URL: the card's second choice when the offer has none (never the owner's picture)",
+  })
+  image?: string | undefined;
+
+  @ApiProperty({
+    enum: EstablishmentType,
+    required: false,
+    description: "The shop's type: the automatic cover's icon and label when there is no photo",
+  })
+  type?: EstablishmentType | undefined;
 }
 
 /**

@@ -10207,6 +10207,31 @@ export interface components {
       totalReviews?: number;
       /** @description Merchant profile image or logo */
       profileImage?: string;
+      /** @description The shop's own first photo, only when it is a non-empty URL: the card's second choice when the offer has none (never the owner's picture) */
+      image?: string;
+      /**
+       * @description The shop's type: the automatic cover's icon and label when there is no photo
+       * @enum {string}
+       */
+      type?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
     };
     OfferCardDto: {
       id: string;
@@ -23433,6 +23458,31 @@ export interface operations {
               title?: string;
               establishmentId?: string;
               establishmentName?: string;
+              /** @description The shop's own first photo, left out when it has none (never the owner's picture) */
+              establishmentImage?: string;
+              /**
+               * @description The shop's type: the automatic cover's icon and label
+               * @enum {string}
+               */
+              establishmentType?:
+                | 'restaurant'
+                | 'bakery'
+                | 'pastry_shop'
+                | 'cafe'
+                | 'fast_food'
+                | 'buffet_restaurant'
+                | 'sushi_restaurant'
+                | 'takeaway'
+                | 'grocery_store'
+                | 'supermarket'
+                | 'fruit_vegetables'
+                | 'butcher_shop'
+                | 'beverage_shop'
+                | 'pet_store'
+                | 'flower_plant'
+                | 'hotel'
+                | 'wholesaler'
+                | 'other';
               coordinates?: {
                 latitude?: number;
                 longitude?: number;

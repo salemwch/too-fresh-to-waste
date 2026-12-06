@@ -1,0 +1,1 @@
+export { OfferCover } from './OfferCover';

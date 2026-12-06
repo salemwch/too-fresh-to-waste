@@ -503,6 +503,26 @@
     "a11yFilterCount_one": "Filters ({{count}} active)",
     "a11yFilterCount_other": "Filters ({{count}} active)"
   },
+  "establishmentTypes": {
+    "restaurant": "Restaurant",
+    "bakery": "Bakery",
+    "pastry_shop": "Pastry Shop",
+    "cafe": "Cafe",
+    "fast_food": "Fast Food",
+    "buffet_restaurant": "Buffet",
+    "sushi_restaurant": "Sushi",
+    "takeaway": "Takeaway",
+    "grocery_store": "Grocery Store",
+    "supermarket": "Supermarket",
+    "fruit_vegetables": "Fruit & Veg",
+    "butcher_shop": "Butcher",
+    "beverage_shop": "Beverage Shop",
+    "pet_store": "Pet Store",
+    "flower_plant": "Flower & Plants",
+    "hotel": "Hotel",
+    "wholesaler": "Wholesaler",
+    "other": "Other"
+  },
   "establishmentCategories": {
     "railLabel": "Browse by category",
     "bakery": "Bakery",

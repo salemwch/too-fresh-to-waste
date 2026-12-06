@@ -229,6 +229,10 @@ export const OfferCardSchema = z.object({
     averageRating: z.number().optional(),
     totalReviews: z.number().optional(),
     profileImage: z.string().optional(),
+    /** The shop's own first photo: the card's second choice when the offer has none (DESIGN.md §13.18). */
+    image: z.string().optional(),
+    /** The shop type: the automatic cover's icon and label when neither has a photo. */
+    type: z.nativeEnum(EstablishmentType).optional(),
   }),
   distance: z.number().optional(),
   ctaState: z.nativeEnum(CtaState),

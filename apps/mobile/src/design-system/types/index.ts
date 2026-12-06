@@ -68,6 +68,10 @@ export type TypographyVariant =
   | 'priceOriginal'
   | 'number'
   | 'stat'
+  // The automatic offer cover only (DESIGN.md §13.18)
+  | 'coverName'
+  | 'coverTypeHand'
+  | 'coverTypeBody'
   // Shorthand variants (defaults to medium size) - for backward compatibility
   | 'display'
   | 'headline'

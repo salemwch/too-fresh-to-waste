@@ -1,3 +1,5 @@
+import type { EstablishmentType } from '@foodwaste/shared';
+
 export interface GeoPoint {
   type: 'Point';
   coordinates: [number, number]; // [longitude, latitude]
@@ -124,6 +126,14 @@ export interface OfferGeoData {
   establishmentId: string;
   establishmentName: string;
   establishmentLogo: string | null;
+  /**
+   * The shop's own first photo, left out when it has none: a card's second
+   * choice when the offer has no photo (DESIGN.md §13.18). Unlike
+   * `establishmentLogo`, never the owner's picture.
+   */
+  establishmentImage?: string;
+  /** The shop's type: the automatic cover's icon and label. */
+  establishmentType: EstablishmentType;
   coordinates: GeoCoordinate;
   address: AddressInfo;
   pricing: {
@@ -248,6 +258,11 @@ export interface MapEstablishmentGeoData {
   name: string;
   type: string;
   profileImage: string | null;
+  /**
+   * The shop's own first photo, left out when it has none (DESIGN.md
+   * §13.18). `profileImage` falls back to the owner's picture; this does not.
+   */
+  image?: string;
   coordinates: GeoCoordinate;
   address: AddressInfo;
   averageRating: number;

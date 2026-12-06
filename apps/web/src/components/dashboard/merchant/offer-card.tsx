@@ -13,8 +13,9 @@ import {
   Play,
   CalendarClock,
 } from 'lucide-react';
-import { OfferStatus } from '@foodwaste/shared';
+import { OfferStatus, type OfferVisualEstablishment } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
+import { OfferThumbnail } from '@/components/photo/OfferThumbnail';
 import type { MerchantOffer } from '@/types/dashboard';
 import { MISSING_VALUE, useFormat } from '@/lib/use-format';
 
@@ -54,6 +55,8 @@ function pickupLabel(offer: MerchantOffer, today: string, tomorrow: string): str
 
 interface OfferCardProps {
   offer: MerchantOffer;
+  /** The offer's shop (`useOfferShopOf`): its photo, else its cover, stands in for no offer photo. */
+  shop: OfferVisualEstablishment;
   isEstablishmentApproved: boolean;
   isPending: boolean;
   onPublish: () => void;
@@ -72,6 +75,7 @@ interface OfferCardProps {
 
 export function OfferCard({
   offer,
+  shop,
   isEstablishmentApproved,
   isPending,
   onPublish,
@@ -88,7 +92,6 @@ export function OfferCard({
   const offerTypeLabel = useOfferTypeLabel();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [imgError, setImgError] = useState(false);
 
   const status = merchantOfferStatusOf(offer.status);
   const view = status ? MERCHANT_OFFER_STATUS[status] : null;
@@ -268,24 +271,15 @@ export function OfferCard({
 
       {/* ── Card body ── */}
       <div className='flex gap-lg p-lg'>
-        {/* Image */}
-        <div className='w-[72px] h-[72px] shrink-0 rounded-lg overflow-hidden border border-slate-200 bg-slate-100'>
-          {offer.image && !imgError ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={offer.image}
-              alt={offer.title}
-              className={cn('w-full h-full object-cover', isInactive && 'grayscale-[30%]')}
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <div className='w-full h-full flex items-center justify-center bg-primary/10'>
-              <span className='text-lg font-bold text-primary'>
-                {offer.title.charAt(0).toUpperCase()}
-              </span>
-            </div>
-          )}
-        </div>
+        {/* Image: the offer's photo, else its shop's, else the cover (§13.18) */}
+        <OfferThumbnail
+          photo={offer.image}
+          shop={shop}
+          size='md'
+          alt={offer.title}
+          className='border border-slate-200'
+          {...(isInactive ? { photoClassName: 'grayscale-[30%]' } : {})}
+        />
 
         {/* Content */}
         <div className='flex-1 min-w-0'>

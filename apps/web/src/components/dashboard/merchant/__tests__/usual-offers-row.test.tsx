@@ -297,3 +297,49 @@ describe('your usual offers', () => {
     expect(within(dialog).getByRole('checkbox', { name: 'Repeat Panier y1' })).toBeChecked();
   });
 });
+
+describe("each usual offer's picture (DESIGN.md §13.18)", () => {
+  const OFFER_PHOTO = 'https://example.supabase.co/storage/v1/object/public/offers/u1.webp';
+  const SHOP_A_PHOTO = 'https://example.supabase.co/storage/v1/object/public/shops/a.webp';
+  const cardOf = async (title: string, locale: Locale = 'en') => {
+    const name = MESSAGES[locale].dashboard.merchantOffers.usualTitle;
+    const region = await screen.findByRole('region', { name });
+    return (await within(region).findByText(title)).closest('li') as HTMLElement;
+  };
+
+  beforeEach(() => {
+    mockDashboard.getMyEstablishment.mockResolvedValue(
+      apiResponse([
+        { ...SHOP, images: [SHOP_A_PHOTO] },
+        myEstablishment({ _id: 'est-B', name: 'Boulangerie B', type: 'cafe', images: [] }),
+      ]),
+    );
+  });
+
+  it("the offer's own photo first", async () => {
+    mockDashboard.getOfferShortcuts.mockResolvedValue(
+      answer({ ...SHORTCUTS, usual: [shortcut('u1', 'A', { image: OFFER_PHOTO })] }),
+    );
+    mountPage();
+    const card = await cardOf('Panier u1');
+    await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', OFFER_PHOTO));
+  });
+
+  it("no offer photo: its own shop's photo, found by the shop id", async () => {
+    mountPage();
+    const card = await cardOf('Panier u1');
+    await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', SHOP_A_PHOTO));
+    expect(within(card).queryByTestId('offer-cover')).toBeNull();
+  });
+
+  it.each(['en', 'ar'] as const)(
+    "no photo and a shop with none: its shop's cover, named by that shop (%s)",
+    async locale => {
+      mountPage(locale);
+      const card = await cardOf('Panier u2', locale);
+      const cover = await within(card).findByRole('img', { name: 'Boulangerie B' });
+      expect(cover).toHaveAttribute('data-cover-type', 'cafe');
+      expect(card.querySelector('img')).toBeNull();
+    },
+  );
+});

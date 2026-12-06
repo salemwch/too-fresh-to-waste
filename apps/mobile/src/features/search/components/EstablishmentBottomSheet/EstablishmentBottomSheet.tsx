@@ -124,12 +124,7 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
   const renderItem = useCallback(
     ({ item: offer }: { item: MapOfferSummary }) => {
       if (!item) return null;
-      const offerData = mapOfferSummaryToListItem(
-        offer,
-        item.name,
-        item.profileImage,
-        distanceMeters,
-      );
+      const offerData = mapOfferSummaryToListItem(offer, item, distanceMeters);
       return (
         <FavoriteOfferCard
           offer={offerData}

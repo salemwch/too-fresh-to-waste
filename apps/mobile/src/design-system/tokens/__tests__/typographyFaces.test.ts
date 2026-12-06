@@ -52,6 +52,7 @@ const BUNDLED: readonly string[] = [
   ...Object.values(android.BUNDLED_FACES.latin),
   ...Object.values(android.BUNDLED_FACES.arabic),
   android.BUNDLED_FACES.heading,
+  android.BUNDLED_FACES.hand,
 ];
 const bundled = (family: TextStyle['fontFamily']): boolean =>
   typeof family === 'string' && BUNDLED.includes(family);
@@ -86,14 +87,21 @@ describe('bundled faces on Android', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('keeps Comfortaa to 20px and up', () => {
+  it('keeps Comfortaa to 20px and up, but for the automatic cover name (§13.18)', () => {
     const small = androidStyles
       .filter(
         ([, style]) =>
           style.fontFamily === android.BUNDLED_FACES.heading && (style.fontSize ?? 0) < 20,
       )
       .map(([path]) => path);
-    expect(small).toEqual([]);
+    expect(small).toEqual(['styles.role.coverName']);
+  });
+
+  it('keeps Caveat to the automatic cover type label (§13.18)', () => {
+    const hand = androidStyles
+      .filter(([, style]) => style.fontFamily === android.BUNDLED_FACES.hand)
+      .map(([path]) => path);
+    expect(hand).toEqual(['styles.role.coverTypeHand']);
   });
 
   it('sets screen and section titles in Comfortaa, card titles and body in Inter', () => {
@@ -121,6 +129,8 @@ describe('arabicFaceOf', () => {
     ['Inter-Bold', 'NotoSansArabic-Bold'],
     // Comfortaa has no Arabic letters; Arabic titles take the bold Arabic face.
     ['Comfortaa-Bold', 'NotoSansArabic-Bold'],
+    // Caveat has no Arabic letters either.
+    ['Caveat-SemiBold', 'NotoSansArabic-SemiBold'],
   ])('swaps %s for %s', (latin, arabic) => {
     expect(android.arabicFaceOf(latin)).toBe(arabic);
   });
