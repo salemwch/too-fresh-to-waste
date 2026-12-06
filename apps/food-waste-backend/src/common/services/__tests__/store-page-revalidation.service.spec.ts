@@ -83,7 +83,10 @@ describe('StorePageRevalidationService (real HTTP)', () => {
     const config = { get: (key: string) => env[key] } as unknown as ConfigService;
     const service = new StorePageRevalidationService(config);
     // Real waits are 1 s and 3 s; the order and count are what is tested here.
-    Object.assign(service, { retryDelaysMs: [0, 0], timeoutMs: 300 });
+    // The timeout stays at the real 5 s: a short one turns a slow answer on a
+    // busy machine into a retry, and a test expecting one request then sees two
+    // (seen 2026-12-06 under a full gate run). Only the hang case shortens it.
+    Object.assign(service, { retryDelaysMs: [0, 0] });
     return service;
   };
   const configured = () =>
@@ -184,8 +187,9 @@ describe('StorePageRevalidationService (real HTTP)', () => {
 
   it('counts a website that never answers as a failed attempt (its own timeout)', async () => {
     answers = ['hang'];
+    const service = Object.assign(configured(), { timeoutMs: 300 });
 
-    await expect(configured().pageChanged('boulangerie-lac')).resolves.toBe(false);
+    await expect(service.pageChanged('boulangerie-lac')).resolves.toBe(false);
 
     expect(received).toHaveLength(3);
     expect(String(warn.mock.calls[0]?.[0])).not.toContain(SECRET);
