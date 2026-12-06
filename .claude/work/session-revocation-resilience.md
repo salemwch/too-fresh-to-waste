@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: backend
 gate: >-
   backend check:ts, check:lint, unit tests, test:db (real MongoDB and Redis),
@@ -172,3 +172,9 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
 None blocking. Merging needs GitLab CI to start jobs again (all jobs were
 refused on 2026-10-13 from 11:50 UTC; see memory
 `gitlab-ci-jobs-refused-quota`).
+
+## Closed (2026-12-06 audit)
+
+Code in master. The cleanup run (`pnpm maintenance:device-session-keys`, dry run
+then `:execute`) is an owner step. What is left is in `open-work-2026-11-12.md`
+(owner steps and code items), not here.

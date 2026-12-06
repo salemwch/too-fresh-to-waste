@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 spec: .claude/work/merchant-daily-availability.md
 progress: .claude/work/merchant-daily-availability.progress.md
 version:
@@ -180,3 +180,7 @@ owner + managers, sent when preparable). Web: `firebase@13.4.0` exact,
 Shop status card with Pause / Resume; Today's bags; Surprise Bags section; offer
 Pause / Resume and PAUSED labels; item picker; Allow-alerts card; Surprise Bag
 out of the create form; en / fr / ar.
+
+## Closed (2026-12-06 audit)
+
+Shipped in #218 (695a5106); the spec `merchant-daily-availability.md` is done.

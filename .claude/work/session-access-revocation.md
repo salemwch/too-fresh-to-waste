@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate: >-
   backend check:ts, check:lint, unit tests, test:db (real MongoDB and Redis), CI
@@ -206,3 +206,8 @@ pre-push lint failure that kept recurring on
 ## Open questions
 
 None blocking.
+
+## Closed (2026-12-06 audit)
+
+Merged; `access-token-revocation.integration.spec.ts` (real MongoDB, HTTP: one
+device signed out gets 401, the other keeps working) green on 2026-12-06.

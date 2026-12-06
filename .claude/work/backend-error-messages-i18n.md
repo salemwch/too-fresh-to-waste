@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm type-check && pnpm --filter
@@ -97,3 +97,8 @@ display the message.
 - RESOLVED 2026-09-25 (login enumeration) - see Decisions.
 - (non-blocking) Live check against the Docker image needs a rebuild:
   `docker compose build backend && docker compose up -d backend`.
+
+## Closed (2026-12-06 audit)
+
+Code in master: `appError`, the en / fr / ar catalogs and the ratchet test;
+`check:all` green on 2026-12-06.

@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm build:deps; pnpm --filter @foodwaste/backend check:all + test:db:local
@@ -127,3 +127,8 @@ the owner's call.
 
 **Non-blocking:** showing the translated item name to customers (instead of the
 merchant's title) needs a mobile release: later.
+
+## Closed (2026-12-06 audit)
+
+In master (#218): `OFFER_ITEM_IDS` / `categoriesOfItems` in the offer schema,
+DTO and service; web `offer-item-picker.tsx`.

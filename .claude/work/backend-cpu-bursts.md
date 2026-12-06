@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -106,3 +106,9 @@ for the owner.
   overrides the table, and a five-field value puts that job back on second 0.
 - Non-blocking: Sentry profiling at 10% in production costs CPU on a 0.15 CPU
   box; keep or lower is an observability call for the owner.
+
+## Closed (2026-12-06 audit)
+
+T1-T3 in master. The Render plan choice is the owner's (hosting budget,
+2026-12). What is left is in `open-work-2026-11-12.md` (owner steps and code
+items), not here.

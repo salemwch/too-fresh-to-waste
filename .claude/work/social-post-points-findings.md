@@ -1,3 +1,7 @@
+---
+status: done
+---
+
 # Social post points - four-lens findings (2026-10-26)
 
 Review of `origin/master...feat/social-post-points` after task 5. Each lens ran
@@ -110,3 +114,7 @@ listed. Fix wave: W-1 .. W-4. Not fixed items say why.
 - `vm.tiktok.com/ABC` vs the long TikTok link of the same video: one is a
   redirect; resolving it needs a request to TikTok. The moderator refuses it as
   `link_already_used`.
+
+## Closed (2026-12-06 audit)
+
+Raw review output; fixed in waves W-1 to W-4 of that branch.

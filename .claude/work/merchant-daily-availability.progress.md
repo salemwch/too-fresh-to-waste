@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 spec: .claude/work/merchant-daily-availability.md
 plan: .claude/work/merchant-daily-availability.plan.md
 updated: 2026-12-01
@@ -614,3 +614,7 @@ Answer in the final report (draft, verify before stating):
 | Open questions 5, 6, 8      | verified already fixed in code (order creation reads `isActive`; mobile `NOT_ORDERABLE` has PAUSED; `confirmSale` accepts every status that holds reservations)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Open question 7             | **tested, committed** `4b75806b`: paused and suspended offers have their own label and tab, with Pause and Resume                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | PR 2a firebase-admin 14.5.1 | **tested, committed** on `chore/firebase-admin-14` (`800ea3ec`, `985d7155`): pin 14.5.1; overrides websocket-driver ^0.8.2, engine.io ^6.6.12, ws ^8.23.0, cross-spawn@^7 ^7.1.0, 0 high/critical; backend 7019 tests, web 6286, mobile 8223 (+4 Metro blockList checks that only fail inside `.worktrees`, 12/12 in the main checkout); web build 0. **To do:** mobile `check:release-bundle` in the main checkout once this lockfile reaches the feature branch (Metro blocks `.worktrees` by design)                                                                                                                      |
+
+## Closed (2026-12-06 audit)
+
+Shipped in #218 (695a5106); the spec `merchant-daily-availability.md` is done.

@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -59,3 +59,10 @@ language. Harden the detector so the fix holds.
   characters while register/reset use `PASSWORD_MIN_LENGTH` (12).
 - Non-blocking: `DonationImpactScreen` shows "Loading" forever when the stats
   query fails (no error state). Left for the charity pass.
+
+## Closed (2026-12-06 audit)
+
+Code in master: `i18n/__tests__/hardcodedStrings.test.ts` and `usedKeys.test.ts`
+run in the mobile suite. Native-reader review and the APK check are owner steps.
+What is left is in `open-work-2026-11-12.md` (owner steps and code items), not
+here.

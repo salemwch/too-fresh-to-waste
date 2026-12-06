@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   per task (each names its own); `pnpm type-check`, `pnpm lint`, `pnpm
@@ -94,3 +94,9 @@ project", best practice always. Each tool lands as its own commit with an ADR in
   build and reads the screen (3 of 5 runs); release build and TalkBack not yet
   checked. Settings "Notifications" card fetches preferences in a `useEffect` on
   every visit, no cache, spinner over 15 s on production, no error state.
+
+## Closed (2026-12-06 audit)
+
+Items 1-3 and 5 in master. Items 4 (Maestro flows), 6 (axe) and 7 (BullMQ) moved
+to the open-work list. What is left is in `open-work-2026-11-12.md` (owner steps
+and code items), not here.

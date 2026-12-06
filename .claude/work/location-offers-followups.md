@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -298,3 +298,9 @@ collected first, then fixed in one wave.
   the modal only, and the banner would be unreachable code). Persisted
   `hasPromptedForLocation` on existing installs rehydrates as an unread key;
   harmless, no migration.
+
+## Closed (2026-12-06 audit)
+
+Code in master. The Java compile is proved by every release build since
+2026-10-29; the device pass and iOS are owner steps. What is left is in
+`open-work-2026-11-12.md` (owner steps and code items), not here.

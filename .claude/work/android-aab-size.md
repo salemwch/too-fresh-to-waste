@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -80,3 +80,10 @@ MB) that never reaches a phone; the work targets what does.
   GestureHandlerRootView; FlashList v2 drops recyclerlistview; maps pulls
   WorkManager + Room; sentry-android-replay with replaysSessionSampleRate 0;
   linear-gradient vs RN 0.87 backgroundImage; AsyncStorage next to MMKV).
+
+## Closed (2026-12-06 audit)
+
+Code in master: `isReactHookFormRequest` (metro.config.js) and the
+excluded-module check in `scripts/check-release-bundle.js`. The device pass on a
+release build is an owner step. What is left is in `open-work-2026-11-12.md`
+(owner steps and code items), not here.

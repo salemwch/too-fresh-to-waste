@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -114,3 +114,10 @@ Noto.
   (the `badge` role). Leaderboard and profile figures move to `stat` (28).
 - Non-blocking: iOS registration on a Mac.
 - Non-blocking: web body font Quicksand -> Inter, a separate step if wanted.
+
+## Closed (2026-12-06 audit)
+
+Code in master: 7 Inter / Comfortaa faces in
+`android/app/src/main/assets/fonts`; mobile tests and snapshots green on
+2026-12-06. The device look is an owner step. What is left is in
+`open-work-2026-11-12.md` (owner steps and code items), not here.

@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/web
@@ -75,3 +75,9 @@ rebuild the card as concept A ("Impact ledger", owner pick 2026-11-07).
 
 - None open. (Was: the card had no stale marker; the public hero wall and public
   stats rounded CO₂ to whole numbers. Both resolved above.)
+
+## Closed (2026-12-06 audit)
+
+Code in master: `analytics/utils/bag-impact.util.ts` (`BAG_IMPACT`). Looking at
+the card in en / fr / ar is an owner step. What is left is in
+`open-work-2026-11-12.md` (owner steps and code items), not here.

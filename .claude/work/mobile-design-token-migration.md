@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: mobile
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -454,3 +454,9 @@ light, status-bar content dark to match the light ground.
 **Consequence for Phase 6.6**: the question is no longer "flip the default to
 auto" but "open the gate". The preconditions are unchanged and none of them has
 been met.
+
+## Closed (2026-12-06 audit)
+
+The migration is in master and held by the mobile style snapshots and
+`DESIGN.md`. The written migration report was never produced and is retired: the
+snapshots and DESIGN.md are the record.

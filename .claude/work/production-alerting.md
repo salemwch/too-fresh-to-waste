@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: backend
 gate: >-
   pnpm --filter @foodwaste/backend check:ts; backend unit tests
@@ -87,3 +87,8 @@ be noticed by users first. Close that with what costs nothing.
 ## Open questions
 
 None blocking.
+
+## Closed (2026-12-06 audit)
+
+Code in master. The Sentry uptime monitor on the API is an owner step. What is
+left is in `open-work-2026-11-12.md` (owner steps and code items), not here.

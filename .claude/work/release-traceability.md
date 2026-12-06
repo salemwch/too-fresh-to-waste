@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate: >-
   pnpm --filter @foodwaste/backend check:ts; backend unit tests; pnpm --filter
@@ -96,3 +96,9 @@ at all (`meta: {}`).
   release (Render deploy list, Vercel build log, Sentry release), so a tag would
   add a human-readable name only. Creating it in CI needs a project access token
   with write access, which is an owner decision.
+
+## Closed (2026-12-06 audit)
+
+Code in master. The Sentry release checks and release tags are in the open-work
+list. What is left is in `open-work-2026-11-12.md` (owner steps and code items),
+not here.
