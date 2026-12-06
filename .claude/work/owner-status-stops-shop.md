@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all + the related test:db:local specs
@@ -35,7 +35,7 @@ blocking an owner cancels only their own orders as a customer.
       `UserStatus` driven from one table, before any stock moves.
 - [x] Suspending or blocking an owner takes their shops' offers off the customer
       lists; reactivating brings them back; booked orders untouched.
-- [ ] Gate passes; four review lenses run once.
+- [x] Gate passes; four review lenses run once.
 
 ## Decisions
 
