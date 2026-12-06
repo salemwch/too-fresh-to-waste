@@ -2639,7 +2639,8 @@
         "stopConfirm": "Arrêter cette offre ? Les clients ne la verront plus.",
         "keepLive": "La garder en vente",
         "confirmStop": "Arrêter la vente",
-        "dailyBag": "Panier surprise du jour"
+        "dailyBag": "Panier surprise du jour",
+        "priceReduced": "Prix réduit"
       }
     },
     "impactCards": {
@@ -3352,6 +3353,18 @@
         "dayQuantity": "Paniers le {day}",
         "automatic": "Mettre en vente automatiquement",
         "automaticHint": "N'activez ceci que si vous avez des invendus tous les jours.",
+        "dynamic": {
+          "title": "Prix dynamique",
+          "hint": "Le prix ne baisse que si les paniers ne se vendent pas, et jamais sous votre réduction maximale.",
+          "deepest": "Réduction maximale",
+          "levels": "Les cinq prix, du vôtre au plus bas",
+          "refusal": {
+            "invalid_price": "Saisissez la valeur d’origine et choisissez une réduction pour voir les cinq prix.",
+            "start_out_of_range": "Choisissez d’abord une réduction de 40 à 90 % pour le panier.",
+            "deepest_out_of_range": "Choisissez une réduction maximale entre 40 et 90 %.",
+            "deepest_not_deeper": "Choisissez une réduction maximale supérieure à celle du panier ({percent} %)."
+          }
+        },
         "save": "Enregistrer",
         "saving": "Enregistrement...",
         "cancel": "Annuler",

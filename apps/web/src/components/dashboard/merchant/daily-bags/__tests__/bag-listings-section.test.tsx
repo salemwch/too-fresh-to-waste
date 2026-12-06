@@ -64,6 +64,7 @@ const ACTIVE: BagListing = {
   saleTime: '18:30',
   weekly: week,
   autoPublish: false,
+  dynamicPricing: { enabled: false, deepestDiscount: 70 },
   status: 'active',
   isDefault: false,
   missing: [],
@@ -77,6 +78,7 @@ const DEFAULT_SETUP: BagListing = {
   name: 'Panier surprise',
   categories: [],
   autoPublish: false,
+  dynamicPricing: { enabled: false, deepestDiscount: 70 },
   status: 'setup_needed',
   isDefault: true,
   missing: ['description', 'pricing', 'valuePromise', 'pickupWindow', 'saleTime', 'weekly'],
@@ -797,4 +799,191 @@ describe('the bag form in the offer window', () => {
       expect(group).not.toHaveAttribute('dir');
     },
   );
+});
+
+describe('dynamic pricing in the bag form (owner, 2026-12-06)', () => {
+  const dynamic = form.dynamic;
+  const NOT_DEEPER = {
+    isAxiosError: true,
+    response: {
+      status: 400,
+      data: {
+        status: 400,
+        code: 'DYNAMIC_PRICE_NOT_DEEPER',
+        message: 'The deepest discount must be deeper than the bag’s own discount.',
+        errorId: 'ERR-DYN-1',
+      },
+    },
+  };
+
+  async function editForm(listing: BagListing = ACTIVE, locale: Locale = 'en') {
+    renderSection([listing], locale);
+    const words = MESSAGES[locale].dashboard.bagListings;
+    fireEvent.click(
+      within(await rowOf(listing.name ?? '')).getByRole('button', { name: words.edit }),
+    );
+    return screen.findByRole('dialog', { name: words.form.titleEdit });
+  }
+
+  const deepestGroup = (dialog: HTMLElement) =>
+    within(dialog).getByRole('group', { name: dynamic.deepest });
+  const levelsOf = (dialog: HTMLElement) =>
+    within(within(dialog).getByRole('list', { name: dynamic.levels })).getAllByRole('listitem');
+
+  it('is off by default, says when the price goes down, and shows no levels', async () => {
+    renderSection([]);
+    fireEvent.click(await screen.findByRole('button', { name: copy.add }));
+    const dialog = await screen.findByRole('dialog', { name: form.titleNew });
+
+    expect(within(dialog).getByRole('switch', { name: dynamic.title })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(within(dialog).getByText(dynamic.hint)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('group', { name: dynamic.deepest })).toBeNull();
+    expect(within(dialog).queryByRole('list', { name: dynamic.levels })).toBeNull();
+  });
+
+  it('switched on: 70 % is picked, the five levels are shown, and both are sent', async () => {
+    mockBags.updateBagListing.mockResolvedValue(envelope(ACTIVE));
+    const dialog = await editForm();
+
+    fireEvent.click(within(dialog).getByRole('switch', { name: dynamic.title }));
+    expect(within(deepestGroup(dialog)).getByRole('button', { name: '-70%' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // 20 TND at -60 % (8 TND) down to -70 % (6 TND), each level rounded up to 50 millimes.
+    expect(levelsOf(dialog).map(level => level.textContent?.replace(/\s/g, ' '))).toEqual([
+      'TND 8.000-60%',
+      'TND 7.500-63%',
+      'TND 7.000-65%',
+      'TND 6.500-68%',
+      'TND 6.000-70%',
+    ]);
+
+    fireEvent.click(within(deepestGroup(dialog)).getByRole('button', { name: '-80%' }));
+    expect(levelsOf(dialog).at(-1)).toHaveTextContent('TND 4.000-80%');
+    fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+
+    await waitFor(() =>
+      expect(mockBags.updateBagListing).toHaveBeenCalledWith(
+        'listing-2',
+        expect.objectContaining({ dynamicPricing: { enabled: true, deepestDiscount: 80 } }),
+      ),
+    );
+  });
+
+  it('a bag saved with it off sends it off, its deepest discount kept', async () => {
+    mockBags.updateBagListing.mockResolvedValue(envelope(ACTIVE));
+    const dialog = await editForm({
+      ...ACTIVE,
+      dynamicPricing: { enabled: false, deepestDiscount: 90 },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+    await waitFor(() =>
+      expect(mockBags.updateBagListing).toHaveBeenCalledWith(
+        'listing-2',
+        expect.objectContaining({ dynamicPricing: { enabled: false, deepestDiscount: 90 } }),
+      ),
+    );
+  });
+
+  it('a bag saved with it on opens on its levels', async () => {
+    const dialog = await editForm({
+      ...ACTIVE,
+      dynamicPricing: { enabled: true, deepestDiscount: 90 },
+    });
+    expect(within(dialog).getByRole('switch', { name: dynamic.title })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(levelsOf(dialog).at(-1)).toHaveTextContent('TND 2.000-90%');
+  });
+
+  const { pricing: _pricing, ...UNPRICED } = ACTIVE;
+  describe.each([
+    {
+      reason: 'invalid_price',
+      listing: { ...UNPRICED, missing: ['pricing'] } as BagListing,
+      words: dynamic.refusal.invalid_price,
+    },
+    {
+      reason: 'start_out_of_range',
+      // A price stored before the chips, 35 % off: the form keeps it as it is.
+      listing: {
+        ...ACTIVE,
+        pricing: {
+          originalPrice: 20,
+          discountedPrice: 13,
+          discountPercentage: 35,
+          currency: 'TND',
+        },
+      } as BagListing,
+      words: dynamic.refusal.start_out_of_range,
+    },
+    {
+      reason: 'deepest_out_of_range',
+      listing: { ...ACTIVE, dynamicPricing: { enabled: true, deepestDiscount: 95 } },
+      words: dynamic.refusal.deepest_out_of_range,
+    },
+    {
+      reason: 'deepest_not_deeper',
+      listing: { ...ACTIVE, dynamicPricing: { enabled: true, deepestDiscount: 60 } },
+      words: dynamic.refusal.deepest_not_deeper.replace('{percent}', '60'),
+    },
+  ])('refusal $reason', ({ listing, words }) => {
+    it('is worded in place of the levels, and Save sends nothing', async () => {
+      const dialog = await editForm(listing);
+      if (!listing.dynamicPricing.enabled) {
+        fireEvent.click(within(dialog).getByRole('switch', { name: dynamic.title }));
+      }
+      expect(within(dialog).queryByRole('list', { name: dynamic.levels })).toBeNull();
+      expect(within(dialog).getByText(words)).toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+      expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+      expect(mockBags.updateBagListing).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a deepest discount no deeper than the bag own: Save names the refusal', async () => {
+    const dialog = await editForm({
+      ...ACTIVE,
+      dynamicPricing: { enabled: true, deepestDiscount: 60 },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      dynamic.refusal.deepest_not_deeper.replace('{percent}', '60'),
+    );
+  });
+
+  it('the server refusal is said in the form, with its reference', async () => {
+    mockBags.updateBagListing.mockRejectedValue(NOT_DEEPER);
+    const dialog = await editForm({
+      ...ACTIVE,
+      dynamicPricing: { enabled: true, deepestDiscount: 70 },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: form.save }));
+    expect(
+      await within(dialog).findByText(
+        'The deepest discount must be deeper than the bag’s own discount.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/ERR-DYN-1/)).toBeInTheDocument();
+  });
+
+  it.each(['fr', 'ar'] as const)('reads in %s', async locale => {
+    const words = MESSAGES[locale].dashboard.bagListings.form.dynamic;
+    const dialog = await editForm(
+      { ...ACTIVE, dynamicPricing: { enabled: true, deepestDiscount: 60 } },
+      locale,
+    );
+    expect(within(dialog).getByRole('switch', { name: words.title })).toBeInTheDocument();
+    expect(within(dialog).getByText(words.hint)).toBeInTheDocument();
+    expect(within(dialog).getByRole('group', { name: words.deepest })).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(words.refusal.deepest_not_deeper.replace('{percent}', '60')),
+    ).toBeInTheDocument();
+  });
 });

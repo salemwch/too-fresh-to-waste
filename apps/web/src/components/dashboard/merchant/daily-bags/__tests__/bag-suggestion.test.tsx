@@ -312,6 +312,8 @@ describe('the daily bag suggestion', () => {
         sunday: { enabled: false, quantity: 6 },
       },
       autoPublish: false,
+      // A suggested bag starts with dynamic pricing off, at the suggested deepest discount.
+      dynamicPricing: { enabled: false, deepestDiscount: 70 },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(mockBags.listSuggestions).toHaveBeenCalledTimes(2));

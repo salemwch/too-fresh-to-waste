@@ -1,8 +1,11 @@
 import type { BagListing, BagSuggestionListing } from '@/services/availability.service';
 
+import { DYNAMIC_PRICING } from '@foodwaste/shared';
+
 import {
   WEEKDAYS,
   bodyOf,
+  dynamicLevelsOf,
   formError,
   formOf,
   formOfSuggestion,
@@ -38,6 +41,7 @@ const LISTING: BagListing = {
   saleTime: '18:30',
   weekly: week(true, 6),
   autoPublish: false,
+  dynamicPricing: { enabled: false, deepestDiscount: 70 },
   status: 'active',
   isDefault: true,
   missing: [],
@@ -401,5 +405,73 @@ describe('the week: one stepper for every selling day, or a number per day', () 
     withSameQuantity(before, '9');
     withDayEnabled(before, 'monday', false, 'same');
     expect(before.monday).toEqual({ enabled: true, quantity: '5' });
+  });
+});
+
+describe('dynamic pricing (owner, 2026-12-06)', () => {
+  const OFF = { enabled: false, deepestDiscount: DYNAMIC_PRICING.defaultDeepestDiscount };
+
+  it('a new bag, and one from a suggestion, start with it off at the suggested 70 %', () => {
+    expect(formOf(null).dynamicPricing).toEqual(OFF);
+    expect(DYNAMIC_PRICING.defaultDeepestDiscount).toBe(70);
+    const suggested: BagSuggestionListing = {
+      name: 'Panier du soir',
+      description: 'Pains, viennoiseries et gâteaux du jour.',
+      pricing: { originalPrice: 20, discountedPrice: 8 },
+      pickupWindow: { start: '19:00', end: '21:00' },
+      quantity: 4,
+      categories: [],
+    };
+    expect(formOfSuggestion(suggested).dynamicPricing).toEqual(OFF);
+  });
+
+  it('a bag opens with its stored setting', () => {
+    const listing = { ...LISTING, dynamicPricing: { enabled: true, deepestDiscount: 80 } };
+    expect(formOf(listing).dynamicPricing).toEqual({ enabled: true, deepestDiscount: 80 });
+  });
+
+  it('the setting is sent on every save, on or off', () => {
+    expect(bodyOf(valid()).dynamicPricing).toEqual(OFF);
+    const on = valid({ dynamicPricing: { enabled: true, deepestDiscount: 90 } });
+    expect(bodyOf(on).dynamicPricing).toEqual({ enabled: true, deepestDiscount: 90 });
+  });
+
+  it('the preview is the five levels the shared rule gives for the typed prices', () => {
+    const result = dynamicLevelsOf(
+      valid({ dynamicPricing: { enabled: true, deepestDiscount: 80 } }),
+    );
+    expect(result.ok && result.levels.map(level => [level.price, level.discountPercent])).toEqual([
+      [8, 60],
+      [7, 65],
+      [6, 70],
+      [5, 75],
+      [4, 80],
+    ]);
+  });
+
+  it('no price typed yet: the preview waits for one', () => {
+    expect(dynamicLevelsOf(valid({ originalPrice: '' }))).toEqual({
+      ok: false,
+      reason: 'invalid_price',
+    });
+  });
+
+  it('a deepest discount no deeper than the bag own is refused while on, kept while off', () => {
+    const notDeeper = { deepestDiscount: 60 };
+    expect(formError(valid({ dynamicPricing: { enabled: true, ...notDeeper } }), LISTING)).toBe(
+      'dynamicPricing',
+    );
+    expect(formError(valid({ dynamicPricing: { enabled: false, ...notDeeper } }), LISTING)).toBe(
+      null,
+    );
+    expect(dynamicLevelsOf(valid({ dynamicPricing: { enabled: true, ...notDeeper } }))).toEqual({
+      ok: false,
+      reason: 'deepest_not_deeper',
+    });
+  });
+
+  it('a price the form refuses is said first, before the dynamic pricing', () => {
+    const on = { dynamicPricing: { enabled: true, deepestDiscount: 60 } };
+    expect(formError(valid({ ...on, originalPrice: '' }), LISTING)).toBe('prices');
   });
 });
