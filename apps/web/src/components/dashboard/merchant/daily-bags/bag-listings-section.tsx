@@ -19,6 +19,7 @@ import { useFormat } from '@/lib/use-format';
 import type { BagListing } from '@/services/availability.service';
 
 import { BagListingForm } from './bag-listing-form';
+import { BagPhoto, BagPhotoReminder } from './bag-photo';
 
 /** One toast for a failed switch on or off, taken down by the next that goes through. */
 const listingActionError = actionErrorToast('bag-listing-action-error');
@@ -138,45 +139,52 @@ export function BagListingsSection() {
                 key={listing.id}
                 className='flex flex-wrap items-center justify-between gap-sm rounded-lg border border-slate-200 p-md'
               >
-                <div className='min-w-0 space-y-xxs'>
-                  <div className='flex items-center gap-sm flex-wrap'>
-                    <p className='text-sm font-semibold text-slate-900 truncate'>
-                      {listing.status === 'setup_needed'
-                        ? t('finish')
-                        : (listing.name ?? t('finish'))}
-                    </p>
-                    {listing.isDefault && (
-                      <span className='rounded-full border border-primary-500/20 bg-primary/10 px-sm py-xxs text-xs font-semibold text-primary-500'>
-                        {t('defaultBadge')}
-                      </span>
-                    )}
-                    <span
-                      className={cn(
-                        'rounded-full border px-sm py-xxs text-xs font-semibold',
-                        STATUS_BADGE[listing.status],
+                <div className='flex min-w-0 items-start gap-sm'>
+                  <BagPhoto
+                    src={listing.image}
+                    alt={t('photoAlt', { name: listing.name ?? t('finish') })}
+                  />
+                  <div className='min-w-0 space-y-xxs'>
+                    <div className='flex items-center gap-sm flex-wrap'>
+                      <p className='text-sm font-semibold text-slate-900 truncate'>
+                        {listing.status === 'setup_needed'
+                          ? t('finish')
+                          : (listing.name ?? t('finish'))}
+                      </p>
+                      {listing.isDefault && (
+                        <span className='rounded-full border border-primary-500/20 bg-primary/10 px-sm py-xxs text-xs font-semibold text-primary-500'>
+                          {t('defaultBadge')}
+                        </span>
                       )}
-                    >
-                      {t(`status.${listing.status}`)}
-                    </span>
+                      <span
+                        className={cn(
+                          'rounded-full border px-sm py-xxs text-xs font-semibold',
+                          STATUS_BADGE[listing.status],
+                        )}
+                      >
+                        {t(`status.${listing.status}`)}
+                      </span>
+                    </div>
+                    <p className='text-xs text-slate-500'>
+                      {[
+                        price,
+                        listing.pickupWindow
+                          ? t('pickup', {
+                              start: listing.pickupWindow.start,
+                              end: listing.pickupWindow.end,
+                            })
+                          : null,
+                        listing.saleTime
+                          ? t(listing.autoPublish ? 'automatic' : 'asksEveryDay', {
+                              time: listing.saleTime,
+                            })
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {!listing.image && <BagPhotoReminder>{t('photoReminder')}</BagPhotoReminder>}
                   </div>
-                  <p className='text-xs text-slate-500'>
-                    {[
-                      price,
-                      listing.pickupWindow
-                        ? t('pickup', {
-                            start: listing.pickupWindow.start,
-                            end: listing.pickupWindow.end,
-                          })
-                        : null,
-                      listing.saleTime
-                        ? t(listing.autoPublish ? 'automatic' : 'asksEveryDay', {
-                            time: listing.saleTime,
-                          })
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
                 </div>
                 <div className='flex items-center gap-sm'>
                   <Button

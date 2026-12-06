@@ -24,6 +24,7 @@ import { tunisNow } from '@/lib/tunis-clock';
 import { useFormat } from '@/lib/use-format';
 import type { DailyBag } from '@/services/availability.service';
 
+import { BagPhoto, BagPhotoReminder } from './bag-photo';
 import { BagSuggestion } from './bag-suggestion';
 import {
   DAY_FAILURE_COPY,
@@ -200,15 +201,18 @@ const TodayBagRow = memo(function TodayBagRow({
   return (
     <li className='rounded-xl border border-slate-200 bg-white p-md space-y-sm'>
       <div className='flex items-start justify-between gap-sm'>
-        <div className='min-w-0'>
-          <p className='text-sm font-semibold text-slate-900 truncate'>
-            {bag.name ?? t('untitled')}
-          </p>
-          {bag.pickupWindow && (
-            <p className='text-xs text-slate-500 mt-xxs'>
-              {t('pickup', { start: bag.pickupWindow.start, end: bag.pickupWindow.end })}
+        <div className='flex min-w-0 items-start gap-sm'>
+          <BagPhoto src={bag.image} alt={t('photoAlt', { name: bag.name ?? t('untitled') })} />
+          <div className='min-w-0'>
+            <p className='text-sm font-semibold text-slate-900 truncate'>
+              {bag.name ?? t('untitled')}
             </p>
-          )}
+            {bag.pickupWindow && (
+              <p className='text-xs text-slate-500 mt-xxs'>
+                {t('pickup', { start: bag.pickupWindow.start, end: bag.pickupWindow.end })}
+              </p>
+            )}
+          </div>
         </div>
         <span
           className={cn(
@@ -221,6 +225,15 @@ const TodayBagRow = memo(function TodayBagRow({
       </div>
 
       <DayLine bag={bag} />
+
+      {!bag.image && (
+        <BagPhotoReminder>
+          {t('photoReminder')}{' '}
+          <Link href={OFFERS_PATH} className='font-semibold underline underline-offset-2'>
+            {t('addPhoto')}
+          </Link>
+        </BagPhotoReminder>
+      )}
 
       {actions.quantity && (
         <div className='flex items-center gap-sm'>

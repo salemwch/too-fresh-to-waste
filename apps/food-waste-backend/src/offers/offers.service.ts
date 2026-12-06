@@ -521,6 +521,18 @@ const PUBLISHED_STATUSES: ReadonlySet<unknown> = new Set([
   OfferStatus.SUSPENDED,
 ]);
 
+/**
+ * The statuses in which a listing's day takes its bag's new photo at once
+ * (`showListingPhoto`, owner 2026-12-06): on sale, sold out, or paused (by
+ * the shop, its owner hold or a stop), so it shows the moment it sells again.
+ * Not a cancelled, draft or expired offer, nor one under moderation.
+ */
+const PHOTO_FOLLOWS_LISTING: readonly OfferStatus[] = [
+  OfferStatus.ACTIVE,
+  OfferStatus.SOLD_OUT,
+  OfferStatus.PAUSED,
+];
+
 /** The fields of an offer that decide who works on it. */
 interface OfferRefs {
   status?: unknown;
@@ -1310,6 +1322,38 @@ export class OffersService {
   /** What follows a listing's day going on sale, once its transaction committed (`afterStatusChange`). */
   async afterListingPublished(publication: ListingPublication): Promise<void> {
     await this.afterStatusChange(OfferStatus.DRAFT, OfferStatus.ACTIVE, publication.listingOwnerId);
+  }
+
+  /**
+   * A Surprise Bag's new photo on that bag's offer of `date` (its shop's
+   * today), as `image` alone, while customers can get it or will once it
+   * resumes (`PHOTO_FOLLOWS_LISTING`) and its pickup has not ended. Every
+   * other offer keeps its photo: another day's, a cancelled or ended one, a
+   * deleted one. Orders keep their own copy (`OrderItem.offerImage`). The
+   * discovery lists are purged once an offer changed, as `update` does for a
+   * photo. `image` is the storage URL, never client input.
+   */
+  async showListingPhoto(
+    listingId: Types.ObjectId,
+    date: string,
+    image: string,
+    actor: Pick<OfferViewer, 'userId'>,
+  ): Promise<void> {
+    const written = await this.offerModel
+      .updateOne(
+        {
+          listingId,
+          availabilityDate: date,
+          isDeleted: false,
+          status: { $in: PHOTO_FOLLOWS_LISTING },
+          availableUntil: { $gt: new Date() },
+        },
+        { $set: { images: [image], lastModifiedBy: new Types.ObjectId(actor.userId) } },
+      )
+      .exec();
+    if (written.modifiedCount > 0) {
+      await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
+    }
   }
 
   /**

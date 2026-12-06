@@ -60,6 +60,7 @@ import {
   type ListingOfferEventDocument,
 } from '../../offers/schemas/listing-offer-event.schema';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { BagListingsController } from '../bag-listings.controller';
 import { BagListingsService } from '../bag-listings.service';
 import { DailyBagsController } from '../daily-bags.controller';
 import { DailyBagsService } from '../daily-bags.service';
@@ -124,6 +125,8 @@ const clockAt = (hhmm: string, date = TODAY): void => {
 const WEEK: Json = Object.fromEntries(WEEKDAYS.map(day => [day, { enabled: true, quantity: 8 }]));
 
 const PHOTO = 'https://img.test/bags/panier.webp';
+/** The photo `PUT /bag-listings/:id/image` stores (the storage double answers it). */
+const NEW_PHOTO = 'https://img.test/bags/panier-v2.webp';
 
 describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   let connection: Connection;
@@ -143,6 +146,8 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
   let shopPause: ShopPauseService;
   const recordListing = jest.fn().mockResolvedValue(undefined);
   const invalidateNamespace = jest.fn().mockResolvedValue(undefined);
+  /** The storage behind `PUT /bag-listings/:id/image`: answers the new photo's URL. */
+  const uploadFiles = jest.fn();
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -267,6 +272,9 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     shopPause = Object.create(ShopPauseService.prototype) as ShopPauseService;
     Object.assign(shopPause, { establishmentModel, establishmentsService, offersService });
 
+    // The photo route shows a new photo on today's offer (`OffersService.showListingPhoto`).
+    Object.assign(listings, { offersService });
+
     dailyBags = Object.create(DailyBagsService.prototype) as DailyBagsService;
     Object.assign(dailyBags, {
       dayModel,
@@ -286,13 +294,19 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     Object.assign(offerManagement, { offerModel, auditService, offersService, logger: noop() });
 
     const moduleRef = await Test.createTestingModule({
-      controllers: [DailyBagsController, EstablishmentManagementController, OffersController],
+      controllers: [
+        DailyBagsController,
+        EstablishmentManagementController,
+        OffersController,
+        BagListingsController,
+      ],
       providers: [
         { provide: DailyBagsService, useValue: dailyBags },
+        { provide: BagListingsService, useValue: listings },
         { provide: EstablishmentManagementService, useValue: management },
         // The offer's own pause and resume, which a day on sale lists (`pauseSale`, `resumeSale`).
         { provide: OffersService, useValue: offersService },
-        { provide: SupabaseStorageService, useValue: { uploadFiles: jest.fn() } },
+        { provide: SupabaseStorageService, useValue: { uploadFiles } },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -340,6 +354,7 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
     flags = { [FeatureFlag.DAILY_AVAILABILITY]: 'true' };
     recordListing.mockClear();
     invalidateNamespace.mockClear();
+    uploadFiles.mockReset().mockResolvedValue([{ downloadURL: NEW_PHOTO }]);
     for (const m of [
       offerModel,
       establishmentModel,
@@ -2991,5 +3006,226 @@ describe("Today's Surprise Bags (real MongoDB, HTTP)", () => {
         }
       });
     });
+  });
+
+  // ─── The bag's photo on today's offer (owner, 2026-12-06) ─────────────────
+
+  describe("a new photo shows on today's offer at once (owner decision 2026-12-06)", () => {
+    /** `PUT /bag-listings/:id/image`, multipart, one small JPEG. */
+    async function setPhoto(who: Caller, id: Types.ObjectId): Promise<Reply> {
+      caller = who;
+      const form = new FormData();
+      form.append(
+        'image',
+        new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }),
+        'bag.jpg',
+      );
+      const path = `/bag-listings/${id.toHexString()}/image`;
+      const res = await fetch(`${base}${path}`, { method: 'PUT', body: form });
+      if (res.ok) {
+        await assertFetchContract('PUT', path, res);
+      }
+      const json = (await res.json().catch(() => ({}))) as Json;
+      return { status: res.status, code: json['code'], data: json['data'] };
+    }
+
+    const offerOf = async (listingId: Types.ObjectId): Promise<Json | null> =>
+      (await offerModel.collection.findOne({ listingId })) as Json | null;
+    const imagesOf = async (listingId: Types.ObjectId): Promise<unknown> =>
+      (await offerOf(listingId))?.['images'];
+    const listingImage = async (listingId: Types.ObjectId): Promise<unknown> =>
+      ((await listingModel.collection.findOne({ _id: listingId })) as Json | null)?.['image'];
+    const orders = () => offerModel.db.collection('orders');
+
+    /** Today's bag of `id` on sale, by the owner, with the bag's first photo. */
+    async function onSale(id: Types.ObjectId): Promise<void> {
+      expect(stateOf(await publish(OWNER, id))).toBe('published');
+      expect(await imagesOf(id)).toEqual([PHOTO]);
+    }
+
+    afterEach(async () => {
+      await orders().deleteMany({});
+    });
+
+    it('on sale: the offer shows the new photo, the lists are purged, a booked order keeps its own', async () => {
+      const id = await bag();
+      await onSale(id);
+      const offerId = (await offerOf(id))?.['_id'] as Types.ObjectId;
+      await offersService.reserveQuantity(String(offerId), 1);
+      const order = {
+        _id: new Types.ObjectId(),
+        orderNumber: 'ORD-PHOTO-1',
+        status: 'confirmed',
+        items: [{ offerId, offerTitle: 'Panier du soir', quantity: 1, offerImage: PHOTO }],
+      };
+      await orders().insertOne(order as never);
+      invalidateNamespace.mockClear();
+
+      const r = await setPhoto(OWNER, id);
+
+      expect(r.status).toBe(200);
+      expect((r.data as Json)['image']).toBe(NEW_PHOTO);
+      expect(await listingImage(id)).toBe(NEW_PHOTO);
+      expect(await imagesOf(id)).toEqual([NEW_PHOTO]);
+      expect(await offerOf(id)).toMatchObject({
+        status: OfferStatus.ACTIVE,
+        reservedQuantity: 1,
+        lastModifiedBy: new Types.ObjectId(OWNER.userId),
+      });
+      expect(await orders().findOne({ _id: order._id })).toEqual(order);
+      expect(invalidateNamespace).toHaveBeenCalled();
+      // Today's card shows the bag's photo.
+      const row = ((await today()).data as Json[]).find(b => b['listingId'] === id.toHexString());
+      expect(row?.['image']).toBe(NEW_PHOTO);
+    });
+
+    it.each<[string, (id: Types.ObjectId) => Promise<void>]>([
+      [
+        'sold out',
+        async id => {
+          await offerModel.collection.updateOne({ listingId: id }, {
+            $set: { status: OfferStatus.SOLD_OUT },
+          } as never);
+        },
+      ],
+      [
+        'paused with the shop (as a hold or a stop pauses it)',
+        async () => {
+          await shopPause.pause(shop.toHexString(), OWNER);
+        },
+      ],
+    ])('%s: the offer takes the new photo for when it sells again', async (_label, make) => {
+      const id = await bag();
+      await onSale(id);
+      await make(id);
+      const status = (await offerOf(id))?.['status'];
+      expect([OfferStatus.SOLD_OUT, OfferStatus.PAUSED]).toContain(status);
+
+      expect((await setPhoto(MANAGER, id)).status).toBe(200);
+
+      expect(await imagesOf(id)).toEqual([NEW_PHOTO]);
+      expect((await offerOf(id))?.['status']).toBe(status);
+    });
+
+    it('not yet on sale: nothing to change until the publication copies the new photo', async () => {
+      const id = await bag();
+
+      expect((await setPhoto(OWNER, id)).status).toBe(200);
+      expect(await offers()).toEqual([]);
+
+      expect(stateOf(await publish(OWNER, id))).toBe('published');
+      expect(await imagesOf(id)).toEqual([NEW_PHOTO]);
+    });
+
+    it("another bag's offer, and the same bag's offer of another day, keep their photo", async () => {
+      const id = await bag();
+      const other = await bag();
+      await onSale(id);
+      await onSale(other);
+      // A day other than today, written by hand: a pickup ends by midnight,
+      // so no other day of a bag is ever on sale today.
+      const tomorrow = {
+        ...(await offerOf(id)),
+        _id: new Types.ObjectId(),
+        availabilityDate: '2026-12-03',
+        availableUntil: tunis('21:00', '2026-12-03'),
+      };
+      await offerModel.collection.insertOne(tomorrow as never);
+
+      expect((await setPhoto(OWNER, id)).status).toBe(200);
+
+      expect(await imagesOf(other)).toEqual([PHOTO]);
+      expect((await offerModel.collection.findOne({ _id: tomorrow._id }))?.['images']).toEqual([
+        PHOTO,
+      ]);
+      expect(
+        (await offerModel.collection.findOne({ listingId: id, availabilityDate: TODAY }))?.[
+          'images'
+        ],
+      ).toEqual([NEW_PHOTO]);
+    });
+
+    it.each<[string, OfferStatus]>([
+      ['cancelled', OfferStatus.CANCELLED],
+      ['back to draft', OfferStatus.DRAFT],
+      ['expired', OfferStatus.EXPIRED],
+      ['under moderation', OfferStatus.SUSPENDED],
+    ])('an offer %s keeps its photo, and the lists are not purged', async (_label, status) => {
+      const id = await bag();
+      await onSale(id);
+      await offerModel.collection.updateOne({ listingId: id }, { $set: { status } } as never);
+      invalidateNamespace.mockClear();
+
+      expect((await setPhoto(OWNER, id)).status).toBe(200);
+
+      expect(await imagesOf(id)).toEqual([PHOTO]);
+      expect(await listingImage(id)).toBe(NEW_PHOTO);
+      expect(invalidateNamespace).not.toHaveBeenCalled();
+    });
+
+    it('a deleted offer keeps its photo', async () => {
+      const id = await bag();
+      await onSale(id);
+      await offerModel.collection.updateOne({ listingId: id }, {
+        $set: { isDeleted: true },
+      } as never);
+
+      expect((await setPhoto(OWNER, id)).status).toBe(200);
+
+      expect(await imagesOf(id)).toEqual([PHOTO]);
+    });
+
+    it('once the pickup has ended the offer keeps its photo, even before the expiry sweep', async () => {
+      const id = await bag();
+      await onSale(id);
+      clockAt('21:00');
+
+      expect((await setPhoto(OWNER, id)).status).toBe(200);
+
+      expect((await offerOf(id))?.['status']).toBe(OfferStatus.ACTIVE);
+      expect(await imagesOf(id)).toEqual([PHOTO]);
+    });
+
+    it('a cancelled day put back on sale shows the photo set while it was cancelled', async () => {
+      const id = await bag();
+      await onSale(id);
+      const offerId = String((await offerOf(id))?.['_id']);
+      await offersService.updateStatus(offerId, OfferStatus.CANCELLED, OWNER);
+      expect((await setPhoto(OWNER, id)).status).toBe(200);
+      expect(await imagesOf(id)).toEqual([PHOTO]);
+
+      expect(stateOf(await publish(OWNER, id))).toBe('published');
+
+      expect(await offerOf(id)).toMatchObject({
+        _id: new Types.ObjectId(offerId),
+        status: OfferStatus.ACTIVE,
+        images: [NEW_PHOTO],
+      });
+    });
+
+    it('a cancelled day of a bag with no photo goes back on sale as it was', async () => {
+      const id = await bag({ image: undefined });
+      expect(stateOf(await publish(OWNER, id))).toBe('published');
+      const offerId = String((await offerOf(id))?.['_id']);
+      await offersService.updateStatus(offerId, OfferStatus.CANCELLED, OWNER);
+
+      expect(stateOf(await publish(OWNER, id))).toBe('published');
+
+      expect(await imagesOf(id)).toEqual([]);
+    });
+
+    it.each(STRANGERS)(
+      '%s is refused: no upload, the bag and its offer unchanged',
+      async (_label, who, expected) => {
+        const id = await bag();
+        await onSale(id);
+        const before = await snapshot();
+
+        expect(refusal(await setPhoto(who, id))).toEqual(expected);
+
+        expect(uploadFiles).not.toHaveBeenCalled();
+        expect(await snapshot()).toEqual(before);
+      },
+    );
   });
 });

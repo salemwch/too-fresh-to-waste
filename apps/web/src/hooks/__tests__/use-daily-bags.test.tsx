@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 
 import { dashboardKeys } from '@/hooks/use-merchant-dashboard';
-import { useDayChange, useShopPause } from '@/hooks/use-daily-bags';
+import { useBagListingPhoto, useDayChange, useShopPause } from '@/hooks/use-daily-bags';
 
 /**
  * A decision on today's bags and the shop's pause both change what is on
@@ -17,6 +17,7 @@ jest.mock('@/services/availability.service', () => ({
     publishToday: jest.fn(),
     pauseShop: jest.fn(),
     resumeShop: jest.fn(),
+    setBagListingImage: jest.fn(),
   },
 }));
 
@@ -37,10 +38,14 @@ const OFFER_LISTS = [
 ] as const;
 /** A key outside the offer lists, left alone. */
 const ORDERS = dashboardKeys.recentOrders(1, 10);
+/** The shop's bags and today's bags, which show a bag's photo. */
+const BAG_VIEWS = [dashboardKeys.bagListings('shop-1'), dashboardKeys.todayBags('shop-1')] as const;
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   for (const key of [...OFFER_LISTS, ORDERS]) client.setQueryData(key, { seeded: true });
+  // Lists, as the bag hooks read and write them.
+  for (const key of BAG_VIEWS) client.setQueryData(key, []);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -100,5 +105,38 @@ describe('the offer lists are read again', () => {
     });
 
     for (const key of OFFER_LISTS) expect(invalidated(key)).toBe(false);
+  });
+
+  it("after a bag's photo is saved: today's offer shows it, and so do the shop's bags", async () => {
+    mockShop.setBagListingImage.mockResolvedValue(envelope({ id: 'listing-1' }));
+    const { wrapper, invalidated } = setup();
+    const { result } = renderHook(() => useBagListingPhoto('shop-1'), { wrapper });
+    const image = new File(['x'], 'bag.jpg', { type: 'image/jpeg' });
+
+    await act(async () => {
+      await result.current.mutateAsync({ listingId: 'listing-1', image });
+    });
+
+    expect(mockShop.setBagListingImage).toHaveBeenCalledWith('listing-1', image);
+    for (const key of [...OFFER_LISTS, ...BAG_VIEWS]) {
+      expect([key, invalidated(key)]).toEqual([key, true]);
+    }
+    expect(invalidated(ORDERS)).toBe(false);
+  });
+
+  it('not after a refused photo', async () => {
+    mockShop.setBagListingImage.mockRejectedValue(new Error('Network Error'));
+    const { wrapper, invalidated } = setup();
+    const { result } = renderHook(() => useBagListingPhoto('shop-1'), { wrapper });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({ listingId: 'listing-1', image: new File(['x'], 'bag.jpg') })
+        .catch(() => {
+          // The refusal is the form's to show; the lists are what this test reads.
+        });
+    });
+
+    for (const key of [...OFFER_LISTS, ...BAG_VIEWS]) expect(invalidated(key)).toBe(false);
   });
 });

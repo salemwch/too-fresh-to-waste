@@ -286,3 +286,22 @@ export function useBagListingChange(establishmentId: string) {
     },
   });
 }
+
+/**
+ * A Surprise Bag's photo, sent once the bag is saved (`PUT /bag-listings/:id/image`).
+ * Today's offer of the bag shows it at once, so the offer lists are read again too.
+ */
+export function useBagListingPhoto(establishmentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ listingId, image }: { listingId: string; image: File }) => {
+      const response = await availabilityService.setBagListingImage(listingId, image);
+      return response.data.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.bagListings(establishmentId) });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.todayBags(establishmentId) });
+      invalidateOfferLists(queryClient);
+    },
+  });
+}

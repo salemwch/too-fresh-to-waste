@@ -349,3 +349,31 @@ describe('a shop that cannot publish says why, by its state', () => {
     expect(screen.getByText(ar.dashboard.surpriseBag.publishShopSuspended)).toBeInTheDocument();
   });
 });
+
+describe('the offer photo (the photo field shared with the Surprise Bag form)', () => {
+  const FILE = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'tarte.jpg', { type: 'image/jpeg' });
+  const pick = async () => {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
+    fireEvent.change(input as HTMLInputElement, { target: { files: [FILE] } });
+    expect(await screen.findByText('tarte.jpg')).toBeInTheDocument();
+  };
+
+  it('a picked photo goes with the offer', async () => {
+    renderPanel();
+    await pick();
+    fireEvent.click(publishNowButton());
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect((mockCreate.mock.calls[0]?.[0] as { imageFile: File | null }).imageFile).toBe(FILE);
+  });
+
+  it('a photo taken back is not sent', async () => {
+    renderPanel();
+    await pick();
+    fireEvent.click(screen.getByRole('button', { name: bag.removeImage }));
+    expect(screen.getByText(bag.uploadCta)).toBeInTheDocument();
+    fireEvent.click(publishNowButton());
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect((mockCreate.mock.calls[0]?.[0] as { imageFile: File | null }).imageFile).toBeNull();
+  });
+});

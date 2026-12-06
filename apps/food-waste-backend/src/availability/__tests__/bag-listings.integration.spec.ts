@@ -33,6 +33,8 @@ import {
   EstablishmentStatus,
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import { OffersService } from '../../offers/offers.service';
+import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
 import { BagListingsController } from '../bag-listings.controller';
 import { BagListingsService } from '../bag-listings.service';
 import {
@@ -80,6 +82,7 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
   let connection: Connection;
   let listingModel: Model<BagListingDocument>;
   let establishmentModel: Model<EstablishmentDocument>;
+  let offerModel: Model<OfferDocument>;
   let establishmentsService: EstablishmentsService;
   let app: INestApplication;
   let base: string;
@@ -146,7 +149,10 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
       Establishment.name,
       EstablishmentSchema,
     ) as unknown as Model<EstablishmentDocument>;
-    for (const m of [listingModel, establishmentModel] as unknown as Model<never>[]) {
+    // A photo set shows on today's offer of the bag (`OffersService.showListingPhoto`);
+    // these bags have none on sale, so it changes nothing here.
+    offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;
+    for (const m of [listingModel, establishmentModel, offerModel] as unknown as Model<never>[]) {
       await m.createCollection();
       await m.syncIndexes();
     }
@@ -159,6 +165,10 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
       bagListingModel: listingModel,
       establishmentsService,
       configService: { get: (key: string, fallback?: unknown) => flags[key] ?? fallback },
+      offersService: Object.assign(Object.create(OffersService.prototype) as OffersService, {
+        offerModel,
+        cacheService: { invalidateNamespace: jest.fn().mockResolvedValue(undefined) },
+      }),
     });
 
     const moduleRef = await Test.createTestingModule({

@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { useBagListingChange } from '@/hooks/use-daily-bags';
+import { useBagListingChange, useBagListingPhoto } from '@/hooks/use-daily-bags';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import type { BagListing, BagSuggestionListing } from '@/services/availability.service';
@@ -32,6 +32,8 @@ import {
   type BagForm,
   type Weekday,
 } from './bag-listing-form-state';
+import { PhotoField, usePhotoPick } from '../photo-field';
+import { BagPhotoReminder } from './bag-photo';
 import { MAX_DAY_QUANTITY } from './day-actions';
 
 interface BagListingFormProps {
@@ -47,11 +49,24 @@ const INPUT =
   'w-full h-11 rounded-md border border-input bg-background px-sm text-md md:text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary';
 const LABEL = 'block text-xs font-semibold text-slate-700';
 
+/** What the form says went wrong; `detail` is the server's reason under the headline. */
+interface FormFailure {
+  message: string;
+  detail?: string;
+  reference: string | null;
+}
+
 /**
- * Setting up or changing one Surprise Bag: its name and text, its price and
- * the value promise, when it goes on sale and is collected, its week, and the
- * automatic switch (off unless the merchant turns it on). Mounted only while
- * open, so each opening starts from the bag as stored.
+ * Setting up or changing one Surprise Bag: its name and text, its photo
+ * (optional), its price and the value promise, when it goes on sale and is
+ * collected, its week, and the automatic switch (off unless the merchant
+ * turns it on). Mounted only while open, so each opening starts from the bag
+ * as stored.
+ *
+ * The photo is sent once the bag is saved (a new bag needs its id first). A
+ * failed upload leaves the bag saved: the form stays open on it, says so with
+ * the server's reason, and the next Save changes that bag and sends the photo
+ * again, never setting up a second bag.
  */
 export function BagListingForm({
   establishmentId,
@@ -66,8 +81,14 @@ export function BagListingForm({
   const [form, setForm] = useState<BagForm>(() =>
     listing === null && suggested ? formOfSuggestion(suggested) : formOf(listing),
   );
-  const [error, setError] = useState<{ message: string; reference: string | null } | null>(null);
+  const [error, setError] = useState<FormFailure | null>(null);
+  // The bag this opening saved: a Save after a failed photo changes it.
+  const [saved, setSaved] = useState<BagListing | null>(null);
+  const target = saved ?? listing;
   const change = useBagListingChange(establishmentId);
+  const photoUpload = useBagListingPhoto(establishmentId);
+  const photo = usePhotoPick();
+  const busy = change.isPending || photoUpload.isPending;
 
   const set = <K extends keyof BagForm>(key: K, value: BagForm[K]) =>
     setForm(current => ({ ...current, [key]: value }));
@@ -78,31 +99,52 @@ export function BagListingForm({
     }));
 
   const title =
-    listing === null
+    target === null
       ? t('titleNew')
-      : listing.status === 'setup_needed'
+      : target.status === 'setup_needed'
         ? t('titleFinish')
         : t('titleEdit');
   const promisedPrice = typedOriginalPrice(form);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const invalid = formError(form, listing);
+    const invalid = formError(form, target);
     if (invalid) {
       setError({ message: t(`errors.${invalid}`), reference: null });
       return;
     }
     setError(null);
     const body = bodyOf(form);
+    const image = photo.picked?.file;
     change.mutate(
-      listing === null
+      target === null
         ? {
             action: 'create',
             body: suggested ? { ...body, categories: suggested.categories } : body,
           }
-        : { action: 'update', listingId: listing.id, body },
+        : { action: 'update', listingId: target.id, body },
       {
-        onSuccess: onClose,
+        onSuccess: bag => {
+          setSaved(bag);
+          if (!image) {
+            onClose();
+            return;
+          }
+          photoUpload.mutate(
+            { listingId: bag.id, image },
+            {
+              onSuccess: onClose,
+              onError: failure => {
+                const copy = failureCopy(failure, t('errors.photoRetry'));
+                setError({
+                  message: t('errors.photoNotSaved'),
+                  detail: copy.message,
+                  reference: copy.reference,
+                });
+              },
+            },
+          );
+        },
         onError: failure => setError(failureCopy(failure, t('errors.failed'))),
       },
     );
@@ -111,8 +153,8 @@ export function BagListingForm({
   const field = (name: string) => `${id}-${name}`;
 
   return (
-    <Dialog open onOpenChange={open => (open || change.isPending ? undefined : onClose())}>
-      <DialogContent className='max-h-[90vh] overflow-y-auto' closeDisabled={change.isPending}>
+    <Dialog open onOpenChange={open => (open || busy ? undefined : onClose())}>
+      <DialogContent className='max-h-[90vh] overflow-y-auto' closeDisabled={busy}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t('intro')}</DialogDescription>
@@ -153,6 +195,26 @@ export function BagListingForm({
               {t('descriptionHint', { count: form.description.trim().length })}
             </p>
           </div>
+
+          <PhotoField
+            copy={{
+              label: t('photo'),
+              hint: t('photoHint'),
+              cta: t('photoCta'),
+              previewAlt: t('photoPreviewAlt'),
+              remove: t('photoRemove'),
+              replace: t('photoReplace'),
+            }}
+            picked={photo.picked}
+            onPick={photo.pick}
+            onRemove={photo.clear}
+            current={target?.image}
+            disabled={busy}
+          >
+            {!photo.picked && !target?.image && (
+              <BagPhotoReminder>{t('photoReminder')}</BagPhotoReminder>
+            )}
+          </PhotoField>
 
           <div className='grid grid-cols-2 gap-md'>
             <div className='space-y-xs'>
@@ -281,6 +343,7 @@ export function BagListingForm({
               <CircleAlert className='h-4 w-4 shrink-0 text-red-600' aria-hidden='true' />
               <div>
                 <p className='text-xs text-red-700'>{error.message}</p>
+                {error.detail && <p className='text-xs text-red-700 mt-xxs'>{error.detail}</p>}
                 <FailureReference reference={error.reference} />
               </div>
             </div>
@@ -288,16 +351,11 @@ export function BagListingForm({
         </form>
 
         <DialogFooter className='gap-sm'>
-          <Button variant='outline' onClick={onClose} disabled={change.isPending}>
+          <Button variant='outline' onClick={onClose} disabled={busy}>
             {t('cancel')}
           </Button>
-          <Button
-            type='submit'
-            form={field('form')}
-            disabled={change.isPending}
-            aria-busy={change.isPending}
-          >
-            {change.isPending ? t('saving') : t('save')}
+          <Button type='submit' form={field('form')} disabled={busy} aria-busy={busy}>
+            {busy ? t('saving') : t('save')}
           </Button>
         </DialogFooter>
       </DialogContent>

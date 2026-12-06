@@ -3,17 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
-import {
-  X,
-  Minus,
-  Plus,
-  ChevronDown,
-  CircleAlert,
-  CircleCheck,
-  ImagePlus,
-  Flame,
-  Lock,
-} from 'lucide-react';
+import { X, Minus, Plus, ChevronDown, CircleAlert, CircleCheck, Flame, Lock } from 'lucide-react';
 import { formatOfferWeight, OFFER_WEIGHT_KG } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import { FailureReference } from '@/components/failure-reference';
@@ -21,6 +11,7 @@ import { useMyEstablishment, useCreateOneOffOffer } from '@/hooks/use-merchant-d
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { CreateOneOffOfferPayload, MyEstablishment, OfferBagType } from '@/types/dashboard';
 import { parseWeightInput, WEIGHT_INPUT_MAX_LENGTH } from './offer-weight';
+import { PhotoField, usePhotoPick } from './photo-field';
 import { shopPublishBlock, type ShopPublishBlock } from './shop-publish-block';
 import { PriceGuidance } from './price-guidance';
 import { OfferItemPicker, type OfferItem } from './offer-item-picker';
@@ -206,8 +197,9 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
   const [pickupFrom, setPickupFrom] = useState<string>(PICKUP_PRESETS[0].from);
   const [pickupUntil, setPickupUntil] = useState<string>(PICKUP_PRESETS[0].until);
   const [customOpen, setCustomOpen] = useState(false);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState('');
+  const photo = usePhotoPick();
+  const imageFile = photo.picked?.file ?? null;
+  const clearPhoto = photo.clear;
   const [errorMsg, setErrorMsg] = useState('');
   /** The server's reference for the failure in `errorMsg` ("Reference: ERR-..."); null for none. */
   const [errorRef, setErrorRef] = useState<string | null>(null);
@@ -372,8 +364,7 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
       setPickupFrom(PICKUP_PRESETS[0].from);
       setPickupUntil(PICKUP_PRESETS[0].until);
       setCustomOpen(false);
-      setImageFile(null);
-      setImagePreview('');
+      clearPhoto();
       setErrorMsg('');
       setErrorRef(null);
       setSuccessMsg('');
@@ -417,22 +408,6 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
     },
     [rawPrice],
   );
-
-  const handleImageChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImageFile(file);
-    const reader = new FileReader();
-    reader.onload = ev => setImagePreview(ev.target?.result as string);
-    reader.readAsDataURL(file);
-    // Reset the input so the same file can be re-selected after removal
-    e.target.value = '';
-  }, []);
-
-  const removeImage = useCallback(() => {
-    setImageFile(null);
-    setImagePreview('');
-  }, []);
 
   const submit = useCallback(
     async (action: SubmitAction) => {
@@ -979,45 +954,18 @@ export function OneOffOfferPanel({ open, onClose }: OneOffOfferPanelProps) {
           <div className='border-t border-slate-100' />
 
           {/* Offer Image */}
-          <div className='space-y-xs'>
-            <div className='flex items-center justify-between'>
-              <p className='text-xs font-semibold text-slate-700'>{t(`offerImage`)}</p>
-              <span className='text-[11px] text-slate-400'>{t(`imageFormats`)}</span>
-            </div>
-
-            {imagePreview ? (
-              <div className='relative rounded-lg overflow-hidden border border-slate-200'>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={imagePreview}
-                  alt={t(`imagePreviewAlt`)}
-                  className='w-full h-28 object-cover'
-                />
-                <button
-                  type='button'
-                  onClick={removeImage}
-                  aria-label={t(`removeImage`)}
-                  className='absolute top-1.5 right-1.5 rounded-full bg-black/50 p-xs text-white hover:bg-black/70 transition-colors'
-                >
-                  <X className='h-3 w-3' />
-                </button>
-                <p className='absolute bottom-0 left-0 right-0 bg-black/40 px-sm py-xs text-[10px] text-white truncate'>
-                  {imageFile?.name}
-                </p>
-              </div>
-            ) : (
-              <label className='flex flex-col items-center justify-center gap-1.5 h-20 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors'>
-                <ImagePlus className='h-5 w-5 text-slate-400' />
-                <span className='text-xs text-slate-400'>{t(`uploadCta`)}</span>
-                <input
-                  type='file'
-                  accept='image/jpeg,image/png,image/webp'
-                  className='sr-only'
-                  onChange={handleImageChange}
-                />
-              </label>
-            )}
-          </div>
+          <PhotoField
+            copy={{
+              label: t(`offerImage`),
+              hint: t(`imageFormats`),
+              cta: t(`uploadCta`),
+              previewAlt: t(`imagePreviewAlt`),
+              remove: t(`removeImage`),
+            }}
+            picked={photo.picked}
+            onPick={photo.pick}
+            onRemove={clearPhoto}
+          />
 
           {/* Establishment warnings */}
           {estLoading && (

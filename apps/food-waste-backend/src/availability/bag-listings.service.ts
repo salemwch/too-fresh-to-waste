@@ -13,6 +13,7 @@ import { FeatureFlag, isFeatureEnabled } from '../app-config/feature-flags';
 import { appError } from '../common/errors';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import type { EstablishmentViewer } from '../establishments/utils/establishment-visibility.util';
+import { OffersService } from '../offers/offers.service';
 import { validatedOfferPricing } from '../offers/utils/offer-pricing.util';
 import { pickupMinutes } from '../offers/utils/pickup-time.util';
 import type {
@@ -34,6 +35,7 @@ import {
   setupRefusal,
   type BagListingStatus,
 } from './utils/bag-listing-setup.util';
+import { shopMoment } from './utils/day-plan.util';
 
 /** A listing as stored, read lean. */
 export interface StoredBagListing {
@@ -91,6 +93,7 @@ export class BagListingsService {
     private readonly bagListingModel: Model<BagListingDocument>,
     private readonly establishmentsService: EstablishmentsService,
     private readonly configService: ConfigService,
+    private readonly offersService: OffersService,
   ) {}
 
   /**
@@ -291,6 +294,11 @@ export class BagListingsService {
    * the revision still rises, so that edit is refused instead of judging an
    * older bag.
    *
+   * Today's offer of the bag shows it at once while on sale or paused
+   * (`OffersService.showListingPhoto`, owner 2026-12-06); a day not yet on
+   * sale copies it when it is published. A shop on hold or stopped may set
+   * it too: its paused offer takes it for when it sells again.
+   *
    * @throws NotFoundException DAILY_BAG_NOT_FOUND
    */
   async setImage(id: string, image: string, actor: EstablishmentViewer): Promise<BagListingDto> {
@@ -306,6 +314,12 @@ export class BagListingsService {
     if (!written) {
       throw new NotFoundException(appError('DAILY_BAG_NOT_FOUND'));
     }
+    await this.offersService.showListingPhoto(
+      written._id,
+      shopMoment(new Date()).date,
+      image,
+      actor,
+    );
     return toBagListingView(written);
   }
 

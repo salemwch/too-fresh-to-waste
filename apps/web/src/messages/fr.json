@@ -3243,7 +3243,10 @@
         "line": "{count, plural, one {Vous avez mis {name} en vente # jour de suite. En faire un panier quotidien ?} other {Vous avez mis {name} en vente # jours de suite. En faire un panier quotidien ?}}",
         "yes": "Oui",
         "notNow": "Pas maintenant"
-      }
+      },
+      "photoAlt": "Photo de {name}",
+      "photoReminder": "Les paniers avec une photo se vendent mieux.",
+      "addPhoto": "Ajouter une photo"
     },
     "shopStatus": {
       "title": "Votre commerce",
@@ -3360,9 +3363,20 @@
           "pickupOrder": "Le retrait doit finir après son début.",
           "saleBeforeEnd": "Les paniers doivent être mis en vente avant la fin du retrait.",
           "quantity": "Chaque jour demande 1 à 1000 paniers.",
-          "failed": "Votre panier surprise n'a pas pu être enregistré."
-        }
-      }
+          "failed": "Votre panier surprise n'a pas pu être enregistré.",
+          "photoNotSaved": "Votre panier surprise est enregistré, mais pas sa photo.",
+          "photoRetry": "Vérifiez votre connexion, puis choisissez Enregistrer pour envoyer la photo à nouveau."
+        },
+        "photo": "Photo",
+        "photoHint": "Facultatif · JPEG / PNG / WebP",
+        "photoCta": "Choisir une photo",
+        "photoPreviewAlt": "Photo du panier",
+        "photoRemove": "Retirer cette photo",
+        "photoReplace": "Remplacer",
+        "photoReminder": "Les paniers avec une photo se vendent mieux."
+      },
+      "photoAlt": "Photo de {name}",
+      "photoReminder": "Pas encore de photo : les paniers avec une photo se vendent mieux."
     },
     "offerItems": {
       "pizza": "Pizza",
