@@ -4,7 +4,7 @@ import { useCallback, useState, type ChangeEvent, type ReactNode } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 
 /** The types the offer and Surprise Bag photo routes keep (`IMAGE_PRESETS.offer`). */
-export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
+const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
 
 /** A photo the merchant picked, not sent yet, and its preview. */
 export interface PickedPhoto {
@@ -37,7 +37,7 @@ export function usePhotoPick() {
 }
 
 /** What the field says, in the form's own words. */
-export interface PhotoFieldCopy {
+interface PhotoFieldCopy {
   label: string;
   /** Next to the label: optional, and the types. */
   hint: string;
